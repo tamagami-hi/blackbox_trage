@@ -15,6 +15,7 @@ Status: `done` · `in progress` · `blocked` · `todo`
 | 0 | Subscription universe: NSE-only, front expiry, spot at top of hierarchy | **done** | 3,171 instruments, 1 connection, NIFTYFPI dropped |
 | 1 | Same-origin console: engine serves `ui/dist`, SSE envelope, readiness reasons | **done** | 42 Rust tests, 32 console tests, verified in Docker |
 | 1b | Console update model: recent-events ring buffer so coalescing is not lossy | todo | 250 ms default agreed; no 20 Hz |
+| 1c | Subscription universe: 215 spots + flat ±5 option window, Full mode | todo | **set decided**: 4,945 instruments, 1 connection |
 | 2 | Auth rewrite: one OAuth mode, callback on engine listener, TOTP in-process | todo | blocks 3 |
 | 3 | Playwright login sidecar + 08:00–08:30 IST scheduler | todo | needs 2 |
 | 4 | Access control: `console.algogon.xyz`, Cloudflare Access + Google, robots | todo | must land before anything is public |
@@ -76,6 +77,21 @@ Status: `done` · `in progress` · `blocked` · `todo`
 - [ ] bounded ring buffer of discrete events on the snapshot, appended by the engine
 - [ ] console renders it as a timeline, so logging in shows what happened unobserved
 - [ ] confirm the publish default: 250 ms, tunable to 1 Hz or 0.5 Hz, never 20 Hz
+
+### Phase 1c — subscription universe
+
+The set is decided; see `ARCHITECTURE_PLAN.md` §5. Implementation is not started, and the
+WebSocket subscribe layer it depends on is reserved by the operator.
+
+- [ ] include OPTSTK in the option universe — today only `ChainKind::Index` is pooled
+- [ ] ATM as the nearest **listed** strike from the chain's own ladder, not spot ÷ step
+- [ ] flat ±5 per side, 11 strikes, odd and ATM-centred by construction
+- [ ] two-stage bootstrap: spots in Ticker, then legs in Full once a price prints
+- [ ] evaluation width configurable ±1/±2/±3, independent of the subscribed window
+- [ ] unsubscribe before subscribe when re-centring, so the 55-slot margin is never crossed
+- [ ] hysteresis on re-centring
+- [ ] depth gate: correct side per leg, `min` across four legs ≥ `lot_size × lots`
+- [ ] resolve the three unverified feed questions in §5.8 before committing to one socket
 
 ### Phase 2 — auth rewrite
 
@@ -155,6 +171,9 @@ Status: `done` · `in progress` · `blocked` · `todo`
 | Does `consentApp-login` round-trip a `state` parameter? | a nonce would be cleaner than exchange-then-validate | unverified |
 | Does Dhan sign order postbacks? | decides whether anything downstream may trust the body | unverified |
 | Is the Data API subscription active? | `DH-902` means the socket opens and no data arrives | unverified |
+| Can Ticker and Full subscriptions share one connection? | if not, spots need their own socket and the option margin rises from 55 to 270 | unverified |
+| Is there a rate limit on subscribe messages? | 51 messages go out back to back at the open | unverified |
+| Does the 5,000 cap count instruments or subscriptions? | decides whether a mode change on a security double-counts | unverified |
 
 ---
 
@@ -171,3 +190,14 @@ rejected, with a recent-events ring buffer added as Phase 1b so coalescing canno
 discrete event from someone who logs in later. And the Telegram Bot API was confirmed
 free — the only real constraint is 20 messages per minute into one group, which makes
 batching a design requirement of the notifier rather than an optimisation.
+
+**2026-09-17 (later)** — Subscription universe settled as Phase 1c: 215 spots in Ticker
+plus a flat ±5 option window in Full across all 215 chains, 4,945 instruments on one
+connection. Measured first: complete front-expiry chains are 29,986 contracts, which
+exceeds the 25,000 account ceiling and needs 7 connections against a cap of 5, so a strike
+window is the only way the universe can exist. ±5 is the widest flat window that still fits
+one socket. A per-underlying percentage band is more efficient and was rejected for
+simplicity, recorded with its numbers in case index re-centring proves frequent. The
+evaluation window is a separate console setting, defaulting to ±1, which leaves four
+strikes of drift tolerance and incidentally settles the rayon question — 645 boxes per
+cycle is nothing.

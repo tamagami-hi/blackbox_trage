@@ -347,7 +347,160 @@ Advisory, so hygiene rather than defence — the real protection is §4.1.
 
 ---
 
-## 5. Order postbacks
+## 5. Subscription universe
+
+**Decided.** This is the set the engine subscribes to; the strategy's evaluation window is a
+separate, narrower number.
+
+### 5.1 The set
+
+| pool | mode | count | detail |
+|---|---|---|---|
+| spots | Ticker | **215** | 5 index + 210 NSE F&O stocks, fixed, no changes |
+| option legs | Full | **4,730** | 215 chains × 11 strikes × CE+PE, front expiry |
+| **total** | | **4,945** | 54 messages, **1 connection**, 55 spare |
+
+Options are **flat ±5 per side**: 5 strikes below ATM, ATM, 5 above — 11 strikes, always
+odd, ATM always the centre at 09:15. Counting per side rather than per total is why
+oddness and centring fall out by construction instead of needing a check.
+
+### 5.2 Why Full mode
+
+Bid, ask and their quantities exist only in the Full packet's depth array. Ticker (16
+bytes) is LTP and timestamp; Quote (50 bytes) carries volume and *aggregate* buy/sell
+totals but no touch prices. Full (162 bytes) carries five depth levels of 20 bytes — bid
+qty, ask qty, bid orders, ask orders, bid price, ask price — where level 1 is the touch and
+the remaining four let a fill larger than one lot be priced.
+
+Spots stay in Ticker because ATM only needs a last price.
+
+20-level depth stays rejected: it caps at 50 instruments per connection, so 4,730 legs
+would need 95 connections against a ceiling of 5.
+
+### 5.3 Evaluation width is independent
+
+The console configures how many strikes either side of ATM the strategy *evaluates*:
+**±1 by default, ±2 optionally, ±3 available.** Boxes are formed from strike pairs inside
+that set.
+
+| eval | strikes | boxes per chain | across 215 | drift tolerance |
+|---|---|---|---|---|
+| ±1 | 3 | 3 | 645 | 4 strikes |
+| ±2 | 5 | 10 | 2,150 | 3 strikes |
+| ±3 | 7 | 21 | 4,515 | 2 strikes |
+
+Keeping the two numbers separate means retuning the console needs **no re-subscription**,
+and ordinary spot drift needs none either. Drift tolerance is the gap between subscription
+and evaluation width — how far ATM can walk before evaluation reaches past subscribed
+strikes. At the default ±1 that is 4 strikes, roughly 0.84% on NIFTY and over 5% on a
+median stock.
+
+This also settles the rayon question for now: 645 boxes per cycle at 4 Hz is arithmetic
+one core will not notice.
+
+### 5.4 Why ±5 flat, measured
+
+Complete front-expiry chains for all 215 are impossible, not merely expensive:
+
+| | underlyings | strikes | contracts |
+|---|---|---|---|
+| indices | 5 | 1,478 | 2,956 |
+| stocks | 210 | 13,530 | 27,030 |
+| **total** | **215** | **15,008** | **29,986** |
+
+With spots that is 30,201 instruments — over the 25,000 account ceiling by 5,201, and
+needing 7 connections against a cap of 5. Even stripping the spots and maxing all five
+connections leaves 4,986 contracts short. A strike window is the only way this universe
+exists at all.
+
+Flat scaling, all 215:
+
+| flat | options | +spots | conn | spare | index share | NIFTY cov | IDEA cov |
+|---|---|---|---|---|---|---|---|
+| ±4 | 3,870 | 4,085 | 1 | 915 | 90 | 0.8% | 26.7% |
+| **±5** | **4,730** | **4,945** | **1** | **55** | 110 | 1.1% | 33.3% |
+| ±6 | 5,590 | 5,805 | 2 | 4,195 | 130 | 1.3% | 40.0% |
+| ±8 | 7,310 | 7,525 | 2 | 2,475 | 170 | 1.7% | 53.3% |
+
+±5 is the widest flat window that fits one connection. ±6 crosses 5,000, and that is a
+code cost rather than a quota cost: the engine opens one socket today, so a second means a
+connection pool, per-socket subscribe sequences and independent backoff, with the failure
+mode that one socket dies and half the universe goes stale while `/ready` still reports
+connected. Not worth paying for strikes that go almost entirely to chains that cannot
+trade a box — at ±8 the five indices are 170 of 7,310 contracts, 2.3%.
+
+A per-underlying percentage band was evaluated and rejected. It is genuinely more
+efficient — `[4,10]` per side reaches ±1.8% index coverage in 3,990 contracts, better than
+flat ±8 at 7,310 — because strike step is not proportional to price, ranging from 0.138%
+of strike on NIFTYNXT50 to 6.667% on IDEA, a 48× spread. It was rejected because one flat
+number is simpler to reason about and to configure, and because the intended evaluation
+width of ±1 makes the extra index depth unnecessary: ±5 already gives four strikes of
+drift. Revisit if index re-centring turns out to be frequent in practice.
+
+### 5.5 The 55 spare slots
+
+The count is deterministic — exactly 11 strikes per chain regardless of how many NSE
+lists — so intraday strike additions do **not** consume the margin. Two things do:
+
+- **A growing F&O list.** Each new underlying costs 22 contracts plus one spot, so 55
+  spare absorbs two new names. NSE revises the list monthly, and the catalog is rebuilt
+  each trading day, so this surfaces at startup rather than mid-session.
+- **Re-centring transients.** Subscribing a shifted window before unsubscribing the old
+  one would briefly need up to 22 extra slots for that chain. **Unsubscribe first, then
+  subscribe.**
+
+The existing startup report already prints connections required plus spare or overflow
+against a single connection, so drift past the limit is caught on the next run rather
+than discovered as a second connection.
+
+### 5.6 Bootstrap sequence
+
+ATM needs a spot price and a spot price only arrives over the feed, so this is inherently
+two-stage:
+
+1. Subscribe the 215 spots in Ticker — 3 messages.
+2. Take the first print per underlying.
+3. ATM is the **nearest listed strike** to spot, taken from that chain's actual strike
+   ladder rather than by rounding spot to a step, because real ladders have holes.
+4. Select ATM ±5 and subscribe in Full — 48 messages.
+
+Before 09:15 the feed serves the previous close, so a universe seeded pre-open can be
+several strikes off after the opening gap. With four strikes of drift at eval ±1 an
+ordinary index gap is absorbed; a results-day gap on a single stock is not, so re-centring
+applies to a small subset and costs a handful of messages, not a rebuild. Hysteresis stops
+re-subscribe thrash when spot sits between two strikes.
+
+### 5.7 The depth gate
+
+A long box at `K1 < K2` is: buy `C(K1)`, sell `C(K2)`, buy `P(K2)`, sell `P(K1)`. The side
+that matters differs per leg:
+
+- **buy** legs need **ask** depth — `C(K1)`, `P(K2)`
+- **sell** legs need **bid** depth — `C(K2)`, `P(K1)`
+
+Gate: the minimum across those four of the correct-side quantity at the touch must be at
+least `lot_size × lots`. Lot size varies per underlying and is already parsed onto
+`OptionContract`. This matters because a box needs all four legs or none — a partial fill
+leaves naked directional risk, which is the one outcome this strategy exists to avoid.
+
+Most of the 210 stocks will probably fail this gate. IDEA at ₹15 with ₹1 strikes gives a
+box width of ₹1 against four bid-ask spreads. That can only be measured live, so plan for
+a working set: subscribe broad, record which names ever presented a fillable four-leg box,
+and reallocate slots to the names that actually trade.
+
+### 5.8 Unverified, each affecting the design
+
+- Can Ticker and Full subscriptions coexist on one connection? Request codes 15 and 21 are
+  separate messages; whether one socket accepts both is undocumented here. If not, spots
+  need their own connection — harmless at 215, and it would raise the option pool's margin
+  from 55 to 270.
+- Is there a rate limit on subscribe *messages*? 51 arrive back to back at the open.
+- Does 5,000 count distinct instruments or subscriptions, and does re-subscribing a
+  security in a different mode replace it or duplicate it?
+
+---
+
+## 6. Order postbacks
 
 `POST /dhan/order-updates` is registered with Dhan and currently has no handler.
 
@@ -362,7 +515,7 @@ Advisory, so hygiene rather than defence — the real protection is §4.1.
 
 ---
 
-## 6. Telegram
+## 7. Telegram
 
 Outbound only, so no public endpoint and no new attack surface: the engine POSTs to
 `api.telegram.org`. Bot token and chat id in `.env`.
@@ -380,7 +533,7 @@ Never send the access token, seed, TOTP or PIN. Telegram history is a secondary 
 If commands to the bot are wanted later, use long-polling rather than a webhook so no
 route is exposed.
 
-### 6.1 Cost and limits
+### 7.1 Cost and limits
 
 **The Bot API is free.** No monthly fee, no per-message charge, unlimited bots and
 messages. The only costs are the ones already being paid: the server, and outbound egress
@@ -411,7 +564,7 @@ fee in Stars. Irrelevant here, and recorded only so nobody mistakes it for a req
 
 ---
 
-## 7. Infrastructure
+## 8. Infrastructure
 
 Current: `t3.micro`, 2 vCPU, 1 GB, 24 GB, `ap-south-1b`, `43.204.232.197`.
 
@@ -435,7 +588,7 @@ source. That is unchanged and non-negotiable at 1–4 GB.
 
 ---
 
-## 8. Deferred, with reasons
+## 9. Deferred, with reasons
 
 **Rayon over the option chains.** Do not commit yet. Today only 5 index chains are
 subscribed — 2,956 options — and the 210 stock spots have no option pool. Box enumeration
@@ -463,7 +616,7 @@ thrash. Rewrite it against `Catalog`; do not recover the deleted `plan.rs`.
 
 ---
 
-## 9. Conventions this plan is bound by
+## 10. Conventions this plan is bound by
 
 From `README.md`, unchanged and applying to TypeScript as well as Rust:
 
