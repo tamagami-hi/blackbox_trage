@@ -84,7 +84,10 @@ The set is decided; see `ARCHITECTURE_PLAN.md` §5. Implementation is not starte
 WebSocket subscribe layer it depends on is reserved by the operator.
 
 - [ ] include OPTSTK in the option universe — today only `ChainKind::Index` is pooled
-- [ ] ATM as the nearest **listed** strike from the chain's own ladder, not spot ÷ step
+- [ ] strike eligibility: paired (both CE and PE) **and** on-scheme (largest remainder class
+      of the modal gap), so corporate-action ladders are excluded
+- [ ] ATM as the nearest **eligible** strike from the chain's own ladder, not spot ÷ step
+- [ ] median gap, never mean, and computed on eligible strikes only
 - [ ] flat ±5 per side, 11 strikes, odd and ATM-centred by construction
 - [ ] two-stage bootstrap: spots in Ticker, then legs in Full once a price prints
 - [ ] evaluation width configurable ±1/±2/±3, independent of the subscribed window

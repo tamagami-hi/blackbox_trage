@@ -364,7 +364,68 @@ Options are **flat ±5 per side**: 5 strikes below ATM, ATM, 5 above — 11 stri
 odd, ATM always the centre at 09:15. Counting per side rather than per total is why
 oddness and centring fall out by construction instead of needing a check.
 
-### 5.2 Why Full mode
+### 5.2 Strike eligibility: paired and on-scheme
+
+A strike enters the window only if it satisfies **both** rules. Verified against the
+2026-09-17 master; neither rule costs a single slot, because every one of the 215 chains
+still has at least 11 eligible strikes.
+
+**Paired.** The strike must carry both a CE and a PE. A box needs a call and a put at each
+of `K1` and `K2`, so a one-legged strike cannot form one and would waste a subscription
+slot. 30 strikes across 6 chains are unpaired, and they are **interior**, not at the ladder
+edge — `MPHASIS 2338` and `ULTRACEMCO 11360` both sit one strike from the middle. A window
+taken over listed strikes rather than eligible ones would silently subscribe up to three
+dead legs on `ULTRACEMCO`.
+
+**On-scheme.** The strike must belong to the chain's own strike ladder. Six chains carry a
+second, parallel ladder left behind by a corporate action, and it is not a data fault. Three
+independent proofs:
+
+- The off-scheme strikes exist **only in the front expiry**. `ULTRACEMCO` has 23 of them on
+  2026-09-29 and zero on 2026-10-27 and 2026-11-23, because an adjustment touches contracts
+  that existed at the time while later expiries are listed clean.
+- Within a chain every off-scheme strike shares **one constant remainder** — a uniformly
+  shifted ladder, not scattered noise:
+
+  | chain | modal step | off-scheme remainder | count |
+  |---|---|---|---|
+  | ULTRACEMCO | 100 | 60 | 16 |
+  | INDUSTOWER | 5 | 1 | 22 |
+  | KALYANKJIL | 10 | 5 | 18 |
+  | HINDPETRO | 10 | **0.75** | 12 |
+  | TECHM | 20 | — | 3 |
+  | MPHASIS | 50 | — | 1 |
+
+- `HINDPETRO`'s remainder is **0.75**. No exchange lists strikes at 75-paisa increments;
+  that value is only reachable by a ratio adjustment.
+
+This also answers how these names trade F&O normally with a leg missing: the clean ladder is
+fully paired and that is where trading happens. An adjustment rewrites **existing open
+contracts**, not the whole grid, so a one-sided adjusted contract exists wherever only that
+side had open interest.
+
+Pairing alone is insufficient. Of the 72 off-scheme strikes, only 29 are unpaired — the
+other 43 are paired and would pass a pairing filter, including all 12 of `HINDPETRO`'s. They
+are excluded anyway because adjusted contracts accrue no new open interest, so they would
+fail the depth gate later after spending a slot, and because interleaving two ladders
+corrupts any step calculation: `ULTRACEMCO`'s raw gap histogram reads 100×77, 200×18, 60×7,
+40×7, where the 60s and 40s are the two ladders crossing.
+
+Implementation: group eligible strikes by `strike % modal_gap` and keep the **largest**
+remainder class. That survives the case where adjusted strikes outnumber clean ones, which
+a plain `strike % step == 0` test would not.
+
+Checked and clear: lot size is identical on both ladders — `ULTRACEMCO` is 50 either way —
+so there is no quantity mismatch hazard in a box that mixed them.
+
+One residual case is not a corporate action. `PAYTM 1220 CE` is unpaired on an otherwise
+clean ladder, and its security id is `100611` while the neighbouring 1200 and 1240 pairs are
+`135920`–`135923`, a consecutive block. So 1220 was inserted later and alone — either a
+genuine one-sided on-demand strike or a propagation lag in the master. The pairing rule
+handles it either way, which is the point of having both filters rather than reasoning about
+causes at runtime.
+
+### 5.3 Why Full mode
 
 Bid, ask and their quantities exist only in the Full packet's depth array. Ticker (16
 bytes) is LTP and timestamp; Quote (50 bytes) carries volume and *aggregate* buy/sell
@@ -377,7 +438,7 @@ Spots stay in Ticker because ATM only needs a last price.
 20-level depth stays rejected: it caps at 50 instruments per connection, so 4,730 legs
 would need 95 connections against a ceiling of 5.
 
-### 5.3 Evaluation width is independent
+### 5.4 Evaluation width is independent
 
 The console configures how many strikes either side of ATM the strategy *evaluates*:
 **±1 by default, ±2 optionally, ±3 available.** Boxes are formed from strike pairs inside
@@ -398,7 +459,7 @@ median stock.
 This also settles the rayon question for now: 645 boxes per cycle at 4 Hz is arithmetic
 one core will not notice.
 
-### 5.4 Why ±5 flat, measured
+### 5.5 Why ±5 flat, measured
 
 Complete front-expiry chains for all 215 are impossible, not merely expensive:
 
@@ -437,7 +498,7 @@ number is simpler to reason about and to configure, and because the intended eva
 width of ±1 makes the extra index depth unnecessary: ±5 already gives four strikes of
 drift. Revisit if index re-centring turns out to be frequent in practice.
 
-### 5.5 The 55 spare slots
+### 5.6 The 55 spare slots
 
 The count is deterministic — exactly 11 strikes per chain regardless of how many NSE
 lists — so intraday strike additions do **not** consume the margin. Two things do:
@@ -453,7 +514,7 @@ The existing startup report already prints connections required plus spare or ov
 against a single connection, so drift past the limit is caught on the next run rather
 than discovered as a second connection.
 
-### 5.6 Bootstrap sequence
+### 5.7 Bootstrap sequence
 
 ATM needs a spot price and a spot price only arrives over the feed, so this is inherently
 two-stage:
@@ -470,7 +531,7 @@ ordinary index gap is absorbed; a results-day gap on a single stock is not, so r
 applies to a small subset and costs a handful of messages, not a rebuild. Hysteresis stops
 re-subscribe thrash when spot sits between two strikes.
 
-### 5.7 The depth gate
+### 5.8 The depth gate
 
 A long box at `K1 < K2` is: buy `C(K1)`, sell `C(K2)`, buy `P(K2)`, sell `P(K1)`. The side
 that matters differs per leg:
@@ -488,7 +549,7 @@ box width of ₹1 against four bid-ask spreads. That can only be measured live, 
 a working set: subscribe broad, record which names ever presented a fillable four-leg box,
 and reallocate slots to the names that actually trade.
 
-### 5.8 Unverified, each affecting the design
+### 5.9 Unverified, each affecting the design
 
 - Can Ticker and Full subscriptions coexist on one connection? Request codes 15 and 21 are
   separate messages; whether one socket accepts both is undocumented here. If not, spots
