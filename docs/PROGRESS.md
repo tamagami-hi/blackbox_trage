@@ -94,7 +94,10 @@ Status: `done` · `in progress` · `blocked` · `todo`
 
 ### Phase 3 — login sidecar
 
-- [ ] sidecar image with Playwright, `--memory=768m`, exits after the attempt
+- [ ] Node Playwright, Chromium only, pinned upstream image pulled on the VPS
+- [ ] login script mounted from the deploy tree, not baked into a shipped tarball
+- [ ] block images, fonts and media via route interception
+- [ ] `--shm-size=256m` or `--disable-dev-shm-usage`; `--memory=768m`; exits after the attempt
 - [ ] contract: phone + PIN + fresh TOTP + consent URL in, `tokenId` or typed failure out
 - [ ] screenshot and page URL on failure
 - [ ] scheduler: one unconditional login at a random moment in 08:00–08:30 IST

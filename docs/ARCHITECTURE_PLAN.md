@@ -190,6 +190,37 @@ official Playwright (Node or Python) inside the sidecar, or `chromiumoxide` for 
 Rust over CDP. Playwright is preferred: its auto-waiting is worth real money against a
 page we do not control.
 
+**Runtime: Node, not Python.** Playwright's core *is* a Node driver; the Python binding
+ships that same driver and talks to it over a pipe. Python therefore means three processes
+— interpreter, Node driver, browser — where Node means two, plus an IPC bridge and a
+slower cold start for no benefit. `chromiumoxide` would drop Node entirely and save
+perhaps 50 MB, but it trades away auto-waiting against a page we do not control, which is
+the wrong trade for something that runs once a day and must not fail at 08:00.
+
+The language is the small variable, though. Chromium dominates everything: roughly
+300–500 MB resident against Node's ~40 MB. What actually matters:
+
+- **Install Chromium only** — `playwright install --with-deps chromium`. The official
+  images bundle all three browser families and run 1.5–2 GB.
+- **Do not bundle the image into the release tarball.** Pin an upstream Playwright image
+  and pull it on the VPS, mounting the login script from the deploy tree — the same
+  pattern already used for Caddy, which is pulled rather than shipped. The script is one
+  file; shipping a 1.5 GB tarball on every deploy to send it is absurd.
+- **Block images, fonts and media** via route interception. On a login page this is the
+  single largest saving in both time and memory, and it costs three lines.
+- **`--disable-dev-shm-usage`, or `--shm-size=256m` on the container.** Docker's default
+  `/dev/shm` is 64 MB and Chromium crashes against it. This is the most commonly hit
+  gotcha in containerised Playwright and the failure looks like a mysterious browser
+  disconnect rather than a resource error.
+- `--disable-gpu` and `--disable-extensions`. Avoid `--single-process`, which saves memory
+  and breaks unpredictably. Avoid `--no-sandbox` unless the container makes it necessary;
+  it is the standard reflex and it removes a real boundary around a page we do not
+  control.
+
+Cold start is then dominated by Chromium launch (~1 s) and the login itself, so runtime
+choice is worth a few hundred milliseconds out of several seconds. It is the right call,
+just not the one that decides whether this fits on the box.
+
 Sidecar contract:
 
 - input: phone number, PIN, a fresh TOTP, and the consent URL
