@@ -1,0 +1,155 @@
+# Progress log
+
+Tracks the work in `ARCHITECTURE_PLAN.md`. Update the status column and the dated entries
+as work lands. `git log` remains the authoritative record of *why* each change was made;
+this file only answers *how much is done*.
+
+Status: `done` · `in progress` · `blocked` · `todo`
+
+---
+
+## Phases
+
+| # | Phase | Status | Notes |
+|---|---|---|---|
+| 0 | Subscription universe: NSE-only, front expiry, spot at top of hierarchy | **done** | 3,171 instruments, 1 connection, NIFTYFPI dropped |
+| 1 | Same-origin console: engine serves `ui/dist`, SSE envelope, readiness reasons | **done** | 42 Rust tests, 32 console tests, verified in Docker |
+| 2 | Auth rewrite: one OAuth mode, callback on engine listener, TOTP in-process | todo | blocks 3 |
+| 3 | Playwright login sidecar + 08:00–08:30 IST scheduler | todo | needs 2 |
+| 4 | Access control: `console.algogon.xyz`, Cloudflare Access + Google, robots | todo | must land before anything is public |
+| 5 | `POST /dhan/order-updates` postback journal | todo | endpoint already registered with Dhan |
+| 6 | Telegram notifier | todo | outbound only |
+| 7 | Deploy plumbing: `web/` + Caddy routing, VPS compose, export/deploy, CI | todo | touches the contract-bound pipeline |
+| 8 | Box-spread strategy | todo | after 0–7 are solid |
+
+---
+
+## Done
+
+### Phase 0 — subscription universe
+
+- NSE-only via one `SUBSCRIBED_SEGMENTS` table; BSE and MCX fall outside it.
+- Spot promoted to the top of the hierarchy: an underlying qualifies only if it resolves
+  to a genuine spot instrument. A chain without one is dropped and reported, never
+  approximated.
+- NIFTYFPI dropped. It was the only index chain with no `INDEX` row and had been
+  resolving to `NIFTYFPI-Sep2026-FUT`, a futures proxy carrying basis, whose security id
+  also changes at every expiry roll.
+- `IndexFuture` fallback deleted rather than left unreachable, which cascaded through
+  `SpotKind`, `classify`, three `spot_segment` arms, `SpotRow.expiry`, the `as_of`
+  parameter on `resolve_spots`, and `spot_index_future` across four consumers.
+- Verified: 215 spot (5 index + 210 equity), 2,956 index options, 3,171 total in 33
+  messages, 1 of 5 connections, 1,829 slots spare, 5 chains, all unique by
+  `(segment, security_id)`, largest batch exactly 100.
+
+### Phase 1 — same-origin console
+
+- `tower-http` `ServeDir`/`ServeFile` mounted as the axum fallback, so API routes win and
+  everything else serves the console with an `index.html` fallback for deep links.
+- Absent build degrades to API-only with a log line instead of failing to start.
+- SSE is now an envelope: `sequence`, `published_at_ms`, `feed_age_ms`,
+  `feed_silence_limit_ms`, `publish_interval_ms`, `state`. First frame is immediate, then
+  coalesced at `BLACKBOX_PUBLISH_INTERVAL_MS` (250 ms default, chosen for two cores).
+- `FEED_SILENCE_LIMIT_MS` is 40 s because that is when Dhan closes a silent connection —
+  the protocol's own definition, sent in the frame so the client holds no copy that drifts.
+- `/health` and `/ready` split into typed liveness and readiness; readiness names each
+  blocker in `reasons` and the console prints them verbatim. Readiness deliberately does
+  not gate on `frames > 0`, because the subscribe layer is reserved and `frames: 0` is
+  expected.
+- Console at `ui/`: React 19 + Vite + TypeScript, zustand store, tests in `ui/tests/`
+  mirroring `ui/src/` with an `EventSource` stub and typed payload factories.
+- Three-stage Dockerfile; compose derives the published port from `BLACKBOX_HTTP_PORT` and
+  binds it to `127.0.0.1` only, with `mem_limit: 512m`.
+- Verified end to end: 42 Rust tests, 32 console tests, zero clippy warnings, no `allow`
+  attributes; live probes of `/health`, `/ready`, `/api/state`, `/api/stream`, the SPA
+  fallback and both hashed assets; and a 96 MB image that, started with no credentials,
+  reported `profile: release`, served the console, and answered `/ready` 503 naming the
+  auth failure while staying up.
+
+---
+
+## Not started
+
+### Phase 2 — auth rewrite
+
+- [ ] delete `src/access_token/`, `tests/access_token/`, `AuthMode`, `select_mode`
+- [ ] confirm nothing load-bearing lives only in `access_token/expiry.rs`
+- [ ] confirm the surviving saved-session check verifies `client_id` and `api_key`
+- [ ] `DHAN_TOTP_SECRET` and in-process TOTP generation
+- [ ] move `GET /dhan/callback` onto the main router; relax the loopback restriction while
+      keeping the `tokenId` and exact-query-match checks
+- [ ] validate-before-consume on the callback, with an attempt cap
+- [ ] 409 when no login is pending
+- [ ] `login.consent_url` on the snapshot; `POST /api/dhan/login`
+- [ ] `/ready` reason distinguishing "waiting for login" from "auth rejected"
+- [ ] remove `DHAN_TOKEN_URL`, `TOKEN_PASSCODE`, `DHAN_ACCESS_TOKEN` and the README table
+- [ ] tests: TOTP vectors, callback validation, public-callback abuse, saved-session reuse
+
+### Phase 3 — login sidecar
+
+- [ ] sidecar image with Playwright, `--memory=768m`, exits after the attempt
+- [ ] contract: phone + PIN + fresh TOTP + consent URL in, `tokenId` or typed failure out
+- [ ] screenshot and page URL on failure
+- [ ] scheduler: one unconditional login at a random moment in 08:00–08:30 IST
+- [ ] retry with backoff until 09:05, then a Telegram alert
+- [ ] the engine performs the token exchange; the sidecar never sees the access token
+
+### Phase 4 — access control
+
+- [ ] Google OAuth client and Cloudflare identity provider
+- [ ] `console` DNS record, proxied, SSL/TLS **Full (strict)**
+- [ ] self-hosted Access application on `console.algogon.xyz`, Google only, One-time PIN off
+- [ ] Allow policy on an explicit email, never an email domain
+- [ ] confirm `algogon.xyz` stays open so Dhan can reach `/dhan/*`
+- [ ] close the origin bypass: Cloudflare ranges in the security group, or `cloudflared`
+- [ ] `robots.txt`, `X-Robots-Tag`, named AI agents, Cloudflare AI scraper block
+- [ ] verify the gate covers assets and not only `/api`
+
+### Phase 5 — postbacks
+
+- [ ] `POST /dhan/order-updates`, verbatim append to `data/execution/postbacks-<day>.jsonl`
+- [ ] 200 only once durable; size cap; stored/oversized/unwritable counters
+- [ ] establish whether Dhan signs postbacks
+
+### Phase 6 — Telegram
+
+- [ ] `notify()` seam, bot token and chat id in `.env`
+- [ ] login failure and prolonged feed disconnect alerts
+- [ ] never emit token, seed, TOTP or PIN
+
+### Phase 7 — deploy plumbing
+
+- [ ] Caddy routes `/dhan/*` to the engine and keeps `web/` at the apex
+- [ ] `console.algogon.xyz` proxied to the engine
+- [ ] `paths.json`, `export.sh` and the stack compose updated for `ui/dist` and the port
+- [ ] `release_manager/tests/` shell suites
+- [ ] `.github/workflows/ci.yml` covering Rust, console, shell and container
+- [ ] resize to `t3.medium` before the sidecar runs on the box
+
+### Phase 8 — strategy
+
+- [ ] instrument the hot path, then decide rayon and instance size from measurement
+- [ ] strike window against `Catalog`, with hysteresis
+- [ ] compare against `PV(W)`, not undiscounted `W`
+- [ ] margin cache; rank on `expected_net / margin`; peak-concurrent-margin accounting
+
+---
+
+## Open questions
+
+| question | why it matters | status |
+|---|---|---|
+| Is Dhan's second factor a TOTP or an SMS OTP? | SMS cannot be derived and would force the Telegram relay back into the login path | unverified |
+| Does `consentApp-login` round-trip a `state` parameter? | a nonce would be cleaner than exchange-then-validate | unverified |
+| Does Dhan sign order postbacks? | decides whether anything downstream may trust the body | unverified |
+| Is the Data API subscription active? | `DH-902` means the socket opens and no data arrives | unverified |
+
+---
+
+## Log
+
+**2026-09-17** — Phase 0 and Phase 1 landed. Architecture for phases 2–7 agreed and
+recorded in `ARCHITECTURE_PLAN.md`: one OAuth mode, self-generated TOTP, a Playwright
+sidecar on a randomised morning schedule, Cloudflare Access with Google on a separate
+console hostname, postback journalling, and outbound Telegram. `token_url` and `manual`
+are to be deleted once the automated login is proven, not before.
