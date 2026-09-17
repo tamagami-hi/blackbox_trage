@@ -1,3 +1,13 @@
+FROM node:24-bookworm-slim AS console
+
+WORKDIR /ui
+
+COPY ui/package.json ui/package-lock.json ./
+RUN npm ci --no-fund --no-audit
+
+COPY ui/ ./
+RUN npm run build
+
 FROM rust:1.98-slim-bookworm AS build
 
 WORKDIR /src
@@ -20,6 +30,7 @@ RUN apt-get update \
 RUN useradd --system --uid 10001 --home-dir /app --shell /usr/sbin/nologin blackbox
 
 COPY --from=build /out/blackbox_trage /usr/local/bin/blackbox_trage
+COPY --from=console /ui/dist /app/ui/dist
 
 ENV BLACKBOX_HOME=/app \
     TZ=Asia/Kolkata

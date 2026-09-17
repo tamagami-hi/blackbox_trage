@@ -1,0 +1,156 @@
+import { create } from "zustand";
+import type { Snapshot, StreamFrame } from "../types/api";
+import { api } from "../api/client";
+
+export type Link =
+  | "connecting"
+  | "open"
+  | "reconnecting"
+  | "unavailable"
+  | "not_ready";
+
+export const STREAM_SILENCE_GRACE = 3;
+
+export interface EngineStore {
+  snapshot: Snapshot | null;
+  link: Link;
+  synchronised: boolean;
+  sequence: number | null;
+  gaps: number;
+  feedAgeMs: number | null;
+  feedSilenceLimitMs: number | null;
+  publishIntervalMs: number | null;
+  receivedAt: number | null;
+  readyReasons: string[];
+  error: string | null;
+
+  connect: () => void;
+  applyFrame: (frame: StreamFrame) => void;
+  markReconnecting: () => void;
+  resync: () => Promise<void>;
+}
+
+let source: EventSource | null = null;
+
+export function closeStream() {
+  source?.close();
+  source = null;
+}
+
+export const streamSilenceMs = (publishIntervalMs: number | null): number =>
+  (publishIntervalMs ?? 250) * STREAM_SILENCE_GRACE;
+
+export const isStale = (
+  store: Pick<
+    EngineStore,
+    | "link"
+    | "synchronised"
+    | "feedAgeMs"
+    | "feedSilenceLimitMs"
+    | "publishIntervalMs"
+    | "receivedAt"
+  >,
+  now: number,
+): boolean => {
+  if (store.link !== "open" || !store.synchronised) {
+    return true;
+  }
+  if (
+    store.receivedAt !== null &&
+    now - store.receivedAt > streamSilenceMs(store.publishIntervalMs)
+  ) {
+    return true;
+  }
+  if (store.feedAgeMs !== null && store.feedSilenceLimitMs !== null) {
+    return store.feedAgeMs > store.feedSilenceLimitMs;
+  }
+  return false;
+};
+
+export const statusLabel = (link: Link, stale: boolean): string => {
+  if (link === "unavailable") return "engine unavailable";
+  if (link === "not_ready") return "engine not ready";
+  if (link === "connecting") return "connecting";
+  if (link === "reconnecting") return "reconnecting";
+  return stale ? "data stale" : "live";
+};
+
+const INITIAL = {
+  snapshot: null,
+  link: "connecting" as Link,
+  synchronised: false,
+  sequence: null,
+  gaps: 0,
+  feedAgeMs: null,
+  feedSilenceLimitMs: null,
+  publishIntervalMs: null,
+  receivedAt: null,
+  readyReasons: [] as string[],
+  error: null,
+};
+
+export const useEngine = create<EngineStore>((set, get) => ({
+  ...INITIAL,
+
+  applyFrame: (frame) => {
+    const previous = get().sequence;
+    const gaps =
+      previous !== null && frame.sequence > previous + 1
+        ? get().gaps + 1
+        : get().gaps;
+
+    set({
+      snapshot: frame.state,
+      sequence: frame.sequence,
+      gaps,
+      feedAgeMs: frame.feed_age_ms ?? null,
+      feedSilenceLimitMs: frame.feed_silence_limit_ms,
+      publishIntervalMs: frame.publish_interval_ms,
+      receivedAt: Date.now(),
+      link: "open",
+      error: null,
+    });
+  },
+
+  markReconnecting: () => {
+    set({ link: "reconnecting", synchronised: false });
+  },
+
+  resync: async () => {
+    try {
+      const ready = await api.ready();
+      set({
+        readyReasons: ready.reasons,
+        synchronised: true,
+        link: ready.ready ? "open" : "not_ready",
+      });
+    } catch (cause) {
+      set({ error: String(cause), link: "unavailable", synchronised: false });
+    }
+  },
+
+  connect: () => {
+    closeStream();
+    const stream = new EventSource("/api/stream");
+    source = stream;
+
+    stream.onopen = () => {
+      set({ link: "open", error: null });
+      void get().resync();
+    };
+
+    stream.onmessage = (event) => {
+      try {
+        get().applyFrame(JSON.parse(event.data) as StreamFrame);
+      } catch (cause) {
+        set({ error: `unreadable frame: ${String(cause)}` });
+      }
+    };
+
+    stream.onerror = () => {
+      get().markReconnecting();
+    };
+  },
+}));
+
+export const resetEngine = () => useEngine.setState({ ...INITIAL });

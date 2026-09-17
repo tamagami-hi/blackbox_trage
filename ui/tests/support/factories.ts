@@ -1,0 +1,97 @@
+import type {
+  CatalogView,
+  ChainView,
+  FeedView,
+  Readiness,
+  Snapshot,
+  StreamFrame,
+} from "../../src/types/api";
+
+export function chain(overrides: Partial<ChainView> = {}): ChainView {
+  return {
+    segment: "NSE_FNO",
+    symbol: "NIFTY",
+    expiry: "2026-09-22",
+    contracts: 472,
+    ...overrides,
+  };
+}
+
+export function catalog(overrides: Partial<CatalogView> = {}): CatalogView {
+  return {
+    spot_instruments: 215,
+    spot_messages: 3,
+    option_instruments: 2956,
+    option_messages: 30,
+    total_instruments: 3171,
+    total_messages: 33,
+    connections_required: 1,
+    index_underlyings: 5,
+    stock_underlyings: 210,
+    spot_index: 5,
+    spot_equity: 210,
+    dropped: ["NSE_FNO NIFTYFPI"],
+    chains: [
+      chain({ symbol: "BANKNIFTY", expiry: "2026-09-29", contracts: 728 }),
+      chain(),
+    ],
+    ...overrides,
+  };
+}
+
+export function feed(overrides: Partial<FeedView> = {}): FeedView {
+  return {
+    connected: true,
+    connects: 1,
+    disconnects: 0,
+    frames: 12,
+    bytes: 1620,
+    last_frame_at_ms: 1_700_000_000_500,
+    subscribed: 3171,
+    ...overrides,
+  };
+}
+
+export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
+  return {
+    version: "0.1.0",
+    profile: "release",
+    sequence: 1,
+    phase: "feed_connected",
+    phase_label: "feed connected",
+    detail: "",
+    started_at_ms: 1_700_000_000_000,
+    updated_at_ms: 1_700_000_000_500,
+    uptime_seconds: 1,
+    as_of: "2026-09-17",
+    catalog: catalog(),
+    feed: feed(),
+    ...overrides,
+  };
+}
+
+export function frame(overrides: Partial<StreamFrame> = {}): StreamFrame {
+  return {
+    sequence: 1,
+    published_at_ms: 1_700_000_000_500,
+    feed_age_ms: 40,
+    feed_silence_limit_ms: 40_000,
+    publish_interval_ms: 250,
+    state: snapshot(),
+    ...overrides,
+  };
+}
+
+export function readiness(overrides: Partial<Readiness> = {}): Readiness {
+  return {
+    ready: true,
+    phase: "feed connected",
+    detail: "",
+    reasons: [],
+    catalog_loaded: true,
+    instruments: 3171,
+    feed_connected: true,
+    feed_age_ms: 40,
+    ...overrides,
+  };
+}

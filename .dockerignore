@@ -12,3 +12,8 @@ README.md
 Dockerfile
 .dockerignore
 compose.yaml
+web/
+release_manager/
+ui/node_modules/
+ui/dist/
+ui/coverage/
