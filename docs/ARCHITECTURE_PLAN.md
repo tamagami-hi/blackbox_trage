@@ -64,6 +64,35 @@ keeps `/api/stream` same-origin for the console so the SSE design is unaffected.
 `web/` keeps its job: the public face at the apex. `ui/` is the console. They are
 different audiences and stay different artifacts.
 
+### 2.1 Console update model
+
+The publish rate is **250 ms (4 Hz) by default, tunable down to 1 Hz or 0.5 Hz** via
+`BLACKBOX_PUBLISH_INTERVAL_MS`. A 20 Hz console was explicitly rejected: nobody reads a
+screen that fast, and on two cores it spends CPU serialising snapshots that are discarded
+by the next repaint. The engine still processes every feed frame; only the wire is capped.
+
+On connect the console receives a **complete current snapshot immediately**, before any
+state change, so opening the page is never a blank wait. That is already implemented.
+
+The part that needs care: coalescing **skips** intermediate states rather than queueing
+them. If the engine goes `authenticating → auth_failed → authenticating` inside one
+250 ms window, the console sees only the last of those. `sequence` makes the loss visible
+— a gap proves something was missed — but a gap cannot say *what* was missed.
+
+That is acceptable for continuously varying numbers, where only the latest value matters,
+and unacceptable for **discrete events**, where the fact that a thing happened is the
+information: a login attempt, a feed disconnect, a rejected order, a postback arriving.
+Those must survive a coalesced window.
+
+**Decision: carry a bounded ring buffer of recent events on the snapshot**, appended by
+the engine and never overwritten by coalescing. A frame then answers both questions — the
+current state, and every discrete thing that happened since the client last saw one. The
+console renders it as a timeline. This keeps the wire slow without making the record
+lossy, and it means logging in later still shows what occurred while nobody was watching.
+
+Bounded, because it is a display aid and not the audit trail: durable history belongs in
+the postback journal and in Telegram, which are both append-only and survive a restart.
+
 ---
 
 ## 3. Authentication
@@ -319,6 +348,30 @@ Never send the access token, seed, TOTP or PIN. Telegram history is a secondary 
 
 If commands to the bot are wanted later, use long-polling rather than a webhook so no
 route is exposed.
+
+### 6.1 Cost and limits
+
+**The Bot API is free.** No monthly fee, no per-message charge, unlimited bots and
+messages. The only costs are the ones already being paid: the server, and outbound egress
+of a few kilobytes per message, which is negligible against AWS's free allowance.
+
+The constraints are rate limits, not money:
+
+| limit | value |
+|---|---|
+| messages per minute into one group | **20** |
+| messages per second across all chats | ~30 |
+| characters per message | 4,096 |
+
+Only the first one can realistically bite us. Normal operation is a handful of messages a
+day, but a burst — several legs filling at once, or a reconnect storm — could exceed 20 in
+a minute and start earning `429 Too Many Requests` with a `retry_after`. So the notifier
+needs to **batch related events into one message and honour `retry_after`** rather than
+sending one message per event. That is a design constraint on the notifier, not a billing
+concern.
+
+Telegram's Paid Broadcasts tier raises the ceiling to 1,000 per second for a per-message
+fee in Stars. Irrelevant here, and recorded only so nobody mistakes it for a requirement.
 
 ---
 

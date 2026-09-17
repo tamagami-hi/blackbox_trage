@@ -14,6 +14,7 @@ Status: `done` · `in progress` · `blocked` · `todo`
 |---|---|---|---|
 | 0 | Subscription universe: NSE-only, front expiry, spot at top of hierarchy | **done** | 3,171 instruments, 1 connection, NIFTYFPI dropped |
 | 1 | Same-origin console: engine serves `ui/dist`, SSE envelope, readiness reasons | **done** | 42 Rust tests, 32 console tests, verified in Docker |
+| 1b | Console update model: recent-events ring buffer so coalescing is not lossy | todo | 250 ms default agreed; no 20 Hz |
 | 2 | Auth rewrite: one OAuth mode, callback on engine listener, TOTP in-process | todo | blocks 3 |
 | 3 | Playwright login sidecar + 08:00–08:30 IST scheduler | todo | needs 2 |
 | 4 | Access control: `console.algogon.xyz`, Cloudflare Access + Google, robots | todo | must land before anything is public |
@@ -70,6 +71,12 @@ Status: `done` · `in progress` · `blocked` · `todo`
 
 ## Not started
 
+### Phase 1b — console update model
+
+- [ ] bounded ring buffer of discrete events on the snapshot, appended by the engine
+- [ ] console renders it as a timeline, so logging in shows what happened unobserved
+- [ ] confirm the publish default: 250 ms, tunable to 1 Hz or 0.5 Hz, never 20 Hz
+
 ### Phase 2 — auth rewrite
 
 - [ ] delete `src/access_token/`, `tests/access_token/`, `AuthMode`, `select_mode`
@@ -114,6 +121,7 @@ Status: `done` · `in progress` · `blocked` · `todo`
 ### Phase 6 — Telegram
 
 - [ ] `notify()` seam, bot token and chat id in `.env`
+- [ ] batch related events into one message; honour `retry_after` on 429
 - [ ] login failure and prolonged feed disconnect alerts
 - [ ] never emit token, seed, TOTP or PIN
 
@@ -153,3 +161,9 @@ recorded in `ARCHITECTURE_PLAN.md`: one OAuth mode, self-generated TOTP, a Playw
 sidecar on a randomised morning schedule, Cloudflare Access with Google on a separate
 console hostname, postback journalling, and outbound Telegram. `token_url` and `manual`
 are to be deleted once the automated login is proven, not before.
+
+Two refinements after that: the console publishes at 250 ms and a 20 Hz stream was
+rejected, with a recent-events ring buffer added as Phase 1b so coalescing cannot hide a
+discrete event from someone who logs in later. And the Telegram Bot API was confirmed
+free — the only real constraint is 20 messages per minute into one group, which makes
+batching a design requirement of the notifier rather than an optimisation.
