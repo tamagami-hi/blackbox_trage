@@ -14,13 +14,13 @@ Status: `done` · `in progress` · `blocked` · `todo`
 |---|---|---|---|
 | 0 | Subscription universe: NSE-only, front expiry, spot at top of hierarchy | **done** | 3,171 instruments, 1 connection, NIFTYFPI dropped |
 | 1 | Same-origin console: engine serves `ui/dist`, SSE envelope, readiness reasons | **done** | 42 Rust tests, 32 console tests, verified in Docker |
-| 1b | Console update model: recent-events ring buffer so coalescing is not lossy | todo | 250 ms default agreed; no 20 Hz |
+| 1b | Console update model: recent-events ring buffer so coalescing is not lossy | **done** | 200-entry ring, rendered as a timeline |
 | 1c | Subscription universe: 215 spots + flat ±5 option window, Full mode | todo | **set decided**: 4,945 instruments, 1 connection |
-| 2 | Auth rewrite: one OAuth mode, callback on engine listener, TOTP in-process | todo | blocks 3 |
+| 2 | Auth rewrite: one OAuth mode, callback on engine listener, TOTP in-process | **done** | seed still to be supplied by the operator |
 | 3 | Playwright login sidecar + 08:00–08:30 IST scheduler | todo | needs 2 |
-| 4 | Access control: `console.algogon.xyz`, Cloudflare Access + Google, robots | todo | must land before anything is public |
-| 5 | `POST /dhan/order-updates` postback journal | todo | endpoint already registered with Dhan |
-| 6 | Telegram notifier | todo | outbound only |
+| 4 | Access control: `console.algogon.xyz`, Cloudflare Access + Google, robots | **partial** | robots and headers done; dashboard not configured |
+| 5 | `POST /dhan/order-updates` postback journal | **done** | verbatim, fsync before 200, 0600 |
+| 6 | Telegram notifier | **done** | outbound seam; token not yet set |
 | 7 | Deploy plumbing: `web/` + Caddy routing, VPS compose, export/deploy, CI | todo | touches the contract-bound pipeline |
 | 8 | Box-spread strategy | todo | after 0–7 are solid |
 
@@ -170,6 +170,8 @@ WebSocket subscribe layer it depends on is reserved by the operator.
 
 | question | why it matters | status |
 |---|---|---|
+| Why does `auth.dhan.co/app/generate-consent` answer **HTTP 401**? | blocks every login, automated or manual. Observed live. Most likely the app credentials in `.env` are stale after a new API key was generated | **open, blocking** |
+| Are the WebSocket resets caused by stale app credentials rather than market hours? | a revoked app would fail the feed identically, and this is a better fit than the market-hours theory | unverified |
 | Is Dhan's second factor a TOTP or an SMS OTP? | SMS cannot be derived and would force the Telegram relay back into the login path | unverified |
 | Does `consentApp-login` round-trip a `state` parameter? | a nonce would be cleaner than exchange-then-validate | unverified |
 | Does Dhan sign order postbacks? | decides whether anything downstream may trust the body | unverified |
@@ -204,3 +206,37 @@ simplicity, recorded with its numbers in case index re-centring proves frequent.
 evaluation window is a separate console setting, defaulting to ±1, which leaves four
 strikes of drift tolerance and incidentally settles the rayon question — 645 boxes per
 cycle is nothing.
+
+
+**2026-09-18** — Structural rebuild landed across three commits.
+
+`9cf326b` collapsed authentication to one OAuth path. `src/access_token/`, `dhan_auth.rs`,
+`AuthMode` and `select_mode` are gone, along with `DHAN_TOKEN_URL`, `TOKEN_PASSCODE`,
+`TOKEN_KEY` and `DHAN_ACCESS_TOKEN`. The callback moved onto the engine's own listener at
+the path taken from `DHAN_REDIRECT_URL`, so `https://algogon.xyz/dhan/callback` works and
+port 8787 is gone. The gate validates before consuming and caps attempts at 20, so a public
+route cannot lose a login to junk or be used as an unbounded proxy to `auth.dhan.co`. TOTP
+is generated in process against the RFC 6238 vectors. Also added the 200-entry event ring,
+`POST /dhan/order-updates`, the Telegram seam and `POST /api/dhan/login`.
+
+`e0bff43` put the login panel, event timeline and postback counters on the console, and
+fixed a measured 45 second delay between pressing the login button and the engine acting —
+the backoff sleep now races the request.
+
+`1399c34` added `/robots.txt` naming ten AI crawlers plus an `X-Robots-Tag` layer on every
+response. Hygiene only; the real gate is Access on a separate hostname and is not
+configured.
+
+Three bugs were caught by tests before they shipped: `parse_redirect` accepted
+`/dhan/{id}` because `Url::parse` percent-encodes braces; the callback tests raced on a
+process-wide static; and Telegram's `clamp` split multibyte text while still overshooting
+the limit.
+
+Two findings, neither a code problem. Dhan's own support page establishes the feed is
+**second-by-second snapshot data, not tick-by-tick**, and only served during market hours —
+so a publish interval under 250 ms is pointless and quotes can be a second stale. And a
+forced login returned **HTTP 401** from `generate-consent`, which is now the blocking item:
+the app credentials in `.env` appear stale after the new API key was generated.
+
+Reserved and untouched: the WebSocket subscribe layer and packet decoding. Phase 1c is
+therefore specified but not built.

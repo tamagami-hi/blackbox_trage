@@ -93,6 +93,26 @@ lossy, and it means logging in later still shows what occurred while nobody was 
 Bounded, because it is a display aid and not the audit trail: durable history belongs in
 the postback journal and in Telegram, which are both append-only and survive a restart.
 
+### 2.2 Feed cadence, established
+
+Dhan support states plainly that the WebSocket is **not tick-by-tick**: it is *event-based
+snapshot data delivered on a second-by-second basis*, accessible **during market hours**
+for all supported instruments.
+
+Three consequences:
+
+- Each instrument updates on its own event, not in a synchronised global wave, but no
+  instrument refreshes faster than roughly 1 Hz.
+- A console publish interval below 250 ms therefore buys nothing — the source is slower
+  than the wire. 250 ms stands as the floor worth using.
+- **Quotes can be up to a second stale.** For a box that is material: the edge is a few
+  rupees against a width, and a second is long enough for it to disappear. The depth gate
+  and `feed_age_ms` exist precisely so a stale book is visible rather than assumed fresh.
+
+"During market hours" is also the most likely explanation for connections being reset
+immediately after a successful handshake outside them — though see §5.9, since stale app
+credentials now look like a better fit.
+
 ---
 
 ## 3. Authentication
@@ -550,6 +570,14 @@ a working set: subscribe broad, record which names ever presented a fillable fou
 and reallocate slots to the names that actually trade.
 
 ### 5.9 Unverified, each affecting the design
+
+**Blocking, observed live:** `auth.dhan.co/app/generate-consent` answers **HTTP 401** with
+the credentials currently in `.env`, so no login can complete — automated or manual. The
+likely cause is that generating the new API key left the old `app_id`/`app_secret` stale.
+This also fits the WebSocket resets better than the market-hours theory: a revoked app
+would fail the feed handshake the same way, immediately after a successful upgrade.
+Re-copy the key and secret for `arbitrage_algo` from the Dhan dashboard before anything
+else is diagnosed.
 
 - Can Ticker and Full subscriptions coexist on one connection? Request codes 15 and 21 are
   separate messages; whether one socket accepts both is undocumented here. If not, spots

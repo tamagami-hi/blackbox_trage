@@ -73,7 +73,8 @@ not in a comment and not in a chat log that will be lost.
 ```sh
 cargo run                  # normal startup
 cargo run -- --catalog     # build and write the subscription list, no login
-cargo run -- --dhan-login  # force a fresh browser login
+cargo run -- --dhan-login  # force a fresh login
+cargo run -- --totp        # print the current 2FA code and its remaining validity
 ```
 
 Configuration lives in `.env`. Paths resolve at runtime against `BLACKBOX_HOME`, which
@@ -141,6 +142,10 @@ the browser talks to a single origin and no CORS or second web server is involve
 | `/ready` | readiness — 503 with a `reasons` array until the engine has a usable feed |
 | `/api/state` | the JSON snapshot every consumer reads |
 | `/api/stream` | server-sent events, one frame on connect and then on change |
+| `/api/dhan/login` | POST, forces a fresh Dhan login and breaks the retry backoff |
+| `/dhan/callback` | the OAuth callback, at the path taken from `DHAN_REDIRECT_URL` |
+| `/dhan/order-updates` | POST, journals Dhan order postbacks verbatim |
+| `/robots.txt` | disallows everything, naming the AI crawlers that ignore wildcards |
 | anything else | the built console from `ui/dist`, falling back to `index.html` |
 
 The HTTP server starts **before** authentication and never dies with it, so a missing
@@ -173,7 +178,20 @@ is chosen for the two-core deployment target rather than for a workstation.
 
 `/api/state` and `/api/stream` have **no authentication**. The container publishes its
 port on `127.0.0.1` only and access control belongs at the edge, so do not expose these
-routes publicly without an authenticating proxy in front of them.
+routes publicly without an authenticating proxy in front of them. Every response carries
+`X-Robots-Tag: noindex, nofollow, noarchive, nosnippet`, but that is hygiene rather than
+protection — a gate has to cover the static assets too, not only `/api`, because a
+downloadable bundle leaks the endpoint list even when the data behind it is protected.
+
+`/dhan/callback` and `/dhan/order-updates` are the exception: Dhan's servers call them and
+cannot authenticate, so they must stay reachable. That is why the console belongs on a
+separate hostname rather than behind a path rule on the same one.
+
+The engine also records a bounded ring of discrete events — phase changes, login attempts,
+disconnects, postbacks — on the snapshot. Coalescing skips intermediate states rather than
+queueing them, which is fine for a number whose latest value is all that matters and wrong
+for an event, where the fact that it happened *is* the information. The ring is what lets
+the console show what occurred while nobody was watching.
 
 ### Building and developing the console
 
@@ -208,44 +226,50 @@ Deploy to AWS `ap-south-1` (Mumbai). Dhan's infrastructure is in Mumbai, and a U
 adds roughly 200ms round trip, which is longer than the opportunities this strategy is
 looking for.
 
-### Authentication in a container
-
-`web` mode cannot run headless — it shells out to `xdg-open` and waits on a loopback
-callback that nothing can reach. Two workable options:
-
-- `token_url`, the only mode that runs fully unattended.
-- Bootstrap once: run `cargo run -- --dhan-login` locally, then copy
-  `data/sessions/dhan_oauth.json` into the volume. The container reuses it until it
-  expires, which for a Dhan token means within 24 hours.
-
 ## Authentication
 
-A Dhan access token is valid for 24 hours and is saved under `data/sessions/`.
-Startup reuses a saved token when one is still valid, so neither login route runs.
-Only when there is no usable token does it fall back to `DHAN_AUTH_MODE`:
+There is one authentication path: Dhan's OAuth consent flow. The only variable is who
+drives the browser — an automation normally, a human as a fallback — which is an actor, not
+a mode, so there is nothing to configure.
 
-| `DHAN_AUTH_MODE` | Source | Needs |
-| --- | --- | --- |
-| `web` (or `oauth`) | Dhan browser consent, with a local callback | `DHAN_CLIENT_ID`, `DHAN_API_KEY`, `DHAN_API_SECRET`, `DHAN_REDIRECT_URL` |
-| `token_url` | Cal Spread token route, passcode in a header | `DHAN_CLIENT_ID`, `DHAN_API_KEY`, `DHAN_TOKEN_URL`, `TOKEN_PASSCODE` |
-| `manual` | A token you paste in yourself | `DHAN_CLIENT_ID`, `DHAN_API_KEY`, `DHAN_ACCESS_TOKEN` |
+| variable | purpose |
+| --- | --- |
+| `DHAN_CLIENT_ID`, `DHAN_API_KEY`, `DHAN_API_SECRET` | the app, from the Dhan dashboard |
+| `DHAN_REDIRECT_URL` | must match the Redirect URL registered against that key |
+| `DHAN_ACCOUNT_ID`, `DHAN_ACCOUNT_PIN` | filled into Dhan's login form by the automation |
+| `DHAN_TOTP_SECRET` | the base32 authenticator seed |
 
-An explicit mode always wins. With no mode set, a nonempty `DHAN_ACCESS_TOKEN` means
-`manual`, otherwise `token_url`.
+A token lasts 24 hours and is saved under `data/sessions/`. Startup reuses a saved session
+when it is still valid, and only reuses it when its recorded client ID and API key match
+`.env`, so switching accounts cannot send the previous account's token to the feed.
 
-`manual` is never short-circuited by a saved token: a token you supplied is an
-instruction, not a fallback. `--dhan-login` always forces a fresh browser login.
+The callback arrives on **the engine's own listener**, on the path taken from
+`DHAN_REDIRECT_URL`. No separate callback port is opened, and the same code serves a public
+`https://algogon.xyz/dhan/callback` and a local `http://127.0.0.1:8081/dhan/callback`.
+Register the URL with your Dhan app; the engine logs which path it is serving at startup.
 
-Two session files exist because the two routes save separately — `token_url` writes
-`dhan_access_token.json`, `web` writes `dhan_oauth.json`. Both are checked, so switching
-modes does not discard a token that is still good. A saved token is only reused when its
-recorded client ID and API key match `.env`.
+Because that route is public, it validates before consuming: a malformed callback is
+refused without ending the login, the genuine one is still accepted afterwards, and
+attempts are capped so the route cannot be used as an unbounded proxy to `auth.dhan.co`.
 
-Register this redirect URL with your Dhan app for `web` mode:
+`DHAN_TOTP_SECRET` is what removes the human. A TOTP is `HMAC-SHA1(seed, unix_time / 30)`,
+so holding the enrolment seed lets the engine derive the six digits itself — no relay, no
+second failure domain. Without it only a manual browser login works, and the console reports
+`login.totp_configured` as false rather than implying readiness. Use `--totp` to check a
+seed once it is set.
 
-```
-http://127.0.0.1:8787/dhan/callback
-```
+`POST /api/dhan/login` forces a fresh login on demand and interrupts the retry backoff.
+
+### Running the login in a container
+
+The browser step cannot run inside the engine image: Chromium is 300–500 MB resident and
+the deployment target has 1 GB. It belongs in a separate container that lives for the
+length of one login and then exits, and the engine passes it the six TOTP digits so the
+seed never leaves the engine. That automation is not built yet.
+
+Until it is, bootstrap by running `cargo run -- --dhan-login` where you can reach a browser
+and copying `data/sessions/dhan_oauth.json` into the volume. The container reuses it until
+it expires, which for a Dhan token means within 24 hours.
 
 ## Instrument master
 
@@ -261,16 +285,18 @@ src/
   access_token/   token route fetch, expiry resolution, on-disk token cache
   config.rs       .env loading and BLACKBOX_HOME path resolution
   dhan_api/
-    dhan_auth.rs  mode selection and saved-token reuse
-    dhan_oauth/   browser consent flow and its session file
+    dhan_oauth/   consent flow, the callback gate, the session file, TOTP
     instruments/  instrument master parsing, spot resolution, subscription pools
     dhan_ws.rs    live feed socket
     instrument_dl.rs  instrument master download
+  execution/      the order side: the postback journal
+  notify/         outbound notification over Telegram
   server/         HTTP, SSE, engine supervision, and the state every consumer reads
 data/
   instruments/    instrument master CSV per date (gitignored)
   subscriptions/  the subscription master list per date (gitignored)
   sessions/       saved tokens (gitignored, owner-only)
+  execution/      order postbacks, appended verbatim per day (gitignored)
 tests/            mirrors src, for the sensitive areas only
 ui/src/           the operator console, served by the engine at its own origin
 ui/tests/         console tests mirroring ui/src
