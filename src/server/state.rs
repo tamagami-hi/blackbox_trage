@@ -1,4 +1,6 @@
+use std::collections::VecDeque;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
 use tokio::sync::watch;
@@ -117,7 +119,42 @@ pub(crate) struct FeedView {
     pub(crate) bytes: u64,
     pub(crate) last_frame_at_ms: Option<i64>,
     pub(crate) subscribed: usize,
+    pub(crate) postbacks_stored: u64,
+    pub(crate) postbacks_rejected: u64,
+    pub(crate) postbacks_failed: u64,
 }
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub(crate) struct LoginView {
+    pub(crate) pending: bool,
+    pub(crate) totp_configured: bool,
+    pub(crate) consent_url: Option<String>,
+    pub(crate) requested_at_ms: Option<i64>,
+    pub(crate) completed_at_ms: Option<i64>,
+    pub(crate) attempts: u64,
+    pub(crate) failures: u64,
+    pub(crate) last_error: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum EventKind {
+    Phase,
+    Login,
+    Feed,
+    Catalog,
+    Postback,
+    Problem,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct Event {
+    pub(crate) at_ms: i64,
+    pub(crate) kind: EventKind,
+    pub(crate) text: String,
+}
+
+pub(crate) const MAX_EVENTS: usize = 200;
 
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct Snapshot {
@@ -133,6 +170,8 @@ pub(crate) struct Snapshot {
     pub(crate) as_of: Option<String>,
     pub(crate) catalog: Option<CatalogView>,
     pub(crate) feed: FeedView,
+    pub(crate) login: LoginView,
+    pub(crate) events: VecDeque<Event>,
 }
 
 impl Snapshot {
@@ -150,6 +189,22 @@ impl Snapshot {
             as_of: None,
             catalog: None,
             feed: FeedView::default(),
+            login: LoginView {
+                totp_configured: crate::dhan_api::dhan_oauth::totp::is_configured(),
+                ..LoginView::default()
+            },
+            events: VecDeque::new(),
+        }
+    }
+
+    fn record(&mut self, kind: EventKind, text: impl Into<String>, now: i64) {
+        self.events.push_back(Event {
+            at_ms: now,
+            kind,
+            text: text.into(),
+        });
+        while self.events.len() > MAX_EVENTS {
+            self.events.pop_front();
         }
     }
 
@@ -163,6 +218,7 @@ impl Snapshot {
 #[derive(Clone)]
 pub(crate) struct EngineState {
     sender: Arc<watch::Sender<Snapshot>>,
+    login_requested: Arc<AtomicBool>,
 }
 
 impl EngineState {
@@ -170,7 +226,17 @@ impl EngineState {
         let (sender, _) = watch::channel(Snapshot::new(now_millis()));
         Self {
             sender: Arc::new(sender),
+            login_requested: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    pub(crate) fn request_login(&self) {
+        self.login_requested.store(true, Ordering::SeqCst);
+        self.note(EventKind::Login, "a fresh login was requested");
+    }
+
+    pub(crate) fn take_login_request(&self) -> bool {
+        self.login_requested.swap(false, Ordering::SeqCst)
     }
 
     pub(crate) fn subscribe(&self) -> watch::Receiver<Snapshot> {
@@ -183,10 +249,10 @@ impl EngineState {
         snapshot
     }
 
-    fn update(&self, apply: impl FnOnce(&mut Snapshot)) {
+    fn update(&self, apply: impl FnOnce(&mut Snapshot, i64)) {
         self.sender.send_modify(|snapshot| {
-            apply(snapshot);
             let now = now_millis();
+            apply(snapshot, now);
             snapshot.sequence += 1;
             snapshot.updated_at_ms = now;
             snapshot.uptime_seconds = (now - snapshot.started_at_ms) / 1_000;
@@ -195,46 +261,162 @@ impl EngineState {
     }
 
     pub(crate) fn set_phase(&self, phase: Phase, detail: impl Into<String>) {
-        self.update(|snapshot| {
+        let detail = detail.into();
+        self.update(move |snapshot, now| {
+            let changed = snapshot.phase != phase;
             snapshot.phase = phase;
-            snapshot.detail = detail.into();
+            snapshot.detail = detail.clone();
+            if changed {
+                let text = if detail.is_empty() {
+                    phase.label().to_owned()
+                } else {
+                    format!("{}: {}", phase.label(), truncate(&detail))
+                };
+                let kind = if matches!(phase, Phase::AuthFailed | Phase::InstrumentsFailed) {
+                    EventKind::Problem
+                } else {
+                    EventKind::Phase
+                };
+                snapshot.record(kind, text, now);
+            }
         });
+    }
+
+    pub(crate) fn note(&self, kind: EventKind, text: impl Into<String>) {
+        let text = text.into();
+        self.update(move |snapshot, now| snapshot.record(kind, text, now));
     }
 
     pub(crate) fn set_catalog(&self, as_of: &str, catalog: &Catalog) {
         let view = CatalogView::from_catalog(catalog);
         let subscribed = catalog.len();
-        self.update(|snapshot| {
-            snapshot.as_of = Some(as_of.to_owned());
+        let chains = view.chains.len();
+        let as_of = as_of.to_owned();
+        self.update(move |snapshot, now| {
+            snapshot.record(
+                EventKind::Catalog,
+                format!("{subscribed} instruments over {chains} chains for {as_of}"),
+                now,
+            );
+            snapshot.as_of = Some(as_of);
             snapshot.catalog = Some(view);
             snapshot.feed.subscribed = subscribed;
         });
     }
 
+    pub(crate) fn login_requested(&self) {
+        self.update(|snapshot, now| {
+            snapshot.login.pending = true;
+            snapshot.login.totp_configured = crate::dhan_api::dhan_oauth::totp::is_configured();
+            snapshot.login.consent_url = None;
+            snapshot.login.requested_at_ms = Some(now);
+            snapshot.login.attempts += 1;
+            snapshot.login.last_error = None;
+            snapshot.record(EventKind::Login, "login started", now);
+        });
+    }
+
+    pub(crate) fn login_consent(&self, url: &str) {
+        let url = url.to_owned();
+        self.update(move |snapshot, now| {
+            snapshot.login.consent_url = Some(url);
+            snapshot.record(EventKind::Login, "consent URL published", now);
+        });
+    }
+
+    pub(crate) fn login_succeeded(&self) {
+        self.update(|snapshot, now| {
+            snapshot.login.pending = false;
+            snapshot.login.consent_url = None;
+            snapshot.login.completed_at_ms = Some(now);
+            snapshot.login.last_error = None;
+            snapshot.record(EventKind::Login, "login complete", now);
+        });
+    }
+
+    pub(crate) fn login_failed(&self, detail: impl Into<String>) {
+        let detail = truncate(&detail.into());
+        self.update(move |snapshot, now| {
+            snapshot.login.pending = false;
+            snapshot.login.consent_url = None;
+            snapshot.login.failures += 1;
+            snapshot.login.last_error = Some(detail.clone());
+            snapshot.record(EventKind::Problem, format!("login failed: {detail}"), now);
+        });
+    }
+
     pub(crate) fn feed_connected(&self) {
-        self.update(|snapshot| {
+        self.update(|snapshot, now| {
             snapshot.phase = Phase::FeedConnected;
             snapshot.detail = String::new();
             snapshot.feed.connected = true;
             snapshot.feed.connects += 1;
+            snapshot.record(EventKind::Feed, "feed connected", now);
         });
     }
 
     pub(crate) fn feed_disconnected(&self, detail: impl Into<String>) {
-        self.update(|snapshot| {
+        let detail = truncate(&detail.into());
+        self.update(move |snapshot, now| {
             snapshot.phase = Phase::FeedDisconnected;
-            snapshot.detail = detail.into();
+            snapshot.detail = detail.clone();
             snapshot.feed.connected = false;
             snapshot.feed.disconnects += 1;
+            snapshot.record(EventKind::Feed, format!("feed disconnected: {detail}"), now);
         });
     }
 
     pub(crate) fn feed_frame(&self, bytes: usize) {
-        self.update(|snapshot| {
+        self.update(|snapshot, now| {
             snapshot.feed.frames += 1;
             snapshot.feed.bytes += bytes as u64;
-            snapshot.feed.last_frame_at_ms = Some(now_millis());
+            snapshot.feed.last_frame_at_ms = Some(now);
         });
+    }
+
+    pub(crate) fn postback(&self, outcome: PostbackOutcome, bytes: usize) {
+        self.update(move |snapshot, now| {
+            match outcome {
+                PostbackOutcome::Stored => snapshot.feed.postbacks_stored += 1,
+                PostbackOutcome::Oversized => snapshot.feed.postbacks_rejected += 1,
+                PostbackOutcome::Unwritable => snapshot.feed.postbacks_failed += 1,
+            }
+            let kind = match outcome {
+                PostbackOutcome::Stored => EventKind::Postback,
+                _ => EventKind::Problem,
+            };
+            snapshot.record(
+                kind,
+                format!("postback {}, {bytes} bytes", outcome.label()),
+                now,
+            );
+        });
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum PostbackOutcome {
+    Stored,
+    Oversized,
+    Unwritable,
+}
+
+impl PostbackOutcome {
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Stored => "stored",
+            Self::Oversized => "rejected as oversized",
+            Self::Unwritable => "could not be written",
+        }
+    }
+}
+
+fn truncate(value: &str) -> String {
+    const LIMIT: usize = 160;
+    let single = value.replace('\n', " ");
+    match single.char_indices().nth(LIMIT) {
+        Some((at, _)) => format!("{}...", &single[..at]),
+        None => single,
     }
 }
 

@@ -2,15 +2,17 @@ use std::time::Duration;
 
 use anyhow::Result;
 
-use crate::dhan_api::dhan_auth::get_dhan_credentials;
+use crate::dhan_api::dhan_oauth;
 use crate::dhan_api::dhan_ws::ws_dhan_connection;
 use crate::dhan_api::instrument_dl::download_instrument_master;
 use crate::dhan_api::instruments::{Catalog, build_catalog, ist_today, load_instrument_master};
+use crate::notify::{Severity, notify};
 use crate::server::report::report_catalog;
 use crate::server::state::{EngineState, Phase};
 
 const RETRY_MIN: Duration = Duration::from_secs(5);
 const RETRY_MAX: Duration = Duration::from_secs(300);
+const DISCONNECTS_BEFORE_ALERT: u64 = 5;
 
 pub(crate) async fn run(engine: EngineState) -> Result<()> {
     let mut backoff = RETRY_MIN;
@@ -31,6 +33,17 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
             }
         }
 
+        let snapshot = engine.snapshot();
+        if snapshot.feed.disconnects == DISCONNECTS_BEFORE_ALERT {
+            notify(
+                Severity::Problem,
+                format!(
+                    "the market feed has disconnected {} times; last reason: {}",
+                    snapshot.feed.disconnects, snapshot.detail
+                ),
+            );
+        }
+
         println!("retrying in {}s", backoff.as_secs());
         tokio::time::sleep(backoff).await;
         backoff = (backoff * 2).min(RETRY_MAX);
@@ -39,11 +52,19 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
 
 async fn cycle(engine: &EngineState, loaded_for: &mut Option<String>) -> Result<()> {
     engine.set_phase(Phase::Authenticating, "");
-    let credentials = match get_dhan_credentials().await {
+
+    let forced = engine.take_login_request();
+    let credentials = if forced {
+        dhan_oauth::login(engine).await.map(Into::into)
+    } else {
+        dhan_oauth::get_credentials(engine).await
+    };
+    let credentials = match credentials {
         Ok(credentials) => credentials,
         Err(error) => {
             let detail = format!("{error:#}");
             engine.set_phase(Phase::AuthFailed, detail.clone());
+            notify(Severity::Problem, format!("Dhan login failed: {detail}"));
             anyhow::bail!(detail);
         }
     };

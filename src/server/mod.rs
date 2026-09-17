@@ -16,6 +16,23 @@ pub(crate) async fn catalog_only() -> Result<()> {
     Ok(())
 }
 
+pub(crate) async fn login_only() -> Result<()> {
+    let engine = EngineState::new();
+    let addr = http::listen_addr()?;
+
+    let serving = tokio::spawn({
+        let engine = engine.clone();
+        async move { http::serve(engine, addr).await }
+    });
+
+    let outcome = crate::dhan_api::dhan_oauth::login(&engine).await;
+    serving.abort();
+
+    outcome.map(|_| {
+        println!("Start the engine without --dhan-login to run it.");
+    })
+}
+
 pub(crate) async fn run() -> Result<()> {
     let engine = EngineState::new();
     let addr = http::listen_addr()?;

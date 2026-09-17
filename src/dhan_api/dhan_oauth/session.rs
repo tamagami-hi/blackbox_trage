@@ -1,4 +1,4 @@
-use super::super::dhan_auth::is_valid_token;
+use super::types::is_valid_token;
 use super::types::{Config, DhanSession, EXPIRY_MARGIN_SECONDS};
 use anyhow::{Context, Result, bail};
 use std::{
@@ -58,10 +58,6 @@ pub(super) fn load(path: &Path, config: &Config, now: i64) -> Result<Option<Dhan
         && session.api_key == config.api_key
         && session.expires_at > now.saturating_add(EXPIRY_MARGIN_SECONDS);
     Ok(is_valid.then_some(session))
-}
-
-pub(super) fn read(path: &Path) -> Option<DhanSession> {
-    serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
 
 fn reject_symlinks(path: &Path) -> Result<()> {

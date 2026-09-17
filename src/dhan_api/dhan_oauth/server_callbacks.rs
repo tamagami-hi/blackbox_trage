@@ -1,4 +1,4 @@
-use super::super::dhan_auth::is_valid_token;
+use super::types::is_valid_token;
 use anyhow::{Result, bail};
 use reqwest::{Client, Response, Url};
 use serde::de::DeserializeOwned;

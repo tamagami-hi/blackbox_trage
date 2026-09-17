@@ -1,5 +1,6 @@
-mod browser_callback;
+pub(crate) mod callback;
 mod server_callbacks;
+pub(crate) mod totp;
 mod session;
 mod types;
 
@@ -7,68 +8,88 @@ mod types;
 #[path = "../../../tests/dhan_api/dhan_oauth/flow_tests.rs"]
 mod flow_tests;
 
-use super::dhan_auth::DhanCredentials;
-use anyhow::{Context, Result};
+use anyhow::{Result, bail};
 use server_callbacks::{AUTH_BASE, exchange_token, generate_consent};
-use types::{Config, DhanSession, EXPIRY_MARGIN_SECONDS};
+use tokio::time::{Duration, Instant, timeout_at};
+use types::{Config, DhanSession};
 
-pub(crate) fn saved_token(client_id: &str, api_key: &str) -> Option<String> {
-    let session = session::read(&session::path())?;
-    if session.client_id != client_id || session.api_key != api_key {
-        return None;
-    }
-    let remaining = session.expires_at - time::OffsetDateTime::now_utc().unix_timestamp();
-    (remaining > EXPIRY_MARGIN_SECONDS).then(|| {
-        println!(
-            "Reusing the saved Dhan login session, {} minutes left.",
-            remaining / 60
-        );
-        session.access_token
-    })
-}
+pub(crate) use types::DhanCredentials;
 
-pub(crate) async fn get_credentials() -> Result<DhanCredentials> {
-    let config = Config::from_env()?;
+use crate::server::state::EngineState;
+
+const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
+
+pub(crate) fn saved_credentials() -> Option<DhanCredentials> {
+    let config = Config::from_env().ok()?;
     let now = time::OffsetDateTime::now_utc().unix_timestamp();
-    if let Some(existing) = session::load(&session::path(), &config, now)? {
-        return Ok(existing.into());
+    let session = session::load(&session::path(), &config, now).ok()??;
+    let remaining = session.expires_at - now;
+    println!(
+        "Reusing the saved Dhan session, {} minutes left.",
+        remaining / 60
+    );
+    Some(session.into())
+}
+
+pub(crate) async fn get_credentials(engine: &EngineState) -> Result<DhanCredentials> {
+    if let Some(existing) = saved_credentials() {
+        return Ok(existing);
     }
-    Ok(interactive_login(&config).await?.into())
+    Ok(login(engine).await?.into())
 }
 
-pub(crate) async fn login() -> Result<DhanCredentials> {
-    let session = interactive_login(&Config::from_env()?).await?;
-    println!("Dhan login complete. The session has been saved.");
-    Ok(session.into())
+pub(crate) async fn login(engine: &EngineState) -> Result<DhanSession> {
+    let config = Config::from_env()?;
+    engine.login_requested();
+    match interactive_login(&config, engine).await {
+        Ok(session) => {
+            engine.login_succeeded();
+            println!("Dhan login complete. The session has been saved.");
+            crate::notify::notify(
+                crate::notify::Severity::Info,
+                "Dhan login complete; the engine has a fresh access token",
+            );
+            Ok(session)
+        }
+        Err(error) => {
+            engine.login_failed(format!("{error:#}"));
+            Err(error)
+        }
+    }
 }
 
-async fn interactive_login(config: &Config) -> Result<DhanSession> {
-    let redirect = std::env::var("DHAN_REDIRECT_URL").context("Missing DHAN_REDIRECT_URL")?;
-    let callback = browser_callback::bind(&redirect).await?;
+async fn interactive_login(config: &Config, engine: &EngineState) -> Result<DhanSession> {
+    let redirect = callback::redirect_url()?;
+    let (_gate, mut candidates) = callback::begin(redirect.clone());
+
     let login_url = generate_consent(config, AUTH_BASE).await?;
+    engine.login_consent(&login_url);
     println!("Open this Dhan login URL in your browser:\n{login_url}");
-    open_browser(&login_url).await;
-    println!("Waiting up to five minutes for Dhan login and 2FA in your browser...");
-    let token_id = callback.receive().await?;
-    let authenticated = exchange_token(config, &token_id, AUTH_BASE).await?;
-    session::save(&session::path(), &authenticated)?;
-    Ok(authenticated)
-}
+    println!("Callback will arrive at {redirect}");
 
-async fn open_browser(url: &str) {
-    let result = tokio::time::timeout(
-        std::time::Duration::from_secs(5),
-        tokio::process::Command::new("xdg-open")
-            .arg(url)
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .kill_on_drop(true)
-            .status(),
-    )
-    .await;
-    if !matches!(result, Ok(Ok(status)) if status.success()) {
-        eprintln!(
-            "Could not open a browser automatically. Open the login URL shown above on this machine."
-        );
+    let deadline = Instant::now() + LOGIN_TIMEOUT;
+    let mut rejected = 0u32;
+
+    loop {
+        let candidate = timeout_at(deadline, candidates.recv())
+            .await
+            .map_err(|_| anyhow::anyhow!("Dhan browser login timed out after five minutes"))?;
+        let Some(token_id) = candidate else {
+            bail!("Dhan callback channel closed before login completed");
+        };
+
+        match exchange_token(config, &token_id, AUTH_BASE).await {
+            Ok(session) => {
+                session::save(&session::path(), &session)?;
+                return Ok(session);
+            }
+            Err(error) => {
+                rejected += 1;
+                eprintln!("Discarded a Dhan callback: {error:#}");
+                if rejected >= 5 {
+                    bail!("Five Dhan callbacks were rejected; the last said: {error:#}");
+                }
+            }
+        }
     }
 }

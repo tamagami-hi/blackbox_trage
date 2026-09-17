@@ -4,8 +4,8 @@ use tokio::{
     net::TcpListener,
 };
 
-use super::{browser_callback::callback_token, server_callbacks, session, types::Config};
-use crate::dhan_api::dhan_auth::DhanCredentials;
+use super::{callback::callback_token, server_callbacks, session, types::Config};
+use super::types::DhanCredentials;
 
 async fn mock_broker() -> (String, tokio::task::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -56,7 +56,7 @@ async fn complete_browser_consent_persists_and_reuses_matching_session() {
     assert_eq!(parsed.query(), Some("consentAppId=test-consent"));
     let token_id = callback_token(
         "tokenId=callback%2Btoken",
-        &Url::parse("http://127.0.0.1:8080/callback").unwrap(),
+        &Url::parse("https://algogon.xyz/dhan/callback").unwrap(),
     )
     .unwrap();
     let authenticated = server_callbacks::exchange_token(&config, &token_id, &base)

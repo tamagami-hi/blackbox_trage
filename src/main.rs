@@ -1,6 +1,7 @@
-mod access_token;
 mod config;
 mod dhan_api;
+mod execution;
+mod notify;
 mod server;
 
 use anyhow::Result;
@@ -9,15 +10,16 @@ use anyhow::Result;
 async fn main() -> Result<()> {
     config::load_env()?;
 
-    if std::env::args().nth(1).as_deref() == Some("--dhan-login") {
-        dhan_api::dhan_oauth::login().await?;
-        println!("Login complete. Start the engine without --dhan-login to run it.");
-        return Ok(());
+    match std::env::args().nth(1).as_deref() {
+        Some("--dhan-login") => server::login_only().await,
+        Some("--catalog") => server::catalog_only().await,
+        Some("--totp") => print_totp(),
+        _ => server::run().await,
     }
+}
 
-    if std::env::args().nth(1).as_deref() == Some("--catalog") {
-        return server::catalog_only().await;
-    }
-
-    server::run().await
+fn print_totp() -> Result<()> {
+    let (code, remaining) = dhan_api::dhan_oauth::totp::current_code()?;
+    println!("{code}  valid for another {remaining}s");
+    Ok(())
 }

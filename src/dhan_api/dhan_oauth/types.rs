@@ -1,8 +1,16 @@
-use super::super::dhan_auth::is_valid_token;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
 pub(super) const EXPIRY_MARGIN_SECONDS: i64 = 60;
+
+pub(crate) struct DhanCredentials {
+    pub(crate) client_id: String,
+    pub(crate) access_token: String,
+}
+
+pub(crate) fn is_valid_token(value: &str) -> bool {
+    !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_graphic())
+}
 
 pub(crate) struct Config {
     pub(super) client_id: String,
@@ -44,7 +52,7 @@ pub(crate) struct DhanSession {
     pub(super) expires_at: i64,
 }
 
-impl From<DhanSession> for super::DhanCredentials {
+impl From<DhanSession> for DhanCredentials {
     fn from(session: DhanSession) -> Self {
         Self {
             client_id: session.client_id,

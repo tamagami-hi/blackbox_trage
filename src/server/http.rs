@@ -6,13 +6,13 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use axum::{
     Router,
-    extract::State,
-    http::{StatusCode, header},
+    extract::{DefaultBodyLimit, RawQuery, State},
+    http::{HeaderMap, StatusCode, header},
     response::{
         IntoResponse, Response,
         sse::{Event, KeepAlive, Sse},
     },
-    routing::get,
+    routing::{get, post},
 };
 use futures_util::stream::{self, Stream};
 use serde::Serialize;
@@ -20,8 +20,11 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 use tower_http::services::{ServeDir, ServeFile};
 
+use crate::dhan_api::dhan_oauth::callback::{self, Delivery};
+use crate::execution::postback;
+use crate::notify::{Severity, notify};
 use crate::server::state::{
-    EngineState, FEED_SILENCE_LIMIT_MS, PROFILE, Phase, Snapshot, now_millis,
+    EngineState, FEED_SILENCE_LIMIT_MS, PROFILE, Phase, PostbackOutcome, Snapshot, now_millis,
 };
 
 const DEFAULT_ADDR: &str = "0.0.0.0:8081";
@@ -50,12 +53,27 @@ pub(crate) fn publish_interval() -> Duration {
 }
 
 pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
-    let api = Router::new()
+    let mut api = Router::new()
         .route("/health", get(health))
         .route("/ready", get(ready))
+        .route("/robots.txt", get(robots))
         .route("/api/state", get(api_state))
         .route("/api/stream", get(api_stream))
-        .with_state(state);
+        .route("/api/dhan/login", post(api_dhan_login))
+        .route(
+            postback::POSTBACK_PATH,
+            post(dhan_postback).layer(DefaultBodyLimit::max(postback::MAX_POSTBACK_BYTES * 2)),
+        );
+
+    match callback::callback_path() {
+        Ok(path) => {
+            println!("Serving the Dhan callback at {path}");
+            api = api.route(&path, get(dhan_callback));
+        }
+        Err(error) => println!("Dhan callback route not served: {error:#}"),
+    }
+
+    let api = api.with_state(state);
 
     let root = console_root();
     let app = if root.is_dir() {
@@ -143,6 +161,9 @@ pub(crate) fn readiness(snapshot: &Snapshot, now: i64) -> Readiness {
     if snapshot.phase == Phase::InstrumentsFailed {
         reasons.push("the instrument universe could not be built");
     }
+    if snapshot.login.pending {
+        reasons.push("waiting for the operator to complete the Dhan login");
+    }
     if !snapshot.phase.is_healthy() {
         reasons.push("the engine is not in a ready phase");
     }
@@ -162,6 +183,123 @@ pub(crate) fn readiness(snapshot: &Snapshot, now: i64) -> Readiness {
         instruments: snapshot.feed.subscribed,
         feed_connected: snapshot.feed.connected,
         feed_age_ms: snapshot.feed_age_ms(now),
+    }
+}
+
+const ROBOTS: &str = "User-agent: *\nDisallow: /\n";
+
+async fn robots() -> Response {
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        ROBOTS,
+    )
+        .into_response()
+}
+
+fn browser_page(status: StatusCode, message: &'static str) -> Response {
+    (
+        status,
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+            (header::REFERRER_POLICY, "no-referrer"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        message,
+    )
+        .into_response()
+}
+
+async fn dhan_callback(RawQuery(query): RawQuery) -> Response {
+    match callback::deliver(&query.unwrap_or_default()) {
+        Delivery::Accepted => browser_page(
+            StatusCode::OK,
+            "Dhan login received. You can close this tab.",
+        ),
+        Delivery::NoLoginPending => browser_page(
+            StatusCode::CONFLICT,
+            "No Dhan login is in progress. Start one from the console and try again.",
+        ),
+        Delivery::Invalid => browser_page(
+            StatusCode::BAD_REQUEST,
+            "Invalid Dhan callback. Finish login in the original browser tab.",
+        ),
+        Delivery::TooManyAttempts => browser_page(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many callback attempts for this login.",
+        ),
+    }
+}
+
+async fn api_dhan_login(State(state): State<EngineState>) -> Response {
+    if state.snapshot().login.pending {
+        return encoded(
+            StatusCode::CONFLICT,
+            &serde_json::json!({
+                "requested": false,
+                "detail": "a Dhan login is already in progress",
+            }),
+        );
+    }
+    state.request_login();
+    encoded(
+        StatusCode::ACCEPTED,
+        &serde_json::json!({
+            "requested": true,
+            "detail": "the engine will discard any saved session and start a fresh Dhan login; \
+                       the URL appears in login.consent_url within a few seconds",
+        }),
+    )
+}
+
+fn postback_source(headers: &HeaderMap) -> Option<String> {
+    const SOURCE_HEADER: &str = "x-forwarded-for";
+    const SOURCE_MAX_CHARS: usize = 120;
+    let raw = headers.get(SOURCE_HEADER)?.to_str().ok()?.trim();
+    (!raw.is_empty()).then(|| raw.chars().take(SOURCE_MAX_CHARS).collect())
+}
+
+async fn dhan_postback(
+    State(state): State<EngineState>,
+    headers: HeaderMap,
+    body: String,
+) -> Response {
+    let bytes = body.len();
+    let source = postback_source(&headers);
+
+    if bytes > postback::MAX_POSTBACK_BYTES {
+        state.postback(PostbackOutcome::Oversized, bytes);
+        return encoded(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            &serde_json::json!({
+                "stored": false,
+                "detail": format!("body is {bytes} bytes; the limit is {}",
+                                  postback::MAX_POSTBACK_BYTES),
+            }),
+        );
+    }
+
+    match postback::record(&body, source.as_deref()).await {
+        Ok(stored) => {
+            state.postback(PostbackOutcome::Stored, bytes);
+            encoded(
+                StatusCode::OK,
+                &serde_json::json!({ "stored": true, "day": stored.day, "bytes": stored.bytes }),
+            )
+        }
+        Err(error) => {
+            state.postback(PostbackOutcome::Unwritable, bytes);
+            eprintln!("cannot store an order postback: {error:#}");
+            notify(Severity::Problem, "an order postback could not be stored");
+            encoded(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                &serde_json::json!({ "stored": false, "detail": "cannot store the postback" }),
+            )
+        }
     }
 }
 
