@@ -43,6 +43,26 @@ no input sanitising against hostile callers, no URL or size gauntlets, no permis
 enforcement beyond what the OS gives by default. Skip abstraction layers and traits
 until something concrete needs them.
 
+### 4. The commit message is the log
+
+Because the source carries no comments, `git log` is the only place the reasoning lives.
+A commit body must be written so that reading the history explains the codebase.
+
+Subject line: `type(scope): imperative summary`, under ~70 characters.
+
+The body carries what a comment would have:
+
+- **why**, not just what — the constraint or bug that forced the change
+- **what was verified**, with real numbers and observed output, never "should work"
+- **tradeoffs taken**, and what was deliberately *not* done
+- **corrections** to earlier assumptions, so a wrong belief does not outlive it
+
+Write it for someone reading `git log` in six months with no memory of the session. If a
+change needs an explanation to be safe to touch, that explanation belongs in the commit,
+not in a comment and not in a chat log that will be lost.
+
+`git blame` on a line should lead to a commit that answers why the line is that way.
+
 ## Running
 
 ```sh
