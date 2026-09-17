@@ -317,7 +317,6 @@ fn only_nse_is_subscribed_so_bse_and_mcx_never_appear() {
     );
     assert_eq!(catalog.report.index_underlyings, 1);
     assert_eq!(catalog.report.stock_underlyings, 0);
-    assert!(catalog.report.excluded_index_chains.is_empty());
 }
 
 #[test]

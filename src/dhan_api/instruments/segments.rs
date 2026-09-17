@@ -5,10 +5,8 @@ pub(crate) enum ExchangeSegment {
     IdxI,
     NseEq,
     NseFno,
-    NseCurrency,
     BseEq,
     BseFno,
-    BseCurrency,
     McxComm,
 }
 
@@ -18,43 +16,10 @@ impl ExchangeSegment {
             Self::IdxI => "IDX_I",
             Self::NseEq => "NSE_EQ",
             Self::NseFno => "NSE_FNO",
-            Self::NseCurrency => "NSE_CURRENCY",
             Self::BseEq => "BSE_EQ",
             Self::BseFno => "BSE_FNO",
-            Self::BseCurrency => "BSE_CURRENCY",
             Self::McxComm => "MCX_COMM",
         }
-    }
-
-    pub(crate) const fn code(self) -> u8 {
-        match self {
-            Self::IdxI => 0,
-            Self::NseEq => 1,
-            Self::NseFno => 2,
-            Self::NseCurrency => 3,
-            Self::BseEq => 4,
-            Self::McxComm => 5,
-            Self::BseCurrency => 7,
-            Self::BseFno => 8,
-        }
-    }
-
-    pub(crate) const fn from_code(code: u8) -> Option<Self> {
-        match code {
-            0 => Some(Self::IdxI),
-            1 => Some(Self::NseEq),
-            2 => Some(Self::NseFno),
-            3 => Some(Self::NseCurrency),
-            4 => Some(Self::BseEq),
-            5 => Some(Self::McxComm),
-            7 => Some(Self::BseCurrency),
-            8 => Some(Self::BseFno),
-            _ => None,
-        }
-    }
-
-    pub(crate) const fn is_derivative(self) -> bool {
-        matches!(self, Self::NseFno | Self::BseFno | Self::McxComm)
     }
 }
 

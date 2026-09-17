@@ -13,18 +13,8 @@ pub(crate) const MAX_INSTRUMENTS: usize = MAX_PER_CONNECTION * MAX_CONNECTIONS;
 
 const SUBSCRIBED_SEGMENTS: &[ExchangeSegment] = &[ExchangeSegment::NseFno];
 
-const EXCLUDED_INDEX_CHAINS: &[(ExchangeSegment, &str)] = &[];
-
 fn is_subscribed_segment(segment: ExchangeSegment) -> bool {
     SUBSCRIBED_SEGMENTS.contains(&segment)
-}
-
-fn is_excluded(segment: ExchangeSegment, symbol: &str) -> bool {
-    EXCLUDED_INDEX_CHAINS
-        .iter()
-        .any(|(excluded_segment, excluded_symbol)| {
-            *excluded_segment == segment && *excluded_symbol == symbol
-        })
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -78,7 +68,6 @@ pub(crate) struct CatalogReport {
     pub(crate) spot_index_future: usize,
     pub(crate) unresolved: Vec<UnderlyingKey>,
     pub(crate) index_chains: Vec<ChainSummary>,
-    pub(crate) excluded_index_chains: Vec<ChainSummary>,
 }
 
 #[derive(Clone, Debug)]
@@ -91,14 +80,6 @@ pub(crate) struct Catalog {
 impl Catalog {
     pub(crate) fn len(&self) -> usize {
         self.spot.len() + self.index_options.len()
-    }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.spot.is_empty() && self.index_options.is_empty()
-    }
-
-    pub(crate) fn pools(&self) -> [&Pool; 2] {
-        [&self.spot, &self.index_options]
     }
 
     pub(crate) fn message_count(&self) -> usize {
@@ -146,19 +127,10 @@ pub(crate) fn build_catalog(master: &InstrumentMaster, as_of: &str) -> Result<Ca
     let selected = front_index_contracts(master, as_of, &front);
 
     let mut counts: BTreeMap<(UnderlyingKey, String), usize> = BTreeMap::new();
-    let mut excluded_counts: BTreeMap<(UnderlyingKey, String), usize> = BTreeMap::new();
     let mut option_seen: BTreeSet<Subscription> = BTreeSet::new();
     let mut option_instruments = Vec::with_capacity(selected.len());
     for contract in selected {
         let key = UnderlyingKey::new(contract.segment, contract.underlying_symbol.as_str());
-
-        if is_excluded(contract.segment, contract.underlying_symbol.as_str()) {
-            *excluded_counts
-                .entry((key, contract.expiry.clone()))
-                .or_insert(0) += 1;
-            continue;
-        }
-
         let subscription = Subscription {
             segment: contract.segment,
             security_id: contract.security_id.clone(),
@@ -181,7 +153,6 @@ pub(crate) fn build_catalog(master: &InstrumentMaster, as_of: &str) -> Result<Ca
             .collect()
     };
     let index_chains = summarise(counts);
-    let excluded_index_chains = summarise(excluded_counts);
 
     let catalog = Catalog {
         spot: Pool {
@@ -201,7 +172,6 @@ pub(crate) fn build_catalog(master: &InstrumentMaster, as_of: &str) -> Result<Ca
             spot_index_future,
             unresolved: resolution.unresolved,
             index_chains,
-            excluded_index_chains,
         },
     };
 

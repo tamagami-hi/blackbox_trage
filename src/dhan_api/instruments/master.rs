@@ -11,10 +11,6 @@ pub(crate) fn to_strike_units(price: f64) -> i64 {
     (price * STRIKE_SCALE).round() as i64
 }
 
-pub(crate) fn from_strike_units(units: i64) -> f64 {
-    units as f64 / STRIKE_SCALE
-}
-
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(crate) enum OptionType {
     Call,
@@ -91,7 +87,6 @@ pub(crate) struct ParseReport {
     pub(crate) skipped_bad_option_type: usize,
     pub(crate) skipped_unsupported_segment: usize,
     pub(crate) skipped_duplicate: usize,
-    pub(crate) missing_columns: Vec<String>,
 }
 
 const COLUMNS: &[(&str, &[&str])] = &[
@@ -118,7 +113,6 @@ struct Header {
     strike_price: Option<usize>,
     option_type: Option<usize>,
     lot_size: Option<usize>,
-    missing: Vec<String>,
 }
 
 pub(crate) fn load_instrument_master(path: impl AsRef<Path>) -> Result<InstrumentMaster> {
@@ -139,13 +133,7 @@ pub(crate) fn parse_instrument_master(text: &str) -> Result<InstrumentMaster> {
         .security_id
         .context("instrument master has no SECURITY_ID column")?;
 
-    let mut master = InstrumentMaster {
-        report: ParseReport {
-            missing_columns: header.missing.clone(),
-            ..ParseReport::default()
-        },
-        ..InstrumentMaster::default()
-    };
+    let mut master = InstrumentMaster::default();
     let mut seen = std::collections::HashSet::new();
 
     for line in lines {
@@ -302,13 +290,6 @@ impl Header {
         };
 
         let resolved: Vec<Option<usize>> = COLUMNS.iter().map(find).collect();
-        let missing = COLUMNS
-            .iter()
-            .zip(&resolved)
-            .filter(|(_, at)| at.is_none())
-            .map(|(names, _)| names.0.to_owned())
-            .collect();
-
         Self {
             exchange_id: resolved[0],
             segment: resolved[1],
@@ -320,7 +301,6 @@ impl Header {
             strike_price: resolved[7],
             option_type: resolved[8],
             lot_size: resolved[9],
-            missing,
         }
     }
 

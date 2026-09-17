@@ -45,7 +45,6 @@ pub(crate) struct ChainView {
     pub(crate) symbol: String,
     pub(crate) expiry: String,
     pub(crate) contracts: usize,
-    pub(crate) excluded: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -68,7 +67,7 @@ pub(crate) struct CatalogView {
 impl CatalogView {
     fn from_catalog(catalog: &Catalog) -> Self {
         let report = &catalog.report;
-        let mut chains: Vec<ChainView> = report
+        let chains: Vec<ChainView> = report
             .index_chains
             .iter()
             .map(|chain| ChainView {
@@ -76,16 +75,8 @@ impl CatalogView {
                 symbol: chain.underlying.symbol.clone(),
                 expiry: chain.expiry.clone(),
                 contracts: chain.contracts,
-                excluded: false,
             })
             .collect();
-        chains.extend(report.excluded_index_chains.iter().map(|chain| ChainView {
-            segment: chain.underlying.segment.as_str().to_owned(),
-            symbol: chain.underlying.symbol.clone(),
-            expiry: chain.expiry.clone(),
-            contracts: chain.contracts,
-            excluded: true,
-        }));
 
         Self {
             spot_instruments: catalog.spot.len(),

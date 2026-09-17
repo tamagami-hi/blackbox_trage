@@ -33,16 +33,6 @@ pub(crate) fn report_catalog(catalog: &Catalog) {
         );
     }
 
-    for chain in &report.excluded_index_chains {
-        println!(
-            "        {:<9} {:<13} {}  {:>5} contracts  EXCLUDED",
-            chain.underlying.segment.as_str(),
-            chain.underlying.symbol,
-            chain.expiry,
-            chain.contracts
-        );
-    }
-
     let connections = catalog.connections_required();
     println!(
         "  total          {:>6} instruments  {:>3} messages   {} of {} connections",
