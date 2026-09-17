@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 
 use crate::dhan_api::instruments::Catalog;
 
@@ -219,6 +219,7 @@ impl Snapshot {
 pub(crate) struct EngineState {
     sender: Arc<watch::Sender<Snapshot>>,
     login_requested: Arc<AtomicBool>,
+    login_signal: Arc<Notify>,
 }
 
 impl EngineState {
@@ -227,12 +228,18 @@ impl EngineState {
         Self {
             sender: Arc::new(sender),
             login_requested: Arc::new(AtomicBool::new(false)),
+            login_signal: Arc::new(Notify::new()),
         }
     }
 
     pub(crate) fn request_login(&self) {
         self.login_requested.store(true, Ordering::SeqCst);
         self.note(EventKind::Login, "a fresh login was requested");
+        self.login_signal.notify_one();
+    }
+
+    pub(crate) async fn wait_for_login_request(&self) {
+        self.login_signal.notified().await;
     }
 
     pub(crate) fn take_login_request(&self) -> bool {

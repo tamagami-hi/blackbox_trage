@@ -1,7 +1,7 @@
-import type { Liveness, Readiness, Snapshot } from "../types/api";
+import type { Liveness, LoginRequested, Readiness, Snapshot } from "../types/api";
 
-async function request<T>(path: string): Promise<T> {
-  const response = await fetch(path);
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, init);
   if (!response.ok) {
     let detail = `${response.status} ${response.statusText}`;
     try {
@@ -23,4 +23,6 @@ export const api = {
   state: () => request<Snapshot>("/api/state"),
   health: () => request<Liveness>("/health"),
   ready: () => requestAllowingFailure<Readiness>("/ready"),
+  requestLogin: () =>
+    request<LoginRequested>("/api/dhan/login", { method: "POST" }),
 };

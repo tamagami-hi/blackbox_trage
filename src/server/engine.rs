@@ -45,8 +45,15 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
         }
 
         println!("retrying in {}s", backoff.as_secs());
-        tokio::time::sleep(backoff).await;
-        backoff = (backoff * 2).min(RETRY_MAX);
+        tokio::select! {
+            () = tokio::time::sleep(backoff) => {
+                backoff = (backoff * 2).min(RETRY_MAX);
+            }
+            () = engine.wait_for_login_request() => {
+                println!("a login was requested; retrying now");
+                backoff = RETRY_MIN;
+            }
+        }
     }
 }
 

@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { LinkStatus } from "./components/LinkStatus";
+import { LoginPanel } from "./components/LoginPanel";
 import { Facts, Panel } from "./components/Panel";
+import { Timeline } from "./components/Timeline";
 import { closeStream, useEngine } from "./stores/engine";
 
 const integer = new Intl.NumberFormat("en-IN");
@@ -107,9 +109,21 @@ export function App() {
             ["disconnects", snapshot === null ? "—" : integer.format(snapshot.feed.disconnects)],
             ["frames", snapshot === null ? "—" : integer.format(snapshot.feed.frames)],
             ["bytes", snapshot === null ? "—" : integer.format(snapshot.feed.bytes)],
+            [
+              "postbacks",
+              snapshot === null
+                ? "—"
+                : `${integer.format(snapshot.feed.postbacks_stored)} stored, ` +
+                  `${integer.format(snapshot.feed.postbacks_rejected)} rejected, ` +
+                  `${integer.format(snapshot.feed.postbacks_failed)} failed`,
+            ],
           ]}
         />
       </Panel>
+
+      <LoginPanel />
+
+      <Timeline events={snapshot?.events ?? []} />
     </main>
   );
 }

@@ -1,7 +1,9 @@
 import type {
   CatalogView,
   ChainView,
+  EngineEvent,
   FeedView,
+  LoginView,
   Readiness,
   Snapshot,
   StreamFrame,
@@ -48,6 +50,32 @@ export function feed(overrides: Partial<FeedView> = {}): FeedView {
     bytes: 1620,
     last_frame_at_ms: 1_700_000_000_500,
     subscribed: 3171,
+    postbacks_stored: 0,
+    postbacks_rejected: 0,
+    postbacks_failed: 0,
+    ...overrides,
+  };
+}
+
+export function login(overrides: Partial<LoginView> = {}): LoginView {
+  return {
+    pending: false,
+    totp_configured: true,
+    consent_url: null,
+    requested_at_ms: null,
+    completed_at_ms: 1_700_000_000_000,
+    attempts: 1,
+    failures: 0,
+    last_error: null,
+    ...overrides,
+  };
+}
+
+export function engineEvent(overrides: Partial<EngineEvent> = {}): EngineEvent {
+  return {
+    at_ms: 1_700_000_000_500,
+    kind: "phase",
+    text: "feed connected",
     ...overrides,
   };
 }
@@ -66,6 +94,8 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     as_of: "2026-09-17",
     catalog: catalog(),
     feed: feed(),
+    login: login(),
+    events: [engineEvent()],
     ...overrides,
   };
 }

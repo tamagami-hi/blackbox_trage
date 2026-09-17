@@ -31,6 +31,11 @@ export interface CatalogView {
   chains: ChainView[];
 }
 
+export interface LoginRequested {
+  requested: boolean;
+  detail: string;
+}
+
 export interface FeedView {
   connected: boolean;
   connects: number;
@@ -39,6 +44,34 @@ export interface FeedView {
   bytes: number;
   last_frame_at_ms: number | null;
   subscribed: number;
+  postbacks_stored: number;
+  postbacks_rejected: number;
+  postbacks_failed: number;
+}
+
+export interface LoginView {
+  pending: boolean;
+  totp_configured: boolean;
+  consent_url: string | null;
+  requested_at_ms: number | null;
+  completed_at_ms: number | null;
+  attempts: number;
+  failures: number;
+  last_error: string | null;
+}
+
+export type EventKind =
+  | "phase"
+  | "login"
+  | "feed"
+  | "catalog"
+  | "postback"
+  | "problem";
+
+export interface EngineEvent {
+  at_ms: number;
+  kind: EventKind;
+  text: string;
 }
 
 export interface Snapshot {
@@ -54,6 +87,8 @@ export interface Snapshot {
   as_of: string | null;
   catalog: CatalogView | null;
   feed: FeedView;
+  login: LoginView;
+  events: EngineEvent[];
 }
 
 export interface StreamFrame {
