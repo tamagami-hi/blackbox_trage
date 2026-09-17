@@ -48,7 +48,6 @@ impl From<DhanSession> for super::DhanCredentials {
     fn from(session: DhanSession) -> Self {
         Self {
             client_id: session.client_id,
-            api_key: session.api_key,
             access_token: session.access_token,
         }
     }

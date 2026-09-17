@@ -65,7 +65,6 @@ async fn complete_browser_consent_persists_and_reuses_matching_session() {
     session::save(&path, &authenticated).unwrap();
     let credentials = DhanCredentials::from(authenticated);
     assert_eq!(credentials.client_id, "100001");
-    assert_eq!(credentials.api_key, "test-app");
     assert_eq!(credentials.access_token, "test-access-token");
     broker.await.unwrap();
 
@@ -84,6 +83,5 @@ async fn complete_browser_consent_persists_and_reuses_matching_session() {
     assert!(session::load(&path, &wrong_app, now).unwrap().is_none());
     let credentials = DhanCredentials::from(reused);
     assert_eq!(credentials.client_id, "100001");
-    assert_eq!(credentials.api_key, "test-app");
     assert_eq!(credentials.access_token, "test-access-token");
 }

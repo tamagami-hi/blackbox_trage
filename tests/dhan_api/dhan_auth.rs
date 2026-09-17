@@ -33,7 +33,6 @@ async fn isolated_environment_child() {
         let credentials = result.unwrap();
         assert_eq!(credentials.access_token, "test-token");
         assert_eq!(credentials.client_id, "123");
-        assert_eq!(credentials.api_key, "test-key");
     } else if mode == "web" {
         assert!(
             result

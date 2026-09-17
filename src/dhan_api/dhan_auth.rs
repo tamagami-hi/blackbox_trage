@@ -1,9 +1,7 @@
 use anyhow::{Context, Result, bail};
 
-#[allow(dead_code)]
 pub(crate) struct DhanCredentials {
     pub(crate) client_id: String,
-    pub(crate) api_key: String,
     pub(crate) access_token: String,
 }
 
@@ -55,7 +53,6 @@ pub(crate) async fn get_dhan_credentials() -> Result<DhanCredentials> {
     {
         return Ok(DhanCredentials {
             client_id,
-            api_key,
             access_token,
         });
     }
@@ -76,7 +73,6 @@ pub(crate) async fn get_dhan_credentials() -> Result<DhanCredentials> {
     }?;
     Ok(DhanCredentials {
         client_id,
-        api_key,
         access_token,
     })
 }
