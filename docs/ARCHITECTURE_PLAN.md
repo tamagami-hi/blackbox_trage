@@ -394,12 +394,17 @@ The constraints are rate limits, not money:
 | messages per second across all chats | ~30 |
 | characters per message | 4,096 |
 
-Only the first one can realistically bite us. Normal operation is a handful of messages a
-day, but a burst — several legs filling at once, or a reconnect storm — could exceed 20 in
-a minute and start earning `429 Too Many Requests` with a `retry_after`. So the notifier
-needs to **batch related events into one message and honour `retry_after`** rather than
-sending one message per event. That is a design constraint on the notifier, not a billing
-concern.
+Only the first one could realistically bite, and only if the notifier fired once per
+event. It will not: messages are **selective by design**, one per decision worth reading.
+
+The rule that keeps it that way is aggregation granularity. A box is four legs, so a
+message per leg makes one trade four messages and five concurrent boxes twenty — at the
+group ceiling from a single busy moment. **Aggregate per box, not per leg**, and a busy
+minute is a handful of messages rather than dozens.
+
+`retry_after` is still honoured on a `429`, as cheap insurance rather than an expected
+path. A reconnect storm is the one source of volume nobody plans, and the alerts lost to
+it would be exactly the ones that mattered.
 
 Telegram's Paid Broadcasts tier raises the ceiling to 1,000 per second for a per-message
 fee in Stars. Irrelevant here, and recorded only so nobody mistakes it for a requirement.

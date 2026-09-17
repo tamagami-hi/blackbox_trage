@@ -124,7 +124,8 @@ Status: `done` · `in progress` · `blocked` · `todo`
 ### Phase 6 — Telegram
 
 - [ ] `notify()` seam, bot token and chat id in `.env`
-- [ ] batch related events into one message; honour `retry_after` on 429
+- [ ] selective by design: aggregate per box, never per leg
+- [ ] honour `retry_after` on 429 as insurance against a reconnect storm
 - [ ] login failure and prolonged feed disconnect alerts
 - [ ] never emit token, seed, TOTP or PIN
 
