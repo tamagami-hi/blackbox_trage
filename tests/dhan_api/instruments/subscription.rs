@@ -173,7 +173,7 @@ fn only_the_front_expiry_is_subscribed_per_underlying() {
         option(
             ExchangeSegment::NseFno,
             "NIFTY",
-            "2026-09-29",
+            "2026-09-22",
             2_400_000_000,
             OptionType::Call,
             ChainKind::Index,
@@ -182,7 +182,7 @@ fn only_the_front_expiry_is_subscribed_per_underlying() {
         option(
             ExchangeSegment::NseFno,
             "NIFTY",
-            "2026-10-27",
+            "2026-09-29",
             2_400_000_000,
             OptionType::Call,
             ChainKind::Index,
@@ -191,11 +191,75 @@ fn only_the_front_expiry_is_subscribed_per_underlying() {
         option(
             ExchangeSegment::NseFno,
             "NIFTY",
-            "2026-11-24",
+            "2026-10-27",
             2_400_000_000,
             OptionType::Call,
             ChainKind::Index,
             "nifty-far",
+        ),
+        option(
+            ExchangeSegment::NseFno,
+            "BANKNIFTY",
+            "2026-09-29",
+            5_600_000_000,
+            OptionType::Put,
+            ChainKind::Index,
+            "banknifty-front",
+        ),
+        option(
+            ExchangeSegment::NseFno,
+            "BANKNIFTY",
+            "2026-10-27",
+            5_600_000_000,
+            OptionType::Put,
+            ChainKind::Index,
+            "banknifty-back",
+        ),
+    ];
+    let spots = vec![
+        nifty_spot(),
+        spot(
+            ExchangeSegment::IdxI,
+            "NSE",
+            "BANKNIFTY",
+            "25",
+            SpotKind::Index,
+        ),
+    ];
+
+    let catalog = build_catalog(&master(options, spots), AS_OF).unwrap();
+    let selected = ids(&catalog.index_options);
+
+    assert_eq!(selected.len(), 2, "one front expiry per underlying");
+    assert!(selected.contains(&"nifty-front"));
+    assert!(selected.contains(&"banknifty-front"));
+    assert!(!selected.contains(&"nifty-back"));
+    assert!(!selected.contains(&"nifty-far"));
+    assert!(!selected.contains(&"banknifty-back"));
+
+    let chains = &catalog.report.index_chains;
+    let listed: Vec<(&str, &str)> = chains
+        .iter()
+        .map(|c| (c.underlying.symbol.as_str(), c.expiry.as_str()))
+        .collect();
+    assert_eq!(
+        listed,
+        vec![("BANKNIFTY", "2026-09-29"), ("NIFTY", "2026-09-22")],
+        "front expiry differs per underlying and chains sort by symbol"
+    );
+}
+
+#[test]
+fn only_nse_is_subscribed_so_bse_and_mcx_never_appear() {
+    let options = vec![
+        option(
+            ExchangeSegment::NseFno,
+            "NIFTY",
+            "2026-09-22",
+            2_400_000_000,
+            OptionType::Call,
+            ChainKind::Index,
+            "nse-keep",
         ),
         option(
             ExchangeSegment::BseFno,
@@ -204,45 +268,56 @@ fn only_the_front_expiry_is_subscribed_per_underlying() {
             8_460_000_000,
             OptionType::Put,
             ChainKind::Index,
-            "sensex-front",
+            "bse-drop",
         ),
         option(
             ExchangeSegment::BseFno,
-            "SENSEX",
+            "SENSEX50",
             "2026-09-24",
-            8_460_000_000,
-            OptionType::Put,
+            2_680_000_000,
+            OptionType::Call,
             ChainKind::Index,
-            "sensex-back",
+            "bse50-drop",
+        ),
+        option(
+            ExchangeSegment::McxComm,
+            "MCXBULLDEX",
+            "2026-09-25",
+            3_280_000_000,
+            OptionType::Call,
+            ChainKind::Index,
+            "mcx-drop",
         ),
     ];
     let spots = vec![
         nifty_spot(),
-        spot(ExchangeSegment::IdxI, "BSE", "SENSEX", "51", SpotKind::Index),
+        spot(
+            ExchangeSegment::IdxI,
+            "BSE",
+            "SENSEX",
+            "51",
+            SpotKind::Index,
+        ),
+        spot(
+            ExchangeSegment::IdxI,
+            "MCX",
+            "MCXBULLDEX",
+            "999",
+            SpotKind::Index,
+        ),
     ];
 
     let catalog = build_catalog(&master(options, spots), AS_OF).unwrap();
-    let selected = ids(&catalog.index_options);
 
-    assert_eq!(selected.len(), 2, "one front expiry per underlying");
-    assert!(selected.contains(&"nifty-front"));
-    assert!(selected.contains(&"sensex-front"));
-    assert!(!selected.contains(&"nifty-back"));
-    assert!(!selected.contains(&"nifty-far"));
-    assert!(!selected.contains(&"sensex-back"));
-
-    let chains = &catalog.report.index_chains;
-    assert_eq!(chains.len(), 2);
-    let listed: Vec<(&str, &str)> = chains
-        .iter()
-        .map(|c| (c.underlying.symbol.as_str(), c.expiry.as_str()))
-        .collect();
+    assert_eq!(ids(&catalog.index_options), vec!["nse-keep"]);
     assert_eq!(
-        listed,
-        vec![("NIFTY", "2026-09-29"), ("SENSEX", "2026-09-17")],
-        "chains are grouped by underlying, NSE_FNO before BSE_FNO"
+        ids(&catalog.spot),
+        vec!["13"],
+        "a non-NSE underlying contributes neither an option nor a spot"
     );
-    assert!(chains.iter().all(|c| c.contracts == 1));
+    assert_eq!(catalog.report.index_underlyings, 1);
+    assert_eq!(catalog.report.stock_underlyings, 0);
+    assert!(catalog.report.excluded_index_chains.is_empty());
 }
 
 #[test]
@@ -310,62 +385,3 @@ fn spot_is_never_subscribed_for_an_underlying_with_no_option_chain() {
     assert_eq!(catalog.report.spot_equity, 1);
 }
 
-#[test]
-fn excluded_index_chains_are_reported_and_never_subscribed() {
-    let options = vec![
-        option(
-            ExchangeSegment::BseFno,
-            "SENSEX",
-            "2026-09-17",
-            8_460_000_000,
-            OptionType::Put,
-            ChainKind::Index,
-            "sensex-keep",
-        ),
-        option(
-            ExchangeSegment::BseFno,
-            "SENSEX50",
-            "2026-09-24",
-            2_680_000_000,
-            OptionType::Call,
-            ChainKind::Index,
-            "sensex50-drop-a",
-        ),
-        option(
-            ExchangeSegment::BseFno,
-            "SENSEX50",
-            "2026-09-24",
-            2_690_000_000,
-            OptionType::Put,
-            ChainKind::Index,
-            "sensex50-drop-b",
-        ),
-    ];
-    let spots = vec![
-        spot(ExchangeSegment::IdxI, "BSE", "SENSEX", "51", SpotKind::Index),
-        spot(
-            ExchangeSegment::IdxI,
-            "BSE",
-            "SENSEX50",
-            "68",
-            SpotKind::Index,
-        ),
-    ];
-
-    let catalog = build_catalog(&master(options, spots), AS_OF).unwrap();
-
-    let selected = ids(&catalog.index_options);
-    assert_eq!(selected, vec!["sensex-keep"]);
-    assert!(!selected.contains(&"sensex50-drop-a"));
-    assert!(!selected.contains(&"sensex50-drop-b"));
-
-    let excluded = &catalog.report.excluded_index_chains;
-    assert_eq!(excluded.len(), 1, "the exclusion must be reported, not silent");
-    assert_eq!(excluded[0].underlying.symbol, "SENSEX50");
-    assert_eq!(excluded[0].contracts, 2);
-
-    assert!(
-        ids(&catalog.spot).contains(&"68"),
-        "an excluded chain keeps its spot: every index spot is mandatory"
-    );
-}

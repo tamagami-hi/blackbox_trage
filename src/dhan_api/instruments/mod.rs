@@ -3,6 +3,7 @@
 
 pub(crate) mod chain;
 pub(crate) mod master;
+pub(crate) mod master_list;
 pub(crate) mod plan;
 pub(crate) mod segments;
 pub(crate) mod spot;
@@ -18,6 +19,7 @@ pub(crate) use plan::{
     ChainUniverse, MAX_INSTRUMENTS_PER_ACCOUNT, PlanConfig, SelectedChain, SpotRoute,
     SubscriptionPlan, build_plan, discovery_plan,
 };
+pub(crate) use master_list::write_master_list;
 pub(crate) use segments::ExchangeSegment;
 pub(crate) use spot::SpotInstrument;
 pub(crate) use subscription::{

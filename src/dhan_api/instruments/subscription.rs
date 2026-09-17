@@ -11,10 +11,13 @@ pub(crate) const MAX_PER_CONNECTION: usize = 5_000;
 pub(crate) const MAX_CONNECTIONS: usize = 5;
 pub(crate) const MAX_INSTRUMENTS: usize = MAX_PER_CONNECTION * MAX_CONNECTIONS;
 
-const EXCLUDED_INDEX_CHAINS: &[(ExchangeSegment, &str)] = &[
-    (ExchangeSegment::BseFno, "SENSEX50"),
-    (ExchangeSegment::McxComm, "MCXBULLDEX"),
-];
+const SUBSCRIBED_SEGMENTS: &[ExchangeSegment] = &[ExchangeSegment::NseFno];
+
+const EXCLUDED_INDEX_CHAINS: &[(ExchangeSegment, &str)] = &[];
+
+fn is_subscribed_segment(segment: ExchangeSegment) -> bool {
+    SUBSCRIBED_SEGMENTS.contains(&segment)
+}
 
 fn is_excluded(segment: ExchangeSegment, symbol: &str) -> bool {
     EXCLUDED_INDEX_CHAINS
@@ -220,7 +223,7 @@ pub(crate) fn build_catalog(master: &InstrumentMaster, as_of: &str) -> Result<Ca
 fn live_underlyings(master: &InstrumentMaster, as_of: &str) -> BTreeMap<UnderlyingKey, ChainKind> {
     let mut kinds = BTreeMap::new();
     for contract in &master.options {
-        if contract.expiry.as_str() < as_of {
+        if contract.expiry.as_str() < as_of || !is_subscribed_segment(contract.segment) {
             continue;
         }
         let key = UnderlyingKey::new(contract.segment, contract.underlying_symbol.as_str());
@@ -232,7 +235,7 @@ fn live_underlyings(master: &InstrumentMaster, as_of: &str) -> BTreeMap<Underlyi
 fn front_expiries(master: &InstrumentMaster, as_of: &str) -> BTreeMap<UnderlyingKey, String> {
     let mut front: BTreeMap<UnderlyingKey, String> = BTreeMap::new();
     for contract in &master.options {
-        if contract.expiry.as_str() < as_of {
+        if contract.expiry.as_str() < as_of || !is_subscribed_segment(contract.segment) {
             continue;
         }
         let key = UnderlyingKey::new(contract.segment, contract.underlying_symbol.as_str());
@@ -254,7 +257,11 @@ fn front_index_contracts<'master>(
     let mut selected: Vec<&OptionContract> = master
         .options
         .iter()
-        .filter(|contract| contract.kind == ChainKind::Index && contract.expiry.as_str() >= as_of)
+        .filter(|contract| {
+            contract.kind == ChainKind::Index
+                && contract.expiry.as_str() >= as_of
+                && is_subscribed_segment(contract.segment)
+        })
         .filter(|contract| {
             let key = UnderlyingKey::new(contract.segment, contract.underlying_symbol.as_str());
             front

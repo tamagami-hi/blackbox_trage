@@ -54,6 +54,10 @@ async fn cycle(engine: &EngineState, loaded_for: &mut Option<String>) -> Result<
         match load_universe(&as_of).await {
             Ok(catalog) => {
                 report_catalog(&catalog);
+                match crate::dhan_api::instruments::write_master_list(&catalog, &as_of).await {
+                    Ok(path) => println!("Subscription master list written to {}", path.display()),
+                    Err(error) => eprintln!("Warning: could not write the master list: {error:#}"),
+                }
                 engine.set_catalog(&as_of, &catalog);
                 *loaded_for = Some(as_of.clone());
             }
@@ -69,7 +73,7 @@ async fn cycle(engine: &EngineState, loaded_for: &mut Option<String>) -> Result<
     ws_dhan_connection(&credentials.client_id, &credentials.access_token, engine).await
 }
 
-async fn load_universe(as_of: &str) -> Result<Catalog> {
+pub(crate) async fn load_universe(as_of: &str) -> Result<Catalog> {
     let instrument_path = download_instrument_master(as_of).await?;
     let master = load_instrument_master(&instrument_path)?;
     println!(

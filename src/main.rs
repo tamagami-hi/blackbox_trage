@@ -15,5 +15,9 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
+    if std::env::args().nth(1).as_deref() == Some("--catalog") {
+        return server::catalog_only().await;
+    }
+
     server::run().await
 }
