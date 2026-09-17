@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use axum::{
     Router,
     extract::{DefaultBodyLimit, RawQuery, State},
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header},
     response::{
         IntoResponse, Response,
         sse::{Event, KeepAlive, Sse},
@@ -19,6 +19,7 @@ use serde::Serialize;
 use tokio::sync::watch;
 use tokio::time::Instant;
 use tower_http::services::{ServeDir, ServeFile};
+use tower_http::set_header::SetResponseHeaderLayer;
 
 use crate::dhan_api::dhan_oauth::callback::{self, Delivery};
 use crate::execution::postback;
@@ -87,6 +88,11 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
         );
         api
     };
+
+    let app = app.layer(SetResponseHeaderLayer::overriding(
+        HeaderName::from_static("x-robots-tag"),
+        HeaderValue::from_static("noindex, nofollow, noarchive, nosnippet"),
+    ));
 
     let listener = tokio::net::TcpListener::bind(addr)
         .await
@@ -188,6 +194,28 @@ pub(crate) fn readiness(snapshot: &Snapshot, now: i64) -> Readiness {
 
 const ROBOTS: &str = "User-agent: *\nDisallow: /\n";
 
+const AI_CRAWLERS: &[&str] = &[
+    "GPTBot",
+    "ClaudeBot",
+    "Claude-Web",
+    "Google-Extended",
+    "CCBot",
+    "PerplexityBot",
+    "Bytespider",
+    "Amazonbot",
+    "meta-externalagent",
+    "Applebot-Extended",
+];
+
+pub(crate) fn robots_body() -> String {
+    let mut body = String::new();
+    for agent in AI_CRAWLERS {
+        body.push_str(&format!("User-agent: {agent}\nDisallow: /\n\n"));
+    }
+    body.push_str(ROBOTS);
+    body
+}
+
 async fn robots() -> Response {
     (
         StatusCode::OK,
@@ -195,7 +223,7 @@ async fn robots() -> Response {
             (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
             (header::CACHE_CONTROL, "no-store"),
         ],
-        ROBOTS,
+        robots_body(),
     )
         .into_response()
 }
@@ -404,3 +432,7 @@ async fn api_stream(
 #[cfg(test)]
 #[path = "../../tests/server/http.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../tests/server/robots.rs"]
+mod robots_tests;

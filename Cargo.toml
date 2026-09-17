@@ -17,6 +17,6 @@ tracing-subscriber = "0.3.23"
 time = { version = "0.3.55", features = ["parsing", "macros"] }
 tempfile = "3.27"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
-tower-http = { version = "0.7.1", features = ["fs"] }
+tower-http = { version = "0.7.1", features = ["fs", "set-header"] }
 hmac = "0.12"
 sha1 = "0.10"
