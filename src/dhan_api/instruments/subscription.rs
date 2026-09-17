@@ -4,7 +4,7 @@ use anyhow::{Result, bail};
 
 use super::master::{ChainKind, InstrumentMaster, OptionContract, SpotKind, UnderlyingKey};
 use super::segments::ExchangeSegment;
-use super::spot::resolve_spots;
+use super::spot::{SpotInstrument, resolve_spots};
 
 pub(crate) const MAX_PER_MESSAGE: usize = 100;
 pub(crate) const MAX_PER_CONNECTION: usize = 5_000;
@@ -65,7 +65,6 @@ pub(crate) struct CatalogReport {
     pub(crate) stock_underlyings: usize,
     pub(crate) spot_index: usize,
     pub(crate) spot_equity: usize,
-    pub(crate) spot_index_future: usize,
     pub(crate) unresolved: Vec<UnderlyingKey>,
     pub(crate) index_chains: Vec<ChainSummary>,
 }
@@ -97,17 +96,17 @@ pub(crate) fn build_catalog(master: &InstrumentMaster, as_of: &str) -> Result<Ca
         bail!("no live option underlyings in the instrument master as of {as_of}");
     }
 
-    let index_underlyings = kinds
-        .values()
-        .filter(|kind| **kind == ChainKind::Index)
-        .count();
-    let stock_underlyings = kinds.len() - index_underlyings;
+    let resolution = resolve_spots(master, kinds.iter().map(|(key, kind)| (key, *kind)));
 
-    let resolution = resolve_spots(master, kinds.iter().map(|(key, kind)| (key, *kind)), as_of);
+    let index_underlyings = resolution
+        .resolved
+        .keys()
+        .filter(|key| kinds.get(*key) == Some(&ChainKind::Index))
+        .count();
+    let stock_underlyings = resolution.resolved.len() - index_underlyings;
 
     let mut spot_index = 0;
     let mut spot_equity = 0;
-    let mut spot_index_future = 0;
     let mut spot_seen: BTreeSet<Subscription> = BTreeSet::new();
     for instrument in resolution.resolved.values() {
         let subscription = Subscription {
@@ -118,13 +117,12 @@ pub(crate) fn build_catalog(master: &InstrumentMaster, as_of: &str) -> Result<Ca
             match instrument.kind {
                 SpotKind::Index => spot_index += 1,
                 SpotKind::Equity => spot_equity += 1,
-                SpotKind::IndexFuture => spot_index_future += 1,
             }
         }
     }
 
     let front = front_expiries(master, as_of);
-    let selected = front_index_contracts(master, as_of, &front);
+    let selected = front_index_contracts(master, as_of, &front, &resolution.resolved);
 
     let mut counts: BTreeMap<(UnderlyingKey, String), usize> = BTreeMap::new();
     let mut option_seen: BTreeSet<Subscription> = BTreeSet::new();
@@ -169,7 +167,6 @@ pub(crate) fn build_catalog(master: &InstrumentMaster, as_of: &str) -> Result<Ca
             stock_underlyings,
             spot_index,
             spot_equity,
-            spot_index_future,
             unresolved: resolution.unresolved,
             index_chains,
         },
@@ -223,6 +220,7 @@ fn front_index_contracts<'master>(
     master: &'master InstrumentMaster,
     as_of: &str,
     front: &BTreeMap<UnderlyingKey, String>,
+    resolved: &BTreeMap<UnderlyingKey, SpotInstrument>,
 ) -> Vec<&'master OptionContract> {
     let mut selected: Vec<&OptionContract> = master
         .options
@@ -234,9 +232,10 @@ fn front_index_contracts<'master>(
         })
         .filter(|contract| {
             let key = UnderlyingKey::new(contract.segment, contract.underlying_symbol.as_str());
-            front
-                .get(&key)
-                .is_some_and(|expiry| expiry.as_str() == contract.expiry.as_str())
+            resolved.contains_key(&key)
+                && front
+                    .get(&key)
+                    .is_some_and(|expiry| expiry.as_str() == contract.expiry.as_str())
         })
         .collect();
 

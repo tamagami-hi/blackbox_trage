@@ -9,12 +9,11 @@ pub(crate) fn report_catalog(catalog: &Catalog) {
     );
 
     println!(
-        "  spot           {:>6} instruments  {:>3} messages   ({} index, {} equity, {} index future)",
+        "  spot           {:>6} instruments  {:>3} messages   ({} index, {} equity)",
         catalog.spot.len(),
         catalog.spot.message_count(),
         report.spot_index,
-        report.spot_equity,
-        report.spot_index_future
+        report.spot_equity
     );
     println!(
         "  index options  {:>6} instruments  {:>3} messages   ({} chains, front expiry only)",
@@ -56,7 +55,7 @@ pub(crate) fn report_catalog(catalog: &Catalog) {
 
     if !report.unresolved.is_empty() {
         println!(
-            "  {} underlying(s) with no resolvable spot instrument:",
+            "  {} underlying(s) dropped for having no spot instrument:",
             report.unresolved.len()
         );
         for key in &report.unresolved {

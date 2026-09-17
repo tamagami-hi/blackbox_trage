@@ -19,12 +19,11 @@ pub(crate) struct SpotResolution {
 pub(crate) fn resolve_spots<'a>(
     master: &InstrumentMaster,
     underlyings: impl IntoIterator<Item = (&'a UnderlyingKey, ChainKind)>,
-    as_of: &str,
 ) -> SpotResolution {
     let mut resolution = SpotResolution::default();
 
     for (key, kind) in underlyings {
-        match resolve_one(master, key, kind, as_of) {
+        match resolve_one(master, key, kind) {
             Some(spot) => {
                 resolution.resolved.insert(key.clone(), spot);
             }
@@ -38,7 +37,6 @@ fn resolve_one(
     master: &InstrumentMaster,
     key: &UnderlyingKey,
     kind: ChainKind,
-    as_of: &str,
 ) -> Option<SpotInstrument> {
     let exchange_id = exchange_id_of(key.segment).ok()?;
     let wanted = normalize_symbol(&key.symbol);
@@ -60,24 +58,7 @@ fn resolve_one(
             normalized_match = Some(row);
         }
     }
-    if let Some(row) = normalized_match {
-        return Some(spot_of(row));
-    }
-
-    if kind == ChainKind::Index {
-        return master
-            .spots
-            .iter()
-            .filter(|row| {
-                row.kind == SpotKind::IndexFuture
-                    && row.exchange_id == exchange_id
-                    && normalize_symbol(&row.underlying_symbol) == wanted
-                    && row.expiry.as_str() >= as_of
-            })
-            .min_by(|left, right| left.expiry.cmp(&right.expiry))
-            .map(spot_of);
-    }
-    None
+    normalized_match.map(spot_of)
 }
 
 fn spot_of(row: &SpotRow) -> SpotInstrument {

@@ -48,7 +48,6 @@ fn document(catalog: &Catalog, as_of: &str) -> Value {
             "stock_underlyings": report.stock_underlyings,
             "spot_index": report.spot_index,
             "spot_equity": report.spot_equity,
-            "spot_index_future": report.spot_index_future,
             "unresolved": report.unresolved.iter()
                 .map(|key| json!({ "segment": key.segment.as_str(), "symbol": key.symbol }))
                 .collect::<Vec<_>>(),

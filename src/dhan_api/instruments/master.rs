@@ -27,7 +27,6 @@ pub(crate) enum ChainKind {
 pub(crate) enum SpotKind {
     Index,
     Equity,
-    IndexFuture,
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -64,7 +63,6 @@ pub(crate) struct SpotRow {
     pub(crate) exchange_id: String,
     pub(crate) underlying_symbol: String,
     pub(crate) symbol_name: String,
-    pub(crate) expiry: String,
     pub(crate) kind: SpotKind,
 }
 
@@ -215,7 +213,6 @@ pub(crate) fn parse_instrument_master(text: &str) -> Result<InstrumentMaster> {
                     exchange_id: exchange_id.to_owned(),
                     underlying_symbol: underlying_symbol.to_owned(),
                     symbol_name: header.field(&cells, header.symbol_name).to_owned(),
-                    expiry: header.field(&cells, header.expiry).to_owned(),
                     kind,
                 });
                 master.report.spot_rows += 1;
@@ -243,7 +240,6 @@ fn classify(instrument: &str) -> Option<Class> {
         "OPTSTK" => Some(Class::Option(ChainKind::Stock)),
         "INDEX" => Some(Class::Spot(SpotKind::Index)),
         "EQUITY" => Some(Class::Spot(SpotKind::Equity)),
-        "FUTIDX" => Some(Class::Spot(SpotKind::IndexFuture)),
         _ => None,
     }
 }
@@ -342,3 +338,7 @@ fn split_csv_line(line: &str) -> Vec<String> {
     fields.push(current);
     fields
 }
+
+#[cfg(test)]
+#[path = "../../../tests/dhan_api/instruments/master.rs"]
+mod tests;

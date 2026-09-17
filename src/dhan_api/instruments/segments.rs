@@ -41,9 +41,6 @@ pub(crate) fn spot_segment(
         (_, "I", "INDEX") => Ok(ExchangeSegment::IdxI),
         ("NSE", "E", "EQUITY") => Ok(ExchangeSegment::NseEq),
         ("BSE", "E", "EQUITY") => Ok(ExchangeSegment::BseEq),
-        ("NSE", "D", "FUTIDX") => Ok(ExchangeSegment::NseFno),
-        ("BSE", "D", "FUTIDX") => Ok(ExchangeSegment::BseFno),
-        ("MCX", "M", "FUTIDX") => Ok(ExchangeSegment::McxComm),
         _ => bail!("unsupported spot exchange/segment/instrument: {exchange_id}/{segment}/{instrument}"),
     }
 }

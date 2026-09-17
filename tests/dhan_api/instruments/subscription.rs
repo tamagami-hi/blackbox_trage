@@ -37,7 +37,6 @@ fn spot(
         exchange_id: exchange_id.into(),
         underlying_symbol: symbol.into(),
         symbol_name: symbol.into(),
-        expiry: String::new(),
         kind,
     }
 }
@@ -384,3 +383,66 @@ fn spot_is_never_subscribed_for_an_underlying_with_no_option_chain() {
     assert_eq!(catalog.report.spot_equity, 1);
 }
 
+
+#[test]
+fn a_chain_with_no_spot_instrument_is_dropped_entirely() {
+    let options = vec![
+        option(
+            ExchangeSegment::NseFno,
+            "NIFTY",
+            "2026-09-22",
+            2_400_000_000,
+            OptionType::Call,
+            ChainKind::Index,
+            "nifty-ce",
+        ),
+        option(
+            ExchangeSegment::NseFno,
+            "NIFTYFPI",
+            "2026-09-29",
+            2_400_000_000,
+            OptionType::Call,
+            ChainKind::Index,
+            "fpi-ce",
+        ),
+        option(
+            ExchangeSegment::NseFno,
+            "NIFTYFPI",
+            "2026-09-29",
+            2_400_000_000,
+            OptionType::Put,
+            ChainKind::Index,
+            "fpi-pe",
+        ),
+    ];
+
+    let catalog = build_catalog(&master(options, vec![nifty_spot()]), AS_OF).unwrap();
+
+    assert_eq!(
+        ids(&catalog.index_options),
+        vec!["nifty-ce"],
+        "an underlying with no spot instrument must contribute no option contracts"
+    );
+    assert_eq!(ids(&catalog.spot), vec!["13"]);
+    assert_eq!(
+        catalog.report.index_chains.len(),
+        1,
+        "the dropped underlying must not appear as a chain"
+    );
+    assert_eq!(
+        catalog.report.index_underlyings, 1,
+        "underlying counts must exclude the dropped chain"
+    );
+
+    let dropped: Vec<&str> = catalog
+        .report
+        .unresolved
+        .iter()
+        .map(|key| key.symbol.as_str())
+        .collect();
+    assert_eq!(
+        dropped,
+        vec!["NIFTYFPI"],
+        "a dropped underlying must be reported, never dropped silently"
+    );
+}

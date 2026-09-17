@@ -60,7 +60,6 @@ pub(crate) struct CatalogView {
     pub(crate) stock_underlyings: usize,
     pub(crate) spot_index: usize,
     pub(crate) spot_equity: usize,
-    pub(crate) spot_index_future: usize,
     pub(crate) chains: Vec<ChainView>,
 }
 
@@ -90,7 +89,6 @@ impl CatalogView {
             stock_underlyings: report.stock_underlyings,
             spot_index: report.spot_index,
             spot_equity: report.spot_equity,
-            spot_index_future: report.spot_index_future,
             chains,
         }
     }
