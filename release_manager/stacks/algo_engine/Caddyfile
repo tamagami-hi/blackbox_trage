@@ -86,6 +86,11 @@ algogon.xyz {
 
 	handle {
 		root * /srv/web
+		# The static page is a handful of small files replaced wholesale on every
+		# deploy, so revalidation costs nothing and a stale stylesheet is expensive:
+		# a cached style.css against a new index.html renders as an unstyled page
+		# with dead JavaScript, which looks like a broken build rather than a cache.
+		header Cache-Control "no-cache"
 		file_server
 	}
 }
@@ -123,5 +128,6 @@ console.algogon.xyz {
 	import hardening
 	encode zstd gzip
 	root * /srv/web
+	header Cache-Control "no-cache"
 	file_server
 }
