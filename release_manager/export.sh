@@ -131,6 +131,20 @@ if [[ "$SKIP_BUILD" == true ]]; then
         || { err "image not present: $IMAGE_TAG (drop --skip-build?)"; exit 1; }
 else
     section "BUILD IMAGE" "$IMAGE_TAG"
+    # The optimisation settings are easy to lose silently, and a slower binary is
+    # not a build failure -- it ships and nobody notices. Two things must hold:
+    # Cargo.toml must carry a [profile.release], and .cargo/config.toml must pin a
+    # target-cpu, because the build host is NOT the run host. The Dockerfile copies
+    # .cargo explicitly; without that COPY the file sits in the build context and
+    # the compiler never sees it.
+    grep -q '^\[profile\.release\]' "$ROOT_DIR/Cargo.toml" \
+        || { err "Cargo.toml has no [profile.release] section"; exit 1; }
+    grep -q 'target-cpu=' "$ROOT_DIR/.cargo/config.toml" 2>/dev/null \
+        || { err ".cargo/config.toml does not pin a target-cpu"; exit 1; }
+    grep -q 'COPY \.cargo' "$ROOT_DIR/Dockerfile" \
+        || { err "Dockerfile does not COPY .cargo — target-cpu would be ignored"; exit 1; }
+    ok "release profile and target-cpu $(sed -n 's/.*target-cpu=\([a-z0-9-]*\).*/\1/p' "$ROOT_DIR/.cargo/config.toml") are wired in"
+
     DOCKER_BUILDKIT=1 docker build -t "$IMAGE_TAG" "$ROOT_DIR" \
         || { err "docker build failed"; exit 1; }
     ok "image built"
