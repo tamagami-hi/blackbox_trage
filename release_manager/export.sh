@@ -137,18 +137,39 @@ else
 fi
 
 # Prove the image actually starts and resolves its runtime paths before it is
-# archived. Without credentials it must fail on configuration, not on a panic or
-# a missing binary — anything else means the image is broken regardless of .env.
+# archived. Without credentials it must report a configuration fault, not panic or
+# miss its binary — anything else means the image is broken regardless of .env.
+#
+# The engine is a supervised service and deliberately does NOT exit when
+# configuration is missing: it keeps the HTTP surface up and serves its own
+# diagnosis, so a deploy gate can tell "misconfigured" from "dead". That means this
+# check must run it detached and read the log, never `docker run` in a command
+# substitution, which waits forever for an exit that is never coming.
 section "RUNTIME ACCEPTANCE"
 step "image starts and reports missing configuration"
-ACCEPT_OUT="$(docker run --rm --entrypoint /usr/local/bin/blackbox_trage "$IMAGE_TAG" 2>&1 || true)"
-if printf '%s' "$ACCEPT_OUT" | grep -q 'Missing DHAN_API_KEY'; then
-    ok "runtime path resolution and env handling behave as expected"
-else
-    err "image did not fail cleanly on missing configuration:"
+ACCEPT_NAME="bb-accept-$$"
+docker rm -f "$ACCEPT_NAME" >/dev/null 2>&1 || true
+docker run -d --name "$ACCEPT_NAME" --entrypoint /usr/local/bin/blackbox_trage \
+    "$IMAGE_TAG" >/dev/null 2>&1 || { err "image would not start at all"; exit 1; }
+sleep 8
+ACCEPT_OUT="$(docker logs "$ACCEPT_NAME" 2>&1 || true)"
+ACCEPT_STATE="$(docker inspect -f '{{.State.Status}}' "$ACCEPT_NAME" 2>/dev/null || echo missing)"
+docker rm -f "$ACCEPT_NAME" >/dev/null 2>&1 || true
+
+if ! printf '%s' "$ACCEPT_OUT" | grep -q 'Missing DHAN_API_KEY'; then
+    err "image did not report missing configuration:"
     printf '%s\n' "$ACCEPT_OUT" | head -5 >&2
     exit 1
 fi
+# Staying up without credentials is the designed behaviour, and the deploy health
+# gate depends on it: rolling back cannot fix a missing secret, so a configuration
+# fault must not look like a crash.
+if [[ "$ACCEPT_STATE" != running ]]; then
+    err "image exited on missing configuration; it must stay up and serve /health"
+    printf '%s\n' "$ACCEPT_OUT" | head -5 >&2
+    exit 1
+fi
+ok "reports the fault and stays up, as a supervised service should"
 
 step "runs as a non-root user"
 ACCEPT_USER="$(docker run --rm --entrypoint id "$IMAGE_TAG" -un 2>/dev/null || echo root)"
