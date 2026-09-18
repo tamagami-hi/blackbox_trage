@@ -156,9 +156,20 @@ ACCEPT_OUT="$(docker logs "$ACCEPT_NAME" 2>&1 || true)"
 ACCEPT_STATE="$(docker inspect -f '{{.State.Status}}' "$ACCEPT_NAME" 2>/dev/null || echo missing)"
 docker rm -f "$ACCEPT_NAME" >/dev/null 2>&1 || true
 
-if ! printf '%s' "$ACCEPT_OUT" | grep -q 'Missing DHAN_API_KEY'; then
+if ! printf '%s' "$ACCEPT_OUT" | grep -q 'Missing DHAN_'; then
     err "image did not report missing configuration:"
     printf '%s\n' "$ACCEPT_OUT" | head -5 >&2
+    exit 1
+fi
+# Which variable is named first depends on the order Config::from_env reads them,
+# and that has already changed once, so match the family rather than one name.
+#
+# The console is asserted separately because it is built in its own image stage:
+# if the node stage silently produced nothing, the engine would still start and
+# serve the API, and the missing interface would only be discovered in production.
+if ! printf '%s' "$ACCEPT_OUT" | grep -q 'Serving the console from /app/ui/dist'; then
+    err "image does not carry the built console at /app/ui/dist:"
+    printf '%s\n' "$ACCEPT_OUT" | head -8 >&2
     exit 1
 fi
 # Staying up without credentials is the designed behaviour, and the deploy health
@@ -169,7 +180,7 @@ if [[ "$ACCEPT_STATE" != running ]]; then
     printf '%s\n' "$ACCEPT_OUT" | head -5 >&2
     exit 1
 fi
-ok "reports the fault and stays up, as a supervised service should"
+ok "reports the fault, carries the console, and stays up"
 
 step "runs as a non-root user"
 ACCEPT_USER="$(docker run --rm --entrypoint id "$IMAGE_TAG" -un 2>/dev/null || echo root)"
