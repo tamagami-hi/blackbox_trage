@@ -8,45 +8,98 @@ without losing context. Supersedes all earlier handoffs.
 
 ---
 
-## 0. Two blockers, before anything else
+## 0. Where progress actually stops
 
-**1. The console cannot be logged into.** `console.algogon.xyz` correctly redirects to
-Cloudflare Access, Access hands off to Google, and Google fails with:
+**Nothing is blocked. Both items recorded as blockers in every earlier handoff are
+resolved.** What remains is unbuilt work, which is a different thing and should not be
+carried forward as a fault to diagnose.
 
-> Authentication error — Failed to fetch user/group information from the identity provider
+### Console access — resolved, verified end to end
 
-Cause found, not guessed. The Google OAuth app is **External + Testing with zero test
-users**:
+Adding `flight.of.falcon.07@gmail.com` as a test user on the Google Audience page cleared
+it (`1 user (1 test, 0 other) / 100 user cap`). Verified by driving a browser through the
+whole chain: `console.algogon.xyz` → Cloudflare Access → Google → **the console rendered**,
+showing engine phase, the subscription universe panel, feed counters, the Dhan login panel
+and the event timeline. The gate also covers the API — `/api/state` returns 302
+unauthenticated, not 200.
+
+### Dhan login — works manually; the 401 was stale
+
+**Correction to every earlier note.** They said `auth.dhan.co/app/generate-consent` answers
+HTTP 401 and blocks all logins, automated *and* manual, and blamed stale `app_id` /
+`app_secret`. All of that is wrong now and the credentials never needed re-copying.
+
+Consent minting succeeds. The live container log shows four distinct consent URLs issued in
+fifteen minutes, each a fresh `consentAppId`:
 
 ```
-Publishing status : Testing
-User type         : External
-Test users        : 0 users (0 test, 0 other) / 100 user cap  — "No rows to display"
+Open this Dhan login URL in your browser:
+https://auth.dhan.co/login/consentApp-login?consentAppId=dca42422-012f-480a-a2f1-3eded8f8104f
+Callback will arrive at https://algogon.xyz/dhan/callback
+engine cycle failed: Dhan browser login timed out after five minutes
+retrying in 5s
 ```
 
-An External app in Testing admits **only listed test users**, so no account can complete
-the flow. Fix, two clicks in the Google Cloud console:
+And the full round trip works when a human drives it. Operator-confirmed: clicking **Open
+the Dhan consent page** on the console completes the login. There is a completed round trip
+on record locally — `data/sessions/dhan_oauth.json`, written `2026-09-17 23:04` with a
+24-hour `expires_at` — so consent → callback → token exchange → session save is proven, not
+assumed. The engine's five-minute timeout and its retry backoff are the supervised design
+working.
 
-> Google Auth Platform → **Audience** → **Add users** → `Flight.of.falcon.07@gmail.com`
-> → Save
-> `https://console.cloud.google.com/auth/audience?project=igneous-future-509016-v2`
+### The only gap: the automated login does not exist yet
 
-This could not be automated — that dialog is Angular Material shadow DOM and
-programmatic clicks are no-ops on it, the same failure as the PKCE toggle earlier.
+"The automated Playwright login is not working" means **it was never built**, not that
+there is a broken implementation to debug. There is no `playwright`, `chromium` or headless
+browser reference anywhere in `src/` — Phase 3 is `todo` in `PROGRESS.md` and always has
+been. So an unattended cycle publishes a consent URL, nobody opens it, and it times out
+after five minutes.
 
-Worth knowing so it is not over-thought: Google has **no single-user mode**. Restricting
-access to one person is Cloudflare's job, and it is already done — the Access application
-has one Allow policy on one explicit email. Google only proves identity. Publishing the
-app (Audience → Publish app) is the alternative and would *not* expose the console, but it
-needs the Branding page completed and shows an "unverified app" screen. Adding one test
-user is less work.
+Confirmed on the live box: the `blackbox_engine_data` volume has **no `data/sessions/`
+directory at all** — only `execution/postbacks-2026-09-18.jsonl` — so the deployed engine
+has never held a token. It is waiting for a browser that does not exist yet.
 
-**2. No Dhan login is possible.** `auth.dhan.co/app/generate-consent` answers **HTTP 401**
-with the credentials in `.env`. Most likely the `app_id`/`app_secret` went stale when the
-new API key was generated. Re-copy them from the Dhan dashboard before diagnosing anything
-else. The engine cycles `authenticating → auth failed` on its backoff as designed, so
-`frames: 0` and `/ready` 503 are expected until this clears. This also fits the WebSocket
-resets better than the market-hours theory.
+### Why login attempts appear at 02:33, not 08:00–08:30
+
+The 08:00–08:30 IST window is **Phase 3's scheduler, which does not exist**. Nothing in the
+shipped code consults the clock before logging in. `src/server/engine.rs` is an unconditional
+supervised loop: every `cycle()` opens with `Phase::Authenticating` and calls
+`get_credentials()`, which returns a saved session if one is valid and otherwise runs the
+full consent flow with `LOGIN_TIMEOUT = 300s`. On failure the backoff doubles from
+`RETRY_MIN = 5s` to `RETRY_MAX = 300s` and the loop repeats forever.
+
+So the engine attempts a login **whenever it has no valid token on disk, at any hour**. The
+attempt count is just uptime arithmetic — 4 consent URLs in 15m35s is three completed
+five-minute timeouts plus 5 + 10 + 20 s of backoff, exactly what the log shows. With a valid
+session file, `saved_credentials()` short-circuits and no consent URL is published at all, so
+this noise means precisely "no token on disk" and nothing more.
+
+**This is an unresolved design question for Phase 3, not a bug.** A scheduler firing at
+08:00–08:30 would be a *second* driver of logins alongside a retry loop that already demands
+one at boot. Two ways out, and the plan does not yet say which:
+
+- **engine-driven** — the engine invokes the sidecar when it needs a token, and the window
+  becomes an ordinary restart schedule rather than a login trigger. Keeps one driver.
+- **scheduler-driven** — the sidecar owns login timing, and the engine's loop must tolerate
+  being tokenless outside the window instead of burning a five-minute consent every cycle.
+
+Pick one before writing the sidecar; retrofitting is worse.
+
+Two consequences:
+
+- **Phase 3 is the critical path.** Everything downstream — the feed, the universe, the
+  strategy — waits on it, and it is a build task with no unknowns in front of it.
+- **Feed work does not have to wait.** Press "Start a fresh login" on the console, open the
+  consent link within five minutes, complete phone → TOTP → PIN. `cargo run -- --totp`
+  prints the code. That yields a 24-hour token immediately.
+
+One caveat for whoever builds Phase 3: driving the console with a CDP-attached Chromium
+this session only ever *opened* the consent page — the Dhan credential and TOTP fields were
+never filled — so whether Dhan's login page tolerates automation is **still unverified**.
+Do not read the timeouts above as evidence either way.
+
+Still outstanding, unrelated: rotate the Google OAuth client secret, which appeared in full
+in screenshots during setup.
 
 ---
 
@@ -79,8 +132,8 @@ here yet.**
 |---|---|
 | repo | `/home/nethunter07/Learning/1. RUST/blackbox_trage` |
 | remote | `github.com/tamagami-hi/blackbox_trage`, branch `main` |
-| HEAD | `26555eb` |
-| `origin/main` | `b382b73` — **1 commit unpushed** (`26555eb`) |
+| `origin/main` | `b382b73` — **3 commits unpushed**: `26555eb` clock halved, `cadc55f` handoff docs, plus this correction |
+| live | `0.1.1-dev.61.gb382b735b` — `26555eb` is committed but **not deployed** |
 | src | 27 Rust files, ~3,024 lines; 12 test files |
 | console | `ui/src` 10 files, `ui/tests` 10 files |
 | tests | **54 Rust, 41 console**, all passing |
@@ -405,10 +458,11 @@ screenshots during setup.
 
 ## 9. Open threads
 
-### Blocking — see §0
+### Blocking
 
-1. Google OAuth app in Testing with zero test users → console login impossible.
-2. Dhan `generate-consent` 401 → no Dhan login possible.
+**None.** Both items carried as blockers in earlier handoffs are closed — see §0. The
+Google test user fixed console access, and Dhan consent works when a human drives it. What
+looks like a Dhan failure on the live box is an unbuilt Phase 3, not a fault.
 
 ### Reserved by the operator — do not build
 
@@ -416,15 +470,17 @@ screenshots during setup.
 
 ### Next, in order
 
-1. Add the Google test user (§0.1), then verify the console end to end: Access prompts,
-   admits only the allowed address, a second Google account is refused, and
-   `curl --resolve console.algogon.xyz:443:43.204.232.197` does not return the console.
-2. Resolve the Dhan 401 so a real login can happen.
-3. Deploy `26555eb`.
-4. Phase 3: Playwright login sidecar + 08:00–08:30 IST scheduler.
-5. Phase 1c: the ±5 universe, once the operator's subscribe layer exists.
-6. Measure **peak RSS during a real login** — that, not core count, decides any resize.
-7. `release_manager/tests/` shell suites and a CI workflow.
+1. **Phase 3: Playwright login sidecar + 08:00–08:30 IST scheduler.** The critical path.
+   Unverified going in: whether Dhan's login page tolerates an automated browser at all.
+   Nothing this session tested that — the CDP browser only opened the consent page.
+2. Deploy `26555eb` (committed, not shipped; live is `0.1.1-dev.61.gb382b735b`).
+3. Rotate the Google OAuth client secret.
+4. Phase 1c: the ±5 universe, once the operator's subscribe layer exists.
+5. Measure **peak RSS during a real login** — that, not core count, decides any resize.
+6. `release_manager/tests/` shell suites and a CI workflow.
+
+A manual login is available at any time to unblock feed work; it does not need to wait for
+step 1. See §0.
 
 ### Deferred with reasons
 

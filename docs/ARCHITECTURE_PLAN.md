@@ -308,6 +308,32 @@ which is irrelevant against a 09:15 open.
 `/ready` gains a reason distinguishing "waiting for login" from "the broker rejected
 authentication". They are different faults with different responses.
 
+#### 3.6.1 Unresolved: who owns login timing
+
+This schedule was written as if it were the only thing that triggers a login. It is not.
+`src/server/engine.rs` already drives logins on its own and **consults no clock at all**:
+every `cycle()` opens with `Phase::Authenticating` and calls `get_credentials()`, which runs
+the full consent flow whenever no valid session file exists, with `LOGIN_TIMEOUT = 300s` and
+a backoff doubling from `RETRY_MIN = 5s` to `RETRY_MAX = 300s`, forever.
+
+Observed live at 02:33 IST: four consent URLs minted in 15m35s — three completed five-minute
+timeouts plus 5 + 10 + 20 s of backoff. Nothing was wrong; the engine simply had no token and
+no notion of the hour.
+
+So adding a window-based scheduler creates **two independent login drivers**. Decide which
+owns timing before writing the sidecar:
+
+- **Engine-driven.** The engine invokes the sidecar when it needs a token. The window
+  degrades to an ordinary restart or warm-up schedule rather than a login trigger. One
+  driver, and the randomisation argument above has to move to whatever schedules the
+  restart.
+- **Scheduler-driven.** The sidecar owns timing, and the engine's loop must tolerate being
+  tokenless outside the window instead of burning a five-minute consent every cycle — which
+  means a real change to `cycle()`, not a configuration value.
+
+Either is defensible. What is not defensible is shipping both and discovering at 09:14 that
+they raced.
+
 ---
 
 ## 4. Access control and privacy
@@ -678,13 +704,15 @@ and reallocate slots to the names that actually trade.
 
 ### 5.9 Unverified, each affecting the design
 
-**Blocking, observed live:** `auth.dhan.co/app/generate-consent` answers **HTTP 401** with
-the credentials currently in `.env`, so no login can complete — automated or manual. The
-likely cause is that generating the new API key left the old `app_id`/`app_secret` stale.
-This also fits the WebSocket resets better than the market-hours theory: a revoked app
-would fail the feed handshake the same way, immediately after a successful upgrade.
-Re-copy the key and secret for `arbitrage_algo` from the Dhan dashboard before anything
-else is diagnosed.
+**Resolved, not blocking — kept because three earlier notes said the opposite.**
+`auth.dhan.co/app/generate-consent` was recorded as answering **HTTP 401** with the
+credentials in `.env`, blocking every login, automated and manual, and the diagnosis was
+stale `app_id` / `app_secret` after a new API key was generated. That was wrong. Consent
+minting succeeds — the live container log issues a fresh `consentAppId` on every cycle — and
+the full round trip completes when a human opens the consent page. The credentials were
+never re-copied and never needed to be. It follows that the WebSocket resets are **not**
+explained by a revoked app either, so that theory is withdrawn and the resets remain
+unexplained.
 
 - Can Ticker and Full subscriptions coexist on one connection? Request codes 15 and 21 are
   separate messages; whether one socket accepts both is undocumented here. If not, spots
@@ -693,6 +721,10 @@ else is diagnosed.
 - Is there a rate limit on subscribe *messages*? 51 arrive back to back at the open.
 - Does 5,000 count distinct instruments or subscriptions, and does re-subscribing a
   security in a different mode replace it or duplicate it?
+- **Does Dhan's login page tolerate an automated browser?** Phase 3 rests on it and nothing
+  has tested it. Driving the console with a CDP-attached Chromium only ever opened the
+  consent page; the credential and TOTP fields were never filled, so the five-minute
+  timeouts in the log are not evidence either way.
 
 ---
 

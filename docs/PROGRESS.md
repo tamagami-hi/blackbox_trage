@@ -16,9 +16,9 @@ Status: `done` · `in progress` · `blocked` · `todo`
 | 1 | Same-origin console: engine serves `ui/dist`, SSE envelope, readiness reasons | **done** | 54 Rust tests, 41 console tests, verified in Docker |
 | 1b | Console update model: recent-events ring buffer so coalescing is not lossy | **done** | 200-entry ring, rendered as a timeline |
 | 1c | Subscription universe: 215 spots + flat ±5 option window, Full mode | todo | **set decided**: 4,945 instruments, 1 connection. Blocked on the reserved subscribe layer |
-| 2 | Auth rewrite: one OAuth mode, callback on engine listener, TOTP in-process | **done** | seed supplied and verified; `generate-consent` 401 still blocking a real login |
-| 3 | Playwright login sidecar + 08:00–08:30 IST scheduler | todo | needs 2; 4 GiB swap added so Chromium fits |
-| 4 | Access control: `console.algogon.xyz`, Cloudflare Access + Google, robots | **blocked** | routed and gated; login fails — Google app is External+Testing with 0 test users |
+| 2 | Auth rewrite: one OAuth mode, callback on engine listener, TOTP in-process | **done** | seed verified; consent + callback + exchange proven by a real manual login |
+| 3 | Playwright login sidecar + 08:00–08:30 IST scheduler | todo | **critical path.** 4 GiB swap added so Chromium fits |
+| 4 | Access control: `console.algogon.xyz`, Cloudflare Access + Google, robots | **done** | one Google test user added; console login verified end to end |
 | 5 | `POST /dhan/order-updates` postback journal | **done** | verbatim, fsync before 200, 0600 |
 | 6 | Telegram notifier | **done** | bot + group configured, delivery verified end to end |
 | 7 | Deploy plumbing: `web/` + Caddy routing, VPS compose, export/deploy, CI | **partial** | deployed and live at 0.1.1-dev.61; `release_manager/tests/` and CI still todo |
@@ -87,7 +87,12 @@ Status: `done` · `in progress` · `blocked` · `todo`
   independent implementation on the live seed — both produced `411394` in the same window.
 - The saved-session check verifies `client_id` *and* `api_key`, so switching accounts
   cannot reuse the previous account's token.
-- Still blocking a real login: `auth.dhan.co/app/generate-consent` answers **HTTP 401**.
+- **A real login has completed.** Consent → callback → token exchange → session save is
+  proven end to end, not assumed: `data/sessions/dhan_oauth.json` was written
+  `2026-09-17 23:04` with a 24-hour `expires_at`, and the operator confirms that clicking
+  "Open the Dhan consent page" on the console completes the login. The earlier note here,
+  that `auth.dhan.co/app/generate-consent` answers **HTTP 401** and blocks every login, is
+  **withdrawn** — the live log mints a fresh `consentAppId` on every cycle.
 
 ### Phase 4 — access control
 
@@ -112,6 +117,12 @@ Status: `done` · `in progress` · `blocked` · `todo`
 - Cloudflare AI bot policies set to **Block** for Search, Agent and Training. Bot
   Preference Sync turned **off** — it was generating a robots.txt advertising
   `search=yes` and `Allow: /`, contradicting the shipped file.
+- **Login verified end to end.** The Google app is External + **Testing**, which fails with
+  "Failed to fetch user/group information from the identity provider" while it has zero test
+  users. Adding one test user cleared it; the console then rendered through
+  Access → Google → console, and `/api/state` returns 302 unauthenticated. Testing is the
+  right mode to stay in — Google has no single-user option, and restricting access is
+  Cloudflare's job via the single-email Allow policy.
 
 ### Phase 5 — postbacks
 
@@ -175,6 +186,9 @@ WebSocket subscribe layer it depends on is reserved by the operator.
 
 ### Phase 3 — login sidecar
 
+- [ ] **decide who owns login timing first** — engine-driven or scheduler-driven. `engine.rs`
+      already logs in at any hour whenever no session file exists, so a window-based scheduler
+      would be a second driver. See `ARCHITECTURE_PLAN.md` §3.6.1
 - [ ] Node Playwright, Chromium only, pinned upstream image pulled on the VPS
 - [ ] login script mounted from the deploy tree, not baked into a shipped tarball
 - [ ] block images, fonts and media via route interception
@@ -207,10 +221,33 @@ Deployed. Live at **0.1.1-dev.61.gb382b735b**, both containers up, rollback targ
 `x86-64-v3` tuned binary with fat LTO, the `console.algogon.xyz` block on its Origin CA
 certificate, `Cache-Control: no-cache`, and all five `web/` files.
 
-Two blockers stand, both external to the code and both diagnosed rather than guessed. The
-Google OAuth app is **External + Testing with zero test users**, so Cloudflare Access fails
-with "Failed to fetch user/group information from the identity provider" — one test user
-fixes it. And Dhan's `generate-consent` still answers **401**, so no login can complete.
+Two blockers stood at the time of writing. **Both are now closed, and neither was what it
+looked like.**
+
+The Google OAuth app was **External + Testing with zero test users**, so Cloudflare Access
+failed with "Failed to fetch user/group information from the identity provider". Adding one
+test user fixed it, and the console was then driven end to end through Access → Google →
+rendered console. Google has no single-user mode, so one test user is the minimum; keeping
+the app in Testing is correct, because restricting access is Cloudflare's job via the
+single-email Allow policy, not Google's.
+
+The Dhan item was a **misdiagnosis that survived three documents**. `generate-consent` was
+recorded as answering HTTP 401 with stale `app_id` / `app_secret`. It does not: the live log
+issues a fresh `consentAppId` every cycle, and a manual click on "Open the Dhan consent page"
+completes the whole round trip. The credentials were never re-copied. What remains is
+**Phase 3 being unbuilt** — no `playwright` or `chromium` reference exists anywhere in
+`src/` — so an unattended cycle publishes a consent URL that nobody opens and times out
+after five minutes. Confirmed on the live box: the `blackbox_engine_data` volume holds no
+`data/sessions/` directory at all, only `execution/postbacks-2026-09-18.jsonl`.
+
+The correction matters in two directions. Phase 3 is now the critical path and it is a build
+task, not a debugging task. And the theory that a revoked app explained the WebSocket resets
+loses its basis, so those resets are unexplained again.
+
+One thing Phase 3 must not assume: whether Dhan's login page tolerates an automated browser
+is **still unverified**. The CDP-attached Chromium used this session only opened the consent
+page — the credential and TOTP fields were never filled — so the timeouts are not evidence
+either way.
 
 Host hardening completed after a full audit: nginx was installed and systemd-**enabled**
 with `listen 80 default_server`, failing only because it lost the boot race to
@@ -233,8 +270,9 @@ Existing Headers.
 
 | question | why it matters | status |
 |---|---|---|
-| Why does `auth.dhan.co/app/generate-consent` answer **HTTP 401**? | blocks every login, automated or manual. Observed live. Most likely the app credentials in `.env` are stale after a new API key was generated | **open, blocking** |
-| Are the WebSocket resets caused by stale app credentials rather than market hours? | a revoked app would fail the feed identically, and this is a better fit than the market-hours theory | unverified |
+| Does Dhan's login page tolerate an **automated browser**? | Phase 3 rests entirely on it, and nothing has tested it. The CDP browser used this session only opened the consent page; credential and TOTP fields were never filled | **open, gates Phase 3** |
+| Who owns login timing — the engine's retry loop or the 08:00–08:30 scheduler? | they are two independent drivers. `engine.rs` already demands a token at boot at any hour, so a scheduler on top means either the engine invokes the sidecar on demand, or the loop must tolerate being tokenless outside the window | **open, decide before writing Phase 3** |
+| What causes the WebSocket resets? | the stale-app-credentials theory is withdrawn now the 401 is disproven, and market hours never fit well either | open again |
 | Does `consentApp-login` round-trip a `state` parameter? | a nonce would be cleaner than exchange-then-validate | unverified |
 | Does Dhan sign order postbacks? | decides whether anything downstream may trust the body | unverified |
 | Is the Data API subscription active? | `DH-902` means the socket opens and no data arrives | unverified |
@@ -243,7 +281,9 @@ Existing Headers.
 | Does the 5,000 cap count instruments or subscriptions? | decides whether a mode change on a security double-counts | unverified |
 
 Resolved since the last entry: Dhan's second factor **is** a TOTP, confirmed by generating
-`411394` from the enrolment seed and matching an independent implementation.
+`411394` from the enrolment seed and matching an independent implementation. And
+`generate-consent` does **not** answer 401 — consent minting and the full manual login round
+trip both work, so the app credentials in `.env` are current and were never the problem.
 
 ---
 
@@ -298,8 +338,10 @@ the limit.
 Two findings, neither a code problem. Dhan's own support page establishes the feed is
 **second-by-second snapshot data, not tick-by-tick**, and only served during market hours —
 so a publish interval under 250 ms is pointless and quotes can be a second stale. And a
-forced login returned **HTTP 401** from `generate-consent`, which is now the blocking item:
-the app credentials in `.env` appear stale after the new API key was generated.
+forced login returned **HTTP 401** from `generate-consent`, which looked like the blocking
+item: the app credentials in `.env` appeared stale after the new API key was generated.
+**Superseded on 2026-09-19 — this was wrong.** Consent minting succeeds and a manual login
+completes the full round trip; the credentials were never stale. See the 2026-09-19 addendum.
 
 Reserved and untouched: the WebSocket subscribe layer and packet decoding. Phase 1c is
 therefore specified but not built.
