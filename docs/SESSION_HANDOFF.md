@@ -59,6 +59,19 @@ Confirmed on the live box: the `blackbox_engine_data` volume has **no `data/sess
 directory at all** — only `execution/postbacks-2026-09-18.jsonl` — so the deployed engine
 has never held a token. It is waiting for a browser that does not exist yet.
 
+Two consequences:
+
+- **Phase 3 is the critical path.** Everything downstream — the feed, the universe, the
+  strategy — waits on it, and it is a build task, not a debugging task.
+- **Feed work does not have to wait.** Press "Start a fresh login" on the console, open the
+  consent link within five minutes, complete phone → TOTP → PIN. `cargo run -- --totp`
+  prints the code. That yields a 24-hour token immediately.
+
+One caveat for whoever builds Phase 3: driving the console with a CDP-attached Chromium
+this session only ever *opened* the consent page — the Dhan credential and TOTP fields were
+never filled — so whether Dhan's login page tolerates automation is **still unverified**.
+Do not read the timeouts above as evidence either way.
+
 ### Why login attempts appear at 02:33, not 08:00–08:30
 
 The 08:00–08:30 IST window is **Phase 3's scheduler, which does not exist**. Nothing in the
@@ -84,19 +97,6 @@ one at boot. Two ways out, and the plan does not yet say which:
   being tokenless outside the window instead of burning a five-minute consent every cycle.
 
 Pick one before writing the sidecar; retrofitting is worse.
-
-Two consequences:
-
-- **Phase 3 is the critical path.** Everything downstream — the feed, the universe, the
-  strategy — waits on it, and it is a build task with no unknowns in front of it.
-- **Feed work does not have to wait.** Press "Start a fresh login" on the console, open the
-  consent link within five minutes, complete phone → TOTP → PIN. `cargo run -- --totp`
-  prints the code. That yields a 24-hour token immediately.
-
-One caveat for whoever builds Phase 3: driving the console with a CDP-attached Chromium
-this session only ever *opened* the consent page — the Dhan credential and TOTP fields were
-never filled — so whether Dhan's login page tolerates automation is **still unverified**.
-Do not read the timeouts above as evidence either way.
 
 Still outstanding, unrelated: rotate the Google OAuth client secret, which appeared in full
 in screenshots during setup.
