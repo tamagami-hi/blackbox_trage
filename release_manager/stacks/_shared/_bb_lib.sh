@@ -76,6 +76,8 @@ bb_load_paths() {
           keep_masters: (.retention.keep_instrument_masters // 0 | tostring),
           web_enabled: (.web.enabled // false | tostring),
           web_domain: (.web.domain // ""),
+          web_origin_cert: (.web.origin_cert // ""),
+          web_origin_key: (.web.origin_key // ""),
           web_probe: (.web.local_probe_url // "")
         } | to_entries[] | [.key, (.value // "")] | @tsv' "$file")
 
@@ -189,6 +191,30 @@ bb_assert_env() {
     [[ -e "${P[env_file]}" ]] \
         || die "missing ${P[env_file]} — place it yourself, then redeploy"
     ok "env file present (contents not inspected)"
+}
+
+# The origin certificate pair for the console hostname. Operator-placed, like
+# .env, and never read here — only proven to be a regular file.
+#
+# The -f test is the whole point and it is not pedantry. These are BIND MOUNTS,
+# and Docker creates a DIRECTORY when the host path of a bind mount does not
+# exist. Caddy would then fail to parse a directory as a certificate, the edge
+# would stay on its previous config or come up without TLS for the console, and
+# the operator would be looking for a Caddy bug instead of a missing file. Worse,
+# the empty directory persists and has to be removed by hand before a later
+# deploy can work, so the cheap failure is here, before compose runs.
+bb_assert_origin_cert() {
+    [[ "${P[web_enabled]}" == "true" ]] || return 0
+    [[ -n "${P[web_origin_cert]}" && -n "${P[web_origin_key]}" ]] || return 0
+
+    local path
+    for path in "${P[web_origin_cert]}" "${P[web_origin_key]}"; do
+        [[ -e "$path" ]] \
+            || die "missing $path — place the Cloudflare Origin CA pair yourself, then redeploy"
+        [[ -f "$path" ]] \
+            || die "$path is not a regular file — remove it and place the real file, then redeploy"
+    done
+    ok "origin certificate pair present (contents not inspected)"
 }
 
 bb_validate_compose() {

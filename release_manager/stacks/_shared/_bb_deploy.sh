@@ -70,6 +70,7 @@ bb_deploy_main() {
     step "7/12 verify docker and environment"
     bb_assert_docker
     bb_assert_env
+    bb_assert_origin_cert
     BB_VERSION_FOR_COMPOSE="$incoming"
     bb_validate_compose
 

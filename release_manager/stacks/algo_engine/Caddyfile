@@ -13,14 +13,26 @@
 # while Caddy redirects HTTP to HTTPS, which is an infinite redirect loop that looks
 # like the site being down and has nothing to do with this file.
 #
-# Because the records are proxied, a Let's Encrypt HTTP-01 challenge is answered
-# through Cloudflare. If issuance for a NEW hostname stalls, suspect Cloudflare
-# redirecting the challenge rather than anything here, and watch for a 526 at the
-# edge, which is Cloudflare reporting it could not validate this origin's cert.
+# Because the records are proxied, Let's Encrypt cannot bootstrap a NEW hostname
+# here, and the reason is circular rather than obvious. Cloudflare's SSL/TLS mode
+# is Full (strict), and in that mode Cloudflare always connects to this origin over
+# HTTPS on 443 whatever scheme the client used. So Cloudflare can only reach Caddy
+# for a hostname it already has a certificate for. An HTTP-01 challenge for a name
+# with no certificate therefore cannot be delivered: the challenge arrives at
+# Cloudflare, Cloudflare tries the origin over HTTPS, the handshake fails, and the
+# edge answers 526. The apex escaped this only because it was issued while DNS was
+# still Namecheap and Cloudflare was not yet in the path. Renewal is fine once a
+# certificate exists, because then Cloudflare can reach the origin.
 #
-# To use a Cloudflare Origin CA certificate instead — which avoids depending on
-# public DNS for issuance at all — mount the pair and replace automatic HTTPS with:
-#     tls /etc/caddy/origin.pem /etc/caddy/origin.key
+# Cloudflare Access makes it worse independently: it covers the whole console host,
+# so even a reachable origin would see /.well-known/acme-challenge/ answered with a
+# login redirect rather than the token.
+#
+# So the console hostname uses a Cloudflare Origin CA certificate instead of ACME
+# — see its site block. Full (strict) trusts that CA specifically, it is valid for
+# fifteen years, and it removes certificate issuance from the console's critical
+# path entirely. The apex stays on automatic HTTPS because it already holds a
+# working certificate and renews fine.
 #
 # Two hostnames, deliberately, because they need opposite access rules.
 #
@@ -94,6 +106,13 @@ console.algogon.xyz {
 	import hardening
 	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	encode zstd gzip
+
+	# Cloudflare Origin CA, not ACME — see the header comment for why HTTP-01
+	# cannot bootstrap this hostname. Naming a certificate explicitly also stops
+	# Caddy attempting issuance for this name at all, so there is no retry loop
+	# and no Let's Encrypt rate limit to walk into. The pair is operator-placed
+	# and bind-mounted; the deploy refuses to start if either is not a file.
+	tls /etc/caddy/origin.pem /etc/caddy/origin.key
 
 	reverse_proxy engine:{$BLACKBOX_HTTP_PORT:8081}
 }

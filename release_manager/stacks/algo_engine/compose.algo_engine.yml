@@ -54,6 +54,12 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./web:/srv/web:ro
+      # Cloudflare Origin CA pair for console.algogon.xyz. Operator-placed and
+      # never shipped in a bundle, same as .env. Read-only, and the deploy refuses
+      # to run unless both are regular files, because a bind mount of a missing
+      # path silently becomes a directory.
+      - ./origin.pem:/etc/caddy/origin.pem:ro
+      - ./origin.key:/etc/caddy/origin.key:ro
       - caddy-data:/data
       - caddy-config:/config
     stop_grace_period: 10s

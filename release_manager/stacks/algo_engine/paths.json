@@ -56,7 +56,9 @@
     "domain": "algogon.xyz",
     "root": "/home/ubuntu/blackbox_trage/algo_engine/web",
     "caddyfile": "/home/ubuntu/blackbox_trage/algo_engine/Caddyfile",
-    "local_probe_url": "http://127.0.0.1:8080/"
+    "local_probe_url": "http://127.0.0.1:8080/",
+    "origin_cert": "/home/ubuntu/blackbox_trage/algo_engine/origin.pem",
+    "origin_key": "/home/ubuntu/blackbox_trage/algo_engine/origin.key"
   },
   "retention": {
     "keep_releases": 3,
