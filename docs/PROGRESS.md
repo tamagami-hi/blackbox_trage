@@ -13,15 +13,15 @@ Status: `done` · `in progress` · `blocked` · `todo`
 | # | Phase | Status | Notes |
 |---|---|---|---|
 | 0 | Subscription universe: NSE-only, front expiry, spot at top of hierarchy | **done** | 3,171 instruments, 1 connection, NIFTYFPI dropped |
-| 1 | Same-origin console: engine serves `ui/dist`, SSE envelope, readiness reasons | **done** | 42 Rust tests, 32 console tests, verified in Docker |
+| 1 | Same-origin console: engine serves `ui/dist`, SSE envelope, readiness reasons | **done** | 54 Rust tests, 41 console tests, verified in Docker |
 | 1b | Console update model: recent-events ring buffer so coalescing is not lossy | **done** | 200-entry ring, rendered as a timeline |
-| 1c | Subscription universe: 215 spots + flat ±5 option window, Full mode | todo | **set decided**: 4,945 instruments, 1 connection |
-| 2 | Auth rewrite: one OAuth mode, callback on engine listener, TOTP in-process | **done** | seed still to be supplied by the operator |
-| 3 | Playwright login sidecar + 08:00–08:30 IST scheduler | todo | needs 2 |
-| 4 | Access control: `console.algogon.xyz`, Cloudflare Access + Google, robots | **partial** | robots and headers done; dashboard not configured |
+| 1c | Subscription universe: 215 spots + flat ±5 option window, Full mode | todo | **set decided**: 4,945 instruments, 1 connection. Blocked on the reserved subscribe layer |
+| 2 | Auth rewrite: one OAuth mode, callback on engine listener, TOTP in-process | **done** | seed supplied and verified; `generate-consent` 401 still blocking a real login |
+| 3 | Playwright login sidecar + 08:00–08:30 IST scheduler | todo | needs 2; 4 GiB swap added so Chromium fits |
+| 4 | Access control: `console.algogon.xyz`, Cloudflare Access + Google, robots | **done** | Access app + policy live, origin bypass closed, AI bots blocked |
 | 5 | `POST /dhan/order-updates` postback journal | **done** | verbatim, fsync before 200, 0600 |
-| 6 | Telegram notifier | **done** | outbound seam; token not yet set |
-| 7 | Deploy plumbing: `web/` + Caddy routing, VPS compose, export/deploy, CI | todo | touches the contract-bound pipeline |
+| 6 | Telegram notifier | **done** | bot + group configured, delivery verified end to end |
+| 7 | Deploy plumbing: `web/` + Caddy routing, VPS compose, export/deploy, CI | **partial** | routing, Origin CA and `web/` shipping done; `release_manager/tests/` and CI still todo |
 | 8 | Box-spread strategy | todo | after 0–7 are solid |
 
 ---
@@ -62,21 +62,98 @@ Status: `done` · `in progress` · `blocked` · `todo`
   mirroring `ui/src/` with an `EventSource` stub and typed payload factories.
 - Three-stage Dockerfile; compose derives the published port from `BLACKBOX_HTTP_PORT` and
   binds it to `127.0.0.1` only, with `mem_limit: 512m`.
-- Verified end to end: 42 Rust tests, 32 console tests, zero clippy warnings, no `allow`
-  attributes; live probes of `/health`, `/ready`, `/api/state`, `/api/stream`, the SPA
-  fallback and both hashed assets; and a 96 MB image that, started with no credentials,
-  reported `profile: release`, served the console, and answered `/ready` 503 naming the
-  auth failure while staying up.
+
+### Phase 1b — console update model
+
+- 200-entry bounded ring of discrete events on the snapshot, appended by the engine and
+  never overwritten by coalescing. Coalescing skips intermediate states, which is fine for
+  a number whose latest value is all that matters and wrong for an event, where the fact
+  that it happened *is* the information.
+- Console renders it as a timeline, so logging in later still shows what occurred while
+  nobody was watching.
+- Publish default confirmed at 250 ms. 20 Hz was rejected: Dhan's own feed is
+  second-by-second, so the source is slower than the wire.
+
+### Phase 2 — auth rewrite
+
+- One path only. `src/access_token/`, `dhan_auth.rs`, `AuthMode` and `select_mode` are
+  gone, along with `DHAN_TOKEN_URL`, `TOKEN_PASSCODE`, `TOKEN_KEY` and
+  `DHAN_ACCESS_TOKEN`.
+- The callback moved onto the engine's own listener at the path taken from
+  `DHAN_REDIRECT_URL`, so `https://algogon.xyz/dhan/callback` works and port 8787 is gone.
+- The gate validates before consuming and caps attempts at 20, so a public route cannot
+  lose a login to junk or be used as an unbounded proxy to `auth.dhan.co`.
+- TOTP generated in process against the RFC 6238 vectors, and cross-checked against an
+  independent implementation on the live seed — both produced `411394` in the same window.
+- The saved-session check verifies `client_id` *and* `api_key`, so switching accounts
+  cannot reuse the previous account's token.
+- Still blocking a real login: `auth.dhan.co/app/generate-consent` answers **HTTP 401**.
+
+### Phase 4 — access control
+
+- Google Cloud OAuth client created; `google` registered as a Cloudflare Zero Trust
+  identity provider and confirmed saved.
+- Self-hosted Access application on `console.algogon.xyz`, one Allow policy on a single
+  explicit email — never *Email domain*, which on `gmail.com` would admit every Google
+  account alive.
+- Cookie settings: HTTP Only on, Binding Cookie on, Same Site **Strict**. CORS left off
+  because the console is same-origin. App Launcher left on defaults.
+- Custom identity-failure text points at the Access logout endpoint, because the failure
+  you actually hit is your own wrong Google account, and Access will not re-prompt when it
+  already holds a valid team-domain session.
+- DNS `A` `console` → origin, **Proxied** — verified resolving to Cloudflare edge IPs
+  rather than the origin address.
+- **Origin bypass closed.** Security group 80/443 restricted to Cloudflare's 15 published
+  IPv4 ranges through a customer-managed prefix list (`cloudflare-ipv4`). Port 22 stays
+  open to any address deliberately; that is safe because login is key-only.
+- Crawlers: `web/robots.txt` served at the apex plus `X-Robots-Tag` on every response from
+  the `(hardening)` snippet, so style, script, image and proxied responses are covered and
+  not only the one HTML document.
+- Cloudflare AI bot policies set to **Block** for Search, Agent and Training. Bot
+  Preference Sync turned **off** — it was generating a robots.txt advertising
+  `search=yes` and `Allow: /`, contradicting the shipped file.
+
+### Phase 5 — postbacks
+
+- `POST /dhan/order-updates` at the path derived from `DHAN_POSTBACK_URL`, appending each
+  body verbatim to `data/execution/postbacks-<day>.jsonl`, 200 only once durable.
+- Size cap with oversized bodies rejected and counted rather than truncated; stored,
+  oversized and unwritable counters on the snapshot.
+
+### Phase 6 — Telegram
+
+- `notify()` seam; `Channel::from_env()` requires both token and chat id non-empty after
+  trimming, so a half-configured notifier stays disabled instead of failing every send.
+- Bot `@BLACKBOX_ALGO_BOT` in group `AAA_GON`, chat id `-1004392895692`. A `t.me/+hash`
+  invite link is **not** a chat id and cannot be converted into one; the numeric id came
+  from `getUpdates` after the bot was @-mentioned.
+- Delivery verified end to end: `ok: true`, message id returned, correct supergroup.
+- Aggregation is per box, never per leg: four legs × five concurrent boxes would be twenty
+  messages, exactly the per-group ceiling, from a single busy moment.
+
+### Phase 7 — deploy plumbing (partial)
+
+- Caddy routes `/dhan/*` to the engine at the apex and the whole of
+  `console.algogon.xyz` to it as well, with `encode` proven safe in front of SSE —
+  measured: Caddy sends no `Content-Encoding` for `text/event-stream`, and frames arrived
+  1.5 s apart with ~2 ms delay.
+- `console.algogon.xyz` uses a **Cloudflare Origin CA certificate**, not ACME, because
+  Let's Encrypt cannot bootstrap a new hostname behind a proxied record under Full
+  (strict): Cloudflare only dials the origin over HTTPS, so the challenge cannot be
+  delivered for a name that has no certificate yet.
+- `bb-web` is restarted after `compose up`, because the Caddyfile is a bind mount and
+  `admin off` makes `caddy reload` impossible — a Caddyfile edit was previously a silent
+  no-op.
+- Deploy gate is `mode: "http"` against `/health`, not `/ready`, so a broker-side auth
+  failure cannot trigger an automatic rollback.
+- `export.sh` stages `web/` by explicit extension and now includes `.txt`, without which
+  `robots.txt` was committed and never shipped. It also refuses to build if the root and
+  stack `.env.example` files declare different variables.
+- `no-new-privileges:true` on both containers.
 
 ---
 
 ## Not started
-
-### Phase 1b — console update model
-
-- [ ] bounded ring buffer of discrete events on the snapshot, appended by the engine
-- [ ] console renders it as a timeline, so logging in shows what happened unobserved
-- [ ] confirm the publish default: 250 ms, tunable to 1 Hz or 0.5 Hz, never 20 Hz
 
 ### Phase 1c — subscription universe
 
@@ -94,22 +171,7 @@ WebSocket subscribe layer it depends on is reserved by the operator.
 - [ ] unsubscribe before subscribe when re-centring, so the 55-slot margin is never crossed
 - [ ] hysteresis on re-centring
 - [ ] depth gate: correct side per leg, `min` across four legs ≥ `lot_size × lots`
-- [ ] resolve the three unverified feed questions in §5.8 before committing to one socket
-
-### Phase 2 — auth rewrite
-
-- [ ] delete `src/access_token/`, `tests/access_token/`, `AuthMode`, `select_mode`
-- [ ] confirm nothing load-bearing lives only in `access_token/expiry.rs`
-- [ ] confirm the surviving saved-session check verifies `client_id` and `api_key`
-- [ ] `DHAN_TOTP_SECRET` and in-process TOTP generation
-- [ ] move `GET /dhan/callback` onto the main router; relax the loopback restriction while
-      keeping the `tokenId` and exact-query-match checks
-- [ ] validate-before-consume on the callback, with an attempt cap
-- [ ] 409 when no login is pending
-- [ ] `login.consent_url` on the snapshot; `POST /api/dhan/login`
-- [ ] `/ready` reason distinguishing "waiting for login" from "auth rejected"
-- [ ] remove `DHAN_TOKEN_URL`, `TOKEN_PASSCODE`, `DHAN_ACCESS_TOKEN` and the README table
-- [ ] tests: TOTP vectors, callback validation, public-callback abuse, saved-session reuse
+- [ ] resolve the three unverified feed questions in §5.9 before committing to one socket
 
 ### Phase 3 — login sidecar
 
@@ -123,39 +185,11 @@ WebSocket subscribe layer it depends on is reserved by the operator.
 - [ ] retry with backoff until 09:05, then a Telegram alert
 - [ ] the engine performs the token exchange; the sidecar never sees the access token
 
-### Phase 4 — access control
+### Phase 7 — deploy plumbing, remainder
 
-- [ ] Google OAuth client and Cloudflare identity provider
-- [ ] `console` DNS record, proxied, SSL/TLS **Full (strict)**
-- [ ] self-hosted Access application on `console.algogon.xyz`, Google only, One-time PIN off
-- [ ] Allow policy on an explicit email, never an email domain
-- [ ] confirm `algogon.xyz` stays open so Dhan can reach `/dhan/*`
-- [ ] close the origin bypass: Cloudflare ranges in the security group, or `cloudflared`
-- [ ] `robots.txt`, `X-Robots-Tag`, named AI agents, Cloudflare AI scraper block
-- [ ] verify the gate covers assets and not only `/api`
-
-### Phase 5 — postbacks
-
-- [ ] `POST /dhan/order-updates`, verbatim append to `data/execution/postbacks-<day>.jsonl`
-- [ ] 200 only once durable; size cap; stored/oversized/unwritable counters
-- [ ] establish whether Dhan signs postbacks
-
-### Phase 6 — Telegram
-
-- [ ] `notify()` seam, bot token and chat id in `.env`
-- [ ] selective by design: aggregate per box, never per leg
-- [ ] honour `retry_after` on 429 as insurance against a reconnect storm
-- [ ] login failure and prolonged feed disconnect alerts
-- [ ] never emit token, seed, TOTP or PIN
-
-### Phase 7 — deploy plumbing
-
-- [ ] Caddy routes `/dhan/*` to the engine and keeps `web/` at the apex
-- [ ] `console.algogon.xyz` proxied to the engine
-- [ ] `paths.json`, `export.sh` and the stack compose updated for `ui/dist` and the port
 - [ ] `release_manager/tests/` shell suites
 - [ ] `.github/workflows/ci.yml` covering Rust, console, shell and container
-- [ ] resize to `t3.medium` before the sidecar runs on the box
+- [ ] measure peak RSS during a real login before deciding on any resize
 
 ### Phase 8 — strategy
 
@@ -172,13 +206,15 @@ WebSocket subscribe layer it depends on is reserved by the operator.
 |---|---|---|
 | Why does `auth.dhan.co/app/generate-consent` answer **HTTP 401**? | blocks every login, automated or manual. Observed live. Most likely the app credentials in `.env` are stale after a new API key was generated | **open, blocking** |
 | Are the WebSocket resets caused by stale app credentials rather than market hours? | a revoked app would fail the feed identically, and this is a better fit than the market-hours theory | unverified |
-| Is Dhan's second factor a TOTP or an SMS OTP? | SMS cannot be derived and would force the Telegram relay back into the login path | unverified |
 | Does `consentApp-login` round-trip a `state` parameter? | a nonce would be cleaner than exchange-then-validate | unverified |
 | Does Dhan sign order postbacks? | decides whether anything downstream may trust the body | unverified |
 | Is the Data API subscription active? | `DH-902` means the socket opens and no data arrives | unverified |
 | Can Ticker and Full subscriptions share one connection? | if not, spots need their own socket and the option margin rises from 55 to 270 | unverified |
 | Is there a rate limit on subscribe messages? | 51 messages go out back to back at the open | unverified |
 | Does the 5,000 cap count instruments or subscriptions? | decides whether a mode change on a security double-counts | unverified |
+
+Resolved since the last entry: Dhan's second factor **is** a TOTP, confirmed by generating
+`411394` from the enrolment seed and matching an independent implementation.
 
 ---
 
@@ -207,7 +243,6 @@ evaluation window is a separate console setting, defaulting to ±1, which leaves
 strikes of drift tolerance and incidentally settles the rayon question — 645 boxes per
 cycle is nothing.
 
-
 **2026-09-18** — Structural rebuild landed across three commits.
 
 `9cf326b` collapsed authentication to one OAuth path. `src/access_token/`, `dhan_auth.rs`,
@@ -224,8 +259,7 @@ fixed a measured 45 second delay between pressing the login button and the engin
 the backoff sleep now races the request.
 
 `1399c34` added `/robots.txt` naming ten AI crawlers plus an `X-Robots-Tag` layer on every
-response. Hygiene only; the real gate is Access on a separate hostname and is not
-configured.
+response. Hygiene only; the real gate is Access on a separate hostname.
 
 Three bugs were caught by tests before they shipped: `parse_redirect` accepted
 `/dhan/{id}` because `Url::parse` percent-encodes braces; the callback tests raced on a
@@ -240,3 +274,44 @@ the app credentials in `.env` appear stale after the new API key was generated.
 
 Reserved and untouched: the WebSocket subscribe layer and packet decoding. Phase 1c is
 therefore specified but not built.
+
+**2026-09-18 (later)** — Phase 4 completed and the edge finished. Google OAuth client,
+Cloudflare `google` identity provider, a self-hosted Access application on
+`console.algogon.xyz` with a single-email Allow policy, and the `console` DNS record
+proxied. Caddy now routes that hostname to the engine on a **Cloudflare Origin CA
+certificate**, because Let's Encrypt cannot bootstrap a new hostname behind a proxied
+record under Full (strict) — Cloudflare only dials the origin over HTTPS, so an HTTP-01
+challenge cannot be delivered for a name with no certificate yet. The apex keeps ACME,
+which works because it already holds a certificate.
+
+The origin bypass is closed: security group 80/443 restricted to Cloudflare's 15 published
+IPv4 ranges via a customer-managed prefix list. Verified three ways — direct hits on the
+origin IP now time out on both ports, Cloudflare still returns 200, and SSH still connects.
+Port 22 remains open to any address by choice.
+
+The public page was replaced with a clock that discloses nothing. The old one named the
+strategy, both exchanges, the broker, the region and the feed; and the disclosure was not
+only in the HTML — `app.js` carried 09:15/15:30 market-hours constants, so stripping the
+text alone would still have published an Indian cash-equities session clock.
+
+Telegram went from seam to working: bot in the group, numeric supergroup chat id resolved
+from `getUpdates` because a `t.me/+hash` invite link cannot be converted into one, and one
+real message delivered.
+
+Host hardening after a full audit. nginx was installed and systemd-**enabled** with
+`listen 80 default_server`, sitting in `failed` state only because it lost the boot race to
+`docker-proxy` — a latent outage for the next stop/start. Purged, since Caddy is the edge.
+SSH gained `PermitRootLogin no`, `X11Forwarding no`, `LoginGraceTime 30` and
+`AllowUsers ubuntu`, validated before applying and proven with fresh connections. A 4 GiB
+swapfile was added with `vm.swappiness=10` so Chromium's 300–500 MB has somewhere to go on
+a 908 MiB box with no swap. `no-new-privileges:true` on both containers.
+
+Declined deliberately, each with a reason recorded in `ea52f5b`: `read_only`, `cap_drop`,
+`ufw`, `fail2ban` and `MaxAuthTries`. Under key-only auth most of those harden a threat
+that cannot succeed, and README rule 3 forbids that.
+
+Instance resize deferred. Measured on the live box: load 0.00, CPU steal 0.078%, engine
+resident 10.76 MiB, 19 G disk free, no OOM events in 3.5 days. The box is idle, so there is
+no CPU case — and the console's own instance-type data shows no 4 vCPU option exists with
+2 GiB at all. Decision: measure peak RSS during a real login first, with swap as the
+interim safety net.

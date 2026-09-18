@@ -176,12 +176,19 @@ here — and it travels in the frame so the console holds no copy that can drift
 The engine still processes every feed frame; only the wire is rate-limited. The default
 is chosen for the two-core deployment target rather than for a workstation.
 
-`/api/state` and `/api/stream` have **no authentication**. The container publishes its
-port on `127.0.0.1` only and access control belongs at the edge, so do not expose these
-routes publicly without an authenticating proxy in front of them. Every response carries
+`/api/state` and `/api/stream` have **no authentication in the engine**. Access control
+lives at the edge: `console.algogon.xyz` sits behind Cloudflare Access with Google
+sign-in and a single-email Allow policy, and the container publishes its port on
+`127.0.0.1` only. Every response carries
 `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet`, but that is hygiene rather than
 protection — a gate has to cover the static assets too, not only `/api`, because a
 downloadable bundle leaks the endpoint list even when the data behind it is protected.
+
+Because Access is enforced at Cloudflare's edge rather than on the box, anyone who
+learned the origin IP could once bypass it. That is closed: the security group now
+admits 80/443 only from Cloudflare's published ranges, via a customer-managed prefix
+list. Port 22 stays open to any address deliberately, which is safe because
+`PasswordAuthentication` is off and login is key-only.
 
 `/dhan/callback` and `/dhan/order-updates` are the exception: Dhan's servers call them and
 cannot authenticate, so they must stay reachable. That is why the console belongs on a
@@ -282,7 +289,6 @@ filter, so the file and the chains can never disagree about which day it is.
 
 ```
 src/
-  access_token/   token route fetch, expiry resolution, on-disk token cache
   config.rs       .env loading and BLACKBOX_HOME path resolution
   dhan_api/
     dhan_oauth/   consent flow, the callback gate, the session file, TOTP

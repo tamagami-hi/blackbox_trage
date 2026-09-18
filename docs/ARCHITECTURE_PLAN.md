@@ -117,7 +117,7 @@ credentials now look like a better fit.
 
 ## 3. Authentication
 
-### 3.1 One mode
+### 3.1 One mode — **done, `9cf326b`**
 
 `AuthMode`, `select_mode` and the whole dispatch are deleted. After this there is exactly
 one path — Dhan's OAuth consent flow — and the only question is who drives the browser:
@@ -126,16 +126,17 @@ the Playwright sidecar normally, a human as fallback. That is not a mode, it is 
 Deleted with it: `src/access_token/` in full, `DHAN_TOKEN_URL`, `TOKEN_PASSCODE`,
 `DHAN_ACCESS_TOKEN`, `tests/access_token/`, and the auth-mode table in the README.
 
-A known bug disappears with that deletion rather than needing a fix:
+A known bug disappeared with that deletion rather than needing a fix:
 `access_token::saved_token()` accepted a cached token on expiry alone, never checking it
 belonged to the configured `DHAN_CLIENT_ID`, and it was consulted *before* the OAuth path
-that does check. Switching accounts would have reused the previous account's token. The
-surviving OAuth check is the correct one; confirm it is the one left standing.
+that does check. Switching accounts would have reused the previous account's token.
+**Confirmed:** the surviving check is the OAuth one, and it validates `client_id` *and*
+`api_key`.
 
-Before deleting, confirm nothing needed lives only in `access_token/expiry.rs` — the
-JWT-`exp` fallback and the millisecond-versus-seconds disambiguation. The OAuth path has
-its own `parse_expiry` and Dhan always states `expiryTime`, so the expectation is that
-none of it is load-bearing. Verify rather than assume.
+**Confirmed on deletion:** nothing load-bearing lived only in `access_token/expiry.rs`. The
+OAuth path has its own `parse_expiry` and Dhan always states `expiryTime`, so neither the
+JWT-`exp` fallback nor the millisecond-versus-seconds disambiguation was needed.
+
 
 ### 3.2 TOTP in-process
 
@@ -366,37 +367,110 @@ Then the application:
 14. Do **not** put Access in front of `algogon.xyz`. `/dhan/callback` and
     `/dhan/order-updates` must stay reachable, because Dhan's servers cannot sign in.
 
-### 4.2 Closing the origin bypass
+**Completed 2026-09-18.** Team domain `snowy-bird-5da5.cloudflareaccess.com`, GCP project
+`blackbox-trage`, OAuth client `cloudflare-access`, Access application `console` on
+`console.algogon.xyz` with one Allow policy on a single explicit email. Corrections to the
+walkthrough above, all found by doing it:
 
-Access is enforced at Cloudflare's edge, so anyone who learns the origin IP can skip it
-entirely. This is already true today: `curl --resolve algogon.xyz:443:<origin-ip>` returns
-200 because the security group opens 80/443 to `0.0.0.0/0`. Two fixes:
+- **Step 12 is wrong for the current dashboard.** There is no per-application identity
+  provider selector on the Additional settings page, so One-time PIN cannot be disabled per
+  app. It has to be removed globally: Zero Trust → Integrations → Identity providers →
+  delete the `Cloudflare` one-time-PIN provider.
+- **Step 9 is necessary but not sufficient.** A proxied record under SSL/TLS Full (strict)
+  cannot obtain a Let's Encrypt certificate for a *new* hostname — see §7 of the Caddyfile
+  comment block and the Origin CA note in §4.2's sibling discussion. Cloudflare only dials
+  the origin over HTTPS, so the HTTP-01 challenge cannot be delivered for a name that has
+  no certificate yet, and Access would intercept `/.well-known/acme-challenge/` even if it
+  could. The console therefore uses a **Cloudflare Origin CA certificate**, valid to 2041,
+  with SAN `*.algogon.xyz` and `algogon.xyz`. The apex keeps ACME because it already holds
+  a certificate and renewal works once one exists.
+- **Cookie settings worth setting explicitly:** HTTP Only on, Binding Cookie on, Same Site
+  **Strict**. Strict is safe for the login hop because the cookie is set by the final
+  redirect onto the console host itself, which is same-site.
+- **The custom block page text applies to *identity* failure**, not the non-identity one —
+  the latter offers only default-or-redirect and is unreachable without device, IP or
+  country rules. Point it at
+  `https://<team>.cloudflareaccess.com/cdn-cgi/access/logout`, because the failure actually
+  hit is your own wrong Google account, and Access will not re-prompt while it holds a valid
+  team-domain session. It renders as plain text, so the URL is not clickable.
+- **An App Launcher logo must be hosted on the apex**, never on the console host. The
+  launcher page lives on the team domain and fetches the URL as an ordinary anonymous
+  `<img>`; pointed at the Access-protected host it receives a 302 to the login page and
+  renders broken — intermittently, since `CF_Authorization` is scoped per application
+  hostname.
 
-- restrict the security group to [Cloudflare's ranges](https://www.cloudflare.com/ips/),
-  keeping 22 as it is; or
-- run `cloudflared` and close inbound 80/443 completely, so the origin has no reachable
-  ports at all.
+### 4.2 Closing the origin bypass — **done 2026-09-18**
 
-The tunnel is strictly better and removes the whole bypass class rather than narrowing
-it. Note the coupling either way: once the origin only accepts Cloudflare, moving a
-record to grey-cloud takes the site dark.
+Access is enforced at Cloudflare's edge, so anyone who learned the origin IP could skip it
+entirely. That was true until now: `curl --resolve algogon.xyz:443:<origin-ip>` returned
+200 because the security group opened 80/443 to `0.0.0.0/0`.
 
-Verification: from an incognito window, `console.algogon.xyz` must prompt for Google and
-admit only my address; a second Google account must be refused; and
-`curl --resolve console.algogon.xyz:443:<origin-ip>` must not return the console.
+Closed by restricting the security group to [Cloudflare's ranges](https://www.cloudflare.com/ips/)
+through a **customer-managed prefix list** rather than raw CIDR rules:
 
-### 4.3 Crawlers
+```
+prefix list   cloudflare-ipv4   pl-0882b726aa0b855e0   IPv4, max entries 20
+              all 15 published Cloudflare IPv4 ranges, verified against the live list
 
-Advisory, so hygiene rather than defence — the real protection is §4.1.
+sg-09235d5bae7dbf3c2 inbound
+  SSH    TCP  22   0.0.0.0/0              <- open to any IP, deliberately
+  HTTP   TCP  80   pl-0882b726aa0b855e0
+  HTTPS  TCP  443  pl-0882b726aa0b855e0
+```
 
-- `robots.txt` with `User-agent: *` / `Disallow: /` on the console host.
-- `X-Robots-Tag: noindex, nofollow` from Caddy.
-- Name the AI agents explicitly: `GPTBot`, `ClaudeBot`, `Google-Extended`, `CCBot`,
-  `PerplexityBot`, `Bytespider`, `Amazonbot`, `meta-externalagent`.
-- Enable Cloudflare's AI scraper block.
-- The public page must not link to the console.
+A prefix list rather than 30 individual rules because Cloudflare's list changes
+occasionally and one list is one place to edit. Three things learned doing it:
 
-`ui/index.html` already carries `<meta name="robots" content="noindex, nofollow">`.
+- **AWS refuses to convert an existing CIDR rule to a prefix-list rule** — "You may not
+  specify a prefix list for an existing IPv4 CIDR rule." The old rules must be revoked and
+  new ones created, which the console's *Preview changes* shows as four atomic actions.
+- **A prefix-list rule consumes `max entries` against the rule quota, not current
+  entries.** Inbound rules now count **41 permission entries** (20 × 2 ports + 1 SSH)
+  against a default limit of 60. So `max entries` cannot grow much — raising it to 25 would
+  cost 51. Do not "add headroom" casually.
+- There were no IPv6 rules at all, so Cloudflare's 7 IPv6 ranges are moot here.
+
+`cloudflared` remains strictly better in principle — it removes the bypass class rather
+than narrowing it — and is deferred, not rejected. Note the coupling either way: now that
+the origin only accepts Cloudflare, moving a record to grey-cloud takes the site dark.
+
+Verified three ways rather than assumed: direct requests to the origin IP now **time out**
+on both 80 and 443; `https://algogon.xyz/` still returns 200 through Cloudflare;
+`/dhan/callback` still reaches the *engine* (it answers 409 or 400 depending on whether a
+login is pending, never 404 or 502); and SSH still connects from an arbitrary address.
+
+Still to verify once the console is deployed: from an incognito window,
+`console.algogon.xyz` must prompt for Google and admit only the allowed address, and a
+second Google account must be refused.
+
+### 4.3 Crawlers — **done 2026-09-18**
+
+Advisory, so hygiene rather than defence — the real protection is §4.1 and §4.2.
+
+- `web/robots.txt` at the apex: ten named AI crawlers plus `User-agent: *` / `Disallow: /`,
+  byte-identical to what the engine's `robots_body()` produces. Verified by parsing
+  `AI_CRAWLERS` out of `src/server/http.rs` and diffing the reconstruction.
+- `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet` moved into the Caddy
+  `(hardening)` snippet, so it covers `style.css`, `app.js`, `logo.svg` and proxied
+  `/dhan/*` responses — not only the one HTML document a `<meta>` tag reaches.
+- Cloudflare **AI bot policies set to Block** for all three categories: Search, Agent and
+  Training. Cloudflare's "recommended" defaults allow Search and Agent to keep a site
+  discoverable, which is backwards for a contentless clock that should not be indexed.
+- The public page carries no link to the console.
+
+**Correction worth keeping.** Cloudflare's **Bot Preference Sync** was on, and it prepends
+a generated robots.txt to the origin's. It was serving
+`User-agent: * / Content-Signal: search=yes,ai-train=no,use=reference / Allow: /` — which
+both contradicted the shipped `Disallow: /` and advertised `Allow: /` on a site meant to be
+unindexed. It generates 61 named training-crawler groups, broader than our ten, but its
+wildcard group permits general crawling and that is the group that matters. **Turned off**,
+so the versioned file is served verbatim. The Block policies are unaffected, because those
+are WAF enforcement rather than advisory text.
+
+The list of named agents is deliberately *not* expanded beyond ten. `User-agent: *` /
+`Disallow: /` already disallows everything, so a named entry only buys anything for a
+crawler that ignores the wildcard and honours its own token — `Google-Extended` and
+`Applebot-Extended` are exactly that case. Adding twenty more names is signalling.
 
 ---
 
@@ -642,7 +716,20 @@ else is diagnosed.
 Outbound only, so no public endpoint and no new attack surface: the engine POSTs to
 `api.telegram.org`. Bot token and chat id in `.env`.
 
-Built now as a thin `notify()` seam with real events wired as they appear. Trades and
+**Configured and proven 2026-09-18.** Bot `@BLACKBOX_ALGO_BOT` (id `8843644590`) in
+supergroup `AAA_GON`, `TELEGRAM_CHAT_ID=-1004392895692`. One real message delivered, `ok:
+true`. Two things worth recording:
+
+- **A `t.me/+hash` invite link is not a chat id** and cannot be converted into one. The
+  numeric id only comes from the Bot API — `getUpdates` after the bot has been added to the
+  group *and* something it can see has been posted. Privacy mode is on
+  (`can_read_all_group_messages=false`), so an @-mention or a `/command` is required; an
+  ordinary message is invisible to it.
+- Supergroup ids are negative and `-100`-prefixed. A URL in that field is worse than an
+  empty one: `Channel::from_env()` only requires both values non-empty, so a token plus a
+  URL constructs successfully and then fails on every send with "chat not found".
+
+Built as a thin `notify()` seam with real events wired as they appear. Trades and
 end-of-day P&L do not exist yet.
 
 - login failure after the retry window is exhausted
@@ -688,39 +775,154 @@ fee in Stars. Irrelevant here, and recorded only so nobody mistakes it for a req
 
 ## 8. Infrastructure
 
-Current: `t3.micro`, 2 vCPU, 1 GB, 24 GB, `ap-south-1b`, `43.204.232.197`.
+Current: `t3.micro`, 2 vCPU, 908 MiB usable, 23 GB, `ap-south-1b`, `43.204.232.197`,
+instance `i-010fd8ef6af58338b`, security group `sg-09235d5bae7dbf3c2` (`launch-wizard-2`).
 
-- 1 GB cannot host the engine plus Chromium. **`t3.medium` (2 vCPU / 4 GB)** is the
-  sensible step: same region, same x86, so nothing about the build changes.
-- Resize in place — stop, change instance type, start. Same EBS volume. EBS can be grown
-  live and never shrunk. 24 GB is adequate; 40 GB gp3 gives headroom for postback
-  journals and logs.
-- Stop/start changes the public IP, which breaks Dhan's static-IP whitelist for order
-  placement. Deferred deliberately: paper trading for at least a week does not exercise
-  order placement, and Dhan allows two whitelisted addresses with a reset available after
-  six days. Revisit before going live; an Elastic IP is the cheaper long-run answer.
-- `t3` is burstable. Sustained CPU at the open will throttle unless unlimited mode is on.
-  If the hot path turns out to be CPU-bound, move to `m6i`/`c6i`, which are not
-  burstable.
-- Avoid Graviton for now: arm64 images cannot be built on the box, so it would mean
-  cross-building under QEMU.
+**Decision, 2026-09-18: stay on `t3.micro` and measure before provisioning.** Measured on
+the live box rather than assumed:
+
+| metric | value | reading |
+|---|---|---|
+| load average | 0.00 / 0.00 / 0.00 | idle |
+| CPU steal | 47,297 of 60,749,378 ticks = **0.078%** | nowhere near burst throttling |
+| `bb-engine` resident | **10.76 MiB**, 0.00% CPU | the engine is not the constraint |
+| disk | 3.5 G used of 23 G, **19 G free** | storage is not a constraint |
+| OOM kills | none in 3.5 days | no memory pressure *yet* |
+
+So there is no CPU case for a larger instance, and the combinatorial fear does not survive
+arithmetic: at the decided flat ±5 window a chain has 11 strikes, so `C(11,2) = 55` boxes
+per chain and **11,825 across all 215** as an absolute ceiling — 645 at the default ±1
+evaluation width. That is under a million operations per 250 ms cycle on a 2.5 GHz core.
+
+**The real constraint is memory, and only because of Chromium.** The login sidecar needs
+300–500 MB against 495 MB available, with no swap. Mitigated rather than bought: a **4 GiB
+swapfile** at `/swapfile`, mode 600, in `fstab` with a `swapfile.swap` systemd unit and
+`vm.swappiness=10` in `/etc/sysctl.d/99-blackbox-swap.conf`. Poor as a steady state, right
+as a safety net for a process that lives thirty seconds a day. **If a real login sits in
+swap for its whole duration, that is the signal to resize — with a number instead of a
+guess.**
+
+Instance options, harvested from the EC2 console for `ap-south-1` rather than recalled
+(791 types, On-Demand Linux, monthly = hourly × 730):
+
+| type | vCPU | GiB | arch | USD/hr | ~USD/mo |
+|---|---|---|---|---|---|
+| `t3a.small` | 2 | 2 | x86_64 | 0.0123 | 8.98 |
+| `t3a.medium` | 2 | 4 | x86_64 | 0.0246 | **17.96** |
+| `t3.medium` | 2 | 4 | x86_64 | 0.0448 | 32.70 |
+| `t3a.large` | 2 | 8 | x86_64 | 0.0493 | **35.99** |
+| `c6a.xlarge` | 4 | 8 | x86_64 | 0.0935 | **68.25** |
+| `c6i.xlarge` | 4 | 8 | x86_64 | 0.1700 | 124.10 |
+
+Three corrections to what this section previously asserted:
+
+- **No 4 vCPU instance exists with 4 GiB or less, in any architecture.** Checked across
+  all 791 types. Four cores means 8 GiB minimum, so "4 cores and 2 GB" is not purchasable.
+- **`t3.medium` is poor value.** `t3a.large` gives twice the RAM for $3.29/month more.
+  The AMD discount runs throughout: `t3a.medium` is 45% cheaper than `t3.medium` for
+  identical specs.
+- **`c6i.xlarge` is not the cheapest 4-core.** `c6a.xlarge` is the same 4/8 for roughly
+  half the price. If four cores are ever wanted, take that one — and note the `c` family
+  is not burstable, so the credit-throttling concern disappears with it.
+
+When a resize does happen:
+
+- **Allocate an Elastic IP first.** Stop/start discards the auto-assigned address, and
+  `43.204.232.197` is referenced by two Cloudflare A records, `~/.ssh/config`
+  (`HostName 43.204.232.197`) and Dhan's static-IP whitelist for order placement. An EIP
+  survives stop/start; the current address cannot be converted into one, so it changes
+  exactly once. Dhan allows two whitelisted addresses with a six-day reset — do not burn
+  both. Keep the EIP associated: unassociated EIPs are billed, associated ones are not.
+- The security group needs no change — prefix-list rules are IP-agnostic.
+- Enable **T3 unlimited** if staying on a `t` family, so a spike at the open cannot
+  throttle. Free unless it actually bursts.
+- **Leave the volume at 23 G.** EBS grows but can never shrink, so enlarging it is a
+  one-way door. Revisit when postback journals actually accumulate.
+- Avoid Graviton: arm64 images cannot be built on the box, so it would mean cross-building
+  under QEMU.
 
 Images are built locally and shipped as tarballs. The VPS never compiles and never holds
-source. That is unchanged and non-negotiable at 1–4 GB.
+source. That is unchanged and non-negotiable at any size.
+
+### 8.1 Host hardening, audited 2026-09-18
+
+Already correct and needing no action: `PasswordAuthentication no` — which is what makes
+the deliberately world-open port 22 defensible — `PermitEmptyPasswords no`,
+`KbdInteractiveAuthentication no`, secrets at 0600, `docker.sock` `root:docker` with no TCP
+socket, `bb-engine` running as uid 10001, AppArmor enforcing 108 profiles,
+`unattended-upgrades` enabled with 0 pending security updates, bounded Docker log rotation,
+clock synchronised via chrony (**which TOTP depends on**), and 8080/8081 confirmed
+loopback-only in the iptables NAT rules rather than merely in compose.
+
+Fixed:
+
+- **nginx was installed and systemd-`enabled`** with `listen 80 default_server`, sitting in
+  `failed` state only because it lost the boot race to `docker-proxy`. The planned resize
+  requires a stop/start, and if nginx won that race Caddy could not publish 80/443 and the
+  edge would come up dark. **Purged**, since Caddy is the edge and nginx had no job.
+- SSH drop-in `99-blackbox-hardening.conf`: `PermitRootLogin no`, `X11Forwarding no`,
+  `LoginGraceTime 30`, `AllowUsers ubuntu`. Safe because `ssh.socket` is active, so a bad
+  config could only affect new connections while the live session survived.
+- `no-new-privileges:true` on both containers.
+
+Declined, with reasons, because README rule 3 forbids hardening a threat model that does
+not apply: `read_only` and `cap_drop` on Caddy (it needs `NET_BIND_SERVICE` and writes
+certificates, so both risk the edge for a small gain), `ufw` (the security group *is* the
+firewall; the `DOCKER-USER` chain is empty so ufw would not filter published container
+ports anyway, and a second layer means a second place to look during an incident plus a
+lockout risk), `fail2ban` (brute force cannot succeed without passwords; it would only
+quieten the 172 failed attempts seen in 24 hours), and `MaxAuthTries 3` (near-zero benefit,
+and it breaks a client whose agent offers several keys first).
+
+Observed, not a problem: the data volume root is `drwxr-xr-x`, and only `root` and `ubuntu`
+exist, both already privileged. Worth remembering when the session file — which holds the
+access token — lands there. And `0.0.0.0:443/udp` is published for HTTP/3 but the security
+group has no UDP rule, so it is unreachable rather than exposed.
+
+### 8.2 The nginx-versus-Docker pattern, for reference
+
+The sibling host `beonedge` runs nginx as its edge alongside 20+ containers with no
+contention, and the pattern is worth recording because it is the correct answer whenever
+both are wanted on one box:
+
+1. **Exactly one process owns 80/443.** There, host nginx. Every container publishes
+   `127.0.0.1:<high port>` and nothing else, under an allocation scheme — `4741x`
+   production, `4742x` dev, `4743x` observability. Purely internal services (redis,
+   postgres, workers, exporters) publish nothing at all and talk over the Docker network.
+2. **Explicit systemd ordering**, `/etc/systemd/system/nginx.service.d/override.conf` with
+   `After=docker.service`, `Wants=docker.service` and `Restart=on-failure`. Required there
+   because one vhost binds `172.17.0.1:8080`, the docker0 address, which does not exist
+   until Docker starts and cannot be bound early with `ip_nonlocal_bind=0`.
+3. **Literal-IP upstreams.** nginx resolves `proxy_pass` names *at startup* and refuses to
+   start on `host not found in upstream`, so every target is `127.0.0.1:<port>` or an
+   `upstream` block containing one. A container that is down then yields a transient 502
+   instead of a dead web server. Pointing `proxy_pass` at a Docker service name is the
+   single most common way this pattern breaks.
+
+For `algo_engine` the decision is **Caddy only, no nginx.** Caddy holds the Origin CA
+certificate, the apex ACME certificate, the hardening headers, CSP, `X-Robots-Tag`, the
+`/dhan/*` routing and the console block, all contract-bound through `paths.json` and
+versioned with the release. If nginx is ever wanted there it goes *behind* Caddy on a
+loopback port with `default_server` removed, plus that same systemd drop-in — never
+competing for 80/443.
 
 ---
 
 ## 9. Deferred, with reasons
 
-**Rayon over the option chains.** Do not commit yet. Today only 5 index chains are
-subscribed — 2,956 options — and the 210 stock spots have no option pool. Box enumeration
-is combinatorial in strikes: NIFTY's 472 contracts are roughly 236 strikes, about 28,000
-strike pairs, perhaps 150,000 pairs across all five chains per evaluation. That is simple
-arithmetic and one core will likely absorb it at 4 Hz, where rayon would add
-synchronisation for no gain. It becomes real if stock chains are added: 26,500 contracts
-at front expiry. Instrument the hot path first and let the measurement decide both rayon
-and the instance size. The suspicion is that packet decode and allocation dominate, not
-the box maths.
+**Rayon over the option chains.** Do not commit, and the measurement now exists to say why.
+Box enumeration is combinatorial in strikes, but the flat ±5 window bounds it hard: 11
+strikes per chain is `C(11,2) = 55` pairs, so **11,825 across all 215 chains** as an
+absolute ceiling and **645 at the default ±1 evaluation width**. At a few dozen operations
+per box that is under a million operations per 250 ms cycle on a 2.5 GHz core — microseconds,
+not milliseconds. The frightening number, ~28,000 strike pairs for NIFTY alone, belongs to
+*complete* chains, and those were designed out in §5.5 because 29,986 contracts exceeds the
+25,000 account ceiling.
+
+Confirmed on the live box: load average 0.00, CPU steal 0.078%, engine resident 10.76 MiB.
+Rayon would add synchronisation for no gain. The suspicion remains that packet decode and
+allocation dominate, not the box maths — and that is throughput, not parallelism. Instrument
+the hot path first; §8 records the three numbers that would actually decide a resize.
 
 **The WebSocket subscribe layer and packet decoding** remain reserved by the operator. A
 decoder was written and deleted at their request; §6 of `SESSION_HANDOFF.md` holds the
