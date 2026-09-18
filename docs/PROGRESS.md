@@ -18,10 +18,10 @@ Status: `done` · `in progress` · `blocked` · `todo`
 | 1c | Subscription universe: 215 spots + flat ±5 option window, Full mode | todo | **set decided**: 4,945 instruments, 1 connection. Blocked on the reserved subscribe layer |
 | 2 | Auth rewrite: one OAuth mode, callback on engine listener, TOTP in-process | **done** | seed supplied and verified; `generate-consent` 401 still blocking a real login |
 | 3 | Playwright login sidecar + 08:00–08:30 IST scheduler | todo | needs 2; 4 GiB swap added so Chromium fits |
-| 4 | Access control: `console.algogon.xyz`, Cloudflare Access + Google, robots | **done** | Access app + policy live, origin bypass closed, AI bots blocked |
+| 4 | Access control: `console.algogon.xyz`, Cloudflare Access + Google, robots | **blocked** | routed and gated; login fails — Google app is External+Testing with 0 test users |
 | 5 | `POST /dhan/order-updates` postback journal | **done** | verbatim, fsync before 200, 0600 |
 | 6 | Telegram notifier | **done** | bot + group configured, delivery verified end to end |
-| 7 | Deploy plumbing: `web/` + Caddy routing, VPS compose, export/deploy, CI | **partial** | routing, Origin CA and `web/` shipping done; `release_manager/tests/` and CI still todo |
+| 7 | Deploy plumbing: `web/` + Caddy routing, VPS compose, export/deploy, CI | **partial** | deployed and live at 0.1.1-dev.61; `release_manager/tests/` and CI still todo |
 | 8 | Box-spread strategy | todo | after 0–7 are solid |
 
 ---
@@ -197,6 +197,35 @@ WebSocket subscribe layer it depends on is reserved by the operator.
 - [ ] strike window against `Catalog`, with hysteresis
 - [ ] compare against `PV(W)`, not undiscounted `W`
 - [ ] margin cache; rank on `expected_net / margin`; peak-concurrent-margin accounting
+
+---
+
+## Log addendum — 2026-09-19
+
+Deployed. Live at **0.1.1-dev.61.gb382b735b**, both containers up, rollback targets kept for
+0.1.1-dev.48/.59/.60. The bundle carried `no-new-privileges` on both services, the
+`x86-64-v3` tuned binary with fat LTO, the `console.algogon.xyz` block on its Origin CA
+certificate, `Cache-Control: no-cache`, and all five `web/` files.
+
+Two blockers stand, both external to the code and both diagnosed rather than guessed. The
+Google OAuth app is **External + Testing with zero test users**, so Cloudflare Access fails
+with "Failed to fetch user/group information from the identity provider" — one test user
+fixes it. And Dhan's `generate-consent` still answers **401**, so no login can complete.
+
+Host hardening completed after a full audit: nginx was installed and systemd-**enabled**
+with `listen 80 default_server`, failing only because it lost the boot race to
+`docker-proxy` — a latent outage for the next stop/start, now purged. SSH tightened, 4 GiB
+swap added so Chromium fits, `no-new-privileges` on both containers. Five further measures
+were declined with reasons under README rule 3.
+
+The instance resize was deliberately **not** bought. Measured load 0.00, CPU steal 0.078%,
+engine resident 10.76 MiB. There is no CPU case, and no 4 vCPU instance exists with 2 GiB in
+any architecture. Peak RSS during a real login is the measurement that would justify one.
+
+One cache bug cost real time and is worth remembering: Cloudflare's **Browser Cache TTL
+overrides origin `Cache-Control`**. At 4 hours it meant a stale `style.css` rendered new HTML
+unstyled with dead JavaScript, which looks exactly like a broken build. Now set to Respect
+Existing Headers.
 
 ---
 
