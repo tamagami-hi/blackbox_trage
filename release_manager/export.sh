@@ -209,6 +209,27 @@ DEPLOY_NAME="$(stack_attr "$STACK" deploy)"
 ROLLBACK_NAME="$(stack_attr "$STACK" rollback)"
 GUIDE_NAME="$(stack_attr "$STACK" guide)"
 
+# The shipped .env.example is the stack's own copy, not the repository root's, and
+# that split has already caused one defect: the stack copy went stale at the auth
+# collapse and spent days telling the operator to configure DHAN_AUTH_MODE=token_url
+# — a mode that no longer exists — while omitting the TOTP seed that replaced it.
+# A reference file that lies is worse than none, and nothing else would catch it,
+# because the pipeline checksums the file it is given rather than judging it.
+#
+# So the two must declare the same variables. Compared on key names only: values
+# differ legitimately, the root copy carries local defaults and this one carries
+# none, and the header comments are deliberately different for the two audiences.
+env_keys() { grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' "$1" | tr -d '=' | sort -u; }
+if [[ -f "$ROOT_DIR/.env.example" ]]; then
+    if ! DRIFT="$(diff <(env_keys "$ROOT_DIR/.env.example") \
+                       <(env_keys "$STACKS_SRC/$STACK/.env.example"))"; then
+        err "stacks/$STACK/.env.example declares different variables than .env.example"
+        printf '%s\n' "$DRIFT" | sed 's/^</  only in root:  /; s/^>/  only in stack: /' >&2
+        exit 1
+    fi
+    ok ".env.example key sets agree ($(env_keys "$ROOT_DIR/.env.example" | wc -l) variables)"
+fi
+
 cp "$STACKS_SRC/$STACK/$COMPOSE_NAME"  "$BUNDLE/$COMPOSE_NAME"
 cp "$STACKS_SRC/$STACK/$DEPLOY_NAME"   "$BUNDLE/$DEPLOY_NAME"
 cp "$STACKS_SRC/$STACK/$ROLLBACK_NAME" "$BUNDLE/$ROLLBACK_NAME"
