@@ -50,8 +50,9 @@ fn the_journal_is_named_per_trading_day_under_the_runtime_home() {
 #[test]
 fn the_registered_path_and_limit_match_what_dhan_was_told() {
     assert_eq!(
-        POSTBACK_PATH, "/dhan/order-updates",
-        "this path is registered with Dhan and cannot be changed unilaterally"
+        DEFAULT_POSTBACK_PATH, "/dhan/order-updates",
+        "the fallback must match the URL registered with Dhan, since a wrong path \
+         silently loses every order update"
     );
     assert_eq!(MAX_POSTBACK_BYTES, 64 * 1024);
 }

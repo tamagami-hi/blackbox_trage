@@ -60,11 +60,7 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
         .route("/robots.txt", get(robots))
         .route("/api/state", get(api_state))
         .route("/api/stream", get(api_stream))
-        .route("/api/dhan/login", post(api_dhan_login))
-        .route(
-            postback::POSTBACK_PATH,
-            post(dhan_postback).layer(DefaultBodyLimit::max(postback::MAX_POSTBACK_BYTES * 2)),
-        );
+        .route("/api/dhan/login", post(api_dhan_login));
 
     match callback::callback_path() {
         Ok(path) => {
@@ -73,6 +69,14 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
         }
         Err(error) => println!("Dhan callback route not served: {error:#}"),
     }
+
+    let postback_route = callback::postback_path()
+        .unwrap_or_else(|_| postback::DEFAULT_POSTBACK_PATH.to_owned());
+    println!("Serving Dhan order postbacks at {postback_route}");
+    api = api.route(
+        &postback_route,
+        post(dhan_postback).layer(DefaultBodyLimit::max(postback::MAX_POSTBACK_BYTES * 2)),
+    );
 
     let api = api.with_state(state);
 

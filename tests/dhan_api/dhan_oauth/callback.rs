@@ -16,7 +16,7 @@ fn accepts_the_public_https_callback_and_a_loopback_one() {
         "http://127.0.0.1:8081/dhan/callback",
         "https://console.algogon.xyz/dhan/callback?app=blackbox",
     ] {
-        assert!(parse_redirect(url).is_ok(), "{url} must be accepted");
+        assert!(parse_public_route(REDIRECT_VARIABLE, url).is_ok(), "{url} must be accepted");
     }
 }
 
@@ -33,17 +33,14 @@ fn refuses_a_redirect_that_cannot_be_served_as_its_own_route() {
         "https://algogon.xyz/dhan/callback?tokenId=pinned",
         "https://algogon.xyz/dhan/{id}",
     ] {
-        assert!(parse_redirect(url).is_err(), "{url} must be refused");
+        assert!(parse_public_route(REDIRECT_VARIABLE, url).is_err(), "{url} must be refused");
     }
 }
 
 #[test]
 fn the_route_is_the_redirect_path_without_a_trailing_slash() {
     assert_eq!(
-        parse_redirect("https://algogon.xyz/dhan/callback/")
-            .unwrap()
-            .path()
-            .trim_end_matches('/'),
+        route_of(&parse_public_route(REDIRECT_VARIABLE, "https://algogon.xyz/dhan/callback/").unwrap()),
         "/dhan/callback"
     );
 }
@@ -146,5 +143,44 @@ fn a_flood_of_callbacks_is_capped() {
     assert!(
         capped,
         "an unauthenticated public route must not be an unbounded proxy to auth.dhan.co"
+    );
+}
+
+
+#[test]
+fn the_postback_route_is_validated_the_same_way_as_the_callback() {
+    assert_eq!(
+        route_of(
+            &parse_public_route(
+                "DHAN_POSTBACK_URL",
+                "https://algogon.xyz/dhan/order-updates"
+            )
+            .unwrap()
+        ),
+        "/dhan/order-updates"
+    );
+
+    for url in [
+        "https://algogon.xyz",
+        "https://algogon.xyz/",
+        "ftp://algogon.xyz/dhan/order-updates",
+        "https://algogon.xyz/dhan/{id}",
+    ] {
+        assert!(
+            parse_public_route("DHAN_POSTBACK_URL", url).is_err(),
+            "{url} must be refused"
+        );
+    }
+}
+
+#[test]
+fn a_refusal_names_the_variable_that_is_wrong() {
+    let error = format!(
+        "{:#}",
+        parse_public_route("DHAN_POSTBACK_URL", "https://algogon.xyz").unwrap_err()
+    );
+    assert!(
+        error.contains("DHAN_POSTBACK_URL"),
+        "the message must name the variable to fix, not a generic one: {error}"
     );
 }

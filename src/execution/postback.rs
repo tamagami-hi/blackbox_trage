@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use tokio::io::AsyncWriteExt;
 
-pub(crate) const POSTBACK_PATH: &str = "/dhan/order-updates";
+pub(crate) const DEFAULT_POSTBACK_PATH: &str = "/dhan/order-updates";
 pub(crate) const MAX_POSTBACK_BYTES: usize = 64 * 1024;
 
 const JOURNAL_DIRECTORY: &str = "data/execution";

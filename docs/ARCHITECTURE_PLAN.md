@@ -145,9 +145,42 @@ itself, offline, indefinitely. No Telegram round trip, no human, no second failu
 
 - `DHAN_TOTP_SECRET` holds the base32 seed, owner-only like every other credential.
 - Never log it, never send it over Telegram, never pass it to the browser container.
-- If Dhan ever presents an SMS OTP instead, that cannot be derived and the Telegram relay
-  becomes necessary. Confirm which factor the live login page asks for before building
-  anything that assumes TOTP.
+- Verified against the six RFC 6238 SHA-1 vectors, and cross-checked against an
+  independent implementation on the live seed — both produced `411394` in the same window.
+- `--totp` prints the current code and its remaining validity, which is how to confirm a
+  seed matches the authenticator app.
+
+**Gotcha worth knowing, cost an hour to find.** `dotenv` deliberately does not override a
+variable that is already set in the environment — that is what lets a container inject
+configuration directly, as the README says. The consequence is that a variable **exported
+empty** in the calling shell silently shadows a correct value in `.env`, and the failure
+looks like a parsing bug rather than a precedence one. The tell is the error: a missing
+variable says `Missing DHAN_TOTP_SECRET`, whereas an empty one gets past `env::var` and
+fails later in decoding.
+
+### 3.3 The login sequence
+
+Dhan's login form takes three inputs **in this order**, and the order is load-bearing for
+the automation:
+
+1. **phone number** — `DHAN_ACCOUNT_ID`
+2. **TOTP** — six digits derived from `DHAN_TOTP_SECRET`
+3. **account PIN** — `DHAN_ACCOUNT_PIN`
+
+The TOTP sits in the middle, not at the end, which constrains how it is handed over. A
+code generated at invocation has to still be valid when the browser reaches the second
+field, several seconds later, and a 30-second window can be nearly spent when the sidecar
+starts.
+
+**Rule: wait for a fresh window before invoking.** If `seconds_remaining()` is under 20,
+sleep to the next boundary, then generate. That guarantees the sidecar receives a code with
+at least 20 seconds left, which is ample for one form field, and it keeps the seed inside
+the engine. `seconds_remaining()` exists for exactly this.
+
+The alternatives were considered and rejected: giving the sidecar the seed would move the
+secret out of the engine and lose the whole point; passing two consecutive codes is a guess
+dressed as robustness; and a callback endpoint for the sidecar to fetch a fresh code adds a
+route to solve a problem that waiting for a boundary solves for free.
 
 ### 3.3 The callback moves onto the engine's listener
 

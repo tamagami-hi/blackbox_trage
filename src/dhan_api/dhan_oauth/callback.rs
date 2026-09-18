@@ -9,6 +9,7 @@ const MAX_CALLBACK_BYTES: usize = 8192;
 const MAX_ATTEMPTS: u32 = 20;
 const CANDIDATE_QUEUE: usize = 8;
 const REDIRECT_VARIABLE: &str = "DHAN_REDIRECT_URL";
+const POSTBACK_VARIABLE: &str = "DHAN_POSTBACK_URL";
 
 static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
 
@@ -27,45 +28,60 @@ pub(crate) enum Delivery {
 }
 
 pub(crate) fn redirect_url() -> Result<Url> {
-    let configured = std::env::var(REDIRECT_VARIABLE)
-        .with_context(|| format!("Missing {REDIRECT_VARIABLE}"))?;
-    parse_redirect(&configured)
+    public_url(REDIRECT_VARIABLE)
 }
 
-pub(crate) fn parse_redirect(value: &str) -> Result<Url> {
+pub(crate) fn postback_url() -> Result<Url> {
+    public_url(POSTBACK_VARIABLE)
+}
+
+fn public_url(variable: &'static str) -> Result<Url> {
+    let configured =
+        std::env::var(variable).with_context(|| format!("Missing {variable}"))?;
+    parse_public_route(variable, &configured)
+}
+
+pub(crate) fn parse_public_route(variable: &str, value: &str) -> Result<Url> {
     let raw = value.trim();
     if raw.contains(['{', '}', '*']) {
-        bail!("{REDIRECT_VARIABLE} must not contain route metacharacters");
+        bail!("{variable} must not contain route metacharacters");
     }
 
-    let url =
-        Url::parse(raw).map_err(|_| anyhow::anyhow!("{REDIRECT_VARIABLE} is not a URL"))?;
+    let url = Url::parse(raw).map_err(|_| anyhow::anyhow!("{variable} is not a URL"))?;
 
     if !matches!(url.scheme(), "http" | "https") {
-        bail!("{REDIRECT_VARIABLE} must be http or https");
+        bail!("{variable} must be http or https");
     }
     if url.host_str().unwrap_or_default().is_empty() {
-        bail!("{REDIRECT_VARIABLE} must name a host");
+        bail!("{variable} must name a host");
     }
     if !url.username().is_empty() || url.password().is_some() {
-        bail!("{REDIRECT_VARIABLE} must not carry credentials");
+        bail!("{variable} must not carry credentials");
     }
     if url.fragment().is_some() {
-        bail!("{REDIRECT_VARIABLE} must not carry a fragment");
+        bail!("{variable} must not carry a fragment");
     }
     if url.query_pairs().any(|(key, _)| key == "tokenId") {
-        bail!("{REDIRECT_VARIABLE} must not pin tokenId");
+        bail!("{variable} must not pin tokenId");
     }
 
     let path = url.path();
     if path.is_empty() || path == "/" {
-        bail!("{REDIRECT_VARIABLE} needs a path, so the callback has its own route");
+        bail!("{variable} needs a path, so the route is its own");
     }
     Ok(url)
 }
 
 pub(crate) fn callback_path() -> Result<String> {
-    Ok(redirect_url()?.path().trim_end_matches('/').to_owned())
+    Ok(route_of(&redirect_url()?))
+}
+
+pub(crate) fn postback_path() -> Result<String> {
+    Ok(route_of(&postback_url()?))
+}
+
+pub(crate) fn route_of(url: &Url) -> String {
+    url.path().trim_end_matches('/').to_owned()
 }
 
 pub(super) struct Gate;
