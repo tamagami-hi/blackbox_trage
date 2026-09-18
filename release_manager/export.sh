@@ -279,6 +279,32 @@ if [[ "$(jq -r '.web.enabled // false' "$PATHS_FILE")" == "true" ]]; then
     ok "staged Caddyfile and $(find "$BUNDLE/web" -type f | wc -l) web file(s)"
 fi
 
+# The login sidecar's scripts travel with the release. The compose file bind-mounts
+# ./sidecar into the login container, and a bind mount of a missing path silently
+# becomes an empty DIRECTORY rather than an error -- the container would then start
+# and die on `cp /srv/sidecar/*.mjs`, which reads as a broken image and not a
+# missing file. Gate on the two scripts existing, and stage .mjs only, so no stray
+# file reaches a container that holds a PIN and a live TOTP.
+if grep -q '\./sidecar:' "$BUNDLE/$COMPOSE_NAME"; then
+    for script in server.mjs login.mjs; do
+        [[ -f "$ROOT_DIR/sidecar/$script" ]] \
+            || { err "compose mounts ./sidecar but sidecar/$script is missing"; exit 1; }
+    done
+    mkdir -p "$BUNDLE/sidecar"
+    find "$ROOT_DIR/sidecar" -maxdepth 1 -type f -name '*.mjs' \
+        -exec cp -- {} "$BUNDLE/sidecar/" \;
+    # The pinned playwright version appears in two places that must agree: the
+    # image tag and the npm install in the same service. A mismatch installs a
+    # package expecting browser revisions the image does not carry, and the only
+    # symptom is "Executable doesn't exist" at the first login attempt.
+    IMAGE_PW="$(sed -n 's|.*mcr\.microsoft\.com/playwright:v\([0-9.]*\)-.*|\1|p' \
+        "$BUNDLE/$COMPOSE_NAME" | head -1)"
+    NPM_PW="$(sed -n 's|.*playwright@\([0-9.]*\).*|\1|p' "$BUNDLE/$COMPOSE_NAME" | head -1)"
+    [[ -n "$IMAGE_PW" && "$IMAGE_PW" == "$NPM_PW" ]] \
+        || { err "playwright image tag ($IMAGE_PW) and npm pin ($NPM_PW) disagree"; exit 1; }
+    ok "staged $(find "$BUNDLE/sidecar" -type f | wc -l) sidecar script(s), playwright $IMAGE_PW"
+fi
+
 # paths.json is the hand-edited canonical contract: the sole authority for every
 # path this bundle will use. Copied byte for byte — never generated here.
 cp "$PATHS_FILE" "$BUNDLE/paths.json"
