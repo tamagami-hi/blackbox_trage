@@ -37,6 +37,12 @@
 		X-Frame-Options DENY
 		Referrer-Policy no-referrer
 		Cross-Origin-Opener-Policy same-origin
+		# The apex page carries <meta name="robots"> already, but a meta tag only
+		# covers that one HTML document -- not style.css, app.js, logo.svg or the
+		# proxied /dhan/* responses. A header covers every response. The value
+		# matches the one the engine sets on its own routes, and this is a plain
+		# set rather than an append, so a proxied response carries it once.
+		X-Robots-Tag "noindex, nofollow, noarchive, nosnippet"
 		Content-Security-Policy "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 	}
 }

@@ -234,9 +234,12 @@ if [[ "$(jq -r '.web.enabled // false' "$PATHS_FILE")" == "true" ]]; then
     mkdir -p "$BUNDLE/web"
     # Explicit file types only: never sweep an editor swap file or a stray key
     # into a directory that gets served to the public internet.
+    # .txt is here for robots.txt. Without it the file is tracked, committed and
+    # never shipped, and the only symptom is a 404 nobody looks for.
     find "$ROOT_DIR/web" -maxdepth 1 -type f \
         \( -name '*.html' -o -name '*.css' -o -name '*.js' -o -name '*.svg' \
-           -o -name '*.png' -o -name '*.webp' -o -name '*.ico' -o -name '*.woff2' \) \
+           -o -name '*.png' -o -name '*.webp' -o -name '*.ico' -o -name '*.woff2' \
+           -o -name '*.txt' \) \
         -exec cp -- {} "$BUNDLE/web/" \;
     ok "staged Caddyfile and $(find "$BUNDLE/web" -type f | wc -l) web file(s)"
 fi
