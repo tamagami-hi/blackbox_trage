@@ -18,8 +18,12 @@
 # public DNS for issuance at all — mount the pair and replace automatic HTTPS with:
 #     tls /etc/caddy/origin.pem /etc/caddy/origin.key
 #
-# Serves static files only. No engine data is proxied: the engine has no HTTP
-# surface, and when it grows one it must not be published without authentication.
+# Serves the static public page, and reverse-proxies only the two paths Dhan itself
+# calls. Dhan's servers cannot authenticate, so /dhan/* must stay open; everything
+# else about the engine -- the console, /api, /health, /ready -- is deliberately NOT
+# routed here and is reachable only over an SSH tunnel to 127.0.0.1 until Cloudflare
+# Access is configured on a separate console hostname. Publishing the console before
+# that gate exists would expose trade history and settings to anyone.
 # ─────────────────────────────────────────────────────────────────────────────
 
 {
@@ -41,8 +45,17 @@ algogon.xyz {
 	import hardening
 	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	encode zstd gzip
-	root * /srv/web
-	file_server
+
+	# The OAuth callback and the order postback. engine resolves over the compose
+	# network by service name, so no engine port is published for this.
+	handle /dhan/* {
+		reverse_proxy engine:{$BLACKBOX_HTTP_PORT:8081}
+	}
+
+	handle {
+		root * /srv/web
+		file_server
+	}
 }
 
 www.algogon.xyz {

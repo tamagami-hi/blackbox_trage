@@ -42,10 +42,10 @@
   ],
   "has_database": false,
   "health": {
-    "mode": "container",
-    "http_url": null,
+    "mode": "http",
+    "http_url": "http://127.0.0.1:8081/health",
     "settle_seconds": 20,
-    "log_pattern": "Connected successfully"
+    "log_pattern": null
   },
   "nginx": {
     "enabled": false,
