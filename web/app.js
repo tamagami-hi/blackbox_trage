@@ -1,85 +1,96 @@
-// Everything shown here is derived from the visitor's own clock. Nothing is
-// fetched, and no engine, account or position data reaches this page.
 (function () {
   "use strict";
 
-  var IST_OFFSET_MINUTES = 330;
-  var OPEN_MINUTE = 9 * 60 + 15;
-  var CLOSE_MINUTE = 15 * 60 + 30;
-  var PRE_OPEN_MINUTE = 9 * 60;
+  var STORAGE_KEY = "algogon.clock.hour12";
 
-  var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  var MONTHS = ["January", "February", "March", "April", "May", "June",
+                "July", "August", "September", "October", "November", "December"];
 
-  function istNow() {
-    var now = new Date();
-    return new Date(now.getTime() + (IST_OFFSET_MINUTES + now.getTimezoneOffset()) * 60000);
+  var readout = document.getElementById("readout");
+  var spoken = document.getElementById("spoken");
+  var hours = document.getElementById("hours");
+  var minutes = document.getElementById("minutes");
+  var seconds = document.getElementById("seconds");
+  var meridiem = document.getElementById("meridiem");
+  var weekday = document.getElementById("weekday");
+  var datestamp = document.getElementById("datestamp");
+  var opt24 = document.getElementById("opt-24");
+  var opt12 = document.getElementById("opt-12");
+
+  if (!readout || !spoken || !hours || !minutes || !seconds || !meridiem ||
+      !weekday || !datestamp || !opt24 || !opt12) {
+    return;
+  }
+
+  var hour12 = storedPreference();
+
+  function store() {
+    try {
+      return window.localStorage;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function storedPreference() {
+    var box = store();
+    return box !== null && box.getItem(STORAGE_KEY) === "true";
+  }
+
+  function remember() {
+    var box = store();
+    if (box === null) {
+      return;
+    }
+    try {
+      box.setItem(STORAGE_KEY, hour12 ? "true" : "false");
+    } catch (error) {
+      return;
+    }
   }
 
   function pad(value) {
     return value < 10 ? "0" + value : String(value);
   }
 
-  function session(ist) {
-    var day = ist.getDay();
-    var minute = ist.getHours() * 60 + ist.getMinutes();
-
-    if (day === 0 || day === 6) {
-      return { state: "closed", label: "closed \u00b7 weekend", next: nextOpen(ist) };
-    }
-    if (minute >= OPEN_MINUTE && minute < CLOSE_MINUTE) {
-      return { state: "live", label: "open", next: "closes 15:30 IST" };
-    }
-    if (minute >= PRE_OPEN_MINUTE && minute < OPEN_MINUTE) {
-      return { state: "pre", label: "pre-open", next: "opens 09:15 IST" };
-    }
-    return { state: "closed", label: "closed", next: nextOpen(ist) };
-  }
-
-  function nextOpen(ist) {
-    var probe = new Date(ist.getTime());
-    var minute = ist.getHours() * 60 + ist.getMinutes();
-
-    if (minute >= CLOSE_MINUTE) {
-      probe.setDate(probe.getDate() + 1);
-    }
-    while (probe.getDay() === 0 || probe.getDay() === 6) {
-      probe.setDate(probe.getDate() + 1);
-    }
-    var sameDay = probe.toDateString() === ist.toDateString();
-    return (sameDay ? "opens" : "opens " + DAYS[probe.getDay()]) + " 09:15 IST";
-  }
-
   function render() {
-    var ist = istNow();
+    var now = new Date();
+    var hour = now.getHours();
+    var shown = hour12 ? (hour % 12 || 12) : hour;
 
-    var time = document.getElementById("ist-time");
-    if (time) {
-      time.textContent = pad(ist.getHours()) + ":" + pad(ist.getMinutes()) + ":" + pad(ist.getSeconds());
-    }
+    hours.textContent = hour12 ? String(shown) : pad(shown);
+    minutes.textContent = pad(now.getMinutes());
+    seconds.textContent = pad(now.getSeconds());
+    meridiem.textContent = hour12 ? (hour < 12 ? "AM" : "PM") : "";
 
-    var date = document.getElementById("ist-date");
-    if (date) {
-      date.textContent = DAYS[ist.getDay()] + " " + pad(ist.getDate()) + " " +
-        MONTHS[ist.getMonth()] + " " + ist.getFullYear();
-    }
+    weekday.textContent = WEEKDAYS[now.getDay()];
+    datestamp.textContent = pad(now.getDate()) + " " + MONTHS[now.getMonth()] + " " + now.getFullYear();
 
-    var current = session(ist);
+    readout.setAttribute("datetime",
+      now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) +
+      "T" + pad(hour) + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds()));
 
-    var dot = document.getElementById("session-dot");
-    if (dot) {
-      dot.className = "dot" + (current.state === "live" ? " live" :
-                               current.state === "pre" ? " pre" : "");
-    }
-
-    var text = document.getElementById("session-text");
-    if (text) { text.textContent = current.label; }
-
-    var next = document.getElementById("session-next");
-    if (next) { next.textContent = current.next; }
+    spoken.textContent = shown + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds()) +
+      (hour12 ? " " + meridiem.textContent : "");
   }
 
-  render();
-  setInterval(render, 1000);
+  function setFormat(next) {
+    hour12 = next;
+    opt12.setAttribute("aria-pressed", hour12 ? "true" : "false");
+    opt24.setAttribute("aria-pressed", hour12 ? "false" : "true");
+    remember();
+    render();
+  }
+
+  function tick() {
+    render();
+    window.setTimeout(tick, 1000 - (Date.now() % 1000));
+  }
+
+  opt24.addEventListener("click", function () { setFormat(false); });
+  opt12.addEventListener("click", function () { setFormat(true); });
+
+  setFormat(hour12);
+  tick();
 })();
