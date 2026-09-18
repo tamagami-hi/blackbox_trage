@@ -7,23 +7,37 @@
 # the security group allows 80/443. Certificates live in the caddy-data volume, so
 # a redeploy does not re-issue and cannot hit a rate limit.
 #
-# DNS is served by Namecheap BasicDNS straight to this origin — Cloudflare is not
-# in the path — so this box terminates TLS itself and Let's Encrypt is the right
-# choice. If the nameservers are ever moved to Cloudflare, set its SSL mode to
-# "Full (strict)": on "Flexible" Cloudflare speaks plain HTTP to this origin while
-# Caddy redirects HTTP to HTTPS, which is an infinite redirect loop that looks
+# DNS is served by Cloudflare and the records are proxied, so traffic reaches this
+# box through Cloudflare's edge rather than directly. Cloudflare's SSL/TLS mode must
+# stay "Full (strict)": on "Flexible" Cloudflare speaks plain HTTP to this origin
+# while Caddy redirects HTTP to HTTPS, which is an infinite redirect loop that looks
 # like the site being down and has nothing to do with this file.
+#
+# Because the records are proxied, a Let's Encrypt HTTP-01 challenge is answered
+# through Cloudflare. If issuance for a NEW hostname stalls, suspect Cloudflare
+# redirecting the challenge rather than anything here, and watch for a 526 at the
+# edge, which is Cloudflare reporting it could not validate this origin's cert.
 #
 # To use a Cloudflare Origin CA certificate instead — which avoids depending on
 # public DNS for issuance at all — mount the pair and replace automatic HTTPS with:
 #     tls /etc/caddy/origin.pem /etc/caddy/origin.key
 #
-# Serves the static public page, and reverse-proxies only the two paths Dhan itself
-# calls. Dhan's servers cannot authenticate, so /dhan/* must stay open; everything
-# else about the engine -- the console, /api, /health, /ready -- is deliberately NOT
-# routed here and is reachable only over an SSH tunnel to 127.0.0.1 until Cloudflare
-# Access is configured on a separate console hostname. Publishing the console before
-# that gate exists would expose trade history and settings to anyone.
+# Two hostnames, deliberately, because they need opposite access rules.
+#
+# algogon.xyz is public and must stay that way: it serves the static page and
+# reverse-proxies only the two paths Dhan itself calls. Dhan's servers cannot
+# authenticate, so /dhan/* cannot sit behind any gate.
+#
+# console.algogon.xyz carries the operator console and the whole API surface, and
+# is protected by Cloudflare Access with Google sign-in on a single allowed email.
+# The gate lives at Cloudflare's edge, not here, which has one consequence worth
+# knowing: anyone who learns this box's IP bypasses Access entirely unless the
+# security group restricts 80/443 to Cloudflare's ranges. Until that is done this
+# block is only as private as the origin IP is obscure.
+#
+# Splitting by hostname rather than by path is what lets both rules be true at
+# once, and it keeps /api/stream same-origin for the console so the SSE design is
+# untouched.
 # ─────────────────────────────────────────────────────────────────────────────
 
 {
@@ -66,6 +80,22 @@ algogon.xyz {
 
 www.algogon.xyz {
 	redir https://algogon.xyz{uri} permanent
+}
+
+# The operator console and the full API, behind Cloudflare Access. No auth is
+# enforced here on purpose: duplicating the gate at the origin would be a second
+# thing to get wrong, and the engine has no notion of a user.
+#
+# `encode` is safe in front of /api/stream. Caddy does not compress
+# text/event-stream -- measured through this config: the SSE response came back
+# with no Content-Encoding at all and frames arrived 1.5s apart with ~2ms delay,
+# so there is no buffering to work around and no content-type match list needed.
+console.algogon.xyz {
+	import hardening
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	encode zstd gzip
+
+	reverse_proxy engine:{$BLACKBOX_HTTP_PORT:8081}
 }
 
 # Loopback only, for verifying the stack from the VPS itself without DNS or TLS.
