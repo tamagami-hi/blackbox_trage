@@ -172,7 +172,10 @@ pub(crate) fn readiness(snapshot: &Snapshot, now: i64) -> Readiness {
         reasons.push("the instrument universe could not be built");
     }
     if snapshot.login.pending {
-        reasons.push("waiting for the operator to complete the Dhan login");
+        reasons.push("a Dhan login is in progress");
+    }
+    if snapshot.login.waiting_for_window.is_some() {
+        reasons.push("waiting for the next automatic Dhan login window");
     }
     if !snapshot.phase.is_healthy() {
         reasons.push("the engine is not in a ready phase");

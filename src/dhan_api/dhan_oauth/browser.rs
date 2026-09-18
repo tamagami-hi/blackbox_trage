@@ -1,0 +1,122 @@
+use std::time::Duration;
+
+use anyhow::{Result, bail};
+use reqwest::Client;
+use serde::{Deserialize, Serialize};
+
+use super::totp;
+
+const ENDPOINT_VARIABLE: &str = "DHAN_BROWSER_URL";
+const ACCOUNT_VARIABLE: &str = "DHAN_ACCOUNT_ID";
+const PIN_VARIABLE: &str = "DHAN_ACCOUNT_PIN";
+const REPLY_TIMEOUT_SECONDS: u64 = 150;
+const MIN_CODE_LIFETIME_SECONDS: u64 = 25;
+const MAX_REPLY_BYTES: usize = 64 * 1024;
+
+pub(super) fn endpoint() -> Option<String> {
+    std::env::var(ENDPOINT_VARIABLE)
+        .ok()
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+}
+
+pub(crate) fn is_configured() -> bool {
+    endpoint().is_some()
+        && [ACCOUNT_VARIABLE, PIN_VARIABLE]
+            .iter()
+            .all(|variable| required(variable).is_ok())
+}
+
+#[derive(Serialize)]
+struct Request<'a> {
+    #[serde(rename = "consentUrl")]
+    consent_url: &'a str,
+    #[serde(rename = "redirectUrl")]
+    redirect_url: &'a str,
+    #[serde(rename = "accountId")]
+    account_id: &'a str,
+    totp: &'a str,
+    pin: &'a str,
+}
+
+#[derive(Deserialize)]
+struct Reply {
+    ok: bool,
+    #[serde(rename = "tokenId")]
+    token_id: Option<String>,
+    stage: Option<String>,
+    error: Option<String>,
+}
+
+pub(super) async fn drive(endpoint: &str, consent_url: &str, redirect_url: &str) -> Result<String> {
+    let account_id = required(ACCOUNT_VARIABLE)?;
+    let pin = required(PIN_VARIABLE)?;
+    let code = fresh_code().await?;
+
+    let client = Client::builder()
+        .timeout(Duration::from_secs(REPLY_TIMEOUT_SECONDS))
+        .build()
+        .map_err(|_| anyhow::anyhow!("could not initialise the browser sidecar client"))?;
+
+    let response = client
+        .post(endpoint)
+        .json(&Request {
+            consent_url,
+            redirect_url,
+            account_id: &account_id,
+            totp: &code,
+            pin: &pin,
+        })
+        .send()
+        .await
+        .map_err(|_| anyhow::anyhow!("the browser sidecar at {endpoint} did not answer"))?;
+
+    let status = response.status();
+    let body = response
+        .bytes()
+        .await
+        .map_err(|_| anyhow::anyhow!("could not read the browser sidecar reply"))?;
+    if body.len() > MAX_REPLY_BYTES {
+        bail!("the browser sidecar reply exceeded the size limit");
+    }
+
+    let reply: Reply = serde_json::from_slice(&body).map_err(|_| {
+        anyhow::anyhow!(
+            "the browser sidecar answered HTTP {} with an unreadable body",
+            status.as_u16()
+        )
+    })?;
+
+    if !reply.ok {
+        let stage = reply.stage.unwrap_or_else(|| "unknown".to_owned());
+        let detail = reply
+            .error
+            .unwrap_or_else(|| format!("HTTP {}", status.as_u16()));
+        bail!("the browser login failed at {stage}: {detail}");
+    }
+
+    match reply.token_id {
+        Some(token_id) if !token_id.trim().is_empty() => Ok(token_id),
+        _ => bail!("the browser login reported success without a tokenId"),
+    }
+}
+
+async fn fresh_code() -> Result<String> {
+    let (_, remaining) = totp::current_code()?;
+    if remaining < MIN_CODE_LIFETIME_SECONDS {
+        tokio::time::sleep(Duration::from_secs(remaining + 1)).await;
+    }
+    let (code, _) = totp::current_code()?;
+    Ok(code)
+}
+
+fn required(variable: &str) -> Result<String> {
+    let value = std::env::var(variable)
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    if value.is_empty() {
+        bail!("{variable} must be set for an automated browser login");
+    }
+    Ok(value)
+}

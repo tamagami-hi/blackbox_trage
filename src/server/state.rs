@@ -128,6 +128,9 @@ pub(crate) struct FeedView {
 pub(crate) struct LoginView {
     pub(crate) pending: bool,
     pub(crate) totp_configured: bool,
+    pub(crate) browser_configured: bool,
+    pub(crate) window: &'static str,
+    pub(crate) waiting_for_window: Option<String>,
     pub(crate) consent_url: Option<String>,
     pub(crate) requested_at_ms: Option<i64>,
     pub(crate) completed_at_ms: Option<i64>,
@@ -191,6 +194,8 @@ impl Snapshot {
             feed: FeedView::default(),
             login: LoginView {
                 totp_configured: crate::dhan_api::dhan_oauth::totp::is_configured(),
+                browser_configured: crate::dhan_api::dhan_oauth::browser_configured(),
+                window: crate::dhan_api::dhan_oauth::window::LABEL,
                 ..LoginView::default()
             },
             events: VecDeque::new(),
@@ -315,12 +320,17 @@ impl EngineState {
         self.update(|snapshot, now| {
             snapshot.login.pending = true;
             snapshot.login.totp_configured = crate::dhan_api::dhan_oauth::totp::is_configured();
+            snapshot.login.browser_configured = crate::dhan_api::dhan_oauth::browser_configured();
             snapshot.login.consent_url = None;
             snapshot.login.requested_at_ms = Some(now);
             snapshot.login.attempts += 1;
             snapshot.login.last_error = None;
             snapshot.record(EventKind::Login, "login started", now);
         });
+    }
+
+    pub(crate) fn login_window_wait(&self, remaining: Option<String>) {
+        self.update(move |snapshot, _| snapshot.login.waiting_for_window = remaining);
     }
 
     pub(crate) fn login_consent(&self, url: &str) {

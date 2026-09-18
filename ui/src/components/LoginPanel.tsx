@@ -26,7 +26,21 @@ export function LoginPanel() {
     <Panel title="Dhan login">
       <Facts
         rows={[
-          ["state", login === null ? "—" : login.pending ? "in progress" : "idle"],
+          [
+            "state",
+            login === null
+              ? "—"
+              : login.pending
+                ? "in progress"
+                : login.waiting_for_window
+                  ? `waiting ${login.waiting_for_window}`
+                  : "idle",
+          ],
+          ["window", login?.window ?? "—"],
+          [
+            "browser",
+            login === null ? "—" : login.browser_configured ? "automated" : "manual only",
+          ],
           [
             "TOTP seed",
             login === null ? "—" : login.totp_configured ? "configured" : "not configured",

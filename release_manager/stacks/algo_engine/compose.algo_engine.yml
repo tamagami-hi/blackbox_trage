@@ -47,6 +47,52 @@ services:
         max-size: 10m
         max-file: "5"
 
+  # The browser that completes the Dhan consent unattended. Upstream pinned image,
+  # pulled on the VPS: it carries Chromium at /ms-playwright but NOT the playwright
+  # npm package, and NODE_PATH does not apply to ESM imports, so the package is
+  # installed once into a named volume and the mounted scripts are copied beside it
+  # where Node's ESM resolver will find node_modules by walking up.
+  #
+  # The scripts are bind-mounted rather than baked in, so a selector can be fixed on
+  # the VPS with a container restart instead of a rebuild and redeploy. Dhan owns
+  # that page and can change it without notice.
+  #
+  # No ports: on purpose. The endpoint takes an account id, a PIN and a live TOTP,
+  # and it is unauthenticated, so it must stay reachable only over the compose
+  # network. Caddy does not proxy it and nothing publishes it to the host.
+  login:
+    image: mcr.microsoft.com/playwright:v1.63.0-noble
+    container_name: bb-login
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      # The image already ships the browsers; without this npm would download a
+      # second copy into the volume on every fresh install.
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      PORT: "8090"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - cd /opt/node && { [ -d node_modules/playwright ] || npm install --no-save
+        --no-package-lock --no-audit --no-fund playwright@1.63.0 ; } &&
+        cp /srv/sidecar/*.mjs /opt/node/ && exec node /opt/node/server.mjs
+    volumes:
+      - ./sidecar:/srv/sidecar:ro
+      - login-modules:/opt/node
+    # Chromium dies on the default 64m /dev/shm. --disable-dev-shm-usage in the
+    # launch args covers it too; both are cheap and the failure is obscure.
+    shm_size: 256m
+    # Measured peak for a complete attempt with images, fonts, CSS and media
+    # blocked: 167 MiB. This is triple that, so a heavier Dhan page has room while
+    # a runaway renderer still cannot take the 908 MiB box down.
+    mem_limit: 512m
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
   web:
     image: caddy:2.11-alpine
     container_name: bb-web
@@ -85,6 +131,10 @@ services:
 volumes:
   engine-data:
     name: blackbox_engine_data
+  # The playwright npm package, installed once on first start. Not shipped in the
+  # bundle and not in the image, so losing this volume costs one npm install.
+  login-modules:
+    name: blackbox_login_modules
   # Holds issued certificates. Must persist, or every redeploy re-requests them
   # and eventually trips the Let's Encrypt rate limit.
   caddy-data:

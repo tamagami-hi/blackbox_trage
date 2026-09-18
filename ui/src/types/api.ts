@@ -52,6 +52,9 @@ export interface FeedView {
 export interface LoginView {
   pending: boolean;
   totp_configured: boolean;
+  browser_configured: boolean;
+  window: string;
+  waiting_for_window: string | null;
   consent_url: string | null;
   requested_at_ms: number | null;
   completed_at_ms: number | null;

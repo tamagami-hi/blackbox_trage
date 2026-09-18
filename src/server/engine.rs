@@ -61,12 +61,7 @@ async fn cycle(engine: &EngineState, loaded_for: &mut Option<String>) -> Result<
     engine.set_phase(Phase::Authenticating, "");
 
     let forced = engine.take_login_request();
-    let credentials = if forced {
-        dhan_oauth::login(engine).await.map(Into::into)
-    } else {
-        dhan_oauth::get_credentials(engine).await
-    };
-    let credentials = match credentials {
+    let credentials = match dhan_oauth::get_credentials(engine, forced).await {
         Ok(credentials) => credentials,
         Err(error) => {
             let detail = format!("{error:#}");

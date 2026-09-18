@@ -61,6 +61,9 @@ export function login(overrides: Partial<LoginView> = {}): LoginView {
   return {
     pending: false,
     totp_configured: true,
+    browser_configured: true,
+    window: "08:00-08:30 IST",
+    waiting_for_window: null,
     consent_url: null,
     requested_at_ms: null,
     completed_at_ms: 1_700_000_000_000,
