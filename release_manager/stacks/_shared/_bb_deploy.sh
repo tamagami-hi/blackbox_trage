@@ -103,6 +103,30 @@ bb_deploy_main() {
     # --remove-orphans so a service renamed between releases does not leave a
     # stray container holding the old image and the same volume.
     compose up -d --remove-orphans || bb_deploy_fail "$current" "$incoming" "compose up failed"
+
+    # The Caddyfile is a BIND MOUNT, so compose sees no configuration change when
+    # its contents change and leaves the web container running the old config. And
+    # `caddy reload` cannot rescue it either: the Caddyfile sets `admin off`, so
+    # there is no admin API on :2019 to reload through. Without this restart a
+    # Caddyfile edit is a silent no-op — it ships, it is checksummed, and it never
+    # takes effect. Observed exactly that: the /dhan/* routes stayed 404 after a
+    # successful deploy until the container was restarted by hand.
+    #
+    # Validate before restarting. A broken Caddyfile that is never loaded is
+    # harmless; one that is loaded takes the public edge down.
+    if [[ "${P[web_enabled]}" == "true" ]]; then
+        local web_container="bb-web"
+        if "$(docker_bin)" inspect "$web_container" >/dev/null 2>&1; then
+            if "$(docker_bin)" exec "$web_container" caddy validate \
+                --config /etc/caddy/Caddyfile >/dev/null 2>&1; then
+                "$(docker_bin)" restart "$web_container" >/dev/null \
+                    && ok "edge restarted to pick up the Caddyfile"
+            else
+                warn "Caddyfile failed validation; leaving the edge on its previous config"
+            fi
+        fi
+    fi
+
     compose ps
 
     step "11/12 health gate"
