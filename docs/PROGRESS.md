@@ -189,6 +189,9 @@ WebSocket subscribe layer it depends on is reserved by the operator.
 - [ ] **decide who owns login timing first** — engine-driven or scheduler-driven. `engine.rs`
       already logs in at any hour whenever no session file exists, so a window-based scheduler
       would be a second driver. See `ARCHITECTURE_PLAN.md` §3.6.1
+- [ ] **give login retry its own limit, separate from the feed backoff.** One backoff serves
+      auth, the instrument load and the feed socket today; called from `cycle()` the sidecar
+      would run ~144 logins a day against a design specifying one. See §3.6.2
 - [ ] Node Playwright, Chromium only, pinned upstream image pulled on the VPS
 - [ ] login script mounted from the deploy tree, not baked into a shipped tarball
 - [ ] block images, fonts and media via route interception
@@ -272,6 +275,7 @@ Existing Headers.
 |---|---|---|
 | Does Dhan's login page tolerate an **automated browser**? | Phase 3 rests entirely on it, and nothing has tested it. The CDP browser used this session only opened the consent page; credential and TOTP fields were never filled | **open, gates Phase 3** |
 | Who owns login timing — the engine's retry loop or the 08:00–08:30 scheduler? | they are two independent drivers. `engine.rs` already demands a token at boot at any hour, so a scheduler on top means either the engine invokes the sidecar on demand, or the loop must tolerate being tokenless outside the window | **open, decide before writing Phase 3** |
+| Should login retry share the feed's backoff? | it does today. One backoff serves auth, the instrument load and the socket, so a sidecar called from `cycle()` would run ~144 Dhan logins a day against a design specifying one | **no — needs its own limit, §3.6.2** |
 | What causes the WebSocket resets? | the stale-app-credentials theory is withdrawn now the 401 is disproven, and market hours never fit well either | open again |
 | Does `consentApp-login` round-trip a `state` parameter? | a nonce would be cleaner than exchange-then-validate | unverified |
 | Does Dhan sign order postbacks? | decides whether anything downstream may trust the body | unverified |

@@ -334,6 +334,45 @@ owns timing before writing the sidecar:
 Either is defensible. What is not defensible is shipping both and discovering at 09:14 that
 they raced.
 
+#### 3.6.2 The sidecar must not be invoked from `cycle()` as it stands
+
+The naive wiring is to call the sidecar where `get_credentials()` is called. Do not. **One
+retry loop currently serves two unrelated concerns.** `cycle()` performs auth, then the
+instrument load, then `ws_dhan_connection()`, and all three failure modes share one backoff.
+Five seconds is the right first retry for a dropped feed. It is the wrong cadence for a
+broker login, and today they are the same number.
+
+`backoff` resets to `RETRY_MIN` only on `Ok(())` or an explicit login request, so repeated
+auth failure does climb to the ceiling — but the ceiling is the problem, not the ramp. At
+steady state each attempt costs `LOGIN_TIMEOUT` 300s plus `RETRY_MAX` 300s of backoff:
+
+```
+600s per attempt  ->  6 per hour  ->  ~144 automated Dhan logins per day
+```
+
+against a design that specifies **one**. That is the number to weigh, and it is an argument
+on three fronts at once:
+
+- **Anti-bot exposure.** §3.6 randomises the daily login because a fixed second is a
+  signature. An automated attempt every ten minutes, all night, is a far louder signature
+  than the one this rule was written to hide.
+- **TOTP throttling.** Every attempt consumes a fresh code. A few hundred failed second-factor
+  submissions a day is exactly the shape of traffic a broker throttles or locks.
+- **Memory.** Chromium's 300–500 MB is the reason the 4 GiB swap exists on a 908 MiB box. One
+  at a time is survivable; overlapping launches are not, and a launch that outlives the
+  300-second cycle timeout would overlap unless the sidecar is killed with the attempt, not
+  merely told to exit after it.
+
+So whichever owner is chosen in §3.6.1, **login retry needs its own limit, separate from the
+feed backoff** — a daily attempt ceiling, or a minimum interval measured in hours, or a
+requirement that unattended retries stop outside the window and wait for
+`POST /api/dhan/login`. The current single-backoff shape cannot express any of those.
+
+Note this is latent, not live: nothing spawns a browser today. There is no `Command::new`,
+`std::process` or `tokio::process` anywhere in `src/`, no browser crate in `Cargo.toml`, and
+the VPS stack has two services, `engine` and `web`. The failures in the event ring are the
+engine timing out on a consent nobody opened — no automation ran, so nothing was retried.
+
 ---
 
 ## 4. Access control and privacy

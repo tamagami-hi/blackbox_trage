@@ -98,6 +98,15 @@ one at boot. Two ways out, and the plan does not yet say which:
 
 Pick one before writing the sidecar; retrofitting is worse.
 
+**And do not wire the sidecar into `cycle()` where `get_credentials()` sits.** One backoff
+currently serves auth, the instrument load and the feed socket. 5 s is the right first retry
+for a dropped feed and the wrong cadence for a broker login. At the ceiling each attempt
+costs 300 s of `LOGIN_TIMEOUT` plus 300 s of `RETRY_MAX`, so a sidecar called from there
+would run **~144 automated Dhan logins a day against a design that specifies one** — loud to
+Dhan's anti-bot, a few hundred TOTP submissions, and repeated 300–500 MB Chromium launches on
+a 908 MiB box. Login retry needs its own limit, separate from the feed backoff.
+`ARCHITECTURE_PLAN.md` §3.6.2 has the reasoning.
+
 Still outstanding, unrelated: rotate the Google OAuth client secret, which appeared in full
 in screenshots during setup.
 
