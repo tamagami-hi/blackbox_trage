@@ -103,6 +103,77 @@ async fn rejects_http_errors_and_malformed_bodies_without_secret_leakage() {
     }
 }
 
+#[tokio::test]
+async fn surfaces_a_dhan_error_returned_with_http_200() {
+    let config = Config::new("123", "key", "secret").unwrap();
+    let (base, request) = mock_response(
+        "200 OK",
+        r#"{"errorCode":"CONSENT_LIMIT_EXCEED","errorMessage":"Consent limit Exceeded"}"#,
+    )
+    .await;
+    let error = format!(
+        "{:#}",
+        generate_consent(&config, &base).await.err().unwrap()
+    );
+    assert!(error.contains("CONSENT_LIMIT_EXCEED"), "{error}");
+    assert!(error.contains("Consent limit Exceeded"), "{error}");
+    assert!(!error.contains("invalid response"), "{error}");
+    request.await.unwrap();
+}
+
+#[tokio::test]
+async fn surfaces_a_dhan_error_returned_with_an_http_failure_status() {
+    let config = Config::new("123", "key", "secret").unwrap();
+    let (base, request) = mock_response(
+        "401 Unauthorized",
+        r#"{"errorType":"Invalid_Authentication","errorMessage":"Client ID or user generated access token is invalid"}"#,
+    )
+    .await;
+    let error = format!(
+        "{:#}",
+        generate_consent(&config, &base).await.err().unwrap()
+    );
+    assert!(error.contains("401"), "{error}");
+    assert!(error.contains("Invalid_Authentication"), "{error}");
+    request.await.unwrap();
+}
+
+#[tokio::test]
+async fn keeps_the_generic_message_when_a_body_carries_no_error_envelope() {
+    let config = Config::new("123", "key", "secret").unwrap();
+    for body in [r#"{"unexpected":"shape"}"#, "<html>gateway</html>", "null"] {
+        let (base, request) = mock_response("200 OK", body).await;
+        let error = format!(
+            "{:#}",
+            generate_consent(&config, &base).await.err().unwrap()
+        );
+        assert!(error.contains("invalid response"), "{body} gave {error}");
+        request.await.unwrap();
+    }
+}
+
+#[test]
+fn error_extraction_collapses_whitespace_and_caps_length() {
+    assert_eq!(
+        dhan_error(br#"{"errorCode":"A_CODE","errorMessage":"line\n  two"}"#).unwrap(),
+        "A_CODE: line two"
+    );
+    assert_eq!(
+        dhan_error(br#"{"errorCode":" TRIMMED ","errorMessage":"  "}"#).unwrap(),
+        "TRIMMED"
+    );
+    assert!(dhan_error(br#"{"errorMessage":"no code"}"#).is_none());
+    assert!(dhan_error(b"not json").is_none());
+    let long = format!(
+        r#"{{"errorCode":"C","errorMessage":"{}"}}"#,
+        "x".repeat(MAX_ERROR_CHARS * 2)
+    );
+    assert_eq!(
+        dhan_error(long.as_bytes()).unwrap().len(),
+        MAX_ERROR_CHARS + 3
+    );
+}
+
 #[test]
 fn parses_ist_expiry_and_rejects_invalid_calendar_dates() {
     assert_eq!(

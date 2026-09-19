@@ -10,9 +10,20 @@ use time::{
 
 use super::types::{Config, ConsentResponse, DhanSession, EXPIRY_MARGIN_SECONDS, TokenResponse};
 
+#[derive(serde::Deserialize)]
+struct ApiError {
+    #[serde(rename = "errorCode")]
+    code: Option<String>,
+    #[serde(rename = "errorType")]
+    kind: Option<String>,
+    #[serde(rename = "errorMessage")]
+    message: Option<String>,
+}
+
 pub(super) const AUTH_BASE: &str = "https://auth.dhan.co";
 const HTTP_TIMEOUT_SECONDS: u64 = 20;
 const MAX_RESPONSE_BYTES: usize = 64 * 1024;
+const MAX_ERROR_CHARS: usize = 120;
 
 fn http_client() -> Result<Client> {
     Client::builder()
@@ -25,12 +36,7 @@ fn http_client() -> Result<Client> {
 async fn decode<T: DeserializeOwned>(response: Result<Response, reqwest::Error>) -> Result<T> {
     let mut response =
         response.map_err(|_| anyhow::anyhow!("Dhan authentication request failed"))?;
-    if !response.status().is_success() {
-        bail!(
-            "Dhan authentication returned HTTP {}",
-            response.status().as_u16()
-        );
-    }
+    let status = response.status();
     let mut body = Vec::new();
     while let Some(chunk) = response
         .chunk()
@@ -42,8 +48,42 @@ async fn decode<T: DeserializeOwned>(response: Result<Response, reqwest::Error>)
         }
         body.extend_from_slice(&chunk);
     }
-    serde_json::from_slice(&body)
-        .map_err(|_| anyhow::anyhow!("Dhan authentication returned an invalid response"))
+
+    if !status.is_success() {
+        let code = status.as_u16();
+        match dhan_error(&body) {
+            Some(detail) => bail!("Dhan authentication returned HTTP {code}; {detail}"),
+            None => bail!("Dhan authentication returned HTTP {code}"),
+        }
+    }
+
+    if let Ok(value) = serde_json::from_slice(&body) {
+        return Ok(value);
+    }
+    match dhan_error(&body) {
+        Some(detail) => bail!("Dhan rejected the request; {detail}"),
+        None => bail!("Dhan authentication returned an invalid response"),
+    }
+}
+
+fn dhan_error(body: &[u8]) -> Option<String> {
+    let error: ApiError = serde_json::from_slice(body).ok()?;
+    let code = clip(error.code.or(error.kind)?)?;
+    match error.message.and_then(clip) {
+        Some(message) => Some(format!("{code}: {message}")),
+        None => Some(code),
+    }
+}
+
+fn clip(value: String) -> Option<String> {
+    let clipped: String = value
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(MAX_ERROR_CHARS)
+        .collect();
+    (!clipped.is_empty()).then_some(clipped)
 }
 
 pub(super) async fn generate_consent(config: &Config, base: &str) -> Result<String> {
