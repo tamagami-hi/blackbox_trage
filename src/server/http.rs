@@ -380,6 +380,7 @@ pub(crate) fn stream_frame(snapshot: Snapshot, now: i64, interval: Duration) -> 
 }
 
 struct StreamState {
+    engine: EngineState,
     receiver: watch::Receiver<Snapshot>,
     first: bool,
     last_publish: Option<Instant>,
@@ -407,6 +408,7 @@ async fn api_stream(
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
     let interval = publish_interval();
     let start = StreamState {
+        engine: state.clone(),
         receiver: state.subscribe(),
         first: true,
         last_publish: None,
@@ -422,7 +424,7 @@ async fn api_stream(
 
         let mut snapshot = state.receiver.borrow_and_update().clone();
         let now = now_millis();
-        snapshot.uptime_seconds = (now - snapshot.started_at_ms) / 1_000;
+        state.engine.derive_into(&mut snapshot, now);
 
         let payload = serde_json::to_string(&stream_frame(snapshot, now, interval))
             .unwrap_or_else(|_| "{}".to_owned());

@@ -8,7 +8,7 @@ use anyhow::{Context, Result};
 pub(crate) use state::EngineState;
 
 pub(crate) async fn catalog_only() -> Result<()> {
-    let as_of = crate::dhan_api::instruments::ist_today()?;
+    let as_of = crate::market::ist_today()?;
     let catalog = engine::load_universe(&as_of).await?;
     report::report_catalog(&catalog);
     let path = crate::dhan_api::instruments::write_master_list(&catalog, &as_of).await?;

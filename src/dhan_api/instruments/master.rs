@@ -3,7 +3,7 @@ use std::{fs, path::Path};
 use anyhow::{Context, Result, bail};
 
 use super::segments::{ExchangeSegment, derivative_segment, spot_segment};
-use super::trading_day::parse_iso_date;
+use crate::market::parse_iso_date;
 
 pub(crate) const STRIKE_SCALE: f64 = 100_000.0;
 

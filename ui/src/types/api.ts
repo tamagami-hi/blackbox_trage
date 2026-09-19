@@ -6,7 +6,8 @@ export type Phase =
   | "instruments_failed"
   | "ready"
   | "feed_connected"
-  | "feed_disconnected";
+  | "feed_disconnected"
+  | "reset";
 
 export interface ChainView {
   segment: string;
@@ -77,6 +78,26 @@ export interface EngineEvent {
   text: string;
 }
 
+export type MarketState =
+  | "closed_weekend"
+  | "closed_holiday"
+  | "pre_open"
+  | "open"
+  | "post_close"
+  | "reset";
+
+export interface MarketView {
+  state: MarketState;
+  state_label: string;
+  tradeable: boolean;
+  login_window: string;
+  market_session: string;
+  resets_at: string;
+  next_trading_day: string;
+  until_next_session: string;
+  holidays_configured: number;
+}
+
 export interface Snapshot {
   version: string;
   profile: string;
@@ -91,6 +112,7 @@ export interface Snapshot {
   catalog: CatalogView | null;
   feed: FeedView;
   login: LoginView;
+  market: MarketView | null;
   events: EngineEvent[];
 }
 

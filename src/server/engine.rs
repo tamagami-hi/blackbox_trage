@@ -5,7 +5,7 @@ use anyhow::Result;
 use crate::dhan_api::dhan_oauth;
 use crate::dhan_api::dhan_ws::ws_dhan_connection;
 use crate::dhan_api::instrument_dl::download_instrument_master;
-use crate::dhan_api::instruments::{Catalog, build_catalog, ist_today, load_instrument_master};
+use crate::dhan_api::instruments::{Catalog, build_catalog, load_instrument_master};
 use crate::notify::{Severity, notify};
 use crate::server::report::report_catalog;
 use crate::server::state::{EngineState, Phase};
@@ -17,9 +17,27 @@ const DISCONNECTS_BEFORE_ALERT: u64 = 5;
 pub(crate) async fn run(engine: EngineState) -> Result<()> {
     let mut backoff = RETRY_MIN;
     let mut loaded_for: Option<String> = None;
+    let mut reset_day: Option<i64> = None;
 
     loop {
-        match cycle(&engine, &mut loaded_for).await {
+        let outcome = tokio::select! {
+            result = cycle(&engine, &mut loaded_for) => Some(result),
+            day = wait_for_reset(reset_day) => {
+                reset_day = Some(day);
+                None
+            }
+        };
+
+        let Some(outcome) = outcome else {
+            let day = crate::market::clock::iso_date(reset_day.unwrap_or_default());
+            println!("End-of-day reset for {day}; releasing the feed and the universe.");
+            engine.session_reset(&day);
+            loaded_for = None;
+            backoff = RETRY_MIN;
+            continue;
+        };
+
+        match outcome {
             Ok(()) => {
                 engine.feed_disconnected("the feed closed cleanly");
                 backoff = RETRY_MIN;
@@ -34,7 +52,9 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
         }
 
         let snapshot = engine.snapshot();
-        if snapshot.feed.disconnects == DISCONNECTS_BEFORE_ALERT {
+        if snapshot.feed.disconnects == DISCONNECTS_BEFORE_ALERT
+            && engine.market_state().is_tradeable()
+        {
             notify(
                 Severity::Problem,
                 format!(
@@ -57,6 +77,20 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
     }
 }
 
+async fn wait_for_reset(already_reset: Option<i64>) -> i64 {
+    use crate::market::{clock, session};
+
+    loop {
+        let now = clock::now_seconds();
+        let day = clock::ist_day_number(now);
+        if session::reset_due(now) && already_reset != Some(day) {
+            return day;
+        }
+        let wait = session::seconds_until_reset(now).max(1) as u64;
+        tokio::time::sleep(Duration::from_secs(wait)).await;
+    }
+}
+
 async fn cycle(engine: &EngineState, loaded_for: &mut Option<String>) -> Result<()> {
     engine.set_phase(Phase::Authenticating, "");
 
@@ -71,7 +105,7 @@ async fn cycle(engine: &EngineState, loaded_for: &mut Option<String>) -> Result<
         }
     };
 
-    let as_of = ist_today()?;
+    let as_of = crate::market::ist_today()?;
     if loaded_for.as_deref() != Some(as_of.as_str()) {
         engine.set_phase(Phase::LoadingInstruments, format!("trading day {as_of}"));
         match load_universe(&as_of).await {

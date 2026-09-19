@@ -4,7 +4,6 @@ mod server_callbacks;
 mod session;
 pub(crate) mod totp;
 mod types;
-pub(crate) mod window;
 
 #[cfg(test)]
 #[path = "../../../tests/dhan_api/dhan_oauth/flow_tests.rs"]
@@ -18,6 +17,7 @@ use types::{Config, DhanSession};
 pub(crate) use browser::is_configured as browser_configured;
 pub(crate) use types::DhanCredentials;
 
+use crate::market::{clock, session as market};
 use crate::server::state::{EngineState, EventKind, Phase};
 
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
@@ -71,20 +71,20 @@ async fn scheduled_login(engine: &EngineState) -> Result<DhanSession> {
     let mut exhausted_day: Option<i64> = None;
 
     loop {
-        let now = window::now_seconds();
-        let today = window::ist_day_number(now);
+        let now = clock::now_seconds();
+        let today = clock::ist_day_number(now);
         let spent = exhausted_day == Some(today);
 
-        if spent || !window::is_open(now) {
-            let wait = window::seconds_until_open(now);
-            let remaining = window::describe(wait);
+        if spent || !market::login_window_open(now) {
+            let wait = market::seconds_until_login_open(now);
+            let remaining = clock::describe(wait);
             if !spent {
                 engine.set_phase(
                     Phase::Authenticating,
                     format!(
                         "no saved session; the next automatic login window is {} away ({})",
                         remaining,
-                        window::LABEL
+                        market::LOGIN_LABEL
                     ),
                 );
             }
@@ -100,14 +100,14 @@ async fn scheduled_login(engine: &EngineState) -> Result<DhanSession> {
         let mut attempt = 0u32;
         let mut last_error = String::new();
 
-        while attempt < MAX_WINDOW_ATTEMPTS && window::is_open(window::now_seconds()) {
+        while attempt < MAX_WINDOW_ATTEMPTS && market::login_window_open(clock::now_seconds()) {
             attempt += 1;
             match login(engine).await {
                 Ok(session) => return Ok(session),
                 Err(error) => last_error = format!("{error:#}"),
             }
 
-            let left = window::seconds_left(window::now_seconds());
+            let left = market::seconds_left_in_login_window(clock::now_seconds());
             if attempt >= MAX_WINDOW_ATTEMPTS || left <= 0 {
                 break;
             }
@@ -115,8 +115,8 @@ async fn scheduled_login(engine: &EngineState) -> Result<DhanSession> {
                 EventKind::Login,
                 format!(
                     "automatic login {attempt} of {MAX_WINDOW_ATTEMPTS} failed; {} left in the {} window",
-                    window::describe(left),
-                    window::LABEL
+                    clock::describe(left),
+                    market::LOGIN_LABEL
                 ),
             );
             if wait_or_request(engine, RETRY_GAP.min(Duration::from_secs(left as u64))).await {
@@ -125,7 +125,7 @@ async fn scheduled_login(engine: &EngineState) -> Result<DhanSession> {
         }
 
         exhausted_day = Some(today);
-        let next = window::describe(window::seconds_until_open(window::now_seconds()));
+        let next = clock::describe(market::seconds_until_login_open(clock::now_seconds()));
         let detail = format!(
             "{attempt} automatic logins failed, the daily budget of {MAX_WINDOW_ATTEMPTS}; \
              next window in {next}. Last error: {last_error}"
@@ -137,7 +137,7 @@ async fn scheduled_login(engine: &EngineState) -> Result<DhanSession> {
                 "Dhan login failed {attempt} times and the automatic budget for today is spent. \
                  The engine has no access token and will not retry until the {} window in {next}. \
                  Last error: {last_error}",
-                window::LABEL
+                market::LOGIN_LABEL
             ),
         );
     }

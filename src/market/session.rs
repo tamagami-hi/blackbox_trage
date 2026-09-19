@@ -1,0 +1,125 @@
+use serde::Serialize;
+
+use super::calendar::{self, Holidays};
+use super::clock;
+
+const LOGIN_OPENS_AT: i64 = 8 * 3600;
+const LOGIN_CLOSES_AT: i64 = 8 * 3600 + 30 * 60;
+const MARKET_OPENS_AT: i64 = 9 * 3600 + 15 * 60;
+const MARKET_CLOSES_AT: i64 = 15 * 3600 + 30 * 60;
+const RESETS_AT: i64 = 15 * 3600 + 45 * 60;
+
+pub(crate) const LOGIN_LABEL: &str = "08:00-08:30 IST";
+pub(crate) const MARKET_LABEL: &str = "09:15-15:30 IST";
+pub(crate) const RESET_LABEL: &str = "15:45 IST";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum MarketState {
+    ClosedWeekend,
+    ClosedHoliday,
+    PreOpen,
+    Open,
+    PostClose,
+    Reset,
+}
+
+impl MarketState {
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::ClosedWeekend => "closed, weekend",
+            Self::ClosedHoliday => "closed, holiday",
+            Self::PreOpen => "pre-open",
+            Self::Open => "open",
+            Self::PostClose => "post-close",
+            Self::Reset => "reset",
+        }
+    }
+
+    pub(crate) const fn is_tradeable(self) -> bool {
+        matches!(self, Self::Open)
+    }
+}
+
+pub(crate) fn state_at(unix_seconds: i64, holidays: &Holidays) -> MarketState {
+    let day = clock::ist_day_number(unix_seconds);
+    if clock::is_weekend(day) {
+        return MarketState::ClosedWeekend;
+    }
+    if holidays.contains(day) {
+        return MarketState::ClosedHoliday;
+    }
+    let second = clock::second_of_ist_day(unix_seconds);
+    if second < MARKET_OPENS_AT {
+        MarketState::PreOpen
+    } else if second < MARKET_CLOSES_AT {
+        MarketState::Open
+    } else if second < RESETS_AT {
+        MarketState::PostClose
+    } else {
+        MarketState::Reset
+    }
+}
+
+pub(crate) fn login_window_open(unix_seconds: i64) -> bool {
+    (LOGIN_OPENS_AT..LOGIN_CLOSES_AT).contains(&clock::second_of_ist_day(unix_seconds))
+}
+
+pub(crate) fn seconds_until_login_open(unix_seconds: i64) -> i64 {
+    let second = clock::second_of_ist_day(unix_seconds);
+    if second < LOGIN_OPENS_AT {
+        LOGIN_OPENS_AT - second
+    } else {
+        clock::SECONDS_PER_DAY - second + LOGIN_OPENS_AT
+    }
+}
+
+pub(crate) fn seconds_left_in_login_window(unix_seconds: i64) -> i64 {
+    if login_window_open(unix_seconds) {
+        LOGIN_CLOSES_AT - clock::second_of_ist_day(unix_seconds)
+    } else {
+        0
+    }
+}
+
+pub(crate) fn reset_due(unix_seconds: i64) -> bool {
+    clock::second_of_ist_day(unix_seconds) >= RESETS_AT
+}
+
+pub(crate) fn seconds_until_reset(unix_seconds: i64) -> i64 {
+    let second = clock::second_of_ist_day(unix_seconds);
+    if second < RESETS_AT {
+        RESETS_AT - second
+    } else {
+        clock::SECONDS_PER_DAY - second + RESETS_AT
+    }
+}
+
+pub(crate) fn seconds_until_next_market_open(unix_seconds: i64, holidays: &Holidays) -> i64 {
+    let day = clock::ist_day_number(unix_seconds);
+    let second = clock::second_of_ist_day(unix_seconds);
+    if calendar::is_trading_day(day, holidays) && second < MARKET_OPENS_AT {
+        return MARKET_OPENS_AT - second;
+    }
+    let next = calendar::next_trading_day(day, holidays);
+    (next - day) * clock::SECONDS_PER_DAY - second + MARKET_OPENS_AT
+}
+
+pub(crate) fn next_trading_day_iso(unix_seconds: i64, holidays: &Holidays) -> String {
+    let day = clock::ist_day_number(unix_seconds);
+    let second = clock::second_of_ist_day(unix_seconds);
+    let target = if calendar::is_trading_day(day, holidays) && second < MARKET_CLOSES_AT {
+        day
+    } else {
+        calendar::next_trading_day(day, holidays)
+    };
+    format!(
+        "{} ({})",
+        clock::iso_date(target),
+        clock::weekday_name(target)
+    )
+}
+
+#[cfg(test)]
+#[path = "../../tests/market/session.rs"]
+mod tests;

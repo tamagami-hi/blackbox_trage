@@ -6,6 +6,9 @@ use serde::Serialize;
 use tokio::sync::{Notify, watch};
 
 use crate::dhan_api::instruments::Catalog;
+use crate::market::calendar::Holidays;
+use crate::market::session::{self, MarketState};
+use crate::market::{calendar, clock};
 
 pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -28,6 +31,7 @@ pub(crate) enum Phase {
     Ready,
     FeedConnected,
     FeedDisconnected,
+    Reset,
 }
 
 impl Phase {
@@ -41,6 +45,7 @@ impl Phase {
             Self::Ready => "ready",
             Self::FeedConnected => "feed connected",
             Self::FeedDisconnected => "feed disconnected",
+            Self::Reset => "reset",
         }
     }
 
@@ -160,6 +165,19 @@ pub(crate) struct Event {
 pub(crate) const MAX_EVENTS: usize = 200;
 
 #[derive(Clone, Debug, Serialize)]
+pub(crate) struct MarketView {
+    pub(crate) state: MarketState,
+    pub(crate) state_label: &'static str,
+    pub(crate) tradeable: bool,
+    pub(crate) login_window: &'static str,
+    pub(crate) market_session: &'static str,
+    pub(crate) resets_at: &'static str,
+    pub(crate) next_trading_day: String,
+    pub(crate) until_next_session: String,
+    pub(crate) holidays_configured: usize,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub(crate) struct Snapshot {
     pub(crate) version: &'static str,
     pub(crate) profile: &'static str,
@@ -174,6 +192,7 @@ pub(crate) struct Snapshot {
     pub(crate) catalog: Option<CatalogView>,
     pub(crate) feed: FeedView,
     pub(crate) login: LoginView,
+    pub(crate) market: Option<MarketView>,
     pub(crate) events: VecDeque<Event>,
 }
 
@@ -192,10 +211,11 @@ impl Snapshot {
             as_of: None,
             catalog: None,
             feed: FeedView::default(),
+            market: None,
             login: LoginView {
                 totp_configured: crate::dhan_api::dhan_oauth::totp::is_configured(),
                 browser_configured: crate::dhan_api::dhan_oauth::browser_configured(),
-                window: crate::dhan_api::dhan_oauth::window::LABEL,
+                window: crate::market::session::LOGIN_LABEL,
                 ..LoginView::default()
             },
             events: VecDeque::new(),
@@ -213,6 +233,25 @@ impl Snapshot {
         }
     }
 
+    pub(crate) fn derive(&mut self, now_ms: i64, holidays: &Holidays) {
+        self.uptime_seconds = (now_ms - self.started_at_ms) / 1_000;
+        let now = now_ms / 1_000;
+        let state = session::state_at(now, holidays);
+        self.market = Some(MarketView {
+            state,
+            state_label: state.label(),
+            tradeable: state.is_tradeable(),
+            login_window: session::LOGIN_LABEL,
+            market_session: session::MARKET_LABEL,
+            resets_at: session::RESET_LABEL,
+            next_trading_day: session::next_trading_day_iso(now, holidays),
+            until_next_session: clock::describe(session::seconds_until_next_market_open(
+                now, holidays,
+            )),
+            holidays_configured: holidays.len(),
+        });
+    }
+
     pub(crate) fn feed_age_ms(&self, now: i64) -> Option<u64> {
         self.feed
             .last_frame_at_ms
@@ -225,16 +264,27 @@ pub(crate) struct EngineState {
     sender: Arc<watch::Sender<Snapshot>>,
     login_requested: Arc<AtomicBool>,
     login_signal: Arc<Notify>,
+    holidays: Arc<Holidays>,
 }
 
 impl EngineState {
     pub(crate) fn new() -> Self {
+        let holidays = calendar::load(&calendar::path());
+        println!(
+            "Market calendar: {} holiday(s) configured, weekends always closed",
+            holidays.len()
+        );
         let (sender, _) = watch::channel(Snapshot::new(now_millis()));
         Self {
             sender: Arc::new(sender),
             login_requested: Arc::new(AtomicBool::new(false)),
             login_signal: Arc::new(Notify::new()),
+            holidays: Arc::new(holidays),
         }
+    }
+
+    pub(crate) fn market_state(&self) -> MarketState {
+        session::state_at(clock::now_seconds(), &self.holidays)
     }
 
     pub(crate) fn request_login(&self) {
@@ -257,8 +307,12 @@ impl EngineState {
 
     pub(crate) fn snapshot(&self) -> Snapshot {
         let mut snapshot = self.sender.borrow().clone();
-        snapshot.uptime_seconds = (now_millis() - snapshot.started_at_ms) / 1_000;
+        snapshot.derive(now_millis(), &self.holidays);
         snapshot
+    }
+
+    pub(crate) fn derive_into(&self, snapshot: &mut Snapshot, now_ms: i64) {
+        snapshot.derive(now_ms, &self.holidays);
     }
 
     fn update(&self, apply: impl FnOnce(&mut Snapshot, i64)) {
@@ -359,6 +413,25 @@ impl EngineState {
             snapshot.login.failures += 1;
             snapshot.login.last_error = Some(detail.clone());
             snapshot.record(EventKind::Problem, format!("login failed: {detail}"), now);
+        });
+    }
+
+    pub(crate) fn session_reset(&self, day: &str) {
+        let day = day.to_owned();
+        self.update(move |snapshot, now| {
+            snapshot.phase = Phase::Reset;
+            snapshot.detail =
+                format!("end of day {day}; feed released, universe cleared, resources freed");
+            snapshot.as_of = None;
+            snapshot.catalog = None;
+            snapshot.feed = FeedView::default();
+            snapshot.login.consent_url = None;
+            snapshot.login.waiting_for_window = None;
+            snapshot.record(
+                EventKind::Phase,
+                format!("end-of-day reset for {day}: resources freed"),
+                now,
+            );
         });
     }
 

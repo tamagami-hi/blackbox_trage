@@ -29,7 +29,7 @@ pub(crate) fn line(body: &str, source: Option<&str>, received_at_ms: i64) -> Str
 }
 
 pub(crate) async fn record(body: &str, source: Option<&str>) -> Result<Stored> {
-    let day = crate::dhan_api::instruments::ist_today()?;
+    let day = crate::market::ist_today()?;
     let path = journal_path(&day);
     let directory = path.parent().context("journal path has no directory")?;
 

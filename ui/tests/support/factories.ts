@@ -2,6 +2,7 @@ import type {
   CatalogView,
   ChainView,
   EngineEvent,
+  MarketView,
   FeedView,
   LoginView,
   Readiness,
@@ -83,6 +84,21 @@ export function engineEvent(overrides: Partial<EngineEvent> = {}): EngineEvent {
   };
 }
 
+export function market(overrides: Partial<MarketView> = {}): MarketView {
+  return {
+    state: "open",
+    state_label: "open",
+    tradeable: true,
+    login_window: "08:00-08:30 IST",
+    market_session: "09:15-15:30 IST",
+    resets_at: "15:45 IST",
+    next_trading_day: "2026-09-21 (Monday)",
+    until_next_session: "0m 00s",
+    holidays_configured: 0,
+    ...overrides,
+  };
+}
+
 export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
   return {
     version: "0.1.0",
@@ -98,6 +114,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     catalog: catalog(),
     feed: feed(),
     login: login(),
+    market: market(),
     events: [engineEvent()],
     ...overrides,
   };
