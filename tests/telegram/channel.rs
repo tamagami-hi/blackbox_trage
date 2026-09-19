@@ -21,9 +21,3 @@ fn clamping_never_splits_a_multibyte_character() {
     let clamped = clamp(&text);
     assert!(clamped.chars().count() <= MAX_MESSAGE_CHARS);
 }
-
-#[test]
-fn a_problem_is_marked_so_it_reads_differently_on_a_phone() {
-    assert_eq!(Severity::Info.prefix(), "");
-    assert_eq!(Severity::Problem.prefix(), "PROBLEM ");
-}

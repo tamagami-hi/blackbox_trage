@@ -54,8 +54,8 @@ pub(crate) async fn login(engine: &EngineState) -> Result<DhanSession> {
         Ok(session) => {
             engine.login_succeeded();
             println!("Dhan login complete. The session has been saved.");
-            crate::notify::notify(
-                crate::notify::Severity::Info,
+            crate::telegram::notify(
+                crate::telegram::Severity::Info,
                 "Dhan login complete; the engine has a fresh access token",
             );
             Ok(session)
@@ -131,8 +131,8 @@ async fn scheduled_login(engine: &EngineState) -> Result<DhanSession> {
              next window in {next}. Last error: {last_error}"
         );
         engine.set_phase(Phase::AuthFailed, detail.clone());
-        crate::notify::notify(
-            crate::notify::Severity::Problem,
+        crate::telegram::notify(
+            crate::telegram::Severity::Problem,
             format!(
                 "Dhan login failed {attempt} times and the automatic budget for today is spent. \
                  The engine has no access token and will not retry until the {} window in {next}. \

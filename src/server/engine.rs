@@ -6,7 +6,7 @@ use crate::dhan_api::dhan_oauth;
 use crate::dhan_api::dhan_ws::ws_dhan_connection;
 use crate::dhan_api::instrument_dl::download_instrument_master;
 use crate::dhan_api::instruments::{Catalog, build_catalog, load_instrument_master};
-use crate::notify::{Severity, notify};
+use crate::telegram::{Severity, notify};
 use crate::server::report::report_catalog;
 use crate::server::state::{EngineState, Phase};
 

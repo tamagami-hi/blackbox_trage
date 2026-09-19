@@ -5,24 +5,10 @@ use serde::Deserialize;
 
 const TOKEN_VARIABLE: &str = "TELEGRAM_BOT_TOKEN";
 const CHAT_VARIABLE: &str = "TELEGRAM_CHAT_ID";
-const MAX_MESSAGE_CHARS: usize = 4096;
+pub(crate) const MAX_MESSAGE_CHARS: usize = 4096;
 const HTTP_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_SENDS: u32 = 3;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Severity {
-    Info,
-    Problem,
-}
-
-impl Severity {
-    const fn prefix(self) -> &'static str {
-        match self {
-            Self::Info => "",
-            Self::Problem => "PROBLEM ",
-        }
-    }
-}
+const MAX_RETRY_AFTER_SECONDS: u64 = 60;
 
 #[derive(Deserialize)]
 struct SendError {
@@ -86,7 +72,8 @@ impl Channel {
 
             match wait {
                 Some(seconds) if attempt < MAX_SENDS => {
-                    tokio::time::sleep(Duration::from_secs(seconds.min(60))).await;
+                    tokio::time::sleep(Duration::from_secs(seconds.min(MAX_RETRY_AFTER_SECONDS)))
+                        .await;
                 }
                 _ => bail!("Telegram returned HTTP {}", status.as_u16()),
             }
@@ -103,18 +90,6 @@ pub(crate) fn clamp(text: &str) -> String {
     format!("{kept}...")
 }
 
-pub(crate) fn notify(severity: Severity, text: impl Into<String>) {
-    let Some(channel) = Channel::from_env() else {
-        return;
-    };
-    let body = format!("{}{}", severity.prefix(), text.into());
-    tokio::spawn(async move {
-        if let Err(error) = channel.send(&body).await {
-            eprintln!("Telegram notification failed: {error:#}");
-        }
-    });
-}
-
 #[cfg(test)]
-#[path = "../../tests/notify/telegram.rs"]
+#[path = "../../tests/telegram/channel.rs"]
 mod tests;

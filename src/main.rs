@@ -2,8 +2,8 @@ mod config;
 mod dhan_api;
 mod execution;
 mod market;
-mod notify;
 mod server;
+mod telegram;
 
 use anyhow::Result;
 
