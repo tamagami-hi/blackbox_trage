@@ -98,6 +98,41 @@ export interface MarketView {
   holidays_configured: number;
 }
 
+export type Stage =
+  | "auto_login"
+  | "authenticate"
+  | "token_cache"
+  | "instrument_download"
+  | "instrument_parse"
+  | "spot_master_list"
+  | "spot_subscribe"
+  | "atm_band"
+  | "option_subscribe"
+  | "trading_engine";
+
+export type StageStatus =
+  | "idle"
+  | "running"
+  | "done"
+  | "failed"
+  | "blocked"
+  | "reset";
+
+export interface StageView {
+  id: Stage;
+  label: string;
+  status: StageStatus;
+  started_at_ms: number | null;
+  finished_at_ms: number | null;
+  duration_ms: number | null;
+  attempts: number;
+  detail: string;
+}
+
+export interface Pipeline {
+  stages: StageView[];
+}
+
 export interface Snapshot {
   version: string;
   profile: string;
@@ -113,6 +148,7 @@ export interface Snapshot {
   feed: FeedView;
   login: LoginView;
   market: MarketView | null;
+  pipeline: Pipeline;
   events: EngineEvent[];
 }
 

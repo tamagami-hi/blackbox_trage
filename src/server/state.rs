@@ -9,6 +9,7 @@ use crate::dhan_api::instruments::Catalog;
 use crate::market::calendar::Holidays;
 use crate::market::session::{self, MarketState};
 use crate::market::{calendar, clock};
+use crate::pipeline::{Pipeline, Stage, Status};
 
 pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -193,6 +194,7 @@ pub(crate) struct Snapshot {
     pub(crate) feed: FeedView,
     pub(crate) login: LoginView,
     pub(crate) market: Option<MarketView>,
+    pub(crate) pipeline: Pipeline,
     pub(crate) events: VecDeque<Event>,
 }
 
@@ -212,6 +214,7 @@ impl Snapshot {
             catalog: None,
             feed: FeedView::default(),
             market: None,
+            pipeline: Pipeline::new(),
             login: LoginView {
                 totp_configured: crate::dhan_api::dhan_oauth::totp::is_configured(),
                 browser_configured: crate::dhan_api::dhan_oauth::browser_configured(),
@@ -416,6 +419,41 @@ impl EngineState {
         });
     }
 
+    pub(crate) fn stage_begin(&self, stage: Stage) {
+        self.update(move |snapshot, now| {
+            snapshot.pipeline.begin(stage, now);
+            snapshot.record(EventKind::Phase, format!("{} started", stage.label()), now);
+        });
+    }
+
+    pub(crate) fn stage_done(&self, stage: Stage, detail: impl Into<String>) {
+        let detail = truncate(&detail.into());
+        self.update(move |snapshot, now| {
+            let already = snapshot.pipeline.status_of(stage) == Status::Done;
+            snapshot.pipeline.finish(stage, detail.clone(), now);
+            if !already {
+                snapshot.record(EventKind::Phase, format!("{} complete", stage.label()), now);
+            }
+        });
+    }
+
+    pub(crate) fn stage_failed(&self, stage: Stage, detail: impl Into<String>) {
+        let detail = truncate(&detail.into());
+        self.update(move |snapshot, now| {
+            snapshot.pipeline.fail(stage, detail.clone(), now);
+            snapshot.record(
+                EventKind::Problem,
+                format!("{} failed: {detail}", stage.label()),
+                now,
+            );
+        });
+    }
+
+    pub(crate) fn stage_blocked(&self, stage: Stage, detail: impl Into<String>) {
+        let detail = truncate(&detail.into());
+        self.update(move |snapshot, _| snapshot.pipeline.block(stage, detail.clone()));
+    }
+
     pub(crate) fn session_reset(&self, day: &str) {
         let day = day.to_owned();
         self.update(move |snapshot, now| {
@@ -425,6 +463,7 @@ impl EngineState {
             snapshot.as_of = None;
             snapshot.catalog = None;
             snapshot.feed = FeedView::default();
+            snapshot.pipeline.reset();
             snapshot.login.consent_url = None;
             snapshot.login.waiting_for_window = None;
             snapshot.record(

@@ -3,6 +3,9 @@ import type {
   ChainView,
   EngineEvent,
   MarketView,
+  Pipeline,
+  Stage,
+  StageView,
   FeedView,
   LoginView,
   Readiness,
@@ -99,6 +102,48 @@ export function market(overrides: Partial<MarketView> = {}): MarketView {
   };
 }
 
+const STAGE_LABELS: Record<Stage, string> = {
+  auto_login: "auto login",
+  authenticate: "authenticate",
+  token_cache: "token cache",
+  instrument_download: "instrument download",
+  instrument_parse: "instrument parse",
+  spot_master_list: "spot master list",
+  spot_subscribe: "spot subscribe",
+  atm_band: "ATM band",
+  option_subscribe: "option subscribe",
+  trading_engine: "trading engine",
+};
+
+const RESERVED: Stage[] = [
+  "spot_subscribe",
+  "atm_band",
+  "option_subscribe",
+  "trading_engine",
+];
+
+export function stage(id: Stage, overrides: Partial<StageView> = {}): StageView {
+  const blocked = RESERVED.includes(id);
+  return {
+    id,
+    label: STAGE_LABELS[id],
+    status: blocked ? "blocked" : "idle",
+    started_at_ms: null,
+    finished_at_ms: null,
+    duration_ms: null,
+    attempts: 0,
+    detail: blocked ? "not built" : "",
+    ...overrides,
+  };
+}
+
+export function pipeline(overrides: Partial<Pipeline> = {}): Pipeline {
+  return {
+    stages: (Object.keys(STAGE_LABELS) as Stage[]).map((id) => stage(id)),
+    ...overrides,
+  };
+}
+
 export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
   return {
     version: "0.1.0",
@@ -115,6 +160,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     feed: feed(),
     login: login(),
     market: market(),
+    pipeline: pipeline(),
     events: [engineEvent()],
     ...overrides,
   };

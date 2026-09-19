@@ -6,9 +6,10 @@ use crate::dhan_api::dhan_oauth;
 use crate::dhan_api::dhan_ws::ws_dhan_connection;
 use crate::dhan_api::instrument_dl::download_instrument_master;
 use crate::dhan_api::instruments::{Catalog, build_catalog, load_instrument_master};
-use crate::telegram::{Severity, notify};
+use crate::pipeline::Stage;
 use crate::server::report::report_catalog;
 use crate::server::state::{EngineState, Phase};
+use crate::telegram::{Severity, notify};
 
 const RETRY_MIN: Duration = Duration::from_secs(5);
 const RETRY_MAX: Duration = Duration::from_secs(300);
@@ -108,7 +109,7 @@ async fn cycle(engine: &EngineState, loaded_for: &mut Option<String>) -> Result<
     let as_of = crate::market::ist_today()?;
     if loaded_for.as_deref() != Some(as_of.as_str()) {
         engine.set_phase(Phase::LoadingInstruments, format!("trading day {as_of}"));
-        match load_universe(&as_of).await {
+        match load_universe(engine, &as_of).await {
             Ok(catalog) => {
                 report_catalog(&catalog);
                 match crate::dhan_api::instruments::write_master_list(&catalog, &as_of).await {
@@ -130,12 +131,56 @@ async fn cycle(engine: &EngineState, loaded_for: &mut Option<String>) -> Result<
     ws_dhan_connection(&credentials.client_id, &credentials.access_token, engine).await
 }
 
-pub(crate) async fn load_universe(as_of: &str) -> Result<Catalog> {
-    let instrument_path = download_instrument_master(as_of).await?;
-    let master = load_instrument_master(&instrument_path)?;
+pub(crate) async fn load_universe(engine: &EngineState, as_of: &str) -> Result<Catalog> {
+    engine.stage_begin(Stage::InstrumentDownload);
+    let instrument_path = match download_instrument_master(as_of).await {
+        Ok(path) => path,
+        Err(error) => {
+            engine.stage_failed(Stage::InstrumentDownload, format!("{error:#}"));
+            return Err(error);
+        }
+    };
+    engine.stage_done(
+        Stage::InstrumentDownload,
+        format!("{}", instrument_path.display()),
+    );
+
+    engine.stage_begin(Stage::InstrumentParse);
+    let master = match load_instrument_master(&instrument_path) {
+        Ok(master) => master,
+        Err(error) => {
+            engine.stage_failed(Stage::InstrumentParse, format!("{error:#}"));
+            return Err(error);
+        }
+    };
     println!(
         "Instrument master: {} option contracts, {} spot rows from {} CSV rows",
         master.report.option_rows, master.report.spot_rows, master.report.total_rows
     );
-    build_catalog(&master, as_of)
+    engine.stage_done(
+        Stage::InstrumentParse,
+        format!(
+            "{} option contracts, {} spot rows from {} CSV rows",
+            master.report.option_rows, master.report.spot_rows, master.report.total_rows
+        ),
+    );
+
+    engine.stage_begin(Stage::SpotMasterList);
+    match build_catalog(&master, as_of) {
+        Ok(catalog) => {
+            engine.stage_done(
+                Stage::SpotMasterList,
+                format!(
+                    "{} spot, {} option contracts",
+                    catalog.spot.len(),
+                    catalog.index_options.len()
+                ),
+            );
+            Ok(catalog)
+        }
+        Err(error) => {
+            engine.stage_failed(Stage::SpotMasterList, format!("{error:#}"));
+            Err(error)
+        }
+    }
 }

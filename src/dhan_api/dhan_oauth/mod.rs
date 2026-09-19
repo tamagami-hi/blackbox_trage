@@ -18,6 +18,7 @@ pub(crate) use browser::is_configured as browser_configured;
 pub(crate) use types::DhanCredentials;
 
 use crate::market::{clock, session as market};
+use crate::pipeline::Stage;
 use crate::server::state::{EngineState, EventKind, Phase};
 
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
@@ -42,6 +43,9 @@ pub(crate) async fn get_credentials(engine: &EngineState, forced: bool) -> Resul
         return Ok(login(engine).await?.into());
     }
     if let Some(existing) = saved_credentials() {
+        engine.stage_blocked(Stage::AutoLogin, "not needed; a saved session was reused");
+        engine.stage_done(Stage::Authenticate, "reused the saved session");
+        engine.stage_done(Stage::TokenCache, "session file still valid");
         return Ok(existing);
     }
     Ok(scheduled_login(engine).await?.into())
@@ -157,7 +161,14 @@ async fn interactive_login(config: &Config, engine: &EngineState) -> Result<Dhan
     let redirect = callback::redirect_url()?;
     let (_gate, mut candidates) = callback::begin(redirect.clone());
 
-    let login_url = generate_consent(config, AUTH_BASE).await?;
+    engine.stage_begin(Stage::Authenticate);
+    let login_url = match generate_consent(config, AUTH_BASE).await {
+        Ok(url) => url,
+        Err(error) => {
+            engine.stage_failed(Stage::Authenticate, format!("{error:#}"));
+            return Err(error);
+        }
+    };
     engine.login_consent(&login_url);
     println!("Open this Dhan login URL in your browser:\n{login_url}");
     println!("Callback will arrive at {redirect}");
@@ -170,33 +181,42 @@ async fn interactive_login(config: &Config, engine: &EngineState) -> Result<Dhan
             LOGIN_TIMEOUT
         };
 
-    if let Some(endpoint) = automation {
-        engine.note(
-            EventKind::Login,
-            "the browser sidecar is driving the consent page",
-        );
-        match browser::drive(&endpoint, &login_url, redirect.as_str()).await {
-            Ok(token_id) => {
-                engine.note(EventKind::Login, "the browser sidecar returned a tokenId");
-                match exchange_token(config, &token_id, AUTH_BASE).await {
-                    Ok(session) => {
-                        session::save(&session::path(), &session)?;
-                        return Ok(session);
-                    }
-                    Err(error) => {
-                        eprintln!("Discarded the sidecar tokenId: {error:#}");
-                        engine.note(
-                            EventKind::Problem,
-                            format!("the sidecar tokenId was rejected: {error:#}"),
-                        );
+    match automation {
+        Some(endpoint) => {
+            engine.stage_begin(Stage::AutoLogin);
+            engine.note(
+                EventKind::Login,
+                "the browser sidecar is driving the consent page",
+            );
+            match browser::drive(&endpoint, &login_url, redirect.as_str()).await {
+                Ok(token_id) => {
+                    engine.stage_done(Stage::AutoLogin, "the sidecar returned a tokenId");
+                    match exchange_token(config, &token_id, AUTH_BASE).await {
+                        Ok(session) => {
+                            engine.stage_done(Stage::Authenticate, "token exchanged");
+                            session::save(&session::path(), &session)?;
+                            engine.stage_done(Stage::TokenCache, "session file written");
+                            return Ok(session);
+                        }
+                        Err(error) => {
+                            eprintln!("Discarded the sidecar tokenId: {error:#}");
+                            engine.note(
+                                EventKind::Problem,
+                                format!("the sidecar tokenId was rejected: {error:#}"),
+                            );
+                        }
                     }
                 }
-            }
-            Err(error) => {
-                eprintln!("Browser login failed: {error:#}");
-                engine.note(EventKind::Problem, format!("{error:#}"));
+                Err(error) => {
+                    eprintln!("Browser login failed: {error:#}");
+                    engine.stage_failed(Stage::AutoLogin, format!("{error:#}"));
+                }
             }
         }
+        None => engine.stage_blocked(
+            Stage::AutoLogin,
+            "automation is off; DHAN_BROWSER_URL is not set",
+        ),
     }
 
     let mut rejected = 0u32;
@@ -211,7 +231,9 @@ async fn interactive_login(config: &Config, engine: &EngineState) -> Result<Dhan
 
         match exchange_token(config, &token_id, AUTH_BASE).await {
             Ok(session) => {
+                engine.stage_done(Stage::Authenticate, "token exchanged");
                 session::save(&session::path(), &session)?;
+                engine.stage_done(Stage::TokenCache, "session file written");
                 return Ok(session);
             }
             Err(error) => {
