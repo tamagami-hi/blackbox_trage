@@ -449,9 +449,27 @@ walkthrough above, all found by doing it:
   could. The console therefore uses a **Cloudflare Origin CA certificate**, valid to 2041,
   with SAN `*.algogon.xyz` and `algogon.xyz`. The apex keeps ACME because it already holds
   a certificate and renewal works once one exists.
-- **Cookie settings worth setting explicitly:** HTTP Only on, Binding Cookie on, Same Site
-  **Strict**. Strict is safe for the login hop because the cookie is set by the final
-  redirect onto the console host itself, which is same-site.
+- **Cookie settings:** HTTP Only on, Binding Cookie on, Same Site **Lax**.
+  Lax is not a default accepted by omission, it is a correction. This originally said Strict,
+  on the reasoning that Strict is safe because the cookie is set by the final redirect onto
+  the console host itself, which is same-site. **That reasoning is wrong and it locked the
+  operator out.** Strict produced `ERR_TOO_MANY_REDIRECTS`, then `Invalid login session` once
+  partial cookies existed. Verified from the live cookie jar: `CF_Authorization` was issued on
+  `console.algogon.xyz` with `sameSite=Strict`, and the hop back from
+  `snowy-bird-5da5.cloudflareaccess.com` is cross-site, so the browser withholds it and Access
+  cannot see the authorisation it just granted. Changing the one field to Lax fixed it
+  immediately. Binding Cookie stays **on** — it was suspected and exonerated, so the
+  stolen-token protection was kept rather than traded away for a fix it did not provide.
+- **Eager redirect cookie on, Enforce cookie path off.** The eager warning concerns more than
+  ten public hostnames; one sits behind Access here. Scoping the JWT to a path would only add
+  a way for `/api/*` to disagree with `/`.
+- **The app settings URL moved.** `/access/apps/configure/<id>` now 404s; it is
+  `/one/access-controls/apps/self-hosted/<id>/edit?tab=settings`. The dashboard SPA also
+  refuses to paint its content pane in a CDP-driven tab, so this page cannot be read by
+  automation in a tab the agent opened — the account API at
+  `dash.cloudflare.com/api/v4/accounts/<id>/access/apps` returns every field instead, and
+  Playwright's own `click` is blocked by actionability checks where a JS-dispatched `.click()`
+  works.
 - **The custom block page text applies to *identity* failure**, not the non-identity one —
   the latter offers only default-or-redirect and is unreachable without device, IP or
   country rules. Point it at

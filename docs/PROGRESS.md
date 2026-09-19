@@ -101,7 +101,7 @@ Status: `done` · `in progress` · `blocked` · `todo`
 - Self-hosted Access application on `console.algogon.xyz`, one Allow policy on a single
   explicit email — never *Email domain*, which on `gmail.com` would admit every Google
   account alive.
-- Cookie settings: HTTP Only on, Binding Cookie on, Same Site **Strict**. CORS left off
+- Cookie settings: HTTP Only on, Binding Cookie on, Same Site **Lax**. CORS left off
   because the console is same-origin. App Launcher left on defaults.
 - Custom identity-failure text points at the Access logout endpoint, because the failure
   you actually hit is your own wrong Google account, and Access will not re-prompt when it

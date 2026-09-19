@@ -446,7 +446,7 @@ DNS is **Cloudflare, proxied** for apex, `www` and `console`. SSL/TLS must stay 
 |---|---|
 | origin bypass | **closed** — SG 80/443 restricted to Cloudflare's 15 IPv4 ranges via prefix list `pl-0882b726aa0b855e0` |
 | SSH | port 22 open to **any IP by choice**; safe because `PasswordAuthentication no`, key-only, `PermitRootLogin no`, `AllowUsers ubuntu`, `LoginGraceTime 30` |
-| console | Cloudflare Access + Google, one explicit email, Same Site Strict, binding cookie |
+| console | Cloudflare Access + Google, one explicit email, Same Site **Lax**, binding cookie |
 | containers | `no-new-privileges` on both; engine runs as uid 10001 |
 | host | nginx **purged**, AppArmor enforcing 108 profiles, unattended-upgrades on, 0 pending security updates |
 | secrets | `.env`, `origin.key`, `origin.pem` all 0600; `docker.sock` `root:docker`, no TCP socket |
@@ -509,6 +509,24 @@ versus undiscounted `W`, the margin cache, and `overflow-checks` in the release 
 
 ## 10. Corrections worth not re-litigating
 
+- **Cloudflare Access Same Site must be Lax, never Strict.** Strict locked the operator out of
+  the console entirely: `ERR_TOO_MANY_REDIRECTS` first, then `Invalid login session` once
+  partial cookies existed. The earlier note claimed Strict was safe "because the cookie is set
+  by the final redirect onto the console host itself, which is same-site". That is wrong. Read
+  from the live cookie jar: `CF_Authorization` is issued on `console.algogon.xyz` with
+  `sameSite=Strict`, and the return hop from `snowy-bird-5da5.cloudflareaccess.com` is
+  cross-site, so the browser withholds it and Access cannot see the authorisation it just
+  granted. One field, Strict to Lax, fixed it. **Binding Cookie was suspected and exonerated
+  — it stays on**, so the stolen-token protection was not traded away for a fix it did not
+  provide. After any cookie-settings change, clear cookies for `algogon.xyz` *and* the team
+  domain before retesting; a stale Strict cookie reproduces the old failure and reads as the
+  fix not having worked.
+- **Diagnosing Access: check the origin first, then stop.** The apex proxies to the same Caddy
+  but sits outside Access, so `https://algogon.xyz/` returning 200 with 0 redirects rules out
+  the whole origin path in one request, including the Flexible-SSL loop the Caddyfile warns
+  about. Everything left is then provably in the Access handshake. Note an unauthenticated
+  probe never reaches the origin at all, which is why a post-auth-only loop looks like an
+  origin fault and is not one.
 - **Tool calls kill the process group.** `pkill -f` matching a pattern that also appears in
   the agent's own command line kills the agent's shell. Use `[p]attern`, and never put the
   literal path in the same command.
