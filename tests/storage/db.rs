@@ -1,0 +1,88 @@
+use super::*;
+
+#[test]
+fn migration_ids_are_unique_and_ordered() {
+    let ids: Vec<&str> = MIGRATIONS.iter().map(|(id, _)| *id).collect();
+    let mut sorted = ids.clone();
+    sorted.sort_unstable();
+    sorted.dedup();
+    assert_eq!(sorted.len(), ids.len(), "duplicate migration id");
+    assert_eq!(sorted, ids, "migrations must be listed in applied order");
+}
+
+#[test]
+fn every_migration_is_idempotent_and_non_empty() {
+    for (id, sql) in MIGRATIONS {
+        assert!(!sql.trim().is_empty(), "{id} is empty");
+        let statements = sql.matches("CREATE TABLE").count();
+        let guarded = sql.matches("CREATE TABLE IF NOT EXISTS").count();
+        assert_eq!(
+            statements, guarded,
+            "{id} has a CREATE TABLE without IF NOT EXISTS, so re-running it would fail"
+        );
+        let indexes = sql.matches("CREATE INDEX").count();
+        let guarded_indexes = sql.matches("CREATE INDEX IF NOT EXISTS").count();
+        assert_eq!(
+            indexes, guarded_indexes,
+            "{id} has an unguarded CREATE INDEX"
+        );
+    }
+}
+
+#[test]
+fn the_schema_defines_the_tables_the_plan_names() {
+    let sql: String = MIGRATIONS.iter().map(|(_, sql)| *sql).collect();
+    for table in [
+        "pipeline_run",
+        "limit_usage",
+        "setting_change",
+        "market_holiday",
+        "box_candidate",
+        "box_order",
+        "box_fill",
+        "pnl_day",
+    ] {
+        assert!(
+            sql.contains(&format!("CREATE TABLE IF NOT EXISTS {table}")),
+            "{table} is missing from the schema"
+        );
+    }
+}
+
+#[test]
+fn an_absent_database_url_reports_disabled_rather_than_unreachable() {
+    let health = Health::from_code(Health::Disabled.code());
+    assert_eq!(health, Health::Disabled);
+    assert_eq!(Health::Disabled.label(), "not configured");
+    assert_eq!(Health::Unreachable.label(), "unreachable");
+    assert_eq!(Health::Ready.label(), "ready");
+}
+
+#[test]
+fn health_codes_round_trip() {
+    for health in [Health::Disabled, Health::Unreachable, Health::Ready] {
+        assert_eq!(Health::from_code(health.code()), health);
+    }
+    assert_eq!(Health::from_code(200), Health::Disabled);
+}
+
+#[tokio::test]
+async fn connecting_without_a_url_fails_with_a_reason_rather_than_hanging() {
+    let database = Database {
+        url: None,
+        health: std::sync::Arc::new(std::sync::atomic::AtomicU8::new(Health::Disabled.code())),
+    };
+    let error = database.connect().await.err().unwrap();
+    assert!(format!("{error:#}").contains("DATABASE_URL"));
+    assert_eq!(database.health(), Health::Disabled);
+}
+
+#[tokio::test]
+async fn an_unreachable_database_is_marked_unreachable_and_does_not_panic() {
+    let database = Database {
+        url: Some("postgres://nobody@127.0.0.1:1/absent".to_owned()),
+        health: std::sync::Arc::new(std::sync::atomic::AtomicU8::new(Health::Unreachable.code())),
+    };
+    assert!(database.connect().await.is_err());
+    assert_eq!(database.health(), Health::Unreachable);
+}

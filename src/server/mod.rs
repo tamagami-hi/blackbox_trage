@@ -38,6 +38,13 @@ pub(crate) async fn login_only() -> Result<()> {
 pub(crate) async fn run() -> Result<()> {
     let engine = EngineState::new();
     engine.attach_journal();
+    match engine.database().migrate().await {
+        Ok(0) => println!("Postgres schema is up to date."),
+        Ok(applied) => println!("Postgres schema updated, {applied} migration(s) applied."),
+        Err(error) => {
+            eprintln!("Postgres unavailable, continuing with file storage only: {error:#}")
+        }
+    }
     let addr = http::listen_addr()?;
 
     let serving = tokio::spawn({

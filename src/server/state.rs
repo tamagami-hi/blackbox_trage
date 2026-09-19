@@ -14,8 +14,9 @@ use crate::metrics::MetricsView;
 use crate::metrics::latency::Latency;
 use crate::metrics::limits::Limits;
 use crate::pipeline::{Pipeline, Stage, Status};
-use crate::storage::Journal;
 use crate::storage::activity::{self, Severity};
+use crate::storage::db::Health;
+use crate::storage::{Database, Journal};
 
 pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -195,6 +196,13 @@ pub(crate) struct Event {
 
 pub(crate) const MAX_EVENTS: usize = 200;
 
+#[derive(Clone, Copy, Debug, Serialize)]
+pub(crate) struct StorageView {
+    pub(crate) activity_journal: bool,
+    pub(crate) database: Health,
+    pub(crate) database_label: &'static str,
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct MarketView {
     pub(crate) state: MarketState,
@@ -226,7 +234,7 @@ pub(crate) struct Snapshot {
     pub(crate) market: Option<MarketView>,
     pub(crate) metrics: Option<MetricsView>,
     pub(crate) switches: Vec<SwitchView>,
-    pub(crate) activity_journal: bool,
+    pub(crate) storage: StorageView,
     #[serde(skip)]
     pub(crate) settings: Settings,
     #[serde(skip)]
@@ -257,7 +265,11 @@ impl Snapshot {
             market: None,
             metrics: None,
             switches: Vec::new(),
-            activity_journal: false,
+            storage: StorageView {
+                activity_journal: false,
+                database: Health::Disabled,
+                database_label: Health::Disabled.label(),
+            },
             settings: Settings::default(),
             latency: Latency::default(),
             limits: Limits::default(),
@@ -320,8 +332,12 @@ impl Snapshot {
         self.switches = control::view(&self.settings, &environment(state));
     }
 
-    pub(crate) fn set_journal_attached(&mut self, attached: bool) {
-        self.activity_journal = attached;
+    pub(crate) fn set_storage(&mut self, attached: bool, database: Health) {
+        self.storage = StorageView {
+            activity_journal: attached,
+            database,
+            database_label: database.label(),
+        };
     }
 
     pub(crate) fn feed_age_ms(&self, now: i64) -> Option<u64> {
@@ -339,6 +355,7 @@ pub(crate) struct EngineState {
     control_signal: Arc<Notify>,
     holidays: Arc<Holidays>,
     journal: Arc<Journal>,
+    database: Arc<Database>,
 }
 
 fn environment(market: MarketState) -> Environment {
@@ -372,7 +389,12 @@ impl EngineState {
             control_signal: Arc::new(Notify::new()),
             holidays: Arc::new(holidays),
             journal: Arc::new(Journal::detached()),
+            database: Arc::new(Database::from_env()),
         }
+    }
+
+    pub(crate) fn database(&self) -> &Database {
+        &self.database
     }
 
     pub(crate) fn attach_journal(&self) {
@@ -471,13 +493,13 @@ impl EngineState {
     pub(crate) fn snapshot(&self) -> Snapshot {
         let mut snapshot = self.sender.borrow().clone();
         snapshot.derive(now_millis(), &self.holidays);
-        snapshot.set_journal_attached(self.journal.is_attached());
+        snapshot.set_storage(self.journal.is_attached(), self.database.health());
         snapshot
     }
 
     pub(crate) fn derive_into(&self, snapshot: &mut Snapshot, now_ms: i64) {
         snapshot.derive(now_ms, &self.holidays);
-        snapshot.set_journal_attached(self.journal.is_attached());
+        snapshot.set_storage(self.journal.is_attached(), self.database.health());
     }
 
     fn update(&self, apply: impl FnOnce(&mut Snapshot, i64)) {

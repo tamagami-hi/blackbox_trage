@@ -40,12 +40,75 @@ services:
       - "127.0.0.1:${BLACKBOX_HTTP_PORT:-8081}:${BLACKBOX_HTTP_PORT:-8081}"
     volumes:
       - engine-data:/app/data
+    networks:
+      - default
+      - datastore
     stop_grace_period: 20s
     logging:
       driver: json-file
       options:
         max-size: 10m
         max-file: "5"
+
+  # Durable history and the analytics surface. The engine writes here once a day at
+  # the 15:45 drain, never on the hot path, so a slow or absent database cannot slow
+  # a trade down.
+  #
+  # No ports: on purpose, and it is on an internal network as well, so the database
+  # has no route off this host. Only the engine reaches it, as `postgres:5432`.
+  #
+  # The engine runs its own migrations at startup from SQL embedded in the binary, so
+  # there is no one-shot migrate service and nothing to stage in the bundle. That also
+  # means a rollback carries the schema its own binary expects.
+  #
+  # Not read_only: Postgres requires writable storage.
+  postgres:
+    image: postgres:17-alpine
+    container_name: bb-postgres
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-blackbox}
+      POSTGRES_USER: ${POSTGRES_USER:-blackbox}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      # Tuned down deliberately. This box has 908 MiB and Chromium peaks at 167 MiB
+      # during a login, so Postgres is given a small fixed budget rather than the
+      # defaults it would pick for a dedicated host.
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    command:
+      - postgres
+      - -c
+      - shared_buffers=48MB
+      - -c
+      - max_connections=20
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - effective_cache_size=192MB
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - default
+      - datastore
+    stop_grace_period: 30s
+    healthcheck:
+      test:
+        ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
 
   # The browser that completes the Dhan consent unattended. Upstream pinned image,
   # pulled on the VPS: it carries Chromium at /ms-playwright but NOT the playwright
@@ -128,9 +191,17 @@ services:
         max-size: 10m
         max-file: "3"
 
+networks:
+  default:
+  # No route off the host. Postgres is reachable only from the engine.
+  datastore:
+    internal: true
+
 volumes:
   engine-data:
     name: blackbox_engine_data
+  postgres-data:
+    name: blackbox_postgres_data
   # The playwright npm package, installed once on first start. Not shipped in the
   # bundle and not in the image, so losing this volume costs one npm install.
   login-modules:

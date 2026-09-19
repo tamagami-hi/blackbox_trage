@@ -46,6 +46,7 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
                 reset_day = Some(day);
                 let label = crate::market::clock::iso_date(day);
                 println!("End-of-day reset for {label}; releasing the feed and the universe.");
+                drain_day(&engine, &label).await;
                 engine.session_reset(&label);
                 engine.journal_sweep();
                 loaded_for = None;
@@ -92,6 +93,29 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
                 backoff = RETRY_MIN;
             }
         }
+    }
+}
+
+async fn drain_day(engine: &EngineState, trading_day: &str) {
+    let snapshot = engine.snapshot();
+    let Some(metrics) = snapshot.metrics.as_ref() else {
+        return;
+    };
+    match crate::storage::drain::drain(
+        engine.database(),
+        trading_day,
+        &snapshot.pipeline,
+        &metrics.limits,
+    )
+    .await
+    {
+        Ok(drained) => println!(
+            "Drained {} to Postgres: {} stage row(s), {} limit row(s).",
+            trading_day, drained.stages, drained.limits
+        ),
+        Err(error) => eprintln!(
+            "Could not drain {trading_day} to Postgres; the files remain on disk: {error:#}"
+        ),
     }
 }
 

@@ -89,6 +89,14 @@ export interface ActivityRecord {
   text: string;
 }
 
+export type DatabaseHealth = "disabled" | "unreachable" | "ready";
+
+export interface StorageView {
+  activity_journal: boolean;
+  database: DatabaseHealth;
+  database_label: string;
+}
+
 export interface ActivityDay {
   days: string[];
   retention_days: number;
@@ -232,7 +240,7 @@ export interface Snapshot {
   market: MarketView | null;
   metrics: MetricsView | null;
   switches: SwitchView[];
-  activity_journal: boolean;
+  storage: StorageView;
   pipeline: Pipeline;
   events: EngineEvent[];
 }

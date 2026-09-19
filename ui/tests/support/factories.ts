@@ -244,7 +244,11 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     market: market(),
     metrics: metrics(),
     switches: switches(),
-    activity_journal: true,
+    storage: {
+      activity_journal: true,
+      database: "ready",
+      database_label: "ready",
+    },
     pipeline: pipeline(),
     events: [engineEvent()],
     ...overrides,
