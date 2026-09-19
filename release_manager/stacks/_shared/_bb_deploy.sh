@@ -128,6 +128,22 @@ bb_deploy_main() {
         fi
     fi
 
+    # Same bind-mount trap as the Caddyfile above, one step worse. The sidecar
+    # copies /srv/sidecar/*.mjs into its module volume at START, so compose sees no
+    # change when only the mounted contents change and the container keeps serving
+    # logins with the previous script. A selector fix would ship, verify clean, and
+    # silently not apply until 08:00 the next morning — the one moment nobody is
+    # watching.
+    #
+    # No validation step mirroring Caddy's: there is nothing cheap to validate here,
+    # and a broken script costs a failed login retried inside the window rather than
+    # the public edge going down.
+    local login_container="bb-login"
+    if "$(docker_bin)" inspect "$login_container" >/dev/null 2>&1; then
+        "$(docker_bin)" restart "$login_container" >/dev/null \
+            && ok "login sidecar restarted to pick up its scripts"
+    fi
+
     compose ps
 
     step "11/12 health gate"

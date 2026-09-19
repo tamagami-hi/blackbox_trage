@@ -277,6 +277,20 @@ if [[ -d "$BUNDLE/web" ]]; then
         || { err "failed to upload web content"; exit 1; }
 fi
 
+# The login sidecar's scripts, same ownership rule as web: this pipeline wholly
+# owns the directory, so --delete is safe and a script removed from the repo stops
+# being mounted instead of lingering. They are listed in checksums.sha256 whenever
+# export staged them, so skipping this upload fails the remote verification on a
+# file that never arrived — which is exactly how this block came to exist.
+if [[ -d "$BUNDLE/sidecar" ]]; then
+    step "uploading sidecar scripts ($(find "$BUNDLE/sidecar" -type f | wc -l) file(s))"
+    bb_ssh "mkdir -p '$REMOTE_DIR/sidecar'" \
+        || { err "cannot create remote sidecar dir"; exit 1; }
+    rsync -az --checksum --delete --chmod=F644,D755 -e "$RSYNC_SSH" \
+        "$BUNDLE/sidecar/" "${BB_SSH_ALIAS}:${REMOTE_DIR}/sidecar/" \
+        || { err "failed to upload sidecar scripts"; exit 1; }
+fi
+
 step "uploading VPS-native scripts"
 rsync -az --checksum --chmod=F755,D755 -e "$RSYNC_SSH" \
     "$BUNDLE/$DEPLOY_NAME" "$BUNDLE/$ROLLBACK_NAME" \
