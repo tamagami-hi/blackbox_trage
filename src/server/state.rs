@@ -14,6 +14,8 @@ use crate::metrics::MetricsView;
 use crate::metrics::latency::Latency;
 use crate::metrics::limits::Limits;
 use crate::pipeline::{Pipeline, Stage, Status};
+use crate::storage::Journal;
+use crate::storage::activity::{self, Severity};
 
 pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -162,10 +164,32 @@ pub(crate) enum EventKind {
     Problem,
 }
 
+impl EventKind {
+    pub(crate) const fn source(self) -> &'static str {
+        match self {
+            Self::Phase => "phase",
+            Self::Login => "login",
+            Self::Feed => "feed",
+            Self::Catalog => "catalog",
+            Self::Postback => "postback",
+            Self::Problem => "problem",
+        }
+    }
+
+    const fn severity(self) -> Severity {
+        match self {
+            Self::Problem => Severity::Error,
+            Self::Catalog => Severity::Success,
+            _ => Severity::Info,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct Event {
     pub(crate) at_ms: i64,
     pub(crate) kind: EventKind,
+    pub(crate) severity: Severity,
     pub(crate) text: String,
 }
 
@@ -202,6 +226,7 @@ pub(crate) struct Snapshot {
     pub(crate) market: Option<MarketView>,
     pub(crate) metrics: Option<MetricsView>,
     pub(crate) switches: Vec<SwitchView>,
+    pub(crate) activity_journal: bool,
     #[serde(skip)]
     pub(crate) settings: Settings,
     #[serde(skip)]
@@ -210,6 +235,8 @@ pub(crate) struct Snapshot {
     pub(crate) limits: Limits,
     pub(crate) pipeline: Pipeline,
     pub(crate) events: VecDeque<Event>,
+    #[serde(skip)]
+    pub(crate) events_recorded: u64,
 }
 
 impl Snapshot {
@@ -230,6 +257,7 @@ impl Snapshot {
             market: None,
             metrics: None,
             switches: Vec::new(),
+            activity_journal: false,
             settings: Settings::default(),
             latency: Latency::default(),
             limits: Limits::default(),
@@ -241,15 +269,28 @@ impl Snapshot {
                 ..LoginView::default()
             },
             events: VecDeque::new(),
+            events_recorded: 0,
         }
     }
 
     fn record(&mut self, kind: EventKind, text: impl Into<String>, now: i64) {
+        self.record_as(kind, kind.severity(), text, now);
+    }
+
+    fn record_as(
+        &mut self,
+        kind: EventKind,
+        severity: Severity,
+        text: impl Into<String>,
+        now: i64,
+    ) {
         self.events.push_back(Event {
             at_ms: now,
             kind,
+            severity,
             text: text.into(),
         });
+        self.events_recorded += 1;
         while self.events.len() > MAX_EVENTS {
             self.events.pop_front();
         }
@@ -279,6 +320,10 @@ impl Snapshot {
         self.switches = control::view(&self.settings, &environment(state));
     }
 
+    pub(crate) fn set_journal_attached(&mut self, attached: bool) {
+        self.activity_journal = attached;
+    }
+
     pub(crate) fn feed_age_ms(&self, now: i64) -> Option<u64> {
         self.feed
             .last_frame_at_ms
@@ -293,6 +338,7 @@ pub(crate) struct EngineState {
     login_signal: Arc<Notify>,
     control_signal: Arc<Notify>,
     holidays: Arc<Holidays>,
+    journal: Arc<Journal>,
 }
 
 fn environment(market: MarketState) -> Environment {
@@ -325,7 +371,16 @@ impl EngineState {
             login_signal: Arc::new(Notify::new()),
             control_signal: Arc::new(Notify::new()),
             holidays: Arc::new(holidays),
+            journal: Arc::new(Journal::detached()),
         }
+    }
+
+    pub(crate) fn attach_journal(&self) {
+        self.journal.attach(activity::root());
+    }
+
+    pub(crate) fn journal_sweep(&self) {
+        self.journal.sweep();
     }
 
     pub(crate) fn switch_value(&self, switch: Switch) -> bool {
@@ -416,22 +471,40 @@ impl EngineState {
     pub(crate) fn snapshot(&self) -> Snapshot {
         let mut snapshot = self.sender.borrow().clone();
         snapshot.derive(now_millis(), &self.holidays);
+        snapshot.set_journal_attached(self.journal.is_attached());
         snapshot
     }
 
     pub(crate) fn derive_into(&self, snapshot: &mut Snapshot, now_ms: i64) {
         snapshot.derive(now_ms, &self.holidays);
+        snapshot.set_journal_attached(self.journal.is_attached());
     }
 
     fn update(&self, apply: impl FnOnce(&mut Snapshot, i64)) {
+        let mut journalled = Vec::new();
         self.sender.send_modify(|snapshot| {
             let now = now_millis();
+            let before = snapshot.events_recorded;
             apply(snapshot, now);
             snapshot.sequence += 1;
             snapshot.updated_at_ms = now;
             snapshot.uptime_seconds = (now - snapshot.started_at_ms) / 1_000;
             snapshot.phase_label = snapshot.phase.label();
+
+            let appended = snapshot.events_recorded.saturating_sub(before) as usize;
+            let start = snapshot.events.len().saturating_sub(appended);
+            for event in snapshot.events.iter().skip(start) {
+                journalled.push(activity::Record {
+                    at_ms: event.at_ms,
+                    severity: event.severity,
+                    source: event.kind.source().to_owned(),
+                    text: event.text.clone(),
+                });
+            }
         });
+        for record in journalled {
+            self.journal.append(record);
+        }
     }
 
     pub(crate) fn set_phase(&self, phase: Phase, detail: impl Into<String>) {

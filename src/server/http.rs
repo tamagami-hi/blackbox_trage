@@ -27,6 +27,7 @@ use crate::execution::postback;
 use crate::server::state::{
     EngineState, FEED_SILENCE_LIMIT_MS, PROFILE, Phase, PostbackOutcome, Snapshot, now_millis,
 };
+use crate::storage::activity;
 use crate::telegram::{Severity, notify};
 
 const DEFAULT_ADDR: &str = "0.0.0.0:8081";
@@ -62,7 +63,8 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
         .route("/api/state", get(api_state))
         .route("/api/stream", get(api_stream))
         .route("/api/dhan/login", post(api_dhan_login))
-        .route("/api/control/{switch}", post(api_control));
+        .route("/api/control/{switch}", post(api_control))
+        .route("/api/activity", get(api_activity));
 
     match callback::callback_path() {
         Ok(path) => {
@@ -294,6 +296,42 @@ async fn api_dhan_login(State(state): State<EngineState>) -> Response {
                        the URL appears in login.consent_url within a few seconds",
         }),
     )
+}
+
+fn query_value(query: &str, key: &str) -> Option<String> {
+    query.split('&').find_map(|pair| {
+        let (name, value) = pair.split_once('=')?;
+        (name == key && !value.is_empty()).then(|| value.to_owned())
+    })
+}
+
+async fn api_activity(RawQuery(query): RawQuery) -> Response {
+    let root = activity::root();
+    let days = activity::days(&root);
+    match query_value(&query.unwrap_or_default(), "day") {
+        None => encoded(
+            StatusCode::OK,
+            &serde_json::json!({
+                "days": days,
+                "retention_days": activity::RETENTION_DAYS,
+            }),
+        ),
+        Some(day) => match activity::read(&root, &day) {
+            Ok(records) => encoded(
+                StatusCode::OK,
+                &serde_json::json!({
+                    "days": days,
+                    "retention_days": activity::RETENTION_DAYS,
+                    "day": day,
+                    "records": records,
+                }),
+            ),
+            Err(error) => encoded(
+                StatusCode::BAD_REQUEST,
+                &serde_json::json!({ "detail": format!("{error:#}") }),
+            ),
+        },
+    }
 }
 
 #[derive(serde::Deserialize)]

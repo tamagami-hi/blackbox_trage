@@ -47,6 +47,7 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
                 let label = crate::market::clock::iso_date(day);
                 println!("End-of-day reset for {label}; releasing the feed and the universe.");
                 engine.session_reset(&label);
+                engine.journal_sweep();
                 loaded_for = None;
                 backoff = RETRY_MIN;
                 continue;

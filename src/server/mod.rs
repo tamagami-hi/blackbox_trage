@@ -19,6 +19,7 @@ pub(crate) async fn catalog_only() -> Result<()> {
 
 pub(crate) async fn login_only() -> Result<()> {
     let engine = EngineState::new();
+    engine.attach_journal();
     let addr = http::listen_addr()?;
 
     let serving = tokio::spawn({
@@ -36,6 +37,7 @@ pub(crate) async fn login_only() -> Result<()> {
 
 pub(crate) async fn run() -> Result<()> {
     let engine = EngineState::new();
+    engine.attach_journal();
     let addr = http::listen_addr()?;
 
     let serving = tokio::spawn({

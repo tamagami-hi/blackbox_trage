@@ -73,10 +73,27 @@ export type EventKind =
   | "postback"
   | "problem";
 
+export type ActivitySeverity = "info" | "warn" | "error" | "success" | "message";
+
 export interface EngineEvent {
   at_ms: number;
   kind: EventKind;
+  severity: ActivitySeverity;
   text: string;
+}
+
+export interface ActivityRecord {
+  at_ms: number;
+  severity: ActivitySeverity;
+  source: string;
+  text: string;
+}
+
+export interface ActivityDay {
+  days: string[];
+  retention_days: number;
+  day?: string;
+  records?: ActivityRecord[];
 }
 
 export type MarketState =
@@ -215,6 +232,7 @@ export interface Snapshot {
   market: MarketView | null;
   metrics: MetricsView | null;
   switches: SwitchView[];
+  activity_journal: boolean;
   pipeline: Pipeline;
   events: EngineEvent[];
 }

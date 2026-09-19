@@ -86,6 +86,7 @@ export function engineEvent(overrides: Partial<EngineEvent> = {}): EngineEvent {
   return {
     at_ms: 1_700_000_000_500,
     kind: "phase",
+    severity: "info",
     text: "feed connected",
     ...overrides,
   };
@@ -243,6 +244,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     market: market(),
     metrics: metrics(),
     switches: switches(),
+    activity_journal: true,
     pipeline: pipeline(),
     events: [engineEvent()],
     ...overrides,

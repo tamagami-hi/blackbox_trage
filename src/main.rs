@@ -6,6 +6,7 @@ mod market;
 mod metrics;
 mod pipeline;
 mod server;
+mod storage;
 mod telegram;
 
 use anyhow::Result;
