@@ -17,6 +17,10 @@ pub(super) fn second_of_ist_day(unix_seconds: i64) -> i64 {
     (unix_seconds + IST_OFFSET_SECONDS).rem_euclid(SECONDS_PER_DAY)
 }
 
+pub(super) fn ist_day_number(unix_seconds: i64) -> i64 {
+    (unix_seconds + IST_OFFSET_SECONDS).div_euclid(SECONDS_PER_DAY)
+}
+
 pub(super) fn is_open(unix_seconds: i64) -> bool {
     (OPENS_AT_SECOND..CLOSES_AT_SECOND).contains(&second_of_ist_day(unix_seconds))
 }

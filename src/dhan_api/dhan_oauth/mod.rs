@@ -23,6 +23,7 @@ use crate::server::state::{EngineState, EventKind, Phase};
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
 const AUTOMATED_TIMEOUT: Duration = Duration::from_secs(200);
 const RETRY_GAP: Duration = Duration::from_secs(20);
+const MAX_WINDOW_ATTEMPTS: u32 = 5;
 
 pub(crate) fn saved_credentials() -> Option<DhanCredentials> {
     let config = Config::from_env().ok()?;
@@ -67,20 +68,26 @@ pub(crate) async fn login(engine: &EngineState) -> Result<DhanSession> {
 }
 
 async fn scheduled_login(engine: &EngineState) -> Result<DhanSession> {
+    let mut exhausted_day: Option<i64> = None;
+
     loop {
         let now = window::now_seconds();
+        let today = window::ist_day_number(now);
+        let spent = exhausted_day == Some(today);
 
-        if !window::is_open(now) {
+        if spent || !window::is_open(now) {
             let wait = window::seconds_until_open(now);
             let remaining = window::describe(wait);
-            engine.set_phase(
-                Phase::Authenticating,
-                format!(
-                    "no saved session; the next automatic login window is {} away ({})",
-                    remaining,
-                    window::LABEL
-                ),
-            );
+            if !spent {
+                engine.set_phase(
+                    Phase::Authenticating,
+                    format!(
+                        "no saved session; the next automatic login window is {} away ({})",
+                        remaining,
+                        window::LABEL
+                    ),
+                );
+            }
             engine.login_window_wait(Some(remaining));
             let requested = wait_or_request(engine, Duration::from_secs(wait as u64)).await;
             engine.login_window_wait(None);
@@ -90,27 +97,49 @@ async fn scheduled_login(engine: &EngineState) -> Result<DhanSession> {
             continue;
         }
 
-        match login(engine).await {
-            Ok(session) => return Ok(session),
-            Err(error) => {
-                let left = window::seconds_left(window::now_seconds());
-                if left <= 0 {
-                    return Err(error);
-                }
-                let gap = RETRY_GAP.min(Duration::from_secs(left as u64));
-                engine.note(
-                    EventKind::Login,
-                    format!(
-                        "retrying the automatic login; {} left in the {} window",
-                        window::describe(left),
-                        window::LABEL
-                    ),
-                );
-                if wait_or_request(engine, gap).await {
-                    return login(engine).await;
-                }
+        let mut attempt = 0u32;
+        let mut last_error = String::new();
+
+        while attempt < MAX_WINDOW_ATTEMPTS && window::is_open(window::now_seconds()) {
+            attempt += 1;
+            match login(engine).await {
+                Ok(session) => return Ok(session),
+                Err(error) => last_error = format!("{error:#}"),
+            }
+
+            let left = window::seconds_left(window::now_seconds());
+            if attempt >= MAX_WINDOW_ATTEMPTS || left <= 0 {
+                break;
+            }
+            engine.note(
+                EventKind::Login,
+                format!(
+                    "automatic login {attempt} of {MAX_WINDOW_ATTEMPTS} failed; {} left in the {} window",
+                    window::describe(left),
+                    window::LABEL
+                ),
+            );
+            if wait_or_request(engine, RETRY_GAP.min(Duration::from_secs(left as u64))).await {
+                return login(engine).await;
             }
         }
+
+        exhausted_day = Some(today);
+        let next = window::describe(window::seconds_until_open(window::now_seconds()));
+        let detail = format!(
+            "{attempt} automatic logins failed, the daily budget of {MAX_WINDOW_ATTEMPTS}; \
+             next window in {next}. Last error: {last_error}"
+        );
+        engine.set_phase(Phase::AuthFailed, detail.clone());
+        crate::notify::notify(
+            crate::notify::Severity::Problem,
+            format!(
+                "Dhan login failed {attempt} times and the automatic budget for today is spent. \
+                 The engine has no access token and will not retry until the {} window in {next}. \
+                 Last error: {last_error}",
+                window::LABEL
+            ),
+        );
     }
 }
 

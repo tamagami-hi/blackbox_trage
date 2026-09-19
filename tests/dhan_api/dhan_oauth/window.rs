@@ -60,6 +60,34 @@ fn a_whole_day_of_minutes_is_open_for_exactly_thirty_of_them() {
 }
 
 #[test]
+fn the_ist_day_number_rolls_over_at_ist_midnight_not_utc_midnight() {
+    let midnight = ist_day_number(at_ist(0, 0, 0));
+    assert_eq!(ist_day_number(at_ist(0, 0, 1)), midnight);
+    assert_eq!(ist_day_number(at_ist(8, 15, 0)), midnight);
+    assert_eq!(ist_day_number(at_ist(18, 30, 0)), midnight);
+    assert_eq!(ist_day_number(at_ist(23, 59, 59)), midnight);
+    assert_eq!(ist_day_number(at_ist(24, 0, 0)), midnight + 1);
+    assert_eq!(ist_day_number(at_ist(0, 0, 0) - 1), midnight - 1);
+}
+
+#[test]
+fn every_minute_of_one_ist_day_shares_a_single_day_number() {
+    let numbers: std::collections::BTreeSet<i64> = (0..(24 * 60))
+        .map(|minute| ist_day_number(at_ist(minute / 60, minute % 60, 0)))
+        .collect();
+    assert_eq!(numbers.len(), 1);
+}
+
+#[test]
+fn a_whole_window_shares_the_day_number_that_gates_the_budget() {
+    let expected = ist_day_number(at_ist(8, 0, 0));
+    for second in 0..(30 * 60) {
+        assert_eq!(ist_day_number(at_ist(8, 0, 0) + second), expected);
+    }
+    assert_eq!(ist_day_number(at_ist(8, 0, 0) + 86_400), expected + 1);
+}
+
+#[test]
 fn describe_reads_as_hours_and_minutes_or_minutes_and_seconds() {
     assert_eq!(describe(0), "0m 00s");
     assert_eq!(describe(59), "0m 59s");
