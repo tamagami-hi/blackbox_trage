@@ -1,0 +1,170 @@
+use super::*;
+
+fn everything_available() -> Environment {
+    Environment {
+        browser_configured: true,
+        telegram_configured: true,
+        execution_built: true,
+        market: MarketState::PreOpen,
+    }
+}
+
+fn nothing_available() -> Environment {
+    Environment {
+        browser_configured: false,
+        telegram_configured: false,
+        execution_built: false,
+        market: MarketState::ClosedWeekend,
+    }
+}
+
+#[test]
+fn every_switch_is_listed_once_with_a_distinct_key() {
+    let mut keys: Vec<&str> = ORDER.iter().map(|switch| switch.key()).collect();
+    let total = keys.len();
+    keys.sort_unstable();
+    keys.dedup();
+    assert_eq!(keys.len(), total);
+    assert_eq!(total, 5);
+}
+
+#[test]
+fn a_key_round_trips_and_an_unknown_key_is_refused() {
+    for switch in ORDER {
+        assert_eq!(Switch::from_key(switch.key()), Some(switch));
+    }
+    assert_eq!(Switch::from_key("live-trading"), None);
+    assert_eq!(Switch::from_key(""), None);
+    assert_eq!(Switch::from_key("rm -rf"), None);
+}
+
+#[test]
+fn everything_defaults_off_so_a_fresh_install_arms_nothing() {
+    let settings = Settings::default();
+    for switch in ORDER {
+        assert!(
+            !settings.value(switch),
+            "{} must default off",
+            switch.label()
+        );
+    }
+}
+
+#[test]
+fn inbound_telegram_is_never_available_because_it_is_not_built() {
+    let (available, reason) = availability(Switch::TelegramControl, &everything_available());
+    assert!(!available);
+    assert!(reason.contains("not built"), "{reason}");
+}
+
+#[test]
+fn live_trading_is_unavailable_until_an_execution_path_exists() {
+    let mut environment = everything_available();
+    environment.execution_built = false;
+    let (available, reason) = availability(Switch::LiveTrading, &environment);
+    assert!(!available);
+    assert!(reason.contains("execution"), "{reason}");
+}
+
+#[test]
+fn a_missing_sidecar_or_missing_telegram_makes_its_switch_unavailable() {
+    let environment = nothing_available();
+    let (login, login_reason) = availability(Switch::BrokerAutomatedLogin, &environment);
+    assert!(!login);
+    assert!(login_reason.contains("DHAN_BROWSER_URL"), "{login_reason}");
+
+    let (updates, updates_reason) = availability(Switch::TelegramUpdates, &environment);
+    assert!(!updates);
+    assert!(
+        updates_reason.contains("TELEGRAM_BOT_TOKEN"),
+        "{updates_reason}"
+    );
+}
+
+#[test]
+fn the_kill_switch_is_always_available() {
+    for environment in [everything_available(), nothing_available()] {
+        let (available, reason) = availability(Switch::Kill, &environment);
+        assert!(available, "the kill switch must never be unreachable");
+        assert!(reason.is_empty());
+    }
+}
+
+#[test]
+fn live_trading_locks_only_while_it_is_on_and_the_market_is_open() {
+    let mut settings = Settings::default();
+    let mut environment = everything_available();
+
+    environment.market = MarketState::Open;
+    assert!(!locked(Switch::LiveTrading, &settings, &environment));
+
+    settings.set(Switch::LiveTrading, true);
+    assert!(locked(Switch::LiveTrading, &settings, &environment));
+
+    environment.market = MarketState::PostClose;
+    assert!(!locked(Switch::LiveTrading, &settings, &environment));
+
+    environment.market = MarketState::Open;
+    assert!(
+        !locked(Switch::Kill, &settings, &environment),
+        "the kill switch must stay usable during a live session"
+    );
+}
+
+#[test]
+fn the_view_reports_a_reason_whenever_a_switch_cannot_be_touched() {
+    let views = view(&Settings::default(), &nothing_available());
+    assert_eq!(views.len(), 5);
+    for entry in &views {
+        if !entry.available {
+            assert!(!entry.reason.is_empty(), "{} needs a reason", entry.key);
+        }
+        assert!(
+            !entry.description.is_empty(),
+            "{} needs help text",
+            entry.key
+        );
+    }
+}
+
+#[test]
+fn settings_round_trip_through_the_file_so_a_restart_keeps_the_kill_switch() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("nested").join("settings.json");
+
+    let mut settings = Settings::default();
+    settings.set(Switch::Kill, true);
+    settings.set(Switch::TelegramUpdates, true);
+    save(&path, &settings).unwrap();
+
+    let loaded = load(&path);
+    assert!(loaded.value(Switch::Kill));
+    assert!(loaded.value(Switch::TelegramUpdates));
+    assert!(!loaded.value(Switch::LiveTrading));
+}
+
+#[test]
+fn a_missing_or_corrupt_settings_file_falls_back_to_everything_off() {
+    let directory = tempfile::tempdir().unwrap();
+    let missing = directory.path().join("absent.json");
+    assert!(!load(&missing).value(Switch::Kill));
+
+    let corrupt = directory.path().join("corrupt.json");
+    std::fs::write(&corrupt, b"{not json").unwrap();
+    let loaded = load(&corrupt);
+    for switch in ORDER {
+        assert!(!loaded.value(switch), "{} must be off", switch.label());
+    }
+}
+
+#[test]
+fn an_unknown_field_in_the_file_does_not_discard_the_known_ones() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("settings.json");
+    std::fs::write(
+        &path,
+        br#"{"kill_switch": true, "a_switch_from_the_future": true}"#,
+    )
+    .unwrap();
+    assert!(load(&path).value(Switch::Kill));
+}

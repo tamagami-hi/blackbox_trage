@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::Serialize;
 use tokio::sync::{Notify, watch};
 
+use crate::control::{self, Environment, Settings, Switch, SwitchView};
 use crate::dhan_api::instruments::Catalog;
 use crate::market::calendar::Holidays;
 use crate::market::session::{self, MarketState};
@@ -36,6 +37,7 @@ pub(crate) enum Phase {
     FeedConnected,
     FeedDisconnected,
     Reset,
+    Halted,
 }
 
 impl Phase {
@@ -50,6 +52,7 @@ impl Phase {
             Self::FeedConnected => "feed connected",
             Self::FeedDisconnected => "feed disconnected",
             Self::Reset => "reset",
+            Self::Halted => "halted",
         }
     }
 
@@ -198,6 +201,9 @@ pub(crate) struct Snapshot {
     pub(crate) login: LoginView,
     pub(crate) market: Option<MarketView>,
     pub(crate) metrics: Option<MetricsView>,
+    pub(crate) switches: Vec<SwitchView>,
+    #[serde(skip)]
+    pub(crate) settings: Settings,
     #[serde(skip)]
     pub(crate) latency: Latency,
     #[serde(skip)]
@@ -223,6 +229,8 @@ impl Snapshot {
             feed: FeedView::default(),
             market: None,
             metrics: None,
+            switches: Vec::new(),
+            settings: Settings::default(),
             latency: Latency::default(),
             limits: Limits::default(),
             pipeline: Pipeline::new(),
@@ -268,6 +276,7 @@ impl Snapshot {
             latency: self.latency.view(),
             limits: self.limits.view(now),
         });
+        self.switches = control::view(&self.settings, &environment(state));
     }
 
     pub(crate) fn feed_age_ms(&self, now: i64) -> Option<u64> {
@@ -282,7 +291,17 @@ pub(crate) struct EngineState {
     sender: Arc<watch::Sender<Snapshot>>,
     login_requested: Arc<AtomicBool>,
     login_signal: Arc<Notify>,
+    control_signal: Arc<Notify>,
     holidays: Arc<Holidays>,
+}
+
+fn environment(market: MarketState) -> Environment {
+    Environment {
+        browser_configured: crate::dhan_api::dhan_oauth::browser_configured(),
+        telegram_configured: crate::telegram::Channel::is_configured(),
+        execution_built: false,
+        market,
+    }
 }
 
 impl EngineState {
@@ -292,17 +311,88 @@ impl EngineState {
             "Market calendar: {} holiday(s) configured, weekends always closed",
             holidays.len()
         );
-        let (sender, _) = watch::channel(Snapshot::new(now_millis()));
+        let settings = control::load(&control::path());
+        crate::telegram::set_outbound_enabled(settings.telegram_updates);
+        if settings.kill_switch {
+            println!("Kill switch is ENGAGED from the last run; the engine will not cycle.");
+        }
+        let mut initial = Snapshot::new(now_millis());
+        initial.settings = settings;
+        let (sender, _) = watch::channel(initial);
         Self {
             sender: Arc::new(sender),
             login_requested: Arc::new(AtomicBool::new(false)),
             login_signal: Arc::new(Notify::new()),
+            control_signal: Arc::new(Notify::new()),
             holidays: Arc::new(holidays),
         }
     }
 
+    pub(crate) fn switch_value(&self, switch: Switch) -> bool {
+        self.sender.borrow().settings.value(switch)
+    }
+
+    pub(crate) fn switch_set(&self, switch: Switch, value: bool) -> Result<SwitchView, String> {
+        let market = self.market_state();
+        let environment = environment(market);
+        let settings = self.sender.borrow().settings;
+        let (available, reason) = control::availability(switch, &environment);
+        if !available {
+            return Err(reason);
+        }
+        if control::locked(switch, &settings, &environment) && !value {
+            return Err("a live session is in progress; use the kill switch".to_owned());
+        }
+
+        let mut updated = settings;
+        updated.set(switch, value);
+        if let Err(error) = control::save(&control::path(), &updated) {
+            return Err(format!("could not persist the setting: {error:#}"));
+        }
+        if switch == Switch::TelegramUpdates {
+            crate::telegram::set_outbound_enabled(value);
+        }
+
+        self.update(move |snapshot, now| {
+            snapshot.settings = updated;
+            snapshot.record(
+                EventKind::Login,
+                format!(
+                    "{} switched {}",
+                    switch.label(),
+                    if value { "on" } else { "off" }
+                ),
+                now,
+            );
+        });
+        self.control_signal.notify_one();
+
+        let view = control::view(&updated, &environment)
+            .into_iter()
+            .find(|entry| entry.key == switch.key())
+            .ok_or_else(|| "unknown switch".to_owned())?;
+        Ok(view)
+    }
+
+    pub(crate) async fn wait_for_control_change(&self) {
+        self.control_signal.notified().await;
+    }
+
     pub(crate) fn market_state(&self) -> MarketState {
         session::state_at(clock::now_seconds(), &self.holidays)
+    }
+
+    pub(crate) fn halted(&self, detail: impl Into<String>) {
+        let detail = truncate(&detail.into());
+        self.update(move |snapshot, now| {
+            let changed = snapshot.phase != Phase::Halted;
+            snapshot.phase = Phase::Halted;
+            snapshot.detail = detail.clone();
+            snapshot.feed.connected = false;
+            if changed {
+                snapshot.record(EventKind::Problem, format!("halted: {detail}"), now);
+            }
+        });
     }
 
     pub(crate) fn request_login(&self) {

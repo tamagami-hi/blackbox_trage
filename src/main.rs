@@ -1,4 +1,5 @@
 mod config;
+mod control;
 mod dhan_api;
 mod execution;
 mod market;

@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 
+use crate::control::Switch;
 use crate::dhan_api::dhan_oauth;
 use crate::dhan_api::dhan_ws::ws_dhan_connection;
 use crate::dhan_api::instrument_dl::download_instrument_master;
@@ -21,21 +22,36 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
     let mut reset_day: Option<i64> = None;
 
     loop {
-        let outcome = tokio::select! {
-            result = cycle(&engine, &mut loaded_for) => Some(result),
-            day = wait_for_reset(reset_day) => {
-                reset_day = Some(day);
-                None
+        if engine.switch_value(Switch::Kill) {
+            engine.halted("the kill switch is engaged; the engine will not cycle");
+            loaded_for = None;
+            tokio::select! {
+                () = engine.wait_for_control_change() => continue,
+                day = wait_for_reset(reset_day) => {
+                    reset_day = Some(day);
+                    continue;
+                }
             }
+        }
+
+        let wake = tokio::select! {
+            result = cycle(&engine, &mut loaded_for) => Wake::Cycle(result),
+            day = wait_for_reset(reset_day) => Wake::Reset(day),
+            () = engine.wait_for_control_change() => Wake::Control,
         };
 
-        let Some(outcome) = outcome else {
-            let day = crate::market::clock::iso_date(reset_day.unwrap_or_default());
-            println!("End-of-day reset for {day}; releasing the feed and the universe.");
-            engine.session_reset(&day);
-            loaded_for = None;
-            backoff = RETRY_MIN;
-            continue;
+        let outcome = match wake {
+            Wake::Control => continue,
+            Wake::Reset(day) => {
+                reset_day = Some(day);
+                let label = crate::market::clock::iso_date(day);
+                println!("End-of-day reset for {label}; releasing the feed and the universe.");
+                engine.session_reset(&label);
+                loaded_for = None;
+                backoff = RETRY_MIN;
+                continue;
+            }
+            Wake::Cycle(outcome) => outcome,
         };
 
         match outcome {
@@ -76,6 +92,12 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
             }
         }
     }
+}
+
+enum Wake {
+    Cycle(Result<()>),
+    Reset(i64),
+    Control,
 }
 
 async fn wait_for_reset(already_reset: Option<i64>) -> i64 {

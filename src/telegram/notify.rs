@@ -1,4 +1,16 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use super::channel::Channel;
+
+static OUTBOUND_ENABLED: AtomicBool = AtomicBool::new(true);
+
+pub(crate) fn set_outbound_enabled(enabled: bool) {
+    OUTBOUND_ENABLED.store(enabled, Ordering::Relaxed);
+}
+
+pub(crate) fn outbound_enabled() -> bool {
+    OUTBOUND_ENABLED.load(Ordering::Relaxed)
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Severity {
@@ -16,6 +28,9 @@ impl Severity {
 }
 
 pub(crate) fn notify(severity: Severity, text: impl Into<String>) {
+    if !outbound_enabled() {
+        return;
+    }
     let Some(channel) = Channel::from_env() else {
         return;
     };

@@ -3,6 +3,8 @@ import type {
   ChainView,
   EngineEvent,
   MarketView,
+  SwitchKey,
+  SwitchView,
   Measurement,
   MetricsView,
   Pipeline,
@@ -198,6 +200,31 @@ export function metrics(overrides: Partial<MetricsView> = {}): MetricsView {
   };
 }
 
+const SWITCH_LABELS: Record<SwitchKey, string> = {
+  broker_automated_login: "broker automated login",
+  telegram_control: "telegram control",
+  telegram_updates: "telegram message updates",
+  live_trading: "live trading",
+  kill_switch: "kill switch",
+};
+
+export function toggle(key: SwitchKey, overrides: Partial<SwitchView> = {}): SwitchView {
+  return {
+    key,
+    label: SWITCH_LABELS[key],
+    description: `what ${SWITCH_LABELS[key]} does`,
+    value: false,
+    available: key === "kill_switch" || key === "telegram_updates",
+    locked: false,
+    reason: "",
+    ...overrides,
+  };
+}
+
+export function switches(): SwitchView[] {
+  return (Object.keys(SWITCH_LABELS) as SwitchKey[]).map((key) => toggle(key));
+}
+
 export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
   return {
     version: "0.1.0",
@@ -215,6 +242,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     login: login(),
     market: market(),
     metrics: metrics(),
+    switches: switches(),
     pipeline: pipeline(),
     events: [engineEvent()],
     ...overrides,

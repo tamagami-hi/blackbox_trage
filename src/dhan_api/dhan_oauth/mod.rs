@@ -17,6 +17,7 @@ use types::{Config, DhanSession};
 pub(crate) use browser::is_configured as browser_configured;
 pub(crate) use types::DhanCredentials;
 
+use crate::control::Switch;
 use crate::market::{clock, session as market};
 use crate::metrics::limits::{self, CONSENTS_PER_DAY};
 use crate::pipeline::Stage;
@@ -183,7 +184,11 @@ async fn interactive_login(config: &Config, engine: &EngineState) -> Result<Dhan
     println!("Open this Dhan login URL in your browser:\n{login_url}");
     println!("Callback will arrive at {redirect}");
 
-    let automation = browser::endpoint();
+    let automation = if engine.switch_value(Switch::BrokerAutomatedLogin) {
+        browser::endpoint()
+    } else {
+        None
+    };
     let deadline = Instant::now()
         + if automation.is_some() {
             AUTOMATED_TIMEOUT
@@ -226,7 +231,11 @@ async fn interactive_login(config: &Config, engine: &EngineState) -> Result<Dhan
         }
         None => engine.stage_blocked(
             Stage::AutoLogin,
-            "automation is off; DHAN_BROWSER_URL is not set",
+            if browser::endpoint().is_some() {
+                "the broker automated login switch is off"
+            } else {
+                "automation is off; DHAN_BROWSER_URL is not set"
+            },
         ),
     }
 

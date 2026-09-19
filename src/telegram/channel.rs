@@ -35,6 +35,10 @@ impl Channel {
         })
     }
 
+    pub(crate) fn is_configured() -> bool {
+        Self::from_env().is_some()
+    }
+
     pub(crate) async fn send(&self, text: &str) -> Result<()> {
         let client = reqwest::Client::builder()
             .timeout(HTTP_TIMEOUT)

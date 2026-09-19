@@ -21,6 +21,7 @@ use tokio::time::Instant;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeaderLayer;
 
+use crate::control::Switch;
 use crate::dhan_api::dhan_oauth::callback::{self, Delivery};
 use crate::execution::postback;
 use crate::server::state::{
@@ -60,7 +61,8 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
         .route("/robots.txt", get(robots))
         .route("/api/state", get(api_state))
         .route("/api/stream", get(api_stream))
-        .route("/api/dhan/login", post(api_dhan_login));
+        .route("/api/dhan/login", post(api_dhan_login))
+        .route("/api/control/{switch}", post(api_control));
 
     match callback::callback_path() {
         Ok(path) => {
@@ -165,6 +167,9 @@ pub(crate) fn liveness(snapshot: &Snapshot) -> Liveness {
 pub(crate) fn readiness(snapshot: &Snapshot, now: i64) -> Readiness {
     let mut reasons = Vec::new();
 
+    if snapshot.phase == Phase::Halted {
+        reasons.push("the kill switch is engaged");
+    }
     if snapshot.phase == Phase::AuthFailed {
         reasons.push("the broker rejected authentication");
     }
@@ -289,6 +294,47 @@ async fn api_dhan_login(State(state): State<EngineState>) -> Response {
                        the URL appears in login.consent_url within a few seconds",
         }),
     )
+}
+
+#[derive(serde::Deserialize)]
+struct ControlRequest {
+    value: bool,
+}
+
+async fn api_control(
+    State(state): State<EngineState>,
+    axum::extract::Path(key): axum::extract::Path<String>,
+    body: String,
+) -> Response {
+    let Some(switch) = Switch::from_key(&key) else {
+        return encoded(
+            StatusCode::NOT_FOUND,
+            &serde_json::json!({ "applied": false, "detail": format!("no switch named {key}") }),
+        );
+    };
+    let request: ControlRequest = match serde_json::from_str(&body) {
+        Ok(request) => request,
+        Err(_) => {
+            return encoded(
+                StatusCode::BAD_REQUEST,
+                &serde_json::json!({
+                    "applied": false,
+                    "detail": "expected a JSON body of {\"value\": true|false}",
+                }),
+            );
+        }
+    };
+
+    match state.switch_set(switch, request.value) {
+        Ok(view) => encoded(
+            StatusCode::OK,
+            &serde_json::json!({ "applied": true, "switch": view }),
+        ),
+        Err(reason) => encoded(
+            StatusCode::CONFLICT,
+            &serde_json::json!({ "applied": false, "detail": reason }),
+        ),
+    }
 }
 
 fn postback_source(headers: &HeaderMap) -> Option<String> {

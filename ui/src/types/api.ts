@@ -7,7 +7,8 @@ export type Phase =
   | "ready"
   | "feed_connected"
   | "feed_disconnected"
-  | "reset";
+  | "reset"
+  | "halted";
 
 export interface ChainView {
   segment: string;
@@ -84,7 +85,8 @@ export type MarketState =
   | "pre_open"
   | "open"
   | "post_close"
-  | "reset";
+  | "reset"
+  | "halted";
 
 export interface MarketView {
   state: MarketState;
@@ -96,6 +98,23 @@ export interface MarketView {
   next_trading_day: string;
   until_next_session: string;
   holidays_configured: number;
+}
+
+export type SwitchKey =
+  | "broker_automated_login"
+  | "telegram_control"
+  | "telegram_updates"
+  | "live_trading"
+  | "kill_switch";
+
+export interface SwitchView {
+  key: SwitchKey;
+  label: string;
+  description: string;
+  value: boolean;
+  available: boolean;
+  locked: boolean;
+  reason: string;
 }
 
 export type Capability = "built" | "not_built";
@@ -161,7 +180,8 @@ export type StageStatus =
   | "done"
   | "failed"
   | "blocked"
-  | "reset";
+  | "reset"
+  | "halted";
 
 export interface StageView {
   id: Stage;
@@ -194,6 +214,7 @@ export interface Snapshot {
   login: LoginView;
   market: MarketView | null;
   metrics: MetricsView | null;
+  switches: SwitchView[];
   pipeline: Pipeline;
   events: EngineEvent[];
 }
