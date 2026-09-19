@@ -98,6 +98,51 @@ export interface MarketView {
   holidays_configured: number;
 }
 
+export type Capability = "built" | "not_built";
+
+export interface Metric<T> {
+  value: T | null;
+  capability: Capability;
+}
+
+export interface Measurement {
+  label: string;
+  last: Metric<number>;
+  p50: Metric<number>;
+  p99: Metric<number>;
+  samples: number;
+}
+
+export interface LatencyView {
+  tick_arrival: Measurement;
+  universe_scan: Measurement;
+  order_placement: Measurement;
+  backend: Measurement;
+}
+
+export type LimitSource = "documented" | "observed";
+
+export interface LimitRow {
+  key: string;
+  label: string;
+  used: Metric<number>;
+  cap: number;
+  window: string;
+  source: LimitSource;
+}
+
+export interface LimitsView {
+  trading_day: string;
+  rows: LimitRow[];
+  order_polls: Metric<number>;
+  total_polls: Metric<number>;
+}
+
+export interface MetricsView {
+  latency: LatencyView;
+  limits: LimitsView;
+}
+
 export type Stage =
   | "auto_login"
   | "authenticate"
@@ -148,6 +193,7 @@ export interface Snapshot {
   feed: FeedView;
   login: LoginView;
   market: MarketView | null;
+  metrics: MetricsView | null;
   pipeline: Pipeline;
   events: EngineEvent[];
 }

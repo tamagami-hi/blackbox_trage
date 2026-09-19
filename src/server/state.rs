@@ -9,6 +9,9 @@ use crate::dhan_api::instruments::Catalog;
 use crate::market::calendar::Holidays;
 use crate::market::session::{self, MarketState};
 use crate::market::{calendar, clock};
+use crate::metrics::MetricsView;
+use crate::metrics::latency::Latency;
+use crate::metrics::limits::Limits;
 use crate::pipeline::{Pipeline, Stage, Status};
 
 pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -194,6 +197,11 @@ pub(crate) struct Snapshot {
     pub(crate) feed: FeedView,
     pub(crate) login: LoginView,
     pub(crate) market: Option<MarketView>,
+    pub(crate) metrics: Option<MetricsView>,
+    #[serde(skip)]
+    pub(crate) latency: Latency,
+    #[serde(skip)]
+    pub(crate) limits: Limits,
     pub(crate) pipeline: Pipeline,
     pub(crate) events: VecDeque<Event>,
 }
@@ -214,6 +222,9 @@ impl Snapshot {
             catalog: None,
             feed: FeedView::default(),
             market: None,
+            metrics: None,
+            latency: Latency::default(),
+            limits: Limits::default(),
             pipeline: Pipeline::new(),
             login: LoginView {
                 totp_configured: crate::dhan_api::dhan_oauth::totp::is_configured(),
@@ -252,6 +263,10 @@ impl Snapshot {
                 now, holidays,
             )),
             holidays_configured: holidays.len(),
+        });
+        self.metrics = Some(MetricsView {
+            latency: self.latency.view(),
+            limits: self.limits.view(now),
         });
     }
 
@@ -370,6 +385,7 @@ impl EngineState {
             snapshot.as_of = Some(as_of);
             snapshot.catalog = Some(view);
             snapshot.feed.subscribed = subscribed;
+            snapshot.limits.set_subscribed(subscribed as u64);
         });
     }
 
@@ -463,6 +479,8 @@ impl EngineState {
             snapshot.as_of = None;
             snapshot.catalog = None;
             snapshot.feed = FeedView::default();
+            snapshot.latency.clear();
+            snapshot.limits.clear_subscribed();
             snapshot.pipeline.reset();
             snapshot.login.consent_url = None;
             snapshot.login.waiting_for_window = None;
@@ -497,10 +515,26 @@ impl EngineState {
 
     pub(crate) fn feed_frame(&self, bytes: usize) {
         self.update(|snapshot, now| {
+            if let Some(previous) = snapshot.feed.last_frame_at_ms {
+                let gap = now.saturating_sub(previous).clamp(0, i64::from(u32::MAX));
+                snapshot.latency.record_tick_arrival(gap as u32);
+            }
             snapshot.feed.frames += 1;
             snapshot.feed.bytes += bytes as u64;
             snapshot.feed.last_frame_at_ms = Some(now);
         });
+    }
+
+    pub(crate) fn record_consent(&self) {
+        self.update(|snapshot, now| snapshot.limits.record_consent(now / 1_000));
+    }
+
+    pub(crate) fn record_rest_call(&self) {
+        self.update(|snapshot, now| snapshot.limits.record_rest_call(now / 1_000));
+    }
+
+    pub(crate) fn consents_used(&self) -> u64 {
+        self.sender.borrow().limits.consents()
     }
 
     pub(crate) fn postback(&self, outcome: PostbackOutcome, bytes: usize) {

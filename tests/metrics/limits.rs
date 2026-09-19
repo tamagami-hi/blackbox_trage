@@ -1,0 +1,128 @@
+use super::*;
+
+use crate::market::clock::{self, day_number_of};
+use crate::metrics::Capability;
+
+fn noon_on(date: &str) -> i64 {
+    day_number_of(date).unwrap() * clock::SECONDS_PER_DAY - clock::IST_OFFSET_SECONDS + 12 * 3600
+}
+
+#[test]
+fn a_consent_counts_against_both_the_consent_cap_and_the_rest_total() {
+    let now = noon_on("2026-09-21");
+    let mut limits = Limits::default();
+    limits.record_consent(now);
+    limits.record_consent(now);
+
+    assert_eq!(limits.consents(), 2);
+    let view = limits.view(now);
+    assert_eq!(view.total_polls.value, Some(2));
+    let consents = view.rows.iter().find(|row| row.key == "consents").unwrap();
+    assert_eq!(consents.used.value, Some(2));
+    assert_eq!(consents.cap, CONSENTS_PER_DAY);
+    assert_eq!(consents.source, Source::Observed);
+}
+
+#[test]
+fn a_rest_call_that_is_not_a_consent_leaves_the_consent_count_alone() {
+    let now = noon_on("2026-09-21");
+    let mut limits = Limits::default();
+    limits.record_rest_call(now);
+    limits.record_consent(now);
+
+    assert_eq!(limits.consents(), 1);
+    assert_eq!(limits.view(now).total_polls.value, Some(2));
+}
+
+#[test]
+fn counters_reset_when_the_ist_day_rolls_over() {
+    let monday = noon_on("2026-09-21");
+    let tuesday = noon_on("2026-09-22");
+    let mut limits = Limits::default();
+    for _ in 0..5 {
+        limits.record_consent(monday);
+    }
+    assert_eq!(limits.consents(), 5);
+
+    limits.record_consent(tuesday);
+    assert_eq!(
+        limits.consents(),
+        1,
+        "a new IST day must start the consent budget again"
+    );
+    assert_eq!(limits.view(tuesday).total_polls.value, Some(1));
+}
+
+#[test]
+fn the_view_reports_zero_for_a_stale_day_rather_than_yesterdays_count() {
+    let monday = noon_on("2026-09-21");
+    let tuesday = noon_on("2026-09-22");
+    let mut limits = Limits::default();
+    limits.record_consent(monday);
+
+    let view = limits.view(tuesday);
+    assert_eq!(view.total_polls.value, Some(0));
+    assert_eq!(view.trading_day, "2026-09-22");
+}
+
+#[test]
+fn exhausted_is_inclusive_so_the_cap_itself_blocks() {
+    assert!(!exhausted(24, CONSENTS_PER_DAY));
+    assert!(exhausted(25, CONSENTS_PER_DAY));
+    assert!(exhausted(26, CONSENTS_PER_DAY));
+}
+
+#[test]
+fn unmeasured_limits_are_marked_not_built_rather_than_zero() {
+    let now = noon_on("2026-09-21");
+    let view = Limits::default().view(now);
+
+    for key in [
+        "orders_per_second",
+        "orders_per_day",
+        "data_per_second",
+        "data_per_day",
+        "quotes_per_second",
+        "instruments_per_message",
+    ] {
+        let row = view.rows.iter().find(|row| row.key == key).unwrap();
+        assert_eq!(row.used.capability, Capability::NotBuilt, "{key}");
+        assert_eq!(row.used.value, None, "{key}");
+    }
+    assert_eq!(view.order_polls.capability, Capability::NotBuilt);
+}
+
+#[test]
+fn subscribed_instruments_are_waiting_until_a_catalog_loads() {
+    let now = noon_on("2026-09-21");
+    let mut limits = Limits::default();
+    let row_for = |view: &LimitsView| {
+        view.rows
+            .iter()
+            .find(|row| row.key == "instruments_per_connection")
+            .unwrap()
+            .used
+    };
+
+    let waiting = row_for(&limits.view(now));
+    assert_eq!(waiting.value, None);
+    assert_eq!(waiting.capability, Capability::Built);
+
+    limits.set_subscribed(3_171);
+    assert_eq!(row_for(&limits.view(now)).value, Some(3_171));
+
+    limits.clear_subscribed();
+    assert_eq!(row_for(&limits.view(now)).value, None);
+}
+
+#[test]
+fn the_documented_dhan_caps_are_the_ones_the_docs_state() {
+    assert_eq!(ORDERS_PER_SECOND, 10);
+    assert_eq!(ORDERS_PER_DAY, 7_000);
+    assert_eq!(DATA_PER_SECOND, 5);
+    assert_eq!(DATA_PER_DAY, 100_000);
+    assert_eq!(QUOTES_PER_SECOND, 1);
+    assert_eq!(NON_TRADING_PER_SECOND, 20);
+    assert_eq!(INSTRUMENTS_PER_CONNECTION, 5_000);
+    assert_eq!(INSTRUMENTS_PER_MESSAGE, 100);
+}

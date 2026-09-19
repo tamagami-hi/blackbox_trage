@@ -18,6 +18,7 @@ pub(crate) use browser::is_configured as browser_configured;
 pub(crate) use types::DhanCredentials;
 
 use crate::market::{clock, session as market};
+use crate::metrics::limits::{self, CONSENTS_PER_DAY};
 use crate::pipeline::Stage;
 use crate::server::state::{EngineState, EventKind, Phase};
 
@@ -162,6 +163,15 @@ async fn interactive_login(config: &Config, engine: &EngineState) -> Result<Dhan
     let (_gate, mut candidates) = callback::begin(redirect.clone());
 
     engine.stage_begin(Stage::Authenticate);
+    if limits::exhausted(engine.consents_used(), CONSENTS_PER_DAY) {
+        let detail = format!(
+            "Dhan's cap of {CONSENTS_PER_DAY} consent generations for today is spent; \
+             not sending another"
+        );
+        engine.stage_failed(Stage::Authenticate, detail.clone());
+        bail!(detail);
+    }
+    engine.record_consent();
     let login_url = match generate_consent(config, AUTH_BASE).await {
         Ok(url) => url,
         Err(error) => {
@@ -191,6 +201,7 @@ async fn interactive_login(config: &Config, engine: &EngineState) -> Result<Dhan
             match browser::drive(&endpoint, &login_url, redirect.as_str()).await {
                 Ok(token_id) => {
                     engine.stage_done(Stage::AutoLogin, "the sidecar returned a tokenId");
+                    engine.record_rest_call();
                     match exchange_token(config, &token_id, AUTH_BASE).await {
                         Ok(session) => {
                             engine.stage_done(Stage::Authenticate, "token exchanged");
@@ -229,6 +240,7 @@ async fn interactive_login(config: &Config, engine: &EngineState) -> Result<Dhan
             bail!("Dhan callback channel closed before login completed");
         };
 
+        engine.record_rest_call();
         match exchange_token(config, &token_id, AUTH_BASE).await {
             Ok(session) => {
                 engine.stage_done(Stage::Authenticate, "token exchanged");

@@ -2,6 +2,7 @@ mod config;
 mod dhan_api;
 mod execution;
 mod market;
+mod metrics;
 mod pipeline;
 mod server;
 mod telegram;

@@ -1,0 +1,181 @@
+use serde::Serialize;
+
+use super::Metric;
+use crate::market::clock;
+
+pub(crate) const CONSENTS_PER_DAY: u64 = 25;
+pub(crate) const ORDERS_PER_SECOND: u64 = 10;
+pub(crate) const ORDERS_PER_DAY: u64 = 7_000;
+pub(crate) const DATA_PER_SECOND: u64 = 5;
+pub(crate) const DATA_PER_DAY: u64 = 100_000;
+pub(crate) const QUOTES_PER_SECOND: u64 = 1;
+pub(crate) const NON_TRADING_PER_SECOND: u64 = 20;
+pub(crate) const INSTRUMENTS_PER_CONNECTION: u64 = 5_000;
+pub(crate) const INSTRUMENTS_PER_MESSAGE: u64 = 100;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Source {
+    Documented,
+    Observed,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct LimitRow {
+    pub(crate) key: &'static str,
+    pub(crate) label: &'static str,
+    pub(crate) used: Metric<u64>,
+    pub(crate) cap: u64,
+    pub(crate) window: &'static str,
+    pub(crate) source: Source,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct LimitsView {
+    pub(crate) trading_day: String,
+    pub(crate) rows: Vec<LimitRow>,
+    pub(crate) order_polls: Metric<u64>,
+    pub(crate) total_polls: Metric<u64>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Limits {
+    day: i64,
+    consents: u64,
+    rest_calls: u64,
+    subscribed: Option<u64>,
+}
+
+impl Limits {
+    fn roll(&mut self, now_seconds: i64) {
+        let today = clock::ist_day_number(now_seconds);
+        if self.day != today {
+            self.day = today;
+            self.consents = 0;
+            self.rest_calls = 0;
+        }
+    }
+
+    pub(crate) fn record_consent(&mut self, now_seconds: i64) {
+        self.roll(now_seconds);
+        self.consents += 1;
+        self.rest_calls += 1;
+    }
+
+    pub(crate) fn record_rest_call(&mut self, now_seconds: i64) {
+        self.roll(now_seconds);
+        self.rest_calls += 1;
+    }
+
+    pub(crate) fn set_subscribed(&mut self, instruments: u64) {
+        self.subscribed = Some(instruments);
+    }
+
+    pub(crate) fn clear_subscribed(&mut self) {
+        self.subscribed = None;
+    }
+
+    pub(crate) fn consents(&self) -> u64 {
+        self.consents
+    }
+
+    pub(crate) fn view(&self, now_seconds: i64) -> LimitsView {
+        let today = clock::ist_day_number(now_seconds);
+        let fresh = self.day == today;
+        let consents = if fresh { self.consents } else { 0 };
+        let rest_calls = if fresh { self.rest_calls } else { 0 };
+
+        let rows = vec![
+            LimitRow {
+                key: "consents",
+                label: "login consent generations",
+                used: Metric::measured(consents),
+                cap: CONSENTS_PER_DAY,
+                window: "per day",
+                source: Source::Observed,
+            },
+            LimitRow {
+                key: "orders_per_second",
+                label: "order API calls",
+                used: Metric::not_built(),
+                cap: ORDERS_PER_SECOND,
+                window: "per second",
+                source: Source::Documented,
+            },
+            LimitRow {
+                key: "orders_per_day",
+                label: "order API calls",
+                used: Metric::not_built(),
+                cap: ORDERS_PER_DAY,
+                window: "per day",
+                source: Source::Documented,
+            },
+            LimitRow {
+                key: "data_per_second",
+                label: "data API calls",
+                used: Metric::not_built(),
+                cap: DATA_PER_SECOND,
+                window: "per second",
+                source: Source::Documented,
+            },
+            LimitRow {
+                key: "data_per_day",
+                label: "data API calls",
+                used: Metric::not_built(),
+                cap: DATA_PER_DAY,
+                window: "per day",
+                source: Source::Documented,
+            },
+            LimitRow {
+                key: "quotes_per_second",
+                label: "quote API calls",
+                used: Metric::not_built(),
+                cap: QUOTES_PER_SECOND,
+                window: "per second",
+                source: Source::Documented,
+            },
+            LimitRow {
+                key: "non_trading_per_second",
+                label: "non-trading API calls",
+                used: Metric::measured(rest_calls),
+                cap: NON_TRADING_PER_SECOND,
+                window: "per second",
+                source: Source::Documented,
+            },
+            LimitRow {
+                key: "instruments_per_connection",
+                label: "instruments subscribed",
+                used: match self.subscribed {
+                    Some(count) => Metric::measured(count),
+                    None => Metric::waiting(),
+                },
+                cap: INSTRUMENTS_PER_CONNECTION,
+                window: "per connection",
+                source: Source::Documented,
+            },
+            LimitRow {
+                key: "instruments_per_message",
+                label: "instruments per subscribe message",
+                used: Metric::not_built(),
+                cap: INSTRUMENTS_PER_MESSAGE,
+                window: "per message",
+                source: Source::Documented,
+            },
+        ];
+
+        LimitsView {
+            trading_day: clock::iso_date(today),
+            rows,
+            order_polls: Metric::not_built(),
+            total_polls: Metric::measured(rest_calls),
+        }
+    }
+}
+
+pub(crate) fn exhausted(used: u64, cap: u64) -> bool {
+    used >= cap
+}
+
+#[cfg(test)]
+#[path = "../../tests/metrics/limits.rs"]
+mod tests;

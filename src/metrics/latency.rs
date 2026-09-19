@@ -1,0 +1,130 @@
+use serde::Serialize;
+
+use super::Metric;
+
+const CAPACITY: usize = 256;
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Ring {
+    samples: [u32; CAPACITY],
+    len: usize,
+    next: usize,
+}
+
+impl Default for Ring {
+    fn default() -> Self {
+        Self {
+            samples: [0; CAPACITY],
+            len: 0,
+            next: 0,
+        }
+    }
+}
+
+impl Ring {
+    pub(crate) fn record(&mut self, millis: u32) {
+        self.samples[self.next] = millis;
+        self.next = (self.next + 1) % CAPACITY;
+        self.len = (self.len + 1).min(CAPACITY);
+    }
+
+    pub(crate) fn last(&self) -> Option<u32> {
+        if self.len == 0 {
+            return None;
+        }
+        let index = (self.next + CAPACITY - 1) % CAPACITY;
+        Some(self.samples[index])
+    }
+
+    pub(crate) fn percentile(&self, percentile: u32) -> Option<u32> {
+        if self.len == 0 {
+            return None;
+        }
+        let mut sorted = [0u32; CAPACITY];
+        sorted[..self.len].copy_from_slice(&self.samples[..self.len]);
+        let window = &mut sorted[..self.len];
+        window.sort_unstable();
+        let rank = if percentile == 0 {
+            0
+        } else {
+            (u64::from(percentile) * self.len as u64).div_ceil(100) as usize - 1
+        };
+        Some(window[rank.min(self.len - 1)])
+    }
+
+    pub(crate) const fn len(&self) -> usize {
+        self.len
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.len = 0;
+        self.next = 0;
+    }
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+pub(crate) struct Measurement {
+    pub(crate) label: &'static str,
+    pub(crate) last: Metric<u32>,
+    pub(crate) p50: Metric<u32>,
+    pub(crate) p99: Metric<u32>,
+    pub(crate) samples: usize,
+}
+
+impl Measurement {
+    fn from_ring(label: &'static str, ring: &Ring) -> Self {
+        Self {
+            label,
+            last: Metric::from_option(ring.last()),
+            p50: Metric::from_option(ring.percentile(50)),
+            p99: Metric::from_option(ring.percentile(99)),
+            samples: ring.len(),
+        }
+    }
+
+    const fn not_built(label: &'static str) -> Self {
+        Self {
+            label,
+            last: Metric::not_built(),
+            p50: Metric::not_built(),
+            p99: Metric::not_built(),
+            samples: 0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Latency {
+    tick_arrival: Ring,
+}
+
+impl Latency {
+    pub(crate) fn record_tick_arrival(&mut self, millis: u32) {
+        self.tick_arrival.record(millis);
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.tick_arrival.clear();
+    }
+
+    pub(crate) fn view(&self) -> LatencyView {
+        LatencyView {
+            tick_arrival: Measurement::from_ring("tick arrival interval", &self.tick_arrival),
+            universe_scan: Measurement::not_built("universe scan"),
+            order_placement: Measurement::not_built("order placement"),
+            backend: Measurement::not_built("backend total"),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+pub(crate) struct LatencyView {
+    pub(crate) tick_arrival: Measurement,
+    pub(crate) universe_scan: Measurement,
+    pub(crate) order_placement: Measurement,
+    pub(crate) backend: Measurement,
+}
+
+#[cfg(test)]
+#[path = "../../tests/metrics/latency.rs"]
+mod tests;

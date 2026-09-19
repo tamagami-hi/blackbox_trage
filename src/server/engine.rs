@@ -133,6 +133,7 @@ async fn cycle(engine: &EngineState, loaded_for: &mut Option<String>) -> Result<
 
 pub(crate) async fn load_universe(engine: &EngineState, as_of: &str) -> Result<Catalog> {
     engine.stage_begin(Stage::InstrumentDownload);
+    engine.record_rest_call();
     let instrument_path = match download_instrument_master(as_of).await {
         Ok(path) => path,
         Err(error) => {

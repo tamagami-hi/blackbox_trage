@@ -3,6 +3,8 @@ import type {
   ChainView,
   EngineEvent,
   MarketView,
+  Measurement,
+  MetricsView,
   Pipeline,
   Stage,
   StageView,
@@ -144,6 +146,58 @@ export function pipeline(overrides: Partial<Pipeline> = {}): Pipeline {
   };
 }
 
+export function measurement(label: string, overrides: Partial<Measurement> = {}): Measurement {
+  return {
+    label,
+    last: { value: null, capability: "built" },
+    p50: { value: null, capability: "built" },
+    p99: { value: null, capability: "built" },
+    samples: 0,
+    ...overrides,
+  };
+}
+
+const NOT_BUILT = { value: null, capability: "not_built" } as const;
+
+export function metrics(overrides: Partial<MetricsView> = {}): MetricsView {
+  return {
+    latency: {
+      tick_arrival: measurement("tick arrival interval"),
+      universe_scan: measurement("universe scan", {
+        last: NOT_BUILT,
+        p50: NOT_BUILT,
+        p99: NOT_BUILT,
+      }),
+      order_placement: measurement("order placement", {
+        last: NOT_BUILT,
+        p50: NOT_BUILT,
+        p99: NOT_BUILT,
+      }),
+      backend: measurement("backend total", {
+        last: NOT_BUILT,
+        p50: NOT_BUILT,
+        p99: NOT_BUILT,
+      }),
+    },
+    limits: {
+      trading_day: "2026-09-21",
+      rows: [
+        {
+          key: "consents",
+          label: "login consent generations",
+          used: { value: 0, capability: "built" },
+          cap: 25,
+          window: "per day",
+          source: "observed",
+        },
+      ],
+      order_polls: NOT_BUILT,
+      total_polls: { value: 0, capability: "built" },
+    },
+    ...overrides,
+  };
+}
+
 export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
   return {
     version: "0.1.0",
@@ -160,6 +214,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     feed: feed(),
     login: login(),
     market: market(),
+    metrics: metrics(),
     pipeline: pipeline(),
     events: [engineEvent()],
     ...overrides,
