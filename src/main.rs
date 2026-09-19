@@ -6,6 +6,9 @@ mod server;
 
 use anyhow::Result;
 
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 #[tokio::main]
 async fn main() -> Result<()> {
     config::load_env()?;
