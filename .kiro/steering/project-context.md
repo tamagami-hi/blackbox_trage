@@ -12,8 +12,9 @@ Do these before writing or changing any code. They are not optional and they are
    preferences. See below for the summary, but read the file — the summary is not the
    authority.
 2. **Re-read the `docs/` folder**, every file **except `ARBITRAGE_ALGO.md`**:
-   - `docs/ARCHITECTURE_PLAN.md` — the agreed target architecture and every decision with
-     its reasoning
+   - `docs/ARCHITECTURE_BUILT.md` — the machine as it is: every feature that has landed and
+     the reasoning that produced it. Read this before changing anything that already works
+   - `docs/ARCHITECTURE_PLAN.md` — only what is still to be built, and the decisions behind it
    - `docs/PROGRESS.md` — which phase is done, which is next, and the open questions
    - `docs/SESSION_HANDOFF.md` — environment, deployment, protocol reference, corrections
    - any other file present

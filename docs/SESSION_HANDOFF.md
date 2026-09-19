@@ -3,7 +3,7 @@
 State, decisions and open threads for `blackbox_trage`. Written to resume in a new session
 without losing context. Supersedes all earlier handoffs.
 
-**Read this first, then `ARCHITECTURE_PLAN.md`, `PROGRESS.md`, and
+**Read this first, then `ARCHITECTURE_BUILT.md`, `ARCHITECTURE_PLAN.md`, `PROGRESS.md`, and
 `git log origin/main..HEAD` with full bodies.** Skip `ARBITRAGE_ALGO.md` unless asked.
 
 ---
@@ -105,7 +105,7 @@ costs 300 s of `LOGIN_TIMEOUT` plus 300 s of `RETRY_MAX`, so a sidecar called fr
 would run **~144 automated Dhan logins a day against a design that specifies one** — loud to
 Dhan's anti-bot, a few hundred TOTP submissions, and repeated 300–500 MB Chromium launches on
 a 908 MiB box. Login retry needs its own limit, separate from the feed backoff.
-`ARCHITECTURE_PLAN.md` §3.6.2 has the reasoning.
+`ARCHITECTURE_BUILT.md` §3.6 has the reasoning.
 
 Still outstanding, unrelated: rotate the Google OAuth client secret, which appeared in full
 in screenshots during setup.
@@ -272,7 +272,7 @@ dropped for that reason — no `INDEX` row, resolving to a futures proxy carryin
 
 **Decided but not built (Phase 1c):** 215 spots in Ticker plus a flat **±5 per side** option
 window in Full across all 215 chains — **4,945 instruments, 1 connection, 55 spare.** See
-`ARCHITECTURE_PLAN.md` §5. Complete front-expiry chains are 29,986 contracts, over the
+`ARCHITECTURE_PLAN.md` §9. Complete front-expiry chains are 29,986 contracts, over the
 25,000 account ceiling, so a strike window is the only way the universe exists.
 
 Strike eligibility is **paired AND on-scheme**. Six chains carry a second parallel ladder
@@ -496,7 +496,7 @@ step 1. See §0.
 **Instance resize.** Measured: load 0.00, CPU steal **0.078%**, engine resident 10.76 MiB,
 no OOM in 3.5 days. The box is idle, so there is no CPU case. The constraint is Chromium's
 300–500 MB, mitigated with 4 GiB swap rather than bought. Harvested pricing and the
-no-4-vCPU-under-8-GiB finding are in `ARCHITECTURE_PLAN.md` §8.
+no-4-vCPU-under-8-GiB finding are in `ARCHITECTURE_BUILT.md` §8.
 
 **Elastic IP** — required *before* any resize, because stop/start discards
 `43.204.232.197`, which is referenced by two Cloudflare A records, `~/.ssh/config`

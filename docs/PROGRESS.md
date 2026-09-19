@@ -1,6 +1,7 @@
 # Progress log
 
-Tracks the work in `ARCHITECTURE_PLAN.md`. Update the status column and the dated entries
+Tracks the work in `ARCHITECTURE_PLAN.md`, with completed architecture recorded in
+`ARCHITECTURE_BUILT.md`. Update the status column and the dated entries
 as work lands. `git log` remains the authoritative record of *why* each change was made;
 this file only answers *how much is done*.
 
@@ -23,6 +24,12 @@ Status: `done` · `in progress` · `blocked` · `todo`
 | 6 | Telegram notifier | **done** | bot + group configured, delivery verified end to end |
 | 7 | Deploy plumbing: `web/` + Caddy routing, VPS compose, export/deploy, CI | **partial** | deployed and live at 0.1.1-dev.61; `release_manager/tests/` and CI still todo |
 | 8 | Box-spread strategy | todo | after 0–7 are solid |
+| 9 | Market calendar + session module, 15:45 reset | todo | weekday logic now, `market_holiday` table read |
+| 10 | Pipeline stage machine, ten stages | todo | drives the console flowchart |
+| 11 | Metrics: latency rings, limit consumption, poll counters | todo | last/p50/p99; four Dhan rate classes |
+| 12 | Control switches with persistence | todo | live trading stays inert until 8 exists |
+| 13 | Storage: hot `.bin`, activity JSONL, EOD drain, Postgres | todo | Postgres container; engine must boot without it |
+| 14 | Console: Engine Master Control Page | todo | eight panels, animated flowchart, no placeholders |
 
 ---
 
@@ -168,7 +175,7 @@ Status: `done` · `in progress` · `blocked` · `todo`
 
 ### Phase 1c — subscription universe
 
-The set is decided; see `ARCHITECTURE_PLAN.md` §5. Implementation is not started, and the
+The set is decided; see `ARCHITECTURE_PLAN.md` §9. Implementation is not started, and the
 WebSocket subscribe layer it depends on is reserved by the operator.
 
 - [ ] include OPTSTK in the option universe — today only `ChainKind::Index` is pooled
@@ -188,7 +195,7 @@ WebSocket subscribe layer it depends on is reserved by the operator.
 
 - [ ] **decide who owns login timing first** — engine-driven or scheduler-driven. `engine.rs`
       already logs in at any hour whenever no session file exists, so a window-based scheduler
-      would be a second driver. See `ARCHITECTURE_PLAN.md` §3.6.1
+      would be a second driver. See `ARCHITECTURE_BUILT.md` §3.6
 - [ ] **give login retry its own limit, separate from the feed backoff.** One backoff serves
       auth, the instrument load and the feed socket today; called from `cycle()` the sidecar
       would run ~144 logins a day against a design specifying one. See §3.6.2
@@ -214,6 +221,47 @@ WebSocket subscribe layer it depends on is reserved by the operator.
 - [ ] strike window against `Catalog`, with hysteresis
 - [ ] compare against `PV(W)`, not undiscounted `W`
 - [ ] margin cache; rank on `expected_net / margin`; peak-concurrent-margin accounting
+
+---
+
+## Log addendum — 2026-09-20
+
+**Architecture docs split.** `ARCHITECTURE_PLAN.md` had grown to 1,044 lines mixing what works
+with what is planned, and a reader could not tell which was which — several sections were
+marked done inline while others silently were. Completed architecture moved to
+`ARCHITECTURE_BUILT.md`; the plan now carries only forward work. Section references in this
+file and in `SESSION_HANDOFF.md` were repointed, and `.kiro/steering/project-context.md` lists
+the new file in the required reading.
+
+**Design settled for the console and the data layer**, recorded in `ARCHITECTURE_PLAN.md`:
+
+- **One WebSocket, two subscription phases.** The blueprint drew a second connection; it is the
+  same socket subscribed twice — 215 spots in 3 messages, then 4,730 options in 48, totalling
+  the 51 already on record. This is also what makes the 4,945-of-5,000 cap and its 55 spare
+  mean anything.
+- **No Dhan market-status or holiday API exists.** Checked the v2 docs and searched. Weekday
+  logic now, a `market_holiday` table read from day one and operator-editable from a later
+  page, plus an empirical guard: calendar says open and no frame within minutes of 09:15 raises
+  a discrepancy alert. Calendar as data, feed as verification.
+- **Dhan documents four rate classes, not one** — Order 10/sec and 7,000/day, Data 5/sec and
+  100,000/day, Quote 1/sec, Non-trading 20/sec, plus 25 modifications per order. The blueprint's
+  single "10/sec" is the order class. Market data is not polled at all; polling is orders,
+  account status and margin, tracked as two metrics: order polls, and a collective total.
+- **Postgres only, no Redis.** One writer, live telemetry never touching a datastore, and a
+  908 MiB box where Postgres alone wants 120–200 MiB against Chromium's measured 167 MiB peak.
+  Redis stays in the devcontainer for parity and does not ship. It earns its place with a second
+  process, not before.
+- **Three storage tiers.** Binary `.bin` append log on the hot path for near-zero latency with
+  fsync only on order records; drained to Postgres at 15:45 and freed; day-wise activity JSONL
+  kept 7 days and deleted. Postgres holds complete orders and their telemetry indefinitely,
+  because tuning the engine from history is the reason to store anything. **Ticks are never
+  stored** — 4,945 securities at 1 Hz is ~111 million rows a day.
+- **Postgres unreachable must not stop the engine.** It runs, serves from memory, keeps writing
+  files, and reports storage degraded. Settings load from Postgres if it answers and from a
+  local cache if it does not, so the kill switch survives a restart either way.
+- **No placeholders, enforced by the type.** Every optional reading crosses the wire as
+  `{value, capability}`, so a panel cannot print a zero it invented and a stub is visibly a
+  stub. This is what makes it safe to build the whole page before the trade half exists.
 
 ---
 
