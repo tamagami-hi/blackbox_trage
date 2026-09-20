@@ -1,0 +1,68 @@
+import { memo } from "react";
+import { Facts, Panel } from "../components/Panel";
+import { Pill, marketTone, phaseTone } from "../components/Pill";
+import { formatDuration, formatInteger } from "../components/Value";
+import { useEngine } from "../stores/engine";
+
+export const EngineTelemetry = memo(function EngineTelemetry() {
+  const snapshot = useEngine((store) => store.snapshot);
+  const reasons = useEngine((store) => store.readyReasons);
+
+  if (snapshot === null) {
+    return (
+      <Panel title="Engine telemetry" span={5}>
+        <p className="muted">waiting for the engine</p>
+      </Panel>
+    );
+  }
+
+  const market = snapshot.market;
+
+  return (
+    <Panel
+      title="Engine telemetry"
+      span={5}
+      aside={<Pill tone={phaseTone(snapshot.phase)}>{snapshot.phase_label}</Pill>}
+    >
+      <Facts
+        rows={[
+          ["detail", snapshot.detail === "" ? <span className="value waiting">—</span> : snapshot.detail],
+          [
+            "market",
+            market === null ? (
+              <span className="value waiting">—</span>
+            ) : (
+              <Pill tone={marketTone(market.state)}>{market.state_label}</Pill>
+            ),
+          ],
+          ["version", `${snapshot.version} (${snapshot.profile})`],
+          ["uptime", formatDuration(snapshot.uptime_seconds)],
+          ["trading day", snapshot.as_of ?? <span className="value waiting">—</span>],
+          [
+            "next trading day",
+            market?.next_trading_day ?? <span className="value waiting">—</span>,
+          ],
+          [
+            "until next session",
+            market?.until_next_session ?? <span className="value waiting">—</span>,
+          ],
+          ["login window", market?.login_window ?? "—"],
+          ["market session", market?.market_session ?? "—"],
+          ["resets at", market?.resets_at ?? "—"],
+          [
+            "holidays configured",
+            market === null ? "—" : formatInteger(market.holidays_configured),
+          ],
+          ["sequence", formatInteger(snapshot.sequence)],
+        ]}
+      />
+      {reasons.length === 0 ? null : (
+        <ul className="reasons">
+          {reasons.map((reason) => (
+            <li key={reason}>{reason}</li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+});

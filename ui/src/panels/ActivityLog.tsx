@@ -1,0 +1,173 @@
+import { memo, useEffect, useState } from "react";
+import { api } from "../api/client";
+import { Panel } from "../components/Panel";
+import { formatClock } from "../components/Value";
+import { useEngine } from "../stores/engine";
+import type { ActivityRecord, ActivitySeverity } from "../types/api";
+
+const WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+
+export function weekdayOf(day: string): string {
+  const parsed = Date.parse(`${day}T00:00:00Z`);
+  if (Number.isNaN(parsed)) {
+    return "";
+  }
+  return WEEKDAYS[new Date(parsed).getUTCDay()] ?? "";
+}
+
+function Rows({ records }: { records: ActivityRecord[] }) {
+  if (records.length === 0) {
+    return (
+      <tbody>
+        <tr>
+          <td colSpan={3} className="muted">
+            nothing recorded
+          </td>
+        </tr>
+      </tbody>
+    );
+  }
+  return (
+    <tbody>
+      {records.map((record, index) => (
+        <tr key={`${record.at_ms}-${index}`} data-severity={record.severity}>
+          <td>{formatClock(record.at_ms)}</td>
+          <td>
+            <span className="log-type" data-severity={record.severity}>
+              {record.severity}
+            </span>
+          </td>
+          <td>{record.text}</td>
+        </tr>
+      ))}
+    </tbody>
+  );
+}
+
+function Day({ day }: { day: string }) {
+  const [records, setRecords] = useState<ActivityRecord[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const open = async () => {
+    if (records !== null) {
+      return;
+    }
+    try {
+      const answer = await api.activity(day);
+      setRecords(answer.records ?? []);
+    } catch (cause) {
+      setProblem(String(cause));
+    }
+  };
+
+  return (
+    <details className="log-day" onToggle={(event) => {
+      if ((event.currentTarget as HTMLDetailsElement).open) {
+        void open();
+      }
+    }}>
+      <summary>
+        {day} | {weekdayOf(day)} | activities
+      </summary>
+      {problem === null ? null : <p className="error">{problem}</p>}
+      {records === null ? (
+        <p className="muted" style={{ padding: "0.375rem 0.625rem" }}>
+          loading
+        </p>
+      ) : (
+        <table className="log-table">
+          <thead>
+            <tr>
+              <th>time</th>
+              <th>type</th>
+              <th>context</th>
+            </tr>
+          </thead>
+          <Rows records={records} />
+        </table>
+      )}
+    </details>
+  );
+}
+
+export const ActivityLog = memo(function ActivityLog() {
+  const events = useEngine((store) => store.snapshot?.events ?? null);
+  const [days, setDays] = useState<string[]>([]);
+  const [retention, setRetention] = useState<number | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .activity()
+      .then((answer) => {
+        if (!cancelled) {
+          setDays(answer.days);
+          setRetention(answer.retention_days);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const live = (events ?? []).slice(-40).reverse();
+
+  return (
+    <Panel
+      title="Logs and recent activity"
+      span={7}
+      aside={
+        retention === null ? null : (
+          <span className="mode">{retention} day retention</span>
+        )
+      }
+    >
+      {days.map((day) => (
+        <Day key={day} day={day} />
+      ))}
+
+      <table className="log-table" style={{ marginTop: "0.625rem" }}>
+        <thead>
+          <tr>
+            <th>time</th>
+            <th>type</th>
+            <th>context</th>
+          </tr>
+        </thead>
+        <tbody>
+          {live.length === 0 ? (
+            <tr>
+              <td colSpan={3} className="muted">
+                nothing yet this session
+              </td>
+            </tr>
+          ) : (
+            live.map((event, index) => (
+              <tr key={`${event.at_ms}-${index}`} data-severity={event.severity}>
+                <td>{formatClock(event.at_ms)}</td>
+                <td>
+                  <span
+                    className="log-type"
+                    data-severity={event.severity as ActivitySeverity}
+                  >
+                    {event.severity}
+                  </span>
+                </td>
+                <td>{event.text}</td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+    </Panel>
+  );
+});

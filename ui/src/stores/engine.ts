@@ -10,6 +10,16 @@ export type Link =
   | "not_ready";
 
 export const STREAM_SILENCE_GRACE = 3;
+export const FRONTEND_SAMPLES = 128;
+
+export function percentile(samples: number[], rank: number): number | null {
+  if (samples.length === 0) {
+    return null;
+  }
+  const sorted = [...samples].sort((a, b) => a - b);
+  const index = rank === 0 ? 0 : Math.ceil((rank * sorted.length) / 100) - 1;
+  return sorted[Math.min(Math.max(index, 0), sorted.length - 1)] ?? null;
+}
 
 export interface EngineStore {
   snapshot: Snapshot | null;
@@ -23,6 +33,10 @@ export interface EngineStore {
   receivedAt: number | null;
   readyReasons: string[];
   error: string | null;
+  frontendSamples: number;
+  frontendLastMs: number | null;
+  frontendP50Ms: number | null;
+  frontendP99Ms: number | null;
 
   connect: () => void;
   applyFrame: (frame: StreamFrame) => void;
@@ -87,7 +101,13 @@ const INITIAL = {
   receivedAt: null,
   readyReasons: [] as string[],
   error: null,
+  frontendSamples: 0,
+  frontendLastMs: null,
+  frontendP50Ms: null,
+  frontendP99Ms: null,
 };
+
+let frontendWindow: number[] = [];
 
 export const useEngine = create<EngineStore>((set, get) => ({
   ...INITIAL,
@@ -99,14 +119,25 @@ export const useEngine = create<EngineStore>((set, get) => ({
         ? get().gaps + 1
         : get().gaps;
 
+    const arrived = Date.now();
+    const delay = Math.max(arrived - frame.published_at_ms, 0);
+    frontendWindow.push(delay);
+    if (frontendWindow.length > FRONTEND_SAMPLES) {
+      frontendWindow = frontendWindow.slice(-FRONTEND_SAMPLES);
+    }
+
     set({
+      frontendSamples: frontendWindow.length,
+      frontendLastMs: delay,
+      frontendP50Ms: percentile(frontendWindow, 50),
+      frontendP99Ms: percentile(frontendWindow, 99),
       snapshot: frame.state,
       sequence: frame.sequence,
       gaps,
       feedAgeMs: frame.feed_age_ms ?? null,
       feedSilenceLimitMs: frame.feed_silence_limit_ms,
       publishIntervalMs: frame.publish_interval_ms,
-      receivedAt: Date.now(),
+      receivedAt: arrived,
       link: "open",
       error: null,
     });
@@ -153,4 +184,7 @@ export const useEngine = create<EngineStore>((set, get) => ({
   },
 }));
 
-export const resetEngine = () => useEngine.setState({ ...INITIAL });
+export const resetEngine = () => {
+  frontendWindow = [];
+  useEngine.setState({ ...INITIAL });
+};

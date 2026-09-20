@@ -4,18 +4,21 @@ export function LinkStatus() {
   const store = useEngine();
   const stale = isStale(store, Date.now());
   const label = statusLabel(store.link, stale);
-  const tone = store.link === "open" && !stale ? "live" : "warn";
+  const state =
+    store.link === "unavailable"
+      ? "down"
+      : store.link === "open" && !stale
+        ? "live"
+        : "stale";
 
   return (
-    <div className="link" data-tone={tone}>
+    <div className="link-status" data-state={state}>
       <span className="dot" aria-hidden="true" />
       <span role="status">{label}</span>
       {store.publishIntervalMs === null ? null : (
-        <span className="muted">{store.publishIntervalMs} ms</span>
+        <span>{store.publishIntervalMs} ms</span>
       )}
-      {store.gaps === 0 ? null : (
-        <span className="muted">{store.gaps} gap(s)</span>
-      )}
+      {store.gaps === 0 ? null : <span>{store.gaps} gap(s)</span>}
       {store.error === null ? null : <span className="error">{store.error}</span>}
     </div>
   );

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { LoginPanel } from "../../src/components/LoginPanel";
+import { LoginPanel } from "../../src/panels/LoginPanel";
 import { api } from "../../src/api/client";
 import { resetEngine, useEngine } from "../../src/stores/engine";
 import { login, snapshot } from "../support/factories";

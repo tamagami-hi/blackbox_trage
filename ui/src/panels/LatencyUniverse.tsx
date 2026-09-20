@@ -1,0 +1,89 @@
+import { memo } from "react";
+import { Panel } from "../components/Panel";
+import { Value, formatInteger } from "../components/Value";
+import { useEngine } from "../stores/engine";
+import type { Measurement, Metric } from "../types/api";
+
+function measured(value: number | null): Metric<number> {
+  return { value, capability: "built" };
+}
+
+function Row({ row }: { row: Measurement }) {
+  return (
+    <tr>
+      <td>{row.label}</td>
+      <td>
+        <Value metric={row.last} format={formatInteger} />
+      </td>
+      <td>
+        <Value metric={row.p50} format={formatInteger} />
+      </td>
+      <td>
+        <Value metric={row.p99} format={formatInteger} />
+      </td>
+      <td>{row.samples === 0 ? <span className="value waiting">—</span> : formatInteger(row.samples)}</td>
+    </tr>
+  );
+}
+
+export const LatencyUniverse = memo(function LatencyUniverse() {
+  const latency = useEngine((store) => store.snapshot?.metrics?.latency ?? null);
+  const frontendLast = useEngine((store) => store.frontendLastMs);
+  const frontendP50 = useEngine((store) => store.frontendP50Ms);
+  const frontendP99 = useEngine((store) => store.frontendP99Ms);
+  const frontendSamples = useEngine((store) => store.frontendSamples);
+
+  if (latency === null) {
+    return (
+      <Panel title="Latency universe" span={4}>
+        <p className="muted">waiting for the engine</p>
+      </Panel>
+    );
+  }
+
+  const frontend: Measurement = {
+    label: "frontend update",
+    last: measured(frontendLast),
+    p50: measured(frontendP50),
+    p99: measured(frontendP99),
+    samples: frontendSamples,
+  };
+
+  const overall: Measurement = {
+    label: "overall total",
+    last: { value: null, capability: "not_built" },
+    p50: { value: null, capability: "not_built" },
+    p99: { value: null, capability: "not_built" },
+    samples: 0,
+  };
+
+  const rows = [
+    latency.tick_arrival,
+    latency.universe_scan,
+    latency.order_placement,
+    frontend,
+    latency.backend,
+    overall,
+  ];
+
+  return (
+    <Panel title="Latency universe" span={4} aside={<span className="mode">milliseconds</span>}>
+      <table className="measurements">
+        <thead>
+          <tr>
+            <th>measurement</th>
+            <th>last</th>
+            <th>p50</th>
+            <th>p99</th>
+            <th>n</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <Row key={row.label} row={row} />
+          ))}
+        </tbody>
+      </table>
+    </Panel>
+  );
+});

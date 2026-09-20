@@ -1,0 +1,25 @@
+import { ActivityLog } from "../panels/ActivityLog";
+import { ControlSwitches } from "../panels/ControlSwitches";
+import { EngineTelemetry } from "../panels/EngineTelemetry";
+import { FeedTelemetry } from "../panels/FeedTelemetry";
+import { LatencyUniverse } from "../panels/LatencyUniverse";
+import { Limits } from "../panels/Limits";
+import { LivePipeline } from "../panels/LivePipeline";
+import { LoginPanel } from "../panels/LoginPanel";
+import { SubscriptionTelemetry } from "../panels/SubscriptionTelemetry";
+
+export function EngineMasterControl() {
+  return (
+    <div className="grid">
+      <ControlSwitches />
+      <Limits />
+      <EngineTelemetry />
+      <FeedTelemetry />
+      <SubscriptionTelemetry />
+      <LoginPanel />
+      <ActivityLog />
+      <LatencyUniverse />
+      <LivePipeline />
+    </div>
+  );
+}

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../api/client";
 import { useEngine } from "../stores/engine";
-import { Facts, Panel } from "./Panel";
+import { Facts, Panel } from "../components/Panel";
 
 export function LoginPanel() {
   const snapshot = useEngine((store) => store.snapshot);
