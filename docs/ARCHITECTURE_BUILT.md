@@ -584,6 +584,34 @@ build. Set to **Respect Existing Headers**, with `Cache-Control: no-cache` on th
 and the `:8080` loopback mirror. Query-string versioning was rejected — it works once, then
 becomes a maintenance trap.
 
+### 7.3 Resource reporting
+
+`deploy.sh` closes with a `7/7 RESOURCES` section from `lib/resources.sh` — one read-only SSH
+round trip reporting RAM, swap, disk, per-container memory and Docker's own usage, all in MiB
+with percentages. It exists because a deploy that only names a version answers whether it
+worked and nothing about whether the box can take the next one, which is a live question at
+908 MiB with Postgres now resident.
+
+Three measurement decisions, each of which was wrong in the obvious implementation:
+
+- **RAM from `/proc/meminfo`, not `free`.** free's column meanings shifted across procps
+  versions and its `used` is derived. `MemTotal - MemAvailable` is the kernel's own estimate of
+  what a new allocation can get, so it is the figure that predicts an OOM. It reads higher than
+  free's `used` because it refuses to count reclaimable cache as free.
+- **Per-container percentages computed locally, not taken from `docker stats {{.MemPerc}}`.**
+  That field is relative to the container's own limit where one is set: `bb-login` reports
+  21.65% of its 512 MiB cap, which is 12.2% of the host. Printing Docker's number would
+  overstate pressure by 1.8× on the container most likely to cause trouble.
+- **Docker's SI sizes converted to MiB.** Mixing a `4.309GB` images line into an otherwise
+  binary report is how it gets read as GiB and the disk arithmetic lands 7% off.
+
+Reported before the failure exits, so a box out of memory or disk is measured on the deploy that
+died — the case the report most exists for. `resource_report` cannot fail its caller: every
+branch returns 0, because a reporting bug that reddened a good deploy would be worse than no
+report. Thresholds warn at 85% RAM, 85% disk and 25% swap; swap warns at a fraction rather than
+at any use, since the 4 GiB was added as the Chromium safety net and a little in use is the
+design working.
+
 ---
 
 ## 8. Infrastructure
@@ -908,8 +936,12 @@ A live-database test caught the one real bug: `SystemTime` maps to Postgres `TIM
 **Deployment exists but is not deployed.** `compose.algo_engine.yml` carries a
 `postgres:17-alpine` service with **no `ports:`**, reachable only as `postgres:5432` on an
 `internal: true` network, `no-new-privileges`, data checksums, a `pg_isready` healthcheck and a
-named volume. The operator must set `POSTGRES_PASSWORD` and `DATABASE_URL` in the VPS `.env`
-before it starts — compose refuses without the password, by design.
+named volume. `POSTGRES_PASSWORD` and `DATABASE_URL` were added to the VPS `.env` on 2026-09-20
+and the service is **live and healthy**. The password is 48 hex chars, generated on the VPS, and
+appears twice — in `POSTGRES_PASSWORD` and inside `DATABASE_URL` — because Postgres reads the
+parts while the engine parses a URL. Hex rather than base64 so the URL needs no
+percent-encoding; if the two ever drift the engine reports `Unreachable` against a healthy
+database.
 
 ---
 

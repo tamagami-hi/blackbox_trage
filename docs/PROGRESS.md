@@ -290,6 +290,46 @@ Built deliberately incomplete, each with its reason in `ARCHITECTURE_PLAN.md` §
 
 ---
 
+## Log addendum — 2026-09-20 (deploy): shipped, and what shipping exposed
+
+`0.1.1-dev.87.g90951c43b` is live with all four containers up. Two bugs surfaced only because it
+ran on real infrastructure, and they share a pattern worth noting: **each was invisible to every
+local check that passed.**
+
+**The image would not build.** `MIGRATIONS` embeds the schema with `include_str!`, which resolves
+at compile time, and the Dockerfile copied `Cargo.toml`, `.cargo`, `src` and `tests` but never
+`migrations`. `.dockerignore` was not at fault — the file sat in the build context, visible to
+Docker and invisible to the compiler. Local builds passed throughout because the directory exists
+on disk. `export.sh` now gates on `COPY migrations` and, more usefully, on the `.sql` count in
+`migrations/` matching the `include_str!` count in `db.rs`, since a forgotten migration compiles
+clean and ships a schema that silently lags.
+
+**Migrations never applied.** The engine won the startup race against Docker's DNS for the new
+`postgres` service, logged `Temporary failure in name resolution`, degraded to file-only, and had
+no path back — `migrate()` ran once, before the loop. Postgres was healthy throughout and the
+console read `unreachable`. Fixed with `ensure_schema()`, guarded by a non-latching flag, retried
+each cycle and called before the drain. `Health::Ready` now means connected **and** migrated; set
+by `connect()` alone it described a TCP session, which is exactly the state 15:45 would have
+reported while every drain failed on absent tables.
+
+`depends_on: condition: service_healthy` was considered and refused: it would stop the engine
+booting whenever Postgres is broken, inverting the property that a logging store must not take
+the engine down.
+
+**Deploys now report resources.** A `7/7 RESOURCES` section prints RAM, swap, disk, per-container
+memory and Docker usage in MiB with percentages. First reading: RAM 470/909 MiB (51.7%), swap
+87/4096 MiB (2.1%), disk 11669/22660 MiB (51.5%), containers 169 MiB across four. Trap found
+building it: `docker stats {{.MemPerc}}` is relative to each container's own limit, so `bb-login`
+reads 21.65% of its 512 MiB cap against 12.2% of the host.
+
+**Commit bodies capped at ~200 words.** They had reached 550–700 because README's four required
+points were being read as four sections to fill. The points stayed; the template reading did not.
+
+Still true after all of this: the migration fix is committed and **not deployed**, so the live
+engine has no schema and its 15:45 drain writes nothing.
+
+---
+
 ## Log addendum — 2026-09-20 (later): phases 9–14 built
 
 The design settled earlier the same day was implemented end to end, in seven commits, each
@@ -359,9 +399,9 @@ weaken the assertion. `SubscriptionTelemetry` dropped the per-underlying chain l
 dropped-underlying sentence; `LinkStatus` lost the error span that is the only surface showing
 why the stream is down. Both were restored instead.
 
-**Not deployed.** Everything above is local. The VPS still runs `0.1.1-dev.73.g8f3b98c6e`
-without Postgres, and `data/market/holidays.txt` is empty, so a holiday currently reads as a
-trading day.
+**Not deployed at the time of writing.** Everything above was local; the VPS still ran
+`0.1.1-dev.73.g8f3b98c6e` without Postgres, and `data/market/holidays.txt` is empty, so a
+holiday currently reads as a trading day.
 
 ---
 

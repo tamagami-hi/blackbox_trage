@@ -34,15 +34,28 @@ not just a number.
 
 `.env` is operator-owned, so none of these are agent work:
 
-1. **`DHAN_BROWSER_URL=http://login:8090/login` is absent from the VPS `.env`.** Until it is
-   there and `bb-engine` is restarted, automated login is off on the live box regardless of the
-   window logic.
-2. **`POSTGRES_PASSWORD` and `DATABASE_URL`** for the new postgres service. Compose refuses to
-   start it without the password, deliberately.
-3. **Rotate the Google OAuth client secret** — it appeared in full in screenshots during setup.
-4. **Populate `data/market/holidays.txt`** from NSE's published annual list. The file is absent,
+1. **Rotate the Google OAuth client secret** — it appeared in full in screenshots during setup.
+2. **Populate `data/market/holidays.txt`** from NSE's published annual list. The file is absent,
    and `calendar.rs` treats absent as weekends-only, so a holiday currently reads as a trading
    day.
+3. **Decide whether to set `DHAN_BROWSER_URL`.** It is present but empty, so automation is off.
+   Setting it to `http://login:8090/login` starts real logins against `auth.dhan.co` in the
+   08:00–08:30 window — untested against the real page, drawing on a 25/day consent cap.
+
+Closed on 2026-09-20: the Postgres credentials were added to both `.env` files with
+authorisation, and the stack deployed.
+
+### Known broken on the live box right now
+
+**The engine reports `database: unreachable` and the Postgres schema does not exist.** Postgres
+itself is healthy. The engine won the startup race against Docker's DNS for the new service,
+logged `Temporary failure in name resolution`, and — because `migrate()` ran once before the
+loop — never retried.
+
+The fix is committed (`ensure_schema()`, retried every cycle, and called before the 15:45 drain)
+and **not deployed**. Either ship it, or restart `bb-engine` so even the old binary's one-shot
+migration succeeds now that DNS resolves. Until one of those happens the 15:45 drain writes
+nothing.
 
 ### Login timing — decided, no longer an open question
 
@@ -105,18 +118,24 @@ here yet.**
 |---|---|
 | repo | `/home/nethunter07/Learning/1. RUST/blackbox_trage` |
 | remote | `github.com/tamagami-hi/blackbox_trage`, branch `main` |
-| `origin/main` | `8f3b98c` — **10 commits unpushed**, `142a929` through `b0499ad`: the docs split, then phases 9–14 |
-| live | `0.1.1-dev.73.g8f3b98c6e` — everything after `8f3b98c` is committed but **not deployed** |
-| src | 41 Rust files, 5,417 lines; 23 test files |
+| `origin/main` | `90951c4` — **4 commits unpushed**: the Postgres retry fix, the deploy resource report, and their docs |
+| live | `0.1.1-dev.87.g90951c43b`, all four containers up. The unpushed fix is **not on the box** |
+| src | 41 Rust files, 5,460 lines; 23 test files |
 | console | `ui/src` 25 files, `ui/tests` 13 files |
-| tests | **136 Rust, 57 console**, all passing |
+| tests | **138 Rust, 57 console**, all passing |
 | lint | **0 clippy warnings** under `-D warnings`, no `allow` attributes |
 | rust | 1.98.0, edition 2024 |
 | known gap | `cargo fmt --check` flags pre-existing drift in `dhan_oauth/callback.rs`, `instrument_dl.rs`, `instruments/segments.rs`, `server/http.rs:74` and four test files. Untouched deliberately — reformatting them would bury real changes in a whitespace diff |
 
-`.env` is operator-owned, mode 600. It now declares `DATABASE_URL`, `POSTGRES_DB`,
-`POSTGRES_USER` and `POSTGRES_PASSWORD` alongside the Dhan and Telegram keys; the VPS copy has
-**not** been updated with them, nor with `DHAN_BROWSER_URL`.
+`.env` is operator-owned, mode 600, and **both copies now declare the same 18 keys**. The VPS
+copy gained `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DATABASE_URL` and
+`DHAN_BROWSER_URL` on 2026-09-20 with explicit authorisation. The Postgres password is 48 hex
+chars generated on the VPS and appears twice — in `POSTGRES_PASSWORD` and inside `DATABASE_URL`
+— because Postgres reads the parts and the engine parses a URL. If those drift the engine
+reports `Unreachable` while the database is healthy.
+
+`DHAN_BROWSER_URL` is present but **empty**, which the engine reads as automation off. The
+ready-to-use value is in a comment beside it.
 
 **Two precedence traps, and they point opposite ways.** Every `.env` variable is exported in the
 working shell, and `dotenv` does not override an already-set variable — so a test of `.env`
@@ -359,21 +378,22 @@ rollback.sh        wrapper         invokes the VPS-native rollback
 
 **Never deploy unilaterally.** The operator runs deployment with you, not for you.
 
-### Current state — deployed and healthy
+### Current state — deployed, with one known fault
 
 ```
-live version   0.1.1-dev.73.g8f3b98c6e   active
+live version   0.1.1-dev.87.g90951c43b   active
 rollbacks      tarball archives retained; four older engine images pruned, ~258 MB
-containers     bb-engine, bb-web, bb-login all up
+containers     bb-engine, bb-web, bb-login, bb-postgres all up (postgres healthy)
 /health        {"alive":true,"profile":"release","phase":"authenticating"}
-disk           11 G used, 12 G free
-memory         433 Mi used, 475 Mi available, 4 GiB swap at 0 B
+storage        activity journal ok; database UNREACHABLE, schema absent — see §0
+resources      RAM 470/909 MiB 51.7% · swap 87/4096 MiB 2.1% · disk 11669/22660 MiB 51.5%
 ```
 
-**Ten commits are unshipped** — the docs split and phases 9–14, `142a929` through `b0499ad`.
-`bb-login` is up but idle: `DHAN_BROWSER_URL` is absent from the VPS `.env`, so the engine
-never calls it. The postgres service is written into the compose file but has never started;
-it needs `POSTGRES_PASSWORD` and `DATABASE_URL`.
+**Four commits are unshipped**, including the fix for the database fault above.
+
+`deploy.sh` now closes with a `7/7 RESOURCES` section, so those figures come out of every
+deploy rather than being gathered by hand. It prints before the failure exits too, because a box
+out of memory or disk is exactly the failure worth measuring.
 
 Pruning old engine images reclaimed **~258 MB, not the ~800 MB the `SIZE` column implied** —
 `docker images` reports each image's full size including shared layers, so summing them
@@ -451,13 +471,11 @@ What remains is one unverified assumption and four operator actions — see §0.
 
 ### Next, in order
 
-1. **Verify the sidecar against the real `auth.dhan.co`.** The fixture proves mechanics only.
+1. **Ship the Postgres retry fix, or restart `bb-engine`.** The live engine has no schema and
+   its 15:45 drain writes nothing until one of those happens. See §0.
+2. **Verify the sidecar against the real `auth.dhan.co`.** The fixture proves mechanics only.
    This is the only open item that can invalidate a design rather than a number, and it needs
-   `DHAN_BROWSER_URL` in the VPS `.env` first.
-2. **Deploy.** Live is `0.1.1-dev.73.g8f3b98c6e`; ten commits sit unpushed and unshipped. The
-   bundle now also needs `POSTGRES_PASSWORD` and `DATABASE_URL` in the VPS `.env`, or the
-   postgres service refuses to start. The engine runs without it — `Health::Disabled` when
-   `DATABASE_URL` is empty — so shipping the engine ahead of the database is a valid order.
+   `DHAN_BROWSER_URL` set first.
 3. **Rotate the Google OAuth client secret.**
 4. **Populate `data/market/holidays.txt`** from NSE's list. Absent means weekends-only, so a
    holiday currently reads as a trading day.
