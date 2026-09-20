@@ -145,6 +145,22 @@ else
         || { err "Dockerfile does not COPY .cargo — target-cpu would be ignored"; exit 1; }
     ok "release profile and target-cpu $(sed -n 's/.*target-cpu=\([a-z0-9-]*\).*/\1/p' "$ROOT_DIR/.cargo/config.toml") are wired in"
 
+    # Migrations are embedded by include_str!, so the schema travels inside the
+    # binary and there is nothing for this script to stage. Two failure modes
+    # remain and they differ in volume. Without `COPY migrations` the build fails
+    # loudly at compile time -- that already cost one broken build, so gate it so
+    # it cannot regress. The quiet one is worse: a new .sql file added to
+    # migrations/ but never listed in MIGRATIONS compiles fine and ships a binary
+    # whose schema silently lags the repository. Count both sides and refuse on a
+    # mismatch.
+    grep -q 'COPY migrations' "$ROOT_DIR/Dockerfile" \
+        || { err "Dockerfile does not COPY migrations — include_str! cannot resolve"; exit 1; }
+    sql_count=$(find "$ROOT_DIR/migrations" -maxdepth 1 -name '*.sql' -type f | wc -l)
+    embedded_count=$(grep -o 'include_str!("\.\./\.\./migrations/' "$ROOT_DIR/src/storage/db.rs" | wc -l)
+    [ "$sql_count" -eq "$embedded_count" ] \
+        || { err "migrations/ holds $sql_count .sql file(s) but db.rs embeds $embedded_count — the schema would ship incomplete"; exit 1; }
+    ok "$sql_count migration(s) embedded and reachable from the build context"
+
     DOCKER_BUILDKIT=1 docker build -t "$IMAGE_TAG" "$ROOT_DIR" \
         || { err "docker build failed"; exit 1; }
     ok "image built"
