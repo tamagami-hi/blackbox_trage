@@ -33,6 +33,8 @@ export const api = {
   ready: () => requestAllowingFailure<Readiness>("/ready"),
   requestLogin: () =>
     request<LoginRequested>("/api/dhan/login", { method: "POST" }),
+  requestAutomatedLogin: () =>
+    request<LoginRequested>("/api/dhan/login/automated", { method: "POST" }),
   setSwitch: (key: SwitchKey, value: boolean) =>
     request<{ applied: boolean; switch: SwitchView }>(`/api/control/${key}`, {
       method: "POST",

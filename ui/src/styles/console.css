@@ -91,8 +91,77 @@
 .panel[data-tone="ledger"]    { --tone: var(--done); }
 .panel[data-tone="reserved"]  { --tone: var(--blocked); }
 
-.panel > button {
-  align-self: flex-start;
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.action {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  align-items: flex-start;
+  width: 100%;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--rule);
+  background: var(--nested);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 90ms ease;
+}
+
+.action-label {
+  font-size: var(--fs-label);
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.action-note {
+  font-size: var(--fs-micro);
+  color: var(--dim);
+  letter-spacing: 0.04em;
+}
+
+.action:not(:disabled):hover {
+  background: var(--header);
+  border-color: #333944;
+}
+
+.action:not(:disabled):active {
+  transform: translateY(1px);
+}
+
+.action:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.action.primary {
+  border-color: color-mix(in oklab, var(--tone) 45%, var(--rule));
+  background: color-mix(in oklab, var(--tone) 8%, var(--nested));
+}
+
+.action.primary .action-label {
+  color: var(--tone);
+}
+
+.action.primary:not(:disabled):hover {
+  border-color: color-mix(in oklab, var(--tone) 70%, var(--rule));
+  background: color-mix(in oklab, var(--tone) 14%, var(--nested));
+}
+
+.hint-note {
+  margin: var(--space-2) 0 0;
+  color: var(--blocked);
+  font-size: var(--fs-micro);
+  letter-spacing: 0.04em;
 }
 
 .panel-head {

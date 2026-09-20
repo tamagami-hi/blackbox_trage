@@ -4,7 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { LoginPanel } from "../../src/panels/LoginPanel";
 import { api } from "../../src/api/client";
 import { resetEngine, useEngine } from "../../src/stores/engine";
-import { login, snapshot } from "../support/factories";
+import { login, snapshot, switches, toggle } from "../support/factories";
+
+const manual = () => screen.getByRole("button", { name: /Start a fresh login/ });
+const automated = () => screen.getByRole("button", { name: /Run automated login/ });
 
 describe("the Dhan login panel", () => {
   beforeEach(resetEngine);
@@ -46,22 +49,72 @@ describe("the Dhan login panel", () => {
     ).toHaveAttribute("rel", expect.stringContaining("noreferrer"));
   });
 
-  it("refuses to start a second login while one is pending", () => {
+  it("refuses to start either login while one is pending", () => {
     useEngine.setState({ snapshot: snapshot({ login: login({ pending: true }) }) });
     render(<LoginPanel />);
-    expect(screen.getByRole("button")).toBeDisabled();
+    expect(manual()).toBeDisabled();
+    expect(automated()).toBeDisabled();
   });
 
-  it("asks the engine for a fresh login when pressed", async () => {
+  it("asks the engine for a fresh manual login when pressed", async () => {
     const requested = vi
       .spyOn(api, "requestLogin")
       .mockResolvedValue({ requested: true, detail: "started" });
     useEngine.setState({ snapshot: snapshot({ login: login() }) });
 
     render(<LoginPanel />);
-    await userEvent.click(screen.getByRole("button"));
+    await userEvent.click(manual());
 
     expect(requested).toHaveBeenCalledOnce();
+  });
+
+  it("drives the sidecar through the automated route, not the manual one", async () => {
+    const forced = vi
+      .spyOn(api, "requestAutomatedLogin")
+      .mockResolvedValue({ requested: true, detail: "started" });
+    const plain = vi.spyOn(api, "requestLogin");
+    useEngine.setState({ snapshot: snapshot({ login: login() }) });
+
+    render(<LoginPanel />);
+    await userEvent.click(automated());
+
+    expect(forced).toHaveBeenCalledOnce();
+    expect(
+      plain,
+      "the two buttons must not collapse onto one endpoint, or the drive is lost",
+    ).not.toHaveBeenCalled();
+  });
+
+  it("will not force a login while live trading is on", () => {
+    useEngine.setState({
+      snapshot: snapshot({
+        login: login(),
+        switches: switches().map((entry) =>
+          entry.key === "live_trading" ? toggle("live_trading", { value: true }) : entry,
+        ),
+      }),
+    });
+
+    render(<LoginPanel />);
+
+    expect(
+      automated(),
+      "re-authenticating mid-session can invalidate the token the live session trades on",
+    ).toBeDisabled();
+    expect(manual()).toBeEnabled();
+    expect(screen.getByText(/live trading is on/)).toBeInTheDocument();
+  });
+
+  it("will not offer a forced login with no sidecar configured", () => {
+    useEngine.setState({
+      snapshot: snapshot({ login: login({ browser_configured: false }) }),
+    });
+
+    render(<LoginPanel />);
+
+    expect(automated()).toBeDisabled();
+    expect(manual()).toBeEnabled();
+    expect(screen.getByText(/DHAN_BROWSER_URL is not set/)).toBeInTheDocument();
   });
 
   it("surfaces a refusal instead of pretending the login started", async () => {
@@ -71,7 +124,7 @@ describe("the Dhan login panel", () => {
     useEngine.setState({ snapshot: snapshot({ login: login() }) });
 
     render(<LoginPanel />);
-    await userEvent.click(screen.getByRole("button"));
+    await userEvent.click(manual());
 
     expect(
       await screen.findByText(/already in progress/),

@@ -3,24 +3,39 @@ import { api } from "../api/client";
 import { useEngine } from "../stores/engine";
 import { Facts, Panel } from "../components/Panel";
 
+type Action = "manual" | "automated";
+
 export function LoginPanel() {
   const snapshot = useEngine((store) => store.snapshot);
-  const [requesting, setRequesting] = useState(false);
+  const [running, setRunning] = useState<Action | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
   const login = snapshot?.login ?? null;
+  const liveTrading =
+    snapshot?.switches.find((entry) => entry.key === "live_trading")?.value ?? false;
 
-  const start = async () => {
-    setRequesting(true);
+  const start = async (action: Action) => {
+    setRunning(action);
     setProblem(null);
     try {
-      await api.requestLogin();
+      if (action === "automated") {
+        await api.requestAutomatedLogin();
+      } else {
+        await api.requestLogin();
+      }
     } catch (cause) {
       setProblem(String(cause));
     } finally {
-      setRequesting(false);
+      setRunning(null);
     }
   };
+
+  const pending = login?.pending ?? false;
+  const automatedBlock = liveTrading
+    ? "live trading is on; stop it with the kill switch first"
+    : login !== null && !login.browser_configured
+      ? "DHAN_BROWSER_URL is not set, so there is no sidecar to call"
+      : null;
 
   return (
     <Panel title="Dhan login" span={3} tone="control">
@@ -61,9 +76,35 @@ export function LoginPanel() {
       {login?.last_error ? <p className="error">{login.last_error}</p> : null}
       {problem === null ? null : <p className="error">{problem}</p>}
 
-      <button type="button" onClick={start} disabled={requesting || login?.pending}>
-        {requesting ? "requesting…" : "Start a fresh login"}
-      </button>
+      <div className="actions">
+        <button
+          type="button"
+          className="action primary"
+          onClick={() => start("automated")}
+          disabled={running !== null || pending || automatedBlock !== null}
+          title={automatedBlock ?? "Runs the sidecar now, ignoring the window and the switch"}
+        >
+          <span className="action-label">
+            {running === "automated" ? "starting…" : "Run automated login"}
+          </span>
+          <span className="action-note">sidecar drives it · any time</span>
+        </button>
+
+        <button
+          type="button"
+          className="action"
+          onClick={() => start("manual")}
+          disabled={running !== null || pending}
+          title="Publishes a consent URL for you to open; five minutes to finish"
+        >
+          <span className="action-label">
+            {running === "manual" ? "requesting…" : "Start a fresh login"}
+          </span>
+          <span className="action-note">you open the consent page</span>
+        </button>
+      </div>
+
+      {automatedBlock === null ? null : <p className="hint-note">{automatedBlock}</p>}
     </Panel>
   );
 }

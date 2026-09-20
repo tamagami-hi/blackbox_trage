@@ -6,22 +6,17 @@ export function Panel({
   title,
   span,
   tone,
-  actionable,
   aside,
   children,
 }: {
   title: string;
   span?: number;
   tone?: Tone;
-  actionable?: boolean;
   aside?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <section
-      className={`panel span-${span ?? 3}${actionable ? " actionable" : ""}`}
-      data-tone={tone ?? "telemetry"}
-    >
+    <section className={`panel span-${span ?? 3}`} data-tone={tone ?? "telemetry"}>
       <div className="panel-head">
         <h2>{title}</h2>
         <span className="rule" />
