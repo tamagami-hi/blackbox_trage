@@ -35,6 +35,7 @@ const ADDR_VARIABLE: &str = "BLACKBOX_HTTP_ADDR";
 const CONSOLE_ROOT: &str = "ui/dist";
 const PUBLISH_INTERVAL_VARIABLE: &str = "BLACKBOX_PUBLISH_INTERVAL_MS";
 const DEFAULT_PUBLISH_INTERVAL_MS: u64 = 250;
+const HEARTBEAT: Duration = Duration::from_secs(1);
 
 pub(crate) fn listen_addr() -> Result<SocketAddr> {
     let raw = std::env::var(ADDR_VARIABLE).unwrap_or_else(|_| DEFAULT_ADDR.to_owned());
@@ -74,8 +75,8 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
         Err(error) => println!("Dhan callback route not served: {error:#}"),
     }
 
-    let postback_route = callback::postback_path()
-        .unwrap_or_else(|_| postback::DEFAULT_POSTBACK_PATH.to_owned());
+    let postback_route =
+        callback::postback_path().unwrap_or_else(|_| postback::DEFAULT_POSTBACK_PATH.to_owned());
     println!("Serving Dhan order postbacks at {postback_route}");
     api = api.route(
         &postback_route,
@@ -363,7 +364,7 @@ async fn api_control(
         }
     };
 
-    match state.switch_set(switch, request.value) {
+    match state.switch_set(switch, request.value).await {
         Ok(view) => encoded(
             StatusCode::OK,
             &serde_json::json!({ "applied": true, "switch": view }),
@@ -475,7 +476,11 @@ async fn wait_to_publish(
     last_publish: Option<Instant>,
     interval: Duration,
 ) -> bool {
-    if receiver.changed().await.is_err() {
+    let changed = tokio::select! {
+        outcome = receiver.changed() => outcome.is_ok(),
+        () = tokio::time::sleep(HEARTBEAT) => true,
+    };
+    if !changed {
         return false;
     }
     if let Some(previous) = last_publish {
