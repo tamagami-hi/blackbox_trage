@@ -60,7 +60,7 @@ export const ControlSwitches = memo(function ControlSwitches() {
   };
 
   return (
-    <Panel title="Control switches" span={3} actionable>
+    <Panel title="Control switches" span={4} actionable>
       {switches === null ? (
         <p className="muted">waiting for the engine</p>
       ) : (

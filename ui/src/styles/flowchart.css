@@ -1,44 +1,32 @@
 .flow {
   width: 100%;
-  max-width: 820px;
+  max-width: 100%;
   height: auto;
   display: block;
   overflow: visible;
+  flex: none;
 }
 
-.pipeline-body {
-  display: grid;
-  grid-template-columns: minmax(0, 820px) minmax(0, 1fr);
-  gap: var(--gap);
-  align-items: start;
+.flow .node-label {
+  fill: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
 }
 
-@media (max-width: 1280px) {
-  .pipeline-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.flow .node-meta {
+  fill: var(--dim);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.flow .dot {
+  r: 4;
 }
 
 .flow .node-box {
   fill: var(--nested);
   stroke: var(--rule);
   stroke-width: 1;
-}
-
-.flow .node-label {
-  fill: var(--text);
-  font-family: var(--mono);
-  font-size: 9.5px;
-}
-
-.flow .node-meta {
-  fill: var(--dim);
-  font-family: var(--mono);
-  font-size: 8px;
-}
-
-.flow .dot {
-  r: 3;
 }
 
 .flow g[data-status="idle"] .dot { fill: #3b414a; }
@@ -90,7 +78,7 @@
   fill: none;
   stroke: rgba(88, 166, 255, 0.85);
   stroke-width: 1.25;
-  stroke-dasharray: 26 210;
+  stroke-dasharray: 38 308;
   stroke-dashoffset: 0;
   opacity: 0;
 }
@@ -135,7 +123,7 @@
 
 @keyframes sheen {
   from {
-    stroke-dashoffset: 236;
+    stroke-dashoffset: 346;
   }
   to {
     stroke-dashoffset: 0;

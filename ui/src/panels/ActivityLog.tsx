@@ -124,7 +124,7 @@ export const ActivityLog = memo(function ActivityLog() {
   return (
     <Panel
       title="Logs and recent activity"
-      span={7}
+      span={8}
       aside={
         retention === null ? null : (
           <span className="mode">{retention} day retention</span>

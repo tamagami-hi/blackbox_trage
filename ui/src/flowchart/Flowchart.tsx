@@ -1,10 +1,10 @@
 import { memo } from "react";
 import type { StageView } from "../types/api";
 
-const BOX_WIDTH = 132;
-const BOX_HEIGHT = 40;
-const COLUMN = 156;
-const ROW = 62;
+const BOX_WIDTH = 200;
+const BOX_HEIGHT = 52;
+const COLUMN = 240;
+const ROW = 88;
 
 interface Placed {
   stage: StageView;
@@ -46,11 +46,11 @@ function Node({ placed }: { placed: Placed }) {
       <title>{stage.detail === "" ? stage.label : `${stage.label}: ${stage.detail}`}</title>
       <rect className="node-box" x={x} y={y} width={BOX_WIDTH} height={BOX_HEIGHT} rx={3} />
       <rect className="sheen" x={x} y={y} width={BOX_WIDTH} height={BOX_HEIGHT} rx={3} />
-      <circle className="dot" cx={x + 10} cy={y + 14} r={3} />
-      <text className="node-label" x={x + 20} y={y + 17}>
+      <circle className="dot" cx={x + 14} cy={y + 19} r={4} />
+      <text className="node-label" x={x + 28} y={y + 23}>
         {stage.label}
       </text>
-      <text className="node-meta" x={x + 20} y={y + 30}>
+      <text className="node-meta" x={x + 28} y={y + 40}>
         {meta}
       </text>
     </g>

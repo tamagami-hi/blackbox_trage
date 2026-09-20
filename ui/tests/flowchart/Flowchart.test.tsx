@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { edgeState } from "../../src/flowchart/Flowchart";
-import { armed } from "../../src/panels/LivePipeline";
+import { armed } from "../../src/panels/TradingEngine";
 import { pipeline, stage } from "../support/factories";
 import type { StageView } from "../../src/types/api";
 

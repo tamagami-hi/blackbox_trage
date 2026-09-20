@@ -991,8 +991,12 @@ pages are still being designed and a router for one page is scaffolding. The
 Spectator/Master indicator needs inbound Telegram and does not exist, so the page always opens
 in Master.
 
-`ui/shot.mjs` is committed as the Playwright screenshot harness that found the magnification
-bug, so the next layout change can be checked the same way instead of by eye.
+`ui/scripts/` holds the three Playwright harnesses this work is verified with, run as
+`npm run shot`, `npm run align` and `npm run labels`. `align.mjs` is the one that matters: it
+asserts the grid rules mechanically — zero row raggedness, every row flush to the content edge,
+one gutter width, and no near-miss between left edges or between right edges — so the next layout
+change is checked by measurement rather than by eye. `labels.mjs` exists because a fixed label
+column silently truncated two labels once.
 
 ---
 

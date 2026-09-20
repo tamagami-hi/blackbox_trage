@@ -10,7 +10,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "coverage": "vitest run --coverage"
+    "coverage": "vitest run --coverage",
+    "shot": "node scripts/shot.mjs",
+    "align": "node scripts/align.mjs",
+    "labels": "node scripts/labels.mjs"
   },
   "dependencies": {
     "react": "19.2.0",

@@ -10,7 +10,7 @@ export const EngineTelemetry = memo(function EngineTelemetry() {
 
   if (snapshot === null) {
     return (
-      <Panel title="Engine telemetry" span={5}>
+      <Panel title="Engine telemetry" span={4}>
         <p className="muted">waiting for the engine</p>
       </Panel>
     );
@@ -21,7 +21,7 @@ export const EngineTelemetry = memo(function EngineTelemetry() {
   return (
     <Panel
       title="Engine telemetry"
-      span={5}
+      span={4}
       aside={<Pill tone={phaseTone(snapshot.phase)}>{snapshot.phase_label}</Pill>}
     >
       <Facts

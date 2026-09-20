@@ -24,9 +24,18 @@
     monospace;
   --display: "Inter", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
 
-  --gap: 0.75rem;
-  --pad: 0.875rem;
+  --gap: 10px;
+  --pad: 12px;
   --radius: 3px;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+
+  --label: 12rem;
+  --row: 18px;
 }
 
 * {

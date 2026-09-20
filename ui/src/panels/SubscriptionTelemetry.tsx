@@ -25,8 +25,23 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
 
   if (catalog === null) {
     return (
-      <Panel title="Subscription universe" span={3} aside={<Pill tone="off">not loaded</Pill>}>
-        <p className="muted">no instrument universe loaded yet</p>
+      <Panel
+        title="Subscription universe"
+        span={4}
+        aside={<Pill tone="off">not loaded</Pill>}
+      >
+        <Facts
+          rows={[
+            ["spot / equity", <span className="value waiting">—</span>],
+            ["option chain", <span className="value waiting">—</span>],
+            ["total", <span className="value waiting">—</span>],
+            ["connections", <span className="value waiting">—</span>],
+            ["underlyings", <span className="value waiting">—</span>],
+          ]}
+        />
+        <p className="engine-note" style={{ margin: "var(--space-3) 0 0" }}>
+          no instrument universe loaded yet
+        </p>
       </Panel>
     );
   }
@@ -36,7 +51,7 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
   return (
     <Panel
       title="Subscription universe"
-      span={3}
+      span={4}
       aside={<Pill tone={loaded.tone}>{loaded.label}</Pill>}
     >
       <Facts
