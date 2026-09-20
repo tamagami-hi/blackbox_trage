@@ -35,9 +35,10 @@ function Rows({ records }: { records: ActivityRecord[] }) {
       </tbody>
     );
   }
+  const newestFirst = [...records].reverse();
   return (
     <tbody>
-      {records.map((record, index) => (
+      {newestFirst.map((record, index) => (
         <tr key={`${record.at_ms}-${index}`} data-severity={record.severity}>
           <td>{formatClock(record.at_ms)}</td>
           <td>

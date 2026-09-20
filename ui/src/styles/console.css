@@ -495,16 +495,18 @@
 }
 
 .log-table tr > td:first-child {
-  border-left: 2px solid transparent;
   color: var(--dim);
   white-space: nowrap;
 }
 
-.log-table tr[data-severity="info"] > td:first-child { border-left-color: #3b414a; }
-.log-table tr[data-severity="warn"] > td:first-child { border-left-color: var(--warn); }
-.log-table tr[data-severity="error"] > td:first-child { border-left-color: var(--failed); }
-.log-table tr[data-severity="success"] > td:first-child { border-left-color: var(--done); }
-.log-table tr[data-severity="message"] > td:first-child { border-left-color: var(--running); }
+.log-table tr[data-severity="warn"] > td:first-child { color: var(--warn); }
+.log-table tr[data-severity="error"] > td:first-child { color: var(--failed); }
+.log-table tr[data-severity="success"] > td:first-child { color: var(--done); }
+.log-table tr[data-severity="message"] > td:first-child { color: var(--running); }
+
+.log-table tr[data-severity="error"] > td {
+  background: rgba(248, 81, 73, 0.05);
+}
 
 .log-type {
   font-size: var(--fs-micro);
@@ -683,4 +685,37 @@
 
 .trio .money {
   max-width: 24rem;
+}
+
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 21rem;
+  gap: var(--gap);
+  align-items: start;
+}
+
+.readiness {
+  border: 1px solid var(--rule);
+  border-top: 2px solid color-mix(in oklab, var(--warn) 55%, var(--rule));
+  background: #14171d;
+  padding: var(--space-2);
+  min-width: 0;
+}
+
+.readiness .group-label {
+  color: var(--warn);
+}
+
+.ready-clear {
+  margin: 0;
+  color: var(--done);
+  font-size: var(--fs-label);
+  letter-spacing: 0.04em;
+}
+
+@media (max-width: 1500px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

@@ -25,48 +25,55 @@ export const EngineTelemetry = memo(function EngineTelemetry() {
       tone="telemetry"
       aside={<Pill tone={phaseTone(snapshot.phase)}>{snapshot.phase_label}</Pill>}
     >
-      <Facts
-        rows={[
-          ["detail", snapshot.detail === "" ? <span className="value waiting">—</span> : snapshot.detail],
-          [
-            "market",
-            market === null ? (
-              <span className="value waiting">—</span>
-            ) : (
-              <Pill tone={marketTone(market.state)}>{market.state_label}</Pill>
-            ),
-          ],
-          ["version", `${snapshot.version} (${snapshot.profile})`],
-          ["uptime", formatDuration(snapshot.uptime_seconds)],
-          ["trading day", snapshot.as_of ?? <span className="value waiting">—</span>],
-          [
-            "next trading day",
-            market?.next_trading_day ?? <span className="value waiting">—</span>,
-          ],
-          [
-            "until next session",
-            market?.until_next_session ?? <span className="value waiting">—</span>,
-          ],
-          ["login window", market?.login_window ?? "—"],
-          ["market session", market?.market_session ?? "—"],
-          ["resets at", market?.resets_at ?? "—"],
-          [
-            "holidays configured",
-            market === null ? "—" : formatInteger(market.holidays_configured),
-          ],
-          ["sequence", formatInteger(snapshot.sequence)],
-        ]}
-      />
-      {reasons.length === 0 ? null : (
-        <div className="group">
-          <span className="group-label">Blocking readiness</span>
-          <ul className="blockers">
-            {reasons.map((reason) => (
-              <li key={reason}>{reason}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <div className="split">
+        <Facts
+          rows={[
+            ["detail", snapshot.detail === "" ? <span className="value waiting">—</span> : snapshot.detail],
+            [
+              "market",
+              market === null ? (
+                <span className="value waiting">—</span>
+              ) : (
+                <Pill tone={marketTone(market.state)}>{market.state_label}</Pill>
+              ),
+            ],
+            ["version", `${snapshot.version} (${snapshot.profile})`],
+            ["uptime", formatDuration(snapshot.uptime_seconds)],
+            ["trading day", snapshot.as_of ?? <span className="value waiting">—</span>],
+            [
+              "next trading day",
+              market?.next_trading_day ?? <span className="value waiting">—</span>,
+            ],
+            [
+              "until next session",
+              market?.until_next_session ?? <span className="value waiting">—</span>,
+            ],
+            ["login window", market?.login_window ?? "—"],
+            ["market session", market?.market_session ?? "—"],
+            ["resets at", market?.resets_at ?? "—"],
+            [
+              "holidays configured",
+              market === null ? "—" : formatInteger(market.holidays_configured),
+            ],
+            ["sequence", formatInteger(snapshot.sequence)],
+          ]}
+        />
+
+        <aside className="readiness">
+          <span className="group-label">
+            {reasons.length === 0 ? "Readiness" : `Blocking readiness · ${reasons.length}`}
+          </span>
+          {reasons.length === 0 ? (
+            <p className="ready-clear">every gate is open</p>
+          ) : (
+            <ul className="blockers">
+              {reasons.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+          )}
+        </aside>
+      </div>
     </Panel>
   );
 });
