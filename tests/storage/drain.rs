@@ -40,10 +40,15 @@ async fn a_drain_writes_every_stage_and_every_measured_limit() {
     }
 
     let database = Database::from_env();
-    if database.migrate().await.is_err() {
+    if database.ensure_schema().await.is_err() {
         eprintln!("skipping: Postgres is unreachable");
         return;
     }
+    assert_eq!(
+        database.health(),
+        crate::storage::db::Health::Ready,
+        "Ready must mean connected AND migrated, since that is what the drain needs"
+    );
 
     let day = "2026-09-20";
     let pipeline = Pipeline::new();

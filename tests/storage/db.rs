@@ -71,6 +71,7 @@ async fn connecting_without_a_url_fails_with_a_reason_rather_than_hanging() {
     let database = Database {
         url: None,
         health: std::sync::Arc::new(std::sync::atomic::AtomicU8::new(Health::Disabled.code())),
+        migrated: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
     };
     let error = database.connect().await.err().unwrap();
     assert!(format!("{error:#}").contains("DATABASE_URL"));
@@ -82,7 +83,47 @@ async fn an_unreachable_database_is_marked_unreachable_and_does_not_panic() {
     let database = Database {
         url: Some("postgres://nobody@127.0.0.1:1/absent".to_owned()),
         health: std::sync::Arc::new(std::sync::atomic::AtomicU8::new(Health::Unreachable.code())),
+        migrated: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
     };
     assert!(database.connect().await.is_err());
     assert_eq!(database.health(), Health::Unreachable);
+}
+
+#[tokio::test]
+async fn an_unconfigured_database_treats_schema_setup_as_a_no_op() {
+    let database = Database {
+        url: None,
+        health: std::sync::Arc::new(std::sync::atomic::AtomicU8::new(Health::Disabled.code())),
+        migrated: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+    };
+    assert_eq!(database.ensure_schema().await.unwrap(), 0);
+    assert_eq!(
+        database.health(),
+        Health::Disabled,
+        "an absent DATABASE_URL is a choice and must not read as a fault"
+    );
+    assert!(!database.configured());
+}
+
+#[tokio::test]
+async fn schema_setup_stays_retryable_after_it_fails() {
+    let database = Database {
+        url: Some("postgres://nobody@127.0.0.1:1/absent".to_owned()),
+        health: std::sync::Arc::new(std::sync::atomic::AtomicU8::new(Health::Unreachable.code())),
+        migrated: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+    };
+
+    for attempt in 1..=3 {
+        assert!(
+            database.ensure_schema().await.is_err(),
+            "attempt {attempt} should report the failure rather than swallow it"
+        );
+        assert_eq!(database.health(), Health::Unreachable);
+    }
+
+    assert!(
+        !database.migrated.load(std::sync::atomic::Ordering::Relaxed),
+        "a failed attempt must not latch as migrated, or the engine would \
+         stop retrying and the end-of-day drain would fail every day"
+    );
 }

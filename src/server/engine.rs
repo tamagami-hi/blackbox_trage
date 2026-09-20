@@ -9,7 +9,8 @@ use crate::dhan_api::instrument_dl::download_instrument_master;
 use crate::dhan_api::instruments::{Catalog, build_catalog, load_instrument_master};
 use crate::pipeline::Stage;
 use crate::server::report::report_catalog;
-use crate::server::state::{EngineState, Phase};
+use crate::server::state::{EngineState, EventKind, Phase};
+use crate::storage::db::Health;
 use crate::telegram::{Severity, notify};
 
 const RETRY_MIN: Duration = Duration::from_secs(5);
@@ -34,12 +35,13 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
             }
         }
 
+        ensure_schema(&engine).await;
+
         let wake = tokio::select! {
             result = cycle(&engine, &mut loaded_for) => Wake::Cycle(result),
             day = wait_for_reset(reset_day) => Wake::Reset(day),
             () = engine.wait_for_control_change() => Wake::Control,
         };
-
         let outcome = match wake {
             Wake::Control => continue,
             Wake::Reset(day) => {
@@ -96,11 +98,36 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
     }
 }
 
+async fn ensure_schema(engine: &EngineState) {
+    let database = engine.database();
+    if !database.configured() || database.health() == Health::Ready {
+        return;
+    }
+    match database.ensure_schema().await {
+        Ok(0) => {}
+        Ok(applied) => {
+            println!("Postgres reached; schema updated, {applied} migration(s) applied.");
+            engine.note(
+                EventKind::Phase,
+                format!("Postgres reached and migrated, {applied} migration(s) applied"),
+            );
+        }
+        Err(error) => eprintln!("Postgres still unreachable, staying file-only: {error:#}"),
+    }
+}
+
 async fn drain_day(engine: &EngineState, trading_day: &str) {
     let snapshot = engine.snapshot();
     let Some(metrics) = snapshot.metrics.as_ref() else {
         return;
     };
+    if let Err(error) = engine.database().ensure_schema().await {
+        eprintln!(
+            "Cannot drain {trading_day}: the schema is not in place; \
+             the files remain on disk: {error:#}"
+        );
+        return;
+    }
     match crate::storage::drain::drain(
         engine.database(),
         trading_day,

@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -50,6 +50,7 @@ impl Health {
 pub(crate) struct Database {
     url: Option<String>,
     health: Arc<AtomicU8>,
+    migrated: Arc<AtomicBool>,
 }
 
 impl Database {
@@ -66,11 +67,16 @@ impl Database {
         Self {
             url,
             health: Arc::new(AtomicU8::new(health.code())),
+            migrated: Arc::new(AtomicBool::new(false)),
         }
     }
 
     pub(crate) fn health(&self) -> Health {
         Health::from_code(self.health.load(Ordering::Relaxed))
+    }
+
+    pub(crate) fn configured(&self) -> bool {
+        self.url.is_some()
     }
 
     fn mark(&self, health: Health) {
@@ -99,8 +105,17 @@ impl Database {
                 eprintln!("Postgres connection closed: {error}");
             }
         });
-        self.mark(Health::Ready);
         Ok(client)
+    }
+
+    pub(crate) async fn ensure_schema(&self) -> Result<usize> {
+        if self.url.is_none() || self.migrated.load(Ordering::Relaxed) {
+            return Ok(0);
+        }
+        let applied = self.migrate().await?;
+        self.migrated.store(true, Ordering::Relaxed);
+        self.mark(Health::Ready);
+        Ok(applied)
     }
 
     pub(crate) async fn migrate(&self) -> Result<usize> {
