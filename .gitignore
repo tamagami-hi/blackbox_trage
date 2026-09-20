@@ -18,6 +18,7 @@ coverage/
 /.vscode/
 /.venv/
 /.devcontainer/
+/.kiro/settings
 
 # Logs and operating-system files
 *.log
