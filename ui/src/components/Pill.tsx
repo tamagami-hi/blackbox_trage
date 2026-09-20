@@ -1,4 +1,4 @@
-import type { DatabaseHealth, MarketState, Phase, StageStatus } from "../types/api";
+import type { DatabaseHealth, MarketState, Phase } from "../types/api";
 
 export type Tone =
   | "neutral"
@@ -45,23 +45,6 @@ export function marketTone(state: MarketState): Tone {
       return "reset";
     default:
       return "off";
-  }
-}
-
-export function stageTone(status: StageStatus): Tone {
-  switch (status) {
-    case "done":
-      return "good";
-    case "running":
-      return "busy";
-    case "failed":
-      return "bad";
-    case "reset":
-      return "reset";
-    case "blocked":
-      return "off";
-    default:
-      return "neutral";
   }
 }
 

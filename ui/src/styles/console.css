@@ -251,14 +251,6 @@
   justify-content: flex-end;
 }
 
-.headline {
-  font-size: var(--fs-hero);
-  font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: -0.02em;
-  color: var(--text);
-}
-
 .lead {
   font-size: var(--fs-lead);
   font-weight: 700;
@@ -628,12 +620,6 @@
 
 .consent {
   margin: 0.625rem 0 0;
-}
-
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
 }
 
 .row {
