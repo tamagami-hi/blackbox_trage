@@ -118,14 +118,14 @@ here yet.**
 |---|---|
 | repo | `/home/nethunter07/Learning/1. RUST/blackbox_trage` |
 | remote | `github.com/tamagami-hi/blackbox_trage`, branch `main` |
-| `origin/main` | `90951c4` — **4 commits unpushed**: the Postgres retry fix, the deploy resource report, and their docs |
-| live | `0.1.1-dev.87.g90951c43b`, all four containers up. The unpushed fix is **not on the box** |
-| src | 41 Rust files, 5,460 lines; 23 test files |
-| console | `ui/src` 25 files, `ui/tests` 13 files |
+| `origin/main` | `e9133d9` — **everything is pushed**, nothing outstanding locally |
+| live | `0.1.1-dev.87.g90951c43b`, all four containers up. **Well behind main**: the Postgres retry fix, the deploy resource report, the console redesign and the SSE heartbeat are all committed and none are on the box |
+| src | 41 Rust files, 5,501 lines; 23 test files |
+| console | `ui/src` 27 files, `ui/tests` 13 files |
 | tests | **138 Rust, 57 console**, all passing |
 | lint | **0 clippy warnings** under `-D warnings`, no `allow` attributes |
 | rust | 1.98.0, edition 2024 |
-| known gap | `cargo fmt --check` flags pre-existing drift in `dhan_oauth/callback.rs`, `instrument_dl.rs`, `instruments/segments.rs`, `server/http.rs:74` and four test files. Untouched deliberately — reformatting them would bury real changes in a whitespace diff |
+| known gap | none. `cargo fmt --check` is **clean**. The eight files that carried drift were formatted by the operator running `cargo fmt` on 2026-09-20, and the reflows landed as their own `style:` commit (`165985f`) so they did not contaminate the functional diffs. The earlier standing instruction to leave that drift alone is retired; format freely |
 
 `.env` is operator-owned, mode 600, and **both copies now declare the same 18 keys**. The VPS
 copy gained `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DATABASE_URL` and
