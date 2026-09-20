@@ -62,6 +62,18 @@ The body carries what a comment would have:
 - **tradeoffs taken**, and what was deliberately *not* done
 - **corrections** to earlier assumptions, so a wrong belief does not outlive it
 
+**Aim for 150–200 words. Past ~250 the body has stopped being the log and started being
+an essay.** Those four points are what the body must *cover*, not four sections to fill;
+most changes answer several of them in one sentence each, and a change with no tradeoff
+and no correction should not invent one. Bodies here reached 650 words by treating the
+list as a template, and length cost them: the reason a commit exists is easier to find
+in six lines than buried in sixty.
+
+Concretely — one or two sentences on the constraint, one line of verification with the
+numbers, and a line each for a real tradeoff or correction. Paste output only when the
+value *is* the evidence, and trim it to the rows that carry the point. Do not restate the
+diff in prose; the diff is already in the commit.
+
 Write it for someone reading `git log` in six months with no memory of the session. If a
 change needs an explanation to be safe to touch, that explanation belongs in the commit,
 not in a comment and not in a chat log that will be lost.

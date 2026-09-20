@@ -62,6 +62,12 @@ The body must carry:
   assume an oversight
 - **corrections** to earlier assumptions, so a disproven belief does not outlive it
 
+**Target 150–200 words; past ~250 it is an essay, not a log.** Those four points are what
+the body must cover, not four sections to fill — most changes answer them in a sentence
+each, and a change with no tradeoff should not invent one. Bodies here hit 650 words by
+treating the list as a template. Do not restate the diff in prose. Paste output only when
+the value is the evidence, trimmed to the rows that make the point.
+
 Write it for someone reading `git log` in six months with no memory of the session.
 `git blame` on a line should reach a commit that explains why the line is that way.
 
