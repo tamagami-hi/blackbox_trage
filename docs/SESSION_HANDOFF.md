@@ -1,4 +1,4 @@
-# Session handoff — 2026-09-19
+# Session handoff — 2026-09-20
 
 State, decisions and open threads for `blackbox_trage`. Written to resume in a new session
 without losing context. Supersedes all earlier handoffs.
@@ -10,105 +10,69 @@ without losing context. Supersedes all earlier handoffs.
 
 ## 0. Where progress actually stops
 
-**Nothing is blocked. Both items recorded as blockers in every earlier handoff are
-resolved.** What remains is unbuilt work, which is a different thing and should not be
-carried forward as a fault to diagnose.
+**Nothing is blocked on code.** Phases 9–14 landed on 2026-09-20 — market calendar and session
+module, the ten-stage pipeline, latency and limit metrics, five control switches, the activity
+journal and Postgres, and the Engine Master Control console page. `ARCHITECTURE_BUILT.md`
+§9–§14 carries the reasoning.
 
-### Console access — resolved, verified end to end
+What is left is **one unverified assumption and a handful of operator actions.**
 
-Adding `flight.of.falcon.07@gmail.com` as a test user on the Google Audience page cleared
-it (`1 user (1 test, 0 other) / 100 user cap`). Verified by driving a browser through the
-whole chain: `console.algogon.xyz` → Cloudflare Access → Google → **the console rendered**,
-showing engine phase, the subscription universe panel, feed counters, the Dhan login panel
-and the event timeline. The gate also covers the API — `/api/state` returns 302
-unauthenticated, not 200.
+### The one thing that can still invalidate a design
 
-### Dhan login — works manually; the 401 was stale
+**Whether Dhan's login page tolerates an automated browser is still unverified.** The `bb-login`
+sidecar is built, pinned and proven end to end *against a four-step fixture* inside the real
+image — tokenId returned in 5.6 s locally, 7.6 s on the VPS, 167 MiB peak. It has never been
+pointed at `auth.dhan.co`. A CDP-attached Chromium used in an earlier session only *opened* the
+consent page; the credential and TOTP fields were never filled, so the timeouts recorded then
+are not evidence either way.
 
-**Correction to every earlier note.** They said `auth.dhan.co/app/generate-consent` answers
-HTTP 401 and blocks all logins, automated *and* manual, and blamed stale `app_id` /
-`app_secret`. All of that is wrong now and the credentials never needed re-copying.
+Everything downstream — the feed, the universe, the strategy — assumes an unattended token
+arrives each morning. If Dhan blocks automation, that assumption fails and the design changes,
+not just a number.
 
-Consent minting succeeds. The live container log shows four distinct consent URLs issued in
-fifteen minutes, each a fresh `consentAppId`:
+### Operator actions outstanding
 
-```
-Open this Dhan login URL in your browser:
-https://auth.dhan.co/login/consentApp-login?consentAppId=dca42422-012f-480a-a2f1-3eded8f8104f
-Callback will arrive at https://algogon.xyz/dhan/callback
-engine cycle failed: Dhan browser login timed out after five minutes
-retrying in 5s
-```
+`.env` is operator-owned, so none of these are agent work:
 
-And the full round trip works when a human drives it. Operator-confirmed: clicking **Open
-the Dhan consent page** on the console completes the login. There is a completed round trip
-on record locally — `data/sessions/dhan_oauth.json`, written `2026-09-17 23:04` with a
-24-hour `expires_at` — so consent → callback → token exchange → session save is proven, not
-assumed. The engine's five-minute timeout and its retry backoff are the supervised design
-working.
+1. **`DHAN_BROWSER_URL=http://login:8090/login` is absent from the VPS `.env`.** Until it is
+   there and `bb-engine` is restarted, automated login is off on the live box regardless of the
+   window logic.
+2. **`POSTGRES_PASSWORD` and `DATABASE_URL`** for the new postgres service. Compose refuses to
+   start it without the password, deliberately.
+3. **Rotate the Google OAuth client secret** — it appeared in full in screenshots during setup.
+4. **Populate `data/market/holidays.txt`** from NSE's published annual list. The file is absent,
+   and `calendar.rs` treats absent as weekends-only, so a holiday currently reads as a trading
+   day.
 
-### The only gap: the automated login does not exist yet
+### Login timing — decided, no longer an open question
 
-"The automated Playwright login is not working" means **it was never built**, not that
-there is a broken implementation to debug. There is no `playwright`, `chromium` or headless
-browser reference anywhere in `src/` — Phase 3 is `todo` in `PROGRESS.md` and always has
-been. So an unattended cycle publishes a consent URL, nobody opens it, and it times out
-after five minutes.
+Earlier handoffs carried this as an unresolved design question. It is resolved: **the engine
+owns login timing**, gated on the window, rather than a second scheduler driving it.
+Automatic logins run only inside 08:00–08:30 IST, capped at **5 per IST day**, then alert over
+Telegram. Login retry has its own limit separate from the feed backoff — the shared-backoff
+version would have run **~144 logins a day** against a design specifying one, which is loud to
+Dhan's anti-bot and a few hundred TOTP submissions. `ARCHITECTURE_BUILT.md` §3.6.
 
-Confirmed on the live box: the `blackbox_engine_data` volume has **no `data/sessions/`
-directory at all** — only `execution/postbacks-2026-09-18.jsonl` — so the deployed engine
-has never held a token. It is waiting for a browser that does not exist yet.
+Randomised start was deliberately **not** built: five attempts spread across thirty minutes
+already has no fixed second, so a clock-derived RNG is machinery for a property continuous retry
+already provides.
 
-Two consequences:
+### Dhan login — the 401 correction, worth keeping
 
-- **Phase 3 is the critical path.** Everything downstream — the feed, the universe, the
-  strategy — waits on it, and it is a build task, not a debugging task.
-- **Feed work does not have to wait.** Press "Start a fresh login" on the console, open the
-  consent link within five minutes, complete phone → TOTP → PIN. `cargo run -- --totp`
-  prints the code. That yields a 24-hour token immediately.
+**Correction to every handoff before 2026-09-19.** They said
+`auth.dhan.co/app/generate-consent` answers HTTP 401 and blocks all logins, automated *and*
+manual, and blamed stale `app_id` / `app_secret`. All of that was wrong and the credentials never
+needed re-copying. Consent minting succeeds — the live log issues a fresh `consentAppId` on
+every cycle — and the full round trip works when a human drives it. There is a completed round
+trip on record: `data/sessions/dhan_oauth.json`, written `2026-09-17 23:04` with a 24-hour
+`expires_at`.
 
-One caveat for whoever builds Phase 3: driving the console with a CDP-attached Chromium
-this session only ever *opened* the consent page — the Dhan credential and TOTP fields were
-never filled — so whether Dhan's login page tolerates automation is **still unverified**.
-Do not read the timeouts above as evidence either way.
+That misdiagnosis survived three documents. It also took the WebSocket-reset theory with it: the
+resets were blamed on a revoked app, and with the 401 disproven they are unexplained again.
 
-### Why login attempts appear at 02:33, not 08:00–08:30
-
-The 08:00–08:30 IST window is **Phase 3's scheduler, which does not exist**. Nothing in the
-shipped code consults the clock before logging in. `src/server/engine.rs` is an unconditional
-supervised loop: every `cycle()` opens with `Phase::Authenticating` and calls
-`get_credentials()`, which returns a saved session if one is valid and otherwise runs the
-full consent flow with `LOGIN_TIMEOUT = 300s`. On failure the backoff doubles from
-`RETRY_MIN = 5s` to `RETRY_MAX = 300s` and the loop repeats forever.
-
-So the engine attempts a login **whenever it has no valid token on disk, at any hour**. The
-attempt count is just uptime arithmetic — 4 consent URLs in 15m35s is three completed
-five-minute timeouts plus 5 + 10 + 20 s of backoff, exactly what the log shows. With a valid
-session file, `saved_credentials()` short-circuits and no consent URL is published at all, so
-this noise means precisely "no token on disk" and nothing more.
-
-**This is an unresolved design question for Phase 3, not a bug.** A scheduler firing at
-08:00–08:30 would be a *second* driver of logins alongside a retry loop that already demands
-one at boot. Two ways out, and the plan does not yet say which:
-
-- **engine-driven** — the engine invokes the sidecar when it needs a token, and the window
-  becomes an ordinary restart schedule rather than a login trigger. Keeps one driver.
-- **scheduler-driven** — the sidecar owns login timing, and the engine's loop must tolerate
-  being tokenless outside the window instead of burning a five-minute consent every cycle.
-
-Pick one before writing the sidecar; retrofitting is worse.
-
-**And do not wire the sidecar into `cycle()` where `get_credentials()` sits.** One backoff
-currently serves auth, the instrument load and the feed socket. 5 s is the right first retry
-for a dropped feed and the wrong cadence for a broker login. At the ceiling each attempt
-costs 300 s of `LOGIN_TIMEOUT` plus 300 s of `RETRY_MAX`, so a sidecar called from there
-would run **~144 automated Dhan logins a day against a design that specifies one** — loud to
-Dhan's anti-bot, a few hundred TOTP submissions, and repeated 300–500 MB Chromium launches on
-a 908 MiB box. Login retry needs its own limit, separate from the feed backoff.
-`ARCHITECTURE_BUILT.md` §3.6 has the reasoning.
-
-Still outstanding, unrelated: rotate the Google OAuth client secret, which appeared in full
-in screenshots during setup.
+**To get a token right now without the sidecar:** press "Start a fresh login" on the console,
+open the consent link within five minutes, complete phone → TOTP → PIN. `cargo run -- --totp`
+prints the code. That yields a 24-hour token immediately.
 
 ---
 
@@ -141,22 +105,26 @@ here yet.**
 |---|---|
 | repo | `/home/nethunter07/Learning/1. RUST/blackbox_trage` |
 | remote | `github.com/tamagami-hi/blackbox_trage`, branch `main` |
-| `origin/main` | `b382b73` — **3 commits unpushed**: `26555eb` clock halved, `cadc55f` handoff docs, plus this correction |
-| live | `0.1.1-dev.61.gb382b735b` — `26555eb` is committed but **not deployed** |
-| src | 27 Rust files, ~3,024 lines; 12 test files |
-| console | `ui/src` 10 files, `ui/tests` 10 files |
-| tests | **54 Rust, 41 console**, all passing |
+| `origin/main` | `8f3b98c` — **10 commits unpushed**, `142a929` through `b0499ad`: the docs split, then phases 9–14 |
+| live | `0.1.1-dev.73.g8f3b98c6e` — everything after `8f3b98c` is committed but **not deployed** |
+| src | 41 Rust files, 5,417 lines; 23 test files |
+| console | `ui/src` 25 files, `ui/tests` 13 files |
+| tests | **136 Rust, 57 console**, all passing |
 | lint | **0 clippy warnings** under `-D warnings`, no `allow` attributes |
 | rust | 1.98.0, edition 2024 |
-| known gap | `cargo fmt --check` flags one long `assert!` in `tests/dhan_api/dhan_oauth/callback.rs:16` |
+| known gap | `cargo fmt --check` flags pre-existing drift in `dhan_oauth/callback.rs`, `instrument_dl.rs`, `instruments/segments.rs`, `server/http.rs:74` and four test files. Untouched deliberately — reformatting them would bury real changes in a whitespace diff |
 
-`.env` is byte-identical to the VPS copy, 13 keys, mode 600.
+`.env` is operator-owned, mode 600. It now declares `DATABASE_URL`, `POSTGRES_DB`,
+`POSTGRES_USER` and `POSTGRES_PASSWORD` alongside the Dhan and Telegram keys; the VPS copy has
+**not** been updated with them, nor with `DHAN_BROWSER_URL`.
 
-**Trap that costs an hour.** All 13 of those variables are exported in the working shell,
-and `dotenv` does not override an already-set variable. Any test of `.env` parsing must
-clear them first (`env -u DHAN_... cargo run`) or it proves only that the shell is
-populated. An *empty* exported variable is worst: it passes `env::var` and fails later in
-decoding, so it looks like a parsing bug rather than precedence.
+**Two precedence traps, and they point opposite ways.** Every `.env` variable is exported in the
+working shell, and `dotenv` does not override an already-set variable — so a test of `.env`
+parsing proves only that the shell is populated. An *empty* exported variable is worst: it
+passes `env::var` and fails later in decoding, so it looks like a parsing bug rather than
+precedence. The reverse also bites: **`env -u DHAN_API_KEY` does not unset the variable for the
+process**, it clears it from the inherited environment, which is precisely what *enables* dotenv
+to populate it from `.env`.
 
 ### Build tuning
 
@@ -206,24 +174,38 @@ From `README.md`:
 src/
   main.rs                load env, --dhan-login, --catalog, --totp, hand off to server::run
   config.rs              .env loading + BLACKBOX_HOME runtime path resolution
+  control.rs             five switches over data/settings.json
+  pipeline.rs            ten stages; 7-10 report blocked with a reason
+  market/                clock.rs (IST arithmetic), session.rs (windows, market_state,
+                         15:45 reset), calendar.rs (weekends + holidays.txt)
+  metrics/               latency.rs (256-sample ring, nearest-rank p50/p99),
+                         limits.rs (four Dhan rate classes + the consent cap)
+  storage/               activity.rs (day-wise JSONL, 7-day retention),
+                         db.rs (tokio-postgres, embedded migrations, 3-state health),
+                         drain.rs (15:45 idempotent upsert)
+  telegram/              channel.rs, notify.rs — outbound only
   dhan_api/
     dhan_oauth/          consent flow, callback + postback path derivation, TOTP,
-                         session file (validates client_id AND api_key on reuse)
+                         session file (validates client_id AND api_key on reuse),
+                         browser.rs — the bb-login sidecar client
     instrument_dl.rs     instrument master download, per-date
     dhan_ws.rs           feed socket: connects, pongs, counts frames. NO subscribe yet
     instruments/         master parse, segments, spot resolution, subscription authority,
-                         master list writer, IST trading day
+                         master list writer
   execution/postback.rs  verbatim postback journal
-  notify/telegram.rs     outbound notification
   server/                http (routes, SSE envelope, robots, X-Robots-Tag), engine
-                         supervision with 5s->5m backoff, state snapshot + 200-entry
-                         event ring, startup report
-ui/src/                  operator console, served by the engine at its own origin
+                         supervision racing Wake::{Cycle,Reset,Control}, state snapshot
+                         + 200-entry event ring, startup report
+migrations/              0001_init.sql, embedded by include_str!
+ui/src/                  operator console — nine panels, one page, served at its own origin
 web/                     public static page: a clock, disclosing nothing
 ```
 
 **Deleted, do not recover:** `src/access_token/`, `dhan_auth.rs`, `AuthMode`, `select_mode`,
-`plan.rs`, `chain.rs`. The strike window will be **rewritten against `Catalog`**.
+`plan.rs`, `chain.rs`, `src/notify/` (now `src/telegram/`), and
+`dhan_oauth/window.rs` + `instruments/trading_day.rs` (both absorbed by `market/clock.rs`, so
+two copies cannot disagree about the date). The strike window will be **rewritten against
+`Catalog`**.
 
 ### Auth — one path
 
@@ -253,13 +235,16 @@ the edge. The host publish is `127.0.0.1` only.
 | `/api/state` | the JSON snapshot every consumer reads |
 | `/api/stream` | SSE envelope: `sequence`, `published_at_ms`, `feed_age_ms`, `feed_silence_limit_ms`, `publish_interval_ms`, `state` |
 | `/api/dhan/login` | POST, forces a login and breaks the retry backoff |
+| `/api/control/<switch>` | POST `{"value":bool}` — 200, 400, 404, or 409 when the switch exists but cannot move |
+| `/api/activity` | GET the list of journalled days; `?day=YYYY-MM-DD` for that day's records |
 | `/dhan/callback` | OAuth callback, path from `DHAN_REDIRECT_URL` |
 | `/dhan/order-updates` | POST, journals postbacks verbatim |
 | `/robots.txt` | disallows everything, naming ten AI crawlers |
 | anything else | `ui/dist`, falling back to `index.html` |
 
 **The HTTP server starts before authentication and never dies with it.** The deploy gate
-must use `/health`, not `/ready`.
+must use `/health`, not `/ready`. `/ready` now also reports `Reset` and `Halted` as reasons,
+which are legitimately not-ready without being failures.
 
 ---
 
@@ -272,7 +257,7 @@ dropped for that reason — no `INDEX` row, resolving to a futures proxy carryin
 
 **Decided but not built (Phase 1c):** 215 spots in Ticker plus a flat **±5 per side** option
 window in Full across all 215 chains — **4,945 instruments, 1 connection, 55 spare.** See
-`ARCHITECTURE_PLAN.md` §9. Complete front-expiry chains are 29,986 contracts, over the
+`ARCHITECTURE_PLAN.md` §2. Complete front-expiry chains are 29,986 contracts, over the
 25,000 account ceiling, so a strike window is the only way the universe exists.
 
 Strike eligibility is **paired AND on-scheme**. Six chains carry a second parallel ladder
@@ -396,16 +381,23 @@ rollback.sh        wrapper         invokes the VPS-native rollback
 ### Current state — deployed and healthy
 
 ```
-live version   0.1.1-dev.61.gb382b735b   active
-previous       0.1.1-dev.60.g3f7cf7ac2
-rollbacks      0.1.1-dev.48, 0.1.1-dev.59, 0.1.1-dev.60
-containers     bb-engine, bb-web both up
+live version   0.1.1-dev.73.g8f3b98c6e   active
+rollbacks      tarball archives retained; four older engine images pruned, ~258 MB
+containers     bb-engine, bb-web, bb-login all up
 /health        {"alive":true,"profile":"release","phase":"authenticating"}
+disk           11 G used, 12 G free
 memory         433 Mi used, 475 Mi available, 4 GiB swap at 0 B
 ```
 
-`26555eb` (clock halved) is committed but **not yet deployed** — it needs `export.sh` then
-`deploy.sh`.
+**Ten commits are unshipped** — the docs split and phases 9–14, `142a929` through `b0499ad`.
+`bb-login` is up but idle: `DHAN_BROWSER_URL` is absent from the VPS `.env`, so the engine
+never calls it. The postgres service is written into the compose file but has never started;
+it needs `POSTGRES_PASSWORD` and `DATABASE_URL`.
+
+Pruning old engine images reclaimed **~258 MB, not the ~800 MB the `SIZE` column implied** —
+`docker images` reports each image's full size including shared layers, so summing them
+overcounts. Rollback capability was unaffected because it comes from the tarball archives, not
+from images on the host.
 
 ### The edge
 
@@ -416,7 +408,7 @@ call those and cannot authenticate.
 `https://console.algogon.xyz` — the console and whole API, behind **Cloudflare Access** with
 Google sign-in and a single-email Allow policy. Verified: `/` returns 302 to the Access
 login, and `/api/state` returns 302 too — so the gate covers the API and bundle, not just
-the HTML. Blocked only by §0.1.
+the HTML. Access is working end to end — verified through Access → Google → rendered console.
 
 Uses a **Cloudflare Origin CA certificate** (SAN `*.algogon.xyz` + `algogon.xyz`, valid to
 2041), not ACME. Let's Encrypt **cannot bootstrap a new hostname** behind a proxied record
@@ -469,9 +461,8 @@ screenshots during setup.
 
 ### Blocking
 
-**None.** Both items carried as blockers in earlier handoffs are closed — see §0. The
-Google test user fixed console access, and Dhan consent works when a human drives it. What
-looks like a Dhan failure on the live box is an unbuilt Phase 3, not a fault.
+**None on code.** Phases 9–14 landed; `ARCHITECTURE_BUILT.md` §9–§14 has the reasoning.
+What remains is one unverified assumption and four operator actions — see §0.
 
 ### Reserved by the operator — do not build
 
@@ -479,14 +470,21 @@ looks like a Dhan failure on the live box is an unbuilt Phase 3, not a fault.
 
 ### Next, in order
 
-1. **Phase 3: Playwright login sidecar + 08:00–08:30 IST scheduler.** The critical path.
-   Unverified going in: whether Dhan's login page tolerates an automated browser at all.
-   Nothing this session tested that — the CDP browser only opened the consent page.
-2. Deploy `26555eb` (committed, not shipped; live is `0.1.1-dev.61.gb382b735b`).
-3. Rotate the Google OAuth client secret.
-4. Phase 1c: the ±5 universe, once the operator's subscribe layer exists.
-5. Measure **peak RSS during a real login** — that, not core count, decides any resize.
-6. `release_manager/tests/` shell suites and a CI workflow.
+1. **Verify the sidecar against the real `auth.dhan.co`.** The fixture proves mechanics only.
+   This is the only open item that can invalidate a design rather than a number, and it needs
+   `DHAN_BROWSER_URL` in the VPS `.env` first.
+2. **Deploy.** Live is `0.1.1-dev.73.g8f3b98c6e`; ten commits sit unpushed and unshipped. The
+   bundle now also needs `POSTGRES_PASSWORD` and `DATABASE_URL` in the VPS `.env`, or the
+   postgres service refuses to start. The engine runs without it — `Health::Disabled` when
+   `DATABASE_URL` is empty — so shipping the engine ahead of the database is a valid order.
+3. **Rotate the Google OAuth client secret.**
+4. **Populate `data/market/holidays.txt`** from NSE's list. Absent means weekends-only, so a
+   holiday currently reads as a trading day.
+5. The operator's **other two console pages**, which they are designing.
+6. The **empirical market-open guard** — calendar says open, no frame near 09:15, alert over
+   Telegram. Specified, unbuilt, and it needs a subscribed feed to mean anything.
+7. Phase 1c: the ±5 universe, once the operator's subscribe layer exists.
+8. `release_manager/tests/` shell suites and a CI workflow.
 
 A manual login is available at any time to unblock feed work; it does not need to wait for
 step 1. See §0.
@@ -494,16 +492,22 @@ step 1. See §0.
 ### Deferred with reasons
 
 **Instance resize.** Measured: load 0.00, CPU steal **0.078%**, engine resident 10.76 MiB,
-no OOM in 3.5 days. The box is idle, so there is no CPU case. The constraint is Chromium's
-300–500 MB, mitigated with 4 GiB swap rather than bought. Harvested pricing and the
+no OOM in 3.5 days. The box is idle, so there is no CPU case. Chromium's peak is now
+**measured at 167 MiB**, not the 300–500 MB assumed, with 4 GiB swap behind it. Postgres
+wanting 120–200 MiB is what narrows the margin; the measurement that decides a resize is peak
+RSS with Postgres and a login running together. Harvested pricing and the
 no-4-vCPU-under-8-GiB finding are in `ARCHITECTURE_BUILT.md` §8.
 
 **Elastic IP** — required *before* any resize, because stop/start discards
 `43.204.232.197`, which is referenced by two Cloudflare A records, `~/.ssh/config`
 (`HostName 43.204.232.197`) and Dhan's static-IP whitelist.
 
+**The hot `.bin` append log** — designed in full, not written, because the trade records it
+would carry do not exist and a writer with no caller is dead code. `ARCHITECTURE_PLAN.md` §5.
+
 Also deferred: `cloudflared` instead of SG ranges, rayon (645 boxes per cycle), `PV(W)`
-versus undiscounted `W`, the margin cache, and `overflow-checks` in the release profile.
+versus undiscounted `W`, the margin cache, inbound Telegram, and `overflow-checks` in the
+release profile.
 
 ---
 
@@ -551,6 +555,22 @@ versus undiscounted `W`, the margin cache, and `overflow-checks` in the release 
   Preference Sync was independently serving `Allow: /` while Block was active.
 - **`t.me/+hash` is an invite link, not a chat id**, and cannot be converted into one.
   Supergroup ids are negative and `-100`-prefixed.
+- **A Rust test file at the top level of `tests/` becomes its own integration-test crate.**
+  Cargo auto-discovers `tests/*.rs`, so a file meant to be `#[path]`-included from `src/` fails
+  to compile there. It must sit one directory deeper — `tests/pipeline/stages.rs`, not
+  `tests/pipeline.rs`.
+- **`SystemTime` binds to Postgres `TIMESTAMP`, not `DATE`.** A `DATE` column wants
+  `time::Date` under `tokio-postgres`'s `with-time-0_3` feature; without it every bind fails
+  with `error serializing parameter 0`.
+- **`axum::extract::Query` needs the `query` feature**, which is not enabled. `RawQuery` plus a
+  small helper avoids pulling it in for one endpoint.
+- **`npm install --prefix /` fails** with `Tracker "idealTree" already exists`.
+- **The Playwright image ships browsers but not the `playwright` npm package**, and `NODE_PATH`
+  does not apply to ESM imports — so neither the obvious import nor the obvious fix works.
+- **The Cloudflare dashboard SPA will not paint its content pane in a CDP-opened tab.** Use
+  `dash.cloudflare.com/api/v4/accounts/<id>/access/apps` instead, and where a click is
+  unavoidable dispatch `.click()` in page context rather than through Playwright's actionability
+  checks.
 - **`objdump -d | grep -cw vfmadd` returns 0 even when FMA is present**, because `-w`
   cannot match a prefix of `vfmadd213sd`. That false zero nearly produced a wrong
   conclusion about codegen.

@@ -2,6 +2,7 @@
 
 What exists and works, with the reasoning that produced it. Split out of
 `ARCHITECTURE_PLAN.md` on 2026-09-20, which now carries only what is still to be built.
+Sections 9–14 were added the same day as phases 9–14 landed.
 
 Read this to understand the machine as it is. Read `ARCHITECTURE_PLAN.md` to understand
 what is being added. Neither replaces `git log`, which is where the why of any individual
@@ -611,7 +612,256 @@ competing for 80/443.
 
 ---
 
-## 9. Tooling traps worth not rediscovering
+## 9. Market calendar and session
+
+`src/market/` — `clock.rs`, `session.rs`, `calendar.rs`. One module owns every question about
+what time it is, because the same arithmetic was previously answered in two places.
+
+| boundary | value |
+|---|---|
+| login window | 08:00–08:30 IST |
+| market session | 09:15–15:30 IST |
+| end-of-day reset | 15:45 IST |
+
+`MarketState` is `closed_weekend | closed_holiday | pre_open | open | post_close | reset`,
+rendered directly by the console. `next_trading_day_iso` and the countdowns come from the same
+module, so they cannot disagree with the state.
+
+**`window.rs` moved out of `dhan_oauth`.** A market calendar is not an authentication concern;
+it only lived there because the login window was the first thing that needed IST arithmetic.
+`clock.rs` absorbed it and `instruments/trading_day.rs` as well, so two copies cannot disagree
+about what day it is.
+
+**Holidays are data, read from `data/market/holidays.txt`.** `calendar.rs` treats the file as
+absent-means-weekends-only, so a missing file degrades to weekday logic rather than to a panic.
+The file is **not populated** — NSE's annual list is the seed and that is an operator action.
+Until it is, a holiday reads as a trading day, which is exactly why the empirical guard is
+specified.
+
+**There is no Dhan market-status or holiday endpoint.** Checked the v2 docs and searched; Dhan
+publishes its holiday list as a marketing page, not an API. Scraping a page to decide whether
+to trade is not acceptable.
+
+**The reset is a real engine event, not a UI convention.** At 15:45 the run loop wakes on
+`Wake::Reset(day)`, drops per-session counters, marks every pipeline stage `reset`, sweeps the
+activity journal, and drains to Postgres if it is reachable. The console then reads as
+deliberately idle rather than as dead.
+
+The engine's `run()` races three sources — `enum Wake { Cycle, Reset, Control }` — because the
+reset and a control change both need to interrupt a sleeping cycle. Before that, a switch
+toggled at 09:00 would not have been noticed until the next cycle boundary.
+
+---
+
+## 10. The pipeline stage machine
+
+`src/pipeline.rs`. The engine exposed one scalar `Phase`; the console flowchart needs a vector,
+so the snapshot carries a `pipeline` array of ten stages with `status`, timings, `attempts`,
+`detail` and `capability`.
+
+`Status` is `idle | running | done | failed | blocked | reset`.
+
+| # | stage | |
+|---|---|---|
+| 1 | `auto_login` | sidecar drives account id → TOTP → PIN |
+| 2 | `authenticate` | Dhan consent exchange |
+| 3 | `token_cache` | session file written |
+| 4 | `instrument_download` | master CSV fetched |
+| 5 | `instrument_parse` | CSV parsed to spot and option rows |
+| 6 | `spot_master_list` | security master list built |
+| 7 | `spot_subscribe` | **blocked** — subscribe layer reserved |
+| 8 | `atm_band` | **blocked** — needs a first spot print |
+| 9 | `option_subscribe` | **blocked** — subscribe layer reserved |
+| 10 | `trading_engine` | **blocked** — the strategy is not built |
+
+**One WebSocket, two subscription phases.** This corrects the blueprint, which drew a "second
+WS conn". Stages 7 and 9 subscribe on the *same* socket — 3 messages then 48, **51 total**,
+the number already on record for the open. It is also what makes the 4,945-of-5,000 cap and
+its 55 spare mean anything; two sockets would put each comfortably under the cap.
+
+Stages 7–10 return a `reserved_reason()` and report `blocked`. **They are not faked green.**
+`Phase` also gained `Reset` and `Halted`, each with its own `/ready` reason, because the engine
+can now be legitimately not-ready for a reason that is not a failure.
+
+---
+
+## 11. Metrics: latency rings and limit consumption
+
+`src/metrics/` — `latency.rs`, `limits.rs`.
+
+`Ring` holds 256 samples and sorts on the stack, so `last / p50 / p99` costs no allocation and
+no dependency. A last value alone is close to useless when the question is whether the engine is
+fast enough.
+
+Percentiles are **nearest-rank**, `ceil(p·n/100) − 1`. The rounding form `(p·(n−1)+50)/100` was
+written first and put p50 of `1..=100` at 51; a failing test caught it and the test was kept
+rather than adjusted.
+
+Six latency metrics: tick interval, universe scan, order placement, frontend update, backend
+(1+2+3) and overall (1+2+3+4). Composites are computed, never guessed — if an input is `null`
+the sum is `null`. **Frontend update is the only one measuring anything today**, computed
+client-side over a 128-sample window from `Date.now() − frame.published_at_ms`.
+
+**Dhan documents four rate classes, not one.** The blueprint listed a single "10/sec", which is
+the order class; conflating them misreports headroom:
+
+| class | per second | per day |
+|---|---|---|
+| Order | 10 | 7,000 |
+| Data | 5 | 100,000 |
+| Quote | 1 | unlimited |
+| Non-trading | 20 | unlimited |
+
+The **25/day consent cap is not in those docs** — it is known only from
+`CONSENT_LIMIT_EXCEED` and is marked as an observed constant, not a documented one.
+
+`exhausted` is inclusive: at 25 of 25 the limit is spent, not nearly spent. Market data is
+never polled — the WebSocket carries it — so the counters are `record_consent` and
+`record_rest_call`, reported as consumption against the cap rather than as a bare constant. A
+cap with no consumption reading is what let the consent limit be walked into blind.
+
+---
+
+## 12. Control switches
+
+`src/control.rs`, persisted to `data/settings.json`. Five switches, each reporting
+`value, available, locked, reason` so the UI can be honest about what it cannot offer.
+
+| switch | state |
+|---|---|
+| broker automated login | wirable — gates the sidecar call |
+| telegram control | `not_built` — the notifier is outbound only |
+| telegram message updates | wirable — gates `notify()` |
+| live trading | unavailable until an execution path exists |
+| kill switch | pauses the engine and drops the feed; position exit unwired |
+
+Live trading is `locked` during a session and renders unavailable rather than off, because a
+toggle that looks armed and does nothing is worse than an absent one.
+
+`POST /api/control/<switch>` takes `{"value": bool}` and answers 200, 400, 404 or 409 — 409
+being the honest response to a switch that exists but cannot be moved right now.
+
+**A kill switch that took 21 hours to engage** was the bug this phase caught. The control
+endpoint wrote the setting and returned 200, but the run loop only re-read settings at a cycle
+boundary, and outside market hours that boundary is the next morning. `control_signal` now
+`notify_one`s the loop, which races it against the cycle sleep.
+
+Persistence is a named-field struct with `#[serde(default)]` rather than a map, so an unknown
+key in the file cannot silently become a switch and a missing key cannot panic a boot. State
+survives restart — the kill switch in particular comes back as it was left.
+
+---
+
+## 13. Storage
+
+`src/storage/` — `activity.rs`, `db.rs`, `drain.rs`. Landed as two commits because the journal
+stands on its own without a database.
+
+**Live state is not stored at all.** It lives in memory and streams over SSE; writing 250 ms
+telemetry to a datastore would add I/O to the one thing that must feel instant.
+
+**Activity journal** — `data/activity/<trading-day>.jsonl`, one file per day, which is exactly
+the shape the console's collapsible day groups need. Records carry a `Severity`
+(`INFO / WARN / ERROR / SUCCESS / MESSAGE`) alongside the existing domain `EventKind`, because
+the blueprint's Type column is severity while `EventKind` is domain — one colours, one filters.
+**Retention is 7 days**, swept at the reset. This is operational noise, not analytics material,
+and it never goes to Postgres. The in-memory 200-entry ring stays as the live tail; the files
+are what let a day group open after a restart.
+
+**Postgres, not Redis, and `tokio-postgres`, not `sqlx`.** One writer; live telemetry never
+touching a datastore; a 908 MiB box where Postgres wants 120–200 MiB against Chromium's
+measured 167 MiB peak. Redis stays in `.devcontainer/compose.yaml` for local parity and does
+not ship — it earns its place with a second process. `sqlx`'s compile-time checking needs
+either a live database at build time or a committed offline cache, which is not worth the build
+coupling for a handful of daily upserts.
+
+**Migrations are embedded** via `include_str!` against a `schema_migration` table and applied at
+engine startup. The alternative — a one-shot `migrate` compose service, the pattern used on the
+sibling `boe_app` stack — was rejected: embedding removes a container, removes anything for
+`export.sh` to stage, and means a rollback tarball carries its own schema.
+
+`0001_init.sql` creates `pipeline_run`, `limit_usage`, `setting_change`, `market_holiday`,
+`box_candidate`, `box_order`, `box_fill` and `pnl_day`. The trade-side tables exist with no rows
+because the execution path does not exist; the shapes are there so wiring it later is an
+implementation rather than a migration.
+
+**`Health` is a three-state enum, not a bool** — `Disabled` when `DATABASE_URL` is empty,
+`Unreachable`, `Ready`. Empty configuration is a deliberate choice and must not read as a
+fault.
+
+**Postgres being unreachable does not stop the engine.** It runs, serves the console from
+memory, keeps writing the journal, and reports storage degraded. A trading engine taken down by
+its logging store is a worse failure than losing logs. `drain()` upserts the day's pipeline
+stages and limit rows at 15:45 and is idempotent on `(trading_day, stage)`, so a retry after an
+outage cannot double-count.
+
+**Ticks are never stored.** 4,945 securities at one snapshot per second over 6h15m is roughly
+**111 million rows a day**.
+
+A live-database test caught the one real bug: `SystemTime` maps to Postgres `TIMESTAMP`, not
+`DATE`, so a `trading_day` bind failed with `error serializing parameter 0`. Fixed by using
+`time::Date` under the `with-time-0_3` feature.
+
+**Deployment exists but is not deployed.** `compose.algo_engine.yml` carries a
+`postgres:17-alpine` service with **no `ports:`**, reachable only as `postgres:5432` on an
+`internal: true` network, `no-new-privileges`, data checksums, a `pg_isready` healthcheck and a
+named volume. The operator must set `POSTGRES_PASSWORD` and `DATABASE_URL` in the VPS `.env`
+before it starts — compose refuses without the password, by design.
+
+---
+
+## 14. Console: the Engine Master Control Page
+
+`ui/src/pages/EngineMasterControl.tsx` with nine panels under it. The blueprint at
+`Raw/Untitled-2026-09-19-1102.excalidraw` is the information architecture; its prose
+annotations were instructions, **not UI copy**.
+
+Panels: control switches, limits, engine telemetry, feed telemetry, subscription telemetry,
+activity log, latency universe, live pipeline, and the login card. Only the switches are
+interactive; everything else is a readout. Layout is a 12-column grid weighted by string
+length, not by equality.
+
+**`Value.tsx` is the no-placeholder contract in one component.** It takes a `Metric<T>` and
+renders three states apart: `NOT BUILT` for `capability: "not_built"`, a dimmed em dash for
+`value: null` with the capability present, and the number otherwise. Loaded against the live
+engine the page showed **32 NOT BUILT cells and 11 waiting cells** — the honest picture, since
+nothing about profit, orders or arbitrage legs exists yet. On a trading dashboard, confusing
+"the feed is dead" with "we never wrote that code" is how money is lost.
+
+Visual system: near-black `#0a0b0d` ground — chosen over the apex's `#16171b` because this is a
+cockpit stared at for hours while the apex is a public page — mono with tabular numerals for
+all data so live values never reflow, status as tinted pills rather than coloured words, log
+rows keyed by a 2 px severity border, and a 32 px dot ground behind panels costing one CSS
+gradient.
+
+Performance: **no chart library and no animation framework.** The flowchart is hand-authored
+SVG, all motion is CSS, so animation costs zero re-renders and no JS frame loop. Cadence stays
+server-driven from `BLACKBOX_PUBLISH_INTERVAL_MS`; the UI is a function of the last frame
+received and CSS makes it look live at any cadence. Bundle is 217 kB JS and 11 kB CSS.
+
+Three things rendering found that reading would not have:
+
+- The flowchart SVG filled its twelve-column panel and was **magnified 2.4×**, so 9.5 px node
+  labels painted at 23 px. `.flow` is capped at 820 px with the pipeline in a two-column body.
+- `.grid` needed `align-items: start`; stretching panels to the tallest in the row left voids.
+- `Live pipeline` needed span 12, not 5, or the ten stage rows wrapped their labels.
+
+Two regressions were caught by tests that already existed, and in both cases the reflex was to
+weaken the assertion: `SubscriptionTelemetry` initially dropped the per-underlying chain list
+and the dropped-underlying sentence that `App.test.tsx` asserts on, and `LinkStatus` lost the
+error span that is the only surface showing why the stream is down. Both were restored instead.
+
+Deferred deliberately: **no routing** — the page is mounted directly, because the other two
+pages are still being designed and a router for one page is scaffolding. The
+Spectator/Master indicator needs inbound Telegram and does not exist, so the page always opens
+in Master.
+
+`ui/shot.mjs` is committed as the Playwright screenshot harness that found the magnification
+bug, so the next layout change can be checked the same way instead of by eye.
+
+---
+
+## 15. Tooling traps worth not rediscovering
 
 - **`pkill -f` kills the agent's own shell** when the pattern also appears in its command line.
   Use `[p]attern`. This has cost time twice, once producing a wrong measurement that looked
@@ -625,3 +875,17 @@ competing for 80/443.
   through Playwright's actionability checks.
 - The binary contains 35,466 zmm references in `aws_lc_*_avx512` and `crc32fast`. They are
   CPUID-dispatched and harmless on AMD.
+- **A Rust test file at the top level of `tests/` is its own integration-test crate.** Cargo
+  auto-discovers `tests/*.rs`, so a file meant to be `#[path]`-included from `src/` fails to
+  compile there. It must sit one directory deeper — `tests/pipeline/stages.rs`, not
+  `tests/pipeline.rs`.
+- **`env -u DHAN_API_KEY` does not unset the variable for the process** — it clears it from the
+  inherited environment, which is precisely what *enables* dotenv to populate it from `.env`.
+  The precedence trap in reverse.
+- `SystemTime` binds to Postgres `TIMESTAMP`, not `DATE`. A `DATE` column wants `time::Date`
+  under `tokio-postgres`'s `with-time-0_3` feature.
+- **`axum::extract::Query` needs the `query` feature**, which is not enabled here. `RawQuery`
+  plus a small helper avoids pulling it in for one endpoint.
+- `npm install --prefix /` fails with `Tracker "idealTree" already exists`.
+- The Playwright container image ships browsers at `/ms-playwright` but **not** the `playwright`
+  npm package, and `NODE_PATH` does not apply to ESM imports.

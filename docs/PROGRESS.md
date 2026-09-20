@@ -18,18 +18,18 @@ Status: `done` · `in progress` · `blocked` · `todo`
 | 1b | Console update model: recent-events ring buffer so coalescing is not lossy | **done** | 200-entry ring, rendered as a timeline |
 | 1c | Subscription universe: 215 spots + flat ±5 option window, Full mode | todo | **set decided**: 4,945 instruments, 1 connection. Blocked on the reserved subscribe layer |
 | 2 | Auth rewrite: one OAuth mode, callback on engine listener, TOTP in-process | **done** | seed verified; consent + callback + exchange proven by a real manual login |
-| 3 | Playwright login sidecar + 08:00–08:30 IST scheduler | todo | **critical path.** 4 GiB swap added so Chromium fits |
+| 3 | Playwright login sidecar + 08:00–08:30 IST window | **built, unproven** | `bb-login` verified against a fixture in the pinned image, 167 MiB peak; **never run against the real `auth.dhan.co`**, and `DHAN_BROWSER_URL` is absent from the VPS `.env` so automation is off |
 | 4 | Access control: `console.algogon.xyz`, Cloudflare Access + Google, robots | **done** | one Google test user added; console login verified end to end |
 | 5 | `POST /dhan/order-updates` postback journal | **done** | verbatim, fsync before 200, 0600 |
 | 6 | Telegram notifier | **done** | bot + group configured, delivery verified end to end |
-| 7 | Deploy plumbing: `web/` + Caddy routing, VPS compose, export/deploy, CI | **partial** | deployed and live at 0.1.1-dev.61; `release_manager/tests/` and CI still todo |
+| 7 | Deploy plumbing: `web/` + Caddy routing, VPS compose, export/deploy, CI | **partial** | deployed and live at 0.1.1-dev.73; postgres service written but not yet deployed; `release_manager/tests/` and CI still todo |
 | 8 | Box-spread strategy | todo | after 0–7 are solid |
-| 9 | Market calendar + session module, 15:45 reset | todo | weekday logic now, `market_holiday` table read |
-| 10 | Pipeline stage machine, ten stages | todo | drives the console flowchart |
-| 11 | Metrics: latency rings, limit consumption, poll counters | todo | last/p50/p99; four Dhan rate classes |
-| 12 | Control switches with persistence | todo | live trading stays inert until 8 exists |
-| 13 | Storage: hot `.bin`, activity JSONL, EOD drain, Postgres | todo | Postgres container; engine must boot without it |
-| 14 | Console: Engine Master Control Page | todo | eight panels, animated flowchart, no placeholders |
+| 9 | Market calendar + session module, 15:45 reset | **done** | `src/market/`; holidays file unpopulated, empirical guard deferred |
+| 10 | Pipeline stage machine, ten stages | **done** | stages 7–10 report `blocked` with a reason, never faked green |
+| 11 | Metrics: latency rings, limit consumption, poll counters | **done** | 256-sample ring, nearest-rank percentiles; 5 of 6 latencies `not_built` |
+| 12 | Control switches with persistence | **done** | `data/settings.json`; caught a kill switch that took 21 h to engage |
+| 13 | Storage: activity JSONL, EOD drain, Postgres | **done** | hot `.bin` deliberately deferred — no records to write yet |
+| 14 | Console: Engine Master Control Page | **done** | nine panels, 32 NOT BUILT cells, 11 waiting; no placeholders |
 
 ---
 
@@ -169,13 +169,44 @@ Status: `done` · `in progress` · `blocked` · `todo`
   stack `.env.example` files declare different variables.
 - `no-new-privileges:true` on both containers.
 
+### Phases 9–14 — calendar, pipeline, metrics, control, storage, console
+
+Landed in seven commits on 2026-09-20. Full reasoning in `ARCHITECTURE_BUILT.md` §9–§14 and in
+`git log`; the short version:
+
+- **9, market module.** `src/market/{clock,session,calendar}.rs`. `window.rs` moved out of
+  `dhan_oauth` and absorbed `instruments/trading_day.rs`, so two copies cannot disagree about
+  the date. `MarketState` has six variants. The 15:45 reset is a real engine event — `run()`
+  now races `Wake::{Cycle,Reset,Control}`.
+- **telegram module.** `src/notify/` became `src/telegram/{channel,notify}.rs`, ahead of the
+  inbound work, with `OUTBOUND_ENABLED` so the switch can gate sends.
+- **10, pipeline.** Ten stages, six statuses. Stages 7–10 carry a `reserved_reason()` and report
+  `blocked`. `Phase` gained `Reset` and `Halted`, each with a `/ready` reason.
+- **11, metrics.** 256-sample stack-sorted ring. Percentiles are nearest-rank — the rounding
+  form put p50 of `1..=100` at 51 and a failing test caught it. Four Dhan rate classes, not one;
+  the 25/day consent cap is marked observed, not documented.
+- **12, control.** Five switches over `data/settings.json`, each reporting
+  `value/available/locked/reason`. Found and fixed a **kill switch that took up to 21 hours to
+  engage** — the endpoint wrote it, but the loop only re-read at a cycle boundary.
+- **13, storage.** Two commits. Activity JSONL with severity and 7-day retention; then Postgres
+  via `tokio-postgres` with migrations embedded by `include_str!`. `Health` is three-state so
+  that empty configuration does not read as a fault. A live-database test caught `SystemTime`
+  binding to `TIMESTAMP` rather than `DATE`.
+- **14, console.** Nine panels over one state frame. `Value.tsx` renders the three capability
+  states apart; against the live engine that was **32 NOT BUILT cells and 11 waiting cells**.
+  Rendering found three layout faults reading would not have, the worst being a flowchart
+  magnified 2.4×.
+
+Deliberately not built, with reasons in `ARCHITECTURE_PLAN.md` §5: the hot `.bin` log, the
+empirical market-open guard, and a `TradingEngine` panel.
+
 ---
 
 ## Not started
 
 ### Phase 1c — subscription universe
 
-The set is decided; see `ARCHITECTURE_PLAN.md` §9. Implementation is not started, and the
+The set is decided; see `ARCHITECTURE_PLAN.md` §2. Implementation is not started, and the
 WebSocket subscribe layer it depends on is reserved by the operator.
 
 - [ ] include OPTSTK in the option universe — today only `ChainKind::Index` is pooled
@@ -189,31 +220,35 @@ WebSocket subscribe layer it depends on is reserved by the operator.
 - [ ] unsubscribe before subscribe when re-centring, so the 55-slot margin is never crossed
 - [ ] hysteresis on re-centring
 - [ ] depth gate: correct side per leg, `min` across four legs ≥ `lot_size × lots`
-- [ ] resolve the three unverified feed questions in §5.9 before committing to one socket
+- [ ] resolve the unverified feed questions in `ARCHITECTURE_PLAN.md` §4 before committing to
+      one socket
 
-### Phase 3 — login sidecar
+### Phase 3 — login sidecar, what is left of it
 
-- [ ] **decide who owns login timing first** — engine-driven or scheduler-driven. `engine.rs`
-      already logs in at any hour whenever no session file exists, so a window-based scheduler
-      would be a second driver. See `ARCHITECTURE_BUILT.md` §3.6
-- [ ] **give login retry its own limit, separate from the feed backoff.** One backoff serves
-      auth, the instrument load and the feed socket today; called from `cycle()` the sidecar
-      would run ~144 logins a day against a design specifying one. See §3.6.2
-- [ ] Node Playwright, Chromium only, pinned upstream image pulled on the VPS
-- [ ] login script mounted from the deploy tree, not baked into a shipped tarball
-- [ ] block images, fonts and media via route interception
-- [ ] `--shm-size=256m` or `--disable-dev-shm-usage`; `--memory=768m`; exits after the attempt
-- [ ] contract: phone + PIN + fresh TOTP + consent URL in, `tokenId` or typed failure out
-- [ ] screenshot and page URL on failure
-- [ ] scheduler: one unconditional login at a random moment in 08:00–08:30 IST
-- [ ] retry with backoff until 09:05, then a Telegram alert
-- [ ] the engine performs the token exchange; the sidecar never sees the access token
+The sidecar is built and documented in `ARCHITECTURE_BUILT.md` §3.5–§3.6: Node Playwright on a
+pinned image, scripts bind-mounted, route interception, 256 MiB `/dev/shm`, the engine keeping
+the token exchange, window gating at 08:00–08:30 IST with 5 attempts per IST day. What remains
+is verification and one operator action, not code:
+
+- [ ] **run it against the real `auth.dhan.co`.** A four-step fixture proves the mechanics; it
+      says nothing about whether Dhan tolerates an automated browser. This is the only remaining
+      unknown that can invalidate the design
+- [ ] **`DHAN_BROWSER_URL` is absent from the VPS `.env`**, so automation is off on the live box.
+      Operator action — `.env` is operator-owned
+- [ ] screenshot on failure was **not** built. It returns last URL, page title and the first
+      twelve lines of visible text instead, which identifies the stuck field without managing a
+      screenshot volume
+- [ ] randomised start was **not** built, deliberately: five attempts spread across thirty
+      minutes already has no fixed second
 
 ### Phase 7 — deploy plumbing, remainder
 
 - [ ] `release_manager/tests/` shell suites
 - [ ] `.github/workflows/ci.yml` covering Rust, console, shell and container
-- [ ] measure peak RSS during a real login before deciding on any resize
+- [ ] **deploy the postgres service.** Written in `compose.algo_engine.yml` but never started;
+      needs `POSTGRES_PASSWORD` and `DATABASE_URL` in the VPS `.env` first, which is operator work
+- [ ] resize decision — Chromium's peak is now measured at **167 MiB**, not the 300–500 MB
+      assumed. The remaining measurement is peak RSS with Postgres and a login running together
 
 ### Phase 8 — strategy
 
@@ -221,6 +256,66 @@ WebSocket subscribe layer it depends on is reserved by the operator.
 - [ ] strike window against `Catalog`, with hysteresis
 - [ ] compare against `PV(W)`, not undiscounted `W`
 - [ ] margin cache; rank on `expected_net / margin`; peak-concurrent-margin accounting
+
+---
+
+## Log addendum — 2026-09-20 (later): phases 9–14 built
+
+The design settled earlier the same day was implemented end to end, in seven commits, each
+compiling and passing on its own. Baseline after: **136 Rust tests, 57 console tests, clippy
+clean under `-D warnings`.** The console tests went from 41.
+
+`ARCHITECTURE_PLAN.md` was revised a second time as a result — §2 through §8 of the morning's
+version described the console, market calendar, pipeline, metrics, control switches, data layer
+and Postgres deployment, all of which now exist. They moved to `ARCHITECTURE_BUILT.md` §9–§14
+and the plan renumbered. The plan went from 716 lines to 341 and everything in it is genuinely
+unbuilt, which is the only property that makes the split worth having.
+
+**Three bugs were found by building, not by reviewing:**
+
+- **The kill switch took up to 21 hours to engage.** `POST /api/control/kill_switch` wrote the
+  setting and answered 200, but the run loop only re-read settings at a cycle boundary — and
+  outside market hours the next boundary is the following morning. The endpoint now signals the
+  loop, which races it against the cycle sleep. A kill switch that reports success and does
+  nothing is the worst possible failure mode for the one control that exists to stop losses.
+- **Percentiles were wrong at p50.** The rounding form `(p·(n−1)+50)/100` put p50 of `1..=100`
+  at 51. Corrected to nearest-rank `ceil(p·n/100) − 1` — and the test was kept rather than
+  adjusted to match the code, which was the tempting shortcut.
+- **`SystemTime` binds to Postgres `TIMESTAMP`, not `DATE`**, so every `trading_day` parameter
+  failed with `error serializing parameter 0`. Caught by a test against a real database, which
+  is the only place it could have been caught.
+
+**What was deliberately not built**, recorded so the next reader does not treat it as oversight:
+
+- The **hot `.bin` append log**. It exists to keep internal trade decisions off the database
+  during market hours, and those records do not exist yet. Writing it now yields a writer with
+  no caller, which README rule 4 forbids. Correction to an earlier assumption: "durable writes
+  should be binary" does not generalise — Dhan postbacks journal verbatim as JSONL, and verbatim
+  is the *correct* shape for a webhook body, because you cannot re-derive a field the struct did
+  not anticipate.
+- The **empirical market-open guard**. It needs a subscribed feed to mean anything.
+- A **`TradingEngine` console panel**. The trading engine is already the tenth pipeline stage
+  rendering as blocked; a panel whose every cell reads `NOT BUILT` is a placeholder in panel
+  form.
+- `Capability::Blocked`, `Flowchart`'s `Node.tsx`/`Edge.tsx`, `Facts.tsx`, `Switch.tsx`, and
+  `storage/settings.rs` as a separate file. Each was in the plan and each would have been an
+  abstraction with one user.
+
+**The no-placeholder contract was proven, not asserted.** Loaded against the live engine the
+page showed **32 NOT BUILT cells and 11 waiting cells** — and that is the honest picture, since
+nothing about profit, orders or arbitrage legs exists. Three layout faults surfaced only by
+rendering in Chromium: the flowchart SVG was magnified **2.4×** by filling a twelve-column panel
+so 9.5 px labels painted at 23 px; `.grid` left voids without `align-items: start`; and the
+pipeline panel needed span 12 or the stage labels wrapped.
+
+Two console regressions were caught by tests that already existed, and in both the reflex was to
+weaken the assertion. `SubscriptionTelemetry` dropped the per-underlying chain list and the
+dropped-underlying sentence; `LinkStatus` lost the error span that is the only surface showing
+why the stream is down. Both were restored instead.
+
+**Not deployed.** Everything above is local. The VPS still runs `0.1.1-dev.73.g8f3b98c6e`
+without Postgres, and `data/market/holidays.txt` is empty, so a holiday currently reads as a
+trading day.
 
 ---
 
@@ -321,21 +416,26 @@ Existing Headers.
 
 | question | why it matters | status |
 |---|---|---|
-| Does Dhan's login page tolerate an **automated browser**? | Phase 3 rests entirely on it, and nothing has tested it. The CDP browser used this session only opened the consent page; credential and TOTP fields were never filled | **open, gates Phase 3** |
-| Who owns login timing — the engine's retry loop or the 08:00–08:30 scheduler? | they are two independent drivers. `engine.rs` already demands a token at boot at any hour, so a scheduler on top means either the engine invokes the sidecar on demand, or the loop must tolerate being tokenless outside the window | **open, decide before writing Phase 3** |
-| Should login retry share the feed's backoff? | it does today. One backoff serves auth, the instrument load and the socket, so a sidecar called from `cycle()` would run ~144 Dhan logins a day against a design specifying one | **no — needs its own limit, §3.6.2** |
-| What causes the WebSocket resets? | the stale-app-credentials theory is withdrawn now the 401 is disproven, and market hours never fit well either | open again |
-| Does `consentApp-login` round-trip a `state` parameter? | a nonce would be cleaner than exchange-then-validate | unverified |
-| Does Dhan sign order postbacks? | decides whether anything downstream may trust the body | unverified |
+| Does Dhan's login page tolerate an **automated browser**? | the sidecar is built and proven against a fixture, which says nothing about the real page. It is the only open question that can invalidate a design rather than just a number | **open, and now the top one** |
 | Is the Data API subscription active? | `DH-902` means the socket opens and no data arrives | unverified |
 | Can Ticker and Full subscriptions share one connection? | if not, spots need their own socket and the option margin rises from 55 to 270 | unverified |
 | Is there a rate limit on subscribe messages? | 51 messages go out back to back at the open | unverified |
 | Does the 5,000 cap count instruments or subscriptions? | decides whether a mode change on a security double-counts | unverified |
+| What causes the WebSocket resets? | the stale-app-credentials theory is withdrawn now the 401 is disproven, and market hours never fit well either | open again |
+| Does `consentApp-login` round-trip a `state` parameter? | a nonce would be cleaner than exchange-then-validate | unverified |
+| Does Dhan sign order postbacks? | decides whether anything downstream may trust the body | unverified |
 
-Resolved since the last entry: Dhan's second factor **is** a TOTP, confirmed by generating
-`411394` from the enrolment seed and matching an independent implementation. And
-`generate-consent` does **not** answer 401 — consent minting and the full manual login round
-trip both work, so the app credentials in `.env` are current and were never the problem.
+Resolved since the last entry:
+
+- **Who owns login timing** — the engine does, gated on the window. The sidecar is called from
+  the engine's own loop with window checks and a per-IST-day attempt cap, rather than a second
+  scheduler driving it. `ARCHITECTURE_BUILT.md` §3.6.
+- **Login retry has its own limit**, separate from the feed backoff — 5 attempts per IST day
+  inside 08:00–08:30, not the ~144 a shared backoff would have produced.
+- Dhan's second factor **is** a TOTP, confirmed by generating `411394` from the enrolment seed
+  and matching an independent implementation.
+- `generate-consent` does **not** answer 401 — consent minting and the full manual login round
+  trip both work, so the app credentials in `.env` are current and were never the problem.
 
 ---
 
