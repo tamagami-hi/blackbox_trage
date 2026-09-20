@@ -857,6 +857,17 @@ engine startup. The alternative — a one-shot `migrate` compose service, the pa
 sibling `boe_app` stack — was rejected: embedding removes a container, removes anything for
 `export.sh` to stage, and means a rollback tarball carries its own schema.
 
+**Correction to that reasoning.** "Removes anything to stage" was read as removing migrations
+from the deploy contract, and it does not — it moves the contract from the deploy step to the
+**build** step, which had no gate. The first release build after this landed failed with exit
+101 because the Dockerfile copied `Cargo.toml`, `.cargo`, `src` and `tests` but not
+`migrations`, so `include_str!` could not resolve. `.dockerignore` was not at fault: the file
+sat in the build context, visible to Docker and invisible to the compiler — the same shape as
+the `COPY .cargo` trap `export.sh` already guarded against. `export.sh` now asserts `COPY
+migrations` exists, and separately that the `.sql` count in `migrations/` equals the
+`include_str!` count in `db.rs`, because a second migration added to the directory and forgotten
+in `MIGRATIONS` compiles clean and ships a binary whose schema silently lags the repository.
+
 `0001_init.sql` creates `pipeline_run`, `limit_usage`, `setting_change`, `market_holiday`,
 `box_candidate`, `box_order`, `box_fill` and `pnl_day`. The trade-side tables exist with no rows
 because the execution path does not exist; the shapes are there so wiring it later is an
@@ -952,6 +963,10 @@ bug, so the next layout change can be checked the same way instead of by eye.
   through Playwright's actionability checks.
 - The binary contains 35,466 zmm references in `aws_lc_*_avx512` and `crc32fast`. They are
   CPUID-dispatched and harmless on AMD.
+- **A file in the Docker build context is not a file the compiler can see.** `include_str!`
+  resolves against the build stage's filesystem, so a path that exists in the repository and is
+  not excluded by `.dockerignore` still fails to compile unless something `COPY`s it. Cost one
+  broken release build; `export.sh` now gates on it.
 - **A Rust test file at the top level of `tests/` is its own integration-test crate.** Cargo
   auto-discovers `tests/*.rs`, so a file meant to be `#[path]`-included from `src/` fails to
   compile there. It must sit one directory deeper — `tests/pipeline/stages.rs`, not
