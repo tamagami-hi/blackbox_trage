@@ -23,7 +23,7 @@ export function LoginPanel() {
   };
 
   return (
-    <Panel title="Dhan login" span={4}>
+    <Panel title="Dhan login" span={3} tone="control">
       <Facts
         rows={[
           [

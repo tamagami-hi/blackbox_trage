@@ -124,7 +124,7 @@ export const ActivityLog = memo(function ActivityLog() {
   return (
     <Panel
       title="Logs and recent activity"
-      span={8}
+      span={12}
       aside={
         retention === null ? null : (
           <span className="mode">{retention} day retention</span>
@@ -135,39 +135,41 @@ export const ActivityLog = memo(function ActivityLog() {
         <Day key={day} day={day} />
       ))}
 
-      <table className="log-table" style={{ marginTop: "0.625rem" }}>
-        <thead>
-          <tr>
-            <th>time</th>
-            <th>type</th>
-            <th>context</th>
-          </tr>
-        </thead>
-        <tbody>
-          {live.length === 0 ? (
+      <div className="log-scroll">
+        <table className="log-table">
+          <thead>
             <tr>
-              <td colSpan={3} className="muted">
-                nothing yet this session
-              </td>
+              <th>time</th>
+              <th>type</th>
+              <th>context</th>
             </tr>
-          ) : (
-            live.map((event, index) => (
-              <tr key={`${event.at_ms}-${index}`} data-severity={event.severity}>
-                <td>{formatClock(event.at_ms)}</td>
-                <td>
-                  <span
-                    className="log-type"
-                    data-severity={event.severity as ActivitySeverity}
-                  >
-                    {event.severity}
-                  </span>
+          </thead>
+          <tbody>
+            {live.length === 0 ? (
+              <tr>
+                <td colSpan={3} className="muted">
+                  nothing yet this session
                 </td>
-                <td>{event.text}</td>
               </tr>
-            ))
-          )}
-        </tbody>
-      </table>
+            ) : (
+              live.map((event, index) => (
+                <tr key={`${event.at_ms}-${index}`} data-severity={event.severity}>
+                  <td>{formatClock(event.at_ms)}</td>
+                  <td>
+                    <span
+                      className="log-type"
+                      data-severity={event.severity as ActivitySeverity}
+                    >
+                      {event.severity}
+                    </span>
+                  </td>
+                  <td>{event.text}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
     </Panel>
   );
 });

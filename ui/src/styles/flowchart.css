@@ -1,32 +1,97 @@
 .flow {
   width: 100%;
-  max-width: 100%;
   height: auto;
   display: block;
   overflow: visible;
   flex: none;
 }
 
+.flow .node-box {
+  fill: var(--nested);
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+
+.flow g[data-shape="decision"] .node-box {
+  fill: #191d24;
+}
+
+.flow .store-rail {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+
 .flow .node-label {
   fill: var(--text);
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .flow .node-meta {
-  fill: var(--dim);
+  fill: var(--blocked);
   font-family: var(--mono);
   font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 .flow .dot {
   r: 4;
 }
 
-.flow .node-box {
-  fill: var(--nested);
+.flow .rail-label,
+.flow .edge-label {
+  fill: var(--blocked);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.flow .edge-label {
+  text-anchor: middle;
+}
+
+.flow .retry-label {
+  fill: var(--warn);
+  text-anchor: middle;
+}
+
+.flow .step-box {
+  fill: #14171d;
   stroke: var(--rule);
   stroke-width: 1;
+}
+
+.flow .step-index {
+  fill: var(--blocked);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.flow .step-label {
+  fill: var(--dim);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.flow .steps g[data-status="running"] .step-box {
+  stroke: rgba(88, 166, 255, 0.55);
+  fill: rgba(88, 166, 255, 0.08);
+}
+
+.flow .steps g[data-status="running"] .step-label {
+  fill: var(--text);
+}
+
+.flow .steps g[data-status="done"] .step-box {
+  stroke: rgba(63, 185, 80, 0.4);
+  fill: rgba(63, 185, 80, 0.06);
 }
 
 .flow g[data-status="idle"] .dot { fill: #3b414a; }
@@ -70,21 +135,18 @@
   animation: pulse 1.4s ease-in-out infinite;
 }
 
-.flow g[data-status="running"] .sheen {
-  animation: sheen 1.8s linear infinite;
-}
-
 .flow .sheen {
   fill: none;
   stroke: rgba(88, 166, 255, 0.85);
   stroke-width: 1.25;
-  stroke-dasharray: 38 308;
+  stroke-dasharray: 40 460;
   stroke-dashoffset: 0;
   opacity: 0;
 }
 
 .flow g[data-status="running"] .sheen {
   opacity: 1;
+  animation: sheen 2s linear infinite;
 }
 
 .flow .edge {
@@ -103,15 +165,21 @@
   animation: flow 0.7s linear infinite;
 }
 
+.flow .edge.retry[data-state="active"] {
+  stroke: var(--warn);
+  stroke-dasharray: 5 4;
+  animation: flow 0.7s linear infinite;
+}
+
 .flow .arrow {
   fill: #2a2f37;
 }
 
-.flow .edge[data-state="travelled"] + .arrow {
+.flow .arrow[data-state="travelled"] {
   fill: rgba(63, 185, 80, 0.5);
 }
 
-.flow .edge[data-state="active"] + .arrow {
+.flow .arrow[data-state="active"] {
   fill: var(--running);
 }
 
@@ -123,7 +191,7 @@
 
 @keyframes sheen {
   from {
-    stroke-dashoffset: 346;
+    stroke-dashoffset: 500;
   }
   to {
     stroke-dashoffset: 0;
@@ -137,5 +205,16 @@
   }
   50% {
     opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow .edge[data-state="active"],
+  .flow g[data-status="running"] .dot,
+  .flow g[data-status="running"] .sheen {
+    animation: none;
+  }
+  .flow g[data-status="running"] .sheen {
+    opacity: 0;
   }
 }

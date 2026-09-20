@@ -10,7 +10,7 @@ export const LivePipeline = memo(function LivePipeline() {
 
   if (stages === null) {
     return (
-      <Panel title="Live pipeline" span={8}>
+      <Panel title="Live pipeline" span={12}>
         <p className="muted">waiting for the engine</p>
       </Panel>
     );
@@ -21,7 +21,7 @@ export const LivePipeline = memo(function LivePipeline() {
   return (
     <Panel
       title="Live pipeline"
-      span={8}
+      span={12}
       aside={
         <Pill tone={armed(stages) ? "good" : "neutral"}>
           {`${done} of ${stages.length} done`}

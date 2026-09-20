@@ -35,7 +35,7 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
 
   if (latency === null) {
     return (
-      <Panel title="Latency universe" span={4}>
+      <Panel title="Latency universe" span={3}>
         <p className="muted">waiting for the engine</p>
       </Panel>
     );
@@ -67,7 +67,7 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
   ];
 
   return (
-    <Panel title="Latency universe" span={4} aside={<span className="mode">milliseconds</span>}>
+    <Panel title="Latency universe" span={3} aside={<span className="mode">milliseconds</span>}>
       <table className="measurements">
         <thead>
           <tr>

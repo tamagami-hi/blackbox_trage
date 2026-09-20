@@ -1,5 +1,6 @@
 import { memo, useState } from "react";
 import { api } from "../api/client";
+import { Hint } from "../components/Hint";
 import { Panel } from "../components/Panel";
 import { useEngine } from "../stores/engine";
 import type { SwitchView } from "../types/api";
@@ -19,11 +20,9 @@ function Row({
   return (
     <div className="switch">
       <span className="switch-name">
-        <button type="button" className="switch-help" title={entry.description}>
-          ?
-        </button>
         <span>{entry.label}</span>
       </span>
+      <Hint label={entry.label} text={entry.description} />
       <button
         type="button"
         className="toggle"
@@ -60,7 +59,7 @@ export const ControlSwitches = memo(function ControlSwitches() {
   };
 
   return (
-    <Panel title="Control switches" span={4} actionable>
+    <Panel title="Control switches" span={3} tone="control" actionable>
       {switches === null ? (
         <p className="muted">waiting for the engine</p>
       ) : (

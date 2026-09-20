@@ -48,24 +48,29 @@ impl Switch {
     pub(crate) const fn description(self) -> &'static str {
         match self {
             Self::BrokerAutomatedLogin => {
-                "Drive the Dhan consent page with the Playwright sidecar, using the account \
-                 id and PIN from .env and a TOTP generated in process. Off means the consent \
-                 URL is published for a human instead."
+                "Drives the Dhan consent page with the Playwright sidecar, using the account id \
+                 and PIN from .env and a TOTP generated in process. Attempts run only inside the \
+                 08:00-08:30 IST window, five per day. Leave it off to have the consent URL \
+                 published for a human to open instead."
             }
             Self::TelegramControl => {
-                "Accept inbound commands from the configured group so the bot can change trade \
-                 configuration, report status and hand over master control."
+                "Accepts inbound commands from the configured group, so the bot can change trade \
+                 configuration, report status, check the feed and hand over master control. The \
+                 group is the only authority; commands from anywhere else are ignored."
             }
             Self::TelegramUpdates => {
-                "Send outbound updates for trades, feed telemetry and login failures."
+                "Sends outbound notifications for trades, feed telemetry and login failures. \
+                 Messages are batched per box rather than per leg, because one busy moment would \
+                 otherwise reach the twenty-per-minute group ceiling."
             }
             Self::LiveTrading => {
-                "Place real orders. Cannot be switched off during a live session; use the kill \
-                 switch for that."
+                "Places real orders instead of paper ones. This cannot be switched off while a \
+                 session is live, deliberately: use the kill switch to stop trading mid-session."
             }
             Self::Kill => {
-                "Halt everything. The engine stops its cycle and releases the feed. During a \
-                 live session it also exits open positions, profit or loss."
+                "Halts the engine and releases the feed immediately. During a live session it \
+                 also closes every open position at whatever the result is, profit or loss. The \
+                 state survives a restart, so the engine comes back halted."
             }
         }
     }

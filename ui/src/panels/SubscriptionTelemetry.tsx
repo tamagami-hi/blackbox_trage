@@ -27,7 +27,7 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
     return (
       <Panel
         title="Subscription universe"
-        span={4}
+        span={3}
         aside={<Pill tone="off">not loaded</Pill>}
       >
         <Facts
@@ -51,7 +51,7 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
   return (
     <Panel
       title="Subscription universe"
-      span={4}
+      span={3}
       aside={<Pill tone={loaded.tone}>{loaded.label}</Pill>}
     >
       <Facts

@@ -26,7 +26,7 @@
 
   --gap: 10px;
   --pad: 12px;
-  --radius: 3px;
+  --radius: 0px;
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -36,6 +36,15 @@
 
   --label: 12rem;
   --row: 18px;
+
+  --fs-micro: 10px;
+  --fs-label: 11px;
+  --fs-body: 13px;
+  --fs-value: 15px;
+  --fs-lead: 21px;
+  --fs-hero: 30px;
+
+  --tone: var(--running);
 }
 
 * {
@@ -47,12 +56,19 @@ body {
   margin: 0;
   padding: 0;
   min-height: 100%;
+}
+
+html {
+  font-size: 13px;
+}
+
+body {
   background: var(--page);
   color: var(--text);
   font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 13px;
+  font-size: var(--fs-body);
   line-height: 1.45;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -65,6 +81,35 @@ body::before {
   background-image: radial-gradient(circle at 1px 1px, rgba(232, 234, 237, 0.045) 1px, transparent 0);
   background-size: 32px 32px;
 }
+
+::selection {
+  background: rgba(88, 166, 255, 0.28);
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: 1px solid var(--running);
+  outline-offset: 1px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2b313a transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #2b313a;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
 
 a {
   color: var(--running);

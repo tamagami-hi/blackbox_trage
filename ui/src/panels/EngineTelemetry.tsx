@@ -10,7 +10,7 @@ export const EngineTelemetry = memo(function EngineTelemetry() {
 
   if (snapshot === null) {
     return (
-      <Panel title="Engine telemetry" span={4}>
+      <Panel title="Engine telemetry" span={6} tone="telemetry">
         <p className="muted">waiting for the engine</p>
       </Panel>
     );
@@ -21,7 +21,8 @@ export const EngineTelemetry = memo(function EngineTelemetry() {
   return (
     <Panel
       title="Engine telemetry"
-      span={4}
+      span={6}
+      tone="telemetry"
       aside={<Pill tone={phaseTone(snapshot.phase)}>{snapshot.phase_label}</Pill>}
     >
       <Facts
@@ -57,11 +58,14 @@ export const EngineTelemetry = memo(function EngineTelemetry() {
         ]}
       />
       {reasons.length === 0 ? null : (
-        <ul className="reasons">
-          {reasons.map((reason) => (
-            <li key={reason}>{reason}</li>
-          ))}
-        </ul>
+        <div className="group">
+          <span className="group-label">Blocking readiness</span>
+          <ul className="blockers">
+            {reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        </div>
       )}
     </Panel>
   );

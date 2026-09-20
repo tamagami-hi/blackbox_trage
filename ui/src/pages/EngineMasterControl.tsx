@@ -18,10 +18,10 @@ export function EngineMasterControl() {
       <FeedTelemetry />
       <SubscriptionTelemetry />
       <LoginPanel />
-      <ActivityLog />
       <LatencyUniverse />
       <LivePipeline />
       <TradingEngine />
+      <ActivityLog />
     </div>
   );
 }
