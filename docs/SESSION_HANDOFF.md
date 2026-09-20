@@ -82,8 +82,20 @@ consumer and the thing that narrows any resize margin.
 
 ### Operator actions outstanding
 
-1. `DHAN_BROWSER_URL` is present but **empty** in the VPS `.env`, so automated login is off
-   there. The headed test it was waiting on has passed, so this is now the next step — but
+0. **First, press "Start a fresh login" on the console.** This needs no `.env` change and no
+   restart. `POST /api/dhan/login` wakes `wait_or_request` out of its sleep-until-08:00, so the
+   window does not apply — and that branch is reached even when the automatic five-a-day budget
+   is spent, so only Dhan's 25/day consent cap binds. Automation resolves to `None`, which is
+   recorded as `stage_blocked(AutoLogin, …)` rather than an error, and the deadline becomes
+   `LOGIN_TIMEOUT` of 300 s instead of the automated 200 s. Complete phone → TOTP → PIN inside
+   that; the code sits in the middle of the form, so start before fetching it.
+   The point is isolation. Manual auth is already proven, so this tests **only** the production
+   downstream chain — instrument master download, universe build, feed connect, pipeline — none
+   of which has ever run on that box: `/app/data` holds `activity/`, `execution/` and
+   `settings.json` and no `sessions/` at all. Get that working first and step 1 then tests
+   nothing but the sidecar. Do both at once and a failure does not say which half broke.
+1. `DHAN_BROWSER_URL` is present but **empty** in the VPS `.env`, and it is the only empty key of
+   the eighteen. The headed test it was waiting on has passed, so this is the next step — but
    **run the VPS sidecar test first, by POSTing `bb-login` directly from inside the box**, the
    same call as above. Setting the variable only arms the engine's 08:00–08:30 window, so a
    failure would not surface until the next morning and would not distinguish a sidecar fault
@@ -96,7 +108,8 @@ consumer and the thing that narrows any resize margin.
    **The variable is only half the gate.** `interactive_login` also requires the
    `broker automated login` switch, which is `false` by default in `Settings`, and `availability()`
    reports the switch unavailable while `DHAN_BROWSER_URL` is empty. So: set the variable, restart
-   the engine, then flip the switch in the console. Setting the variable alone changes nothing.
+   the engine so Docker re-reads `env_file`, then flip the switch in the console. Setting the
+   variable alone changes nothing.
 2. Populate `data/market/holidays.txt` from NSE's list; absent means weekends-only, so a
    holiday currently reads as a trading day.
 3. Rotate the Google OAuth client secret, exposed in screenshots during setup.
