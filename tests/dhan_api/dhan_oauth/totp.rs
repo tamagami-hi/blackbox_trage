@@ -59,7 +59,10 @@ fn seconds_remaining_counts_down_to_the_window_edge() {
 
 #[test]
 fn base32_decodes_the_rfc_4648_alphabet_and_ignores_padding_and_spaces() {
-    assert_eq!(decode_base32("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ").unwrap(), RFC_SECRET);
+    assert_eq!(
+        decode_base32("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ").unwrap(),
+        RFC_SECRET
+    );
     assert_eq!(
         decode_base32("gezd gnbv gy3t qojq gezd gnbv gy3t qojq").unwrap(),
         RFC_SECRET,
@@ -72,6 +75,9 @@ fn base32_decodes_the_rfc_4648_alphabet_and_ignores_padding_and_spaces() {
 fn base32_refuses_input_that_is_not_base32() {
     assert!(decode_base32("MFRGG1").is_err(), "1 is not in the alphabet");
     assert!(decode_base32("MFRGG!").is_err());
-    assert!(decode_base32("").is_err(), "an empty secret must not silently work");
+    assert!(
+        decode_base32("").is_err(),
+        "an empty secret must not silently work"
+    );
     assert!(decode_base32("====").is_err());
 }

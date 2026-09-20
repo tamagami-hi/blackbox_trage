@@ -36,8 +36,7 @@ pub(crate) fn postback_url() -> Result<Url> {
 }
 
 fn public_url(variable: &'static str) -> Result<Url> {
-    let configured =
-        std::env::var(variable).with_context(|| format!("Missing {variable}"))?;
+    let configured = std::env::var(variable).with_context(|| format!("Missing {variable}"))?;
     parse_public_route(variable, &configured)
 }
 

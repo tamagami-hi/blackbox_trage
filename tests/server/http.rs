@@ -17,7 +17,11 @@ fn readiness_names_every_reason_it_is_not_ready() {
             .reasons
             .contains(&"the engine is not in a ready phase")
     );
-    assert!(readiness.reasons.contains(&"no instrument universe is loaded"));
+    assert!(
+        readiness
+            .reasons
+            .contains(&"no instrument universe is loaded")
+    );
     assert!(
         readiness
             .reasons
@@ -83,7 +87,10 @@ fn a_frame_carries_the_limits_the_client_must_not_hardcode() {
     engine.feed_frame(16);
 
     let snapshot = engine.snapshot();
-    let at = snapshot.feed.last_frame_at_ms.expect("a frame was recorded");
+    let at = snapshot
+        .feed
+        .last_frame_at_ms
+        .expect("a frame was recorded");
     let frame = stream_frame(snapshot, at + 1_500, Duration::from_millis(250));
 
     assert_eq!(frame.feed_age_ms, Some(1_500));

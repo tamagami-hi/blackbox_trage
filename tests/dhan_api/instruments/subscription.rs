@@ -356,7 +356,13 @@ fn spot_is_never_subscribed_for_an_underlying_with_no_option_chain() {
             "51",
             SpotKind::Index,
         ),
-        spot(ExchangeSegment::NseEq, "NSE", "TCS", "11536", SpotKind::Equity),
+        spot(
+            ExchangeSegment::NseEq,
+            "NSE",
+            "TCS",
+            "11536",
+            SpotKind::Equity,
+        ),
         spot(
             ExchangeSegment::NseEq,
             "NSE",
@@ -378,11 +384,13 @@ fn spot_is_never_subscribed_for_an_underlying_with_no_option_chain() {
     assert!(subscribed.contains(&"2885"), "RELIANCE has a chain");
     assert!(!subscribed.contains(&"51"), "SENSEX has no chain here");
     assert!(!subscribed.contains(&"11536"), "TCS has no chain here");
-    assert!(!subscribed.contains(&"99999"), "a non-F&O equity must never appear");
+    assert!(
+        !subscribed.contains(&"99999"),
+        "a non-F&O equity must never appear"
+    );
     assert_eq!(catalog.report.spot_index, 1);
     assert_eq!(catalog.report.spot_equity, 1);
 }
-
 
 #[test]
 fn a_chain_with_no_spot_instrument_is_dropped_entirely() {

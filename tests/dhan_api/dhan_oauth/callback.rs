@@ -16,7 +16,10 @@ fn accepts_the_public_https_callback_and_a_loopback_one() {
         "http://127.0.0.1:8081/dhan/callback",
         "https://console.algogon.xyz/dhan/callback?app=blackbox",
     ] {
-        assert!(parse_public_route(REDIRECT_VARIABLE, url).is_ok(), "{url} must be accepted");
+        assert!(
+            parse_public_route(REDIRECT_VARIABLE, url).is_ok(),
+            "{url} must be accepted"
+        );
     }
 }
 
@@ -33,14 +36,19 @@ fn refuses_a_redirect_that_cannot_be_served_as_its_own_route() {
         "https://algogon.xyz/dhan/callback?tokenId=pinned",
         "https://algogon.xyz/dhan/{id}",
     ] {
-        assert!(parse_public_route(REDIRECT_VARIABLE, url).is_err(), "{url} must be refused");
+        assert!(
+            parse_public_route(REDIRECT_VARIABLE, url).is_err(),
+            "{url} must be refused"
+        );
     }
 }
 
 #[test]
 fn the_route_is_the_redirect_path_without_a_trailing_slash() {
     assert_eq!(
-        route_of(&parse_public_route(REDIRECT_VARIABLE, "https://algogon.xyz/dhan/callback/").unwrap()),
+        route_of(
+            &parse_public_route(REDIRECT_VARIABLE, "https://algogon.xyz/dhan/callback/").unwrap()
+        ),
         "/dhan/callback"
     );
 }
@@ -145,7 +153,6 @@ fn a_flood_of_callbacks_is_capped() {
         "an unauthenticated public route must not be an unbounded proxy to auth.dhan.co"
     );
 }
-
 
 #[test]
 fn the_postback_route_is_validated_the_same_way_as_the_callback() {
