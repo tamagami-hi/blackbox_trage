@@ -852,10 +852,25 @@ not ship — it earns its place with a second process. `sqlx`'s compile-time che
 either a live database at build time or a committed offline cache, which is not worth the build
 coupling for a handful of daily upserts.
 
-**Migrations are embedded** via `include_str!` against a `schema_migration` table and applied at
-engine startup. The alternative — a one-shot `migrate` compose service, the pattern used on the
-sibling `boe_app` stack — was rejected: embedding removes a container, removes anything for
-`export.sh` to stage, and means a rollback tarball carries its own schema.
+**Migrations are embedded** via `include_str!` against a `schema_migration` table, applied at
+engine startup and **retried at the top of every engine cycle** until they succeed. The
+alternative — a one-shot `migrate` compose service, the pattern used on the sibling `boe_app`
+stack — was rejected: embedding removes a container, removes anything for `export.sh` to stage,
+and means a rollback tarball carries its own schema.
+
+**The retry is not defensive padding; startup-only migration failed in production.** The first
+deploy carrying a postgres service raced Docker's DNS for the new service, logged
+`Temporary failure in name resolution`, degraded to file-only and never tried again — Postgres
+healthy, engine reporting unreachable, `schema_migration` absent. `depends_on:
+condition: service_healthy` is deliberately still **not** used, because it would stop the engine
+booting whenever Postgres is broken, which inverts the property below. `ensure_schema()` is
+guarded by a `migrated` flag so the settled path costs one atomic load, and a failed attempt
+does not set it.
+
+`Health::Ready` therefore means **connected and migrated**, not merely connected. Set by
+`connect()` alone it described a TCP session, which is exactly the misleading state the 15:45
+drain would have reported: DNS resolves by then, so the connection succeeds and the insert fails
+on absent tables. Every drain would have failed, every day, while the console read ready.
 
 **Correction to that reasoning.** "Removes anything to stage" was read as removing migrations
 from the deploy contract, and it does not — it moves the contract from the deploy step to the

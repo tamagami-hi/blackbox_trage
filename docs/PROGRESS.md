@@ -22,7 +22,7 @@ Status: `done` · `in progress` · `blocked` · `todo`
 | 4 | Access control: `console.algogon.xyz`, Cloudflare Access + Google, robots | **done** | one Google test user added; console login verified end to end |
 | 5 | `POST /dhan/order-updates` postback journal | **done** | verbatim, fsync before 200, 0600 |
 | 6 | Telegram notifier | **done** | bot + group configured, delivery verified end to end |
-| 7 | Deploy plumbing: `web/` + Caddy routing, VPS compose, export/deploy, CI | **partial** | deployed and live at 0.1.1-dev.73; postgres service written but not yet deployed; `release_manager/tests/` and CI still todo |
+| 7 | Deploy plumbing: `web/` + Caddy routing, VPS compose, export/deploy, CI | **partial** | live at 0.1.1-dev.87 with postgres up; `deploy.sh` now reports RAM/swap/disk; `release_manager/tests/` and CI still todo |
 | 8 | Box-spread strategy | todo | after 0–7 are solid |
 | 9 | Market calendar + session module, 15:45 reset | **done** | `src/market/`; holidays file unpopulated, empirical guard deferred |
 | 10 | Pipeline stage machine, ten stages | **done** | stages 7–10 report `blocked` with a reason, never faked green |
@@ -274,8 +274,10 @@ Built deliberately incomplete, each with its reason in `ARCHITECTURE_PLAN.md` §
 
 - [ ] `release_manager/tests/` shell suites
 - [ ] `.github/workflows/ci.yml` covering Rust, console, shell and container
-- [ ] **deploy the postgres service.** Written in `compose.algo_engine.yml` but never started;
-      needs `POSTGRES_PASSWORD` and `DATABASE_URL` in the VPS `.env` first, which is operator work
+- [ ] adopt `lib/resources.sh` in `status.sh`, which still prints one line of disk free while
+      `deploy.sh` now reports RAM, swap, disk, per-container memory and docker usage in MiB
+- [ ] alert when Postgres stays unreachable for a whole session. The console shows it and the
+      log repeats it every cycle, but nothing pages — same shape as the market-open guard
 - [ ] resize decision — Chromium's peak is now measured at **167 MiB**, not the 300–500 MB
       assumed. The remaining measurement is peak RSS with Postgres and a login running together
 
