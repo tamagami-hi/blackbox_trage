@@ -171,6 +171,34 @@ against undiscounted `W` rather than `PV(W)`, so part of the apparent edge over 
 ordinary financing carry; and margin is the real bottleneck, needing a margin cache, ranking on
 `expected_net / margin`, and peak-concurrent-margin accounting.
 
+### 3.1 Concurrency — decided ahead of the code
+
+Binding on the strategy work, so it is not re-litigated once there is an executor.
+
+**Everything is tokio async, on one runtime.** No second runtime, no rayon, no dedicated worker
+threads for new work. Future parallelism is tokio parallelism: `tokio::spawn` for independent
+tasks, `JoinSet` when a batch has to be awaited together, and `spawn_blocking` reserved for the
+two things that genuinely block — filesystem writes and CPU-bound parsing.
+
+**A trade holds everything else.** Searching for an opportunity and placing its four legs is a
+critical section: while it runs, the periodic work stands still. Concretely, a
+`tokio::sync::RwLock` guarding the trade cycle — background work takes a read guard, the
+executor takes the write guard. It must be `tokio::sync`, not `std::sync`, precisely because the
+guard is held across awaits on order placement.
+
+**Two things are exempt and must never take the guard**: outbound Telegram notification, and the
+control switches including the kill switch. A kill switch that waits for the trade it is trying
+to stop is not a kill switch. Both already run outside the engine cycle — notification through
+`telegram::notify`, controls through `POST /api/control/{switch}` on the HTTP task — so the
+exemption is the current shape, not new work.
+
+**The activity journal is also exempt, deliberately.** It stays on its own thread behind a
+channel, because the audit trail of a trade must be written *during* the trade. Putting it under
+the guard would mean the one moment worth recording is the one moment it cannot record.
+
+Why none of this is built yet: there is no executor to gate. A lock with a single reader and no
+writer is ceremony. It lands with the strategy, in the same commit as the first order path.
+
 ---
 
 ## 4. Open questions

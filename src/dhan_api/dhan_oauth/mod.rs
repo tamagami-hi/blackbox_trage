@@ -28,10 +28,14 @@ const AUTOMATED_TIMEOUT: Duration = Duration::from_secs(200);
 const RETRY_GAP: Duration = Duration::from_secs(20);
 const MAX_WINDOW_ATTEMPTS: u32 = 5;
 
-pub(crate) fn saved_credentials() -> Option<DhanCredentials> {
+async fn saved_credentials() -> Option<DhanCredentials> {
     let config = Config::from_env().ok()?;
     let now = time::OffsetDateTime::now_utc().unix_timestamp();
-    let session = session::load(&session::path(), &config, now).ok()??;
+    let path = session::path();
+    let session = tokio::task::spawn_blocking(move || session::load(&path, &config, now))
+        .await
+        .ok()?
+        .ok()??;
     let remaining = session.expires_at - now;
     println!(
         "Reusing the saved Dhan session, {} minutes left.",
@@ -47,7 +51,7 @@ pub(crate) async fn get_credentials(
     if let Some(drive) = forced {
         return Ok(login(engine, drive).await?.into());
     }
-    if let Some(existing) = saved_credentials() {
+    if let Some(existing) = saved_credentials().await {
         engine.stage_blocked(Stage::AutoLogin, "not needed; a saved session was reused");
         engine.stage_done(Stage::Authenticate, "reused the saved session");
         engine.stage_done(Stage::TokenCache, "session file still valid");
