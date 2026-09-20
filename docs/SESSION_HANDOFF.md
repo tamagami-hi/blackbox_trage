@@ -170,42 +170,23 @@ From `README.md`:
 
 ## 4. Architecture
 
-```
-src/
-  main.rs                load env, --dhan-login, --catalog, --totp, hand off to server::run
-  config.rs              .env loading + BLACKBOX_HOME runtime path resolution
-  control.rs             five switches over data/settings.json
-  pipeline.rs            ten stages; 7-10 report blocked with a reason
-  market/                clock.rs (IST arithmetic), session.rs (windows, market_state,
-                         15:45 reset), calendar.rs (weekends + holidays.txt)
-  metrics/               latency.rs (256-sample ring, nearest-rank p50/p99),
-                         limits.rs (four Dhan rate classes + the consent cap)
-  storage/               activity.rs (day-wise JSONL, 7-day retention),
-                         db.rs (tokio-postgres, embedded migrations, 3-state health),
-                         drain.rs (15:45 idempotent upsert)
-  telegram/              channel.rs, notify.rs — outbound only
-  dhan_api/
-    dhan_oauth/          consent flow, callback + postback path derivation, TOTP,
-                         session file (validates client_id AND api_key on reuse),
-                         browser.rs — the bb-login sidecar client
-    instrument_dl.rs     instrument master download, per-date
-    dhan_ws.rs           feed socket: connects, pongs, counts frames. NO subscribe yet
-    instruments/         master parse, segments, spot resolution, subscription authority,
-                         master list writer
-  execution/postback.rs  verbatim postback journal
-  server/                http (routes, SSE envelope, robots, X-Robots-Tag), engine
-                         supervision racing Wake::{Cycle,Reset,Control}, state snapshot
-                         + 200-entry event ring, startup report
-migrations/              0001_init.sql, embedded by include_str!
-ui/src/                  operator console — nine panels, one page, served at its own origin
-web/                     public static page: a clock, disclosing nothing
-```
+**The module tree lives in `ARCHITECTURE_BUILT.md` §2.3.** It was duplicated here and the copy
+was deleted rather than maintained — two trees describing one repository is how a stale one
+survives, and the built file is where a reader looking for structure will go first.
+
+What this section adds instead is the part a tree cannot express: what used to be here.
 
 **Deleted, do not recover:** `src/access_token/`, `dhan_auth.rs`, `AuthMode`, `select_mode`,
 `plan.rs`, `chain.rs`, `src/notify/` (now `src/telegram/`), and
 `dhan_oauth/window.rs` + `instruments/trading_day.rs` (both absorbed by `market/clock.rs`, so
 two copies cannot disagree about the date). The strike window will be **rewritten against
 `Catalog`**.
+
+**Never created, and the plan asked for each:** `storage/settings.rs`, `flowchart/Node.tsx`,
+`flowchart/Edge.tsx`, `components/Facts.tsx`, `components/Switch.tsx`,
+`panels/TradingEngine.tsx`. Every one would have been an abstraction with a single user.
+Reasoning in `ARCHITECTURE_BUILT.md` §2.3 — do not reintroduce them from the plan, which no
+longer mentions them.
 
 ### Auth — one path
 

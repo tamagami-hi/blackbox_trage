@@ -93,6 +93,83 @@ second-by-second basis, during market hours only.
 - **Quotes can be up to a second stale.** Material for a box, where the edge is a few rupees
   against a width. `feed_age_ms` exists so a stale book is visible rather than assumed fresh.
 
+### 2.3 Module layout
+
+Grouped by concern, one file per concern, shallowest path that still names it — README's rule.
+This is the tree as it stands, annotated with where forward work lands, because the useful
+question is which existing file a change belongs in.
+
+```
+src/
+  main.rs                   --dhan-login, --catalog, --totp, then server::run
+  config.rs                 .env, BLACKBOX_HOME, DATABASE_URL
+  control.rs                five switches over data/settings.json
+  pipeline.rs               ten stages; 7-10 report blocked with a reason
+  market/
+    clock.rs                IST arithmetic, day numbers, ISO dates
+    session.rs              login window, session, 15:45 reset, market_state
+    calendar.rs             weekends + data/market/holidays.txt        file unpopulated
+  metrics/
+    latency.rs              256-sample ring, last/p50/p99              5 of 6 not_built
+    limits.rs               the four Dhan classes + the consent cap
+  storage/
+    activity.rs             day-wise JSONL, severity, 7-day retention
+    db.rs                   tokio-postgres, embedded migrations, 3-state health
+    drain.rs                15:45 idempotent upsert of stages and limits
+  telegram/
+    channel.rs  notify.rs   outbound only
+  dhan_api/
+    dhan_oauth/             consent, callback gate, session file, TOTP,
+                            browser.rs = the bb-login client
+    instrument_dl.rs        master download, per-date
+    instruments/            master parse, segments, spot resolution, subscription
+                            authority, master list writer
+    dhan_ws.rs              connects, pongs, counts frames. NO subscribe
+  execution/
+    postback.rs             verbatim journal
+  server/
+    engine.rs               supervised loop racing Wake::{Cycle,Reset,Control}
+    http.rs  state.rs  report.rs
+migrations/                 0001_init.sql, embedded by include_str!
+```
+
+```
+ui/src/
+  main.tsx  App.tsx         App is the shell
+  api/client.ts             state, stream, login, control, activity
+  stores/engine.ts          narrow slices; frontend latency computed here
+  types/api.ts              Metric<T>, Capability, pipeline, switches
+  pages/
+    EngineMasterControl.tsx
+  panels/                   nine panels, all reading Metric<T>
+  flowchart/Flowchart.tsx   hand-authored SVG, exports edgeState
+  components/
+    Panel.tsx  Pill.tsx  Value.tsx  LinkStatus.tsx  Timeline.tsx
+  styles/
+    tokens.css  console.css  flowchart.css            imported by styles.css
+ui/tests/                   mirrors ui/src/, never beside it
+```
+
+**Four modules the plan specified that were deliberately not created.** Each would have been an
+abstraction with one user, which README rule 3 forbids:
+
+- `storage/settings.rs` — switch persistence is `control.rs`'s own concern and is ~40 lines. A
+  separate file would split one struct from the only code that reads it.
+- `flowchart/Node.tsx` and `Edge.tsx` — nodes and edges are data in one array each. Splitting
+  them adds two files and two prop interfaces to describe a `<rect>` and a `<path>`.
+- `components/Facts.tsx` and `Switch.tsx` — the panels lay out their own rows, and a switch row
+  is four lines inside `ControlSwitches.tsx`.
+- `panels/TradingEngine.tsx` — the trading engine is the tenth pipeline stage and already
+  renders as blocked there. A panel whose every cell reads `NOT BUILT` is a placeholder in panel
+  form, which is the one thing the capability contract exists to prevent.
+
+**`Capability` shipped with two variants, not three.** `Blocked` was in the plan and was dropped
+because the pipeline already carries a blocked *status* with a reason attached. A second way to
+express the same state is how two sources of truth begin.
+
+**The engine must not gain a database dependency to boot.** `storage::db` returns a `Disabled`
+or `Unreachable` handle rather than failing, and `activity.rs` never touches it.
+
 ---
 
 ## 3. Authentication

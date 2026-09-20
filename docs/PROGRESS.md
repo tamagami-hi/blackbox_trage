@@ -30,6 +30,8 @@ Status: `done` · `in progress` · `blocked` · `todo`
 | 12 | Control switches with persistence | **done** | `data/settings.json`; caught a kill switch that took 21 h to engage |
 | 13 | Storage: activity JSONL, EOD drain, Postgres | **done** | hot `.bin` deliberately deferred — no records to write yet |
 | 14 | Console: Engine Master Control Page | **done** | nine panels, 32 NOT BUILT cells, 11 waiting; no placeholders |
+| 15 | Console pages two and three | todo | operator is designing them; `App.tsx` gains routing at page two |
+| 16 | Guards and data phases 9–14 left open | todo | holidays file, empirical market-open alert, hot `.bin`, inbound Telegram |
 
 ---
 
@@ -202,7 +204,10 @@ empirical market-open guard, and a `TradingEngine` panel.
 
 ---
 
-## Not started
+## Not done
+
+Everything below is outstanding. Items deliberately **not** being built are recorded as prose,
+never as unchecked boxes — a box that will never be ticked reads as forgotten work.
 
 ### Phase 1c — subscription universe
 
@@ -232,14 +237,38 @@ is verification and one operator action, not code:
 
 - [ ] **run it against the real `auth.dhan.co`.** A four-step fixture proves the mechanics; it
       says nothing about whether Dhan tolerates an automated browser. This is the only remaining
-      unknown that can invalidate the design
-- [ ] **`DHAN_BROWSER_URL` is absent from the VPS `.env`**, so automation is off on the live box.
-      Operator action — `.env` is operator-owned
-- [ ] screenshot on failure was **not** built. It returns last URL, page title and the first
-      twelve lines of visible text instead, which identifies the stuck field without managing a
-      screenshot volume
-- [ ] randomised start was **not** built, deliberately: five attempts spread across thirty
-      minutes already has no fixed second
+      unknown that can invalidate a design rather than a number
+- [ ] **`DHAN_BROWSER_URL` in the VPS `.env`**, then restart `bb-engine`. Until then automation
+      is off on the live box regardless of the window logic. Operator action — `.env` is
+      operator-owned
+
+Two items from the original checklist were **deliberately not built** and are closed, not
+pending. Failure returns the last URL, page title and first twelve lines of visible text rather
+than a **screenshot**, which identifies the stuck field without managing a screenshot volume.
+And the **randomised start** was dropped because five attempts spread across thirty minutes
+already has no fixed second, so a clock-derived RNG is machinery for a property continuous retry
+provides.
+
+### Phase 15 — console pages two and three
+
+- [ ] the operator is designing both. `App.tsx` gains routing at page two; the shell and the
+      `Metric<T>` contract are already in place, so this is pages rather than restructuring
+
+### Phase 16 — guards and data that phases 9–14 left open
+
+Built deliberately incomplete, each with its reason in `ARCHITECTURE_PLAN.md` §5:
+
+- [ ] **populate `data/market/holidays.txt`** from NSE's published annual list. The file is
+      absent and `calendar.rs` treats absent as weekends-only, so a holiday currently reads as a
+      trading day. Operator action
+- [ ] **empirical market-open guard** — calendar says open, no frame within minutes of 09:15,
+      raise a Telegram discrepancy alert and mark the state uncertain. Needs a subscribed feed
+      before it can mean anything, so it waits on Phase 1c
+- [ ] **hot `.bin` append log** at `storage/hot.rs` — waits on execution authoring records for
+      it. Writing it now is a writer with no caller
+- [ ] **inbound Telegram** — needed for the Spectator/Master indicator and command-driven
+      control. Long-polling, no exposed route, gated on a numeric user id rather than chat
+      membership, because a command path can trigger logins and forced logins are uncapped
 
 ### Phase 7 — deploy plumbing, remainder
 
@@ -265,11 +294,26 @@ The design settled earlier the same day was implemented end to end, in seven com
 compiling and passing on its own. Baseline after: **136 Rust tests, 57 console tests, clippy
 clean under `-D warnings`.** The console tests went from 41.
 
-`ARCHITECTURE_PLAN.md` was revised a second time as a result — §2 through §8 of the morning's
+`ARCHITECTURE_PLAN.md` was revised twice more as a result. §2 through §8 of the morning's
 version described the console, market calendar, pipeline, metrics, control switches, data layer
-and Postgres deployment, all of which now exist. They moved to `ARCHITECTURE_BUILT.md` §9–§14
-and the plan renumbered. The plan went from 716 lines to 341 and everything in it is genuinely
-unbuilt, which is the only property that makes the split worth having.
+and Postgres deployment, all of which now exist; they moved to `ARCHITECTURE_BUILT.md` §9–§14.
+A second pass then caught what the first had missed — the **module layout** was explicitly "the
+tree as it exists now", and the **capability contract** described a type that had shipped. Both
+moved to `ARCHITECTURE_BUILT.md` §2.3, along with the four modules the plan had specified and
+implementation had declined to create. The `## 7. Conventions` section was deleted rather than
+moved: it restated README, which is always in context, so it was a third copy of rules that
+already bind everything.
+
+The plan went **716 → 341 → 262 lines** across the day, and the residue is the useful part: a
+mapping from unbuilt work to the file that will hold it, which shows that nothing remaining
+needs a new top-level module except `storage/hot.rs`.
+
+The task list was restructured at the same time. `## Not started` became `## Not done`, because
+three of its five subsections described work that had started; phases 15 and 16 were added for
+the console pages and for the guards phases 9–14 left open; and two Phase 3 checkboxes were
+converted to prose. Those two — a failure screenshot and a randomised login start — were
+decided against, not deferred, and an unchecked box that will never be ticked reads as
+forgotten work rather than as a decision.
 
 **Three bugs were found by building, not by reviewing:**
 

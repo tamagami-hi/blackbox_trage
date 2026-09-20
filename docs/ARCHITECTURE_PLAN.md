@@ -1,39 +1,32 @@
 # Architecture plan — what is still to be built
 
-Revised 2026-09-20, twice. The first revision moved everything that worked into
-`ARCHITECTURE_BUILT.md`; the second removed the console, market calendar, pipeline, metrics,
-control and storage sections after phases 9–14 landed the same day. They are now
-`ARCHITECTURE_BUILT.md` §9–§14. What is left here is genuinely unbuilt.
+Revised 2026-09-20, three times in one day, because the day kept invalidating it. The first
+revision moved everything that worked into `ARCHITECTURE_BUILT.md`. The second removed the
+console, market calendar, pipeline, metrics, control and storage sections once phases 9–14
+landed — they are now `ARCHITECTURE_BUILT.md` §9–§14. The third removed the module layout and
+the capability contract, which had also become descriptions of code that exists.
+
+**Everything left in this file is unbuilt.** If a section here describes something you can run,
+it belongs in `ARCHITECTURE_BUILT.md` and moving it is the fix, not annotating it.
 
 Reading order for a new session: `README.md` for the rules, `ARCHITECTURE_BUILT.md` for the
 machine as it is, this file for what is being added, `PROGRESS.md` for how far along,
 `SESSION_HANDOFF.md` for environment and corrections, then `git log origin/main..HEAD`.
 
-Order of work: **backend first, then the console against real fields.** Nothing renders a
-number the engine did not produce.
-
 ---
 
-## 1. The contract that governs everything here
+## 1. The one rule this file is bound by
 
 > No placeholders. No dead static values.
 
-Now enforced by the type rather than by discipline, and restated here because it binds every
-field still to be added. `Metric<T> { value: Option<T>, capability }` crosses the wire and the
-UI renders three states a naive implementation would collapse into one `0`:
+It is no longer a convention to remember — `Metric<T> { value: Option<T>, capability }` makes it
+structural, and `ARCHITECTURE_BUILT.md` §2.3 and §14 carry the type and its rendering.
 
-| wire | capability | renders as |
-|---|---|---|
-| `null` | `built` | **waiting** — no data yet this session |
-| `null` | `not_built` | **NOT BUILT** — dimmed, non-alarming |
-| `0` | `built` | genuinely zero, and therefore meaningful |
-
-On a trading dashboard, confusing "the feed is dead" with "we never wrote that code" is how
-money is lost. So the **backend declares capability per metric** rather than the frontend
-guessing. A panel never invents a number, and a stub is visibly a stub.
-
-Anything added below must arrive as a `Metric<T>` with its capability flipped from `not_built`
-in the same change that makes it real. See `ARCHITECTURE_BUILT.md` §14 for the rendering side.
+It is restated here for one reason. **Everything below arrives as `not_built` first.** The
+console already reads 32 cells that way. So the rule for any work in this file is: a field ships
+as a `Metric<T>` with `capability: not_built`, and the capability flips in the same commit that
+makes the number real — never earlier, and never as a separate tidy-up commit that can be
+forgotten. A cell that reads `0` must mean zero.
 
 ---
 
@@ -153,13 +146,14 @@ re-subscribe thrash when spot sits between two strikes.
 
 ## 3. Trade execution — pipeline only
 
-Deliberately unbuilt, and deliberately shaped so wiring it later is an implementation behind
-an existing interface rather than a redesign. Built now: the state shapes, the SSE fields, the
-capability flags, the Postgres tables, and the console panels that read them — all reporting
-`not_built`.
+Deliberately unbuilt, and deliberately shaped so wiring it later is an implementation behind an
+existing interface rather than a redesign. The state shapes, SSE fields, capability flags,
+Postgres tables and the console panels that read them all exist already and report `not_built`;
+`ARCHITECTURE_BUILT.md` §13 and §14 cover them.
 
 Left for the strategy work: box enumeration, the depth gate, margin, order construction,
-placement, P&L, and the box-versus-broker delta.
+placement, P&L, and the box-versus-broker delta. `src/execution/` is where it lands, beside the
+postback journal.
 
 **The depth gate**, specified but unbuilt: a long box at `K1 < K2` is buy `C(K1)`, sell
 `C(K2)`, buy `P(K2)`, sell `P(K1)`. Buy legs need **ask** depth, sell legs need **bid** depth.
@@ -183,7 +177,7 @@ ordinary financing carry; and margin is the real bottleneck, needing a margin ca
 
 | question | why it matters | status |
 |---|---|---|
-| Does Dhan's login page tolerate an automated browser? | the sidecar rests on it; the fixture proves mechanics, not tolerance | **open, gates Phase 3** |
+| Does Dhan's login page tolerate an automated browser? | the sidecar is built and fixture-proven; if the real page blocks it, unattended operation is impossible and the design changes, not a number | **open, and the only one that can invalidate a design** |
 | Can Ticker and Full coexist on one connection? | the whole 4,945-on-one-socket plan | unverified |
 | Is there a rate limit on subscribe *messages*? | 51 go out back to back at the open | unverified |
 | Does 5,000 count instruments or subscriptions? | decides whether a mode change double-counts | unverified |
@@ -240,102 +234,29 @@ membership.
 
 ---
 
-## 6. Module layout
+## 6. Where the remaining work lands
 
-Grouped by concern, one file per concern, shallowest path that still names it — README's rule.
-The tree below is what **exists now**, annotated with what is still to be added to it, because
-the interesting question is no longer where a new module goes but which existing file a
-forward change lands in.
+The tree itself is `ARCHITECTURE_BUILT.md` §2.3, since it describes code that exists. What
+belongs here is only the mapping from unbuilt work to the file that will hold it — and the
+notable thing is that **nothing in this plan needs a new top-level module.**
 
-### 6.1 Backend — `src/`, Rust only
+| work | lands in | note |
+|---|---|---|
+| subscription universe (§2) | `dhan_api/instruments/` | rewritten against `Catalog`; `plan.rs` and `chain.rs` are deleted and must not be recovered |
+| the subscribe layer | `dhan_api/dhan_ws.rs` | **reserved to the operator** — a decoder was written and deleted at their request |
+| strategy and orders (§3) | `execution/` | beside the postback journal |
+| the hot `.bin` log (§5) | `storage/hot.rs` | the one genuinely new file, and only once execution authors records for it |
+| inbound Telegram (§5) | `telegram/` | the folder exists for this; long-polling, no route |
+| market-open guard (§5) | `market/session.rs` + `telegram/` | calendar already answers the first half |
+| console pages two and three | `ui/src/pages/` | `App.tsx` gains routing at page two |
+| the trading engine panel | `ui/src/panels/` | arrives with execution, not before |
 
-```
-src/
-  config.rs                 .env, BLACKBOX_HOME, DATABASE_URL
-  control.rs                five switches; live trading stays unavailable until §3
-  pipeline.rs               ten stages; 7-10 report blocked with a reason
-  market/
-    clock.rs                IST arithmetic, day numbers, ISO dates
-    session.rs              login window, session, 15:45 reset, market_state
-    calendar.rs             weekends + data/market/holidays.txt        ← file unpopulated
-  metrics/
-    latency.rs              256-sample ring, last/p50/p99              ← 5 of 6 not_built
-    limits.rs               the four Dhan classes + the consent cap
-  storage/
-    activity.rs             day-wise JSONL, severity, 7-day retention
-    db.rs                   tokio-postgres, embedded migrations, degraded mode
-    drain.rs                15:45 upsert of stages and limits
-                            ← hot.rs joins here when execution exists (§5)
-  telegram/
-    channel.rs  notify.rs   outbound only                              ← inbound is §5
-  dhan_api/
-    dhan_oauth/             auth only, now that window.rs has left
-    instruments/            ← subscription universe work lands here (§2)
-    dhan_ws.rs              ← the subscribe layer is reserved to the operator
-  execution/
-    postback.rs             journal                                    ← order paths are §3
-  server/
-    engine.rs               Wake::{Cycle,Reset,Control}
-    http.rs  state.rs  report.rs
-migrations/                 embedded by include_str!, applied at startup
-```
+Two constraints that bind all of it, both already load-bearing in the code:
 
-Two notes that are design, not layout, and that bind anything added:
+**A field ships as `Metric<T>` with `capability: not_built`**, flipping in the same commit that
+makes it real. §1.
 
-**Capability is enforced by the type.** `Metric<T> { value: Option<T>, capability }`
-serialising to `{"value": null, "capability": "not_built"}`. You cannot emit a bare number
-without declaring whether it means anything, which is what makes §1's contract structural
-rather than a convention someone forgets. `Capability` shipped with two variants, not three —
-`Blocked` was dropped because the pipeline already carries a blocked *status* with a reason, and
-a second way to say the same thing is how two sources of truth start.
-
-**The engine must not gain a database dependency to boot.** `storage::db` returns a `Disabled`
-or `Unreachable` handle rather than failing, and `activity.rs` never touches it.
-
-### 6.2 Frontend — `ui/`, served by axum
-
-`tower-http` `ServeDir` with an `index.html` fallback as the axum fallback, so API routes win
-and everything else serves the console. An absent build degrades to API-only.
-
-```
-ui/src/
-  main.tsx  App.tsx         App is the shell               ← gains routing at page two
-  api/client.ts             state, stream, login, control, activity
-  stores/engine.ts          narrow slices; frontend latency computed here
-  types/api.ts              Metric<T>, Capability, pipeline, switches
-  pages/
-    EngineMasterControl.tsx                                ← two more pages to come
-  panels/                   nine panels, all reading Metric<T>
-  flowchart/Flowchart.tsx   hand-authored SVG, exports edgeState
-  components/
-    Panel.tsx  Pill.tsx  Value.tsx  LinkStatus.tsx  Timeline.tsx
-  styles/
-    tokens.css  console.css  flowchart.css                 imported by styles.css
-ui/tests/                   mirrors ui/src/, never beside it
-```
-
-`Flowchart.tsx` stayed one file. The plan called for `Node.tsx` and `Edge.tsx`; the nodes and
-edges are data in one array each and splitting them into components would add two files and two
-prop interfaces to describe a `<rect>` and a `<path>`. `Facts.tsx` and `Switch.tsx` likewise did
-not appear — the panels lay out their own rows, and the switch row is four lines inside
-`ControlSwitches.tsx`. README rule 3: no abstraction until something concrete needs it.
-
-A `TradingEngine.tsx` panel was planned and **not built**. The trading engine is the tenth
-pipeline stage and already renders as blocked there; a whole panel whose every cell reads
-`NOT BUILT` is a placeholder in panel form, which is the one thing §1 forbids. It arrives with
-execution.
-
----
-
-## 7. Conventions this plan is bound by
-
-From `README.md`, applying to TypeScript as well as Rust:
-
-1. No comments in source. `release_manager/` shell is the sole exception.
-2. Tests only where a silent failure is expensive — auth, money/quantity/strike arithmetic,
-   order paths, and whether the interface can tell live data from stale. Tests live in `tests/`
-   and `ui/tests/`, never beside the code they cover.
-3. Plain, simple code. No hardening for threat models that do not apply.
-4. No leftover code. No `allow(dead_code)`. Zero warnings is the standing state.
-5. `.env` is operator-owned. No script reads, writes, chmods or deletes it.
-6. The commit message is the log.
+**The engine must not gain a dependency it cannot boot without.** `storage::db` answers
+`Disabled` or `Unreachable` rather than failing, and the activity journal never touches it.
+Anything new that talks to a datastore inherits that requirement — a trading engine taken down
+by its logging store is a worse failure than losing logs.
