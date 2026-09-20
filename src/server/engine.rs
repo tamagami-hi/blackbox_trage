@@ -221,11 +221,18 @@ pub(crate) async fn load_universe(engine: &EngineState, as_of: &str) -> Result<C
     );
 
     engine.stage_begin(Stage::InstrumentParse);
-    let master = match load_instrument_master(&instrument_path) {
-        Ok(master) => master,
-        Err(error) => {
+    let parse_path = instrument_path.clone();
+    let parsed = tokio::task::spawn_blocking(move || load_instrument_master(&parse_path)).await;
+    let master = match parsed {
+        Ok(Ok(master)) => master,
+        Ok(Err(error)) => {
             engine.stage_failed(Stage::InstrumentParse, format!("{error:#}"));
             return Err(error);
+        }
+        Err(error) => {
+            let detail = format!("the instrument parse task failed: {error}");
+            engine.stage_failed(Stage::InstrumentParse, detail.clone());
+            return Err(anyhow::anyhow!(detail));
         }
     };
     println!(

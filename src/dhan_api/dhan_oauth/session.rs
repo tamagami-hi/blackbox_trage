@@ -13,7 +13,20 @@ pub(super) fn path() -> PathBuf {
     crate::config::data_path("data/sessions/dhan_oauth.json")
 }
 
+#[cfg(test)]
 pub(super) fn save(path: &Path, session: &DhanSession) -> Result<()> {
+    let bytes = serde_json::to_vec(session).context("Cannot encode OAuth session")?;
+    write_bytes(path, &bytes)
+}
+
+pub(super) async fn store(path: PathBuf, session: &DhanSession) -> Result<()> {
+    let bytes = serde_json::to_vec(session).context("Cannot encode OAuth session")?;
+    tokio::task::spawn_blocking(move || write_bytes(&path, &bytes))
+        .await
+        .map_err(|error| anyhow::anyhow!("the session write task failed: {error}"))?
+}
+
+fn write_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
     reject_symlinks(path)?;
     let parent = path
         .parent()
@@ -23,9 +36,8 @@ pub(super) fn save(path: &Path, session: &DhanSession) -> Result<()> {
     let mut temporary = tempfile::NamedTempFile::new_in(parent)
         .context("Cannot create private OAuth session file")?;
     private_permissions(temporary.path(), 0o600)?;
-    let bytes = serde_json::to_vec(session).context("Cannot encode OAuth session")?;
     temporary
-        .write_all(&bytes)
+        .write_all(bytes)
         .context("Cannot write OAuth session")?;
     temporary
         .as_file()

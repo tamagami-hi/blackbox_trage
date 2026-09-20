@@ -210,7 +210,7 @@ async fn interactive_login(config: &Config, engine: &EngineState) -> Result<Dhan
                     match exchange_token(config, &token_id, AUTH_BASE).await {
                         Ok(session) => {
                             engine.stage_done(Stage::Authenticate, "token exchanged");
-                            session::save(&session::path(), &session)?;
+                            session::store(session::path(), &session).await?;
                             engine.stage_done(Stage::TokenCache, "session file written");
                             return Ok(session);
                         }
@@ -253,7 +253,7 @@ async fn interactive_login(config: &Config, engine: &EngineState) -> Result<Dhan
         match exchange_token(config, &token_id, AUTH_BASE).await {
             Ok(session) => {
                 engine.stage_done(Stage::Authenticate, "token exchanged");
-                session::save(&session::path(), &session)?;
+                session::store(session::path(), &session).await?;
                 engine.stage_done(Stage::TokenCache, "session file written");
                 return Ok(session);
             }

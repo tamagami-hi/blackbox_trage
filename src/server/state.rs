@@ -409,7 +409,11 @@ impl EngineState {
         self.sender.borrow().settings.value(switch)
     }
 
-    pub(crate) fn switch_set(&self, switch: Switch, value: bool) -> Result<SwitchView, String> {
+    pub(crate) async fn switch_set(
+        &self,
+        switch: Switch,
+        value: bool,
+    ) -> Result<SwitchView, String> {
         let market = self.market_state();
         let environment = environment(market);
         let settings = self.sender.borrow().settings;
@@ -423,8 +427,12 @@ impl EngineState {
 
         let mut updated = settings;
         updated.set(switch, value);
-        if let Err(error) = control::save(&control::path(), &updated) {
-            return Err(format!("could not persist the setting: {error:#}"));
+        let persisted =
+            tokio::task::spawn_blocking(move || control::save(&control::path(), &updated)).await;
+        match persisted {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => return Err(format!("could not persist the setting: {error:#}")),
+            Err(error) => return Err(format!("the settings write task failed: {error}")),
         }
         if switch == Switch::TelegramUpdates {
             crate::telegram::set_outbound_enabled(value);
