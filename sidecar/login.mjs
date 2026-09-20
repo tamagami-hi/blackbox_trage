@@ -3,7 +3,11 @@ import { chromium } from "playwright";
 const NAVIGATION_TIMEOUT_MS = 45_000;
 const SETTLE_TIMEOUT_MS = 12_000;
 const MAX_STEPS = 12;
-const BLOCKED_RESOURCES = new Set(["image", "font", "media", "stylesheet"]);
+const HEADED = process.env.DHAN_BROWSER_HEADED === "true";
+const SLOW_MO_MS = Number(process.env.DHAN_BROWSER_SLOW_MO_MS || 0);
+const BLOCKED_RESOURCES = HEADED
+  ? new Set(["font", "media"])
+  : new Set(["image", "font", "media", "stylesheet"]);
 
 const LAUNCH_ARGS = [
   "--disable-dev-shm-usage",
@@ -118,7 +122,11 @@ export async function runLogin({ consentUrl, redirectUrl, accountId, totp, pin }
   let browser;
 
   try {
-    browser = await chromium.launch({ headless: true, args: LAUNCH_ARGS });
+    browser = await chromium.launch({
+      headless: !HEADED,
+      slowMo: SLOW_MO_MS,
+      args: LAUNCH_ARGS,
+    });
     const context = await browser.newContext({
       viewport: { width: 1280, height: 900 },
       serviceWorkers: "block",
