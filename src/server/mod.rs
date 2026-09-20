@@ -27,7 +27,9 @@ pub(crate) async fn login_only() -> Result<()> {
         async move { http::serve(engine, addr).await }
     });
 
-    let outcome = crate::dhan_api::dhan_oauth::login(&engine).await;
+    let outcome =
+        crate::dhan_api::dhan_oauth::login(&engine, crate::server::state::LoginDrive::Scheduled)
+            .await;
     serving.abort();
 
     outcome.map(|_| {

@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use serde::Serialize;
 use tokio::sync::{Notify, watch};
@@ -347,10 +347,44 @@ impl Snapshot {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum LoginDrive {
+    Scheduled,
+    Manual,
+    Automated,
+}
+
+impl LoginDrive {
+    const fn code(self) -> u8 {
+        match self {
+            Self::Scheduled => 1,
+            Self::Manual => 2,
+            Self::Automated => 3,
+        }
+    }
+
+    const fn from_code(code: u8) -> Option<Self> {
+        match code {
+            1 => Some(Self::Scheduled),
+            2 => Some(Self::Manual),
+            3 => Some(Self::Automated),
+            _ => None,
+        }
+    }
+
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Scheduled => "scheduled",
+            Self::Manual => "manual",
+            Self::Automated => "automated",
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct EngineState {
     sender: Arc<watch::Sender<Snapshot>>,
-    login_requested: Arc<AtomicBool>,
+    login_request: Arc<AtomicU8>,
     login_signal: Arc<Notify>,
     control_signal: Arc<Notify>,
     holidays: Arc<Holidays>,
@@ -384,7 +418,7 @@ impl EngineState {
         let (sender, _) = watch::channel(initial);
         Self {
             sender: Arc::new(sender),
-            login_requested: Arc::new(AtomicBool::new(false)),
+            login_request: Arc::new(AtomicU8::new(0)),
             login_signal: Arc::new(Notify::new()),
             control_signal: Arc::new(Notify::new()),
             holidays: Arc::new(holidays),
@@ -480,9 +514,12 @@ impl EngineState {
         });
     }
 
-    pub(crate) fn request_login(&self) {
-        self.login_requested.store(true, Ordering::SeqCst);
-        self.note(EventKind::Login, "a fresh login was requested");
+    pub(crate) fn request_login(&self, drive: LoginDrive) {
+        self.login_request.store(drive.code(), Ordering::SeqCst);
+        self.note(
+            EventKind::Login,
+            format!("a fresh {} login was requested", drive.label()),
+        );
         self.login_signal.notify_one();
     }
 
@@ -490,8 +527,8 @@ impl EngineState {
         self.login_signal.notified().await;
     }
 
-    pub(crate) fn take_login_request(&self) -> bool {
-        self.login_requested.swap(false, Ordering::SeqCst)
+    pub(crate) fn take_login_request(&self) -> Option<LoginDrive> {
+        LoginDrive::from_code(self.login_request.swap(0, Ordering::SeqCst))
     }
 
     pub(crate) fn subscribe(&self) -> watch::Receiver<Snapshot> {

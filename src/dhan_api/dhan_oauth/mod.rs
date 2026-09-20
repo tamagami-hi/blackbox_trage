@@ -21,7 +21,7 @@ use crate::control::Switch;
 use crate::market::{clock, session as market};
 use crate::metrics::limits::{self, CONSENTS_PER_DAY};
 use crate::pipeline::Stage;
-use crate::server::state::{EngineState, EventKind, Phase};
+use crate::server::state::{EngineState, EventKind, LoginDrive, Phase};
 
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
 const AUTOMATED_TIMEOUT: Duration = Duration::from_secs(200);
@@ -40,9 +40,12 @@ pub(crate) fn saved_credentials() -> Option<DhanCredentials> {
     Some(session.into())
 }
 
-pub(crate) async fn get_credentials(engine: &EngineState, forced: bool) -> Result<DhanCredentials> {
-    if forced {
-        return Ok(login(engine).await?.into());
+pub(crate) async fn get_credentials(
+    engine: &EngineState,
+    forced: Option<LoginDrive>,
+) -> Result<DhanCredentials> {
+    if let Some(drive) = forced {
+        return Ok(login(engine, drive).await?.into());
     }
     if let Some(existing) = saved_credentials() {
         engine.stage_blocked(Stage::AutoLogin, "not needed; a saved session was reused");
@@ -53,10 +56,10 @@ pub(crate) async fn get_credentials(engine: &EngineState, forced: bool) -> Resul
     Ok(scheduled_login(engine).await?.into())
 }
 
-pub(crate) async fn login(engine: &EngineState) -> Result<DhanSession> {
+pub(crate) async fn login(engine: &EngineState, drive: LoginDrive) -> Result<DhanSession> {
     let config = Config::from_env()?;
     engine.login_requested();
-    match interactive_login(&config, engine).await {
+    match interactive_login(&config, engine, drive).await {
         Ok(session) => {
             engine.login_succeeded();
             println!("Dhan login complete. The session has been saved.");
@@ -97,8 +100,8 @@ async fn scheduled_login(engine: &EngineState) -> Result<DhanSession> {
             engine.login_window_wait(Some(remaining));
             let requested = wait_or_request(engine, Duration::from_secs(wait as u64)).await;
             engine.login_window_wait(None);
-            if requested {
-                return login(engine).await;
+            if let Some(drive) = requested {
+                return login(engine, drive).await;
             }
             continue;
         }
@@ -108,7 +111,7 @@ async fn scheduled_login(engine: &EngineState) -> Result<DhanSession> {
 
         while attempt < MAX_WINDOW_ATTEMPTS && market::login_window_open(clock::now_seconds()) {
             attempt += 1;
-            match login(engine).await {
+            match login(engine, LoginDrive::Scheduled).await {
                 Ok(session) => return Ok(session),
                 Err(error) => last_error = format!("{error:#}"),
             }
@@ -125,8 +128,10 @@ async fn scheduled_login(engine: &EngineState) -> Result<DhanSession> {
                     market::LOGIN_LABEL
                 ),
             );
-            if wait_or_request(engine, RETRY_GAP.min(Duration::from_secs(left as u64))).await {
-                return login(engine).await;
+            if let Some(drive) =
+                wait_or_request(engine, RETRY_GAP.min(Duration::from_secs(left as u64))).await
+            {
+                return login(engine, drive).await;
             }
         }
 
@@ -149,17 +154,18 @@ async fn scheduled_login(engine: &EngineState) -> Result<DhanSession> {
     }
 }
 
-async fn wait_or_request(engine: &EngineState, wait: Duration) -> bool {
+async fn wait_or_request(engine: &EngineState, wait: Duration) -> Option<LoginDrive> {
     tokio::select! {
-        () = tokio::time::sleep(wait) => false,
-        () = engine.wait_for_login_request() => {
-            engine.take_login_request();
-            true
-        }
+        () = tokio::time::sleep(wait) => None,
+        () = engine.wait_for_login_request() => engine.take_login_request(),
     }
 }
 
-async fn interactive_login(config: &Config, engine: &EngineState) -> Result<DhanSession> {
+async fn interactive_login(
+    config: &Config,
+    engine: &EngineState,
+    drive: LoginDrive,
+) -> Result<DhanSession> {
     let redirect = callback::redirect_url()?;
     let (_gate, mut candidates) = callback::begin(redirect.clone());
 
@@ -184,10 +190,13 @@ async fn interactive_login(config: &Config, engine: &EngineState) -> Result<Dhan
     println!("Open this Dhan login URL in your browser:\n{login_url}");
     println!("Callback will arrive at {redirect}");
 
-    let automation = if engine.switch_value(Switch::BrokerAutomatedLogin) {
-        browser::endpoint()
-    } else {
-        None
+    let automation = match drive {
+        LoginDrive::Manual => None,
+        LoginDrive::Automated => browser::endpoint(),
+        LoginDrive::Scheduled if engine.switch_value(Switch::BrokerAutomatedLogin) => {
+            browser::endpoint()
+        }
+        LoginDrive::Scheduled => None,
     };
     let deadline = Instant::now()
         + if automation.is_some() {
@@ -201,7 +210,11 @@ async fn interactive_login(config: &Config, engine: &EngineState) -> Result<Dhan
             engine.stage_begin(Stage::AutoLogin);
             engine.note(
                 EventKind::Login,
-                "the browser sidecar is driving the consent page",
+                if drive == LoginDrive::Automated {
+                    "the browser sidecar is driving the consent page, forced from the console"
+                } else {
+                    "the browser sidecar is driving the consent page"
+                },
             );
             match browser::drive(&endpoint, &login_url, redirect.as_str()).await {
                 Ok(token_id) => {
@@ -231,10 +244,18 @@ async fn interactive_login(config: &Config, engine: &EngineState) -> Result<Dhan
         }
         None => engine.stage_blocked(
             Stage::AutoLogin,
-            if browser::endpoint().is_some() {
-                "the broker automated login switch is off"
-            } else {
-                "automation is off; DHAN_BROWSER_URL is not set"
+            match drive {
+                LoginDrive::Manual => {
+                    "a manual login was requested, so the sidecar was skipped deliberately"
+                }
+                LoginDrive::Automated => {
+                    "automation was forced but DHAN_BROWSER_URL is not set, so there is no \
+                     sidecar to call"
+                }
+                LoginDrive::Scheduled if browser::endpoint().is_some() => {
+                    "the broker automated login switch is off"
+                }
+                LoginDrive::Scheduled => "automation is off; DHAN_BROWSER_URL is not set",
             },
         ),
     }

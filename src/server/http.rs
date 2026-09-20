@@ -24,8 +24,10 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use crate::control::Switch;
 use crate::dhan_api::dhan_oauth::callback::{self, Delivery};
 use crate::execution::postback;
+use crate::pipeline::Stage;
 use crate::server::state::{
-    EngineState, FEED_SILENCE_LIMIT_MS, PROFILE, Phase, PostbackOutcome, Snapshot, now_millis,
+    EngineState, EventKind, FEED_SILENCE_LIMIT_MS, LoginDrive, PROFILE, Phase, PostbackOutcome,
+    Snapshot, now_millis,
 };
 use crate::storage::activity;
 use crate::telegram::{Severity, notify};
@@ -64,6 +66,7 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
         .route("/api/state", get(api_state))
         .route("/api/stream", get(api_stream))
         .route("/api/dhan/login", post(api_dhan_login))
+        .route("/api/dhan/login/automated", post(api_dhan_login_automated))
         .route("/api/control/{switch}", post(api_control))
         .route("/api/activity", get(api_activity));
 
@@ -279,7 +282,25 @@ async fn dhan_callback(RawQuery(query): RawQuery) -> Response {
 }
 
 async fn api_dhan_login(State(state): State<EngineState>) -> Response {
-    if state.snapshot().login.pending {
+    start_login(&state, LoginDrive::Manual)
+}
+
+async fn api_dhan_login_automated(State(state): State<EngineState>) -> Response {
+    start_login(&state, LoginDrive::Automated)
+}
+
+fn refused(state: &EngineState, detail: &str) -> Response {
+    state.stage_blocked(Stage::AutoLogin, detail);
+    state.note(EventKind::Login, format!("login request refused: {detail}"));
+    encoded(
+        StatusCode::CONFLICT,
+        &serde_json::json!({ "requested": false, "detail": detail }),
+    )
+}
+
+fn start_login(state: &EngineState, drive: LoginDrive) -> Response {
+    let snapshot = state.snapshot();
+    if snapshot.login.pending {
         return encoded(
             StatusCode::CONFLICT,
             &serde_json::json!({
@@ -288,13 +309,36 @@ async fn api_dhan_login(State(state): State<EngineState>) -> Response {
             }),
         );
     }
-    state.request_login();
+
+    if drive == LoginDrive::Automated {
+        if state.switch_value(Switch::LiveTrading) {
+            return refused(
+                state,
+                "live trading is on; re-authenticating now could invalidate the token the live \
+                 session is trading on. Use the kill switch first if this is deliberate.",
+            );
+        }
+        if !snapshot.login.browser_configured {
+            return refused(
+                state,
+                "DHAN_BROWSER_URL is not set, so there is no sidecar to drive the consent page",
+            );
+        }
+    }
+
+    state.request_login(drive);
     encoded(
         StatusCode::ACCEPTED,
         &serde_json::json!({
             "requested": true,
-            "detail": "the engine will discard any saved session and start a fresh Dhan login; \
-                       the URL appears in login.consent_url within a few seconds",
+            "detail": match drive {
+                LoginDrive::Automated =>
+                    "the sidecar will drive the consent page now, ignoring the login window and \
+                     the automated login switch; watch the pipeline for auto login",
+                _ =>
+                    "the engine will discard any saved session and start a fresh Dhan login; the \
+                     URL appears in login.consent_url within a few seconds",
+            },
         }),
     )
 }
