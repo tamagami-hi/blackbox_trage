@@ -10,52 +10,98 @@ without losing context. Supersedes all earlier handoffs.
 
 ## 0. Where progress actually stops
 
-**Nothing is blocked on code.** Phases 9–14 landed on 2026-09-20 — market calendar and session
-module, the ten-stage pipeline, latency and limit metrics, five control switches, the activity
-journal and Postgres, and the Engine Master Control console page. `ARCHITECTURE_BUILT.md`
-§9–§14 carries the reasoning.
+**The automated login works against the real Dhan page. That was the last assumption that
+could have invalidated the design, and it held.**
 
-What is left is **one unverified assumption and a handful of operator actions.**
+Verified 2026-09-20 14:19 IST, driving the sidecar exactly as the VPS will (`server.mjs` →
+`runLogin`) but headed, with the operator watching. Chrome opened
+`auth.dhan.co/login/consentApp-login`, walked accountId → TOTP → PIN → authorise, and the route
+interceptor caught `tokenId` at the redirect. **33 s wall clock at `slowMo=400`**, so unattended
+and unthrottled it sits comfortably inside the 08:00–08:30 window. The tokenId then exchanged
+through `consumeApp-consent` for a 402-character access token expiring `2026-09-21T14:19:21` —
+the whole chain, not merely a tokenId appearing.
 
-### The one thing that can still invalidate a design
+No anti-bot challenge, no CAPTCHA, no device check. `login.mjs` needed no page-specific
+selectors: the generic "fill the empty visible inputs, click the first plausible button" walk
+handles Dhan's real form, including its one-character-per-box TOTP split.
 
-**Whether Dhan's login page tolerates an automated browser is still unverified.** The `bb-login`
-sidecar is built, pinned and proven end to end *against a four-step fixture* inside the real
-image — tokenId returned in 5.6 s locally, 7.6 s on the VPS, 167 MiB peak. It has never been
-pointed at `auth.dhan.co`. A CDP-attached Chromium used in an earlier session only *opened* the
-consent page; the credential and TOTP fields were never filled, so the timeouts recorded then
-are not evidence either way.
+Reproducing it:
 
-Everything downstream — the feed, the universe, the strategy — assumes an unattended token
-arrives each morning. If Dhan blocks automation, that assumption fails and the design changes,
-not just a number.
+```sh
+cd sidecar && PORT=8090 ADDRESS=127.0.0.1 DHAN_BROWSER_HEADED=true \
+  DHAN_BROWSER_SLOW_MO_MS=400 node server.mjs      # window appears per request, not at boot
+# mint consent: POST https://auth.dhan.co/app/generate-consent?client_id=$DHAN_CLIENT_ID
+#   headers app_id / app_secret; take consentAppId
+# TOTP: ./target/debug/blackbox_trage --totp        # fetch it LAST, 30 s window
+# POST http://127.0.0.1:8090/login with
+#   consentUrl https://auth.dhan.co/login/consentApp-login?consentAppId=<id>
+#   redirectUrl $DHAN_REDIRECT_URL, accountId, totp, pin
+```
+
+Two traps that cost time. Headed Playwright wants `chromium-1243` in `~/.cache/ms-playwright`
+and the cache held only `chromium_headless_shell-1243` — precisely why headless always worked
+and headed failed; `npx --yes playwright@1.63.0 install chromium` inside `sidecar/` fixes it.
+And `ConsentResponse.consent_status` maps to `consentAppStatus`, not `consentStatus`. Each
+attempt spends one of the 25 daily consents.
+
+### The redirect URL is not served in the automated path
+
+Worth stating because it is easy to read the result the other way. The tokenId never reaches
+`https://algogon.xyz/dhan/callback` when the sidecar drives the login. `login.mjs` matches the
+redirect on its route interceptor and calls `route.abort()` before the request leaves the
+browser, then hands the token back over HTTP. `DHAN_REDIRECT_URL` is therefore **two different
+things**: a real address Dhan 302s to in the manual flow, where Caddy proxies `/dhan/*` to the
+engine, and merely a **pathname to pattern-match** in the automated flow, where nothing is
+served.
+
+Not inference — evidence. `consumeApp-consent` accepted that same tokenId afterwards, and a
+single-use token would have been refused had the public callback already consumed it.
+
+The consequence is good: automated login depends on neither Caddy, DNS, Cloudflare nor TLS, and
+there is no race where the callback endpoint and the engine both try to exchange one tokenId.
+
+### Confirmed working on the live box
+
+`0.1.1-dev.99.ge9133d9d0`, all four containers up. The two bugs fixed this session are
+verified in production: `database: "ready"` with 9 tables and `0001_init` applied (was
+`unreachable` with 0 tables), and the SSE heartbeat gives 6 frames in 6 s on an idle engine
+with uptime advancing. Cost is negligible: engine 13.71 MiB at 0.02% CPU, 435 MiB of 930 MiB
+available, swap barely touched. `bb-postgres` idles at 3.45% CPU, the only non-trivial
+consumer and the thing that narrows any resize margin.
 
 ### Operator actions outstanding
 
-`.env` is operator-owned, so none of these are agent work:
+1. `DHAN_BROWSER_URL` is present but **empty** in the VPS `.env`, so automated login is off
+   there. The headed test it was waiting on has passed, so this is now the next step — but
+   **run the VPS sidecar test first, by POSTing `bb-login` directly from inside the box**, the
+   same call as above. Setting the variable only arms the engine's 08:00–08:30 window, so a
+   failure would not surface until the next morning and would not distinguish a sidecar fault
+   from a scheduler one. Then set it to `http://login:8090/login`.
+   Sample `docker stats bb-login` during that run: `mem_limit` is 512 MiB, sized from a 167 MiB
+   *fixture* peak, and the real page is an SPA. The box has ~435 MiB of 930 MiB free, so this is
+   the first time the limit meets real pressure. A peak above ~350 MiB means it needs revisiting.
+   The VPS runs `mcr.microsoft.com/playwright:v1.63.0-noble`, the same 1.63.0 proven above, and
+   the image ships its own browsers, so there is no version skew to worry about.
+2. Populate `data/market/holidays.txt` from NSE's list; absent means weekends-only, so a
+   holiday currently reads as a trading day.
+3. Rotate the Google OAuth client secret, exposed in screenshots during setup.
+4. Decide whether `.kiro/settings/mcp.json` is committed. It is untracked and carries
+   absolute paths including `$HOME`.
 
-1. **Rotate the Google OAuth client secret** — it appeared in full in screenshots during setup.
-2. **Populate `data/market/holidays.txt`** from NSE's published annual list. The file is absent,
-   and `calendar.rs` treats absent as weekends-only, so a holiday currently reads as a trading
-   day.
-3. **Decide whether to set `DHAN_BROWSER_URL`.** It is present but empty, so automation is off.
-   Setting it to `http://login:8090/login` starts real logins against `auth.dhan.co` in the
-   08:00–08:30 window — untested against the real page, drawing on a 25/day consent cap.
+### Nothing is blocked on code
 
-Closed on 2026-09-20: the Postgres credentials were added to both `.env` files with
-authorisation, and the stack deployed.
+Phases 9–14 landed on 2026-09-20 — market calendar and session module, the ten-stage pipeline,
+latency and limit metrics, five control switches, the activity journal and Postgres, and the
+Engine Master Control console page. `ARCHITECTURE_BUILT.md` §9–§14 carries the reasoning.
 
-### Known broken on the live box right now
+Also closed on 2026-09-20: the Postgres credentials were added to both `.env` files with
+authorisation and the stack deployed; the `database: unreachable` startup race — the engine beat
+Docker's DNS and `migrate()` ran once before the loop, so it never retried — is fixed by
+`ensure_schema()` retried every cycle and verified live; and the login automation above is proven
+against the real page, retiring the "proven only against a four-step fixture" caveat that three
+earlier handoffs carried.
 
-**The engine reports `database: unreachable` and the Postgres schema does not exist.** Postgres
-itself is healthy. The engine won the startup race against Docker's DNS for the new service,
-logged `Temporary failure in name resolution`, and — because `migrate()` ran once before the
-loop — never retried.
-
-The fix is committed (`ensure_schema()`, retried every cycle, and called before the 15:45 drain)
-and **not deployed**. Either ship it, or restart `bb-engine` so even the old binary's one-shot
-migration succeeds now that DNS resolves. Until one of those happens the 15:45 drain writes
-nothing.
+What is left is **the operator actions above, then the strategy itself.**
 
 ### Login timing — decided, no longer an open question
 
@@ -378,18 +424,19 @@ rollback.sh        wrapper         invokes the VPS-native rollback
 
 **Never deploy unilaterally.** The operator runs deployment with you, not for you.
 
-### Current state — deployed, with one known fault
+### Current state — deployed and clean
 
 ```
-live version   0.1.1-dev.87.g90951c43b   active
+live version   0.1.1-dev.99.ge9133d9d0   active
 rollbacks      tarball archives retained; four older engine images pruned, ~258 MB
 containers     bb-engine, bb-web, bb-login, bb-postgres all up (postgres healthy)
 /health        {"alive":true,"profile":"release","phase":"authenticating"}
-storage        activity journal ok; database UNREACHABLE, schema absent — see §0
-resources      RAM 470/909 MiB 51.7% · swap 87/4096 MiB 2.1% · disk 11669/22660 MiB 51.5%
+storage        activity journal ok; database "ready", 9 tables, 0001_init applied
+resources      RAM 435/930 MiB free · engine 13.71 MiB at 0.02% CPU · bb-postgres 3.45% idle
 ```
 
-**Four commits are unshipped**, including the fix for the database fault above.
+`bb-postgres` idling at 3.45% CPU is the only non-trivial consumer and the thing that narrows
+any resize margin.
 
 `deploy.sh` now closes with a `7/7 RESOURCES` section, so those figures come out of every
 deploy rather than being gathered by hand. It prints before the failure exits too, because a box
