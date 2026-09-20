@@ -42,6 +42,8 @@ source "$RM_DIR/lib/version.sh"
 source "$RM_DIR/lib/stacks.sh"
 # shellcheck source=lib/paths.sh
 source "$RM_DIR/lib/paths.sh"
+# shellcheck source=lib/resources.sh
+source "$RM_DIR/lib/resources.sh"
 
 STACK=''
 BUNDLE_ARG=''
@@ -99,7 +101,7 @@ assert_safe_remote_dir "$REMOTE_DIR" || exit 1
 banner "DEPLOY · $STACK"
 
 # ── 1. locate and validate the bundle ───────────────────────────────────────
-section "1/6  BUNDLE"
+section "1/7  BUNDLE"
 
 if [[ -n "$BUNDLE_ARG" ]]; then
     BUNDLE="$(cd "$BUNDLE_ARG" 2>/dev/null && pwd)" || { err "no such bundle: $BUNDLE_ARG"; exit 1; }
@@ -171,7 +173,7 @@ done <<< "$IMAGE_ENTRIES"
 ok "bundle checksums verified locally"
 
 # ── 2. remote preflight ─────────────────────────────────────────────────────
-section "2/6  REMOTE PREFLIGHT"
+section "2/7  REMOTE PREFLIGHT"
 
 step "checking SSH connectivity"
 bb_ssh true 2>/dev/null || { err "cannot reach $BB_SSH_ALIAS over SSH"; exit 1; }
@@ -243,7 +245,7 @@ if [[ "$ASSUME_YES" != true && "$UI_INTERACTIVE" == true ]]; then
 fi
 
 # ── 4. upload ───────────────────────────────────────────────────────────────
-section "4/6  UPLOAD"
+section "4/7  UPLOAD"
 
 # --checksum re-verifies content rather than trusting size+mtime. No --delete:
 # nothing removes a remote file it did not put there. --exclude='/.env' is the
@@ -323,7 +325,7 @@ if [[ "$SHIP_ONLY" == true ]]; then
 fi
 
 # ── 5. hand off to the VPS-native deploy script ─────────────────────────────
-section "5/6  REMOTE DEPLOY" "all docker work happens on the VPS from here"
+section "5/7  REMOTE DEPLOY" "all docker work happens on the VPS from here"
 
 # -t so the remote script can prompt for its confirmation and so its output is
 # streamed live rather than buffered until it finishes.
@@ -338,7 +340,7 @@ fi
 printf '\n'
 
 # ── 6. reconcile ────────────────────────────────────────────────────────────
-section "6/6  RECONCILE"
+section "6/7  RECONCILE"
 
 VERSION_NAME="$(stack_attr "$STACK" version_file)"
 DEPLOYED="$(bb_ssh "jq -r '.version // empty' '$REMOTE_DIR/$VERSION_NAME' 2>/dev/null" || true)"
@@ -356,6 +358,14 @@ jq --arg stack "$STACK" --arg built "$VERSION" --arg deployed "${DEPLOYED:-}" \
 field "shipped"  "$VERSION"
 field "deployed" "${DEPLOYED:-<unknown>}"
 field "status"   "${STATUS:-<unknown>}"
+
+# ── 7. resources ────────────────────────────────────────────────────────────
+# Deliberately BEFORE the failure exits, so a deploy that died gets measured too.
+# A disk-full or memory-starved box is exactly the failure this report explains,
+# and printing it only on success would withhold it precisely when it matters.
+section "7/7  RESOURCES" "measured on the VPS after the deploy"
+printf '\n'
+resource_report
 
 if (( REMOTE_RC != 0 )); then
     err "remote deploy exited with status $REMOTE_RC"
