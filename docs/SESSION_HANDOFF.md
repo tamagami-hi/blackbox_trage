@@ -44,21 +44,32 @@ and headed failed; `npx --yes playwright@1.63.0 install chromium` inside `sideca
 And `ConsentResponse.consent_status` maps to `consentAppStatus`, not `consentStatus`. Each
 attempt spends one of the 25 daily consents.
 
-### The redirect URL is not served in the automated path
+### The callback route, and why a headed run ends on an error page
 
-Worth stating because it is easy to read the result the other way. The tokenId never reaches
-`https://algogon.xyz/dhan/callback` when the sidecar drives the login. `login.mjs` matches the
-redirect on its route interceptor and calls `route.abort()` before the request leaves the
-browser, then hands the token back over HTTP. `DHAN_REDIRECT_URL` is therefore **two different
-things**: a real address Dhan 302s to in the manual flow, where Caddy proxies `/dhan/*` to the
-engine, and merely a **pathname to pattern-match** in the automated flow, where nothing is
-served.
+A headed run ends with Chrome showing "this site can't be reached" for
+`https://algogon.xyz/dhan/callback`. **That screen is the success, not a fault.** `login.mjs`
+matches the redirect on its route interceptor and calls `route.abort()`, which defaults to
+`net::ERR_FAILED`, in the same callback where it stores the token. The browser is painting an
+abort the sidecar caused deliberately.
 
-Not inference — evidence. `consumeApp-consent` accepted that same tokenId afterwards, and a
-single-use token would have been refused had the public callback already consumed it.
+It is not a dead backend, and that is measured rather than assumed: the live route answers in
+0.1 s with HTTP 409 and the engine's own wording, `No Dhan login is in progress`, so Caddy is
+proxying `/dhan/*` and the handler is running. A down engine would give a 502 from Caddy or no
+connection at all. It reads 409 rather than 200 only because driving the sidecar by hand with
+curl opens no gate.
 
-The consequence is good: automated login depends on neither Caddy, DNS, Cloudflare nor TLS, and
-there is no race where the callback endpoint and the engine both try to exchange one tokenId.
+**Correction to the first version of this section, which claimed the route is not served during
+an automated login.** It is. `callback::begin()` runs in `interactive_login` *before* the
+automated/manual branch, so the gate is armed for the whole attempt either way. The callback
+simply never gets the chance, because the abort happens inside the browser first.
+
+The gate stays armed on purpose: it is the in-attempt fallback. If `browser::drive` fails, the
+code logs it and falls through to the same `candidates.recv()` loop on the same deadline, so the
+consent URL published to the console lets a human finish that attempt by hand without spending
+another of the 25 daily consents. One gate, one deadline, automation first and a person second.
+
+So the edge is not in the path of a successful automated login, but it **is** in the path of that
+fallback — the earlier "no dependency on Caddy, DNS or Cloudflare" line overstated it.
 
 ### Confirmed working on the live box
 
@@ -82,6 +93,10 @@ consumer and the thing that narrows any resize margin.
    the first time the limit meets real pressure. A peak above ~350 MiB means it needs revisiting.
    The VPS runs `mcr.microsoft.com/playwright:v1.63.0-noble`, the same 1.63.0 proven above, and
    the image ships its own browsers, so there is no version skew to worry about.
+   **The variable is only half the gate.** `interactive_login` also requires the
+   `broker automated login` switch, which is `false` by default in `Settings`, and `availability()`
+   reports the switch unavailable while `DHAN_BROWSER_URL` is empty. So: set the variable, restart
+   the engine, then flip the switch in the console. Setting the variable alone changes nothing.
 2. Populate `data/market/holidays.txt` from NSE's list; absent means weekends-only, so a
    holiday currently reads as a trading day.
 3. Rotate the Google OAuth client secret, exposed in screenshots during setup.
