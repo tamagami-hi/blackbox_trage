@@ -57,8 +57,11 @@ session survives and the engine does not need to re-authenticate.
 docker run --rm -v blackbox_engine_data:/data alpine:3.22 ls -la /data/instruments
 ```
 
-Masters accumulate at roughly 34 MiB per trading day. The deploy prunes them to
-`retention.keep_instrument_masters` from `paths.json`.
+Masters accumulate at roughly 34 MiB per trading day. The **engine** prunes them, and the
+subscription lists, to a rolling 14 day window after each morning's download, which is the
+only clock that tracks trading days rather than deploys. The deploy also prunes to
+`retention.keep_instrument_masters`, kept equal to that window, as a backstop for a box whose
+engine has been down.
 
 ## Health
 

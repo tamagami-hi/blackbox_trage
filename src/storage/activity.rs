@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::market::clock;
 
 pub(crate) const RETENTION_DAYS: i64 = 7;
+const SUFFIX: &str = ".jsonl";
 const MAX_RECORDS_PER_DAY: usize = 20_000;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -102,7 +103,7 @@ pub(crate) fn root() -> PathBuf {
 
 fn day_file(root: &Path, at_ms: i64) -> PathBuf {
     let day = clock::ist_day_number(at_ms / 1_000);
-    root.join(format!("{}.jsonl", clock::iso_date(day)))
+    root.join(format!("{}{SUFFIX}", clock::iso_date(day)))
 }
 
 pub(crate) fn append(root: &Path, record: &Record) -> Result<()> {
@@ -121,25 +122,12 @@ pub(crate) fn append(root: &Path, record: &Record) -> Result<()> {
 }
 
 pub(crate) fn days(root: &Path) -> Vec<String> {
-    let Ok(entries) = fs::read_dir(root) else {
-        return Vec::new();
-    };
-    let mut days: Vec<String> = entries
-        .filter_map(|entry| entry.ok())
-        .filter_map(|entry| {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let stem = name.strip_suffix(".jsonl")?;
-            clock::day_number_of(stem).ok().map(|_| stem.to_owned())
-        })
-        .collect();
-    days.sort_unstable();
-    days.reverse();
-    days
+    super::retention::stamped_days(root, "", SUFFIX)
 }
 
 pub(crate) fn read(root: &Path, day: &str) -> Result<Vec<Record>> {
     clock::day_number_of(day).context("activity day must be YYYY-MM-DD")?;
-    let path = root.join(format!("{day}.jsonl"));
+    let path = root.join(format!("{day}{SUFFIX}"));
     let file = match File::open(&path) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -163,16 +151,8 @@ pub(crate) fn read(root: &Path, day: &str) -> Result<Vec<Record>> {
 }
 
 pub(crate) fn sweep(root: &Path, now_seconds: i64) -> Result<()> {
-    let oldest = clock::ist_day_number(now_seconds) - RETENTION_DAYS + 1;
-    for day in days(root) {
-        let Ok(number) = clock::day_number_of(&day) else {
-            continue;
-        };
-        if number < oldest {
-            let path = root.join(format!("{day}.jsonl"));
-            fs::remove_file(&path).with_context(|| format!("cannot remove {}", path.display()))?;
-            println!("Pruned activity log for {day}");
-        }
+    for day in super::retention::sweep(root, "", SUFFIX, RETENTION_DAYS, now_seconds)? {
+        println!("Pruned activity log for {day}");
     }
     Ok(())
 }

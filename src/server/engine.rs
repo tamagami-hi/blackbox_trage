@@ -7,10 +7,12 @@ use crate::dhan_api::dhan_oauth;
 use crate::dhan_api::dhan_ws::ws_dhan_connection;
 use crate::dhan_api::instrument_dl::download_instrument_master;
 use crate::dhan_api::instruments::{Catalog, build_catalog, load_instrument_master};
+use crate::market::clock;
 use crate::pipeline::Stage;
 use crate::server::report::report_catalog;
 use crate::server::state::{EngineState, EventKind, Phase};
 use crate::storage::db::Health;
+use crate::storage::retention;
 use crate::telegram::{Severity, notify};
 
 const RETRY_MIN: Duration = Duration::from_secs(5);
@@ -190,6 +192,7 @@ async fn cycle(engine: &EngineState, loaded_for: &mut Option<String>) -> Result<
                     Ok(path) => println!("Subscription master list written to {}", path.display()),
                     Err(error) => eprintln!("Warning: could not write the master list: {error:#}"),
                 }
+                prune_daily_data(engine).await;
                 engine.set_catalog(&as_of, &catalog);
                 *loaded_for = Some(as_of.clone());
             }
@@ -203,6 +206,47 @@ async fn cycle(engine: &EngineState, loaded_for: &mut Option<String>) -> Result<
 
     engine.set_phase(Phase::Ready, "");
     ws_dhan_connection(&credentials.client_id, &credentials.access_token, engine).await
+}
+
+const DAILY_DATA: [(&str, &str, &str); 2] = [
+    ("data/instruments", "", ".csv"),
+    ("data/subscriptions", "", ".json"),
+];
+
+async fn prune_daily_data(engine: &EngineState) {
+    let now = clock::now_seconds();
+    let outcome = tokio::task::spawn_blocking(move || {
+        let mut swept = Vec::new();
+        for (directory, prefix, suffix) in DAILY_DATA {
+            let root = crate::config::data_path(directory);
+            match retention::sweep(&root, prefix, suffix, retention::RETENTION_DAYS, now) {
+                Ok(days) if days.is_empty() => {}
+                Ok(days) => swept.push((directory, days)),
+                Err(error) => eprintln!("retention sweep of {directory} failed: {error:#}"),
+            }
+        }
+        swept
+    })
+    .await;
+
+    let swept = match outcome {
+        Ok(swept) => swept,
+        Err(error) => {
+            eprintln!("the retention sweep task failed: {error}");
+            return;
+        }
+    };
+
+    for (directory, days) in swept {
+        let detail = format!(
+            "pruned {} day(s) from {directory} beyond the {}-day window: {}",
+            days.len(),
+            retention::RETENTION_DAYS,
+            days.join(", ")
+        );
+        println!("{detail}");
+        engine.note(EventKind::Catalog, detail);
+    }
 }
 
 pub(crate) async fn load_universe(engine: &EngineState, as_of: &str) -> Result<Catalog> {
