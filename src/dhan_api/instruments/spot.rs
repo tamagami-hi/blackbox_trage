@@ -18,12 +18,12 @@ pub(crate) struct SpotResolution {
 
 pub(crate) fn resolve_spots<'a>(
     master: &InstrumentMaster,
-    underlyings: impl IntoIterator<Item = (&'a UnderlyingKey, ChainKind)>,
+    underlyings: impl IntoIterator<Item = (&'a UnderlyingKey, ChainKind, &'a str)>,
 ) -> SpotResolution {
     let mut resolution = SpotResolution::default();
 
-    for (key, kind) in underlyings {
-        match resolve_one(master, key, kind) {
+    for (key, kind, underlying_security_id) in underlyings {
+        match resolve_one(master, key, kind, underlying_security_id) {
             Some(spot) => {
                 resolution.resolved.insert(key.clone(), spot);
             }
@@ -37,28 +37,47 @@ fn resolve_one(
     master: &InstrumentMaster,
     key: &UnderlyingKey,
     kind: ChainKind,
+    underlying_security_id: &str,
 ) -> Option<SpotInstrument> {
     let exchange_id = exchange_id_of(key.segment).ok()?;
     let wanted = normalize_symbol(&key.symbol);
 
-    let candidates = master.spots.iter().filter(|row| {
+    let matches_kind = |row: &SpotRow| {
         row.exchange_id == exchange_id
             && match kind {
                 ChainKind::Stock => row.kind == SpotKind::Equity,
                 ChainKind::Index => row.kind == SpotKind::Index,
             }
-    });
+    };
 
-    let mut normalized_match = None;
-    for row in candidates {
-        if row.underlying_symbol == key.symbol {
+    let matched = (kind == ChainKind::Stock && !underlying_security_id.is_empty())
+        .then(|| {
+            master
+                .spots
+                .iter()
+                .find(|row| matches_kind(row) && row.security_id == underlying_security_id)
+        })
+        .flatten();
+    if let Some(row) = matched {
+        return Some(spot_of(row));
+    }
+    let mut fallback: Option<&SpotRow> = None;
+    for row in master.spots.iter().filter(|row| matches_kind(row)) {
+        if !(row.underlying_symbol == key.symbol || symbol_matches(&wanted, row)) {
+            continue;
+        }
+        if is_tradeable_series(row) {
             return Some(spot_of(row));
         }
-        if normalized_match.is_none() && symbol_matches(&wanted, row) {
-            normalized_match = Some(row);
+        if fallback.is_none() {
+            fallback = Some(row);
         }
     }
-    normalized_match.map(spot_of)
+    fallback.map(spot_of)
+}
+
+fn is_tradeable_series(row: &SpotRow) -> bool {
+    row.kind == SpotKind::Index || row.series.is_empty() || row.series.eq_ignore_ascii_case("EQ")
 }
 
 fn spot_of(row: &SpotRow) -> SpotInstrument {

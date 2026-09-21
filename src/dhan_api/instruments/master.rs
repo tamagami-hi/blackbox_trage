@@ -49,6 +49,7 @@ pub(crate) struct OptionContract {
     pub(crate) segment: ExchangeSegment,
     pub(crate) security_id: String,
     pub(crate) underlying_symbol: String,
+    pub(crate) underlying_security_id: String,
     pub(crate) expiry: String,
     pub(crate) strike_units: i64,
     pub(crate) option_type: OptionType,
@@ -63,6 +64,7 @@ pub(crate) struct SpotRow {
     pub(crate) exchange_id: String,
     pub(crate) underlying_symbol: String,
     pub(crate) symbol_name: String,
+    pub(crate) series: String,
     pub(crate) kind: SpotKind,
 }
 
@@ -93,6 +95,8 @@ const COLUMNS: &[(&str, &[&str])] = &[
     ("SECURITY_ID", &["SECURITYID"]),
     ("INSTRUMENT", &["INSTRUMENT_NAME"]),
     ("UNDERLYING_SYMBOL", &["UNDERLYING", "SEM_UNDERLYING"]),
+    ("UNDERLYING_SECURITY_ID", &["UNDERLYINGSECURITYID"]),
+    ("SERIES", &["SEM_SERIES"]),
     ("SYMBOL_NAME", &["TRADING_SYMBOL", "SEM_TRADING_SYMBOL"]),
     ("SM_EXPIRY_DATE", &["EXPIRY_DATE", "SEM_EXPIRY_DATE"]),
     ("STRIKE_PRICE", &["SEM_STRIKE_PRICE"]),
@@ -106,6 +110,8 @@ struct Header {
     security_id: Option<usize>,
     instrument: Option<usize>,
     underlying_symbol: Option<usize>,
+    underlying_security_id: Option<usize>,
+    series: Option<usize>,
     symbol_name: Option<usize>,
     expiry: Option<usize>,
     strike_price: Option<usize>,
@@ -189,6 +195,9 @@ pub(crate) fn parse_instrument_master(text: &str) -> Result<InstrumentMaster> {
                     segment,
                     security_id: security_id.to_owned(),
                     underlying_symbol: underlying_symbol.to_owned(),
+                    underlying_security_id: header
+                        .field(&cells, header.underlying_security_id)
+                        .to_owned(),
                     expiry: expiry.to_owned(),
                     strike_units,
                     option_type,
@@ -213,6 +222,7 @@ pub(crate) fn parse_instrument_master(text: &str) -> Result<InstrumentMaster> {
                     exchange_id: exchange_id.to_owned(),
                     underlying_symbol: underlying_symbol.to_owned(),
                     symbol_name: header.field(&cells, header.symbol_name).to_owned(),
+                    series: header.field(&cells, header.series).to_owned(),
                     kind,
                 });
                 master.report.spot_rows += 1;
@@ -292,11 +302,13 @@ impl Header {
             security_id: resolved[2],
             instrument: resolved[3],
             underlying_symbol: resolved[4],
-            symbol_name: resolved[5],
-            expiry: resolved[6],
-            strike_price: resolved[7],
-            option_type: resolved[8],
-            lot_size: resolved[9],
+            underlying_security_id: resolved[5],
+            series: resolved[6],
+            symbol_name: resolved[7],
+            expiry: resolved[8],
+            strike_price: resolved[9],
+            option_type: resolved[10],
+            lot_size: resolved[11],
         }
     }
 

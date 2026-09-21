@@ -7,6 +7,7 @@ fn contract(symbol: &str, strike: f64, option_type: OptionType, id: &str) -> Opt
         segment: ExchangeSegment::NseFno,
         security_id: id.to_owned(),
         underlying_symbol: symbol.to_owned(),
+        underlying_security_id: String::new(),
         expiry: "2026-09-29".to_owned(),
         strike_units: to_strike_units(strike),
         option_type,

@@ -101,12 +101,17 @@ pub(crate) fn build_catalog(master: &InstrumentMaster, as_of: &str) -> Result<Ca
         bail!("no live option underlyings in the instrument master as of {as_of}");
     }
 
-    let resolution = resolve_spots(master, kinds.iter().map(|(key, kind)| (key, *kind)));
+    let resolution = resolve_spots(
+        master,
+        kinds
+            .iter()
+            .map(|(key, (kind, underlying))| (key, *kind, underlying.as_str())),
+    );
 
     let index_underlyings = resolution
         .resolved
         .keys()
-        .filter(|key| kinds.get(*key) == Some(&ChainKind::Index))
+        .filter(|key| kinds.get(*key).map(|(kind, _)| *kind) == Some(ChainKind::Index))
         .count();
     let stock_underlyings = resolution.resolved.len() - index_underlyings;
 
@@ -202,14 +207,20 @@ pub(crate) fn build_catalog(master: &InstrumentMaster, as_of: &str) -> Result<Ca
     Ok(catalog)
 }
 
-fn live_underlyings(master: &InstrumentMaster, as_of: &str) -> BTreeMap<UnderlyingKey, ChainKind> {
+fn live_underlyings(
+    master: &InstrumentMaster,
+    as_of: &str,
+) -> BTreeMap<UnderlyingKey, (ChainKind, String)> {
     let mut kinds = BTreeMap::new();
     for contract in &master.options {
         if contract.expiry.as_str() < as_of || !is_subscribed_segment(contract.segment) {
             continue;
         }
         let key = UnderlyingKey::new(contract.segment, contract.underlying_symbol.as_str());
-        kinds.insert(key, contract.kind);
+        kinds.insert(
+            key,
+            (contract.kind, contract.underlying_security_id.clone()),
+        );
     }
     kinds
 }

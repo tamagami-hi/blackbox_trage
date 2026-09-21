@@ -16,6 +16,7 @@ fn option(
         segment,
         security_id: security_id.into(),
         underlying_symbol: symbol.into(),
+        underlying_security_id: String::new(),
         expiry: expiry.into(),
         strike_units: strike,
         option_type,
@@ -37,6 +38,7 @@ fn spot(
         exchange_id: exchange_id.into(),
         underlying_symbol: symbol.into(),
         symbol_name: symbol.into(),
+        series: "EQ".into(),
         kind,
     }
 }
@@ -453,4 +455,101 @@ fn a_chain_with_no_spot_instrument_is_dropped_entirely() {
         vec!["NIFTYFPI"],
         "a dropped underlying must be reported, never dropped silently"
     );
+}
+
+fn spot_in_series(symbol: &str, security_id: &str, series: &str, display: &str) -> SpotRow {
+    SpotRow {
+        segment: ExchangeSegment::NseEq,
+        security_id: security_id.into(),
+        exchange_id: "NSE".into(),
+        underlying_symbol: symbol.into(),
+        symbol_name: display.into(),
+        series: series.into(),
+        kind: SpotKind::Equity,
+    }
+}
+
+fn nifty_option(security_id: &str, option_type: OptionType) -> OptionContract {
+    option(
+        ExchangeSegment::NseFno,
+        "NIFTY",
+        "2026-09-29",
+        25_000 * 100_000,
+        option_type,
+        ChainKind::Index,
+        security_id,
+    )
+}
+
+fn chola_option(security_id: &str, option_type: OptionType, underlying: &str) -> OptionContract {
+    OptionContract {
+        segment: ExchangeSegment::NseFno,
+        security_id: security_id.into(),
+        underlying_symbol: "CHOLAFIN".into(),
+        underlying_security_id: underlying.into(),
+        expiry: "2026-09-29".into(),
+        strike_units: 1_000 * 100_000,
+        option_type,
+        lot_size: 50,
+        kind: ChainKind::Stock,
+    }
+}
+
+#[test]
+fn the_underlying_security_id_on_the_option_row_picks_the_spot() {
+    let catalog = build_catalog(
+        &master(
+            vec![
+                chola_option("70001", OptionType::Call, "685"),
+                chola_option("70002", OptionType::Put, "685"),
+                nifty_option("80001", OptionType::Call),
+                nifty_option("80002", OptionType::Put),
+            ],
+            vec![
+                spot_in_series("CHOLAFIN", "19257", "D1", "CHOLAMANDALAM IN & FIN CO"),
+                spot_in_series("CHOLAFIN", "685", "EQ", "CHOLAMANDALAM IN & FIN CO"),
+                nifty_spot(),
+            ],
+        ),
+        AS_OF,
+    )
+    .unwrap();
+
+    let resolved = ids(&catalog.spot);
+    assert!(
+        resolved.contains(&"685"),
+        "both rows carry the same name, so only the option row's underlying id separates them"
+    );
+    assert!(
+        !resolved.contains(&"19257"),
+        "19257 is the D1 debenture listing and Dhan quotes it at zero forever"
+    );
+}
+
+#[test]
+fn a_debt_series_twin_never_wins_when_the_underlying_id_is_absent() {
+    let catalog = build_catalog(
+        &master(
+            vec![
+                chola_option("70001", OptionType::Call, ""),
+                chola_option("70002", OptionType::Put, ""),
+                nifty_option("80001", OptionType::Call),
+                nifty_option("80002", OptionType::Put),
+            ],
+            vec![
+                spot_in_series("CHOLAFIN", "19257", "D1", "CHOLAMANDALAM IN & FIN CO"),
+                spot_in_series("CHOLAFIN", "685", "EQ", "CHOLAMANDALAM IN & FIN CO"),
+                nifty_spot(),
+            ],
+        ),
+        AS_OF,
+    )
+    .unwrap();
+
+    let resolved = ids(&catalog.spot);
+    assert!(
+        resolved.contains(&"685"),
+        "a D1 debenture quotes zero forever, so the EQ series must win the fallback too"
+    );
+    assert!(!resolved.contains(&"19257"));
 }
