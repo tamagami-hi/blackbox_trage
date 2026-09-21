@@ -36,6 +36,10 @@ export interface CatalogView {
   band_subscribed: number;
   planned_total: number;
   planned_messages: number;
+  planned_connections: number;
+  planned_spare: number;
+  per_connection: number;
+  max_connections: number;
 }
 
 export interface LoginRequested {

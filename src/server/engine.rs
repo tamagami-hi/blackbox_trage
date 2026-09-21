@@ -273,7 +273,7 @@ async fn build_option_universe(
     engine.stage_begin(Stage::SpotPrices);
     engine.record_rest_call();
     engine.record_quote_call();
-    let prices = match dhan_rest_polls::last_prices(
+    let prices = match dhan_rest_polls::last_prices_with_retry(
         &credentials.client_id,
         &credentials.access_token,
         &catalog.spot.instruments,
@@ -285,7 +285,15 @@ async fn build_option_universe(
             let detail = format!("{error:#}");
             engine.stage_failed(Stage::SpotPrices, detail.clone());
             engine.stage_blocked(Stage::AtmBand, "no spot prices, so ATM cannot be centred");
+            engine.stage_blocked(
+                Stage::OptionSubscribe,
+                "no option universe was built, so there is nothing to subscribe",
+            );
             eprintln!("Spot price poll failed: {detail}");
+            notify(
+                Severity::Problem,
+                format!("the spot price poll failed, so no option universe was built: {detail}"),
+            );
             return;
         }
     };
@@ -322,7 +330,13 @@ async fn build_option_universe(
 
     let (legs, report) = band::option_universe(&catalog.ladders, &by_chain, band::STRIKES_PER_SIDE);
     if legs.is_empty() {
-        engine.stage_failed(Stage::AtmBand, "no option legs came out of the band");
+        let detail = "no option legs came out of the band".to_owned();
+        engine.stage_failed(Stage::AtmBand, detail.clone());
+        engine.stage_blocked(
+            Stage::OptionSubscribe,
+            "the band produced no legs, so there is nothing to subscribe",
+        );
+        notify(Severity::Problem, detail);
         return;
     }
 

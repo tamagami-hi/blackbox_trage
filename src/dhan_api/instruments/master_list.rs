@@ -1,4 +1,5 @@
-use std::path::PathBuf;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
@@ -21,11 +22,29 @@ pub(crate) async fn write_master_list(catalog: &Catalog, as_of: &str) -> Result<
     let bytes = serde_json::to_vec_pretty(&document(catalog, as_of))
         .context("cannot serialise the subscription master list")?;
 
-    tokio::fs::write(&path, bytes)
+    let destination = path.clone();
+    tokio::task::spawn_blocking(move || persist(&destination, &bytes))
         .await
-        .with_context(|| format!("cannot write {}", path.display()))?;
+        .map_err(|error| anyhow::anyhow!("the master list write task failed: {error}"))??;
 
     Ok(path)
+}
+
+fn persist(path: &Path, bytes: &[u8]) -> Result<()> {
+    let parent = path.parent().context("master list path has no directory")?;
+    let mut temporary =
+        tempfile::NamedTempFile::new_in(parent).context("cannot create a temporary master list")?;
+    temporary
+        .write_all(bytes)
+        .context("cannot write the master list")?;
+    temporary
+        .as_file()
+        .sync_all()
+        .context("cannot flush the master list")?;
+    temporary
+        .persist(path)
+        .map_err(|_| anyhow::anyhow!("cannot move the master list into place"))?;
+    Ok(())
 }
 
 fn document(catalog: &Catalog, as_of: &str) -> Value {

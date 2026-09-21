@@ -12,6 +12,37 @@ pub(crate) const API_BASE: &str = "https://api.dhan.co/v2";
 pub(crate) const MAX_PER_REQUEST: usize = 1_000;
 const HTTP_TIMEOUT_SECONDS: u64 = 10;
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
+const MAX_ATTEMPTS: u32 = 4;
+const RETRY_GAP: Duration = Duration::from_millis(1_200);
+
+pub(crate) async fn last_prices_with_retry(
+    client_id: &str,
+    access_token: &str,
+    instruments: &[Subscription],
+) -> Result<Prices> {
+    let mut last_error = None;
+    for attempt in 1..=MAX_ATTEMPTS {
+        match last_prices(client_id, access_token, instruments).await {
+            Ok(prices) if prices.units.is_empty() && !instruments.is_empty() => {
+                last_error = Some(anyhow::anyhow!(
+                    "the market feed priced none of the {} instruments asked for",
+                    instruments.len()
+                ));
+            }
+            Ok(prices) => return Ok(prices),
+            Err(error) => last_error = Some(error),
+        }
+        if attempt < MAX_ATTEMPTS {
+            eprintln!(
+                "spot price poll attempt {attempt} of {MAX_ATTEMPTS} failed, retrying in {}ms",
+                RETRY_GAP.as_millis()
+            );
+            tokio::time::sleep(RETRY_GAP).await;
+        }
+    }
+    Err(last_error
+        .unwrap_or_else(|| anyhow::anyhow!("the spot price poll failed for an unknown reason")))
+}
 
 #[derive(Deserialize)]
 struct LtpEnvelope {

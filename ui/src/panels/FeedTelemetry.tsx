@@ -70,7 +70,7 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
             ],
             ["disconnects", formatInteger(feed.disconnects)],
             ["connects", formatInteger(feed.connects)],
-            ["subscribed", formatInteger(feed.subscribed)],
+            ["subscribed on wire", formatInteger(feed.subscribed)],
           ]}
         />
       </Group>

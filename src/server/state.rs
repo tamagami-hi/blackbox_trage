@@ -6,7 +6,7 @@ use serde::Serialize;
 use tokio::sync::{Notify, watch};
 
 use crate::control::{self, Environment, Settings, Switch, SwitchView};
-use crate::dhan_api::instruments::Catalog;
+use crate::dhan_api::instruments::{Catalog, MAX_CONNECTIONS, MAX_PER_CONNECTION};
 use crate::market::calendar::Holidays;
 use crate::market::session::{self, MarketState};
 use crate::market::{calendar, clock};
@@ -92,6 +92,10 @@ pub(crate) struct CatalogView {
     pub(crate) band_subscribed: usize,
     pub(crate) planned_total: usize,
     pub(crate) planned_messages: usize,
+    pub(crate) planned_connections: usize,
+    pub(crate) planned_spare: usize,
+    pub(crate) per_connection: usize,
+    pub(crate) max_connections: usize,
 }
 
 impl CatalogView {
@@ -131,6 +135,10 @@ impl CatalogView {
             band_subscribed: 0,
             planned_total: 0,
             planned_messages: 0,
+            planned_connections: 0,
+            planned_spare: 0,
+            per_connection: MAX_PER_CONNECTION,
+            max_connections: MAX_CONNECTIONS,
         }
     }
 }
@@ -641,7 +649,6 @@ impl EngineState {
             );
             snapshot.as_of = Some(as_of);
             snapshot.catalog = Some(view);
-            snapshot.feed.subscribed = subscribed;
             snapshot.limits.set_subscribed(subscribed as u64);
         });
     }
@@ -804,6 +811,8 @@ impl EngineState {
                 catalog.band_subscribed = legs;
                 catalog.planned_total = total;
                 catalog.planned_messages = messages;
+                catalog.planned_connections = total.div_ceil(MAX_PER_CONNECTION);
+                catalog.planned_spare = MAX_PER_CONNECTION.saturating_sub(total);
             }
             snapshot.limits.set_subscribed(total as u64);
         });

@@ -7,6 +7,7 @@ import { armed } from "./TradingEngine";
 
 export const LivePipeline = memo(function LivePipeline() {
   const stages = useEngine((store) => store.snapshot?.pipeline.stages ?? null);
+  const catalog = useEngine((store) => store.snapshot?.catalog ?? null);
 
   if (stages === null) {
     return (
@@ -28,7 +29,7 @@ export const LivePipeline = memo(function LivePipeline() {
         </Pill>
       }
     >
-      <Flowchart stages={stages} />
+      <Flowchart stages={stages} catalog={catalog} />
     </Panel>
   );
 });

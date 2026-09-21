@@ -33,9 +33,10 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
         <Facts
           rows={[
             ["spot / equity", <span className="value waiting">—</span>],
-            ["option chain", <span className="value waiting">—</span>],
-            ["total", <span className="value waiting">—</span>],
+            ["ATM ±5 band", <span className="value waiting">—</span>],
+            ["to subscribe", <span className="value waiting">—</span>],
             ["connections", <span className="value waiting">—</span>],
+            ["headroom", <span className="value waiting">—</span>],
             ["underlyings", <span className="value waiting">—</span>],
           ]}
         />
@@ -51,6 +52,8 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
     catalog.band_subscribed,
     catalog.band_legs,
   );
+  const ready = catalog.planned_total > 0;
+  const overCapacity = ready && catalog.planned_total > catalog.per_connection;
 
   return (
     <Panel
@@ -64,37 +67,51 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
             "spot / equity",
             `${formatInteger(catalog.spot_instruments)} of ${formatInteger(EXPECTED_SPOT)}`,
           ],
-          ["option chain now", `${formatInteger(catalog.option_instruments)} whole chains`],
           [
             "ATM ±5 band",
             catalog.band_subscribed > 0
-              ? `${formatInteger(catalog.band_subscribed)} legs selected · ${formatInteger(
+              ? `${formatInteger(catalog.band_subscribed)} legs · ${formatInteger(
                   catalog.band_ladders,
                 )} ladders`
               : catalog.band_legs === 0
                 ? "—"
-                : `${formatInteger(catalog.band_legs)} legs planned · awaiting spot prices`,
+                : `${formatInteger(catalog.band_legs)} planned · awaiting spot prices`,
           ],
           [
-            "one-shot subscribe",
-            catalog.planned_total > 0
+            "to subscribe",
+            ready
               ? `${formatInteger(catalog.planned_total)} in ${formatInteger(
                   catalog.planned_messages,
-                )} messages, ready`
+                )} messages`
               : "not built yet",
           ],
           [
-            "total",
-            `${formatInteger(catalog.total_instruments)} in ${formatInteger(
-              catalog.total_messages,
-            )} messages`,
+            "connections",
+            ready
+              ? `${formatInteger(catalog.planned_connections)} of ${formatInteger(
+                  catalog.max_connections,
+                )}`
+              : "—",
           ],
-          ["connections", formatInteger(catalog.connections_required)],
+          [
+            "headroom",
+            ready
+              ? overCapacity
+                ? `over by ${formatInteger(catalog.planned_total - catalog.per_connection)}`
+                : `${formatInteger(catalog.planned_spare)} of ${formatInteger(
+                    catalog.per_connection,
+                  )} spare`
+              : "—",
+          ],
           [
             "underlyings",
             `${formatInteger(catalog.index_underlyings)} index, ${formatInteger(
               catalog.stock_underlyings,
             )} stock`,
+          ],
+          [
+            "whole chains parsed",
+            `${formatInteger(catalog.option_instruments)} legs, not subscribed`,
           ],
         ]}
       />
@@ -117,6 +134,14 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
           ))}
         </tbody>
       </table>
+
+      {overCapacity ? (
+        <p className="error">
+          {`${formatInteger(catalog.planned_total)} instruments is over the ${formatInteger(
+            catalog.per_connection,
+          )} a single connection holds; a second socket is not built`}
+        </p>
+      ) : null}
 
       {catalog.dropped.length === 0 ? null : (
         <p className="reasons" style={{ listStyle: "none", paddingLeft: 0 }}>

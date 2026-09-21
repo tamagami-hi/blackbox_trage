@@ -1,10 +1,12 @@
-use std::path::PathBuf;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use reqwest::Client;
 
 const INSTRUMENT_MASTER_URL: &str = "https://images.dhan.co/api-data/api-scrip-master-detailed.csv";
 const INSTRUMENT_DIRECTORY: &str = "data/instruments";
+const MIN_MASTER_BYTES: usize = 1024 * 1024;
 
 pub(crate) async fn download_instrument_master(as_of: &str) -> Result<PathBuf> {
     let instrument_directory = crate::config::data_path(INSTRUMENT_DIRECTORY);
@@ -32,6 +34,14 @@ pub(crate) async fn download_instrument_master(as_of: &str) -> Result<PathBuf> {
         .await
         .context("Failed to read Dhan instrument master response")?;
 
+    if instrument_data.len() < MIN_MASTER_BYTES {
+        bail!(
+            "Dhan instrument master came back as {} bytes, below the {MIN_MASTER_BYTES} a \
+             complete master has never been under; refusing to store a truncated download",
+            instrument_data.len()
+        );
+    }
+
     tokio::fs::create_dir_all(&instrument_directory)
         .await
         .with_context(|| {
@@ -41,14 +51,10 @@ pub(crate) async fn download_instrument_master(as_of: &str) -> Result<PathBuf> {
             )
         })?;
 
-    tokio::fs::write(&instrument_path, instrument_data)
+    let destination = instrument_path.clone();
+    tokio::task::spawn_blocking(move || persist(&destination, &instrument_data))
         .await
-        .with_context(|| {
-            format!(
-                "Failed to save Dhan instrument master: {}",
-                instrument_path.display()
-            )
-        })?;
+        .map_err(|error| anyhow::anyhow!("the instrument master write task failed: {error}"))??;
 
     println!(
         "Dhan instrument master for {as_of} saved to {}",
@@ -56,3 +62,26 @@ pub(crate) async fn download_instrument_master(as_of: &str) -> Result<PathBuf> {
     );
     Ok(instrument_path)
 }
+
+fn persist(path: &Path, bytes: &[u8]) -> Result<()> {
+    let parent = path
+        .parent()
+        .context("instrument master path has no directory")?;
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)
+        .context("cannot create a temporary instrument master")?;
+    temporary
+        .write_all(bytes)
+        .context("cannot write the instrument master")?;
+    temporary
+        .as_file()
+        .sync_all()
+        .context("cannot flush the instrument master")?;
+    temporary
+        .persist(path)
+        .map_err(|_| anyhow::anyhow!("cannot move the instrument master into place"))?;
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "../../tests/dhan_api/instrument_dl.rs"]
+mod tests;

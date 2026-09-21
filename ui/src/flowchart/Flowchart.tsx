@@ -1,4 +1,4 @@
-import type { StageView } from "../types/api";
+import type { CatalogView, StageView } from "../types/api";
 
 const W = 1880;
 const H = 520;
@@ -207,7 +207,27 @@ function Edge({
   );
 }
 
-export const Flowchart = function Flowchart({ stages }: { stages: StageView[] }) {
+export function pollLabel(catalog: CatalogView | null): string {
+  if (catalog === null) {
+    return "REST poll · one call";
+  }
+  return `REST poll · ${catalog.spot_instruments} spots · one call`;
+}
+
+export function subscribeLabel(catalog: CatalogView | null): string {
+  if (catalog === null || catalog.planned_total === 0) {
+    return "one WS conn · awaiting the band";
+  }
+  return `one WS conn · ${catalog.planned_total} in ${catalog.planned_messages} messages`;
+}
+
+export const Flowchart = function Flowchart({
+  stages,
+  catalog,
+}: {
+  stages: StageView[];
+  catalog: CatalogView | null;
+}) {
   if (stages.length === 0) {
     return null;
   }
@@ -259,10 +279,10 @@ export const Flowchart = function Flowchart({ stages }: { stages: StageView[] })
       </text>
 
       <text className="rail-label" x={col(1)} y={ROW_B - 14}>
-        first WS conn · 215 spots
+        {pollLabel(catalog)}
       </text>
       <text className="rail-label" x={col(3)} y={ROW_B - 14}>
-        second WS conn · 4,730 legs
+        {subscribeLabel(catalog)}
       </text>
 
       <path

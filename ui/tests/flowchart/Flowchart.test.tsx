@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { edgeState } from "../../src/flowchart/Flowchart";
+import { edgeState, pollLabel, subscribeLabel } from "../../src/flowchart/Flowchart";
 import { armed } from "../../src/panels/TradingEngine";
-import { pipeline, stage } from "../support/factories";
+import { catalog, pipeline, stage } from "../support/factories";
 import type { StageView } from "../../src/types/api";
 
 const at = (stages: StageView[], id: string): StageView =>
@@ -56,5 +56,32 @@ describe("the pipeline flowchart", () => {
     expect(at(stages, "spot_prices").status).toBe("blocked");
     expect(at(stages, "trading_engine").status).toBe("blocked");
     expect(at(stages, "authenticate").status).toBe("idle");
+  });
+});
+
+
+describe("the flowchart rail labels", () => {
+  it("names a REST poll for spots, never a WebSocket connection", () => {
+    expect(pollLabel(catalog())).toBe("REST poll · 215 spots · one call");
+    expect(
+      pollLabel(catalog()),
+      "spot prices come from one REST call now, so the label must not claim a socket",
+    ).not.toMatch(/WS|websocket|subscribe/i);
+  });
+
+  it("describes one connection carrying the whole universe in one shot", () => {
+    expect(subscribeLabel(catalog())).toBe("one WS conn · 4945 in 51 messages");
+    expect(
+      subscribeLabel(catalog()),
+      "there is no second connection; spots and legs go together",
+    ).not.toMatch(/second/i);
+  });
+
+  it("says it is waiting rather than inventing numbers before the band runs", () => {
+    expect(subscribeLabel(catalog({ planned_total: 0 }))).toBe(
+      "one WS conn · awaiting the band",
+    );
+    expect(subscribeLabel(null)).toBe("one WS conn · awaiting the band");
+    expect(pollLabel(null)).toBe("REST poll · one call");
   });
 });
