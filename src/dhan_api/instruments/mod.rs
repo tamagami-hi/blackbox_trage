@@ -1,3 +1,4 @@
+pub(crate) mod band;
 pub(crate) mod master;
 pub(crate) mod master_list;
 pub(crate) mod segments;

@@ -41,6 +41,11 @@ pub(crate) fn report_catalog(catalog: &Catalog) {
         MAX_CONNECTIONS
     );
 
+    println!(
+        "  ATM +-5 band   {:>6} legs plan    {:>3} ladders    (awaiting a first spot print)",
+        report.band_legs, report.band_chains
+    );
+
     if connections == 1 {
         println!(
             "                 {} slots spare in the single connection",

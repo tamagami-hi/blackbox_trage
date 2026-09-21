@@ -3,6 +3,8 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
+use super::band;
+use super::master::{ChainKind, STRIKE_SCALE};
 use super::subscription::{
     Catalog, MAX_CONNECTIONS, MAX_INSTRUMENTS, MAX_PER_CONNECTION, MAX_PER_MESSAGE, Pool,
 };
@@ -60,6 +62,37 @@ fn document(catalog: &Catalog, as_of: &str) -> Value {
                 "contracts": chain.contracts,
             }))
             .collect::<Vec<_>>(),
+        "planned_band": {
+            "strikes_per_side": band::STRIKES_PER_SIDE,
+            "ladders": report.band_chains,
+            "legs": report.band_legs,
+            "note": "the second batch; ATM needs a first spot print before it can be selected",
+            "chains": catalog.ladders.iter()
+                .map(|(key, ladder)| json!({
+                    "segment": ladder.segment.as_str(),
+                    "symbol": key.symbol,
+                    "expiry": ladder.expiry,
+                    "kind": match ladder.kind {
+                        ChainKind::Index => "index",
+                        ChainKind::Stock => "stock",
+                    },
+                    "lot_size": ladder.lot_size,
+                    "strike_step": ladder.step_units as f64 / STRIKE_SCALE,
+                    "eligible_strikes": ladder.strikes().len(),
+                    "planned_legs": ladder.planned_legs(band::STRIKES_PER_SIDE),
+                    "ladder": ladder.strikes().iter()
+                        .filter_map(|strike| {
+                            let (call, put) = ladder.pair_at(*strike)?;
+                            Some(json!({
+                                "strike": *strike as f64 / STRIKE_SCALE,
+                                "CE": call,
+                                "PE": put,
+                            }))
+                        })
+                        .collect::<Vec<_>>(),
+                }))
+                .collect::<Vec<_>>(),
+        },
         "pools": [pool(&catalog.spot), pool(&catalog.index_options)],
     })
 }

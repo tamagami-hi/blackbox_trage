@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Result, bail};
 
+use super::band;
 use super::master::{ChainKind, InstrumentMaster, OptionContract, SpotKind, UnderlyingKey};
 use super::segments::ExchangeSegment;
 use super::spot::{SpotInstrument, resolve_spots};
@@ -67,12 +68,15 @@ pub(crate) struct CatalogReport {
     pub(crate) spot_equity: usize,
     pub(crate) unresolved: Vec<UnderlyingKey>,
     pub(crate) index_chains: Vec<ChainSummary>,
+    pub(crate) band_chains: usize,
+    pub(crate) band_legs: usize,
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct Catalog {
     pub(crate) spot: Pool,
     pub(crate) index_options: Pool,
+    pub(crate) ladders: BTreeMap<UnderlyingKey, band::Ladder>,
     pub(crate) report: CatalogReport,
 }
 
@@ -123,6 +127,12 @@ pub(crate) fn build_catalog(master: &InstrumentMaster, as_of: &str) -> Result<Ca
 
     let front = front_expiries(master, as_of);
     let selected = front_index_contracts(master, as_of, &front, &resolution.resolved);
+    let ladders = band::ladders(master, as_of, &resolution.resolved, &front);
+    let band_chains = ladders.len();
+    let band_legs: usize = ladders
+        .values()
+        .map(|ladder| ladder.planned_legs(band::STRIKES_PER_SIDE))
+        .sum();
 
     let mut counts: BTreeMap<(UnderlyingKey, String), usize> = BTreeMap::new();
     let mut option_seen: BTreeSet<Subscription> = BTreeSet::new();
@@ -161,6 +171,7 @@ pub(crate) fn build_catalog(master: &InstrumentMaster, as_of: &str) -> Result<Ca
             label: "index_options",
             instruments: option_instruments,
         },
+        ladders,
         report: CatalogReport {
             as_of: as_of.to_owned(),
             index_underlyings,
@@ -169,6 +180,8 @@ pub(crate) fn build_catalog(master: &InstrumentMaster, as_of: &str) -> Result<Ca
             spot_equity,
             unresolved: resolution.unresolved,
             index_chains,
+            band_chains,
+            band_legs,
         },
     };
 
@@ -199,7 +212,10 @@ fn live_underlyings(master: &InstrumentMaster, as_of: &str) -> BTreeMap<Underlyi
     kinds
 }
 
-fn front_expiries(master: &InstrumentMaster, as_of: &str) -> BTreeMap<UnderlyingKey, String> {
+pub(crate) fn front_expiries(
+    master: &InstrumentMaster,
+    as_of: &str,
+) -> BTreeMap<UnderlyingKey, String> {
     let mut front: BTreeMap<UnderlyingKey, String> = BTreeMap::new();
     for contract in &master.options {
         if contract.expiry.as_str() < as_of || !is_subscribed_segment(contract.segment) {
