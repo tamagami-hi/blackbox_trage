@@ -43,9 +43,17 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
             result = cycle(&engine, &mut loaded_for) => Wake::Cycle(result),
             day = wait_for_reset(reset_day) => Wake::Reset(day),
             () = engine.wait_for_control_change() => Wake::Control,
+            () = engine.wait_for_login_request() => Wake::Login,
         };
         let outcome = match wake {
             Wake::Control => continue,
+            Wake::Login => {
+                println!("A login was requested; releasing the feed and starting it now.");
+                engine.feed_disconnected("a login was requested from the console");
+                loaded_for = None;
+                backoff = RETRY_MIN;
+                continue;
+            }
             Wake::Reset(day) => {
                 reset_day = Some(day);
                 let label = crate::market::clock::iso_date(day);
@@ -152,6 +160,7 @@ enum Wake {
     Cycle(Result<()>),
     Reset(i64),
     Control,
+    Login,
 }
 
 async fn wait_for_reset(already_reset: Option<i64>) -> i64 {

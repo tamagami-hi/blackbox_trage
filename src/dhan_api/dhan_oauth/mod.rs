@@ -50,27 +50,19 @@ pub(crate) async fn get_credentials(
     }
     if let Some((existing, obtained_at, expires_at)) = saved_credentials().await {
         let now = clock::now_seconds();
-        let minted_today =
-            obtained_at > 0 && clock::ist_day_number(obtained_at) == clock::ist_day_number(now);
         let remaining = clock::describe(expires_at - now);
-        if minted_today || market::login_window_passed(now) {
-            let detail = if minted_today {
-                "reused today's session"
-            } else {
-                "reused an earlier session; today's login window has already passed"
-            };
-            engine.stage_blocked(Stage::AutoLogin, format!("not needed; {detail}"));
-            engine.stage_done(Stage::Authenticate, detail);
+        if obtained_at > 0 && clock::ist_day_number(obtained_at) == clock::ist_day_number(now) {
+            engine.stage_blocked(Stage::AutoLogin, "not needed; reused today's session");
+            engine.stage_done(Stage::Authenticate, "reused today's session");
             engine.stage_done(Stage::TokenCache, format!("valid for another {remaining}"));
-            println!("Reusing the saved Dhan session, {remaining} left.");
+            println!("Reusing today's Dhan session, {remaining} left.");
             return Ok(existing);
         }
         engine.note(
             EventKind::Login,
             format!(
-                "holding a session from an earlier day with {remaining} left; refreshing it in \
-                 the {} window rather than waiting for it to expire",
-                market::LOGIN_LABEL
+                "a session from an earlier day is on disk with {remaining} left, but nothing \
+                 starts until today's login has run, so it is not being reused"
             ),
         );
     }
@@ -106,6 +98,7 @@ pub(crate) async fn login(engine: &EngineState, drive: LoginDrive) -> Result<Dha
 
 async fn scheduled_login(engine: &EngineState) -> Result<DhanSession> {
     let mut exhausted_day: Option<i64> = None;
+    let mut alerted_day: Option<i64> = None;
 
     loop {
         let now = clock::now_seconds();
@@ -115,11 +108,27 @@ async fn scheduled_login(engine: &EngineState) -> Result<DhanSession> {
         if spent || !market::login_window_open(now) {
             let wait = market::seconds_until_login_open(now);
             let remaining = clock::describe(wait);
-            if !spent {
+            let missed = !spent && market::login_window_passed(now);
+            if missed && alerted_day != Some(today) {
+                alerted_day = Some(today);
+                let detail = format!(
+                    "the {} window has already passed and no login ran today, so the engine has \
+                     no token and nothing downstream will start. Run one from the console with \
+                     Run automated login or Start a fresh login.",
+                    market::LOGIN_LABEL
+                );
+                engine.set_phase(Phase::Authenticating, detail.clone());
+                engine.stage_blocked(Stage::AutoLogin, detail.clone());
+                engine.note(EventKind::Problem, detail.clone());
+                crate::telegram::notify(
+                    crate::telegram::Severity::Problem,
+                    format!("blackbox_trage needs you: {detail}"),
+                );
+            } else if !spent && !missed {
                 engine.set_phase(
                     Phase::Authenticating,
                     format!(
-                        "no saved session; the next automatic login window is {} away ({})",
+                        "no session for today; the next automatic login window is {} away ({})",
                         remaining,
                         market::LOGIN_LABEL
                     ),
