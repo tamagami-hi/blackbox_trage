@@ -21,6 +21,22 @@ fn the_login_window_opens_at_eight_and_closes_at_eight_thirty() {
 }
 
 #[test]
+fn the_window_counts_as_passed_only_after_it_closes() {
+    assert!(
+        !login_window_passed(at(MONDAY, 0, 0, 0)),
+        "before the window a same-day refresh is still owed, so it must not read as passed"
+    );
+    assert!(!login_window_passed(at(MONDAY, 7, 59, 59)));
+    assert!(
+        !login_window_passed(at(MONDAY, 8, 15, 0)),
+        "inside the window the refresh is still due"
+    );
+    assert!(login_window_passed(at(MONDAY, 8, 30, 0)));
+    assert!(login_window_passed(at(MONDAY, 15, 30, 0)));
+    assert!(login_window_passed(at(MONDAY, 23, 59, 59)));
+}
+
+#[test]
 fn seconds_until_login_open_counts_forward_then_rolls_to_tomorrow() {
     assert_eq!(seconds_until_login_open(at(MONDAY, 7, 0, 0)), 3600);
     assert_eq!(seconds_until_login_open(at(MONDAY, 0, 0, 0)), 8 * 3600);

@@ -9,6 +9,7 @@ fn session() -> DhanSession {
         api_key: "app".into(),
         access_token: "token".into(),
         expires_at: 2000,
+        obtained_at: 1000,
     }
 }
 

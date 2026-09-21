@@ -65,6 +65,10 @@ pub(crate) fn login_window_open(unix_seconds: i64) -> bool {
     (LOGIN_OPENS_AT..LOGIN_CLOSES_AT).contains(&clock::second_of_ist_day(unix_seconds))
 }
 
+pub(crate) fn login_window_passed(unix_seconds: i64) -> bool {
+    clock::second_of_ist_day(unix_seconds) >= LOGIN_CLOSES_AT
+}
+
 pub(crate) fn seconds_until_login_open(unix_seconds: i64) -> i64 {
     let second = clock::second_of_ist_day(unix_seconds);
     if second < LOGIN_OPENS_AT {

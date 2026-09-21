@@ -50,6 +50,8 @@ pub(crate) struct DhanSession {
     pub(super) api_key: String,
     pub(super) access_token: String,
     pub(super) expires_at: i64,
+    #[serde(default)]
+    pub(super) obtained_at: i64,
 }
 
 impl From<DhanSession> for DhanCredentials {

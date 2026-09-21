@@ -28,7 +28,7 @@ const AUTOMATED_TIMEOUT: Duration = Duration::from_secs(200);
 const RETRY_GAP: Duration = Duration::from_secs(20);
 const MAX_WINDOW_ATTEMPTS: u32 = 5;
 
-async fn saved_credentials() -> Option<DhanCredentials> {
+async fn saved_credentials() -> Option<(DhanCredentials, i64, i64)> {
     let config = Config::from_env().ok()?;
     let now = time::OffsetDateTime::now_utc().unix_timestamp();
     let path = session::path();
@@ -36,12 +36,9 @@ async fn saved_credentials() -> Option<DhanCredentials> {
         .await
         .ok()?
         .ok()??;
-    let remaining = session.expires_at - now;
-    println!(
-        "Reusing the saved Dhan session, {} minutes left.",
-        remaining / 60
-    );
-    Some(session.into())
+    let obtained_at = session.obtained_at;
+    let expires_at = session.expires_at;
+    Some((session.into(), obtained_at, expires_at))
 }
 
 pub(crate) async fn get_credentials(
@@ -51,11 +48,31 @@ pub(crate) async fn get_credentials(
     if let Some(drive) = forced {
         return Ok(login(engine, drive).await?.into());
     }
-    if let Some(existing) = saved_credentials().await {
-        engine.stage_blocked(Stage::AutoLogin, "not needed; a saved session was reused");
-        engine.stage_done(Stage::Authenticate, "reused the saved session");
-        engine.stage_done(Stage::TokenCache, "session file still valid");
-        return Ok(existing);
+    if let Some((existing, obtained_at, expires_at)) = saved_credentials().await {
+        let now = clock::now_seconds();
+        let minted_today =
+            obtained_at > 0 && clock::ist_day_number(obtained_at) == clock::ist_day_number(now);
+        let remaining = clock::describe(expires_at - now);
+        if minted_today || market::login_window_passed(now) {
+            let detail = if minted_today {
+                "reused today's session"
+            } else {
+                "reused an earlier session; today's login window has already passed"
+            };
+            engine.stage_blocked(Stage::AutoLogin, format!("not needed; {detail}"));
+            engine.stage_done(Stage::Authenticate, detail);
+            engine.stage_done(Stage::TokenCache, format!("valid for another {remaining}"));
+            println!("Reusing the saved Dhan session, {remaining} left.");
+            return Ok(existing);
+        }
+        engine.note(
+            EventKind::Login,
+            format!(
+                "holding a session from an earlier day with {remaining} left; refreshing it in \
+                 the {} window rather than waiting for it to expire",
+                market::LOGIN_LABEL
+            ),
+        );
     }
     Ok(scheduled_login(engine).await?.into())
 }
@@ -66,10 +83,17 @@ pub(crate) async fn login(engine: &EngineState, drive: LoginDrive) -> Result<Dha
     match interactive_login(&config, engine, drive).await {
         Ok(session) => {
             engine.login_succeeded();
+            let remaining = clock::describe(session.expires_at - clock::now_seconds());
             println!("Dhan login complete. The session has been saved.");
             crate::telegram::notify(
                 crate::telegram::Severity::Info,
-                "Dhan login complete; the engine has a fresh access token",
+                format!(
+                    "Dhan login complete at {}. Driven by the {} path, {} attempt(s) today. \
+                     The access token is good for another {remaining}.",
+                    market::LOGIN_LABEL,
+                    drive.label(),
+                    engine.snapshot().login.attempts
+                ),
             );
             Ok(session)
         }

@@ -148,6 +148,7 @@ fn validate_session(config: &Config, response: TokenResponse, now: i64) -> Resul
         api_key: config.api_key.clone(),
         access_token: response.access_token,
         expires_at,
+        obtained_at: now,
     })
 }
 
