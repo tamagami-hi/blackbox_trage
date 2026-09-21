@@ -96,12 +96,6 @@ Tests live in a dedicated folder mirroring the source, never beside it: `tests/`
 attached with `#[cfg(test)] #[path = "../../tests/…"] mod tests;`, and `ui/tests/` for the
 console. Shared fixtures go in `tests/support/` and `ui/tests/support/`.
 
-## Reserved — do not build
-
-The **WebSocket subscription layer and packet decoding** belong to the operator. A decoder
-was written and deleted at their request. `docs/SESSION_HANDOFF.md` §6 holds the verified
-protocol reference for when they get to it.
-
 ## Deployment
 
 Never deploy. Images are built locally and shipped as tarballs; the VPS never compiles and

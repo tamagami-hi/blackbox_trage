@@ -10,7 +10,7 @@ here. Then `ARCHITECTURE_BUILT.md`, `ARCHITECTURE_PLAN.md`, `PROGRESS.md`. Skip
 
 ## 0. Where progress actually stops
 
-**One thing is left, and it is the operator's own reserved work: sending 51 pre-built subscribe
+**One thing is left: sending 51 pre-built subscribe
 messages down an open socket, and decoding the packets that come back. Everything upstream is
 built, live and verified in production.**
 
@@ -25,7 +25,7 @@ instrument parse     done     118884 option contracts, 23718 spot rows from 2071
 spot master list     done     215 spot, 215 ladders, 4730 planned legs
 spot prices          done     215 of 215 priced in one REST poll
 ATM band             done     4730 legs across 215 of 215 chains; 4945 instruments in 51 messages
-option subscribe     blocked  51 messages are built and waiting; reserved to the operator
+option subscribe     blocked  51 messages are built and waiting
 trading engine       blocked  the strategy is not built
 ```
 
@@ -41,13 +41,13 @@ message, so Dhan sends nothing. Measured over hours with the market open.
 **Supersedes `ARCHITECTURE_PLAN.md` §2.6**, which said a spot price only arrives over the feed
 and therefore the bootstrap is two-stage. False. `POST /v2/marketfeed/ltp` takes 1000 instruments
 per request at 1/second, so all 215 spots return in **one call, 23 ms**. The band no longer
-depends on the reserved decoder.
+depends on the decoder.
 
 That also **disproved `DH-902`** ("not subscribed to Data APIs — socket opens, no data"), a live
 competing explanation for the silence. The account reads Data APIs fine.
 
 Flow: poll 215 spots → ATM is the nearest *listed* strike → ±5 band → assemble 4,945 → batch into
-51 messages → hand to the reserved layer. The decoder is still needed to *read* the legs, because
+51 messages → hand to the subscription layer. The decoder is still needed to *read* the legs, because
 touch bid/ask exists only in the Full packet.
 
 ### Automated login — proven twice
@@ -261,9 +261,6 @@ Retention: instrument masters 7 days, subscription lists 14. Masters are ~34 MiB
 
 ## 5. Dhan protocol — verified reference
 
-Kept because the **subscribe layer and packet decoding are reserved by the operator.** A decoder
-was written and deleted at their request.
-
 ```
 wss://api-feed.dhan.co?version=2&token=<access_token>&clientId=<client_id>&authType=2
 ```
@@ -414,7 +411,7 @@ inbound reads 41 permission entries against a default 60. Do not raise `max entr
 
 ## 8. Open threads
 
-### Reserved by the operator — do not build
+### WebSocket subscription layer and packet decoding
 
 **The WebSocket subscription layer and packet decoding.** §5 has everything needed. The work is
 now much smaller than it was: 51 pre-built messages, no ATM logic, no sequencing, no bootstrap.
