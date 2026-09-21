@@ -33,6 +33,9 @@ export interface CatalogView {
   chains: ChainView[];
   band_ladders: number;
   band_legs: number;
+  band_subscribed: number;
+  planned_total: number;
+  planned_messages: number;
 }
 
 export interface LoginRequested {
@@ -203,7 +206,7 @@ export type Stage =
   | "instrument_download"
   | "instrument_parse"
   | "spot_master_list"
-  | "spot_subscribe"
+  | "spot_prices"
   | "atm_band"
   | "option_subscribe"
   | "trading_engine";

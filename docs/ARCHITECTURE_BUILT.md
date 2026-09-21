@@ -820,10 +820,16 @@ the order class; conflating them misreports headroom:
 The **25/day consent cap is not in those docs** — it is known only from
 `CONSENT_LIMIT_EXCEED` and is marked as an observed constant, not a documented one.
 
-`exhausted` is inclusive: at 25 of 25 the limit is spent, not nearly spent. Market data is
-never polled — the WebSocket carries it — so the counters are `record_consent` and
-`record_rest_call`, reported as consumption against the cap rather than as a bare constant. A
+`exhausted` is inclusive: at 25 of 25 the limit is spent, not nearly spent. The spot poll is the
+only market-data consumer, so the counters are `record_consent`, `record_rest_call` and
+`record_quote_call`, reported as consumption against the cap rather than as a bare constant. A
 cap with no consumption reading is what let the consent limit be walked into blind.
+
+**Correction.** Earlier versions of this section said market data is never polled because the
+WebSocket carries it. That stopped being true when the spot bootstrap moved to
+`POST /v2/marketfeed/ltp`: all 215 spots come back in one request, so `quotes_per_second` is now
+measured rather than `not_built`. The feed still carries the option legs, which is where a
+per-second refresh on 4,730 instruments actually matters.
 
 ---
 

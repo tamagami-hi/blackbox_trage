@@ -76,6 +76,7 @@ pub(crate) struct CatalogReport {
 pub(crate) struct Catalog {
     pub(crate) spot: Pool,
     pub(crate) index_options: Pool,
+    pub(crate) spots: BTreeMap<UnderlyingKey, SpotInstrument>,
     pub(crate) ladders: BTreeMap<UnderlyingKey, band::Ladder>,
     pub(crate) report: CatalogReport,
 }
@@ -171,6 +172,7 @@ pub(crate) fn build_catalog(master: &InstrumentMaster, as_of: &str) -> Result<Ca
             label: "index_options",
             instruments: option_instruments,
         },
+        spots: resolution.resolved,
         ladders,
         report: CatalogReport {
             as_of: as_of.to_owned(),

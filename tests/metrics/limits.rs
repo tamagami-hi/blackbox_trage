@@ -82,7 +82,6 @@ fn unmeasured_limits_are_marked_not_built_rather_than_zero() {
         "orders_per_day",
         "data_per_second",
         "data_per_day",
-        "quotes_per_second",
         "instruments_per_message",
     ] {
         let row = view.rows.iter().find(|row| row.key == key).unwrap();
@@ -90,6 +89,38 @@ fn unmeasured_limits_are_marked_not_built_rather_than_zero() {
         assert_eq!(row.used.value, None, "{key}");
     }
     assert_eq!(view.order_polls.capability, Capability::NotBuilt);
+}
+
+#[test]
+fn a_quote_poll_counts_against_the_quote_cap_without_inflating_the_rest_total() {
+    let now = noon_on("2026-09-21");
+    let mut limits = Limits::default();
+    limits.record_quote_call(now);
+    limits.record_quote_call(now);
+
+    let view = limits.view(now);
+    let quotes = view
+        .rows
+        .iter()
+        .find(|row| row.key == "quotes_per_second")
+        .unwrap();
+
+    assert_eq!(quotes.used.capability, Capability::Built);
+    assert_eq!(
+        quotes.used.value,
+        Some(2),
+        "the spot poll is the only quote consumer, so the cap needs a real reading"
+    );
+    let non_trading = view
+        .rows
+        .iter()
+        .find(|row| row.key == "non_trading_per_second")
+        .unwrap();
+    assert_eq!(
+        non_trading.used.value,
+        Some(0),
+        "a quote poll is not a non-trading call and must not be double counted"
+    );
 }
 
 #[test]

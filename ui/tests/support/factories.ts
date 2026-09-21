@@ -47,6 +47,9 @@ export function catalog(overrides: Partial<CatalogView> = {}): CatalogView {
     ],
     band_ladders: 215,
     band_legs: 4730,
+    band_subscribed: 0,
+    planned_total: 0,
+    planned_messages: 0,
     ...overrides,
   };
 }
@@ -117,14 +120,14 @@ const STAGE_LABELS: Record<Stage, string> = {
   instrument_download: "instrument download",
   instrument_parse: "instrument parse",
   spot_master_list: "spot master list",
-  spot_subscribe: "spot subscribe",
+  spot_prices: "spot prices",
   atm_band: "ATM band",
   option_subscribe: "option subscribe",
   trading_engine: "trading engine",
 };
 
 const RESERVED: Stage[] = [
-  "spot_subscribe",
+  "spot_prices",
   "atm_band",
   "option_subscribe",
   "trading_engine",

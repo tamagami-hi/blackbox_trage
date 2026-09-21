@@ -1,11 +1,16 @@
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use anyhow::Result;
 
 use crate::control::Switch;
 use crate::dhan_api::dhan_oauth;
+use crate::dhan_api::dhan_oauth::DhanCredentials;
+use crate::dhan_api::dhan_rest_polls;
 use crate::dhan_api::dhan_ws::ws_dhan_connection;
 use crate::dhan_api::instrument_dl::download_instrument_master;
+use crate::dhan_api::instruments::band;
+use crate::dhan_api::instruments::subscription::{MAX_PER_MESSAGE, Subscription};
 use crate::dhan_api::instruments::{Catalog, build_catalog, load_instrument_master};
 use crate::market::clock;
 use crate::pipeline::Stage;
@@ -203,6 +208,7 @@ async fn cycle(engine: &EngineState, loaded_for: &mut Option<String>) -> Result<
                 }
                 prune_daily_data(engine).await;
                 engine.set_catalog(&as_of, &catalog);
+                build_option_universe(engine, &credentials, &catalog).await;
                 *loaded_for = Some(as_of.clone());
             }
             Err(error) => {
@@ -255,6 +261,96 @@ async fn prune_daily_data(engine: &EngineState) {
         println!("{detail}");
         engine.note(EventKind::Catalog, detail);
     }
+}
+
+async fn build_option_universe(
+    engine: &EngineState,
+    credentials: &DhanCredentials,
+    catalog: &Catalog,
+) {
+    engine.stage_begin(Stage::SpotPrices);
+    engine.record_rest_call();
+    engine.record_quote_call();
+    let prices = match dhan_rest_polls::last_prices(
+        &credentials.client_id,
+        &credentials.access_token,
+        &catalog.spot.instruments,
+    )
+    .await
+    {
+        Ok(prices) => prices,
+        Err(error) => {
+            let detail = format!("{error:#}");
+            engine.stage_failed(Stage::SpotPrices, detail.clone());
+            engine.stage_blocked(Stage::AtmBand, "no spot prices, so ATM cannot be centred");
+            eprintln!("Spot price poll failed: {detail}");
+            return;
+        }
+    };
+    engine.stage_done(
+        Stage::SpotPrices,
+        format!(
+            "{} of {} priced in one REST poll",
+            prices.units.len(),
+            prices.requested
+        ),
+    );
+    if !prices.missing.is_empty() {
+        engine.note(
+            EventKind::Catalog,
+            format!(
+                "{} spot(s) returned no price, so their chains are left out of the band",
+                prices.missing.len()
+            ),
+        );
+    }
+
+    engine.stage_begin(Stage::AtmBand);
+    let by_chain: BTreeMap<_, _> = catalog
+        .spots
+        .iter()
+        .filter_map(|(key, spot)| {
+            let probe = Subscription {
+                segment: spot.segment,
+                security_id: spot.security_id.clone(),
+            };
+            prices.units.get(&probe).map(|units| (key.clone(), *units))
+        })
+        .collect();
+
+    let (legs, report) = band::option_universe(&catalog.ladders, &by_chain, band::STRIKES_PER_SIDE);
+    if legs.is_empty() {
+        engine.stage_failed(Stage::AtmBand, "no option legs came out of the band");
+        return;
+    }
+
+    let total = catalog.spot.len() + legs.len();
+    let messages = catalog.spot.message_count() + legs.len().div_ceil(MAX_PER_MESSAGE);
+    let detail = format!(
+        "{} legs across {} of {} chains; {total} instruments in {messages} messages",
+        report.legs, report.priced, report.chains
+    );
+    engine.stage_done(Stage::AtmBand, detail.clone());
+    engine.set_option_universe(legs.len(), total, messages);
+    println!("ATM +-5 band selected: {detail}");
+    engine.note(EventKind::Catalog, detail);
+
+    if !report.unpriced.is_empty() {
+        engine.note(
+            EventKind::Problem,
+            format!(
+                "{} chain(s) had no spot price and contributed no legs",
+                report.unpriced.len()
+            ),
+        );
+    }
+    engine.stage_blocked(
+        Stage::OptionSubscribe,
+        format!(
+            "{messages} messages are built and waiting; the WebSocket subscribe layer is \
+             reserved to the operator"
+        ),
+    );
 }
 
 pub(crate) async fn load_universe(engine: &EngineState, as_of: &str) -> Result<Catalog> {

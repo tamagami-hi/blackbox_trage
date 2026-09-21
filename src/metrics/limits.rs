@@ -43,6 +43,7 @@ pub(crate) struct Limits {
     day: i64,
     consents: u64,
     rest_calls: u64,
+    quote_calls: u64,
     subscribed: Option<u64>,
 }
 
@@ -53,7 +54,13 @@ impl Limits {
             self.day = today;
             self.consents = 0;
             self.rest_calls = 0;
+            self.quote_calls = 0;
         }
+    }
+
+    pub(crate) fn record_quote_call(&mut self, now_seconds: i64) {
+        self.roll(now_seconds);
+        self.quote_calls += 1;
     }
 
     pub(crate) fn record_consent(&mut self, now_seconds: i64) {
@@ -84,6 +91,7 @@ impl Limits {
         let fresh = self.day == today;
         let consents = if fresh { self.consents } else { 0 };
         let rest_calls = if fresh { self.rest_calls } else { 0 };
+        let quote_calls = if fresh { self.quote_calls } else { 0 };
 
         let rows = vec![
             LimitRow {
@@ -129,7 +137,7 @@ impl Limits {
             LimitRow {
                 key: "quotes_per_second",
                 label: "quote API calls",
-                used: Metric::not_built(),
+                used: Metric::measured(quote_calls),
                 cap: QUOTES_PER_SECOND,
                 window: "per second",
                 source: Source::Documented,

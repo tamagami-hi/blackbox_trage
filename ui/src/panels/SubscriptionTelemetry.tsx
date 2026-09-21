@@ -8,13 +8,13 @@ const EXPECTED_SPOT = 215;
 
 export function loadedTone(
   spot: number,
-  options: number,
-  bandLegs: number,
+  selected: number,
+  planned: number,
 ): { tone: "good" | "warn" | "off"; label: string } {
-  if (spot >= EXPECTED_SPOT && bandLegs > 0 && options >= bandLegs) {
+  if (spot >= EXPECTED_SPOT && planned > 0 && selected >= planned) {
     return { tone: "good", label: "full" };
   }
-  if (spot > 0 || options > 0) {
+  if (spot > 0 || selected > 0) {
     return { tone: "warn", label: "partial" };
   }
   return { tone: "off", label: "not loaded" };
@@ -48,7 +48,7 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
 
   const loaded = loadedTone(
     catalog.spot_instruments,
-    catalog.option_instruments,
+    catalog.band_subscribed,
     catalog.band_legs,
   );
 
@@ -67,11 +67,21 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
           ["option chain now", `${formatInteger(catalog.option_instruments)} whole chains`],
           [
             "ATM ±5 band",
-            catalog.band_legs === 0
-              ? "—"
-              : `${formatInteger(catalog.band_legs)} legs · ${formatInteger(
+            catalog.band_subscribed > 0
+              ? `${formatInteger(catalog.band_subscribed)} legs selected · ${formatInteger(
                   catalog.band_ladders,
-                )} ladders`,
+                )} ladders`
+              : catalog.band_legs === 0
+                ? "—"
+                : `${formatInteger(catalog.band_legs)} legs planned · awaiting spot prices`,
+          ],
+          [
+            "one-shot subscribe",
+            catalog.planned_total > 0
+              ? `${formatInteger(catalog.planned_total)} in ${formatInteger(
+                  catalog.planned_messages,
+                )} messages, ready`
+              : "not built yet",
           ],
           [
             "total",

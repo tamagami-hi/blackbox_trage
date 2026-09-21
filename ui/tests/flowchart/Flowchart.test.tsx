@@ -42,7 +42,7 @@ describe("the pipeline flowchart", () => {
       entry.id === "trading_engine" ? entry : { ...entry, status: "done" as const },
     );
     const broken = stages.map((entry) =>
-      entry.id === "spot_subscribe" ? { ...entry, status: "failed" as const } : entry,
+      entry.id === "spot_prices" ? { ...entry, status: "failed" as const } : entry,
     );
     expect(armed(broken)).toBe(false);
   });
@@ -53,7 +53,7 @@ describe("the pipeline flowchart", () => {
 
   it("reports the reserved stages as blocked so they cannot look merely pending", () => {
     const stages = pipeline().stages;
-    expect(at(stages, "spot_subscribe").status).toBe("blocked");
+    expect(at(stages, "spot_prices").status).toBe("blocked");
     expect(at(stages, "trading_engine").status).toBe("blocked");
     expect(at(stages, "authenticate").status).toBe("idle");
   });

@@ -89,6 +89,9 @@ pub(crate) struct CatalogView {
     pub(crate) chains: Vec<ChainView>,
     pub(crate) band_ladders: usize,
     pub(crate) band_legs: usize,
+    pub(crate) band_subscribed: usize,
+    pub(crate) planned_total: usize,
+    pub(crate) planned_messages: usize,
 }
 
 impl CatalogView {
@@ -125,6 +128,9 @@ impl CatalogView {
             chains,
             band_ladders: report.band_chains,
             band_legs: report.band_legs,
+            band_subscribed: 0,
+            planned_total: 0,
+            planned_messages: 0,
         }
     }
 }
@@ -786,6 +792,21 @@ impl EngineState {
 
     pub(crate) fn record_rest_call(&self) {
         self.update(|snapshot, now| snapshot.limits.record_rest_call(now / 1_000));
+    }
+
+    pub(crate) fn record_quote_call(&self) {
+        self.update(|snapshot, now| snapshot.limits.record_quote_call(now / 1_000));
+    }
+
+    pub(crate) fn set_option_universe(&self, legs: usize, total: usize, messages: usize) {
+        self.update(move |snapshot, _| {
+            if let Some(catalog) = snapshot.catalog.as_mut() {
+                catalog.band_subscribed = legs;
+                catalog.planned_total = total;
+                catalog.planned_messages = messages;
+            }
+            snapshot.limits.set_subscribed(total as u64);
+        });
     }
 
     pub(crate) fn consents_used(&self) -> u64 {

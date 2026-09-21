@@ -19,10 +19,7 @@ fn reserved_stages_start_blocked_and_buildable_stages_start_idle() {
     let pipeline = fresh();
     for entry in &pipeline.stages {
         match entry.id {
-            Stage::SpotSubscribe
-            | Stage::AtmBand
-            | Stage::OptionSubscribe
-            | Stage::TradingEngine => {
+            Stage::OptionSubscribe | Stage::TradingEngine => {
                 assert_eq!(entry.status, Status::Blocked, "{:?}", entry.id);
                 assert!(!entry.detail.is_empty(), "{:?} must say why", entry.id);
             }
@@ -105,10 +102,7 @@ fn reset_clears_progress_but_reserved_stages_stay_blocked_with_their_reason() {
         assert_eq!(entry.duration_ms, None, "{:?}", entry.id);
         assert_eq!(entry.attempts, 0, "{:?}", entry.id);
         match entry.id {
-            Stage::SpotSubscribe
-            | Stage::AtmBand
-            | Stage::OptionSubscribe
-            | Stage::TradingEngine => {
+            Stage::OptionSubscribe | Stage::TradingEngine => {
                 assert_eq!(entry.status, Status::Blocked, "{:?}", entry.id);
                 assert!(!entry.detail.is_empty(), "{:?}", entry.id);
             }

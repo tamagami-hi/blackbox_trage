@@ -9,7 +9,7 @@ pub(crate) enum Stage {
     InstrumentDownload,
     InstrumentParse,
     SpotMasterList,
-    SpotSubscribe,
+    SpotPrices,
     AtmBand,
     OptionSubscribe,
     TradingEngine,
@@ -22,7 +22,7 @@ pub(crate) const ORDER: [Stage; 10] = [
     Stage::InstrumentDownload,
     Stage::InstrumentParse,
     Stage::SpotMasterList,
-    Stage::SpotSubscribe,
+    Stage::SpotPrices,
     Stage::AtmBand,
     Stage::OptionSubscribe,
     Stage::TradingEngine,
@@ -37,7 +37,7 @@ impl Stage {
             Self::InstrumentDownload => "instrument download",
             Self::InstrumentParse => "instrument parse",
             Self::SpotMasterList => "spot master list",
-            Self::SpotSubscribe => "spot subscribe",
+            Self::SpotPrices => "spot prices",
             Self::AtmBand => "ATM band",
             Self::OptionSubscribe => "option subscribe",
             Self::TradingEngine => "trading engine",
@@ -46,10 +46,9 @@ impl Stage {
 
     const fn reserved_reason(self) -> Option<&'static str> {
         match self {
-            Self::SpotSubscribe | Self::OptionSubscribe => {
+            Self::OptionSubscribe => {
                 Some("the WebSocket subscribe layer is reserved to the operator")
             }
-            Self::AtmBand => Some("needs the subscribe layer for a first spot print"),
             Self::TradingEngine => Some("the strategy is not built"),
             _ => None,
         }

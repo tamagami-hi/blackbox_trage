@@ -132,15 +132,25 @@ contracts plus a spot, so 55 absorbs two names), and **re-centring transients**.
 
 ### 2.6 Bootstrap
 
-ATM needs a spot price and a spot price only arrives over the feed, so this is two-stage by
-nature: subscribe 215 spots in Ticker (3 messages) → take the first print per underlying → ATM
-is the **nearest listed strike** from that chain's actual ladder, not spot rounded to a step,
-because real ladders have holes → subscribe ATM ±5 in Full (48 messages).
+**Superseded 2026-09-21.** This section said ATM needs a spot price, that a spot price only
+arrives over the feed, and that the bootstrap is therefore two-stage by nature. The second
+premise was wrong. `POST /v2/marketfeed/ltp` returns up to **1000 instruments per request at 1
+request per second**, so all 215 spots come back in **one call, measured at 23 ms** against the
+live account. Verified: 213 of 215 priced, the two misses being equities the API quoted at zero.
 
-Before 09:15 the feed serves the previous close, so a pre-open universe can be several strikes
-off after the opening gap. Four strikes of drift at eval ±1 absorbs an index gap; a results-day
-gap on one stock is not, so re-centring applies to a small subset. Hysteresis stops
-re-subscribe thrash when spot sits between two strikes.
+So the bootstrap is one-stage on the socket: poll the 215 spots over REST → ATM is the **nearest
+listed strike** from that chain's actual ladder, not spot rounded to a step, because real ladders
+have holes → assemble spots plus ATM ±5 into **one shot of 50 messages**. The packet decoder is
+no longer on the path to *building* the universe; it is still required to *read* the option legs,
+because touch bid/ask lives in the Full packet.
+
+This also retires the pre-open drift problem. There is no need to accept the previous close from
+a pre-09:15 feed when a poll at 09:16 costs one call out of an unlimited daily allowance.
+Re-centring hysteresis still applies, and **unsubscribe before subscribe** still holds, because
+the 55 spare slots cannot absorb a re-centring transient in the other order.
+
+The stage formerly called `spot_subscribe` is now `spot_prices`, and neither it nor `atm_band`
+is reserved any more; `option_subscribe` still is.
 
 ---
 

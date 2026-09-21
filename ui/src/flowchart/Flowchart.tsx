@@ -50,7 +50,7 @@ const SLOTS: Slot[] = [
   { id: "instrument_download", x: col(3), y: ROW_A, w: NODE_W, h: NODE_H, label: "instrument download" },
   { id: "instrument_parse", x: col(4), y: ROW_A, w: NODE_W, h: NODE_H, label: "instrument parse" },
   { id: "spot_master_list", x: col(0), y: ROW_B, w: NODE_W, h: NODE_H, label: "spot master list" },
-  { id: "spot_subscribe", x: col(1), y: ROW_B, w: NODE_W, h: NODE_H, label: "spot subscribe" },
+  { id: "spot_prices", x: col(1), y: ROW_B, w: NODE_W, h: NODE_H, label: "spot prices" },
   { id: "atm_band", x: col(2), y: ROW_B, w: NODE_W, h: NODE_H, label: "ATM band" },
   { id: "option_subscribe", x: col(3), y: ROW_B, w: NODE_W, h: NODE_H, label: "option subscribe" },
   { id: "trading_engine", x: col(4), y: ROW_B, w: NODE_W, h: NODE_H, label: "trading engine" },
@@ -239,8 +239,8 @@ export const Flowchart = function Flowchart({ stages }: { stages: StageView[] })
       <Edge from={right("authenticate")} to={left("token_cache")} state={edgeFor("authenticate", "token_cache")} label="success" />
       <Edge from={right("token_cache")} to={left("instrument_download")} state={edgeFor("token_cache", "instrument_download")} />
       <Edge from={right("instrument_download")} to={left("instrument_parse")} state={edgeFor("instrument_download", "instrument_parse")} />
-      <Edge from={right("spot_master_list")} to={left("spot_subscribe")} state={edgeFor("spot_master_list", "spot_subscribe")} />
-      <Edge from={right("spot_subscribe")} to={left("atm_band")} state={edgeFor("spot_subscribe", "atm_band")} />
+      <Edge from={right("spot_master_list")} to={left("spot_prices")} state={edgeFor("spot_master_list", "spot_prices")} />
+      <Edge from={right("spot_prices")} to={left("atm_band")} state={edgeFor("spot_prices", "atm_band")} />
       <Edge from={right("atm_band")} to={left("option_subscribe")} state={edgeFor("atm_band", "option_subscribe")} />
       <Edge from={right("option_subscribe")} to={left("trading_engine")} state={edgeFor("option_subscribe", "trading_engine")} />
 

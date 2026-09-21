@@ -3,7 +3,6 @@ use std::collections::BTreeMap;
 use super::master::{ChainKind, InstrumentMaster, OptionType, UnderlyingKey};
 use super::segments::ExchangeSegment;
 use super::spot::SpotInstrument;
-#[cfg(test)]
 use super::subscription::Subscription;
 
 pub(crate) const STRIKES_PER_SIDE: usize = 5;
@@ -40,7 +39,6 @@ impl Ladder {
         (per_side * 2 + 1).min(self.strikes.len()) * 2
     }
 
-    #[cfg(test)]
     pub(crate) fn atm(&self, spot_units: i64) -> Option<i64> {
         self.strikes
             .iter()
@@ -48,7 +46,6 @@ impl Ladder {
             .min_by_key(|strike| ((strike - spot_units).abs(), *strike))
     }
 
-    #[cfg(test)]
     pub(crate) fn band(&self, spot_units: i64, per_side: usize) -> Vec<i64> {
         let Some(atm) = self.atm(spot_units) else {
             return Vec::new();
@@ -61,7 +58,6 @@ impl Ladder {
         self.strikes[first..=last].to_vec()
     }
 
-    #[cfg(test)]
     pub(crate) fn legs(&self, spot_units: i64, per_side: usize) -> Vec<Subscription> {
         let mut legs = Vec::with_capacity(per_side * 4 + 2);
         for strike in self.band(spot_units, per_side) {
@@ -187,7 +183,6 @@ pub(crate) fn ladders(
         .collect()
 }
 
-#[cfg(test)]
 #[derive(Clone, Debug, Default)]
 pub(crate) struct BandReport {
     pub(crate) chains: usize,
@@ -197,7 +192,6 @@ pub(crate) struct BandReport {
     pub(crate) short: Vec<(UnderlyingKey, usize)>,
 }
 
-#[cfg(test)]
 pub(crate) fn option_universe(
     ladders: &BTreeMap<UnderlyingKey, Ladder>,
     spot_units: &BTreeMap<UnderlyingKey, i64>,
