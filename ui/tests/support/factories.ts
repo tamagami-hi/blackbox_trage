@@ -1,6 +1,5 @@
 import type {
   CatalogView,
-  ChainView,
   EngineEvent,
   MarketView,
   SwitchKey,
@@ -17,34 +16,15 @@ import type {
   StreamFrame,
 } from "../../src/types/api";
 
-export function chain(overrides: Partial<ChainView> = {}): ChainView {
-  return {
-    segment: "NSE_FNO",
-    symbol: "NIFTY",
-    expiry: "2026-09-22",
-    contracts: 472,
-    ...overrides,
-  };
-}
-
 export function catalog(overrides: Partial<CatalogView> = {}): CatalogView {
   return {
     spot_instruments: 215,
     spot_messages: 3,
-    option_instruments: 2956,
-    option_messages: 30,
-    total_instruments: 3171,
-    total_messages: 33,
-    connections_required: 1,
     index_underlyings: 5,
     stock_underlyings: 210,
     spot_index: 5,
     spot_equity: 210,
     dropped: ["NSE_FNO ORPHANIDX"],
-    chains: [
-      chain({ symbol: "BANKNIFTY", expiry: "2026-09-29", contracts: 728 }),
-      chain(),
-    ],
     band_ladders: 215,
     band_legs: 4730,
     band_subscribed: 4730,

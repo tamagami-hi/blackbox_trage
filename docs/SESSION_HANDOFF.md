@@ -22,7 +22,7 @@ authenticate         done     reused today's session
 token cache          done     valid for another 20h 28m
 instrument download  done     /app/data/instruments/2026-09-21.csv
 instrument parse     done     118884 option contracts, 23718 spot rows from 207159 CSV rows
-spot master list     done     215 spot, 2956 option contracts
+spot master list     done     215 spot, 215 ladders, 4730 planned legs
 spot prices          done     215 of 215 priced in one REST poll
 ATM band             done     4730 legs across 215 of 215 chains; 4945 instruments in 51 messages
 option subscribe     blocked  51 messages are built and waiting; reserved to the operator

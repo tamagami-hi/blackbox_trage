@@ -65,28 +65,14 @@ impl Phase {
 }
 
 #[derive(Clone, Debug, Serialize)]
-pub(crate) struct ChainView {
-    pub(crate) segment: String,
-    pub(crate) symbol: String,
-    pub(crate) expiry: String,
-    pub(crate) contracts: usize,
-}
-
-#[derive(Clone, Debug, Serialize)]
 pub(crate) struct CatalogView {
     pub(crate) spot_instruments: usize,
     pub(crate) spot_messages: usize,
-    pub(crate) option_instruments: usize,
-    pub(crate) option_messages: usize,
-    pub(crate) total_instruments: usize,
-    pub(crate) total_messages: usize,
-    pub(crate) connections_required: usize,
     pub(crate) index_underlyings: usize,
     pub(crate) stock_underlyings: usize,
     pub(crate) spot_index: usize,
     pub(crate) spot_equity: usize,
     pub(crate) dropped: Vec<String>,
-    pub(crate) chains: Vec<ChainView>,
     pub(crate) band_ladders: usize,
     pub(crate) band_legs: usize,
     pub(crate) band_subscribed: usize,
@@ -101,25 +87,10 @@ pub(crate) struct CatalogView {
 impl CatalogView {
     fn from_catalog(catalog: &Catalog) -> Self {
         let report = &catalog.report;
-        let chains: Vec<ChainView> = report
-            .index_chains
-            .iter()
-            .map(|chain| ChainView {
-                segment: chain.underlying.segment.as_str().to_owned(),
-                symbol: chain.underlying.symbol.clone(),
-                expiry: chain.expiry.clone(),
-                contracts: chain.contracts,
-            })
-            .collect();
 
         Self {
             spot_instruments: catalog.spot.len(),
             spot_messages: catalog.spot.message_count(),
-            option_instruments: catalog.index_options.len(),
-            option_messages: catalog.index_options.message_count(),
-            total_instruments: catalog.len(),
-            total_messages: catalog.message_count(),
-            connections_required: catalog.connections_required(),
             index_underlyings: report.index_underlyings,
             stock_underlyings: report.stock_underlyings,
             spot_index: report.spot_index,
@@ -129,7 +100,6 @@ impl CatalogView {
                 .iter()
                 .map(|key| format!("{} {}", key.segment.as_str(), key.symbol))
                 .collect(),
-            chains,
             band_ladders: report.band_chains,
             band_legs: report.band_legs,
             band_subscribed: 0,
@@ -638,18 +608,17 @@ impl EngineState {
 
     pub(crate) fn set_catalog(&self, as_of: &str, catalog: &Catalog) {
         let view = CatalogView::from_catalog(catalog);
-        let subscribed = catalog.len();
-        let chains = view.chains.len();
+        let spots = catalog.spot.len();
+        let ladders = catalog.report.band_chains;
         let as_of = as_of.to_owned();
         self.update(move |snapshot, now| {
             snapshot.record(
                 EventKind::Catalog,
-                format!("{subscribed} instruments over {chains} chains for {as_of}"),
+                format!("{spots} spots over {ladders} ladders for {as_of}"),
                 now,
             );
             snapshot.as_of = Some(as_of);
             snapshot.catalog = Some(view);
-            snapshot.limits.set_subscribed(subscribed as u64);
         });
     }
 

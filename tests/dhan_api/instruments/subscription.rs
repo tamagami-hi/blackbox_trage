@@ -1,5 +1,5 @@
 use super::*;
-use crate::dhan_api::instruments::master::{OptionType, SpotRow};
+use crate::dhan_api::instruments::master::{OptionContract, OptionType, SpotRow};
 
 const AS_OF: &str = "2026-09-15";
 
@@ -62,48 +62,75 @@ fn ids(pool: &Pool) -> Vec<&str> {
         .collect()
 }
 
+fn ladder_ids(catalog: &Catalog) -> Vec<&str> {
+    let mut ids = Vec::new();
+    for ladder in catalog.ladders.values() {
+        for strike in ladder.strikes() {
+            if let Some((call, put)) = ladder.pair_at(*strike) {
+                ids.push(call);
+                ids.push(put);
+            }
+        }
+    }
+    ids.sort_unstable();
+    ids
+}
+
+fn ladder_expiries(catalog: &Catalog) -> Vec<(&str, &str)> {
+    catalog
+        .ladders
+        .iter()
+        .map(|(key, ladder)| (key.symbol.as_str(), ladder.expiry.as_str()))
+        .collect()
+}
+
 #[test]
 fn messages_never_exceed_the_hundred_instrument_limit_and_lose_nothing() {
     let mut options = Vec::new();
+    let mut spots = Vec::new();
     for index in 0..250u32 {
+        let symbol = format!("IDX{index:03}");
         options.push(option(
             ExchangeSegment::NseFno,
-            "NIFTY",
+            &symbol,
             "2026-09-29",
-            i64::from(index) * 5_000_000,
-            if index % 2 == 0 {
-                OptionType::Call
-            } else {
-                OptionType::Put
-            },
+            2_400_000_000,
+            OptionType::Call,
             ChainKind::Index,
             &format!("{}", 100_000 + index),
         ));
+        spots.push(spot(
+            ExchangeSegment::IdxI,
+            "NSE",
+            &symbol,
+            &format!("{}", 200_000 + index),
+            SpotKind::Index,
+        ));
     }
 
-    let catalog = build_catalog(&master(options, vec![nifty_spot()]), AS_OF).unwrap();
+    let catalog = build_catalog(&master(options, spots), AS_OF).unwrap();
 
-    assert_eq!(catalog.index_options.len(), 250);
-    assert_eq!(catalog.index_options.message_count(), 3);
+    assert_eq!(catalog.spot.len(), 250);
+    assert_eq!(catalog.spot.message_count(), 3);
 
-    let sizes: Vec<usize> = catalog.index_options.messages().map(<[_]>::len).collect();
+    let sizes: Vec<usize> = catalog.spot.messages().map(<[_]>::len).collect();
     assert_eq!(sizes, vec![100, 100, 50]);
-    for message in catalog.index_options.messages() {
+    for message in catalog.spot.messages() {
         assert!(message.len() <= MAX_PER_MESSAGE);
     }
 
-    let flattened: Vec<&Subscription> = catalog.index_options.messages().flatten().collect();
-    assert_eq!(flattened.len(), catalog.index_options.instruments.len());
+    let flattened: Vec<&Subscription> = catalog.spot.messages().flatten().collect();
+    assert_eq!(flattened.len(), catalog.spot.instruments.len());
     assert!(
         flattened
             .iter()
-            .zip(&catalog.index_options.instruments)
+            .zip(&catalog.spot.instruments)
             .all(|(left, right)| *left == right)
     );
 }
 
 #[test]
-fn index_pool_excludes_stock_options_and_expired_contracts() {
+fn an_expired_contract_is_left_out_while_a_stock_spot_is_still_taken() {
     let options = vec![
         option(
             ExchangeSegment::NseFno,
@@ -117,11 +144,29 @@ fn index_pool_excludes_stock_options_and_expired_contracts() {
         option(
             ExchangeSegment::NseFno,
             "NIFTY",
+            AS_OF,
+            2_400_000_000,
+            OptionType::Put,
+            ChainKind::Index,
+            "35071",
+        ),
+        option(
+            ExchangeSegment::NseFno,
+            "NIFTY",
             "2026-09-01",
             2_400_000_000,
             OptionType::Call,
             ChainKind::Index,
             "34000",
+        ),
+        option(
+            ExchangeSegment::NseFno,
+            "NIFTY",
+            "2026-09-01",
+            2_400_000_000,
+            OptionType::Put,
+            ChainKind::Index,
+            "34001",
         ),
         option(
             ExchangeSegment::NseFno,
@@ -147,20 +192,21 @@ fn index_pool_excludes_stock_options_and_expired_contracts() {
     let catalog = build_catalog(&master(options, spots), AS_OF).unwrap();
 
     assert_eq!(
-        ids(&catalog.index_options),
-        vec!["35070"],
+        ladder_expiries(&catalog),
+        vec![("NIFTY", AS_OF)],
         "expiry equal to as_of stays, a past expiry goes"
     );
-    assert!(
-        !ids(&catalog.index_options).contains(&"49081"),
-        "a stock option leaked into the index pool"
+    assert_eq!(
+        ladder_ids(&catalog),
+        vec!["35070", "35071"],
+        "the expired pair must contribute no legs"
     );
 
     let spot_ids = ids(&catalog.spot);
     assert!(spot_ids.contains(&"13"), "index spot must be subscribed");
     assert!(
         spot_ids.contains(&"2885"),
-        "F&O stock spot must be subscribed even though its options are not"
+        "an F&O stock spot is taken even when its chain yields no pair"
     );
     assert_eq!(catalog.report.index_underlyings, 1);
     assert_eq!(catalog.report.stock_underlyings, 1);
@@ -170,53 +216,54 @@ fn index_pool_excludes_stock_options_and_expired_contracts() {
 
 #[test]
 fn only_the_front_expiry_is_subscribed_per_underlying() {
-    let options = vec![
-        option(
+    let mut options = Vec::new();
+    for (expiry, tag) in [
+        ("2026-09-22", "nifty-front"),
+        ("2026-09-29", "nifty-back"),
+        ("2026-10-27", "nifty-far"),
+    ] {
+        options.push(option(
             ExchangeSegment::NseFno,
             "NIFTY",
-            "2026-09-22",
+            expiry,
             2_400_000_000,
             OptionType::Call,
             ChainKind::Index,
-            "nifty-front",
-        ),
-        option(
+            &format!("{tag}-ce"),
+        ));
+        options.push(option(
             ExchangeSegment::NseFno,
             "NIFTY",
-            "2026-09-29",
+            expiry,
             2_400_000_000,
-            OptionType::Call,
+            OptionType::Put,
             ChainKind::Index,
-            "nifty-back",
-        ),
-        option(
-            ExchangeSegment::NseFno,
-            "NIFTY",
-            "2026-10-27",
-            2_400_000_000,
-            OptionType::Call,
-            ChainKind::Index,
-            "nifty-far",
-        ),
-        option(
+            &format!("{tag}-pe"),
+        ));
+    }
+    for (expiry, tag) in [
+        ("2026-09-29", "banknifty-front"),
+        ("2026-10-27", "banknifty-back"),
+    ] {
+        options.push(option(
             ExchangeSegment::NseFno,
             "BANKNIFTY",
-            "2026-09-29",
+            expiry,
+            5_600_000_000,
+            OptionType::Call,
+            ChainKind::Index,
+            &format!("{tag}-ce"),
+        ));
+        options.push(option(
+            ExchangeSegment::NseFno,
+            "BANKNIFTY",
+            expiry,
             5_600_000_000,
             OptionType::Put,
             ChainKind::Index,
-            "banknifty-front",
-        ),
-        option(
-            ExchangeSegment::NseFno,
-            "BANKNIFTY",
-            "2026-10-27",
-            5_600_000_000,
-            OptionType::Put,
-            ChainKind::Index,
-            "banknifty-back",
-        ),
-    ];
+            &format!("{tag}-pe"),
+        ));
+    }
     let spots = vec![
         nifty_spot(),
         spot(
@@ -229,24 +276,21 @@ fn only_the_front_expiry_is_subscribed_per_underlying() {
     ];
 
     let catalog = build_catalog(&master(options, spots), AS_OF).unwrap();
-    let selected = ids(&catalog.index_options);
 
-    assert_eq!(selected.len(), 2, "one front expiry per underlying");
-    assert!(selected.contains(&"nifty-front"));
-    assert!(selected.contains(&"banknifty-front"));
-    assert!(!selected.contains(&"nifty-back"));
-    assert!(!selected.contains(&"nifty-far"));
-    assert!(!selected.contains(&"banknifty-back"));
-
-    let chains = &catalog.report.index_chains;
-    let listed: Vec<(&str, &str)> = chains
-        .iter()
-        .map(|c| (c.underlying.symbol.as_str(), c.expiry.as_str()))
-        .collect();
     assert_eq!(
-        listed,
+        ladder_expiries(&catalog),
         vec![("BANKNIFTY", "2026-09-29"), ("NIFTY", "2026-09-22")],
-        "front expiry differs per underlying and chains sort by symbol"
+        "front expiry differs per underlying and ladders sort by symbol"
+    );
+    assert_eq!(
+        ladder_ids(&catalog),
+        vec![
+            "banknifty-front-ce",
+            "banknifty-front-pe",
+            "nifty-front-ce",
+            "nifty-front-pe"
+        ],
+        "only the front expiry contributes legs"
     );
 }
 
@@ -260,7 +304,16 @@ fn only_nse_is_subscribed_so_bse_and_mcx_never_appear() {
             2_400_000_000,
             OptionType::Call,
             ChainKind::Index,
-            "nse-keep",
+            "nse-keep-ce",
+        ),
+        option(
+            ExchangeSegment::NseFno,
+            "NIFTY",
+            "2026-09-22",
+            2_400_000_000,
+            OptionType::Put,
+            ChainKind::Index,
+            "nse-keep-pe",
         ),
         option(
             ExchangeSegment::BseFno,
@@ -310,7 +363,7 @@ fn only_nse_is_subscribed_so_bse_and_mcx_never_appear() {
 
     let catalog = build_catalog(&master(options, spots), AS_OF).unwrap();
 
-    assert_eq!(ids(&catalog.index_options), vec!["nse-keep"]);
+    assert_eq!(ladder_ids(&catalog), vec!["nse-keep-ce", "nse-keep-pe"]);
     assert_eq!(
         ids(&catalog.spot),
         vec!["13"],
@@ -408,6 +461,15 @@ fn a_chain_with_no_spot_instrument_is_dropped_entirely() {
         ),
         option(
             ExchangeSegment::NseFno,
+            "NIFTY",
+            "2026-09-22",
+            2_400_000_000,
+            OptionType::Put,
+            ChainKind::Index,
+            "nifty-pe",
+        ),
+        option(
+            ExchangeSegment::NseFno,
             "ORPHANIDX",
             "2026-09-29",
             2_400_000_000,
@@ -429,16 +491,12 @@ fn a_chain_with_no_spot_instrument_is_dropped_entirely() {
     let catalog = build_catalog(&master(options, vec![nifty_spot()]), AS_OF).unwrap();
 
     assert_eq!(
-        ids(&catalog.index_options),
-        vec!["nifty-ce"],
-        "an underlying with no spot instrument must contribute no option contracts"
+        ladder_ids(&catalog),
+        vec!["nifty-ce", "nifty-pe"],
+        "an underlying with no spot instrument must contribute no legs, and the paired chain \
+         beside it proves pairing was not what excluded it"
     );
     assert_eq!(ids(&catalog.spot), vec!["13"]);
-    assert_eq!(
-        catalog.report.index_chains.len(),
-        1,
-        "the dropped underlying must not appear as a chain"
-    );
     assert_eq!(
         catalog.report.index_underlyings, 1,
         "underlying counts must exclude the dropped chain"
@@ -582,17 +640,12 @@ fn an_excluded_underlying_never_enters_the_universe_nor_the_dropped_list() {
     let catalog = build_catalog(&master(options, vec![nifty_spot()]), AS_OF).unwrap();
 
     assert!(
-        !ids(&catalog.index_options).contains(&"excluded-ce"),
-        "an excluded underlying must contribute no option contracts"
+        !ladder_ids(&catalog).contains(&"excluded-ce"),
+        "an excluded underlying must contribute no legs"
     );
     assert!(
         catalog.report.unresolved.is_empty(),
         "an exclusion is a decision, not a resolution failure, so it must not be reported as one"
-    );
-    assert_eq!(
-        catalog.report.index_chains.len(),
-        1,
-        "the excluded underlying must not appear as a chain"
     );
     assert!(!catalog.ladders.keys().any(|key| key.symbol == "NIFTYFPI"));
 }

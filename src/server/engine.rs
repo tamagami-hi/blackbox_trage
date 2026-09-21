@@ -432,9 +432,10 @@ pub(crate) async fn load_universe(engine: &EngineState, as_of: &str) -> Result<C
             engine.stage_done(
                 Stage::SpotMasterList,
                 format!(
-                    "{} spot, {} option contracts",
+                    "{} spot, {} ladders, {} planned legs",
                     catalog.spot.len(),
-                    catalog.index_options.len()
+                    catalog.report.band_chains,
+                    catalog.report.band_legs
                 ),
             );
             Ok(catalog)

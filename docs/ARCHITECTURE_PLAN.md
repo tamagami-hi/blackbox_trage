@@ -32,8 +32,11 @@ forgotten. A cell that reads `0` must mean zero.
 
 ## 2. Subscription universe — Phase 1c
 
-**Decided, not built.** The engine currently subscribes 3,171 instruments, NSE index-only,
-with no OPTSTK. The subscribe layer and packet decoding remain **reserved to the operator**.
+**Built except the subscribe layer.** The 4,945-instrument set below is assembled daily and
+batched into 51 messages; the subscribe layer and packet decoding remain **reserved to the
+operator**. The engine no longer counts the whole front-expiry index parse — that 3,171 figure
+described a universe it never subscribed and is gone from the state, the console and the
+master list.
 
 ### 2.1 The set
 

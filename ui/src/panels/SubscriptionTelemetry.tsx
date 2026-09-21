@@ -109,31 +109,8 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
               catalog.stock_underlyings,
             )} stock`,
           ],
-          [
-            "whole chains parsed",
-            `${formatInteger(catalog.option_instruments)} legs, not subscribed`,
-          ],
         ]}
       />
-
-      <table className="measurements" style={{ marginTop: "0.625rem" }}>
-        <thead>
-          <tr>
-            <th>chain</th>
-            <th>expiry</th>
-            <th>contracts</th>
-          </tr>
-        </thead>
-        <tbody>
-          {catalog.chains.map((chain) => (
-            <tr key={`${chain.segment}-${chain.symbol}`}>
-              <td>{chain.symbol}</td>
-              <td>{chain.expiry}</td>
-              <td>{formatInteger(chain.contracts)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
 
       {overCapacity ? (
         <p className="error">

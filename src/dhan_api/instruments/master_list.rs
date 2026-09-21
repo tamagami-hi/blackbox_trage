@@ -59,10 +59,10 @@ fn document(catalog: &Catalog, as_of: &str) -> Value {
             "account_ceiling": MAX_INSTRUMENTS,
         },
         "totals": {
-            "instruments": catalog.len(),
-            "messages": catalog.message_count(),
-            "connections_required": catalog.connections_required(),
-            "spare_in_one_connection": MAX_PER_CONNECTION.saturating_sub(catalog.len()),
+            "instruments": catalog.planned_total(),
+            "messages": catalog.planned_messages(),
+            "connections_required": catalog.planned_connections(),
+            "spare_in_one_connection": MAX_PER_CONNECTION.saturating_sub(catalog.planned_total()),
         },
         "universe": {
             "index_underlyings": report.index_underlyings,
@@ -73,14 +73,6 @@ fn document(catalog: &Catalog, as_of: &str) -> Value {
                 .map(|key| json!({ "segment": key.segment.as_str(), "symbol": key.symbol }))
                 .collect::<Vec<_>>(),
         },
-        "chains": report.index_chains.iter()
-            .map(|chain| json!({
-                "segment": chain.underlying.segment.as_str(),
-                "symbol": chain.underlying.symbol,
-                "expiry": chain.expiry,
-                "contracts": chain.contracts,
-            }))
-            .collect::<Vec<_>>(),
         "planned_band": {
             "strikes_per_side": band::STRIKES_PER_SIDE,
             "ladders": report.band_chains,
@@ -112,7 +104,7 @@ fn document(catalog: &Catalog, as_of: &str) -> Value {
                 }))
                 .collect::<Vec<_>>(),
         },
-        "pools": [pool(&catalog.spot), pool(&catalog.index_options)],
+        "pools": [pool(&catalog.spot)],
     })
 }
 

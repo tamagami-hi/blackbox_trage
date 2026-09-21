@@ -37,8 +37,6 @@ describe("the console shell", () => {
     expect(screen.getByText("4,945 in 51 messages")).toBeInTheDocument();
     expect(screen.getByText("4,730 legs · 215 ladders")).toBeInTheDocument();
     expect(screen.getByText("55 of 5,000 spare")).toBeInTheDocument();
-    expect(screen.getByText("NIFTY")).toBeInTheDocument();
-    expect(screen.getByText("BANKNIFTY")).toBeInTheDocument();
     expect(
       screen.getByText(/dropped for having no spot instrument: NSE_FNO ORPHANIDX/),
       "a dropped underlying must stay visible in the interface too",

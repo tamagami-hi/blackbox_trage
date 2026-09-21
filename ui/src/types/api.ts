@@ -10,27 +10,14 @@ export type Phase =
   | "reset"
   | "halted";
 
-export interface ChainView {
-  segment: string;
-  symbol: string;
-  expiry: string;
-  contracts: number;
-}
-
 export interface CatalogView {
   spot_instruments: number;
   spot_messages: number;
-  option_instruments: number;
-  option_messages: number;
-  total_instruments: number;
-  total_messages: number;
-  connections_required: number;
   index_underlyings: number;
   stock_underlyings: number;
   spot_index: number;
   spot_equity: number;
   dropped: string[];
-  chains: ChainView[];
   band_ladders: number;
   band_legs: number;
   band_subscribed: number;

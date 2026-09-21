@@ -16,45 +16,28 @@ pub(crate) fn report_catalog(catalog: &Catalog) {
         report.spot_equity
     );
     println!(
-        "  index options  {:>6} instruments  {:>3} messages   ({} chains, front expiry only)",
-        catalog.index_options.len(),
-        catalog.index_options.message_count(),
-        report.index_chains.len()
-    );
-
-    for chain in &report.index_chains {
-        println!(
-            "        {:<9} {:<13} {}  {:>5} contracts",
-            chain.underlying.segment.as_str(),
-            chain.underlying.symbol,
-            chain.expiry,
-            chain.contracts
-        );
-    }
-
-    let connections = catalog.connections_required();
-    println!(
-        "  total          {:>6} instruments  {:>3} messages   {} of {} connections",
-        catalog.len(),
-        catalog.message_count(),
-        connections,
-        MAX_CONNECTIONS
-    );
-
-    println!(
         "  ATM +-5 band   {:>6} legs plan    {:>3} ladders    (awaiting a first spot print)",
         report.band_legs, report.band_chains
+    );
+
+    let connections = catalog.planned_connections();
+    println!(
+        "  planned total  {:>6} instruments  {:>3} messages   {} of {} connections",
+        catalog.planned_total(),
+        catalog.planned_messages(),
+        connections,
+        MAX_CONNECTIONS
     );
 
     if connections == 1 {
         println!(
             "                 {} slots spare in the single connection",
-            MAX_PER_CONNECTION - catalog.len()
+            MAX_PER_CONNECTION - catalog.planned_total()
         );
     } else {
         println!(
             "                 over one connection by {} instruments",
-            catalog.len() - MAX_PER_CONNECTION
+            catalog.planned_total() - MAX_PER_CONNECTION
         );
     }
 
