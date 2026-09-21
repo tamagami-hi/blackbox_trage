@@ -408,7 +408,7 @@ fn a_chain_with_no_spot_instrument_is_dropped_entirely() {
         ),
         option(
             ExchangeSegment::NseFno,
-            "NIFTYFPI",
+            "ORPHANIDX",
             "2026-09-29",
             2_400_000_000,
             OptionType::Call,
@@ -417,7 +417,7 @@ fn a_chain_with_no_spot_instrument_is_dropped_entirely() {
         ),
         option(
             ExchangeSegment::NseFno,
-            "NIFTYFPI",
+            "ORPHANIDX",
             "2026-09-29",
             2_400_000_000,
             OptionType::Put,
@@ -452,7 +452,7 @@ fn a_chain_with_no_spot_instrument_is_dropped_entirely() {
         .collect();
     assert_eq!(
         dropped,
-        vec!["NIFTYFPI"],
+        vec!["ORPHANIDX"],
         "a dropped underlying must be reported, never dropped silently"
     );
 }
@@ -552,4 +552,47 @@ fn a_debt_series_twin_never_wins_when_the_underlying_id_is_absent() {
         "a D1 debenture quotes zero forever, so the EQ series must win the fallback too"
     );
     assert!(!resolved.contains(&"19257"));
+}
+
+#[test]
+fn an_excluded_underlying_never_enters_the_universe_nor_the_dropped_list() {
+    let options = vec![
+        option(
+            ExchangeSegment::NseFno,
+            "NIFTYFPI",
+            "2026-09-29",
+            25_000 * 100_000,
+            OptionType::Call,
+            ChainKind::Index,
+            "excluded-ce",
+        ),
+        option(
+            ExchangeSegment::NseFno,
+            "NIFTYFPI",
+            "2026-09-29",
+            25_000 * 100_000,
+            OptionType::Put,
+            ChainKind::Index,
+            "excluded-pe",
+        ),
+        nifty_option("80001", OptionType::Call),
+        nifty_option("80002", OptionType::Put),
+    ];
+
+    let catalog = build_catalog(&master(options, vec![nifty_spot()]), AS_OF).unwrap();
+
+    assert!(
+        !ids(&catalog.index_options).contains(&"excluded-ce"),
+        "an excluded underlying must contribute no option contracts"
+    );
+    assert!(
+        catalog.report.unresolved.is_empty(),
+        "an exclusion is a decision, not a resolution failure, so it must not be reported as one"
+    );
+    assert_eq!(
+        catalog.report.index_chains.len(),
+        1,
+        "the excluded underlying must not appear as a chain"
+    );
+    assert!(!catalog.ladders.keys().any(|key| key.symbol == "NIFTYFPI"));
 }

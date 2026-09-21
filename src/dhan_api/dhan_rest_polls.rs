@@ -33,10 +33,19 @@ pub(crate) struct Prices {
     pub(crate) missing: Vec<Subscription>,
 }
 
+fn wire_id(instrument: &Subscription) -> Option<String> {
+    instrument
+        .security_id
+        .parse::<i64>()
+        .ok()
+        .filter(|id| *id > 0)
+        .map(|id| id.to_string())
+}
+
 fn body(instruments: &[Subscription]) -> BTreeMap<&'static str, Vec<i64>> {
     let mut grouped: BTreeMap<&'static str, Vec<i64>> = BTreeMap::new();
     for instrument in instruments {
-        if let Ok(id) = instrument.security_id.parse::<i64>() {
+        if let Some(id) = wire_id(instrument).and_then(|id| id.parse::<i64>().ok()) {
             grouped
                 .entry(instrument.segment.as_str())
                 .or_default()
@@ -103,10 +112,13 @@ fn collect(instruments: &[Subscription], envelope: &LtpEnvelope) -> Prices {
         ..Prices::default()
     };
     for instrument in instruments {
-        let quoted = envelope
-            .data
-            .get(instrument.segment.as_str())
-            .and_then(|segment| segment.get(&instrument.security_id))
+        let quoted = wire_id(instrument)
+            .and_then(|id| {
+                envelope
+                    .data
+                    .get(instrument.segment.as_str())
+                    .and_then(|segment| segment.get(&id))
+            })
             .map(|row| row.last_price)
             .filter(|price| *price > 0.0);
         match quoted {

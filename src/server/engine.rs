@@ -10,7 +10,9 @@ use crate::dhan_api::dhan_rest_polls;
 use crate::dhan_api::dhan_ws::ws_dhan_connection;
 use crate::dhan_api::instrument_dl::download_instrument_master;
 use crate::dhan_api::instruments::band;
-use crate::dhan_api::instruments::subscription::{MAX_PER_MESSAGE, Subscription};
+use crate::dhan_api::instruments::subscription::{
+    MAX_PER_CONNECTION, MAX_PER_MESSAGE, Subscription,
+};
 use crate::dhan_api::instruments::{Catalog, build_catalog, load_instrument_master};
 use crate::market::clock;
 use crate::pipeline::Stage;
@@ -344,6 +346,21 @@ async fn build_option_universe(
             ),
         );
     }
+
+    if total > MAX_PER_CONNECTION {
+        let over = total - MAX_PER_CONNECTION;
+        let detail = format!(
+            "{total} instruments is {over} over the {MAX_PER_CONNECTION} a single connection \
+             holds, and a second socket is not built; reduce the strikes per side or drop \
+             underlyings"
+        );
+        engine.stage_blocked(Stage::OptionSubscribe, detail.clone());
+        engine.note(EventKind::Problem, detail.clone());
+        eprintln!("Subscription universe over capacity: {detail}");
+        notify(Severity::Problem, detail);
+        return;
+    }
+
     engine.stage_blocked(
         Stage::OptionSubscribe,
         format!(

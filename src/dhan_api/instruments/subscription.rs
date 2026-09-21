@@ -13,6 +13,7 @@ pub(crate) const MAX_CONNECTIONS: usize = 5;
 pub(crate) const MAX_INSTRUMENTS: usize = MAX_PER_CONNECTION * MAX_CONNECTIONS;
 
 const SUBSCRIBED_SEGMENTS: &[ExchangeSegment] = &[ExchangeSegment::NseFno];
+const EXCLUDED_UNDERLYINGS: &[&str] = &["NIFTYFPI"];
 
 fn is_subscribed_segment(segment: ExchangeSegment) -> bool {
     SUBSCRIBED_SEGMENTS.contains(&segment)
@@ -213,7 +214,10 @@ fn live_underlyings(
 ) -> BTreeMap<UnderlyingKey, (ChainKind, String)> {
     let mut kinds = BTreeMap::new();
     for contract in &master.options {
-        if contract.expiry.as_str() < as_of || !is_subscribed_segment(contract.segment) {
+        if contract.expiry.as_str() < as_of
+            || !is_subscribed_segment(contract.segment)
+            || is_excluded(&contract.underlying_symbol)
+        {
             continue;
         }
         let key = UnderlyingKey::new(contract.segment, contract.underlying_symbol.as_str());
@@ -225,13 +229,22 @@ fn live_underlyings(
     kinds
 }
 
+fn is_excluded(underlying_symbol: &str) -> bool {
+    EXCLUDED_UNDERLYINGS
+        .iter()
+        .any(|excluded| underlying_symbol.eq_ignore_ascii_case(excluded))
+}
+
 pub(crate) fn front_expiries(
     master: &InstrumentMaster,
     as_of: &str,
 ) -> BTreeMap<UnderlyingKey, String> {
     let mut front: BTreeMap<UnderlyingKey, String> = BTreeMap::new();
     for contract in &master.options {
-        if contract.expiry.as_str() < as_of || !is_subscribed_segment(contract.segment) {
+        if contract.expiry.as_str() < as_of
+            || !is_subscribed_segment(contract.segment)
+            || is_excluded(&contract.underlying_symbol)
+        {
             continue;
         }
         let key = UnderlyingKey::new(contract.segment, contract.underlying_symbol.as_str());
