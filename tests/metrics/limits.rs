@@ -82,7 +82,6 @@ fn unmeasured_limits_are_marked_not_built_rather_than_zero() {
         "orders_per_day",
         "data_per_second",
         "data_per_day",
-        "instruments_per_message",
     ] {
         let row = view.rows.iter().find(|row| row.key == key).unwrap();
         assert_eq!(row.used.capability, Capability::NotBuilt, "{key}");
@@ -124,26 +123,71 @@ fn a_quote_poll_counts_against_the_quote_cap_without_inflating_the_rest_total() 
 }
 
 #[test]
-fn subscribed_instruments_are_waiting_until_a_catalog_loads() {
+fn the_universe_rows_are_waiting_until_a_band_is_assembled() {
     let now = noon_on("2026-09-21");
     let mut limits = Limits::default();
-    let row_for = |view: &LimitsView| {
+    let row_for = |view: &LimitsView, key: &str| {
         view.rows
             .iter()
-            .find(|row| row.key == "instruments_per_connection")
-            .unwrap()
+            .find(|row| row.key == key)
+            .unwrap_or_else(|| panic!("{key} row is missing"))
             .used
     };
 
-    let waiting = row_for(&limits.view(now));
-    assert_eq!(waiting.value, None);
-    assert_eq!(waiting.capability, Capability::Built);
+    let view = limits.view(now);
+    for key in ["instruments_per_connection", "instruments_per_message"] {
+        let row = row_for(&view, key);
+        assert_eq!(row.value, None, "{key}");
+        assert_eq!(
+            row.capability,
+            Capability::Built,
+            "{key} is built and waiting, not unbuilt"
+        );
+    }
 
-    limits.set_subscribed(3_171);
-    assert_eq!(row_for(&limits.view(now)).value, Some(3_171));
+    limits.set_universe(4_945, 100);
+    let view = limits.view(now);
+    assert_eq!(
+        row_for(&view, "instruments_per_connection").value,
+        Some(4_945)
+    );
+    assert_eq!(row_for(&view, "instruments_per_message").value, Some(100));
 
-    limits.clear_subscribed();
-    assert_eq!(row_for(&limits.view(now)).value, None);
+    limits.clear_universe();
+    let view = limits.view(now);
+    assert_eq!(row_for(&view, "instruments_per_connection").value, None);
+    assert_eq!(row_for(&view, "instruments_per_message").value, None);
+}
+
+#[test]
+fn a_batch_filled_to_the_cap_is_not_a_depleted_budget() {
+    let now = noon_on("2026-09-21");
+    let mut limits = Limits::default();
+    limits.set_universe(4_945, INSTRUMENTS_PER_MESSAGE);
+
+    let view = limits.view(now);
+    let per_message = view
+        .rows
+        .iter()
+        .find(|row| row.key == "instruments_per_message")
+        .unwrap();
+
+    assert_eq!(per_message.used.value, Some(INSTRUMENTS_PER_MESSAGE));
+    assert!(
+        exhausted(INSTRUMENTS_PER_MESSAGE, per_message.cap),
+        "a batch at the cap satisfies the inclusive test every budget row uses"
+    );
+    assert!(
+        !per_message.depletes,
+        "batching to exactly 100 is the design, so the row must not render as a spent budget"
+    );
+    assert!(
+        view.rows
+            .iter()
+            .filter(|row| row.key != "instruments_per_message")
+            .all(|row| row.depletes),
+        "every other cap is a budget that consumption uses up"
+    );
 }
 
 #[test]

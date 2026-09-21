@@ -28,6 +28,7 @@ pub(crate) struct LimitRow {
     pub(crate) cap: u64,
     pub(crate) window: &'static str,
     pub(crate) source: Source,
+    pub(crate) depletes: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -45,6 +46,7 @@ pub(crate) struct Limits {
     rest_calls: u64,
     quote_calls: u64,
     subscribed: Option<u64>,
+    largest_message: Option<u64>,
 }
 
 impl Limits {
@@ -74,12 +76,14 @@ impl Limits {
         self.rest_calls += 1;
     }
 
-    pub(crate) fn set_subscribed(&mut self, instruments: u64) {
+    pub(crate) fn set_universe(&mut self, instruments: u64, largest_message: u64) {
         self.subscribed = Some(instruments);
+        self.largest_message = Some(largest_message);
     }
 
-    pub(crate) fn clear_subscribed(&mut self) {
+    pub(crate) fn clear_universe(&mut self) {
         self.subscribed = None;
+        self.largest_message = None;
     }
 
     pub(crate) fn consents(&self) -> u64 {
@@ -101,6 +105,7 @@ impl Limits {
                 cap: CONSENTS_PER_DAY,
                 window: "per day",
                 source: Source::Observed,
+                depletes: true,
             },
             LimitRow {
                 key: "orders_per_second",
@@ -109,6 +114,7 @@ impl Limits {
                 cap: ORDERS_PER_SECOND,
                 window: "per second",
                 source: Source::Documented,
+                depletes: true,
             },
             LimitRow {
                 key: "orders_per_day",
@@ -117,6 +123,7 @@ impl Limits {
                 cap: ORDERS_PER_DAY,
                 window: "per day",
                 source: Source::Documented,
+                depletes: true,
             },
             LimitRow {
                 key: "data_per_second",
@@ -125,6 +132,7 @@ impl Limits {
                 cap: DATA_PER_SECOND,
                 window: "per second",
                 source: Source::Documented,
+                depletes: true,
             },
             LimitRow {
                 key: "data_per_day",
@@ -133,6 +141,7 @@ impl Limits {
                 cap: DATA_PER_DAY,
                 window: "per day",
                 source: Source::Documented,
+                depletes: true,
             },
             LimitRow {
                 key: "quotes_per_second",
@@ -141,6 +150,7 @@ impl Limits {
                 cap: QUOTES_PER_SECOND,
                 window: "per second",
                 source: Source::Documented,
+                depletes: true,
             },
             LimitRow {
                 key: "non_trading_per_second",
@@ -149,6 +159,7 @@ impl Limits {
                 cap: NON_TRADING_PER_SECOND,
                 window: "per second",
                 source: Source::Documented,
+                depletes: true,
             },
             LimitRow {
                 key: "instruments_per_connection",
@@ -160,14 +171,19 @@ impl Limits {
                 cap: INSTRUMENTS_PER_CONNECTION,
                 window: "per connection",
                 source: Source::Documented,
+                depletes: true,
             },
             LimitRow {
                 key: "instruments_per_message",
-                label: "instruments per subscribe message",
-                used: Metric::not_built(),
+                label: "largest subscribe message",
+                used: match self.largest_message {
+                    Some(count) => Metric::measured(count),
+                    None => Metric::waiting(),
+                },
                 cap: INSTRUMENTS_PER_MESSAGE,
                 window: "per message",
                 source: Source::Documented,
+                depletes: false,
             },
         ];
 

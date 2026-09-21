@@ -825,6 +825,14 @@ only market-data consumer, so the counters are `record_consent`, `record_rest_ca
 `record_quote_call`, reported as consumption against the cap rather than as a bare constant. A
 cap with no consumption reading is what let the consent limit be walked into blind.
 
+**Not every cap is a budget.** `LimitRow` carries `depletes`, and the 100-per-message ceiling is
+the one row where it is false. Every other cap is consumed: approaching it is a warning and
+reaching it is a fault. A subscribe message is batched to exactly 100 by construction, so the
+inclusive `exhausted` test it shares with the budget rows is satisfied permanently, and the
+console would paint a healthy invariant red. `depletes: false` suppresses the bar and the tone
+while still printing the measured batch, so the row reads `100 of 100 per message` and means
+"filled to the documented maximum".
+
 **Correction.** Earlier versions of this section said market data is never polled because the
 WebSocket carries it. That stopped being true when the spot bootstrap moved to
 `POST /v2/marketfeed/ltp`: all 215 spots come back in one request, so `quotes_per_second` is now

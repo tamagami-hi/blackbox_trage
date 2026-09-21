@@ -7,6 +7,9 @@ import type { LimitRow } from "../types/api";
 const NEAR = 0.8;
 
 export function usage(row: LimitRow): number | null {
+  if (!row.depletes) {
+    return null;
+  }
   if (row.used.capability === "not_built" || row.used.value === null) {
     return null;
   }

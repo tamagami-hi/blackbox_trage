@@ -342,12 +342,13 @@ async fn build_option_universe(
 
     let total = catalog.spot.len() + legs.len();
     let messages = catalog.spot.message_count() + legs.len().div_ceil(MAX_PER_MESSAGE);
+    let largest_message = catalog.spot.len().max(legs.len()).min(MAX_PER_MESSAGE);
     let detail = format!(
         "{} legs across {} of {} chains; {total} instruments in {messages} messages",
         report.legs, report.priced, report.chains
     );
     engine.stage_done(Stage::AtmBand, detail.clone());
-    engine.set_option_universe(legs.len(), total, messages);
+    engine.set_option_universe(legs.len(), total, messages, largest_message);
     println!("ATM +-5 band selected: {detail}");
     engine.note(EventKind::Catalog, detail);
 

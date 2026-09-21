@@ -717,7 +717,7 @@ impl EngineState {
             snapshot.catalog = None;
             snapshot.feed = FeedView::default();
             snapshot.latency.clear();
-            snapshot.limits.clear_subscribed();
+            snapshot.limits.clear_universe();
             snapshot.pipeline.reset();
             snapshot.login.consent_url = None;
             snapshot.login.waiting_for_window = None;
@@ -774,7 +774,13 @@ impl EngineState {
         self.update(|snapshot, now| snapshot.limits.record_quote_call(now / 1_000));
     }
 
-    pub(crate) fn set_option_universe(&self, legs: usize, total: usize, messages: usize) {
+    pub(crate) fn set_option_universe(
+        &self,
+        legs: usize,
+        total: usize,
+        messages: usize,
+        largest_message: usize,
+    ) {
         self.update(move |snapshot, _| {
             if let Some(catalog) = snapshot.catalog.as_mut() {
                 catalog.band_subscribed = legs;
@@ -783,7 +789,9 @@ impl EngineState {
                 catalog.planned_connections = total.div_ceil(MAX_PER_CONNECTION);
                 catalog.planned_spare = MAX_PER_CONNECTION.saturating_sub(total);
             }
-            snapshot.limits.set_subscribed(total as u64);
+            snapshot
+                .limits
+                .set_universe(total as u64, largest_message as u64);
         });
     }
 

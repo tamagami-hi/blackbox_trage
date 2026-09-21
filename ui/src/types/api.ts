@@ -176,6 +176,7 @@ export interface LimitRow {
   cap: number;
   window: string;
   source: LimitSource;
+  depletes: boolean;
 }
 
 export interface LimitsView {
