@@ -208,20 +208,20 @@ async fn cycle(engine: &EngineState, loaded_for: &mut Option<String>) -> Result<
     ws_dhan_connection(&credentials.client_id, &credentials.access_token, engine).await
 }
 
-const DAILY_DATA: [(&str, &str, &str); 2] = [
-    ("data/instruments", "", ".csv"),
-    ("data/subscriptions", "", ".json"),
+const DAILY_DATA: [(&str, &str, &str, i64); 2] = [
+    ("data/instruments", "", ".csv", 7),
+    ("data/subscriptions", "", ".json", 14),
 ];
 
 async fn prune_daily_data(engine: &EngineState) {
     let now = clock::now_seconds();
     let outcome = tokio::task::spawn_blocking(move || {
         let mut swept = Vec::new();
-        for (directory, prefix, suffix) in DAILY_DATA {
+        for (directory, prefix, suffix, keep_days) in DAILY_DATA {
             let root = crate::config::data_path(directory);
-            match retention::sweep(&root, prefix, suffix, retention::RETENTION_DAYS, now) {
+            match retention::sweep(&root, prefix, suffix, keep_days, now) {
                 Ok(days) if days.is_empty() => {}
-                Ok(days) => swept.push((directory, days)),
+                Ok(days) => swept.push((directory, keep_days, days)),
                 Err(error) => eprintln!("retention sweep of {directory} failed: {error:#}"),
             }
         }
@@ -237,11 +237,10 @@ async fn prune_daily_data(engine: &EngineState) {
         }
     };
 
-    for (directory, days) in swept {
+    for (directory, keep_days, days) in swept {
         let detail = format!(
-            "pruned {} day(s) from {directory} beyond the {}-day window: {}",
+            "pruned {} day(s) from {directory} beyond the {keep_days}-day window: {}",
             days.len(),
-            retention::RETENTION_DAYS,
             days.join(", ")
         );
         println!("{detail}");

@@ -5,8 +5,6 @@ use anyhow::{Context, Result};
 
 use crate::market::clock;
 
-pub(crate) const RETENTION_DAYS: i64 = 14;
-
 pub(crate) fn stamped_days(root: &Path, prefix: &str, suffix: &str) -> Vec<String> {
     let Ok(entries) = fs::read_dir(root) else {
         return Vec::new();
