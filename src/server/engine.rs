@@ -15,6 +15,7 @@ use crate::dhan_api::instruments::subscription::{
 };
 use crate::dhan_api::instruments::{Catalog, build_catalog, load_instrument_master};
 use crate::market::clock;
+use crate::market_data::MarketState;
 use crate::pipeline::Stage;
 use crate::server::report::report_catalog;
 use crate::server::state::{EngineState, EventKind, Phase};
@@ -29,12 +30,14 @@ const DISCONNECTS_BEFORE_ALERT: u64 = 5;
 pub(crate) async fn run(engine: EngineState) -> Result<()> {
     let mut backoff = RETRY_MIN;
     let mut loaded_for: Option<String> = None;
+    let mut market: Option<MarketState> = None;
     let mut reset_day: Option<i64> = None;
 
     loop {
         if engine.switch_value(Switch::Kill) {
             engine.halted("the kill switch is engaged; the engine will not cycle");
             loaded_for = None;
+            market = None;
             tokio::select! {
                 () = engine.wait_for_control_change() => continue,
                 day = wait_for_reset(reset_day) => {
@@ -47,7 +50,7 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
         ensure_schema(&engine).await;
 
         let wake = tokio::select! {
-            result = cycle(&engine, &mut loaded_for) => Wake::Cycle(result),
+            result = cycle(&engine, &mut loaded_for, &mut market) => Wake::Cycle(result),
             day = wait_for_reset(reset_day) => Wake::Reset(day),
             () = engine.wait_for_control_change() => Wake::Control,
             () = engine.wait_for_login_request() => Wake::Login,
@@ -58,6 +61,7 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
                 println!("A login was requested; releasing the feed and starting it now.");
                 engine.feed_disconnected("a login was requested from the console");
                 loaded_for = None;
+                market = None;
                 backoff = RETRY_MIN;
                 continue;
             }
@@ -69,6 +73,7 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
                 engine.session_reset(&label);
                 engine.journal_sweep();
                 loaded_for = None;
+                market = None;
                 backoff = RETRY_MIN;
                 continue;
             }
@@ -184,7 +189,11 @@ async fn wait_for_reset(already_reset: Option<i64>) -> i64 {
     }
 }
 
-async fn cycle(engine: &EngineState, loaded_for: &mut Option<String>) -> Result<()> {
+async fn cycle(
+    engine: &EngineState,
+    loaded_for: &mut Option<String>,
+    market: &mut Option<MarketState>,
+) -> Result<()> {
     engine.set_phase(Phase::Authenticating, "");
 
     let forced = engine.take_login_request();
@@ -210,7 +219,7 @@ async fn cycle(engine: &EngineState, loaded_for: &mut Option<String>) -> Result<
                 }
                 prune_daily_data(engine).await;
                 engine.set_catalog(&as_of, &catalog);
-                build_option_universe(engine, &credentials, &catalog).await;
+                *market = build_option_universe(engine, &credentials, &catalog).await;
                 *loaded_for = Some(as_of.clone());
             }
             Err(error) => {
@@ -221,8 +230,18 @@ async fn cycle(engine: &EngineState, loaded_for: &mut Option<String>) -> Result<
         }
     }
 
+    let Some(market) = market.as_mut() else {
+        anyhow::bail!("no subscribable universe was built for {as_of}");
+    };
+
     engine.set_phase(Phase::Ready, "");
-    ws_dhan_connection(&credentials.client_id, &credentials.access_token, engine).await
+    ws_dhan_connection(
+        &credentials.client_id,
+        &credentials.access_token,
+        engine,
+        market,
+    )
+    .await
 }
 
 const DAILY_DATA: [(&str, &str, &str, i64); 2] = [
@@ -269,7 +288,7 @@ async fn build_option_universe(
     engine: &EngineState,
     credentials: &DhanCredentials,
     catalog: &Catalog,
-) {
+) -> Option<MarketState> {
     engine.stage_begin(Stage::SpotPrices);
     engine.record_rest_call();
     engine.record_quote_call();
@@ -294,7 +313,7 @@ async fn build_option_universe(
                 Severity::Problem,
                 format!("the spot price poll failed, so no option universe was built: {detail}"),
             );
-            return;
+            return None;
         }
     };
     engine.stage_done(
@@ -328,8 +347,14 @@ async fn build_option_universe(
         })
         .collect();
 
-    let (legs, report) = band::option_universe(&catalog.ladders, &by_chain, band::STRIKES_PER_SIDE);
-    if legs.is_empty() {
+    let (market, report) = MarketState::build(
+        &catalog.ladders,
+        &catalog.spots,
+        &by_chain,
+        band::STRIKES_PER_SIDE,
+    );
+    let legs = market.contracts();
+    if legs == 0 {
         let detail = "no option legs came out of the band".to_owned();
         engine.stage_failed(Stage::AtmBand, detail.clone());
         engine.stage_blocked(
@@ -337,18 +362,18 @@ async fn build_option_universe(
             "the band produced no legs, so there is nothing to subscribe",
         );
         notify(Severity::Problem, detail);
-        return;
+        return None;
     }
 
-    let total = catalog.spot.len() + legs.len();
-    let messages = catalog.spot.message_count() + legs.len().div_ceil(MAX_PER_MESSAGE);
-    let largest_message = catalog.spot.len().max(legs.len()).min(MAX_PER_MESSAGE);
+    let spots = market.spot_subscriptions().len();
+    let total = spots + legs;
+    let messages = spots.div_ceil(MAX_PER_MESSAGE) + legs.div_ceil(MAX_PER_MESSAGE);
     let detail = format!(
         "{} legs across {} of {} chains; {total} instruments in {messages} messages",
         report.legs, report.priced, report.chains
     );
     engine.stage_done(Stage::AtmBand, detail.clone());
-    engine.set_option_universe(legs.len(), total, messages, largest_message);
+    engine.set_option_universe(legs, total, messages);
     println!("ATM +-5 band selected: {detail}");
     engine.note(EventKind::Catalog, detail);
 
@@ -358,6 +383,16 @@ async fn build_option_universe(
             format!(
                 "{} chain(s) had no spot price and contributed no legs",
                 report.unpriced.len()
+            ),
+        );
+    }
+    if report.unroutable > 0 || report.duplicate_routes > 0 {
+        engine.note(
+            EventKind::Problem,
+            format!(
+                "{} instrument(s) carry an unusable security id and {} share a route, so their \
+                 packets can never be delivered",
+                report.unroutable, report.duplicate_routes
             ),
         );
     }
@@ -373,16 +408,10 @@ async fn build_option_universe(
         engine.note(EventKind::Problem, detail.clone());
         eprintln!("Subscription universe over capacity: {detail}");
         notify(Severity::Problem, detail);
-        return;
+        return None;
     }
 
-    engine.stage_blocked(
-        Stage::OptionSubscribe,
-        format!(
-            "{messages} messages are built and waiting; the WebSocket subscribe layer is \
-             reserved to the operator"
-        ),
-    );
+    Some(market)
 }
 
 pub(crate) async fn load_universe(engine: &EngineState, as_of: &str) -> Result<Catalog> {

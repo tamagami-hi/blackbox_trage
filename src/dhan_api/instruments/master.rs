@@ -7,8 +7,14 @@ use crate::market::parse_iso_date;
 
 pub(crate) const STRIKE_SCALE: f64 = 100_000.0;
 
+const MAX_PRICE: f64 = 100_000_000.0;
+
 pub(crate) fn to_strike_units(price: f64) -> i64 {
     (price * STRIKE_SCALE).round() as i64
+}
+
+pub(crate) fn to_price_units(price: f64) -> Option<i64> {
+    (price.is_finite() && price > 0.0 && price <= MAX_PRICE).then(|| to_strike_units(price))
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

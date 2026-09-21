@@ -1,5 +1,6 @@
 use super::*;
 
+use crate::market_data::Coverage;
 use crate::server::state::{EngineState, Phase};
 
 fn engine() -> EngineState {
@@ -72,7 +73,7 @@ fn every_state_change_advances_the_sequence_so_a_client_can_see_a_gap() {
     assert_eq!(engine.snapshot().sequence, 1);
 
     engine.feed_connected();
-    engine.feed_frame(64);
+    engine.feed_frame(64, Coverage::default());
     let snapshot = engine.snapshot();
 
     assert_eq!(snapshot.sequence, 3);
@@ -84,7 +85,7 @@ fn every_state_change_advances_the_sequence_so_a_client_can_see_a_gap() {
 fn a_frame_carries_the_limits_the_client_must_not_hardcode() {
     let engine = engine();
     engine.feed_connected();
-    engine.feed_frame(16);
+    engine.feed_frame(16, Coverage::default());
 
     let snapshot = engine.snapshot();
     let at = snapshot

@@ -1,15 +1,32 @@
-use anyhow::{Context, Result};
+use std::time::Instant;
+
+use anyhow::{Context, Result, bail};
 use futures_util::{SinkExt, StreamExt};
+use serde_json::json;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
-use crate::server::state::EngineState;
+use super::feed_packets::decode_frame;
+use super::instruments::subscription::{MAX_PER_MESSAGE, Subscription};
+use crate::market_data::MarketState;
+use crate::pipeline::Stage;
+use crate::server::state::{EngineState, EventKind};
 
 const DHAN_WEBSOCKET_URL: &str = "wss://api-feed.dhan.co/";
+
+const REQUEST_TICKER: u16 = 15;
+const REQUEST_FULL: u16 = 21;
+
+struct Sent {
+    messages: usize,
+    instruments: usize,
+    largest: usize,
+}
 
 pub(crate) async fn ws_dhan_connection(
     client_id: &str,
     access_token: &str,
     state: &EngineState,
+    market: &mut MarketState,
 ) -> Result<()> {
     let ws_url = format!(
         "{DHAN_WEBSOCKET_URL}?version=2&token={access_token}&clientId={client_id}&authType=2"
@@ -22,13 +39,67 @@ pub(crate) async fn ws_dhan_connection(
     println!("Dhan feed connected: HTTP {}", response.status());
     state.feed_connected();
 
+    let generation = market.begin_generation();
+    state.feed_generation(generation);
+    let spots = market.spot_subscriptions();
+    let options = market.option_subscriptions();
+
+    state.stage_begin(Stage::OptionSubscribe);
+    let sent = match subscribe(&mut ws_stream, &spots, &options).await {
+        Ok(sent) => sent,
+        Err((error, sent)) => {
+            let detail = format!(
+                "sent {} of {} messages covering {} of {} instruments before failing: {error:#}",
+                sent.messages,
+                message_count(&spots) + message_count(&options),
+                sent.instruments,
+                spots.len() + options.len()
+            );
+            state.stage_failed(Stage::OptionSubscribe, detail.clone());
+            state.feed_subscribed(sent.instruments, sent.messages, sent.largest);
+            bail!(detail);
+        }
+    };
+
+    let detail = format!(
+        "{} spots in Ticker and {} legs in Full, {} instruments in {} messages, generation {generation}",
+        spots.len(),
+        options.len(),
+        sent.instruments,
+        sent.messages
+    );
+    state.stage_done(Stage::OptionSubscribe, detail.clone());
+    state.feed_subscribed(sent.instruments, sent.messages, sent.largest);
+    println!("Dhan feed subscribed: {detail}");
+    state.note(EventKind::Feed, detail);
+
+    let since = Instant::now();
+    let mut reported_spot = false;
+    let mut reported_depth = false;
+
     while let Some(message) = ws_stream.next().await {
         match message.context("Failed to read Dhan WebSocket message")? {
             Message::Binary(data) => {
-                state.feed_frame(data.len());
+                let frame = decode_frame(&data);
+                let disconnect = market.apply_frame(&frame, elapsed_ms(since));
+                state.feed_frame(data.len(), market.coverage());
+
+                if !reported_spot && let Some(text) = market.first_live_spot(elapsed_ms(since)) {
+                    println!("First spot tick decoded: {text}");
+                    state.note(EventKind::Feed, format!("first spot tick: {text}"));
+                    reported_spot = true;
+                }
+                if !reported_depth && let Some(text) = market.first_live_book(elapsed_ms(since)) {
+                    println!("First option book decoded: {text}");
+                    state.note(EventKind::Feed, format!("first option book: {text}"));
+                    reported_depth = true;
+                }
+                if let Some(reason) = disconnect {
+                    bail!("Dhan sent disconnect code {reason}");
+                }
             }
             Message::Text(text) => {
-                state.feed_frame(text.len());
+                state.feed_frame(text.len(), market.coverage());
                 println!("Dhan text message: {text}");
             }
             Message::Ping(data) => {
@@ -47,3 +118,66 @@ pub(crate) async fn ws_dhan_connection(
 
     Ok(())
 }
+
+fn elapsed_ms(since: Instant) -> u64 {
+    u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+fn message_count(instruments: &[Subscription]) -> usize {
+    instruments.len().div_ceil(MAX_PER_MESSAGE)
+}
+
+async fn subscribe<Socket>(
+    socket: &mut Socket,
+    spots: &[Subscription],
+    options: &[Subscription],
+) -> std::result::Result<Sent, (anyhow::Error, Sent)>
+where
+    Socket: SinkExt<Message> + Unpin,
+    <Socket as futures_util::Sink<Message>>::Error: std::error::Error + Send + Sync + 'static,
+{
+    let mut sent = Sent {
+        messages: 0,
+        instruments: 0,
+        largest: 0,
+    };
+
+    for (code, instruments) in [(REQUEST_TICKER, spots), (REQUEST_FULL, options)] {
+        for batch in instruments.chunks(MAX_PER_MESSAGE) {
+            let message = Message::Text(subscribe_request(code, batch).into());
+            if let Err(error) = socket.send(message).await {
+                return Err((
+                    anyhow::Error::new(error).context(format!(
+                        "could not send a request code {code} subscription of {} instruments",
+                        batch.len()
+                    )),
+                    sent,
+                ));
+            }
+            sent.messages += 1;
+            sent.instruments += batch.len();
+            sent.largest = sent.largest.max(batch.len());
+        }
+    }
+
+    Ok(sent)
+}
+
+fn subscribe_request(code: u16, batch: &[Subscription]) -> String {
+    json!({
+        "RequestCode": code,
+        "InstrumentCount": batch.len(),
+        "InstrumentList": batch
+            .iter()
+            .map(|instrument| json!({
+                "ExchangeSegment": instrument.segment.as_str(),
+                "SecurityId": instrument.security_id,
+            }))
+            .collect::<Vec<_>>(),
+    })
+    .to_string()
+}
+
+#[cfg(test)]
+#[path = "../../tests/dhan_api/dhan_ws.rs"]
+mod tests;

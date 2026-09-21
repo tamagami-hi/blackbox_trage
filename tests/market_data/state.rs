@@ -1,0 +1,487 @@
+use super::*;
+
+use crate::dhan_api::feed_packets::{DepthLevel, DepthSide, decode_frame};
+use crate::dhan_api::instruments::band::{STRIKES_PER_SIDE, ladders};
+use crate::dhan_api::instruments::master::{
+    InstrumentMaster, OptionContract, SpotRow, to_price_units, to_strike_units,
+};
+use crate::dhan_api::instruments::segments::ExchangeSegment;
+use crate::dhan_api::instruments::spot::resolve_spots;
+use crate::dhan_api::instruments::subscription::front_expiries;
+
+const AS_OF: &str = "2026-09-21";
+const EXPIRY: &str = "2026-09-29";
+const IDX_I: u8 = 0;
+const NSE_FNO: u8 = 2;
+
+fn contract(symbol: &str, strike: i64, option_type: OptionType, id: i32) -> OptionContract {
+    OptionContract {
+        segment: ExchangeSegment::NseFno,
+        security_id: id.to_string(),
+        underlying_symbol: symbol.to_owned(),
+        underlying_security_id: String::new(),
+        expiry: EXPIRY.to_owned(),
+        strike_units: to_strike_units(strike as f64),
+        option_type,
+        lot_size: 75,
+        kind: ChainKind::Index,
+    }
+}
+
+fn chain(symbol: &str, from: i64, to: i64, step: i64, base: i32) -> Vec<OptionContract> {
+    let mut rows = Vec::new();
+    let mut strike = from;
+    let mut id = base;
+    while strike <= to {
+        rows.push(contract(symbol, strike, OptionType::Call, id));
+        rows.push(contract(symbol, strike, OptionType::Put, id + 1));
+        strike += step;
+        id += 2;
+    }
+    rows
+}
+
+fn index_spot(symbol: &str, id: i32) -> SpotRow {
+    SpotRow {
+        segment: ExchangeSegment::IdxI,
+        security_id: id.to_string(),
+        exchange_id: "NSE".to_owned(),
+        underlying_symbol: symbol.to_owned(),
+        symbol_name: symbol.to_owned(),
+        series: String::new(),
+        kind: SpotKind::Index,
+    }
+}
+
+struct Fixture {
+    state: MarketState,
+    report: UniverseReport,
+}
+
+fn fixture(prices: &[(&str, i64)]) -> Fixture {
+    let master = InstrumentMaster {
+        options: [
+            chain("NIFTY", 24_000, 26_000, 100, 100_000),
+            chain("BANKNIFTY", 50_000, 60_000, 500, 200_000),
+        ]
+        .concat(),
+        spots: vec![index_spot("NIFTY", 13), index_spot("BANKNIFTY", 25)],
+        report: Default::default(),
+    };
+
+    let wanted: Vec<(UnderlyingKey, ChainKind, String)> = ["NIFTY", "BANKNIFTY"]
+        .iter()
+        .map(|symbol| {
+            (
+                UnderlyingKey::new(ExchangeSegment::NseFno, *symbol),
+                ChainKind::Index,
+                String::new(),
+            )
+        })
+        .collect();
+    let resolution = resolve_spots(
+        &master,
+        wanted
+            .iter()
+            .map(|(key, kind, id)| (key, *kind, id.as_str())),
+    );
+    let front = front_expiries(&master, AS_OF);
+    let built = ladders(&master, AS_OF, &resolution.resolved, &front);
+
+    let spot_units: BTreeMap<UnderlyingKey, i64> = prices
+        .iter()
+        .map(|(symbol, price)| {
+            (
+                UnderlyingKey::new(ExchangeSegment::NseFno, *symbol),
+                to_strike_units(*price as f64),
+            )
+        })
+        .collect();
+
+    let (state, report) =
+        MarketState::build(&built, &resolution.resolved, &spot_units, STRIKES_PER_SIDE);
+    Fixture { state, report }
+}
+
+fn nifty_call(state: &MarketState, strike: i64) -> i32 {
+    let underlying = state
+        .underlyings
+        .iter()
+        .find(|underlying| underlying.key.symbol == "NIFTY")
+        .expect("NIFTY is in the fixture");
+    underlying
+        .strikes
+        .iter()
+        .find(|pair| pair.strike_units == to_strike_units(strike as f64))
+        .expect("the strike is inside the band")
+        .call
+        .security_id
+}
+
+fn ticker(segment: u8, security_id: i32, price: f32) -> Vec<u8> {
+    let mut bytes = vec![2u8];
+    bytes.extend_from_slice(&16i16.to_le_bytes());
+    bytes.push(segment);
+    bytes.extend_from_slice(&security_id.to_le_bytes());
+    bytes.extend_from_slice(&price.to_le_bytes());
+    bytes.extend_from_slice(&1_700_000_001i32.to_le_bytes());
+    bytes
+}
+
+fn full(security_id: i32, last_price: f32, bid: f32, bid_quantity: i32) -> Vec<u8> {
+    let mut bytes = vec![8u8];
+    bytes.extend_from_slice(&162i16.to_le_bytes());
+    bytes.push(NSE_FNO);
+    bytes.extend_from_slice(&security_id.to_le_bytes());
+    bytes.extend_from_slice(&last_price.to_le_bytes());
+    bytes.extend_from_slice(&75i16.to_le_bytes());
+    bytes.extend_from_slice(&1_700_000_002i32.to_le_bytes());
+    bytes.extend_from_slice(&last_price.to_le_bytes());
+    bytes.extend_from_slice(&500_000i32.to_le_bytes());
+    bytes.extend_from_slice(&11_000i32.to_le_bytes());
+    bytes.extend_from_slice(&12_000i32.to_le_bytes());
+    bytes.extend_from_slice(&64_000i32.to_le_bytes());
+    bytes.extend_from_slice(&70_000i32.to_le_bytes());
+    bytes.extend_from_slice(&60_000i32.to_le_bytes());
+    for value in [100.0f32, 101.0, 105.0, 99.0] {
+        bytes.extend_from_slice(&value.to_le_bytes());
+    }
+    for level in 0..5i32 {
+        bytes.extend_from_slice(&(bid_quantity + level * 10).to_le_bytes());
+        bytes.extend_from_slice(&(bid_quantity + 5 + level * 10).to_le_bytes());
+        bytes.extend_from_slice(&3i16.to_le_bytes());
+        bytes.extend_from_slice(&2i16.to_le_bytes());
+        bytes.extend_from_slice(&(bid - level as f32 * 0.05).to_le_bytes());
+        bytes.extend_from_slice(&(bid + 0.10 + level as f32 * 0.05).to_le_bytes());
+    }
+    bytes
+}
+
+fn open_interest(security_id: i32, value: i32) -> Vec<u8> {
+    let mut bytes = vec![5u8];
+    bytes.extend_from_slice(&12i16.to_le_bytes());
+    bytes.push(NSE_FNO);
+    bytes.extend_from_slice(&security_id.to_le_bytes());
+    bytes.extend_from_slice(&value.to_le_bytes());
+    bytes
+}
+
+#[test]
+fn the_band_is_eleven_strikes_and_twenty_two_legs_per_priced_chain() {
+    let built = fixture(&[("NIFTY", 25_000), ("BANKNIFTY", 55_000)]);
+
+    assert_eq!(built.report.chains, 2);
+    assert_eq!(built.report.priced, 2);
+    assert_eq!(built.report.legs, 44);
+    assert_eq!(built.state.contracts(), 44);
+    assert!(built.report.short.is_empty());
+    assert!(built.report.unpriced.is_empty());
+    assert_eq!(built.report.unroutable, 0);
+    assert_eq!(built.report.duplicate_routes, 0);
+
+    for underlying in &built.state.underlyings {
+        assert_eq!(underlying.strikes.len(), 11, "{}", underlying.key.symbol);
+        assert_eq!(underlying.expiry, EXPIRY);
+        assert_eq!(underlying.lot_size, 75);
+    }
+    assert_eq!(built.state.spot_subscriptions().len(), 2);
+    assert_eq!(built.state.option_subscriptions().len(), 44);
+}
+
+#[test]
+fn an_unpriced_chain_keeps_its_spot_and_contributes_no_legs() {
+    let built = fixture(&[("NIFTY", 25_000)]);
+    let dark = UnderlyingKey::new(ExchangeSegment::NseFno, "BANKNIFTY");
+
+    assert_eq!(built.report.priced, 1);
+    assert_eq!(built.report.legs, 22);
+    assert_eq!(built.report.unpriced, vec![dark]);
+    assert_eq!(
+        built.state.spot_subscriptions().len(),
+        2,
+        "an unpriced underlying still needs its spot subscribed, or its price can never arrive"
+    );
+    let unpriced = built
+        .state
+        .underlyings
+        .iter()
+        .find(|underlying| underlying.key.symbol == "BANKNIFTY")
+        .expect("the underlying stays in the universe");
+    assert!(unpriced.strikes.is_empty());
+    assert_eq!(unpriced.subscribed_atm_units, None);
+    assert_eq!(unpriced.spot.last_price_units, None);
+}
+
+#[test]
+fn a_rest_seeded_spot_is_never_mistaken_for_a_live_feed_price() {
+    let mut built = fixture(&[("NIFTY", 25_000)]);
+    let generation = built.state.begin_generation();
+    let nifty = &built.state.underlyings[1];
+
+    assert_eq!(nifty.key.symbol, "NIFTY");
+    assert_eq!(nifty.spot.source, PriceSource::RestSeed);
+    assert_eq!(
+        nifty.spot.last_price_units,
+        Some(to_strike_units(25_000.0)),
+        "the REST seed is the price the band was centred on and must be retained"
+    );
+    assert!(
+        !nifty.spot.quote_at.is_live(generation),
+        "a REST seed is not feed coverage and must not count as a live quote"
+    );
+    assert!(!nifty.spot.quote_at.ever_received());
+    assert_eq!(built.state.coverage().spots_live, 0);
+
+    let frame = decode_frame(&ticker(IDX_I, 13, 25_012.5));
+    assert_eq!(built.state.apply_frame(&frame, 40), None);
+
+    let nifty = &built.state.underlyings[1];
+    assert_eq!(nifty.spot.source, PriceSource::Feed);
+    assert_eq!(
+        nifty.spot.last_price_units,
+        to_price_units(f64::from(25_012.5f32))
+    );
+    assert!(nifty.spot.quote_at.is_live(generation));
+    assert_eq!(built.state.coverage().spots_live, 1);
+}
+
+#[test]
+fn a_full_packet_reaches_one_contract_and_leaves_every_other_untouched() {
+    let mut built = fixture(&[("NIFTY", 25_000), ("BANKNIFTY", 55_000)]);
+    built.state.begin_generation();
+    let target = nifty_call(&built.state, 25_100);
+
+    let frame = decode_frame(&full(target, 102.5, 102.0, 1_500));
+    built.state.apply_frame(&frame, 10);
+
+    let mut quoted = Vec::new();
+    for underlying in &built.state.underlyings {
+        for pair in &underlying.strikes {
+            for contract in [&pair.call, &pair.put] {
+                if contract.quote_at.ever_received() {
+                    quoted.push((underlying.key.symbol.clone(), contract.security_id));
+                }
+            }
+        }
+    }
+
+    assert_eq!(
+        quoted,
+        vec![("NIFTY".to_owned(), target)],
+        "exactly one contract may change, and it must be the addressed one"
+    );
+    assert_eq!(built.state.coverage().contracts_live, 1);
+    assert_eq!(built.state.coverage().depth_live, 1);
+    assert_eq!(built.state.coverage().unrouted, 0);
+}
+
+#[test]
+fn a_call_and_its_put_at_one_strike_stay_separate_records() {
+    let mut built = fixture(&[("NIFTY", 25_000)]);
+    built.state.begin_generation();
+    let call = nifty_call(&built.state, 25_000);
+    let put = call + 1;
+
+    built
+        .state
+        .apply_frame(&decode_frame(&full(call, 300.0, 299.5, 800)), 5);
+
+    let pair = built.state.underlyings[1]
+        .strikes
+        .iter()
+        .find(|pair| pair.call.security_id == call)
+        .expect("the ATM pair");
+    assert_eq!(pair.put.security_id, put);
+    assert_eq!(pair.call.quote.last_price_units, to_price_units(300.0));
+    assert!(
+        !pair.put.quote_at.ever_received(),
+        "a call update must not write through to the put at the same strike"
+    );
+    assert_eq!(pair.put.quote.last_price_units, None);
+}
+
+#[test]
+fn a_supplemental_packet_never_refreshes_the_order_book() {
+    let mut built = fixture(&[("NIFTY", 25_000)]);
+    let generation = built.state.begin_generation();
+    let target = nifty_call(&built.state, 25_000);
+
+    built
+        .state
+        .apply_frame(&decode_frame(&full(target, 300.0, 299.5, 800)), 100);
+    let depth_before = built.state.underlyings[1].strikes[5].call.depth;
+
+    built
+        .state
+        .apply_frame(&decode_frame(&open_interest(target, 99_999)), 5_000);
+
+    let contract = built.state.underlyings[1].strikes[5].call;
+    assert_eq!(contract.open_interest.current, 99_999);
+    assert_eq!(
+        contract.depth, depth_before,
+        "an open interest packet carries no book and must leave it alone"
+    );
+    assert_eq!(
+        contract.depth_at.age_ms(5_000, generation),
+        Some(4_900),
+        "depth freshness must still date from the packet that actually carried a book"
+    );
+    assert_eq!(contract.supplemental_at.age_ms(5_000, generation), Some(0));
+    assert_eq!(
+        built.state.coverage().depth_live,
+        1,
+        "a supplemental update must not inflate depth coverage"
+    );
+}
+
+#[test]
+fn reconnecting_keeps_the_last_values_and_drops_their_live_eligibility() {
+    let mut built = fixture(&[("NIFTY", 25_000)]);
+    let first = built.state.begin_generation();
+    let target = nifty_call(&built.state, 25_000);
+    built
+        .state
+        .apply_frame(&decode_frame(&full(target, 300.0, 299.5, 800)), 100);
+    built
+        .state
+        .apply_frame(&decode_frame(&ticker(IDX_I, 13, 25_010.0)), 100);
+
+    assert_eq!(built.state.coverage().contracts_live, 1);
+    assert_eq!(built.state.coverage().spots_live, 1);
+
+    let second = built.state.begin_generation();
+    assert_ne!(first, second);
+
+    let contract = built.state.underlyings[1].strikes[5].call;
+    assert_eq!(
+        contract.quote.last_price_units,
+        to_price_units(300.0),
+        "the last known price stays readable for diagnostics after a reconnect"
+    );
+    assert!(contract.quote_at.ever_received());
+    assert!(
+        !contract.quote_at.is_live(second),
+        "a quote from the previous connection cannot be live in the new one"
+    );
+    assert_eq!(contract.quote_at.age_ms(200, second), None);
+    assert_eq!(built.state.coverage().contracts_live, 0);
+    assert_eq!(built.state.coverage().spots_live, 0);
+    assert_eq!(built.state.coverage().depth_live, 0);
+}
+
+#[test]
+fn an_instrument_we_never_subscribed_is_counted_and_written_nowhere() {
+    let mut built = fixture(&[("NIFTY", 25_000)]);
+    built.state.begin_generation();
+
+    let frame = decode_frame(&full(999_999, 1.0, 0.5, 10));
+    built.state.apply_frame(&frame, 10);
+
+    assert_eq!(built.state.coverage().unrouted, 1);
+    assert_eq!(built.state.coverage().contracts_live, 0);
+    assert_eq!(built.state.coverage().packets, 1);
+}
+
+#[test]
+fn repeated_updates_replace_the_record_rather_than_accumulating_versions() {
+    let mut built = fixture(&[("NIFTY", 25_000)]);
+    built.state.begin_generation();
+    let target = nifty_call(&built.state, 25_000);
+    let strikes_before = built.state.underlyings[1].strikes.len();
+
+    for round in 0..500i32 {
+        let price = 300.0 + round as f32 * 0.05;
+        built.state.apply_frame(
+            &decode_frame(&full(target, price, price - 0.5, 800 + round)),
+            u64::try_from(round).unwrap_or(0),
+        );
+    }
+
+    assert_eq!(built.state.underlyings[1].strikes.len(), strikes_before);
+    assert_eq!(built.state.contracts(), 22);
+    assert_eq!(built.state.coverage().packets, 500);
+    assert_eq!(
+        built.state.coverage().contracts_live,
+        1,
+        "five hundred updates describe one live contract, not five hundred"
+    );
+    let contract = built.state.underlyings[1].strikes[5].call;
+    assert_eq!(
+        contract.quote.last_price_units,
+        to_price_units(f64::from(300.0f32 + 499.0 * 0.05))
+    );
+}
+
+#[test]
+fn a_broker_disconnect_is_returned_rather_than_stored_as_a_quote() {
+    let mut built = fixture(&[("NIFTY", 25_000)]);
+    built.state.begin_generation();
+
+    let mut bytes = vec![50u8];
+    bytes.extend_from_slice(&10i16.to_le_bytes());
+    bytes.push(NSE_FNO);
+    bytes.extend_from_slice(&nifty_call(&built.state, 25_000).to_le_bytes());
+    bytes.extend_from_slice(&805i16.to_le_bytes());
+
+    assert_eq!(
+        built.state.apply_frame(&decode_frame(&bytes), 10),
+        Some(805)
+    );
+    assert_eq!(built.state.coverage().contracts_live, 0);
+    assert_eq!(built.state.coverage().unrouted, 0);
+}
+
+#[test]
+fn a_band_at_the_ladder_edge_reports_short_coverage_instead_of_inventing_strikes() {
+    let built = fixture(&[("NIFTY", 24_000), ("BANKNIFTY", 55_000)]);
+
+    let short: Vec<(String, usize)> = built
+        .report
+        .short
+        .iter()
+        .map(|(key, taken)| (key.symbol.clone(), *taken))
+        .collect();
+    assert_eq!(short, vec![("NIFTY".to_owned(), 6)]);
+
+    let nifty = built
+        .state
+        .underlyings
+        .iter()
+        .find(|underlying| underlying.key.symbol == "NIFTY")
+        .expect("NIFTY is in the fixture");
+    assert_eq!(nifty.strikes.len(), 6);
+    assert_eq!(built.report.legs, 12 + 22);
+}
+
+#[test]
+fn the_touch_reads_as_unavailable_when_a_side_has_no_quantity() {
+    let mut built = fixture(&[("NIFTY", 25_000)]);
+    built.state.begin_generation();
+    let target = nifty_call(&built.state, 25_000);
+
+    built
+        .state
+        .apply_frame(&decode_frame(&full(target, 300.0, 299.5, 0)), 10);
+
+    let contract = built.state.underlyings[1].strikes[5].call;
+    assert_eq!(
+        contract.depth[0],
+        DepthLevel {
+            bid: DepthSide {
+                price_units: to_price_units(f64::from(299.5f32)),
+                quantity: 0,
+                orders: 3,
+            },
+            ask: DepthSide {
+                price_units: to_price_units(f64::from(299.6f32)),
+                quantity: 5,
+                orders: 2,
+            },
+        }
+    );
+    assert!(
+        !contract.depth[0].bid.is_available(),
+        "a priced level with no quantity is not a fillable bid"
+    );
+    assert!(contract.depth[0].ask.is_available());
+}

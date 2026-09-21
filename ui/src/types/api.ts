@@ -34,6 +34,19 @@ export interface LoginRequested {
   detail: string;
 }
 
+export interface MarketDataView {
+  generation: number;
+  messages_sent: number;
+  spots_live: number;
+  contracts_live: number;
+  depth_live: number;
+  packets: number;
+  unsupported: number;
+  unrouted: number;
+  malformed: number;
+  length_mismatch: number;
+}
+
 export interface FeedView {
   connected: boolean;
   connects: number;
@@ -42,6 +55,7 @@ export interface FeedView {
   bytes: number;
   last_frame_at_ms: number | null;
   subscribed: number;
+  market_data: MarketDataView;
   postbacks_stored: number;
   postbacks_rejected: number;
   postbacks_failed: number;

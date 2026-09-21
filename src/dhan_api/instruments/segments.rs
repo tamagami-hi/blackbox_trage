@@ -21,6 +21,18 @@ impl ExchangeSegment {
             Self::McxComm => "MCX_COMM",
         }
     }
+
+    pub(crate) const fn from_code(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::IdxI),
+            1 => Some(Self::NseEq),
+            2 => Some(Self::NseFno),
+            4 => Some(Self::BseEq),
+            5 => Some(Self::McxComm),
+            8 => Some(Self::BseFno),
+            _ => None,
+        }
+    }
 }
 
 pub(crate) fn derivative_segment(exchange_id: &str, segment: &str) -> Result<ExchangeSegment> {
@@ -55,3 +67,7 @@ pub(crate) fn exchange_id_of(segment: ExchangeSegment) -> Result<&'static str> {
         _ => bail!("{} is not an option segment", segment.as_str()),
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/dhan_api/instruments/segments.rs"]
+mod tests;

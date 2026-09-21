@@ -10,6 +10,7 @@ use crate::dhan_api::instruments::{Catalog, MAX_CONNECTIONS, MAX_PER_CONNECTION}
 use crate::market::calendar::Holidays;
 use crate::market::session::{self, MarketState};
 use crate::market::{calendar, clock};
+use crate::market_data::Coverage;
 use crate::metrics::MetricsView;
 use crate::metrics::latency::Latency;
 use crate::metrics::limits::Limits;
@@ -113,6 +114,20 @@ impl CatalogView {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+pub(crate) struct MarketDataView {
+    pub(crate) generation: u32,
+    pub(crate) messages_sent: usize,
+    pub(crate) spots_live: usize,
+    pub(crate) contracts_live: usize,
+    pub(crate) depth_live: usize,
+    pub(crate) packets: u64,
+    pub(crate) unsupported: u64,
+    pub(crate) unrouted: u64,
+    pub(crate) malformed: u64,
+    pub(crate) length_mismatch: u64,
+}
+
 #[derive(Clone, Debug, Default, Serialize)]
 pub(crate) struct FeedView {
     pub(crate) connected: bool,
@@ -122,6 +137,7 @@ pub(crate) struct FeedView {
     pub(crate) bytes: u64,
     pub(crate) last_frame_at_ms: Option<i64>,
     pub(crate) subscribed: usize,
+    pub(crate) market_data: MarketDataView,
     pub(crate) postbacks_stored: u64,
     pub(crate) postbacks_rejected: u64,
     pub(crate) postbacks_failed: u64,
@@ -746,12 +762,14 @@ impl EngineState {
             snapshot.detail = detail.clone();
             snapshot.feed.connected = false;
             snapshot.feed.disconnects += 1;
+            snapshot.feed.subscribed = 0;
+            snapshot.limits.clear_universe();
             snapshot.record(EventKind::Feed, format!("feed disconnected: {detail}"), now);
         });
     }
 
-    pub(crate) fn feed_frame(&self, bytes: usize) {
-        self.update(|snapshot, now| {
+    pub(crate) fn feed_frame(&self, bytes: usize, coverage: Coverage) {
+        self.update(move |snapshot, now| {
             if let Some(previous) = snapshot.feed.last_frame_at_ms {
                 let gap = now.saturating_sub(previous).clamp(0, i64::from(u32::MAX));
                 snapshot.latency.record_tick_arrival(gap as u32);
@@ -759,6 +777,35 @@ impl EngineState {
             snapshot.feed.frames += 1;
             snapshot.feed.bytes += bytes as u64;
             snapshot.feed.last_frame_at_ms = Some(now);
+            snapshot.feed.market_data.spots_live = coverage.spots_live;
+            snapshot.feed.market_data.contracts_live = coverage.contracts_live;
+            snapshot.feed.market_data.depth_live = coverage.depth_live;
+            snapshot.feed.market_data.packets = coverage.packets;
+            snapshot.feed.market_data.unsupported = coverage.unsupported;
+            snapshot.feed.market_data.unrouted = coverage.unrouted;
+            snapshot.feed.market_data.malformed = coverage.malformed;
+            snapshot.feed.market_data.length_mismatch = coverage.length_mismatch;
+        });
+    }
+
+    pub(crate) fn feed_subscribed(&self, instruments: usize, messages: usize, largest: usize) {
+        self.update(move |snapshot, _| {
+            snapshot.feed.subscribed = instruments;
+            snapshot.feed.market_data.messages_sent = messages;
+            snapshot
+                .limits
+                .set_universe(instruments as u64, largest as u64);
+        });
+    }
+
+    pub(crate) fn feed_generation(&self, generation: u32) {
+        self.update(move |snapshot, _| {
+            snapshot.feed.market_data = MarketDataView {
+                generation,
+                ..MarketDataView::default()
+            };
+            snapshot.feed.subscribed = 0;
+            snapshot.limits.clear_universe();
         });
     }
 
@@ -774,13 +821,7 @@ impl EngineState {
         self.update(|snapshot, now| snapshot.limits.record_quote_call(now / 1_000));
     }
 
-    pub(crate) fn set_option_universe(
-        &self,
-        legs: usize,
-        total: usize,
-        messages: usize,
-        largest_message: usize,
-    ) {
+    pub(crate) fn set_option_universe(&self, legs: usize, total: usize, messages: usize) {
         self.update(move |snapshot, _| {
             if let Some(catalog) = snapshot.catalog.as_mut() {
                 catalog.band_subscribed = legs;
@@ -789,9 +830,6 @@ impl EngineState {
                 catalog.planned_connections = total.div_ceil(MAX_PER_CONNECTION);
                 catalog.planned_spare = MAX_PER_CONNECTION.saturating_sub(total);
             }
-            snapshot
-                .limits
-                .set_universe(total as u64, largest_message as u64);
         });
     }
 

@@ -46,9 +46,6 @@ impl Stage {
 
     const fn reserved_reason(self) -> Option<&'static str> {
         match self {
-            Self::OptionSubscribe => {
-                Some("the WebSocket subscribe layer is reserved to the operator")
-            }
             Self::TradingEngine => Some("the strategy is not built"),
             _ => None,
         }

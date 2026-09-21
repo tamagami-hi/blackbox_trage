@@ -29,7 +29,9 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
     );
   }
 
-  const { feed, login, storage } = snapshot;
+  const { catalog, feed, login, storage } = snapshot;
+  const market = feed.market_data;
+  const refused = market.unrouted + market.malformed + market.unsupported;
 
   return (
     <Panel
@@ -70,7 +72,48 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
             ],
             ["disconnects", formatInteger(feed.disconnects)],
             ["connects", formatInteger(feed.connects)],
-            ["subscribed on wire", formatInteger(feed.subscribed)],
+            [
+              "subscribe requests",
+              `${formatInteger(feed.subscribed)} sent in ${formatInteger(
+                market.messages_sent,
+              )} messages`,
+            ],
+          ]}
+        />
+      </Group>
+
+      <Group label="Market data">
+        <Facts
+          rows={[
+            ["connection generation", formatInteger(market.generation)],
+            ["packets decoded", formatInteger(market.packets)],
+            [
+              "spots quoting",
+              `${formatInteger(market.spots_live)} of ${formatInteger(
+                catalog?.spot_instruments ?? 0,
+              )}`,
+            ],
+            [
+              "legs quoting",
+              `${formatInteger(market.contracts_live)} of ${formatInteger(
+                catalog?.band_subscribed ?? 0,
+              )}`,
+            ],
+            [
+              "legs with a book",
+              `${formatInteger(market.depth_live)} of ${formatInteger(
+                catalog?.band_subscribed ?? 0,
+              )}`,
+            ],
+            [
+              "packets refused",
+              <span className={refused > 0 ? "error" : undefined}>
+                {`${formatInteger(market.unrouted)} unrouted, ${formatInteger(
+                  market.malformed,
+                )} malformed, ${formatInteger(market.unsupported)} unsupported`}
+              </span>,
+            ],
+            ["length mismatches", formatInteger(market.length_mismatch)],
           ]}
         />
       </Group>

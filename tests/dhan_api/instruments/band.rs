@@ -172,7 +172,7 @@ fn a_tie_settles_on_the_lower_strike_so_the_universe_is_deterministic() {
 }
 
 #[test]
-fn the_band_is_eleven_strikes_and_twenty_two_legs_centred_on_atm() {
+fn the_band_is_eleven_strikes_centred_on_atm() {
     let built = ladder(&clean_chain("WIDE", 100, 1000, 10));
 
     let strikes = built.band(to_strike_units(500.0), STRIKES_PER_SIDE);
@@ -180,13 +180,6 @@ fn the_band_is_eleven_strikes_and_twenty_two_legs_centred_on_atm() {
     assert_eq!(strikes.first().copied(), Some(to_strike_units(450.0)));
     assert_eq!(strikes[STRIKES_PER_SIDE], to_strike_units(500.0));
     assert_eq!(strikes.last().copied(), Some(to_strike_units(550.0)));
-
-    let legs = built.legs(to_strike_units(500.0), STRIKES_PER_SIDE);
-    assert_eq!(
-        legs.len(),
-        22,
-        "each strike contributes both a call and a put"
-    );
 }
 
 #[test]
@@ -201,27 +194,4 @@ fn a_band_at_the_ladder_edge_truncates_rather_than_sliding_off_centre() {
          either side of it"
     );
     assert_eq!(strikes.len(), 6);
-}
-
-#[test]
-fn an_unpriced_chain_contributes_nothing_and_is_named() {
-    let priced = UnderlyingKey::new(ExchangeSegment::NseFno, "PRICED");
-    let dark = UnderlyingKey::new(ExchangeSegment::NseFno, "DARK");
-    let mut chains = BTreeMap::new();
-    chains.insert(
-        priced.clone(),
-        ladder(&clean_chain("PRICED", 100, 1000, 10)),
-    );
-    chains.insert(dark.clone(), ladder(&clean_chain("DARK", 100, 1000, 10)));
-
-    let mut prices = BTreeMap::new();
-    prices.insert(priced, to_strike_units(500.0));
-
-    let (instruments, report) = option_universe(&chains, &prices, STRIKES_PER_SIDE);
-
-    assert_eq!(instruments.len(), 22);
-    assert_eq!(report.chains, 2);
-    assert_eq!(report.priced, 1);
-    assert_eq!(report.unpriced, vec![dark]);
-    assert!(report.short.is_empty());
 }

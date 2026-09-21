@@ -1,6 +1,7 @@
 import type {
   CatalogView,
   EngineEvent,
+  MarketDataView,
   MarketView,
   SwitchKey,
   SwitchView,
@@ -38,6 +39,24 @@ export function catalog(overrides: Partial<CatalogView> = {}): CatalogView {
   };
 }
 
+export function marketData(
+  overrides: Partial<MarketDataView> = {},
+): MarketDataView {
+  return {
+    generation: 1,
+    messages_sent: 51,
+    spots_live: 215,
+    contracts_live: 4730,
+    depth_live: 4730,
+    packets: 18_402,
+    unsupported: 0,
+    unrouted: 0,
+    malformed: 0,
+    length_mismatch: 0,
+    ...overrides,
+  };
+}
+
 export function feed(overrides: Partial<FeedView> = {}): FeedView {
   return {
     connected: true,
@@ -46,7 +65,8 @@ export function feed(overrides: Partial<FeedView> = {}): FeedView {
     frames: 12,
     bytes: 1620,
     last_frame_at_ms: 1_700_000_000_500,
-    subscribed: 3171,
+    subscribed: 4945,
+    market_data: marketData(),
     postbacks_stored: 0,
     postbacks_rejected: 0,
     postbacks_failed: 0,

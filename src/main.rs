@@ -3,6 +3,7 @@ mod control;
 mod dhan_api;
 mod execution;
 mod market;
+mod market_data;
 mod metrics;
 mod pipeline;
 mod server;

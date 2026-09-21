@@ -3,7 +3,6 @@ use std::collections::BTreeMap;
 use super::master::{ChainKind, InstrumentMaster, OptionType, UnderlyingKey};
 use super::segments::ExchangeSegment;
 use super::spot::SpotInstrument;
-use super::subscription::Subscription;
 
 pub(crate) const STRIKES_PER_SIDE: usize = 5;
 
@@ -56,23 +55,6 @@ impl Ladder {
         let first = centre.saturating_sub(per_side);
         let last = (centre + per_side).min(self.strikes.len() - 1);
         self.strikes[first..=last].to_vec()
-    }
-
-    pub(crate) fn legs(&self, spot_units: i64, per_side: usize) -> Vec<Subscription> {
-        let mut legs = Vec::with_capacity(per_side * 4 + 2);
-        for strike in self.band(spot_units, per_side) {
-            if let Some((call, put)) = self.pair_at(strike) {
-                legs.push(Subscription {
-                    segment: self.segment,
-                    security_id: call.to_owned(),
-                });
-                legs.push(Subscription {
-                    segment: self.segment,
-                    security_id: put.to_owned(),
-                });
-            }
-        }
-        legs
     }
 }
 
@@ -181,44 +163,6 @@ pub(crate) fn ladders(
         .into_iter()
         .filter_map(|(key, contracts)| ladder_of(&contracts).map(|ladder| (key, ladder)))
         .collect()
-}
-
-#[derive(Clone, Debug, Default)]
-pub(crate) struct BandReport {
-    pub(crate) chains: usize,
-    pub(crate) priced: usize,
-    pub(crate) legs: usize,
-    pub(crate) unpriced: Vec<UnderlyingKey>,
-    pub(crate) short: Vec<(UnderlyingKey, usize)>,
-}
-
-pub(crate) fn option_universe(
-    ladders: &BTreeMap<UnderlyingKey, Ladder>,
-    spot_units: &BTreeMap<UnderlyingKey, i64>,
-    per_side: usize,
-) -> (Vec<Subscription>, BandReport) {
-    let full = per_side * 2 + 1;
-    let mut report = BandReport {
-        chains: ladders.len(),
-        ..BandReport::default()
-    };
-    let mut instruments = Vec::new();
-
-    for (key, ladder) in ladders {
-        let Some(spot) = spot_units.get(key).copied() else {
-            report.unpriced.push(key.clone());
-            continue;
-        };
-        report.priced += 1;
-        let taken = ladder.band(spot, per_side).len();
-        if taken < full {
-            report.short.push((key.clone(), taken));
-        }
-        instruments.extend(ladder.legs(spot, per_side));
-    }
-
-    report.legs = instruments.len();
-    (instruments, report)
 }
 
 #[cfg(test)]
