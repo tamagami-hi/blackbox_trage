@@ -87,6 +87,8 @@ pub(crate) struct CatalogView {
     pub(crate) spot_equity: usize,
     pub(crate) dropped: Vec<String>,
     pub(crate) chains: Vec<ChainView>,
+    pub(crate) band_ladders: usize,
+    pub(crate) band_legs: usize,
 }
 
 impl CatalogView {
@@ -121,6 +123,8 @@ impl CatalogView {
                 .map(|key| format!("{} {}", key.segment.as_str(), key.symbol))
                 .collect(),
             chains,
+            band_ladders: report.band_chains,
+            band_legs: report.band_legs,
         }
     }
 }
@@ -152,6 +156,14 @@ pub(crate) struct LoginView {
     pub(crate) attempts: u64,
     pub(crate) failures: u64,
     pub(crate) last_error: Option<String>,
+    pub(crate) cached_session: Option<CachedSession>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct CachedSession {
+    pub(crate) obtained_today: bool,
+    pub(crate) valid_for: String,
+    pub(crate) expires_at_ms: i64,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -352,6 +364,7 @@ pub(crate) enum LoginDrive {
     Scheduled,
     Manual,
     Automated,
+    Cached,
 }
 
 impl LoginDrive {
@@ -360,6 +373,7 @@ impl LoginDrive {
             Self::Scheduled => 1,
             Self::Manual => 2,
             Self::Automated => 3,
+            Self::Cached => 4,
         }
     }
 
@@ -368,6 +382,7 @@ impl LoginDrive {
             1 => Some(Self::Scheduled),
             2 => Some(Self::Manual),
             3 => Some(Self::Automated),
+            4 => Some(Self::Cached),
             _ => None,
         }
     }
@@ -377,6 +392,7 @@ impl LoginDrive {
             Self::Scheduled => "scheduled",
             Self::Manual => "manual",
             Self::Automated => "automated",
+            Self::Cached => "cached",
         }
     }
 }
@@ -518,7 +534,12 @@ impl EngineState {
         self.login_request.store(drive.code(), Ordering::SeqCst);
         self.note(
             EventKind::Login,
-            format!("a fresh {} login was requested", drive.label()),
+            match drive {
+                LoginDrive::Cached => {
+                    "a start from the cached access token was requested".to_owned()
+                }
+                _ => format!("a fresh {} login was requested", drive.label()),
+            },
         );
         self.login_signal.notify_one();
     }
@@ -634,6 +655,10 @@ impl EngineState {
 
     pub(crate) fn login_window_wait(&self, remaining: Option<String>) {
         self.update(move |snapshot, _| snapshot.login.waiting_for_window = remaining);
+    }
+
+    pub(crate) fn login_cached(&self, cached: Option<CachedSession>) {
+        self.update(move |snapshot, _| snapshot.login.cached_session = cached);
     }
 
     pub(crate) fn login_consent(&self, url: &str) {

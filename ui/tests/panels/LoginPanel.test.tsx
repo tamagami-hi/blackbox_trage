@@ -8,6 +8,7 @@ import { login, snapshot, switches, toggle } from "../support/factories";
 
 const manual = () => screen.getByRole("button", { name: /Start a fresh login/ });
 const automated = () => screen.getByRole("button", { name: /Run automated login/ });
+const cachedButton = () => screen.getByRole("button", { name: /cached authentication/i });
 
 describe("the Dhan login panel", () => {
   beforeEach(resetEngine);
@@ -118,6 +119,7 @@ describe("the Dhan login panel", () => {
   });
 
   it("surfaces a refusal instead of pretending the login started", async () => {
+
     vi.spyOn(api, "requestLogin").mockRejectedValue(
       new Error('{"requested":false,"detail":"a Dhan login is already in progress"}'),
     );
@@ -129,5 +131,61 @@ describe("the Dhan login panel", () => {
     expect(
       await screen.findByText(/already in progress/),
     ).toBeInTheDocument();
+  });
+
+  it("offers the cached start only when a cached token exists", () => {
+    useEngine.setState({ snapshot: snapshot({ login: login() }) });
+    const { unmount } = render(<LoginPanel />);
+    expect(
+      cachedButton(),
+      "with nothing cached there is no token to start from",
+    ).toBeDisabled();
+    expect(screen.getByText(/no cached access token on disk/)).toBeInTheDocument();
+    unmount();
+
+    useEngine.setState({
+      snapshot: snapshot({
+        login: login({
+          cached_session: {
+            obtained_today: true,
+            valid_for: "7h 41m",
+            expires_at_ms: 1_700_000_000_000,
+          },
+        }),
+      }),
+    });
+    render(<LoginPanel />);
+
+    expect(cachedButton()).toBeEnabled();
+    expect(screen.getByText(/7h 41m left · today/)).toBeInTheDocument();
+  });
+
+  it("starts from cache without touching either login route", async () => {
+    const cachedCall = vi
+      .spyOn(api, "requestCachedLogin")
+      .mockResolvedValue({ requested: true, detail: "started" });
+    const fresh = vi.spyOn(api, "requestLogin");
+    const forced = vi.spyOn(api, "requestAutomatedLogin");
+    useEngine.setState({
+      snapshot: snapshot({
+        login: login({
+          cached_session: {
+            obtained_today: true,
+            valid_for: "7h 41m",
+            expires_at_ms: 1_700_000_000_000,
+          },
+        }),
+      }),
+    });
+
+    render(<LoginPanel />);
+    await userEvent.click(cachedButton());
+
+    expect(cachedCall).toHaveBeenCalledOnce();
+    expect(
+      fresh,
+      "starting from cache must spend no consent, so neither login route may be called",
+    ).not.toHaveBeenCalled();
+    expect(forced).not.toHaveBeenCalled();
   });
 });

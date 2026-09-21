@@ -21,7 +21,7 @@ use crate::control::Switch;
 use crate::market::{clock, session as market};
 use crate::metrics::limits::{self, CONSENTS_PER_DAY};
 use crate::pipeline::Stage;
-use crate::server::state::{EngineState, EventKind, LoginDrive, Phase};
+use crate::server::state::{CachedSession, EngineState, EventKind, LoginDrive, Phase};
 
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
 const AUTOMATED_TIMEOUT: Duration = Duration::from_secs(200);
@@ -45,11 +45,51 @@ pub(crate) async fn get_credentials(
     engine: &EngineState,
     forced: Option<LoginDrive>,
 ) -> Result<DhanCredentials> {
+    let held = saved_credentials().await;
+    let now = clock::now_seconds();
+    engine.login_cached(
+        held.as_ref()
+            .map(|(_, obtained_at, expires_at)| CachedSession {
+                obtained_today: *obtained_at > 0
+                    && clock::ist_day_number(*obtained_at) == clock::ist_day_number(now),
+                valid_for: clock::describe(expires_at - now),
+                expires_at_ms: expires_at * 1_000,
+            }),
+    );
+
+    if forced == Some(LoginDrive::Cached) {
+        let Some((existing, obtained_at, expires_at)) = held else {
+            let detail = "no cached Dhan session is on disk, or it has expired; a login is the \
+                          only way forward";
+            engine.stage_failed(Stage::Authenticate, detail);
+            bail!(detail);
+        };
+        let remaining = clock::describe(expires_at - now);
+        let minted = if obtained_at > 0 {
+            clock::iso_date(clock::ist_day_number(obtained_at))
+        } else {
+            "an unrecorded day".to_owned()
+        };
+        let detail = format!("started from the cached session minted {minted}, {remaining} left");
+        engine.stage_blocked(
+            Stage::AutoLogin,
+            "not needed; started from the cached session",
+        );
+        engine.stage_done(Stage::Authenticate, detail.clone());
+        engine.stage_done(Stage::TokenCache, format!("valid for another {remaining}"));
+        engine.note(EventKind::Login, detail.clone());
+        println!("Starting from the cached Dhan session, {remaining} left.");
+        crate::telegram::notify(
+            crate::telegram::Severity::Info,
+            format!("Dhan flow started from cache without a new login: {detail}"),
+        );
+        return Ok(existing);
+    }
+
     if let Some(drive) = forced {
         return Ok(login(engine, drive).await?.into());
     }
-    if let Some((existing, obtained_at, expires_at)) = saved_credentials().await {
-        let now = clock::now_seconds();
+    if let Some((existing, obtained_at, expires_at)) = held {
         let remaining = clock::describe(expires_at - now);
         if obtained_at > 0 && clock::ist_day_number(obtained_at) == clock::ist_day_number(now) {
             engine.stage_blocked(Stage::AutoLogin, "not needed; reused today's session");
@@ -228,7 +268,7 @@ async fn interactive_login(
     println!("Callback will arrive at {redirect}");
 
     let automation = match drive {
-        LoginDrive::Manual => None,
+        LoginDrive::Manual | LoginDrive::Cached => None,
         LoginDrive::Automated => browser::endpoint(),
         LoginDrive::Scheduled if engine.switch_value(Switch::BrokerAutomatedLogin) => {
             browser::endpoint()
@@ -282,7 +322,7 @@ async fn interactive_login(
         None => engine.stage_blocked(
             Stage::AutoLogin,
             match drive {
-                LoginDrive::Manual => {
+                LoginDrive::Manual | LoginDrive::Cached => {
                     "a manual login was requested, so the sidecar was skipped deliberately"
                 }
                 LoginDrive::Automated => {

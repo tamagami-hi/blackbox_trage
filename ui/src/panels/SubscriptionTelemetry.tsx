@@ -5,13 +5,13 @@ import { formatInteger } from "../components/Value";
 import { useEngine } from "../stores/engine";
 
 const EXPECTED_SPOT = 215;
-const EXPECTED_OPTIONS = 4_730;
 
 export function loadedTone(
   spot: number,
   options: number,
+  bandLegs: number,
 ): { tone: "good" | "warn" | "off"; label: string } {
-  if (spot >= EXPECTED_SPOT && options >= EXPECTED_OPTIONS) {
+  if (spot >= EXPECTED_SPOT && bandLegs > 0 && options >= bandLegs) {
     return { tone: "good", label: "full" };
   }
   if (spot > 0 || options > 0) {
@@ -46,7 +46,11 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
     );
   }
 
-  const loaded = loadedTone(catalog.spot_instruments, catalog.option_instruments);
+  const loaded = loadedTone(
+    catalog.spot_instruments,
+    catalog.option_instruments,
+    catalog.band_legs,
+  );
 
   return (
     <Panel
@@ -60,9 +64,14 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
             "spot / equity",
             `${formatInteger(catalog.spot_instruments)} of ${formatInteger(EXPECTED_SPOT)}`,
           ],
+          ["option chain now", `${formatInteger(catalog.option_instruments)} whole chains`],
           [
-            "option chain",
-            `${formatInteger(catalog.option_instruments)} of ${formatInteger(EXPECTED_OPTIONS)}`,
+            "ATM ±5 band",
+            catalog.band_legs === 0
+              ? "—"
+              : `${formatInteger(catalog.band_legs)} legs · ${formatInteger(
+                  catalog.band_ladders,
+                )} ladders`,
           ],
           [
             "total",

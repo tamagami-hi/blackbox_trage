@@ -31,6 +31,8 @@ export interface CatalogView {
   spot_equity: number;
   dropped: string[];
   chains: ChainView[];
+  band_ladders: number;
+  band_legs: number;
 }
 
 export interface LoginRequested {
@@ -63,6 +65,13 @@ export interface LoginView {
   attempts: number;
   failures: number;
   last_error: string | null;
+  cached_session: CachedSession | null;
+}
+
+export interface CachedSession {
+  obtained_today: boolean;
+  valid_for: string;
+  expires_at_ms: number;
 }
 
 export type EventKind =

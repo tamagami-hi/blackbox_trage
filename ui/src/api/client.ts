@@ -35,6 +35,8 @@ export const api = {
     request<LoginRequested>("/api/dhan/login", { method: "POST" }),
   requestAutomatedLogin: () =>
     request<LoginRequested>("/api/dhan/login/automated", { method: "POST" }),
+  requestCachedLogin: () =>
+    request<LoginRequested>("/api/dhan/login/cached", { method: "POST" }),
   setSwitch: (key: SwitchKey, value: boolean) =>
     request<{ applied: boolean; switch: SwitchView }>(`/api/control/${key}`, {
       method: "POST",

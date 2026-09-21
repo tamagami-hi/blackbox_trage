@@ -3,7 +3,7 @@ import { api } from "../api/client";
 import { useEngine } from "../stores/engine";
 import { Facts, Panel } from "../components/Panel";
 
-type Action = "manual" | "automated";
+type Action = "manual" | "automated" | "cached";
 
 export function LoginPanel() {
   const snapshot = useEngine((store) => store.snapshot);
@@ -20,6 +20,8 @@ export function LoginPanel() {
     try {
       if (action === "automated") {
         await api.requestAutomatedLogin();
+      } else if (action === "cached") {
+        await api.requestCachedLogin();
       } else {
         await api.requestLogin();
       }
@@ -31,11 +33,14 @@ export function LoginPanel() {
   };
 
   const pending = login?.pending ?? false;
+  const cached = login?.cached_session ?? null;
   const automatedBlock = liveTrading
     ? "live trading is on; stop it with the kill switch first"
     : login !== null && !login.browser_configured
       ? "DHAN_BROWSER_URL is not set, so there is no sidecar to call"
       : null;
+  const cachedBlock =
+    cached === null ? "no cached access token on disk, or it has expired" : null;
 
   return (
     <Panel title="Dhan login" span={3} tone="control">
@@ -62,6 +67,12 @@ export function LoginPanel() {
           ],
           ["attempts", login?.attempts ?? "—"],
           ["failures", login?.failures ?? "—"],
+          [
+            "cached token",
+            cached === null
+              ? "none"
+              : `${cached.valid_for} left · ${cached.obtained_today ? "today" : "earlier day"}`,
+          ],
         ]}
       />
 
@@ -93,6 +104,21 @@ export function LoginPanel() {
         <button
           type="button"
           className="action"
+          onClick={() => start("cached")}
+          disabled={running !== null || pending || cachedBlock !== null}
+          title={cachedBlock ?? "Starts the flow from the cached token; spends no consent"}
+        >
+          <span className="action-label">
+            {running === "cached" ? "starting…" : "Start from today's cached authentication"}
+          </span>
+          <span className="action-note">
+            {cached === null ? "no cached token" : `${cached.valid_for} left · no consent spent`}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="action"
           onClick={() => start("manual")}
           disabled={running !== null || pending}
           title="Publishes a consent URL for you to open; five minutes to finish"
@@ -105,6 +131,7 @@ export function LoginPanel() {
       </div>
 
       {automatedBlock === null ? null : <p className="hint-note">{automatedBlock}</p>}
+      {cachedBlock === null ? null : <p className="hint-note">{cachedBlock}</p>}
     </Panel>
   );
 }

@@ -67,6 +67,7 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
         .route("/api/stream", get(api_stream))
         .route("/api/dhan/login", post(api_dhan_login))
         .route("/api/dhan/login/automated", post(api_dhan_login_automated))
+        .route("/api/dhan/login/cached", post(api_dhan_login_cached))
         .route("/api/control/{switch}", post(api_control))
         .route("/api/activity", get(api_activity));
 
@@ -289,6 +290,10 @@ async fn api_dhan_login_automated(State(state): State<EngineState>) -> Response 
     start_login(&state, LoginDrive::Automated)
 }
 
+async fn api_dhan_login_cached(State(state): State<EngineState>) -> Response {
+    start_login(&state, LoginDrive::Cached)
+}
+
 fn refused(state: &EngineState, detail: &str) -> Response {
     state.stage_blocked(Stage::AutoLogin, detail);
     state.note(EventKind::Login, format!("login request refused: {detail}"));
@@ -326,6 +331,13 @@ fn start_login(state: &EngineState, drive: LoginDrive) -> Response {
         }
     }
 
+    if drive == LoginDrive::Cached && snapshot.login.cached_session.is_none() {
+        return refused(
+            state,
+            "no cached Dhan session is on disk, or it has expired; there is nothing to start from",
+        );
+    }
+
     state.request_login(drive);
     encoded(
         StatusCode::ACCEPTED,
@@ -335,6 +347,9 @@ fn start_login(state: &EngineState, drive: LoginDrive) -> Response {
                 LoginDrive::Automated =>
                     "the sidecar will drive the consent page now, ignoring the login window and \
                      the automated login switch; watch the pipeline for auto login",
+                LoginDrive::Cached =>
+                    "the engine will start the flow from the cached access token without a new \
+                     login, so no consent is spent",
                 _ =>
                     "the engine will discard any saved session and start a fresh Dhan login; the \
                      URL appears in login.consent_url within a few seconds",

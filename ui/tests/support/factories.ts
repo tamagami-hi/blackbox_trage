@@ -45,6 +45,8 @@ export function catalog(overrides: Partial<CatalogView> = {}): CatalogView {
       chain({ symbol: "BANKNIFTY", expiry: "2026-09-29", contracts: 728 }),
       chain(),
     ],
+    band_ladders: 215,
+    band_legs: 4730,
     ...overrides,
   };
 }
@@ -78,6 +80,7 @@ export function login(overrides: Partial<LoginView> = {}): LoginView {
     attempts: 1,
     failures: 0,
     last_error: null,
+    cached_session: null,
     ...overrides,
   };
 }
