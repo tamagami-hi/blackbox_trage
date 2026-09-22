@@ -79,11 +79,7 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
   ];
 
   return (
-    <Panel
-      title="Latency universe"
-      span={3}
-      aside={<span className="mode">last / p50 / p99</span>}
-    >
+    <Panel title="Latency universe" span={3}>
       <table className="measurements">
         <thead>
           <tr>

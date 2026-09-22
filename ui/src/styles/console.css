@@ -215,7 +215,7 @@
 .facts {
   margin: 0;
   display: grid;
-  grid-template-columns: var(--label) minmax(0, 1fr);
+  grid-template-columns: minmax(var(--label), max-content) minmax(0, 1fr);
   gap: 0 var(--space-3);
   align-content: start;
 }
@@ -229,8 +229,7 @@
 
 .facts dt {
   color: var(--dim);
-  min-width: 0;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   font-size: var(--fs-label);
   font-weight: 600;
   letter-spacing: 0.08em;
