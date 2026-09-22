@@ -62,29 +62,37 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
                 formatMillis(silenceLimitMs)
               ),
             ],
-            [
-              "instruments that sent something, last second",
-              `${formatInteger(market.updated_last_second)} of ${formatInteger(feed.subscribed)}`,
-            ],
-            [
-              "updates applied, last second",
-              formatInteger(market.updates_last_second),
-            ],
-            [
-              "updates in the last frame",
-              formatInteger(market.updates_this_tick),
-            ],
-            [
-              "this sweep: instruments seen at least once",
-              `${formatInteger(market.sweep_seen)} of ${formatInteger(feed.subscribed)}`,
-            ],
-            ["sweeps completed", formatInteger(market.sweeps_completed)],
             ["received", formatBytes(feed.bytes)],
-            ["connection generation", formatInteger(market.generation)],
+            ["generation", formatInteger(market.generation)],
             [
               "connects",
               `${formatInteger(feed.connects)} (${formatInteger(feed.disconnects)} dropped)`,
             ],
+          ]}
+        />
+      </Group>
+
+      <Group label="In the last second">
+        <Facts
+          rows={[
+            [
+              "instruments",
+              `${formatInteger(market.updated_last_second)} of ${formatInteger(feed.subscribed)}`,
+            ],
+            ["updates", formatInteger(market.updates_last_second)],
+            ["last frame", formatInteger(market.updates_this_tick)],
+          ]}
+        />
+      </Group>
+
+      <Group label="Universe sweep">
+        <Facts
+          rows={[
+            [
+              "seen so far",
+              `${formatInteger(market.sweep_seen)} of ${formatInteger(feed.subscribed)}`,
+            ],
+            ["completed", formatInteger(market.sweeps_completed)],
           ]}
         />
       </Group>

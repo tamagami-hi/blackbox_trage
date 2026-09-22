@@ -229,7 +229,8 @@
 
 .facts dt {
   color: var(--dim);
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: var(--fs-label);
   font-weight: 600;
   letter-spacing: 0.08em;
