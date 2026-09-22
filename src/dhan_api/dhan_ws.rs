@@ -9,7 +9,7 @@ use super::feed_packets::decode_frame;
 use super::instruments::subscription::{MAX_PER_MESSAGE, Subscription};
 use crate::market_data::MarketState;
 use crate::pipeline::Stage;
-use crate::server::state::{EngineState, EventKind};
+use crate::server::state::{EngineState, EventKind, now_millis};
 
 const DHAN_WEBSOCKET_URL: &str = "wss://api-feed.dhan.co/";
 
@@ -40,7 +40,9 @@ pub(crate) async fn ws_dhan_connection(
     state.feed_connected();
 
     let generation = market.begin_generation();
-    state.feed_generation(generation);
+    let since = Instant::now();
+    let origin_ms = now_millis();
+    state.feed_generation(generation, market.coverage(), origin_ms);
     let spots = market.spot_subscriptions();
     let options = market.option_subscriptions();
 
@@ -73,7 +75,6 @@ pub(crate) async fn ws_dhan_connection(
     println!("Dhan feed subscribed: {detail}");
     state.note(EventKind::Feed, detail);
 
-    let since = Instant::now();
     let mut sweeps: Vec<u64> = Vec::with_capacity(8);
     let mut previous_frame_us: Option<u64> = None;
     let mut reported_spot = false;
@@ -82,13 +83,13 @@ pub(crate) async fn ws_dhan_connection(
     while let Some(message) = ws_stream.next().await {
         match message.context("Failed to read Dhan WebSocket message")? {
             Message::Binary(data) => {
-                let frame = decode_frame(&data);
-                sweeps.clear();
                 let now_us = elapsed_us(since);
                 let gap = frame_gap(previous_frame_us, now_us);
                 previous_frame_us = Some(now_us);
+                let frame = decode_frame(&data);
+                sweeps.clear();
                 let disconnect = market.apply_frame(&frame, now_us, &mut sweeps);
-                state.feed_frame(data.len(), market.coverage(), &sweeps, gap);
+                state.feed_frame(data.len(), market.coverage(), &sweeps, gap, origin_ms);
 
                 if !reported_spot && let Some(text) = market.first_live_spot(now_us) {
                     println!("First spot tick decoded: {text}");
@@ -108,7 +109,7 @@ pub(crate) async fn ws_dhan_connection(
                 let now_us = elapsed_us(since);
                 let gap = frame_gap(previous_frame_us, now_us);
                 previous_frame_us = Some(now_us);
-                state.feed_frame(text.len(), market.coverage(), &[], gap);
+                state.feed_frame(text.len(), market.coverage(), &[], gap, origin_ms);
                 println!("Dhan text message: {text}");
             }
             Message::Ping(data) => {

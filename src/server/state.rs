@@ -10,7 +10,7 @@ use crate::dhan_api::instruments::{Catalog, MAX_CONNECTIONS, MAX_PER_CONNECTION}
 use crate::market::calendar::Holidays;
 use crate::market::session::{self, MarketState};
 use crate::market::{calendar, clock};
-use crate::market_data::Coverage;
+use crate::market_data::{Coverage, Staleness};
 use crate::metrics::MetricsView;
 use crate::metrics::latency::Latency;
 use crate::metrics::limits::Limits;
@@ -115,6 +115,34 @@ impl CatalogView {
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize)]
+pub(crate) struct StalenessView {
+    #[serde(skip_serializing)]
+    pub(crate) oldest_at_ms: Option<i64>,
+    pub(crate) age_ms: Option<u64>,
+    pub(crate) missing: usize,
+    pub(crate) tracked: usize,
+}
+
+impl StalenessView {
+    fn from_staleness(staleness: Staleness, origin_ms: i64) -> Self {
+        Self {
+            oldest_at_ms: staleness
+                .oldest_at_us
+                .map(|at| origin_ms + (at / 1_000) as i64),
+            age_ms: None,
+            missing: staleness.missing,
+            tracked: staleness.tracked,
+        }
+    }
+
+    fn age(&mut self, now_ms: i64) {
+        self.age_ms = self
+            .oldest_at_ms
+            .map(|at| now_ms.saturating_sub(at).max(0) as u64);
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize)]
 pub(crate) struct MarketDataView {
     pub(crate) generation: u32,
     pub(crate) messages_sent: usize,
@@ -126,13 +154,41 @@ pub(crate) struct MarketDataView {
     pub(crate) updates_this_tick: usize,
     pub(crate) sweep_seen: usize,
     pub(crate) sweeps_completed: u64,
-    pub(crate) oldest_update_age_us: Option<u64>,
-    pub(crate) never_updated: usize,
+    pub(crate) activity: StalenessView,
+    pub(crate) books: StalenessView,
+    pub(crate) spot_quotes: StalenessView,
     pub(crate) packets: u64,
     pub(crate) unsupported: u64,
     pub(crate) unrouted: u64,
     pub(crate) malformed: u64,
     pub(crate) length_mismatch: u64,
+}
+
+impl MarketDataView {
+    fn absorb(&mut self, coverage: Coverage, origin_ms: i64) {
+        self.spots_live = coverage.spots_live;
+        self.contracts_live = coverage.contracts_live;
+        self.depth_live = coverage.depth_live;
+        self.updated_last_second = coverage.updated_last_second;
+        self.updates_last_second = coverage.updates_last_second;
+        self.updates_this_tick = coverage.updates_this_tick;
+        self.sweep_seen = coverage.sweep_seen;
+        self.sweeps_completed = coverage.sweeps_completed;
+        self.activity = StalenessView::from_staleness(coverage.activity, origin_ms);
+        self.books = StalenessView::from_staleness(coverage.books, origin_ms);
+        self.spot_quotes = StalenessView::from_staleness(coverage.spot_quotes, origin_ms);
+        self.packets = coverage.packets;
+        self.unsupported = coverage.unsupported;
+        self.unrouted = coverage.unrouted;
+        self.malformed = coverage.malformed;
+        self.length_mismatch = coverage.length_mismatch;
+    }
+
+    fn age(&mut self, now_ms: i64) {
+        self.activity.age(now_ms);
+        self.books.age(now_ms);
+        self.spot_quotes.age(now_ms);
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -348,6 +404,7 @@ impl Snapshot {
             latency: self.latency.view(),
             limits: self.limits.view(now),
         });
+        self.feed.market_data.age(now_ms);
         self.switches = control::view(&self.settings, &environment(state));
     }
 
@@ -786,6 +843,7 @@ impl EngineState {
         coverage: Coverage,
         sweeps: &[u64],
         frame_gap_us: Option<u64>,
+        origin_ms: i64,
     ) {
         self.update(move |snapshot, now| {
             if let Some(gap) = frame_gap_us {
@@ -797,21 +855,7 @@ impl EngineState {
             snapshot.feed.frames += 1;
             snapshot.feed.bytes += bytes as u64;
             snapshot.feed.last_frame_at_ms = Some(now);
-            snapshot.feed.market_data.spots_live = coverage.spots_live;
-            snapshot.feed.market_data.contracts_live = coverage.contracts_live;
-            snapshot.feed.market_data.depth_live = coverage.depth_live;
-            snapshot.feed.market_data.updated_last_second = coverage.updated_last_second;
-            snapshot.feed.market_data.updates_last_second = coverage.updates_last_second;
-            snapshot.feed.market_data.updates_this_tick = coverage.updates_this_tick;
-            snapshot.feed.market_data.sweep_seen = coverage.sweep_seen;
-            snapshot.feed.market_data.sweeps_completed = coverage.sweeps_completed;
-            snapshot.feed.market_data.oldest_update_age_us = coverage.oldest_update_age_us;
-            snapshot.feed.market_data.never_updated = coverage.never_updated;
-            snapshot.feed.market_data.packets = coverage.packets;
-            snapshot.feed.market_data.unsupported = coverage.unsupported;
-            snapshot.feed.market_data.unrouted = coverage.unrouted;
-            snapshot.feed.market_data.malformed = coverage.malformed;
-            snapshot.feed.market_data.length_mismatch = coverage.length_mismatch;
+            snapshot.feed.market_data.absorb(coverage, origin_ms);
         });
     }
 
@@ -825,12 +869,13 @@ impl EngineState {
         });
     }
 
-    pub(crate) fn feed_generation(&self, generation: u32) {
+    pub(crate) fn feed_generation(&self, generation: u32, coverage: Coverage, origin_ms: i64) {
         self.update(move |snapshot, _| {
             snapshot.feed.market_data = MarketDataView {
                 generation,
                 ..MarketDataView::default()
             };
+            snapshot.feed.market_data.absorb(coverage, origin_ms);
             snapshot.feed.subscribed = 0;
             snapshot.limits.clear_universe();
         });

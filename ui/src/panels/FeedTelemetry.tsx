@@ -1,13 +1,22 @@
 import { memo } from "react";
 import { Facts, Group, Panel } from "../components/Panel";
 import { Pill, booleanTone, databaseTone } from "../components/Pill";
-import {
-  formatBytes,
-  formatInteger,
-  formatMicros,
-  formatMillis,
-} from "../components/Value";
+import { formatBytes, formatInteger, formatMillis } from "../components/Value";
 import { isStale, useEngine } from "../stores/engine";
+import type { StalenessView } from "../types/api";
+
+function staleness(view: StalenessView) {
+  if (view.tracked === 0) {
+    return <span className="value waiting">—</span>;
+  }
+  if (view.age_ms === null) {
+    return `waiting on ${formatInteger(view.missing)}`;
+  }
+  if (view.missing === 0) {
+    return formatMillis(view.age_ms);
+  }
+  return `${formatMillis(view.age_ms)} (${formatInteger(view.missing)} unheard)`;
+}
 
 export const FeedTelemetry = memo(function FeedTelemetry() {
   const snapshot = useEngine((store) => store.snapshot);
@@ -90,21 +99,19 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
         />
       </Group>
 
-      <Group label="Universe coverage">
+      <Group label="Oldest reading in the universe">
         <Facts
           rows={[
-            [
-              "oldest update",
-              market.oldest_update_age_us === null ? (
-                <span className="value waiting">—</span>
-              ) : (
-                `${formatMicros(market.oldest_update_age_us)}${
-                  market.never_updated === 0
-                    ? ""
-                    : ` (${formatInteger(market.never_updated)} never)`
-                }`
-              ),
-            ],
+            ["any activity", staleness(market.activity)],
+            ["option book", staleness(market.books)],
+            ["spot quote", staleness(market.spot_quotes)],
+          ]}
+        />
+      </Group>
+
+      <Group label="Sweep of every instrument">
+        <Facts
+          rows={[
             [
               "seen this sweep",
               `${formatInteger(market.sweep_seen)} of ${formatInteger(feed.subscribed)}`,

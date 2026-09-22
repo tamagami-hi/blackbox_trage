@@ -811,18 +811,19 @@ fn a_reconnect_abandons_the_sweep_in_flight() {
 }
 
 #[test]
-fn the_oldest_update_is_the_worst_staleness_in_the_whole_universe() {
+fn the_oldest_activity_is_the_worst_in_the_whole_universe() {
     let mut built = fixture(&[("NIFTY", 25_000), ("BANKNIFTY", 55_000)]);
     built.state.begin_generation();
     let ids = every_security_id(&built.state);
     let mut sweeps = Vec::new();
 
+    let activity = built.state.coverage().activity;
     assert_eq!(
-        built.state.coverage().oldest_update_age_us,
-        None,
-        "nothing has updated, so there is no staleness to report yet"
+        activity.oldest_at_us, None,
+        "nothing has updated, so there is no observation to date"
     );
-    assert_eq!(built.state.coverage().never_updated, ids.len());
+    assert_eq!(activity.missing, ids.len());
+    assert_eq!(activity.tracked, ids.len());
 
     drive(&mut built.state, &ids, 1_000_000, &mut sweeps);
     built.state.apply_frame(
@@ -831,16 +832,13 @@ fn the_oldest_update_is_the_worst_staleness_in_the_whole_universe() {
         &mut sweeps,
     );
 
-    let coverage = built.state.coverage();
+    let activity = built.state.coverage().activity;
+    assert_eq!(activity.missing, 0, "every instrument has spoken once");
     assert_eq!(
-        coverage.never_updated, 0,
-        "every instrument has spoken once"
-    );
-    assert_eq!(
-        coverage.oldest_update_age_us,
-        Some(2_000_000),
-        "the first instrument driven was at 1.0s and the scan ran at 3.0s, so the worst \
-         staleness is two seconds even though most legs are fresher"
+        activity.oldest_at_us,
+        Some(1_000_000),
+        "the aggregate is the timestamp of the earliest surviving observation, so the age can be \
+         taken against any later clock reading rather than frozen at scan time"
     );
 }
 
@@ -863,12 +861,13 @@ fn an_instrument_that_never_speaks_is_counted_rather_than_hidden() {
         &mut sweeps,
     );
 
-    let coverage = built.state.coverage();
+    let activity = built.state.coverage().activity;
     assert_eq!(
-        coverage.never_updated, 2,
+        activity.missing, 2,
         "two legs have sent nothing, and the oldest reading cannot speak for them"
     );
-    assert!(coverage.oldest_update_age_us.is_some());
+    assert_eq!(activity.oldest_at_us, Some(1_000_000));
+    assert_eq!(activity.tracked, ids.len());
 }
 
 #[test]
@@ -884,14 +883,85 @@ fn a_reconnect_makes_every_instrument_unheard_from_again() {
         3_000_000,
         &mut sweeps,
     );
-    assert_eq!(built.state.coverage().never_updated, 0);
+    assert_eq!(built.state.coverage().activity.missing, 0);
 
     built.state.begin_generation();
 
     let coverage = built.state.coverage();
     assert_eq!(
-        coverage.oldest_update_age_us, None,
+        coverage.activity.oldest_at_us, None,
         "quotes from the previous connection cannot vouch for freshness on this one"
     );
-    assert_eq!(coverage.never_updated, ids.len());
+    assert_eq!(coverage.activity.missing, ids.len());
+    assert_eq!(coverage.books.oldest_at_us, None);
+    assert_eq!(coverage.spot_quotes.oldest_at_us, None);
+}
+
+#[test]
+fn a_supplemental_packet_is_activity_and_not_book_freshness() {
+    let mut built = fixture(&[("NIFTY", 25_000)]);
+    built.state.begin_generation();
+    let target = nifty_call(&built.state, 25_000);
+    let mut sweeps = Vec::new();
+
+    built.state.apply_frame(
+        &decode_frame(&full(target, 300.0, 299.5, 800)),
+        1_000_000,
+        &mut sweeps,
+    );
+    built.state.apply_frame(
+        &decode_frame(&open_interest(target, 99_999)),
+        2_000_000,
+        &mut sweeps,
+    );
+
+    let coverage = built.state.coverage();
+    assert_eq!(
+        coverage.activity.oldest_at_us,
+        Some(2_000_000),
+        "an open interest packet is recognised activity and carries the instrument forward"
+    );
+    assert_eq!(
+        coverage.books.oldest_at_us,
+        Some(1_000_000),
+        "it carries no book, so executable depth is still as old as the full packet that did"
+    );
+    assert_eq!(
+        coverage.activity.tracked, 24,
+        "two spots and twenty-two legs"
+    );
+    assert_eq!(coverage.books.tracked, 22, "only option legs have a book");
+    assert_eq!(coverage.spot_quotes.tracked, 2);
+    assert_eq!(
+        coverage.spot_quotes.missing, 2,
+        "a REST seed is not a feed quote, so neither spot has quoted in this generation"
+    );
+}
+
+#[test]
+fn the_scan_reflects_the_frame_that_triggered_it() {
+    let mut built = fixture(&[("NIFTY", 25_000), ("BANKNIFTY", 55_000)]);
+    built.state.begin_generation();
+    let ids = every_security_id(&built.state);
+    let mut sweeps = Vec::new();
+
+    let mut batch = Vec::new();
+    for (segment, id) in &ids {
+        if *segment == IDX_I {
+            batch.extend_from_slice(&ticker(IDX_I, *id, 25_000.0));
+        } else {
+            batch.extend_from_slice(&full(*id, 100.0, 99.5, 500));
+        }
+    }
+    built
+        .state
+        .apply_frame(&decode_frame(&batch), 1_100_000, &mut sweeps);
+
+    let activity = built.state.coverage().activity;
+    assert_eq!(
+        activity.missing, 0,
+        "the frame that crossed the second boundary carried every instrument, so the scan it \
+         triggered must run after its packets rather than before them"
+    );
+    assert_eq!(activity.oldest_at_us, Some(1_100_000));
 }

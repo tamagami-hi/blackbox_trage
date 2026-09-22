@@ -34,6 +34,12 @@ export interface LoginRequested {
   detail: string;
 }
 
+export interface StalenessView {
+  age_ms: number | null;
+  missing: number;
+  tracked: number;
+}
+
 export interface MarketDataView {
   generation: number;
   messages_sent: number;
@@ -45,8 +51,9 @@ export interface MarketDataView {
   updates_this_tick: number;
   sweep_seen: number;
   sweeps_completed: number;
-  oldest_update_age_us: number | null;
-  never_updated: number;
+  activity: StalenessView;
+  books: StalenessView;
+  spot_quotes: StalenessView;
   packets: number;
   unsupported: number;
   unrouted: number;

@@ -40,6 +40,12 @@ impl Freshness {
         })
     }
 
+    fn observed_at(self, generation: u32) -> Option<u64> {
+        self.stamp
+            .filter(|stamp| stamp.generation == generation)
+            .map(|stamp| stamp.monotonic_us)
+    }
+
     pub(crate) fn age_us(self, now_us: u64, generation: u32) -> Option<u64> {
         self.stamp
             .filter(|stamp| stamp.generation == generation)
@@ -395,6 +401,26 @@ enum Location {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Staleness {
+    pub(crate) oldest_at_us: Option<u64>,
+    pub(crate) missing: usize,
+    pub(crate) tracked: usize,
+}
+
+impl Staleness {
+    fn consider(&mut self, freshness: Freshness, generation: u32) {
+        self.tracked += 1;
+        match freshness.observed_at(generation) {
+            Some(at) => {
+                self.oldest_at_us =
+                    Some(self.oldest_at_us.map_or(at, |current: u64| current.min(at)));
+            }
+            None => self.missing += 1,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Coverage {
     pub(crate) spots_live: usize,
     pub(crate) contracts_live: usize,
@@ -404,8 +430,9 @@ pub(crate) struct Coverage {
     pub(crate) updates_this_tick: usize,
     pub(crate) sweep_seen: usize,
     pub(crate) sweeps_completed: u64,
-    pub(crate) oldest_update_age_us: Option<u64>,
-    pub(crate) never_updated: usize,
+    pub(crate) activity: Staleness,
+    pub(crate) books: Staleness,
+    pub(crate) spot_quotes: Staleness,
     pub(crate) packets: u64,
     pub(crate) unsupported: u64,
     pub(crate) unrouted: u64,
@@ -600,14 +627,16 @@ impl MarketState {
         self.coverage.updates_last_second = 0;
         self.coverage.updates_this_tick = 0;
         self.coverage.sweep_seen = 0;
-        self.coverage.oldest_update_age_us = None;
-        self.coverage.never_updated = self.routes.len();
+        self.coverage.activity = Staleness::default();
+        self.coverage.books = Staleness::default();
+        self.coverage.spot_quotes = Staleness::default();
         self.tally = SecondTally::default();
         self.sweep = Sweep {
             id: self.sweep.id.wrapping_add(1),
             seen: 0,
             started_us: None,
         };
+        self.refresh_staleness();
         self.generation
     }
 
@@ -650,7 +679,8 @@ impl MarketState {
         self.coverage.length_mismatch += frame.length_mismatch;
 
         let second = now_us / 1_000_000;
-        if second != self.tally.second {
+        let rolled = second != self.tally.second;
+        if rolled {
             let completed = second == self.tally.second + 1;
             self.coverage.updated_last_second = if completed { self.tally.instruments } else { 0 };
             self.coverage.updates_last_second = if completed { self.tally.updates } else { 0 };
@@ -659,7 +689,6 @@ impl MarketState {
                 instruments: 0,
                 updates: 0,
             };
-            self.refresh_oldest(now_us);
         }
 
         let mut disconnect = None;
@@ -684,28 +713,32 @@ impl MarketState {
         self.tally.updates += routed;
         self.coverage.updates_this_tick = routed;
         self.coverage.sweep_seen = self.sweep.seen;
+        if rolled {
+            self.refresh_staleness();
+        }
         disconnect
     }
 
-    fn refresh_oldest(&mut self, now_us: u64) {
+    fn refresh_staleness(&mut self) {
         let generation = self.generation;
-        let mut oldest: Option<u64> = None;
-        let mut never = 0usize;
+        let mut activity = Staleness::default();
+        let mut books = Staleness::default();
+        let mut spot_quotes = Staleness::default();
 
-        let mut consider = |freshness: Freshness| match freshness.age_us(now_us, generation) {
-            Some(age) => oldest = Some(oldest.map_or(age, |current: u64| current.max(age))),
-            None => never += 1,
-        };
         for underlying in &self.underlyings {
-            consider(underlying.spot.last_update_at);
+            activity.consider(underlying.spot.last_update_at, generation);
+            spot_quotes.consider(underlying.spot.quote_at, generation);
             for pair in &underlying.strikes {
-                consider(pair.call.last_update_at);
-                consider(pair.put.last_update_at);
+                for contract in [&pair.call, &pair.put] {
+                    activity.consider(contract.last_update_at, generation);
+                    books.consider(contract.depth_at, generation);
+                }
             }
         }
 
-        self.coverage.oldest_update_age_us = oldest;
-        self.coverage.never_updated = never;
+        self.coverage.activity = activity;
+        self.coverage.books = books;
+        self.coverage.spot_quotes = spot_quotes;
     }
 
     fn close_sweep(&mut self, now_us: u64, sweeps: &mut Vec<u64>) {

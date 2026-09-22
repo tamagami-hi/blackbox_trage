@@ -72,25 +72,43 @@ describe("the feed telemetry panel", () => {
     expect(valueOf("sweeps completed")).toBe("12");
   });
 
-  it("reports the worst staleness in the universe", () => {
-    show({ oldest_update_age_us: 2_400_000, never_updated: 0 });
+  it("separates activity from the book a box would actually trade on", () => {
+    show({
+      activity: { age_ms: 2_400, missing: 0, tracked: 4_945 },
+      books: { age_ms: 41_000, missing: 0, tracked: 4_730 },
+      spot_quotes: { age_ms: 900, missing: 0, tracked: 215 },
+    });
 
     expect(
-      valueOf("oldest update"),
-      "every instrument has updated within this long, which is the bound a four-leg box cares about",
+      valueOf("any activity"),
+      "an open interest packet counts as activity, so this bound is looser than the book",
     ).toBe("2.40 s");
+    expect(
+      valueOf("option book"),
+      "the depth a four-leg box is priced against can be far older than the last packet",
+    ).toBe("41.0 s");
+    expect(valueOf("spot quote")).toBe("900 ms");
   });
 
-  it("will not let the oldest reading speak for instruments that never reported", () => {
-    show({ oldest_update_age_us: 2_400_000, never_updated: 3 });
+  it("names the instruments it has not heard from rather than hiding them behind an age", () => {
+    show({ activity: { age_ms: 2_400, missing: 3, tracked: 4_945 } });
 
-    expect(valueOf("oldest update")).toBe("2.40 s (3 never)");
+    expect(valueOf("any activity")).toBe("2.40 s (3 unheard)");
   });
 
-  it("waits rather than claiming freshness before anything has arrived", () => {
-    show({ oldest_update_age_us: null, never_updated: 4_945 });
+  it("says how many it is waiting on before any instrument has reported", () => {
+    show({ activity: { age_ms: null, missing: 4_945, tracked: 4_945 } });
 
-    expect(valueOf("oldest update")).toBe("—");
+    expect(
+      valueOf("any activity"),
+      "a bare dash cannot tell a fresh connection apart from an empty universe",
+    ).toBe("waiting on 4,945");
+  });
+
+  it("reads as nothing to report when the universe is empty", () => {
+    show({ books: { age_ms: null, missing: 0, tracked: 0 } });
+
+    expect(valueOf("option book")).toBe("—");
   });
 
   it("reads zero when a second passed with no updates", () => {

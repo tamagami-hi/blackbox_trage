@@ -85,8 +85,8 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
           <tr>
             <th>measurement</th>
             <th>last</th>
-            <th>median</th>
-            <th>worst 1%</th>
+            <th>p50</th>
+            <th>p99</th>
             <th>samples</th>
           </tr>
         </thead>
@@ -96,6 +96,11 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
           ))}
         </tbody>
       </table>
+      <p className="muted">
+        p50 and p99 are taken over the samples counted here, not over a window of
+        time. p99 is the boundary only one sample in a hundred is worse than, not
+        the worst one seen.
+      </p>
     </Panel>
   );
 });

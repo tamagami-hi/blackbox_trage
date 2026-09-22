@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::market_data::Coverage;
+use crate::market_data::{Coverage, Staleness};
 use crate::server::state::{EngineState, Phase};
 
 fn engine() -> EngineState {
@@ -73,7 +73,7 @@ fn every_state_change_advances_the_sequence_so_a_client_can_see_a_gap() {
     assert_eq!(engine.snapshot().sequence, 1);
 
     engine.feed_connected();
-    engine.feed_frame(64, Coverage::default(), &[], None);
+    engine.feed_frame(64, Coverage::default(), &[], None, now_millis());
     let snapshot = engine.snapshot();
 
     assert_eq!(snapshot.sequence, 3);
@@ -85,7 +85,7 @@ fn every_state_change_advances_the_sequence_so_a_client_can_see_a_gap() {
 fn a_frame_carries_the_limits_the_client_must_not_hardcode() {
     let engine = engine();
     engine.feed_connected();
-    engine.feed_frame(16, Coverage::default(), &[], None);
+    engine.feed_frame(16, Coverage::default(), &[], None, now_millis());
 
     let snapshot = engine.snapshot();
     let at = snapshot
@@ -119,4 +119,126 @@ fn the_console_root_resolves_under_the_runtime_home() {
         root.ends_with("ui/dist"),
         "the console is served from the built bundle, not from source"
     );
+}
+
+#[test]
+fn staleness_keeps_ageing_while_the_feed_stays_silent() {
+    let engine = engine();
+    let origin = now_millis() - 60_000;
+    let coverage = Coverage {
+        activity: Staleness {
+            oldest_at_us: Some(2_000_000),
+            missing: 0,
+            tracked: 46,
+        },
+        ..Coverage::default()
+    };
+
+    engine.feed_connected();
+    engine.feed_frame(64, coverage, &[], None, origin);
+
+    let mut snapshot = engine.snapshot();
+    let first = snapshot
+        .feed
+        .market_data
+        .activity
+        .age_ms
+        .expect("an observation was recorded");
+    assert!(
+        first >= 58_000,
+        "the observation was two seconds into a connection that started a minute ago, so it is \
+         already fifty-eight seconds old: {first}"
+    );
+
+    engine.derive_into(&mut snapshot, origin + 2_000 + 75_000);
+
+    assert_eq!(
+        snapshot.feed.market_data.activity.age_ms,
+        Some(75_000),
+        "the age is taken from the stored timestamp every time a snapshot is published, so a \
+         heartbeat with no new frame still advances it"
+    );
+}
+
+#[test]
+fn a_new_connection_says_how_many_instruments_it_is_waiting_on() {
+    let engine = engine();
+    let coverage = Coverage {
+        activity: Staleness {
+            oldest_at_us: None,
+            missing: 46,
+            tracked: 46,
+        },
+        books: Staleness {
+            oldest_at_us: None,
+            missing: 44,
+            tracked: 44,
+        },
+        ..Coverage::default()
+    };
+
+    engine.feed_generation(7, coverage, now_millis());
+
+    let market = engine.snapshot().feed.market_data;
+    assert_eq!(market.generation, 7);
+    assert_eq!(
+        market.activity.age_ms, None,
+        "no instrument has reported, so there is no age to show"
+    );
+    assert_eq!(
+        market.activity.missing, 46,
+        "the count of instruments still owed is published at the generation boundary rather \
+         than waiting for a first frame to carry it"
+    );
+    assert_eq!(market.activity.tracked, 46);
+    assert_eq!(market.books.missing, 44);
+    assert_eq!(
+        market.spot_quotes.tracked, 0,
+        "an empty tracked count is how an empty universe reads, and it is not the same as a \
+         populated one with everything missing"
+    );
+}
+
+#[test]
+fn a_reconnect_drops_the_previous_connections_ages_at_once() {
+    let engine = engine();
+    let origin = now_millis() - 60_000;
+
+    engine.feed_connected();
+    engine.feed_frame(
+        64,
+        Coverage {
+            activity: Staleness {
+                oldest_at_us: Some(2_000_000),
+                missing: 0,
+                tracked: 46,
+            },
+            ..Coverage::default()
+        },
+        &[],
+        None,
+        origin,
+    );
+    assert!(engine.snapshot().feed.market_data.activity.age_ms.is_some());
+
+    engine.feed_generation(
+        2,
+        Coverage {
+            activity: Staleness {
+                oldest_at_us: None,
+                missing: 46,
+                tracked: 46,
+            },
+            ..Coverage::default()
+        },
+        now_millis(),
+    );
+
+    let market = engine.snapshot().feed.market_data;
+    assert_eq!(
+        market.activity.age_ms, None,
+        "an age that grows on its own would keep climbing for a dead connection unless the \
+         generation boundary clears it"
+    );
+    assert_eq!(market.activity.missing, 46);
 }
