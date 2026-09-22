@@ -82,6 +82,30 @@ User decisions that override older reference documents:
 - Watcher has **no HTTP, broker, database, filesystem, Telegram, or synchronous logging
   calls**. Box-versus-broker price/P&L delta belongs exclusively to Executioner.
 - Fixed configured lot multiplier, initially 1. Do not silently resize a candidate.
+- **Buy-first means dispatch order, not confirmed fills.** All four legs go out
+  concurrently in one batch with the two buys sent first; nothing waits for an ACK or a
+  fill before the sells leave. This overrides the earlier reading in §3 and §10. The
+  accepted risk is explicit: if a buy leg is rejected or goes unfilled while the sells
+  fill, the account holds naked short options and their margin, and §10's recovery path —
+  which may reduce exposure at a loss and must not wait for a profitable exit — is what
+  covers it.
+- **Quantity awareness is the independent variable in a measurement, not only a control.**
+  Every evaluation computes both arms over the same snapshot: touch-only, meaning level
+  one with no quantity sufficiency, and depth-aware, meaning fixed Q walked across five
+  levels. Both opportunity counts are recorded, so the comparison is free of the
+  market-condition confounding that two separate sessions would carry. Only the configured
+  arm may authorize an entry; the other arm is measurement and must never reach admission.
+- **Authoritative margin is a hard block, not a filter.** When committed margin leaves less
+  than a candidate needs, the Watcher stops proposing entries entirely; it continues to
+  monitor open boxes and to signal exits. Margin is released only when Executioner confirms
+  a close, never on dispatch and never on an unresolved outcome. At a budget that fits one
+  box the duplication control is moot and at most one box is ever in flight, which is also
+  why increasing the authoritative margin as realised profit accumulates exists.
+- **The first live trades are the only round-trip measurement there will be.** At most one
+  to five boxes, eight to forty order calls in total, so per-leg dispatch, ACK and fill
+  timings must be instrumented before the first order is placed. There is no second chance
+  to collect them, and the slippage allowances remain unconfirmed profile inputs until
+  they do.
 - Preserve long/short toggles, ±1/±2/±3 bands, quantity-awareness control, execution
   controls, profiles, and Save/Reset/Apply semantics from the latest drawing.
 - Preserve planned latency placeholders until their real measurements are wired.
@@ -150,8 +174,8 @@ remain visible profile choices or proposed defaults, not hidden guesses.
 | Margin P&L adjustment | Proposed: realised net gains/losses since a recorded budget baseline, including abort/unwind costs; no unrealised compounding. |
 | Duplication | Proposed: multiple distinct boxes per underlying versus one active/in-flight box per underlying. Repeated same-box entries remain blocked until resolved; pyramiding requires explicit agreement. |
 | Reset | Proposed: restore selected profile's last saved values in the draft; not factory defaults or live-state rollback. |
-| Quantity awareness OFF | Keep control. Proposed diagnostic paper estimate without a full-depth eligibility claim; live meaning requires explicit agreement. Never invent available liquidity or quietly label it depth-qualified. |
-| Buy-first ON | Proposed: confirmed buy quantities authorize dependent sells, not merely earlier HTTP dispatch. Matched quantity/lot rules must be explicit. |
+| Quantity awareness OFF | **Decided:** OFF evaluates on the touch alone with no quantity sufficiency, which is the control arm of the comparison. Depth awareness is meaningless without it, so the one switch governs both. Both arms are computed every pass regardless of the switch; the switch selects which one may authorize an entry. Never invent available liquidity or quietly label a touch estimate depth-qualified. |
+| Buy-first ON | **Decided, overriding the earlier proposal:** concurrent dispatch of all four legs with the buys sent first. Not confirmed fills, not sequential ACKs. Matched quantity/lot rules stay explicit, and the naked-short window this accepts is covered by recovery, not prevented. |
 | Partial-unwind OFF | Bounded completion/reconciliation, not indefinite neglect. Set entry deadline, retry bounds, and eventual residual policy before live enablement. |
 | Order validity | Add explicit DAY/IOC choice under order settings; neither guarantees complete box execution. |
 | Live OFF | Preserve existing session lock initially; changing mode cannot convert existing live exposure to paper. Kill stops admission and initiates defined recovery. |
@@ -577,6 +601,14 @@ duplicate identities, and order-rate capacity. Reprice/recalculate locally on th
 view when needed; queued proposals never authorize execution indefinitely.
 Expensive margin refresh happens here or in Margin Sense, then repeat admission.
 
+Margin blocks admission rather than ranking it. Once committed margin leaves less than a
+candidate requires, no entry proposal is admitted at all, however good its expected net;
+the Watcher keeps monitoring open boxes and keeps signalling exits. Release happens only
+on an Executioner-confirmed close. A dispatched order, an ACK, a timeout or a missing
+postback all leave the margin committed, because none of them is proof the position is
+gone. Budgets that fit a single box therefore serialise trading to one box at a time, and
+the duplication control has nothing to decide until the budget fits two.
+
 Shared instrument-side commitments prevent the engine counting the same displayed
 quantity for several concurrent boxes. They do not reserve exchange liquidity. Define
 release by actual fill/cancel/reconciliation; do not replenish reservations merely
@@ -601,9 +633,11 @@ futures for a permitted group of legs, not detached requests. Never hold admissi
 state locks across HTTP, fsync, or reconciliation. Measure queue, durable-intent, send,
 acknowledgement, first-fill, final-fill, and recovery durations separately.
 
-Buy-first ON means confirmed buys before dependent sells under the selected policy.
-OFF may allow concurrent legs only with margin validated for that sequence. Neither
-choice is a claim about exchange fill order. LIMIT prices can be marketable and consume
+Buy-first ON means the two buys are written to the wire before the two sells within one
+concurrent batch; no leg waits on another's ACK or fill. OFF drops that ordering. Neither
+choice is a claim about exchange fill order, and neither prevents a partial establishment:
+margin must be validated for the whole batch, not for a sequence, because there is no
+sequence. LIMIT prices can be marketable and consume
 several levels; IOC cancels unmatched remainder, not other legs' completed fills.
 DAY requires a bounded deadline and explicit cancel/reconcile logic. MARKET retains
 distinct policy and cannot promise the proposal's limit-based economics.
