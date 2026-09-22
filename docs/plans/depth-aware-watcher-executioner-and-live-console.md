@@ -1,0 +1,918 @@
+# Depth-aware Watcher, Executioner, and live trade console
+
+Date: 2026-09-22. Repository baseline: `72887ba`.
+Status: implementation plan, not implemented behavior or authorization to place live orders.
+
+## 1. Objective and controlling decisions
+
+Continue from the working Dhan WebSocket subscription, decoder, and retained option
+state. Build a fast Rust box evaluator, separate asynchronous execution/recovery,
+background margin intelligence, durable trade collection, and the two-column live
+control/pipeline page supplied by the user.
+
+User decisions that override older reference documents:
+
+- Watcher evaluates a consistent immutable snapshot. Scheduling is **event-driven
+  with a minimum interval floor and a heartbeat ceiling**, not a fixed period. A
+  capture is requested when the feed applies relevant updates, coalesced until the
+  floor elapses, and forced at the ceiling so time-dependent predicates still fire on
+  quiet books. Floor and ceiling are configurable; proposed defaults 2 ms and 50 ms,
+  to be set from measured `frame_interval` rather than chosen. Free-running (capture
+  immediately after every evaluation) was considered and rejected: with the scan as
+  the binding constraint it has the same latency profile as a tick equal to the scan
+  duration, while pinning a core on a two-core burstable host. Feed ingestion
+  continues independently.
+- Retain latest values for instruments that do not update. Instrument inactivity or
+  time since last update alone is **not** a rejection condition. About 950 instruments
+  updating per second out of roughly 4,945 is not itself an integrity failure.
+- Evaluate the requested quantity across all five depth levels, separately for each
+  of the four legs. No level-one-only whole-lot requirement.
+- **Entry profitability is authorized only by expected net edge meeting Entry Gate.**
+  Gross edge is an intermediate calculation, never an alternative entry trigger or
+  an independently configured entry threshold. Other validity/admission checks still apply.
+- Watcher has **no HTTP, broker, database, filesystem, Telegram, or synchronous logging
+  calls**. Box-versus-broker price/P&L delta belongs exclusively to Executioner.
+- Fixed configured lot multiplier, initially 1. Do not silently resize a candidate.
+- Preserve long/short toggles, ±1/±2/±3 bands, quantity-awareness control, execution
+  controls, profiles, and Save/Reset/Apply semantics from the latest drawing.
+- Preserve planned latency placeholders until their real measurements are wired.
+- Opportunity Sensor is excluded from this implementation.
+- Optimize for measured performance without bypassing correct money arithmetic,
+  coherent snapshots, order ownership, or recovery.
+
+The requested UI reference is retained at
+[Trade controls and runtime pipeline](assets/trade-controls-runtime-pipeline.png).
+The drawing is a functional layout, not a demand to reproduce tiny handwritten text.
+
+## 2. Repository starting point and reconciliation with older material
+
+| Existing area | Verified starting point | Build on it |
+| --- | --- | --- |
+| `src/dhan_api/dhan_ws.rs` | Connects, subscribes Ticker spots/Full options, decodes, applies updates, records cadence. | Add bounded snapshot publication without putting evaluation in the receive loop. |
+| `src/dhan_api/feed_packets.rs` | Typed quotes, five-level depth, explicit absent prices, partial supplemental payloads. | Keep decoder and full retained fields. |
+| `src/market_data.rs` | Underlyings, strike pairs, contract records, route map, generations, activity/book/spot aggregates. | Extract coherent calculation snapshot and metadata versions. |
+| `src/server/engine.rs` | Builds universe, runs/cancels feed cycles, resets daily. | Add supervised runtime integration; do not put execution ownership inside its cancellable cycle. |
+| `src/execution/` | Raw postback journal only. | New order planner, reducer, broker adapter, admission, replay, paper execution. |
+| `src/control.rs` | Five persisted global booleans; no strategy profiles. | Extend with a separate versioned strategy-profile model and precise operational commands. |
+| `src/server/state.rs` | Console snapshot and capabilities; `execution_built: false`. | Publish runtime summaries and enable capabilities only when genuinely implemented. |
+| `src/storage/` | Activity journal, telemetry drain, PostgreSQL support. | Add recoverable execution evidence and idempotent trade projections. |
+| `src/metrics/latency.rs` | Frame/sweep rings and future metrics. | Wire actual scan/execution measurements, retain distinct semantics. |
+| `ui/src/pages/EngineMasterControl.tsx` | Operational grid with existing telemetry. | Add controls-left/runtime-graph-right workspace while retaining diagnostics. |
+| `ui/src/panels/TradingEngine.tsx` | Placeholder fields, hardcoded paper, readiness from startup stages. | Replace with backend-owned mode, trading readiness, and actual runtime data. |
+| `ui/src/flowchart/Flowchart.tsx` | Startup SVG pipeline. | Preserve startup view; add a separate continuous engine graph. |
+
+Current dependencies already include Tokio 1.53.1, reqwest, serde, axum,
+tokio-tungstenite, tokio-postgres, and mimalloc. Rust edition is 2024. Release enables
+fat LTO, one codegen unit, stripping, and x86-64-v3. UI uses React 19, TypeScript,
+Zustand, Vite, and plain CSS/SVG. Do not add duplicate infrastructure by default.
+
+Current session times are 09:15–15:30 trading, 15:43 feed close, and 15:45 reset.
+Login/universe/feed preparation already exists. The user drawing's “stops at 15:30”
+must not mean deleting unresolved execution state or assuming positions are flat.
+
+Older `ARCHITECTURE_PLAN.md`, README sections, and ingestion handoff contain stale
+implementation descriptions. `docs/arbitrage-engine/` describes an earlier TypeScript
+system, not working Rust modules. Its formulas are reference material; its MongoDB,
+Kite endpoints, one-lot touch gate, update-driven scan preference, age cutoffs, and
+historical gross prefilter are not automatically migration requirements.
+
+Relevant references:
+
+- [Retained market-state handoff](websocket-market-data-and-option-state.md).
+- [Dhan execution API reference](dhan-order-execution-api.md).
+- [Entry/exit strategy](../arbitrage-engine/box-arbitrage.md).
+- [Calculation, fee, and margin reference](../arbitrage-engine/market-data-calculations-and-margin.md).
+- [Worked mathematical explanation](../arbitrage-engine/ARBITRAGE_ALGO.md).
+- [Previous latency audit](../LATENCY_METRICS_AUDIT_HANDOFF.md).
+
+Before coding, reread current HEAD and relevant instructions. Preserve unrelated
+work. Update conflicting architecture/progress descriptions only after implementation.
+
+## 3. Requirements and explicit assumptions
+
+The mathematical definitions below are fixed. Values not confirmed by the user must
+remain visible profile choices or proposed defaults, not hidden guesses.
+
+| Decision | Plan treatment |
+| --- | --- |
+| Entry Gate | Rupees of expected net for the complete configured-size box, matching reference semantics generalized beyond one lot. Confirm UI units before activation. |
+| Safety buffer | Whole-box rupee deduction from entry expected net; not margin or a realised fee. |
+| Slippage input | Present separate entry/exit rupee allowances under one “Slippage” group; reference has two allowances. Do not silently apply one field twice. |
+| Margin P&L adjustment | Proposed: realised net gains/losses since a recorded budget baseline, including abort/unwind costs; no unrealised compounding. |
+| Duplication | Proposed: multiple distinct boxes per underlying versus one active/in-flight box per underlying. Repeated same-box entries remain blocked until resolved; pyramiding requires explicit agreement. |
+| Reset | Proposed: restore selected profile's last saved values in the draft; not factory defaults or live-state rollback. |
+| Quantity awareness OFF | Keep control. Proposed diagnostic paper estimate without a full-depth eligibility claim; live meaning requires explicit agreement. Never invent available liquidity or quietly label it depth-qualified. |
+| Buy-first ON | Proposed: confirmed buy quantities authorize dependent sells, not merely earlier HTTP dispatch. Matched quantity/lot rules must be explicit. |
+| Partial-unwind OFF | Bounded completion/reconciliation, not indefinite neglect. Set entry deadline, retry bounds, and eventual residual policy before live enablement. |
+| Order validity | Add explicit DAY/IOC choice under order settings; neither guarantees complete box execution. |
+| Live OFF | Preserve existing session lock initially; changing mode cannot convert existing live exposure to paper. Kill stops admission and initiates defined recovery. |
+| Product | Explicit `MARGIN` versus `INTRADAY`, consistent across the four legs; holding policy cannot silently change it. |
+| Normal exit controls | Add an expandable exit-policy group for exact reference rules; the drawing omits their values. |
+| Market order selection | Preserve UI enum. Do not imply calculated leg price limits apply to MARKET. Confirm actual Dhan segment/product behavior and define separate permission/policy. |
+
+Confirmed initial defaults: heartbeat ceiling 50 ms, lot multiplier 1, authoritative margin
+source entered budget. Historical thresholds, tariffs, chase ticks, liquidity haircut,
+timeouts, and exit times are not newly approved defaults. Show unconfigured/invalid
+status until required settings are complete. Profile schema validates ranges and units.
+
+## 4. Ownership and process architecture
+
+```mermaid
+flowchart LR
+  Feed[Dhan feed + decoder] --> Owner[Market-state owner]
+  Owner --> Snap[Immutable 50 ms snapshot]
+  Selector[Selector + universe metadata] --> Snap
+  Margin[Margin Sense: asynchronous cache] --> Snap
+  Config[Applied profile revision] --> Snap
+  Exec[Executioner + authoritative positions] --> Snap
+  Snap --> Watch[Watcher: pure local evaluation]
+  Watch --> Proposals[Bounded proposals]
+  Proposals --> Exec
+  Exec <--> Broker[Dhan orders and reconciliation]
+  Exec --> Durable[Durable execution journal]
+  Durable --> Collector[Collector + projections]
+  Collector --> DB[(PostgreSQL)]
+  Collector --> Telegram[Telegram notifications]
+  Owner --> UI[Coalesced console state]
+  Watch --> UI
+  Exec --> UI
+  Margin --> UI
+```
+
+Watcher computes; Executioner owns external effects and trade state. Margin Sense owns
+REST fetching and publishes estimates. Collector persists projections and notifications.
+There is one authoritative writer for each mutable domain; construct replacement
+records and publish immutable versions to readers. Do not share partially changed fields.
+
+All runtime services live under a supervisor outside the feed cycle. Login, feed
+reconnect, profile application, kill, or daily reset must not drop in-flight broker
+requests, outstanding positions, their journals, or recovery tasks. Add explicit
+shutdown handling and task failure propagation; task panic never means “no exposure.”
+
+### Snapshot boundary and scheduling
+
+Use one market owner to serialize decoded coherent updates and snapshot capture.
+At a due capture, finish the current bounded frame/application unit and copy the
+calculation-facing records into an owned immutable snapshot. No reader walks the
+live writer's arrays. Ingestion pauses only for measured capture work, not evaluation.
+
+Baseline: publish `Arc<EvaluationSnapshot>` through a latest-value channel and use one
+evaluator worker. Snapshot includes market sequence/generation/universe version, applied
+config revision, versioned margin cache and exposure views, and monotonic capture time.
+Margin/exposure versions need not represent the same instant as the market; admission
+rechecks them.
+
+**Capture is incremental, not a full universe copy.** A full copy is approximately
+4,945 instruments × ~220 bytes ≈ 1.1 MB, and at any plausible cadence the great
+majority of it is unchanged: roughly 950 of 4,945 instruments update per second, so a
+2 ms window touches about two. Maintain a dirty set of instrument indices marked by the
+feed applier; at capture, copy only dirty records into the outgoing buffer and carry the
+rest forward. Full copies happen on generation change, universe change and first capture.
+Record copied-records-per-capture so the assumption is measured, not asserted.
+
+**Snapshot buffers are pooled, not allocated per capture.** Keep a small ring of
+reusable buffers with explicit reclamation when the last `Arc` is dropped; never
+overwrite a buffer a worker still holds. Per-capture allocation of a megabyte is the
+dominant avoidable cost at any cadence and pooling is required from the first
+implementation, not deferred to a later optimisation pass.
+
+Scheduling: capture is requested by the feed applier when it marks instruments dirty,
+and by a heartbeat timer. A request is deferred until the minimum interval floor has
+elapsed since the previous capture, which bounds how often ingestion pauses. The
+heartbeat ceiling uses Tokio interval with `MissedTickBehavior::Skip` and fires a capture
+regardless of dirtiness, so expiry, deadline and position-monitoring predicates advance
+on quiet books. A worker consumes the newest available snapshot and never evaluates two
+simultaneously. A single bounded compute task may initially use `spawn_blocking` with at
+most one job in flight; measure dispatch overhead. A persistent dedicated worker is a
+later alternative if measurements justify it. Never spawn a task/thread per box or per
+instrument.
+
+Drop latest-value channel borrow guards before evaluation/await. At most one queued
+latest snapshot plus the worker's current snapshot; no backlog of deferred captures.
+Coalescing snapshots is allowed; silently dropping execution events is not. Publish the
+actual sequence and capture time on every snapshot, and record the age of the newest
+applied update at the moment evaluation starts — under event-driven scheduling that
+age is the scheduling-latency measure, replacing a missed-tick counter. Do not describe
+a snapshot as an exact simultaneous exchange observation at any cadence.
+
+Expiry, exits, and open-position monitoring occur every evaluation even with unchanged
+books. Reuse calculations for unchanged inputs only when all relevant versions and
+time-dependent predicates are accounted for. Keep timers fair under sustained traffic.
+
+## 5. Market data types and memory layout
+
+Keep the complete decoded market fields already retained. Add a compact read model
+for scanning; it is a published projection, not a second independently updated authority.
+
+| Domain | Representation |
+| --- | --- |
+| Wire prices | Decode Dhan float fields; validate finite/usable values before conversion. |
+| Calculation price/strike | Newtype around `i64` with existing scale 100,000 units per rupee. |
+| Quantity/lot size | Existing `u32` records; checked wider accumulation and lots-to-units conversion. |
+| Money totals | Checked `i128` for price × units, sums, and rational fee products. |
+| Depth | `[DepthLevel; 5]`; `Option<Price>` plus quantity; no sentinel zero for missing. |
+| Leg grouping | `[LegPlan; 4]` in a fixed documented role order. |
+| Underlying/strike collections | Preallocated contiguous vectors; actual length for incomplete ladders. |
+| Identity | Stable numeric IDs plus segment; interned metadata; no hot-loop string keys. |
+| Routing | Existing map built during universe setup; scans use direct validated indices. |
+| Timing | Monotonic instants/offsets in one process clock domain; wall time only for date/display/audit. |
+| Versions | Explicit generation, universe, book revision, profile, rate-card, margin, and exposure versions. |
+
+Preserve underlying, expiry, strike, option side, lot size, contract multiplier, tick
+size, and freeze quantity from reliable instrument metadata. Tick size and freeze
+quantity are not currently carried by `ContractState`; verify source columns and
+add validated metadata before order planning. Never use the decimal storage scale
+as the exchange tick or silently substitute another underlying's lot size.
+
+Use checked integer arithmetic at boundaries and products; enforce maximum quantities
+and scale invariants. Keep full exact totals for decisions/accounting, rounded VWAP
+only for display. Financial rounding is explicit per fee head/order, not a generic
+floating-point `round` sprinkled through formulas. Serialize potentially large
+money integers as decimal strings to TypeScript to avoid unsafe JS integer precision.
+
+Full packets replace all five levels, including clearing unavailable levels.
+Supplemental OI/previous-close updates retain existing depth without refreshing its
+book revision. A missing update retains prior values. Do not add a time-age or
+cross-leg-age-spread rejection: record these diagnostics, while requiring received,
+usable data in the active connection generation and an eligible feed lifecycle.
+The snapshot is internally coherent, not proof of simultaneous exchange observations.
+
+Static metadata should be shared through immutable `Arc` ownership, not copied strings
+each tick. Avoid copying cold OI/day statistics into the evaluation projection if
+unused by the strategy; still retain them in authoritative market state.
+
+## 6. Selector, band management, and workload
+
+Subscribe around ATM ±5 as the existing buffer; scan the selected ±1/±2/±3 around the
+current spot-derived ATM using the actual eligible strike ladder and lower-strike tie
+rule. Do not assume uniform spacing globally. Same underlying/expiry and paired CE/PE
+contracts are required. Instrument counts are dynamic, not hardcoded assertions.
+
+Selector builds pair indices and validates metadata once per universe/window change.
+The drawing's five-minute refresh becomes a background reconciliation cadence, not
+a five-minute freeze of ATM. Recenter when the required scan window leaves coverage;
+mark affected candidates incomplete meanwhile. Retain subscriptions for open positions
+outside the entry window. Account for the 5,000-instrument connection capacity before
+adding replacements; do not unsubscribe required open-position legs to make room.
+
+For N strikes: unordered pairs `N(N−1)/2`; each enabled direction is one candidate.
+
+| Band | N | Pairs | Both directions/underlying | Across 215 | At 20 evaluations/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ±1 | 3 | 3 | 6 | 1,290 | 25,800 |
+| ±2 | 5 | 10 | 20 | 4,300 | 86,000 |
+| ±3 | 7 | 21 | 42 | 9,030 | 180,600 |
+
+These are maximum complete-window counts before filters. Depth does not multiply
+identities by `5^4`; one fixed quantity is evaluated per candidate.
+
+Naive ±3 work: 42 × 4 × 5 = 840 depth visits/underlying. Shared side calculation:
+7 strikes × 2 option types × 2 sides × 5 = 140 visits, then 42 cheap combinations.
+Across 215 this is 30,100 visits/snapshot or 602,000/s at 50 ms, excluding exits,
+capture, fees, and admission. These are operation counts, not latency claims.
+
+## 7. Exact mathematical contract
+
+This section is the implementation authority for the new engine's arithmetic.
+It follows the reference entry/exit logic while generalizing touch pricing to depth
+and obeying the user's expected-net-only entry instruction.
+
+### 7.1 Roles, quantity, depth totals
+
+Let K1 < K2, W = K2 − K1, direction d = +1 long or −1 short. All four contracts must
+share underlying, expiry, and compatible lot/multiplier/settlement metadata.
+Q = checked(lot multiplier × contract lot size) units for each leg.
+
+| Role | Long entry | Short entry |
+| --- | --- | --- |
+| K1 call | Buy asks | Sell bids |
+| K2 call | Sell bids | Buy asks |
+| K2 put | Buy asks | Sell bids |
+| K1 put | Sell bids | Buy asks |
+
+Do not label roles permanently ITM/OTM; spot may move relative to either strike.
+For a side with ordered prices p[l] and available quantities q[l], consume
+`a[l] = min(q[l], Q − sum(previous a))` for l=1..5. Total T = sum(a[l] × p[l]).
+Success requires sum(a)=Q; no extrapolation beyond L5. Skip explicitly unavailable
+levels; malformed ordering/invalid prices must be handled explicitly, not trusted.
+Buys use ascending asks, sells descending bids. Order count is not quantity.
+
+Compute and cache for each contract/Q: buy total, sell total, sufficiency, level
+allocations, last consumed price, and quantity headroom inside proposed limits.
+Calculate each side once per snapshot or keyed book-revision/Q combination.
+
+Each leg may use a different number of levels. Limit price is not VWAP: buy maximum
+and sell minimum are derived from the worst permitted consumed price, with valid
+tick rounding. A policy may authorize extra chase ticks, but no hidden allowance.
+
+### 7.2 Entry gate — expected net only
+
+All monetary symbols below are total box amounts, not per-unit values:
+
+```text
+D = sum(entry BUY depth totals) − sum(entry SELL depth totals)
+G = d × W × Q − D
+
+N_detected = G − F_entry_est − F_exit_est
+               − S_entry_extra − S_exit_extra − B
+
+profitability_pass = N_detected >= EntryGate
+```
+
+G is gross edge; N_detected is expected net edge. **A large G never authorizes an
+entry when N_detected is below EntryGate. Equality at the expected-net gate passes.**
+Missing fees or incomplete prices produce unavailable economics, not zero costs.
+Validity, margin, permissions, and duplicate controls are additional requirements.
+Do not port the old independent ₹1,200 gross prefilter or legacy second net threshold.
+
+F_entry_est prices proposed entry orders locally. For reference-compatible initial
+F_exit_est, reverse transaction sides at the same proposed entry prices/quantities;
+this is an estimate, not a claim about future exit prices. Retain its model/version.
+Walking depth is already in D. S_entry_extra/S_exit_extra budget deterioration beyond
+the priced observation. Never charge depth impact again as the same slippage.
+
+Reference arithmetic fixture (not recommended settings): G=₹2,362.50, entry fees=₹176,
+exit estimate=₹248, entry allowance=₹250, exit allowance=₹250, buffer=₹150:
+N_detected=₹1,288.50; gate ₹1,200 passes. Change fees/budgets so net falls below
+₹1,200 and it must fail despite unchanged positive gross edge.
+
+After confirmed full entry:
+
+```text
+D_filled = sum(actual BUY entry totals) − sum(actual SELL entry totals)
+G_entry = d × W × Q − D_filled
+N_entry = G_entry − F_entry_incurred − F_exit_est_after_fill − S_exit_extra − B
+```
+
+Remove S_entry_extra because actual entry deterioration is already in D_filled.
+Keep N_detected and N_entry separately; store G_entry separately as well. Executioner
+performs the same net test during admission/repricing and calculates post-fill net.
+If fills invalidate the policy, retain the actual exposure and enter explicit
+recovery/unwind; never retroactively claim an executed order did not happen.
+
+### 7.3 Exit logic — preserve exact reference conditions and priority
+
+For a fully established equal-Q box, walk opposite sides at current depth:
+
+```text
+X = sum(closing SELL totals) − sum(closing BUY totals)
+P_gross = X − D_filled
+P_net = P_gross − F_entry_incurred − F_exit_current_est
+P_realisable = P_net − S_exit_extra
+
+R = d × W × Q − X                         (remaining gross edge)
+C = G_entry − R = P_gross                 (captured gross edge)
+capture_ratio = C / abs(G_entry)          (undefined if G_entry = 0)
+T = max(convergence_floor, convergence_fraction × N_entry)
+P_target = profit_capture_fraction × N_entry
+floorNet = P_realisable by default; P_net only if explicit policy selects it
+```
+
+Use the stored fill-based N_entry for T and P_target; never substitute G_entry or
+the latest changing hypothetical entry result. Snapshot the applicable current exit
+policy revision for each evaluation. Entry economics remain immutable.
+
+| Priority | Reason | Conditions |
+| --- | --- | --- |
+| 1 | EDGE_CONVERGED | P_net > 0 AND floorNet >= minimum_exit_net AND R <= T. |
+| 2 | PROFIT_CAPTURE | P_net > 0 AND floorNet >= minimum_exit_net AND (floorNet >= P_target OR capture_ratio >= minimum_capture_fraction). |
+| 3 | EXPIRY_SAFETY | No normal rule fires and configured expiry safety window is active. Profit may be negative. |
+| Explicit command | MANUAL / KILL / scheduled mandatory close | Bypass normal profit rules; preserve quantity, identity, and executable-price/recovery checks. |
+
+The capture alternatives are **OR**, not AND. A passing profit floor alone is not
+an exit. Convergence alone with negative net is not a stop-loss rule. Do not clamp
+capture ratio to [0,1]. Compare rational ratios via checked cross multiplication
+without display rounding; this intentionally avoids the historical rounded-ratio
+decision boundary and must have boundary tests.
+
+Regression examples from the reference: G_entry=₹2,000, N_entry=₹1,200,
+round-trip estimated charges=₹300, exit allowance=₹250, T=₹240, P_target=₹900,
+minimum_exit_net=₹600, minimum_capture=75%.
+R=₹800 => C=₹1,200, P_net=₹900, P_realisable=₹650: HOLD.
+R=₹500 => C=₹1,500, P_net=₹1,200, P_realisable=₹950: PROFIT_CAPTURE.
+R=₹200 => C=₹1,800, P_net=₹1,500, P_realisable=₹1,250: EDGE_CONVERGED.
+Expiry fallback can act when the normal floor fails; an existing normal reason
+retains priority. Manual/risk exit is not blocked merely for expected loss.
+
+Actual completed exit P&L is actual closing cashflow − actual entry cashflow − all
+incurred entry/exit fees. Do not deduct safety buffer or hypothetical slippage again.
+Each partial exit tracks its exact remaining quantities and prior realised cashflow.
+Closed legs contribute no future mark/fee estimate. Unequal residuals use a residual
+position calculation and recovery policy, not the complete-box convergence formulas.
+Unknown marks remain unknown, not zero P&L. Aggregate day results include aborts and
+all unwind attempts; do not reproduce the historical omission from headline P&L.
+
+W is the expiry payoff reference for compatible contracts, not guaranteed immediate
+profit. The normal monitor closes against actual reverse-side depth. Financing,
+holding period, settlement/exercise costs, and product constraints require explicit
+policy if holding beyond the intraday window. Do not silently discount W or substitute
+a different valuation model into the user's entry formula; model changes need approval.
+
+### 7.4 Local charges
+
+Implement a synchronous, versioned Dhan rate card using rational integer rates and
+explicit rounding. Fee heads: brokerage, sell-side STT, exchange/IPFT, SEBI, buy-side
+stamp duty, GST on the appropriate charge base. Pin the charge version on each decision.
+Verify current rates and rounding with Dhan/NSE evidence before live enablement;
+historical Dhan 0.1% versus Zerodha 0.15% STT defaults are not current tariff authority.
+
+Charge per actual order boundary. Multiple fills of one order do not each incur a
+new flat brokerage; additional replacement/unwind orders may. Slicing changes order
+count and fees: never price a sliced order as one order without a documented rule.
+Cache entry and reverse-side estimated exit fees for each leg plan where valid;
+reversed-side exit estimate is not automatically equal to entry fees.
+
+Live fee reconciliation belongs outside Watcher. Preserve the original estimate and
+append actual/reconciled values without rewriting the decision evidence.
+
+## 8. Fast Watcher algorithm
+
+Inputs are immutable market, profile, margin, and position views. Output is bounded
+typed proposals plus aggregate diagnostics. A pure evaluator takes borrowed inputs
+and reusable exclusive scratch storage; no external handles and no await inside it.
+
+1. Check session/admission mode and view versions; retain position monitoring even if discovery is stopped.
+2. Evaluate exits/residual-monitor requests for existing positions, including outside-band contracts.
+3. For each eligible underlying, obtain ordered scan indices and enabled directions.
+4. Compute or reuse required per-contract buy/sell fixed-Q depth totals and local fee estimates. Entry candidates are recomputed only for underlyings whose dirty set is non-empty or whose config/margin/universe version changed; every other underlying reuses its previous per-contract summaries and its previous best candidate unchanged. Step 2 is exempt and always runs.
+5. Combine each precomputed strike pair into complete four-leg economics.
+6. Require all inputs, depth policy, expected-net gate, and cached eligibility; record explicit rejection counts.
+7. Select best expected-net candidate per underlying when single policy is active; retain bounded alternatives under multiple policy.
+8. Emit proposals; Executioner serializes final admission and reservations.
+9. Publish scalar timings/counts and limited candidate summaries at console cadence.
+
+For strike i define A[i] = BuyCallTotal[i] − SellPutTotal[i] and
+B[i] = BuyPutTotal[i] − SellCallTotal[i]. For i<j:
+long debit = A[i]+B[j]; short signed debit = B[i]+A[j]. Width and cashflow then
+give G and expected net. Preserve explicit per-leg plans for prices, fees, and orders.
+Only combine valid side summaries. Differential-test factorization against a slow
+four-leg reference enumerator for every direction, quantity, and incomplete book.
+
+**Fold per-leg fee estimates into the same side summaries.** Every head in the §7.4
+rate card — brokerage, sell-side STT, exchange/IPFT, SEBI, buy-side stamp duty, and GST
+on its charge base — is a function of one leg's own side, price and quantity, so each is
+separable per leg even where a head is non-linear in price, such as a capped brokerage
+minimum. Accumulate `A_fee[i]` and `B_fee[i]` alongside `A[i]` and `B[i]`, covering
+entry fees and the §7.2 reversed-side exit estimate, so the pair loop performs additions
+rather than re-deriving six rational fee heads per candidate. Without this the fee model
+dominates the inner loop: a ±3 band is 42 candidates × 4 legs = 168 leg-fee computations
+per underlying, against 7 strikes × 2 option types × 2 sides = 28 side-fee computations,
+a sixfold reduction — 36,120 down to 6,020 across 215 underlyings, per pass, and again
+for the exit estimate. Guard the reduction explicitly — any fee head that is not per-leg
+separable, including per-box charges and any rule whose order count changes under
+slicing or freeze-quantity splitting, must be applied after combination and must fail a
+test if silently folded. The factorization equivalence test covers the fee-inclusive
+totals, not only the cashflow totals.
+
+Work is O(N×5 + N²) per underlying, not exponential in depth. Prefix quantity/notional
+arrays are optional if multiple Q values are needed for existing positions; for one
+configured Q a five-element walk is simpler. Do not materialize 625 depth combinations.
+No floats/strings/JSON/sorting of all candidates in the core pair loop. Use a running
+best for single-selection policy, deterministic ties, and bounded top-K only if needed.
+Precompute invariant pair metadata; do not prebuild stale executable box prices.
+
+Do not use an arbitrary gross threshold for speed. A mathematically proven optimistic
+bound may prune only when it cannot discard a net-qualifying candidate; initially
+omit pruning and establish equivalence before adding it. No assumed fee monotonicity.
+
+Candidate evidence includes BoxId, fixed four contract IDs/sides/Q, per-leg allocations,
+limits, D/G/N_detected, fee/budget breakdown, margin estimate identity, config/rate
+versions, source book revisions, snapshot ID/time/generation, and rejection/rank facts.
+BoxId = underlying + expiry + ordered strikes + direction; attempt ID is separate.
+
+## 9. Margin Sense and admission
+
+Margin is a capital requirement, not a deduction from expected edge. Funds, gross
+premium notional, realised P&L, and broker margin are separate quantities.
+
+Margin Sense asynchronously calls Dhan's multi-order margin calculation and funds
+endpoint. It validates complete results, records source and account/position/order
+context, and caches by actual instruments, direction, Q, product, relevant prices,
+account, universe, and request flags. Unknown/failed estimates are unknown, never zero.
+Do not reuse the old fallback that sums only successful single-leg requests.
+
+Prefetch when a universe/configuration changes, prioritize promising candidates, use
+bounded concurrency, and refresh on position/funds changes. Thousands of synchronous
+per-box REST calls every 50 ms are prohibited. Cache miss yields `margin_pending`;
+the external service may receive a bounded request hint. Watcher never waits on it.
+
+Authoritative source is entered budget by default or available account margin. Proposed
+effective entered budget = base budget + enabled realised gains − enabled realised
+losses since the baseline, clamped at zero. Recompute from ledger totals, not by adding
+the same P&L each tick. For live admission actual broker resources remain a constraint
+even when the user's budget is larger. Avoid double-subtracting open-position margin
+already included in the broker's available figure; version reservations relative to
+that observation and identify unresolved commitments.
+
+A final hedged estimate does not prove every intermediate leg sequence is affordable.
+Admission must consider buy premium, short margin before hedges, pending orders, and
+existing positions. A marginal estimate is not necessarily additive across boxes;
+invalidate/reconcile against account state and document conservative reservation rules.
+
+Executioner admits serially: recheck mode/kill, profile version, generation and required
+books, current prices/depth, net gate, cached/current margin, shared quantity commitments,
+duplicate identities, and order-rate capacity. Reprice/recalculate locally on the latest
+view when needed; queued proposals never authorize execution indefinitely.
+Expensive margin refresh happens here or in Margin Sense, then repeat admission.
+
+Shared instrument-side commitments prevent the engine counting the same displayed
+quantity for several concurrent boxes. They do not reserve exchange liquidity. Define
+release by actual fill/cancel/reconciliation; do not replenish reservations merely
+because another identical tick arrives. Implement a conservative initial policy and
+test overlapping boxes before optimizing admission concurrency.
+
+## 10. Executioner: speed with explicit order ownership
+
+Dhan v2 documents separate orders, not atomic four-leg placement; `/orders/slicing`
+splits one instrument's quantity. `LIMIT` supports DAY/IOC. Correlation-ID lookup is
+a recovery mechanism, not documented broker-enforced idempotency. Confirm applicable
+order behavior before live use. [Dhan Orders](https://dhanhq.co/docs/v2/orders/)
+
+Published order limits at planning time: 10/s, 250/min, 1,000/hour, 7,000/day and 25
+modifications/order. Central scheduling must enforce all windows and reserve capacity
+for cancellation/recovery/exits. Actual slicing accounting and deployment-specific
+limits remain verification items. [Dhan limits](https://dhanhq.co/docs/v2/#rate-limit)
+
+Reuse one configured reqwest client/connection pool and authenticated session context.
+Prebuild static request metadata; serialize only admitted orders. Use bounded concurrent
+futures for a permitted group of legs, not detached requests. Never hold admission or
+state locks across HTTP, fsync, or reconciliation. Measure queue, durable-intent, send,
+acknowledgement, first-fill, final-fill, and recovery durations separately.
+
+Buy-first ON means confirmed buys before dependent sells under the selected policy.
+OFF may allow concurrent legs only with margin validated for that sequence. Neither
+choice is a claim about exchange fill order. LIMIT prices can be marketable and consume
+several levels; IOC cancels unmatched remainder, not other legs' completed fills.
+DAY requires a bounded deadline and explicit cancel/reconcile logic. MARKET retains
+distinct policy and cannot promise the proposal's limit-based economics.
+
+### Box and leg state machines
+
+```text
+Recovering -> Ready
+Proposal -> Validating -> Reserved -> IntentDurable -> Establishing -> Open
+Establishing -> ResolvingUnknown | AbortingEntry -> Reconciling -> Unwinding
+Open -> Closing -> Reconciling -> Closed
+Any unresolved external outcome -> RecoveryRequired / NeedsIntervention
+```
+
+Per leg retain planned, durable submission intent, unknown submission, acknowledged,
+working, partially filled, filled, cancellation requested, cancelled, rejected, and
+expired states. Quantity fields separately track requested, cumulative fills, remaining,
+and offsetting fills. A cancelled order can still have nonzero fills. Never infer
+flatness from one HTTP response or a missing postback.
+
+Postbacks/live order events enter one validated reducer: match account, instrument,
+side, known order/correlation identity; deduplicate fill IDs; handle out-of-order
+status without rolling back confirmed quantities. `x-forwarded-for` in the existing
+raw callback journal is not authentication. Establish broker-supported origin checks
+where available and reconcile authoritative orders/trades when trust/outcomes are
+uncertain. Invalid callbacks must not create or close positions.
+
+Timeout after dispatch is unknown, not automatically failed. Resolve by correlation,
+order/trade books and actual fills before retrying. Buy/sell retry budgets and price
+budgets are explicit. Do not automatically replay an unknown request.
+
+On failed/partial establishment: stop new legs as policy requires, cancel unfilled
+entry remainders, reconcile late fills, then offset confirmed residual exposure.
+Protective recovery can reduce partial quantities and may accept a loss; it must not
+wait for the normal profitable box-exit condition or demand full-box depth before
+reducing any known exposure. With partial-unwind OFF, bound completion attempts and
+retain accountable recovery state. No outcome silently disappears from the ledger.
+
+### Box-versus-broker delta belongs here
+
+In this design “delta” means execution price/cashflow/P&L difference, **not Greek delta**.
+Keep per-leg reference depth cost, submitted limit, and actual fill totals.
+Adverse entry delta = sum(BUY actual−reference, SELL reference−actual), quantity weighted.
+For partials compare only matched filled quantity against the corresponding reference
+allocation. Price improvement is negative deterioration. Track fee differences separately.
+Different snapshots are not a fair reference; persist the proposal used for dispatch.
+
+Switch ON exposes this analysis only for live execution; OFF skips optional reporting,
+not required fill reconciliation/accounting. All broker reads and comparison updates
+live in Executioner. Watcher consumes local position facts, never broker responses.
+
+## 11. Durability, paper execution, and Collector
+
+Choose one execution source of truth: proposed baseline is a dedicated append-only,
+versioned local execution journal on the existing persistent data volume, with sequence,
+record length/checksum or equivalent torn-tail detection and replayable transitions.
+Do not reuse the lossy/activity-only queue as a trading ledger. Persist stable box/leg
+intent IDs and complete order intent before external dispatch. A separate single writer
+acknowledges durability; fsync may be grouped for an admitted intent group but is never
+omitted to win a latency benchmark. Measure this cost explicitly.
+
+Persist responses/fills/recovery checkpoints, and preserve existing raw postbacks as
+evidence. Crash recovery reconciles unfinished journal entries with broker state before
+new admission. Correlation IDs fit the documented maximum and remain unique across
+restart/day/account; no random regeneration on retry of an unresolved intent.
+
+PostgreSQL receives idempotent projections keyed by event/attempt/order/fill IDs.
+Add migrations for profiles/revisions, attempts, orders, fills, positions, fee evidence,
+and notifications/outbox as needed. Do not silently switch between database and file
+authority on failure. Projector outage may backlog within a bounded durable limit;
+journal failure blocks new exposure and surfaces ongoing risk-reduction limitations.
+Retention must never delete unfinished attempts or required replay evidence.
+
+Collector consumes execution events, produces complete trade/abort histories and
+telemetry, projects to PostgreSQL, and sends Telegram summaries independently. Persist
+the outcome before notification; Telegram failure cannot delay orders or erase a trade.
+Both paper and live histories include versions, actual/estimated provenance, exact
+quantities, holding timestamps, incurred fees, and all partial/unwind outcomes.
+
+Paper mode uses the same proposals, admission concepts, state machine and accounting
+with a non-network execution adapter. Default planned paper model consumes available
+depth at simulated arrival, respects limits and remaining quantity, and can model
+partial fills. An unchanged book remains eligible; do not require a new post-arrival
+tick. Latency/haircut assumptions are explicit and uncalibrated until measured.
+Do not report simulated execution as broker-confirmed or allocate the same modeled
+liquidity to overlapping paper trades. Optimistic touch-only estimates are labelled.
+
+## 12. Profiles and every control in the new drawing
+
+| Section | Control and behavior |
+| --- | --- |
+| Header | Saved-profile dropdown/name; saved and active revisions; one authoritative live execution switch. |
+| Selector | Radio/segmented enum ±1/±2/±3; exactly one; live eligible counts beside it. |
+| Margin Sense | Available account margin, observed time/status, Refresh; entered trade budget; authoritative source dropdown default entered budget. |
+| Margin adjustment | Independent increase-with-realised-profit and decrease-with-realised-loss checkboxes; show baseline and effective budget. |
+| Watcher | Heartbeat milliseconds; Entry Gate labelled expected net; safety buffer; entry/exit slippage fields; long/short switches with at least one enabled for entries. |
+| Duplication | Radio choice multiple distinct boxes per underlying / highest expected-net box with one active/in-flight admission. |
+| Quantity awareness | Preserve ON/OFF with explicit evaluation mode and capability/reason; ON uses five-level fixed-Q entry and normal exit pricing. |
+| Executioner | Box vs broker delta switch here only, enabled only in live mode; lot multiplier integer default 1. |
+| Same-day policy | Do not carry overnight toggle; close-by time in IST, with required entry-stop lead and recovery behavior. |
+| Partial handling | Immediate partial-unwind switch plus bounded completion/recovery settings in advanced controls. |
+| Broker fallback | REST confirmation fallback switch; postback wait milliseconds. OFF cannot treat an unknown order as failed; it must block/recover visibly. |
+| Order sequencing | Buy-first toggle with confirmed-fill semantics shown. |
+| Order type | Exclusive LIMIT/MARKET enum; validity DAY/IOC and permitted repricing under advanced settings. |
+| Normal exits | Advanced convergence floor/fraction, capture fraction, minimum capture ratio, minimum exit net, realisable-net choice, expiry safety time/offset. |
+| Actions | Save, Reset, Apply with draft/saved/active distinction. |
+| Opportunity Sensor | Omitted from working controls; optional static “planned” note only. |
+
+Profile Save validates/persists an immutable revision but does not activate it. Apply
+accepts an exact saved revision with expected-current revision and becomes visible
+at the next evaluation boundary. Dirty unsaved drafts cannot Apply. Reset restores
+the selected saved draft under the proposed semantics. Market SSE updates never
+overwrite draft input. Switching profiles with dirty input requires explicit discard
+or saving, not silent loss. Show conflict/error states on save/apply failures.
+
+Operational Refresh, live authorization, and Kill are distinct from Save. Persisting
+a profile must never place an order or silently enable live execution. Backend is
+authoritative for enums, positive integers, units/ranges, time consistency, permissions,
+capabilities and revision conflicts. New risk/entry settings affect subsequent
+admissions; each open box keeps immutable entry economics. Current exit-policy changes
+apply at a documented version boundary. Do not disable monitoring on profile switch.
+
+Proposed REST surface: list/get/save profile revisions, apply exact revision, request
+margin refresh, and explicit runtime commands. Reuse existing same-origin client and
+control route conventions. Use structured typed responses and actionable errors;
+expose revision conflicts rather than last-writer-wins. Auth follows existing console
+edge boundaries; broker public callbacks remain a distinct surface.
+
+## 13. Frontend and animated runtime pipeline
+
+Desktop: Trade Controls on the left; live engine flow on the right, matching the new
+drawing. Preserve existing dark console colors, mono/tabular values, spacing tokens,
+status pills and restrained blue/green/amber/red semantics. Do not replace the product
+with a generic landing page or handwritten decorative theme.
+
+Use existing React/Zustand/SVG facilities; a new graph framework is unnecessary for
+this fixed graph. Keep startup pipeline accessible separately. Runtime graph nodes
+are Feed, Selector, Margin Sense, Watcher, Executioner, Dhan Broker, Collector,
+PostgreSQL, and Session/Shutdown. Include margin-filtered eligibility into Watcher,
+background selector-refresh requests, Executioner outcomes back to Watcher, and
+paper outcomes into Collector. Paper must not animate broker execution arrows.
+
+| Node | Useful live values |
+| --- | --- |
+| Feed | Connection/generation, frame and update throughput, missing book coverage. |
+| Selector | Current band, eligible underlyings, pairs/directions, universe version, recenter status. |
+| Margin Sense | Account/entered/effective budget, reserved capacity, eligible/pending candidates, estimate time. |
+| Watcher | Heartbeat, snapshot sequence, evaluated/net-qualified counts, duration p50/p95/p99/max, overruns. |
+| Executioner | Queued/in-flight/open/partial/recovery counts, dispatch/ack/fill durations, live price delta if enabled. |
+| Collector | Durable sequence, projection lag, notification backlog/failures. |
+| Session | Trading open/closed, entries stopped, draining/recovering, feed close/reset schedule, unresolved exposure. |
+
+Runtime node states: waiting, ready, active, blocked, degraded, recovering, halted,
+not-built. They are not startup's permanently done/not-done stages. Readiness must
+come from backend checks, not “all upstream startup stages completed.” Remove the
+hardcoded paper label when mode is real; preserve not-built until feature delivery.
+
+Animate a path only on observed counter/sequence changes, coalesced at UI publication
+cadence. No fake perpetual orders or one DOM update per market tick. UI publication
+remains independent of the 50 ms snapshot (existing default 250 ms plus heartbeat).
+Send summaries and bounded detail, not 4,945 full depth records every SSE frame.
+
+Nodes show a few values; details open in a keyboard-accessible drawer/panel. Do not
+embed the drawing's paragraphs as tiny SVG text. At narrow widths stack controls
+above the graph; permit labelled graph pan/scroll or a vertical representation. Include
+textual equivalent status, visible focus, semantic switches/radios, associated labels,
+units, reduced-motion support, and non-color status cues. Prevent long labels from
+overpainting values. Do not truncate critical monetary/order-state information.
+
+Profile forms, live graph, and diagnostics subscribe to narrow state slices. Memoize
+static geometry and stable components. Keep input focus/drafts stable under SSE updates.
+Freeze/mark disconnected graph state when stream health is lost; cached green must not
+imply live readiness. Preserve existing latency placeholders and diagnostic panels.
+
+## 14. Session boundaries, kill, and process recovery
+
+No new entries outside the trading window. A configurable close-by deadline must
+leave time before 15:30 for normal execution; validate it against market/product policy.
+Do not use the current 15:43 feed close as a last opportunity to trade after close.
+15:45 reset may reset daily telemetry and subscription state only after execution
+ownership is preserved. Carry positions, unresolved orders and journals survive days.
+
+Kill first fences new admission, records halt, and triggers defined cancel/reconcile/
+flatten actions. Keep broker communications and needed data available during that
+work. Current kill/feed cancellation behavior must be refactored before live enablement.
+Do not claim flatness when the market is closed or broker outcome unresolved.
+
+On process termination: stop admission, preserve recoverable intent/state, drain durable
+writes within a bounded grace, and record unfinished work. Restart always reconciles
+live obligations even if the current profile says paper, halted, or no overnight trades.
+An HTTP timeout, missing callback, task cancellation, or database outage is never proof
+of zero positions. UI and Telegram report unresolved exposure explicitly.
+
+## 15. Rust performance techniques: use deliberately
+
+| Technique | Apply now / benchmark later |
+| --- | --- |
+| Ownership, immutable publication, borrowed slices | Now: no shared partially updated data; short critical sections only. |
+| Fixed arrays and dense numeric indices | Now: five levels/four legs; no strings/hash lookup in pair enumeration. |
+| Small `Copy` records; shared cold metadata | Now: avoid deep quote/string cloning per candidate. |
+| Checked fixed-point integer math | Now: i128 totals, explicit scale/rates; no rounded VWAP decisions. |
+| Newtypes and enums | Now: price/quantity/side/state correctness; avoid ambiguous booleans and invalid combinations. |
+| Static dispatch for core maths | Now: small pure functions; enum/generic paper/live adapter at boundary rather than virtual calls per depth level. |
+| Preallocation and scratch reuse | Now: capacity bounds from universe; clear/reuse exclusively owned vectors, no unsafe reuse while snapshots are borrowed. |
+| Shared side costs and pair factorization | Now: main mathematical reduction O(N×5+N²). |
+| Tokio bounded channels and skipped ticks | Now: latest-value telemetry/snapshots; non-droppable durable execution events; explicit full-queue behavior. |
+| HTTP connection pooling and bounded concurrency | Now: reduce repeated setup; no unbounded leg/task fan-out. |
+| Monotonic timers and local histogram/rings | Now: stage timings, queue and deadline evidence without hot-loop formatting. |
+| Compiler LTO/codegen/CPU target and mimalloc | Already present; keep, verify deployment CPU compatibility. They are not proof of speed. |
+| Dirty-set capture and evaluation | Now: the largest single lever. Copy and re-evaluate only what changed; measure copied records and re-evaluated underlyings per pass. |
+| Book-version caching | After correctness baseline: include Q, limits, config/rate/universe versions; monitor cache hit rate. |
+| ArcSwap/lock-free publication | Only if snapshot-channel contention is measured; add no dependency preemptively. |
+| Buffer pools/double or triple buffering | Now, with explicit ownership/reclamation; never overwrite a worker's live snapshot. Required by incremental capture, which needs a carried-forward buffer rather than a fresh megabyte per pass. |
+| SIMD/SoA, branchless operations, manual inlining | Benchmark later; tiny loops and data locality may already suffice. Preserve reference equivalence. |
+| Rayon/per-underlying parallelism | Later if one worker misses targets; two-core VPS can lose to scheduling/contention. |
+| CPU pinning/real-time priority/busy spinning | Not initial design; deployment evidence needed, avoid starving network and recovery. |
+| Unsafe indexing, custom atomics, seqlocks | Not justified initially; do not introduce undefined concurrent reads for speed. |
+| PGO and specialized allocator tuning | Optional measured later; compare representative burst workloads. |
+
+“Every useful Rust feature” means evaluating the relevant techniques, not adding all
+of them. Remove unnecessary work and network calls before low-level tricks. Reuse
+existing dependencies; research primary docs and mature libraries before new utility
+implementations. No unmeasured claim of guaranteed microseconds or exchange latency.
+
+## 16. Performance targets and observability
+
+Proposed engineering targets, not measurements: full ±3/both-directions/fixed-Q scan
+p99 below 5 ms on deployment-class hardware, leaving headroom inside 50 ms; measure
+snapshot capture independently with an initial sub-millisecond target. Revisit targets
+using evidence rather than sacrificing correctness. Execution networking has separate
+observed distributions; a fast scan does not promise fast fills.
+
+Benchmark release mode with 215 complete underlyings, burst traffic, sparse/unchanged
+books, L1-only/L5-needed/insufficient depth, open-position monitoring, margin misses,
+and candidate saturation. Measure capture, evaluator, end-to-end decision, scheduling
+delay, allocation count/bytes, RSS, CPU, ingest stalls, queue depth, and deferred
+captures. Under event-driven scheduling the headline scheduling number is the age of
+the newest applied update when evaluation starts, not a tick-miss count; also record
+captures per second, copied records per capture, re-evaluated underlyings per pass,
+and total ingestion pause time per second, since the floor exists to bound that last
+figure. Set the floor from the measured `frame_interval` distribution already collected
+by `src/metrics/latency.rs`: evaluating faster than frames arrive cannot change a
+decision, so its p50 is the point below which added cadence is provably waste.
+Use a deterministic slow oracle and compare outputs exactly before timing optimized code.
+
+Use p50/p95/p99/max with count and time/window definition. Track last observation age
+for stopped latency series; intervals are not processing durations. Preserve the
+planned universe-scan/order/backend/overall rows but define actual endpoints per event.
+Do not sum independent p99 values. Frontend cross-clock delivery estimate remains a
+separate known issue; it is neither Watcher latency nor rendering time.
+
+Fix inherited freshness-telemetry gaps: aggregation must eventually include updates
+received within the initial/last partial second even without another frame; elapsed
+age must use a monotonic domain rather than fixed epoch mapping plus adjustable wall
+time. These are display/integrity fixes, not an age-based rejection policy.
+
+## 17. Proposed module boundaries
+
+Names are concrete starting points; create modules when their phase needs them.
+
+```text
+src/market_data/          types, routing, snapshot publication (extract existing large file)
+src/strategy/            money, depth_cost, box_math, fees, selector, candidate
+src/watcher/             evaluator, scheduler, position_monitor, summaries
+src/margin/              provider, cache, budget
+src/execution/           existing postback + admission, orders, reducer, recovery,
+                         broker, paper, rate_limits, journal, positions
+src/collector/           projections, trade_history, notification_outbox
+src/control/             existing global switches + profiles, validation, activation
+src/server/              lifecycle integration, HTTP commands, read-model summaries
+ui/src/trading/          controls, profiles, runtime-flow, details
+tests/                   mirror feature/domain modules; deterministic fixtures/oracle
+ui/tests/trading/        controls, profile lifecycle, runtime state, critical flows
+```
+
+Keep focused files normally 200–400 lines and below the repository's 800-line limit.
+Extract existing oversized market/state modules carefully with behavior-preserving
+tests. Do not create speculative empty modules or duplicate authoritative stores.
+
+## 18. Implementation phases and acceptance gates
+
+| Phase | Deliverables | Acceptance before proceeding |
+| --- | --- | --- |
+| 0. Rebaseline/contracts | Read current code/docs, resolve assumption table, record API/tariff metadata evidence. | No hidden gross gate; units, exits, controls and lifecycle contract agreed; unchanged existing tests pass. |
+| 1. Money/depth/math | Typed fixed-point helpers, depth side summaries, slow box oracle, net-only entry and exact exit predicates, versioned fees. | Golden/property tests pass; no API capability in evaluator dependencies. |
+| 2. Snapshot/Selector | Coherent compact snapshots, dynamic windows/pair indices, generations, open-position subscription retention. | Concurrent feed update cannot change active snapshot; bounded memory; no age-only rejection. |
+| 3. Watcher | 50 ms latest-snapshot evaluation, shared side costs, fixed lots, position monitoring, diagnostics. | Optimized output equals oracle; overrun skips backlog; release benchmark recorded. |
+| 4. Profiles/Margin | Save/Reset/Apply revision semantics, local budget, asynchronous margin cache and eligibility. | No REST in Watcher; unknown margin blocks new admission; concurrent reservations consistent. |
+| 5. Durable paper execution | Intent journal/replay, reducer, duplicate/quantity ownership, realistic paper fills, all outcome accounting. | Crash and partial-fill scenarios replay; paper cannot call live placement. |
+| 6. Dhan adapter/recovery | Typed requests, rate scheduler, validated updates, unknown-order reconciliation, buy-first/validity policies, delta analysis. | Mocked full lifecycle including races passes; static-IP/product/tariff/API prerequisites verified. |
+| 7. Runtime console | Two-column controls + graph, all dependencies, honest readiness, exact economics labels, detail panels. | Save→Apply and reconnect E2E; no fabricated live values; reduced-motion/responsive checks. |
+| 8. Collector/session integration | PostgreSQL projections, Telegram outbox, kill/drain/session/reset ownership, recovery at boot. | Outages don't lose outcomes; no unfinished state deleted at feed close/reset. |
+| 9. End-to-end qualification | Load/replay on deployment-class CPU, final maths review, failure matrix and docs. | All acceptance checks pass; performance evidence attached; live enablement remains a separate explicit action. |
+
+Frontend shells can proceed alongside pure maths once contracts stabilize; live controls
+remain unavailable until backend capability exists. Recovery and durable paper work
+must precede any live execution. No implementation step authorizes an actual trade or
+deployment merely because its code compiles.
+
+## 19. Test matrix and review requirements
+
+Write failing regression tests before implementing sensitive behavior. Use unit tests
+for arithmetic, integration tests for ownership/API/durability, and E2E for critical
+console flows. Apply the user's coverage requirement to new modules and report actual
+coverage using available tooling; passing tests alone does not establish a percentage.
+
+- Payoff identities for both directions and varied underlying settlement values;
+  same-expiry/lot metadata rejection; irregular strike ladders and missing CE/PE pairs.
+- Net-only entry: large gross/insufficient net rejects; gate equality passes; absent
+  fees reject; no independent gross threshold; detection versus fill-based net differs
+  only by actual prices/fees and removing entry allowance.
+- Depth: exact fit, partial final level, empty side, invalid ordering/price, insufficient
+  L5, distinct levels per leg, quantities in units, overflow, tick rounding, VWAP display
+  not used as order limit, no duplicated depth/slippage deduction.
+- Slow oracle versus shared A/B factorization for all bands/directions/Q; deterministic
+  selection; tie rules; side cache invalidation across every relevant revision.
+- Exit fixtures from section 7; OR capture logic; strict positive net; floor alone
+  holds; convergence priority; zero denominator; manual/expiry risk bypass; no repeated
+  safety buffer/allowance deduction from realised P&L; partial remaining quantities.
+- Snapshot coherence under simultaneous updates; initial-second capture; sustained
+  bursts and missed ticks; no frame dependency for clocks; clock adjustment immunity;
+  unchanged values eligible; generation reset invalidates previous connection data.
+- Margin unavailable/partial response remains unknown; account-budget/P&L baseline
+  adjustment once only; overlapping boxes and pending reservations; account context
+  changes while a proposal waits; no Watcher network/disk dependencies.
+- Fill reducer: duplicate/out-of-order callbacks, partial then cancel, fill after cancel
+  request, rejected leg, timeout after broker acceptance, unknown correlation lookup,
+  late recovery, conflicting quantities, same-box duplicate heartbeat proposals.
+- Crash immediately before/after intent durability, dispatch, reply, fill and projection;
+  torn journal tail; disk full; missing database; restart while paper config holds live
+  exposure; no blind request replay or false-flat results.
+- Partial/unwind OFF/ON, buy-first OFF/ON, DAY/IOC and MARKET policy separately; rate
+  capacity reserved for risk reduction; freeze slicing and changed charge order count.
+- Save without activation, Apply saved revision only, conflict/persistence failure,
+  dirty form plus SSE, profile switch, mode lock, all control dependencies and units.
+- UI graph reflects paper/live/recovering/blocked/disconnected and notifications;
+  no fake completion animation; bounded update rate, keyboard access, reduced motion,
+  narrow-screen readability and long-label/value separation.
+
+Run `cargo fmt --check`, `cargo test`, `cargo clippy --all-targets -- -D warnings`;
+from ui run `npm test`, `npm run typecheck`, `npm run build`, and coverage/E2E commands
+added for the critical flows. Benchmark release separately from debug tests. The prior
+audit's 224 Rust/93 UI counts are historical, not results for future changes or this plan.
+Use independent code, security, and maths review for new execution/control boundaries.
+
+## 20. Completion definition and reference checks
+
+Deliver a headless engine that continuously ingests, evaluates immutable 50 ms snapshots,
+enters only on qualifying expected net and valid admission, monitors actual positions,
+and durably accounts for every execution outcome. The console reflects those states
+and applies versioned controls without participating in the decision loop. The measured
+hot path is bounded and free of APIs. Broker latency is measured, not hidden.
+
+Before calling the plan implemented, rederive both entry and exit equations from the
+reference and verify executable golden tests. Check that no old touch-only/age-only/
+gross-only gate slipped back in. Confirm the newest drawing's delta control is in
+Executioner and Opportunity Sensor remains deferred. Report unresolved decisions and
+external verification gaps rather than inventing defaults or success evidence.
+
+Technical references checked during planning:
+
+- [Tokio missed-tick policy](https://docs.rs/tokio/latest/tokio/time/enum.MissedTickBehavior.html):
+  use Skip rather than catching up through old evaluation ticks; timers are not hard real-time.
+- [Tokio watch](https://docs.rs/tokio/latest/tokio/sync/watch/index.html):
+  latest-state communication; do not use it as an order-event ledger.
+- [Rust Arc](https://doc.rust-lang.org/std/sync/struct.Arc.html):
+  shared ownership does not itself freeze interior mutable data; publish immutable payloads.
+- [Dhan feed](https://dhanhq.co/docs/v2/live-market-feed/):
+  event-based updates and Full five-level fields; no synchronized full-universe refresh requirement.
+- [Dhan funds/margin](https://dhanhq.co/docs/v2/funds/):
+  use broker-derived indicative estimates outside evaluation, with account context recorded.
+
+Do not infer deployment success from this document. It is a plan anchored to a source
+revision, user decisions, mathematical references, and documented API capabilities.
