@@ -34,10 +34,20 @@ Decided and landed during the audit that produced `5f1b416`, **not present in th
   connection would have blocked the trading day with no failure and no retry.
 - **Telegram announcements** for the download, the built universe and the live feed.
 
-Open from that audit and **not** addressed: no feed keepalive, so the 15:30–15:43 quiet
-period lets Dhan drop a silent socket and the engine reconnects in a loop; the
-option-subscribe stage reports `done` on send rather than on data arriving; and 51 subscribe
-messages go out unpaced against a rate limit still listed as unverified.
+Also landed in `3525d82`, again outside this plan: a 15 s keepalive ping and a park between
+the 15:30 market close and the 15:43 feed close, replacing a reconnect loop that re-sent all
+51 subscribe messages each time; 50 ms spacing between those messages against a rate limit
+still listed as unverified; the option-subscribe stage now holding at sent and completing on
+the **first routed packet** rather than on a successful send, with the Telegram notice moved
+with it; security ids validated as `i32` so an id that cannot route is rejected where it is
+counted; negative 32-bit wire quantities counted rather than silently zeroed, while 16-bit
+quantities are read unsigned because reading them signed clamped a 40,000 unit trade to none.
+`first_live_spot`/`first_live_book` are now gated on the coverage counters, which bounds a
+scan that otherwise walked all 4,730 contracts on every frame when depth never arrived.
+
+Still open and **not** addressed anywhere: the §3 assumption table, tariff verification, a
+timed broker round trip, and the 55-slot subscription ceiling that binds once roughly 13
+concurrent boxes hold legs outside a re-centred band.
 
 `TICK_SIZE` is read as paise, a unit Dhan does not document. The range guard is what
 protects that assumption, and it must be confirmed before any order is priced from it.
