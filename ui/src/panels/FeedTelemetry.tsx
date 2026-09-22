@@ -59,6 +59,7 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
     >
       <Group label="Market feed">
         <Facts
+          paired
           rows={[
             [
               "feed age",
@@ -88,6 +89,7 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
 
       <Group label="In the last second">
         <Facts
+          paired
           rows={[
             [
               "instruments",
@@ -99,19 +101,13 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
         />
       </Group>
 
-      <Group label="Oldest reading in the universe">
+      <Group label="Across the whole universe">
         <Facts
+          paired
           rows={[
-            ["any activity", staleness(market.activity)],
-            ["option book", staleness(market.books)],
-            ["spot quote", staleness(market.spot_quotes)],
-          ]}
-        />
-      </Group>
-
-      <Group label="Sweep of every instrument">
-        <Facts
-          rows={[
+            ["oldest activity", staleness(market.activity)],
+            ["oldest book", staleness(market.books)],
+            ["oldest spot", staleness(market.spot_quotes)],
             [
               "seen this sweep",
               `${formatInteger(market.sweep_seen)} of ${formatInteger(feed.subscribed)}`,
@@ -131,7 +127,7 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
               )} rejected, ${formatInteger(feed.postbacks_failed)} failed`,
             ],
             [
-              "activity journal",
+              "journal",
               <Pill tone={booleanTone(storage.activity_journal)}>
                 {storage.activity_journal ? "writing" : "detached"}
               </Pill>,

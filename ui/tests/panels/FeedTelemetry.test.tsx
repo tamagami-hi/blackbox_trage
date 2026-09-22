@@ -80,27 +80,27 @@ describe("the feed telemetry panel", () => {
     });
 
     expect(
-      valueOf("any activity"),
+      valueOf("oldest activity"),
       "an open interest packet counts as activity, so this bound is looser than the book",
     ).toBe("2.40 s");
     expect(
-      valueOf("option book"),
+      valueOf("oldest book"),
       "the depth a four-leg box is priced against can be far older than the last packet",
     ).toBe("41.0 s");
-    expect(valueOf("spot quote")).toBe("900 ms");
+    expect(valueOf("oldest spot")).toBe("900 ms");
   });
 
   it("names the instruments it has not heard from rather than hiding them behind an age", () => {
     show({ activity: { age_ms: 2_400, missing: 3, tracked: 4_945 } });
 
-    expect(valueOf("any activity")).toBe("2.40 s (3 unheard)");
+    expect(valueOf("oldest activity")).toBe("2.40 s (3 unheard)");
   });
 
   it("says how many it is waiting on before any instrument has reported", () => {
     show({ activity: { age_ms: null, missing: 4_945, tracked: 4_945 } });
 
     expect(
-      valueOf("any activity"),
+      valueOf("oldest activity"),
       "a bare dash cannot tell a fresh connection apart from an empty universe",
     ).toBe("waiting on 4,945");
   });
@@ -108,7 +108,7 @@ describe("the feed telemetry panel", () => {
   it("reads as nothing to report when the universe is empty", () => {
     show({ books: { age_ms: null, missing: 0, tracked: 0 } });
 
-    expect(valueOf("option book")).toBe("—");
+    expect(valueOf("oldest book")).toBe("—");
   });
 
   it("reads zero when a second passed with no updates", () => {

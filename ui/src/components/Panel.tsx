@@ -39,14 +39,20 @@ export function Group({ label, children }: { label: string; children: ReactNode 
 export function Facts({
   rows,
   tight,
+  paired,
 }: {
   rows: [string, ReactNode][];
   tight?: boolean;
+  paired?: boolean;
 }) {
   return (
-    <dl className={tight ? "facts tight" : "facts"}>
+    <dl className={`facts${tight ? " tight" : ""}${paired ? " paired" : ""}`}>
       {rows.map(([label, value]) => (
-        <div key={label} style={{ display: "contents" }}>
+        <div
+          key={label}
+          className={paired ? "pair" : undefined}
+          style={paired ? undefined : { display: "contents" }}
+        >
           <dt>{label}</dt>
           <dd>{value}</dd>
         </div>

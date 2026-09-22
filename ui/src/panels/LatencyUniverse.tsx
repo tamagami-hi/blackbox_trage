@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { Hint } from "../components/Hint";
 import { Panel } from "../components/Panel";
 import { Value, formatInteger, formatMicros } from "../components/Value";
 import { useEngine } from "../stores/engine";
@@ -79,7 +80,17 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
   ];
 
   return (
-    <Panel title="Latency universe" span={3}>
+    <Panel
+      title="Latency universe"
+      span={3}
+      aside={
+        <Hint
+          label="p50 and p99"
+          text="Both are taken over the samples counted in the last column, not over a window of time. p99 is the boundary only one sample in a hundred is worse than, not the worst one seen."
+          dwell={250}
+        />
+      }
+    >
       <table className="measurements">
         <thead>
           <tr>
@@ -96,11 +107,6 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
           ))}
         </tbody>
       </table>
-      <p className="muted">
-        p50 and p99 are taken over the samples counted here, not over a window of
-        time. p99 is the boundary only one sample in a hundred is worse than, not
-        the worst one seen.
-      </p>
     </Panel>
   );
 });

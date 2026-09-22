@@ -10,7 +10,15 @@ export function shouldRestart(
   return Math.abs(to.x - from.x) > STILL_PX || Math.abs(to.y - from.y) > STILL_PX;
 }
 
-export function Hint({ label, text }: { label: string; text: string }) {
+export function Hint({
+  label,
+  text,
+  dwell = DWELL_MS,
+}: {
+  label: string;
+  text: string;
+  dwell?: number;
+}) {
   const id = useId();
   const [shown, setShown] = useState(false);
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
@@ -38,8 +46,8 @@ export function Hint({ label, text }: { label: string; text: string }) {
     timer.current = window.setTimeout(() => {
       place();
       setShown(true);
-    }, DWELL_MS);
-  }, [clear, place]);
+    }, dwell);
+  }, [clear, place, dwell]);
 
   const dismiss = useCallback(() => {
     clear();
@@ -68,7 +76,7 @@ export function Hint({ label, text }: { label: string; text: string }) {
         ref={button}
         type="button"
         className="switch-help"
-        aria-label={`what ${label} does`}
+        aria-label={`explain ${label}`}
         aria-describedby={shown ? id : undefined}
         aria-expanded={shown}
         onPointerEnter={(event) => {
