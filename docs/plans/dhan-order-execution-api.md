@@ -1,0 +1,226 @@
+# Dhan order execution: what the API actually allows
+
+Date: 2026-09-22
+Source: DhanHQ v2 documentation, read on the date above. No order was placed, so nothing
+here is confirmed against a live response.
+Status: reference for a later execution phase. This document is not an authorization to
+build order placement.
+
+## 1. Why this document exists
+
+A box spread is four option legs that must all fill or all be unwound. Before any of that
+can be designed, the exact set of order primitives the broker exposes has to be written
+down, because the design is shaped by what is missing as much as by what is offered. The
+short version: Dhan gives four order types, no basket endpoint, and one margin call that
+understands hedges.
+
+Nothing in this repository constructs orders today. `src/execution/` holds the postback
+journal only. The `docs/arbitrage-engine/` files describe a different, earlier TypeScript
+system and are not a description of Dhan's API.
+
+## 2. The `orderType` enum
+
+Four values, and that is the whole set. They appear on `POST /orders`,
+`PUT /orders/{order-id}` and `POST /orders/slicing`.
+
+| `orderType` | Required price fields | Common name |
+| --- | --- | --- |
+| `LIMIT` | `price` | limit |
+| `MARKET` | none | market |
+| `STOP_LOSS` | `price` and `triggerPrice` | SL-L, stop limit |
+| `STOP_LOSS_MARKET` | `triggerPrice` | SL-M, stop market |
+
+Everything else people call an order type in Indian broking is either a different field on
+the same request or a different endpoint. Both are covered below.
+
+## 3. The other axes on the same request
+
+`POST /orders` body, from the v2 orders page:
+
+| Field | Values | Notes |
+| --- | --- | --- |
+| `transactionType` | `BUY`, `SELL` | |
+| `exchangeSegment` | `NSE_EQ`, `NSE_FNO`, `NSE_CURRENCY`, `BSE_EQ`, `BSE_FNO`, `BSE_CURRENCY`, `MCX_COMM` | index values 0,1,2,3,7,5,4 in the annexure |
+| `productType` | `CNC`, `INTRADAY`, `MARGIN`, `MTF`, `CO`, `BO` | see the table below |
+| `validity` | `DAY`, `IOC` | no GTC on this endpoint |
+| `quantity` | int | in units, not lots |
+| `disclosedQuantity` | int | docs ask for more than 30% of quantity |
+| `price` | float | required by the schema even for `MARKET` |
+| `triggerPrice` | float | conditionally required, for SL-M and SL-L |
+| `afterMarketOrder` | bool | |
+| `amoTime` | `PRE_OPEN`, `OPEN`, `OPEN_30`, `OPEN_60` | conditionally required when AMO is set |
+| `boProfitValue` | float | bracket order target, as a price change |
+| `boStopLossValue` | float | bracket order stop, as a price change |
+| `correlationId` | string, max 30 chars | our own tag; see §6 |
+| `dhanClientId` | string | required on every request |
+
+Product types, from the annexure:
+
+| `productType` | Meaning | Applies to a box on `NSE_FNO`? |
+| --- | --- | --- |
+| `CNC` | cash and carry, equity delivery | no |
+| `INTRADAY` | intraday for equity, futures and options | yes |
+| `MARGIN` | carry forward in futures and options | yes |
+| `MTF` | margin trading facility, equity | no |
+| `CO` | cover order | intraday only |
+| `BO` | bracket order | intraday only |
+
+The annexure states plainly that CO and BO are valid only for intraday.
+
+Response to a successful placement is `{ "orderId": ..., "orderStatus": ... }` where
+status is one of `TRANSIT` (never reached the exchange), `PENDING`, or `REJECTED`.
+
+## 4. The order families, by endpoint
+
+These are separate APIs, not values of `orderType`. Each has its own constraints, and
+three of the four cannot express a box.
+
+### 4.1 Plain orders — `/orders`
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/orders` | place |
+| PUT | `/orders/{order-id}` | modify a pending order |
+| DELETE | `/orders/{order-id}` | cancel a pending order |
+| POST | `/orders/slicing` | split an over-freeze-limit F&O quantity into several orders |
+| GET | `/orders` | the day's order book |
+| GET | `/orders/{order-id}` | one order's status |
+| GET | `/orders/external/{correlation-id}` | one order's status by our own tag |
+| GET | `/trades` | the day's trade book |
+| GET | `/trades/{order-id}` | fills for one order |
+
+Placement, modification and cancellation require static IP whitelisting. The read
+endpoints do not carry that note.
+
+Modify accepts `orderType`, `quantity`, `price`, `triggerPrice`, `disclosedQuantity`,
+`validity`, and a `legName` of `ENTRY_LEG`, `TARGET_LEG` or `STOP_LOSS_LEG` when the order
+is a CO or BO.
+
+`/orders/slicing` takes the same body as placement. It exists because the exchange sets a
+per-contract freeze quantity; one request above that limit is rejected, and this endpoint
+turns it into several compliant orders instead.
+
+### 4.2 Super orders — `/super/orders`
+
+Entry leg, target leg, stop loss leg and a trailing stop in one request:
+`targetPrice`, `stopLossPrice`, `trailingJump`. Legs are addressed by
+`ENTRY_LEG`, `TARGET_LEG`, `STOP_LOSS_LEG`; cancellation is per leg.
+
+Tighter than plain orders: `orderType` is only `LIMIT` or `MARKET`, and `productType` is
+only `CNC`, `INTRADAY`, `MARGIN`, `MTF` — no CO or BO. Once the entry is `TRADED`, only
+the target and stop legs' prices and trail jump can be modified. Requires static IP
+whitelisting.
+
+Two extra order statuses exist for this family: `CLOSED` once both entry and exit are
+placed, and `TRIGGERED` when a target or stop leg fires.
+
+**Not usable for a box.** A super order describes one instrument with its own exit legs.
+Four legs of a box are not an entry with a target.
+
+### 4.3 Forever orders (GTT) — `/forever/orders`
+
+`orderFlag` is `SINGLE` for a plain standing order or `OCO` for one-cancels-other, in
+which case `price1`, `triggerPrice1` and `quantity1` carry the second leg.
+
+**Not usable for options.** On create, `productType` is documented as `CNC` or `MTF` only.
+Note the docs are internally inconsistent here: the create request lists `orderType` as
+`LIMIT` or `MARKET` while modify also accepts `STOP_LOSS` and `STOP_LOSS_MARKET`, and the
+list response describes `orderType` as `SINGLE`/`OCO` and `productType` as
+`CNC | INTRADAY | MARGIN | CO | BO`. Treat the create-request table as authoritative and
+verify before relying on any of it.
+
+### 4.4 Conditional triggers — `/alerts/orders`
+
+Price or technical-indicator conditions (`comparisonType`, `indicatorName`, `operator`,
+`timeFrame`, `frequency`) that fire an array of orders when met. Each order in the array
+carries the same `orderType` set as a plain order.
+
+**Not usable for options.** The page states support is limited to equities and indices.
+
+## 5. What survives for a four-leg index box
+
+Only `/orders`, and `/orders/slicing` when a leg exceeds its freeze quantity.
+
+The usable envelope:
+
+```text
+exchangeSegment = NSE_FNO
+productType     = MARGIN for carry forward, or INTRADAY
+orderType       = LIMIT
+validity        = DAY or IOC
+```
+
+`MARKET` is available but a box is priced off the touch; a market order on an option leg
+surrenders the only thing the strategy earns. `IOC` is worth evaluating for legging: it
+removes the resting-order risk that leaves two legs of a box filled and two open, at the
+cost of a higher rejection rate. That is a strategy decision, not an API limit, and it is
+out of scope here.
+
+## 6. The gap that matters most: no basket placement
+
+There is no multi-leg or basket order endpoint in v2. The order API is place, modify,
+cancel, slice, and the read endpoints. A box is **four independent `POST /orders`**, each
+returning its own `orderId`, each able to fill, partially fill, or be rejected on its own.
+
+Consequences for a later execution design, listed so they are not rediscovered:
+
+- Leg atomicity does not exist at the broker. Partial establishment is the normal failure
+  mode and must be handled in our code.
+- `correlationId` (max 30 chars, and note the docs give the allowed set as
+  `[^a-zA-Z0-9 _-]`, which reads like an inverted character class and should be treated as
+  "alphanumeric, space, underscore, hyphen" until tested) plus
+  `GET /orders/external/{correlation-id}` is the documented way to recover a leg whose
+  `orderId` we lost. That is the recovery path for a crash between placing and recording.
+- Four placements are four requests against the rate limit. The limit is on a separate
+  docs page and is not recorded here; check it before designing the submission path.
+- Static IP whitelisting is a deployment prerequisite, not a code concern, but it gates
+  the whole execution phase on the VPS.
+
+## 7. Margin before placing
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/margincalculator` | margin for one order |
+| POST | `/margincalculator/multi` | margin for several orders in one request |
+| GET | `/fundlimit` | available funds |
+
+The single-order call returns `totalMargin`, `spanMargin`, `exposureMargin`,
+`variableMargin`, `availableBalance`, `insufficientBalance`, `brokerage` and `leverage`.
+
+`/margincalculator/multi` takes a `scripList` with `includePosition` and `includeOrder`
+flags. This is the one that matters: a box is hedged, so four gross single-leg margins
+badly overstate the requirement. The docs mark the returned values indicative and valid
+only for the current trading session, so the number cannot be cached across days.
+
+The Python client release notes describe this as a multi-leg margin calculator with hedge
+benefits, which supports that reading, but the hedge benefit has not been verified against
+a real four-leg box response.
+
+## 8. Open questions that need a live one-lot trial
+
+None of these can be settled from the documentation:
+
+1. Whether `MARKET` and `IOC` are accepted on illiquid far-OTM option strikes. Broker and
+   exchange rejections are not expressed in the `orderType` enum.
+2. The per-contract freeze quantity, which decides when `/orders/slicing` stops being
+   optional. This comes from the instrument master, not the order API.
+3. Whether `price` must be present and non-zero for a `MARKET` order, given the schema
+   marks it required.
+4. Whether `/margincalculator/multi` actually returns the hedged requirement for four
+   option legs, and how it treats `includePosition` when a partial box is already open.
+5. The exact acknowledgement boundary for latency measurement: whether the `POST /orders`
+   response means the exchange accepted the order or only that Dhan queued it. The
+   `TRANSIT` status implies the latter is possible.
+6. The rate limit that applies to `/orders`, and whether slicing counts as one request or
+   many.
+
+## 9. Sources
+
+- [Orders](https://dhanhq.co/docs/v2/orders/)
+- [Super order](https://dhanhq.co/docs/v2/super-order/)
+- [Forever order](https://dhanhq.co/docs/v2/forever/)
+- [Conditional trigger](https://dhanhq.co/docs/v2/conditional-trigger/)
+- [Funds and margin](https://dhanhq.co/docs/v2/funds/)
+- [Annexure](https://dhanhq.co/docs/v2/annexure/)
+
+Content from these pages was paraphrased for compliance with licensing restrictions.
