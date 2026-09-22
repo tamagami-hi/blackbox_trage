@@ -26,6 +26,7 @@ export interface EngineStore {
   link: Link;
   synchronised: boolean;
   sequence: number | null;
+  published: number | null;
   gaps: number;
   feedAgeMs: number | null;
   feedSilenceLimitMs: number | null;
@@ -94,6 +95,7 @@ const INITIAL = {
   link: "connecting" as Link,
   synchronised: false,
   sequence: null,
+  published: null,
   gaps: 0,
   feedAgeMs: null,
   feedSilenceLimitMs: null,
@@ -113,9 +115,9 @@ export const useEngine = create<EngineStore>((set, get) => ({
   ...INITIAL,
 
   applyFrame: (frame) => {
-    const previous = get().sequence;
+    const previous = get().published;
     const gaps =
-      previous !== null && frame.sequence > previous + 1
+      previous !== null && frame.published > previous + 1
         ? get().gaps + 1
         : get().gaps;
 
@@ -133,6 +135,7 @@ export const useEngine = create<EngineStore>((set, get) => ({
       frontendP99Ms: percentile(frontendWindow, 99),
       snapshot: frame.state,
       sequence: frame.sequence,
+      published: frame.published,
       gaps,
       feedAgeMs: frame.feed_age_ms ?? null,
       feedSilenceLimitMs: frame.feed_silence_limit_ms,

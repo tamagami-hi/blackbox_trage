@@ -101,18 +101,36 @@ describe("stream frames", () => {
     expect(state.receivedAt).not.toBeNull();
   });
 
-  it("counts a sequence gap without discarding the newer state", () => {
+  it("keeps the engine's change counter without treating coalescing as loss", () => {
     const engine = useEngine.getState();
-    engine.applyFrame(frame({ sequence: 10 }));
+    engine.applyFrame(frame({ published: 1, sequence: 10 }));
     expect(useEngine.getState().gaps).toBe(0);
 
-    engine.applyFrame(frame({ sequence: 11 }));
+    engine.applyFrame(frame({ published: 2, sequence: 11 }));
     expect(useEngine.getState().gaps, "consecutive frames are not a gap").toBe(0);
 
-    engine.applyFrame(frame({ sequence: 40 }));
+    engine.applyFrame(frame({ published: 3, sequence: 8_400 }));
     const state = useEngine.getState();
-    expect(state.gaps, "coalescing skips sequences, and that is worth showing").toBe(1);
-    expect(state.sequence).toBe(40);
+    expect(
+      state.gaps,
+      "the engine changes state thousands of times a second and publishes four, so a skipped \
+       sequence is coalescing working, not a dropped frame",
+    ).toBe(0);
+    expect(state.sequence, "the change counter is still reported").toBe(8_400);
+  });
+
+  it("counts a dropped publication without discarding the newer state", () => {
+    const engine = useEngine.getState();
+    engine.applyFrame(frame({ published: 1, sequence: 10 }));
+    engine.applyFrame(frame({ published: 4, sequence: 5_000 }));
+
+    const state = useEngine.getState();
+    expect(
+      state.gaps,
+      "publications are numbered one per frame, so a skip there is a frame the browser never saw",
+    ).toBe(1);
+    expect(state.published).toBe(4);
+    expect(state.snapshot).not.toBeNull();
   });
 
   it("treats a missing feed age as unknown rather than zero", () => {

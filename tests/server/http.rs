@@ -73,7 +73,7 @@ fn every_state_change_advances_the_sequence_so_a_client_can_see_a_gap() {
     assert_eq!(engine.snapshot().sequence, 1);
 
     engine.feed_connected();
-    engine.feed_frame(64, Coverage::default(), &[]);
+    engine.feed_frame(64, Coverage::default(), &[], None);
     let snapshot = engine.snapshot();
 
     assert_eq!(snapshot.sequence, 3);
@@ -85,14 +85,14 @@ fn every_state_change_advances_the_sequence_so_a_client_can_see_a_gap() {
 fn a_frame_carries_the_limits_the_client_must_not_hardcode() {
     let engine = engine();
     engine.feed_connected();
-    engine.feed_frame(16, Coverage::default(), &[]);
+    engine.feed_frame(16, Coverage::default(), &[], None);
 
     let snapshot = engine.snapshot();
     let at = snapshot
         .feed
         .last_frame_at_ms
         .expect("a frame was recorded");
-    let frame = stream_frame(snapshot, at + 1_500, Duration::from_millis(250));
+    let frame = stream_frame(snapshot, 1, at + 1_500, Duration::from_millis(250));
 
     assert_eq!(frame.feed_age_ms, Some(1_500));
     assert_eq!(frame.feed_silence_limit_ms, FEED_SILENCE_LIMIT_MS);

@@ -6,7 +6,7 @@ const CAPACITY: usize = 256;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Ring {
-    samples: [u32; CAPACITY],
+    samples: [u64; CAPACITY],
     len: usize,
     next: usize,
 }
@@ -22,13 +22,13 @@ impl Default for Ring {
 }
 
 impl Ring {
-    pub(crate) fn record(&mut self, micros: u32) {
+    pub(crate) fn record(&mut self, micros: u64) {
         self.samples[self.next] = micros;
         self.next = (self.next + 1) % CAPACITY;
         self.len = (self.len + 1).min(CAPACITY);
     }
 
-    pub(crate) fn last(&self) -> Option<u32> {
+    pub(crate) fn last(&self) -> Option<u64> {
         if self.len == 0 {
             return None;
         }
@@ -36,11 +36,11 @@ impl Ring {
         Some(self.samples[index])
     }
 
-    pub(crate) fn percentile(&self, percentile: u32) -> Option<u32> {
+    pub(crate) fn percentile(&self, percentile: u32) -> Option<u64> {
         if self.len == 0 {
             return None;
         }
-        let mut sorted = [0u32; CAPACITY];
+        let mut sorted = [0u64; CAPACITY];
         sorted[..self.len].copy_from_slice(&self.samples[..self.len]);
         let window = &mut sorted[..self.len];
         window.sort_unstable();
@@ -65,9 +65,9 @@ impl Ring {
 #[derive(Clone, Copy, Debug, Serialize)]
 pub(crate) struct Measurement {
     pub(crate) label: &'static str,
-    pub(crate) last: Metric<u32>,
-    pub(crate) p50: Metric<u32>,
-    pub(crate) p99: Metric<u32>,
+    pub(crate) last: Metric<u64>,
+    pub(crate) p50: Metric<u64>,
+    pub(crate) p99: Metric<u64>,
     pub(crate) samples: usize,
 }
 
@@ -100,11 +100,11 @@ pub(crate) struct Latency {
 }
 
 impl Latency {
-    pub(crate) fn record_tick_interval(&mut self, micros: u32) {
+    pub(crate) fn record_tick_interval(&mut self, micros: u64) {
         self.tick_interval.record(micros);
     }
 
-    pub(crate) fn record_frame_interval(&mut self, micros: u32) {
+    pub(crate) fn record_frame_interval(&mut self, micros: u64) {
         self.frame_interval.record(micros);
     }
 

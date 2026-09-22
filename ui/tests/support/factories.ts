@@ -281,6 +281,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
 
 export function frame(overrides: Partial<StreamFrame> = {}): StreamFrame {
   return {
+    published: 1,
     sequence: 1,
     published_at_ms: 1_700_000_000_500,
     feed_age_ms: 40,

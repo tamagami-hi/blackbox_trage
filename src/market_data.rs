@@ -412,9 +412,9 @@ struct SecondTally {
     updates: usize,
 }
 
-fn push_interval(intervals: &mut Vec<u32>, previous: Freshness, now_us: u64, generation: u32) {
+fn push_interval(intervals: &mut Vec<u64>, previous: Freshness, now_us: u64, generation: u32) {
     if let Some(age) = previous.age_us(now_us, generation) {
-        intervals.push(u32::try_from(age).unwrap_or(u32::MAX));
+        intervals.push(age);
     }
 }
 
@@ -613,7 +613,7 @@ impl MarketState {
         &mut self,
         frame: &Frame,
         now_us: u64,
-        intervals: &mut Vec<u32>,
+        intervals: &mut Vec<u64>,
     ) -> Option<i16> {
         self.coverage.unsupported += frame.unsupported.len() as u64;
         self.coverage.unrouted += frame.unknown_segment;
@@ -660,7 +660,7 @@ impl MarketState {
         packet: &Packet,
         stamp: Stamp,
         second: u64,
-        intervals: &mut Vec<u32>,
+        intervals: &mut Vec<u64>,
     ) -> bool {
         let route = Route {
             segment: packet.segment,

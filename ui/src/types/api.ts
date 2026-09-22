@@ -268,6 +268,7 @@ export interface Snapshot {
 }
 
 export interface StreamFrame {
+  published: number;
   sequence: number;
   published_at_ms: number;
   feed_age_ms?: number;

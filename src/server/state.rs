@@ -776,15 +776,16 @@ impl EngineState {
         });
     }
 
-    pub(crate) fn feed_frame(&self, bytes: usize, coverage: Coverage, intervals: &[u32]) {
+    pub(crate) fn feed_frame(
+        &self,
+        bytes: usize,
+        coverage: Coverage,
+        intervals: &[u64],
+        frame_gap_us: Option<u64>,
+    ) {
         self.update(move |snapshot, now| {
-            if let Some(previous) = snapshot.feed.last_frame_at_ms {
-                let gap = now
-                    .saturating_sub(previous)
-                    .clamp(0, i64::from(u32::MAX) / 1_000);
-                snapshot
-                    .latency
-                    .record_frame_interval((gap as u32).saturating_mul(1_000));
+            if let Some(gap) = frame_gap_us {
+                snapshot.latency.record_frame_interval(gap);
             }
             for interval in intervals {
                 snapshot.latency.record_tick_interval(*interval);

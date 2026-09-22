@@ -55,7 +55,6 @@ export const EngineTelemetry = memo(function EngineTelemetry() {
               "holidays configured",
               market === null ? "—" : formatInteger(market.holidays_configured),
             ],
-            ["sequence", formatInteger(snapshot.sequence)],
           ]}
         />
 

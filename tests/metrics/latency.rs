@@ -57,7 +57,7 @@ fn a_single_sample_is_every_percentile() {
 #[test]
 fn the_ring_wraps_and_keeps_only_the_most_recent_window() {
     let mut ring = Ring::default();
-    for value in 0..300u32 {
+    for value in 0..300u64 {
         ring.record(value);
     }
     assert_eq!(ring.len(), 256);
@@ -79,4 +79,69 @@ fn clearing_returns_the_ring_to_waiting() {
     let view = latency.view();
     assert_eq!(view.tick_interval.last.value, None);
     assert_eq!(view.tick_interval.samples, 0);
+}
+
+#[test]
+fn the_two_interval_rings_are_independent() {
+    let mut latency = Latency::default();
+    latency.record_tick_interval(1_000_000);
+    latency.record_tick_interval(1_020_000);
+    latency.record_frame_interval(420);
+
+    let view = latency.view();
+    assert_eq!(view.tick_interval.samples, 2);
+    assert_eq!(view.tick_interval.last.value, Some(1_020_000));
+    assert_eq!(
+        view.frame_interval.samples, 1,
+        "a frame gap must not land in the instrument ring; they answer different questions"
+    );
+    assert_eq!(
+        view.frame_interval.last.value,
+        Some(420),
+        "sub-millisecond frame cadence has to survive as microseconds"
+    );
+
+    latency.clear();
+    assert_eq!(latency.view().tick_interval.samples, 0);
+    assert_eq!(latency.view().frame_interval.samples, 0);
+}
+
+#[test]
+fn both_interval_rings_are_measured_rather_than_declared_unbuilt() {
+    let view = Latency::default().view();
+
+    for measurement in [view.tick_interval, view.frame_interval] {
+        assert_eq!(
+            measurement.last.capability,
+            Capability::Built,
+            "{} is wired, so an empty ring is waiting and not unbuilt",
+            measurement.label
+        );
+        assert_eq!(measurement.last.value, None);
+    }
+    for measurement in [view.universe_scan, view.order_placement, view.backend] {
+        assert_eq!(measurement.last.capability, Capability::NotBuilt);
+    }
+}
+
+#[test]
+fn a_gap_longer_than_a_trading_session_is_recorded_whole() {
+    const SESSION_US: u64 = 6 * 3_600 * 1_000_000 + 15 * 60 * 1_000_000;
+
+    let mut latency = Latency::default();
+    latency.record_tick_interval(SESSION_US);
+    latency.record_frame_interval(SESSION_US);
+
+    let view = latency.view();
+    assert_eq!(
+        view.tick_interval.last.value,
+        Some(SESSION_US),
+        "a leg that goes quiet for the whole session must report the real gap; microseconds in a \
+         u32 would have saturated at 71 minutes and understated it"
+    );
+    assert_eq!(view.frame_interval.last.value, Some(SESSION_US));
+    assert!(
+        SESSION_US > u64::from(u32::MAX),
+        "the session is longer than a u32 of microseconds can hold, which is why this matters"
+    );
 }

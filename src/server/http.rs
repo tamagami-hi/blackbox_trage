@@ -502,6 +502,7 @@ async fn api_state(State(state): State<EngineState>) -> Response {
 
 #[derive(Debug, Serialize)]
 pub(crate) struct StreamFrame {
+    pub(crate) published: u64,
     pub(crate) sequence: u64,
     pub(crate) published_at_ms: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -511,9 +512,15 @@ pub(crate) struct StreamFrame {
     pub(crate) state: Snapshot,
 }
 
-pub(crate) fn stream_frame(snapshot: Snapshot, now: i64, interval: Duration) -> StreamFrame {
+pub(crate) fn stream_frame(
+    snapshot: Snapshot,
+    published: u64,
+    now: i64,
+    interval: Duration,
+) -> StreamFrame {
     let feed_age_ms = snapshot.feed_age_ms(now);
     StreamFrame {
+        published,
         sequence: snapshot.sequence,
         published_at_ms: now,
         feed_age_ms,
@@ -527,6 +534,7 @@ struct StreamState {
     engine: EngineState,
     receiver: watch::Receiver<Snapshot>,
     first: bool,
+    published: u64,
     last_publish: Option<Instant>,
 }
 
@@ -559,6 +567,7 @@ async fn api_stream(
         engine: state.clone(),
         receiver: state.subscribe(),
         first: true,
+        published: 0,
         last_publish: None,
     };
 
@@ -569,13 +578,15 @@ async fn api_stream(
             return None;
         }
         state.last_publish = Some(Instant::now());
+        state.published += 1;
 
         let mut snapshot = state.receiver.borrow_and_update().clone();
         let now = now_millis();
         state.engine.derive_into(&mut snapshot, now);
 
-        let payload = serde_json::to_string(&stream_frame(snapshot, now, interval))
-            .unwrap_or_else(|_| "{}".to_owned());
+        let payload =
+            serde_json::to_string(&stream_frame(snapshot, state.published, now, interval))
+                .unwrap_or_else(|_| "{}".to_owned());
 
         Some((
             Ok::<Event, Infallible>(Event::default().data(payload)),
