@@ -55,12 +55,28 @@ export function formatBytes(value: number): string {
   return `${(value / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function formatMillis(value: number): string {
-  if (value < 1_000) return `${integer.format(Math.round(value))} ms`;
-  if (value < 60_000) return `${(value / 1_000).toFixed(value < 10_000 ? 2 : 1)} s`;
-  const minutes = Math.floor(value / 60_000);
-  const seconds = Math.round((value % 60_000) / 1_000);
+function asSecondsOrMore(micros: number): string | null {
+  if (micros < 1_000_000) return null;
+  if (micros < 10_000_000) return `${(micros / 1_000_000).toFixed(2)} s`;
+  if (micros < 60_000_000) return `${(micros / 1_000_000).toFixed(1)} s`;
+  const minutes = Math.floor(micros / 60_000_000);
+  const seconds = Math.round((micros % 60_000_000) / 1_000_000);
   return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+}
+
+export function formatMicros(value: number): string {
+  if (value <= 0) return "0 ms";
+  const large = asSecondsOrMore(value);
+  if (large !== null) return large;
+  if (value < 1_000) return `${Math.round(value)} µs`;
+  if (value < 10_000) return `${(value / 1_000).toFixed(2)} ms`;
+  if (value < 100_000) return `${(value / 1_000).toFixed(1)} ms`;
+  return `${Math.round(value / 1_000)} ms`;
+}
+
+export function formatMillis(value: number): string {
+  if (value <= 0) return "0 ms";
+  return asSecondsOrMore(value * 1_000) ?? `${Math.round(value)} ms`;
 }
 
 export function formatDuration(seconds: number): string {

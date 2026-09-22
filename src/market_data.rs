@@ -11,7 +11,7 @@ use crate::dhan_api::instruments::subscription::Subscription;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Stamp {
-    pub(crate) monotonic_ms: u64,
+    pub(crate) monotonic_us: u64,
     pub(crate) generation: u32,
 }
 
@@ -36,14 +36,14 @@ impl Freshness {
 
     fn counted_in(self, generation: u32, second: u64) -> bool {
         self.stamp.is_some_and(|stamp| {
-            stamp.generation == generation && stamp.monotonic_ms / 1_000 == second
+            stamp.generation == generation && stamp.monotonic_us / 1_000_000 == second
         })
     }
 
-    pub(crate) fn age_ms(self, now_ms: u64, generation: u32) -> Option<u64> {
+    pub(crate) fn age_us(self, now_us: u64, generation: u32) -> Option<u64> {
         self.stamp
             .filter(|stamp| stamp.generation == generation)
-            .map(|stamp| now_ms.saturating_sub(stamp.monotonic_ms))
+            .map(|stamp| now_us.saturating_sub(stamp.monotonic_us))
     }
 }
 
@@ -138,7 +138,7 @@ impl SpotState {
         }
     }
 
-    pub(crate) fn describe(&self, now_ms: u64, generation: u32) -> String {
+    pub(crate) fn describe(&self, now_us: u64, generation: u32) -> String {
         format!(
             "{} spot id {} {} ltp {} ({}, {}) ltt {} prev close {} prev oi {}",
             self.segment.as_str(),
@@ -149,7 +149,7 @@ impl SpotState {
             },
             rupees(self.last_price_units),
             self.source.label(),
-            age(self.quote_at, now_ms, generation),
+            age(self.quote_at, now_us, generation),
             self.last_trade_at
                 .map_or_else(|| "none".to_owned(), |at| at.to_string()),
             rupees(self.previous_close_units),
@@ -247,7 +247,7 @@ impl ContractState {
         }
     }
 
-    pub(crate) fn describe(&self, strike_units: i64, now_ms: u64, generation: u32) -> String {
+    pub(crate) fn describe(&self, strike_units: i64, now_us: u64, generation: u32) -> String {
         let quote = &self.quote;
         let mut text = format!(
             "{} {} id {} lot {} ltp {} ltq {} ltt {} atp {} volume {} buy qty {} sell qty {} \
@@ -276,9 +276,9 @@ impl ContractState {
             rupees(quote.day.low_units),
             rupees(self.previous_close_units),
             self.previous_open_interest,
-            age(self.quote_at, now_ms, generation),
-            age(self.depth_at, now_ms, generation),
-            age(self.supplemental_at, now_ms, generation)
+            age(self.quote_at, now_us, generation),
+            age(self.depth_at, now_us, generation),
+            age(self.supplemental_at, now_us, generation)
         );
         for (level, entry) in self.depth.iter().enumerate() {
             text.push_str(&format!(
@@ -298,9 +298,9 @@ impl ContractState {
     }
 }
 
-fn age(freshness: Freshness, now_ms: u64, generation: u32) -> String {
-    match freshness.age_ms(now_ms, generation) {
-        Some(age) => format!("{age}ms"),
+fn age(freshness: Freshness, now_us: u64, generation: u32) -> String {
+    match freshness.age_us(now_us, generation) {
+        Some(age) => format!("{}ms", age / 1_000),
         None if freshness.ever_received() => "stale".to_owned(),
         None => "never".to_owned(),
     }
@@ -349,7 +349,7 @@ pub(crate) struct UnderlyingState {
 }
 
 impl UnderlyingState {
-    pub(crate) fn describe(&self, now_ms: u64, generation: u32) -> String {
+    pub(crate) fn describe(&self, now_us: u64, generation: u32) -> String {
         format!(
             "{} {} {} expiry {} lot {} step {} atm {} strikes {} · {}",
             self.key.segment.as_str(),
@@ -367,7 +367,7 @@ impl UnderlyingState {
             rupees(Some(self.strike_step_units)),
             rupees(self.subscribed_atm_units),
             self.strikes.len(),
-            self.spot.describe(now_ms, generation)
+            self.spot.describe(now_us, generation)
         )
     }
 }
@@ -396,6 +396,7 @@ pub(crate) struct Coverage {
     pub(crate) contracts_live: usize,
     pub(crate) depth_live: usize,
     pub(crate) updated_last_second: usize,
+    pub(crate) updates_last_second: usize,
     pub(crate) updates_this_tick: usize,
     pub(crate) packets: u64,
     pub(crate) unsupported: u64,
@@ -408,6 +409,13 @@ pub(crate) struct Coverage {
 struct SecondTally {
     second: u64,
     instruments: usize,
+    updates: usize,
+}
+
+fn push_interval(intervals: &mut Vec<u32>, previous: Freshness, now_us: u64, generation: u32) {
+    if let Some(age) = previous.age_us(now_us, generation) {
+        intervals.push(u32::try_from(age).unwrap_or(u32::MAX));
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -568,6 +576,7 @@ impl MarketState {
         self.coverage.contracts_live = 0;
         self.coverage.depth_live = 0;
         self.coverage.updated_last_second = 0;
+        self.coverage.updates_last_second = 0;
         self.coverage.updates_this_tick = 0;
         self.tally = SecondTally::default();
         self.generation
@@ -600,29 +609,33 @@ impl MarketState {
         instruments
     }
 
-    pub(crate) fn apply_frame(&mut self, frame: &Frame, now_ms: u64) -> Option<i16> {
+    pub(crate) fn apply_frame(
+        &mut self,
+        frame: &Frame,
+        now_us: u64,
+        intervals: &mut Vec<u32>,
+    ) -> Option<i16> {
         self.coverage.unsupported += frame.unsupported.len() as u64;
         self.coverage.unrouted += frame.unknown_segment;
         self.coverage.malformed += frame.malformed;
         self.coverage.length_mismatch += frame.length_mismatch;
 
-        let second = now_ms / 1_000;
+        let second = now_us / 1_000_000;
         if second != self.tally.second {
-            self.coverage.updated_last_second = if second == self.tally.second + 1 {
-                self.tally.instruments
-            } else {
-                0
-            };
+            let completed = second == self.tally.second + 1;
+            self.coverage.updated_last_second = if completed { self.tally.instruments } else { 0 };
+            self.coverage.updates_last_second = if completed { self.tally.updates } else { 0 };
             self.tally = SecondTally {
                 second,
                 instruments: 0,
+                updates: 0,
             };
         }
 
         let mut disconnect = None;
         let mut routed = 0;
         let stamp = Stamp {
-            monotonic_ms: now_ms,
+            monotonic_us: now_us,
             generation: self.generation,
         };
         for packet in &frame.packets {
@@ -631,17 +644,24 @@ impl MarketState {
                 disconnect = Some(reason);
                 continue;
             }
-            if self.apply(packet, stamp, second) {
+            if self.apply(packet, stamp, second, intervals) {
                 routed += 1;
             } else {
                 self.coverage.unrouted += 1;
             }
         }
+        self.tally.updates += routed;
         self.coverage.updates_this_tick = routed;
         disconnect
     }
 
-    fn apply(&mut self, packet: &Packet, stamp: Stamp, second: u64) -> bool {
+    fn apply(
+        &mut self,
+        packet: &Packet,
+        stamp: Stamp,
+        second: u64,
+        intervals: &mut Vec<u32>,
+    ) -> bool {
         let route = Route {
             segment: packet.segment,
             security_id: packet.security_id,
@@ -658,6 +678,12 @@ impl MarketState {
                 };
                 let was_live = state.spot.quote_at.is_live(generation);
                 let counted = state.spot.last_update_at.counted_in(generation, second);
+                push_interval(
+                    intervals,
+                    state.spot.last_update_at,
+                    stamp.monotonic_us,
+                    generation,
+                );
                 let mut next = state.spot.updated(&packet.payload, stamp);
                 next.last_update_at = next.last_update_at.mark(stamp);
                 state.spot = next;
@@ -681,6 +707,12 @@ impl MarketState {
                     return false;
                 };
                 let previous = *pair.side(option_type);
+                push_interval(
+                    intervals,
+                    previous.last_update_at,
+                    stamp.monotonic_us,
+                    generation,
+                );
                 let mut next = previous.updated(&packet.payload, stamp);
                 next.last_update_at = next.last_update_at.mark(stamp);
                 *pair.side_mut(option_type) = next;
@@ -698,14 +730,14 @@ impl MarketState {
         true
     }
 
-    pub(crate) fn first_live_spot(&self, now_ms: u64) -> Option<String> {
+    pub(crate) fn first_live_spot(&self, now_us: u64) -> Option<String> {
         self.underlyings
             .iter()
             .find(|underlying| underlying.spot.quote_at.is_live(self.generation))
-            .map(|underlying| underlying.describe(now_ms, self.generation))
+            .map(|underlying| underlying.describe(now_us, self.generation))
     }
 
-    pub(crate) fn first_live_book(&self, now_ms: u64) -> Option<String> {
+    pub(crate) fn first_live_book(&self, now_us: u64) -> Option<String> {
         for underlying in &self.underlyings {
             for pair in &underlying.strikes {
                 for option_type in [OptionType::Call, OptionType::Put] {
@@ -715,7 +747,7 @@ impl MarketState {
                             "{} {} | {}",
                             underlying.key.symbol,
                             underlying.expiry,
-                            contract.describe(pair.strike_units, now_ms, self.generation)
+                            contract.describe(pair.strike_units, now_us, self.generation)
                         ));
                     }
                 }

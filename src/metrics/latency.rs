@@ -22,8 +22,8 @@ impl Default for Ring {
 }
 
 impl Ring {
-    pub(crate) fn record(&mut self, millis: u32) {
-        self.samples[self.next] = millis;
+    pub(crate) fn record(&mut self, micros: u32) {
+        self.samples[self.next] = micros;
         self.next = (self.next + 1) % CAPACITY;
         self.len = (self.len + 1).min(CAPACITY);
     }
@@ -95,21 +95,28 @@ impl Measurement {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Latency {
-    tick_arrival: Ring,
+    tick_interval: Ring,
+    frame_interval: Ring,
 }
 
 impl Latency {
-    pub(crate) fn record_tick_arrival(&mut self, millis: u32) {
-        self.tick_arrival.record(millis);
+    pub(crate) fn record_tick_interval(&mut self, micros: u32) {
+        self.tick_interval.record(micros);
+    }
+
+    pub(crate) fn record_frame_interval(&mut self, micros: u32) {
+        self.frame_interval.record(micros);
     }
 
     pub(crate) fn clear(&mut self) {
-        self.tick_arrival.clear();
+        self.tick_interval.clear();
+        self.frame_interval.clear();
     }
 
     pub(crate) fn view(&self) -> LatencyView {
         LatencyView {
-            tick_arrival: Measurement::from_ring("tick arrival interval", &self.tick_arrival),
+            tick_interval: Measurement::from_ring("instrument tick interval", &self.tick_interval),
+            frame_interval: Measurement::from_ring("frame arrival interval", &self.frame_interval),
             universe_scan: Measurement::not_built("universe scan"),
             order_placement: Measurement::not_built("order placement"),
             backend: Measurement::not_built("backend total"),
@@ -119,7 +126,8 @@ impl Latency {
 
 #[derive(Clone, Copy, Debug, Serialize)]
 pub(crate) struct LatencyView {
-    pub(crate) tick_arrival: Measurement,
+    pub(crate) tick_interval: Measurement,
+    pub(crate) frame_interval: Measurement,
     pub(crate) universe_scan: Measurement,
     pub(crate) order_placement: Measurement,
     pub(crate) backend: Measurement,

@@ -44,9 +44,15 @@ describe("the feed telemetry panel", () => {
     ).toBeInTheDocument();
   });
 
-  it("reports the instruments in the frame just applied", () => {
-    show({ updates_this_tick: 7 });
-    expect(screen.getByText("7")).toBeInTheDocument();
+  it("reports the updates and the instruments that sent them apart", () => {
+    show({ updated_last_second: 900, updates_last_second: 6_200, updates_this_tick: 7 });
+
+    expect(valueOf("instruments a second")).toBe("900 of 4,945");
+    expect(
+      valueOf("updates a second"),
+      "900 instruments sending 6,200 updates is the pair that says whether the feed is slow \
+       or the instruments are quiet",
+    ).toBe("6,200 (7 this tick)");
   });
 
   it("reads zero when a second passed with no updates", () => {

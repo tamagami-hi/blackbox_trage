@@ -74,6 +74,7 @@ pub(crate) async fn ws_dhan_connection(
     state.note(EventKind::Feed, detail);
 
     let since = Instant::now();
+    let mut intervals: Vec<u32> = Vec::with_capacity(256);
     let mut reported_spot = false;
     let mut reported_depth = false;
 
@@ -81,15 +82,17 @@ pub(crate) async fn ws_dhan_connection(
         match message.context("Failed to read Dhan WebSocket message")? {
             Message::Binary(data) => {
                 let frame = decode_frame(&data);
-                let disconnect = market.apply_frame(&frame, elapsed_ms(since));
-                state.feed_frame(data.len(), market.coverage());
+                intervals.clear();
+                let now_us = elapsed_us(since);
+                let disconnect = market.apply_frame(&frame, now_us, &mut intervals);
+                state.feed_frame(data.len(), market.coverage(), &intervals);
 
-                if !reported_spot && let Some(text) = market.first_live_spot(elapsed_ms(since)) {
+                if !reported_spot && let Some(text) = market.first_live_spot(now_us) {
                     println!("First spot tick decoded: {text}");
                     state.note(EventKind::Feed, format!("first spot tick: {text}"));
                     reported_spot = true;
                 }
-                if !reported_depth && let Some(text) = market.first_live_book(elapsed_ms(since)) {
+                if !reported_depth && let Some(text) = market.first_live_book(now_us) {
                     println!("First option book decoded: {text}");
                     state.note(EventKind::Feed, format!("first option book: {text}"));
                     reported_depth = true;
@@ -99,7 +102,7 @@ pub(crate) async fn ws_dhan_connection(
                 }
             }
             Message::Text(text) => {
-                state.feed_frame(text.len(), market.coverage());
+                state.feed_frame(text.len(), market.coverage(), &[]);
                 println!("Dhan text message: {text}");
             }
             Message::Ping(data) => {
@@ -119,8 +122,8 @@ pub(crate) async fn ws_dhan_connection(
     Ok(())
 }
 
-fn elapsed_ms(since: Instant) -> u64 {
-    u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX)
+fn elapsed_us(since: Instant) -> u64 {
+    u64::try_from(since.elapsed().as_micros()).unwrap_or(u64::MAX)
 }
 
 fn message_count(instruments: &[Subscription]) -> usize {

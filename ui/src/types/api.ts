@@ -41,6 +41,7 @@ export interface MarketDataView {
   contracts_live: number;
   depth_live: number;
   updated_last_second: number;
+  updates_last_second: number;
   updates_this_tick: number;
   packets: number;
   unsupported: number;
@@ -177,7 +178,8 @@ export interface Measurement {
 }
 
 export interface LatencyView {
-  tick_arrival: Measurement;
+  tick_interval: Measurement;
+  frame_interval: Measurement;
   universe_scan: Measurement;
   order_placement: Measurement;
   backend: Measurement;

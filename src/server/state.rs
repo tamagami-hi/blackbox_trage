@@ -122,6 +122,7 @@ pub(crate) struct MarketDataView {
     pub(crate) contracts_live: usize,
     pub(crate) depth_live: usize,
     pub(crate) updated_last_second: usize,
+    pub(crate) updates_last_second: usize,
     pub(crate) updates_this_tick: usize,
     pub(crate) packets: u64,
     pub(crate) unsupported: u64,
@@ -775,11 +776,18 @@ impl EngineState {
         });
     }
 
-    pub(crate) fn feed_frame(&self, bytes: usize, coverage: Coverage) {
+    pub(crate) fn feed_frame(&self, bytes: usize, coverage: Coverage, intervals: &[u32]) {
         self.update(move |snapshot, now| {
             if let Some(previous) = snapshot.feed.last_frame_at_ms {
-                let gap = now.saturating_sub(previous).clamp(0, i64::from(u32::MAX));
-                snapshot.latency.record_tick_arrival(gap as u32);
+                let gap = now
+                    .saturating_sub(previous)
+                    .clamp(0, i64::from(u32::MAX) / 1_000);
+                snapshot
+                    .latency
+                    .record_frame_interval((gap as u32).saturating_mul(1_000));
+            }
+            for interval in intervals {
+                snapshot.latency.record_tick_interval(*interval);
             }
             snapshot.feed.frames += 1;
             snapshot.feed.bytes += bytes as u64;
@@ -788,6 +796,7 @@ impl EngineState {
             snapshot.feed.market_data.contracts_live = coverage.contracts_live;
             snapshot.feed.market_data.depth_live = coverage.depth_live;
             snapshot.feed.market_data.updated_last_second = coverage.updated_last_second;
+            snapshot.feed.market_data.updates_last_second = coverage.updates_last_second;
             snapshot.feed.market_data.updates_this_tick = coverage.updates_this_tick;
             snapshot.feed.market_data.packets = coverage.packets;
             snapshot.feed.market_data.unsupported = coverage.unsupported;

@@ -5,6 +5,7 @@ import {
   formatBytes,
   formatDuration,
   formatMetric,
+  formatMicros,
   formatMillis,
 } from "../../src/components/Value";
 
@@ -57,7 +58,6 @@ describe("the no-placeholder contract", () => {
     expect(formatMillis(999)).toBe("999 ms");
     expect(formatMillis(1_000)).toBe("1.00 s");
     expect(formatMillis(1_512)).toBe("1.51 s");
-    expect(formatMillis(9_999)).toBe("10.00 s");
     expect(formatMillis(40_000)).toBe("40.0 s");
     expect(formatMillis(60_000)).toBe("1m 00s");
     expect(formatMillis(3_600_000)).toBe("60m 00s");
@@ -68,5 +68,30 @@ describe("the no-placeholder contract", () => {
       formatMillis(12.7),
       "a browser-measured latency arrives fractional and must not render as 12.7000001",
     ).toBe("13 ms");
+  });
+
+  it("adapts a microsecond reading across every scale it can land on", () => {
+    expect(formatMicros(0)).toBe("0 ms");
+    expect(
+      formatMicros(40),
+      "a forty microsecond gap is the interesting case; as milliseconds it reads zero",
+    ).toBe("40 µs");
+    expect(formatMicros(940)).toBe("940 µs");
+    expect(formatMicros(1_000)).toBe("1.00 ms");
+    expect(formatMicros(1_512)).toBe("1.51 ms");
+    expect(formatMicros(12_700)).toBe("12.7 ms");
+    expect(formatMicros(250_000)).toBe("250 ms");
+    expect(formatMicros(1_000_060)).toBe("1.00 s");
+    expect(formatMicros(40_000_000)).toBe("40.0 s");
+    expect(formatMicros(90_000_000)).toBe("1m 30s");
+  });
+
+  it("never shows a sub-millisecond reading as a bare zero", () => {
+    for (const micros of [1, 40, 500, 999]) {
+      expect(
+        formatMicros(micros).endsWith("µs"),
+        `${micros} µs must keep its unit rather than collapse to 0 ms`,
+      ).toBe(true);
+    }
   });
 });

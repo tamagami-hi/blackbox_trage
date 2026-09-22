@@ -10,15 +10,15 @@ fn an_empty_ring_reports_waiting_rather_than_zero() {
     assert_eq!(ring.percentile(50), None);
 
     let view = Latency::default().view();
-    assert_eq!(view.tick_arrival.last.value, None);
-    assert_eq!(view.tick_arrival.last.capability, Capability::Built);
-    assert_eq!(view.tick_arrival.samples, 0);
+    assert_eq!(view.tick_interval.last.value, None);
+    assert_eq!(view.tick_interval.last.capability, Capability::Built);
+    assert_eq!(view.tick_interval.samples, 0);
 }
 
 #[test]
 fn an_unbuilt_measurement_is_distinguishable_from_one_that_is_merely_waiting() {
     let view = Latency::default().view();
-    assert_eq!(view.tick_arrival.last.capability, Capability::Built);
+    assert_eq!(view.tick_interval.last.capability, Capability::Built);
     assert_eq!(view.universe_scan.last.capability, Capability::NotBuilt);
     assert_eq!(view.order_placement.last.capability, Capability::NotBuilt);
     assert_eq!(view.backend.last.capability, Capability::NotBuilt);
@@ -72,11 +72,11 @@ fn the_ring_wraps_and_keeps_only_the_most_recent_window() {
 #[test]
 fn clearing_returns_the_ring_to_waiting() {
     let mut latency = Latency::default();
-    latency.record_tick_arrival(120);
-    assert_eq!(latency.view().tick_arrival.last.value, Some(120));
+    latency.record_tick_interval(120);
+    assert_eq!(latency.view().tick_interval.last.value, Some(120));
 
     latency.clear();
     let view = latency.view();
-    assert_eq!(view.tick_arrival.last.value, None);
-    assert_eq!(view.tick_arrival.samples, 0);
+    assert_eq!(view.tick_interval.last.value, None);
+    assert_eq!(view.tick_interval.samples, 0);
 }

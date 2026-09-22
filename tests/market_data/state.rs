@@ -233,7 +233,10 @@ fn a_rest_seeded_spot_is_never_mistaken_for_a_live_feed_price() {
     assert_eq!(built.state.coverage().spots_live, 0);
 
     let frame = decode_frame(&ticker(IDX_I, 13, 25_012.5));
-    assert_eq!(built.state.apply_frame(&frame, 40), None);
+    assert_eq!(
+        built.state.apply_frame(&frame, 40_000, &mut Vec::new()),
+        None
+    );
 
     let nifty = &built.state.underlyings[1];
     assert_eq!(nifty.spot.source, PriceSource::Feed);
@@ -252,7 +255,7 @@ fn a_full_packet_reaches_one_contract_and_leaves_every_other_untouched() {
     let target = nifty_call(&built.state, 25_100);
 
     let frame = decode_frame(&full(target, 102.5, 102.0, 1_500));
-    built.state.apply_frame(&frame, 10);
+    built.state.apply_frame(&frame, 10_000, &mut Vec::new());
 
     let mut quoted = Vec::new();
     for underlying in &built.state.underlyings {
@@ -282,9 +285,11 @@ fn a_call_and_its_put_at_one_strike_stay_separate_records() {
     let call = nifty_call(&built.state, 25_000);
     let put = call + 1;
 
-    built
-        .state
-        .apply_frame(&decode_frame(&full(call, 300.0, 299.5, 800)), 5);
+    built.state.apply_frame(
+        &decode_frame(&full(call, 300.0, 299.5, 800)),
+        5_000,
+        &mut Vec::new(),
+    );
 
     let pair = built.state.underlyings[1]
         .strikes
@@ -306,14 +311,18 @@ fn a_supplemental_packet_never_refreshes_the_order_book() {
     let generation = built.state.begin_generation();
     let target = nifty_call(&built.state, 25_000);
 
-    built
-        .state
-        .apply_frame(&decode_frame(&full(target, 300.0, 299.5, 800)), 100);
+    built.state.apply_frame(
+        &decode_frame(&full(target, 300.0, 299.5, 800)),
+        100_000,
+        &mut Vec::new(),
+    );
     let depth_before = built.state.underlyings[1].strikes[5].call.depth;
 
-    built
-        .state
-        .apply_frame(&decode_frame(&open_interest(target, 99_999)), 5_000);
+    built.state.apply_frame(
+        &decode_frame(&open_interest(target, 99_999)),
+        5_000_000,
+        &mut Vec::new(),
+    );
 
     let contract = built.state.underlyings[1].strikes[5].call;
     assert_eq!(contract.open_interest.current, 99_999);
@@ -322,11 +331,14 @@ fn a_supplemental_packet_never_refreshes_the_order_book() {
         "an open interest packet carries no book and must leave it alone"
     );
     assert_eq!(
-        contract.depth_at.age_ms(5_000, generation),
-        Some(4_900),
+        contract.depth_at.age_us(5_000_000, generation),
+        Some(4_900_000),
         "depth freshness must still date from the packet that actually carried a book"
     );
-    assert_eq!(contract.supplemental_at.age_ms(5_000, generation), Some(0));
+    assert_eq!(
+        contract.supplemental_at.age_us(5_000_000, generation),
+        Some(0)
+    );
     assert_eq!(
         built.state.coverage().depth_live,
         1,
@@ -339,12 +351,16 @@ fn reconnecting_keeps_the_last_values_and_drops_their_live_eligibility() {
     let mut built = fixture(&[("NIFTY", 25_000)]);
     let first = built.state.begin_generation();
     let target = nifty_call(&built.state, 25_000);
-    built
-        .state
-        .apply_frame(&decode_frame(&full(target, 300.0, 299.5, 800)), 100);
-    built
-        .state
-        .apply_frame(&decode_frame(&ticker(IDX_I, 13, 25_010.0)), 100);
+    built.state.apply_frame(
+        &decode_frame(&full(target, 300.0, 299.5, 800)),
+        100_000,
+        &mut Vec::new(),
+    );
+    built.state.apply_frame(
+        &decode_frame(&ticker(IDX_I, 13, 25_010.0)),
+        100_000,
+        &mut Vec::new(),
+    );
 
     assert_eq!(built.state.coverage().contracts_live, 1);
     assert_eq!(built.state.coverage().spots_live, 1);
@@ -363,7 +379,7 @@ fn reconnecting_keeps_the_last_values_and_drops_their_live_eligibility() {
         !contract.quote_at.is_live(second),
         "a quote from the previous connection cannot be live in the new one"
     );
-    assert_eq!(contract.quote_at.age_ms(200, second), None);
+    assert_eq!(contract.quote_at.age_us(200_000, second), None);
     assert_eq!(built.state.coverage().contracts_live, 0);
     assert_eq!(built.state.coverage().spots_live, 0);
     assert_eq!(built.state.coverage().depth_live, 0);
@@ -375,7 +391,7 @@ fn an_instrument_we_never_subscribed_is_counted_and_written_nowhere() {
     built.state.begin_generation();
 
     let frame = decode_frame(&full(999_999, 1.0, 0.5, 10));
-    built.state.apply_frame(&frame, 10);
+    built.state.apply_frame(&frame, 10_000, &mut Vec::new());
 
     assert_eq!(built.state.coverage().unrouted, 1);
     assert_eq!(built.state.coverage().contracts_live, 0);
@@ -393,7 +409,8 @@ fn repeated_updates_replace_the_record_rather_than_accumulating_versions() {
         let price = 300.0 + round as f32 * 0.05;
         built.state.apply_frame(
             &decode_frame(&full(target, price, price - 0.5, 800 + round)),
-            u64::try_from(round).unwrap_or(0),
+            u64::try_from(round).unwrap_or(0) * 1_000,
+            &mut Vec::new(),
         );
     }
 
@@ -424,7 +441,9 @@ fn a_broker_disconnect_is_returned_rather_than_stored_as_a_quote() {
     bytes.extend_from_slice(&805i16.to_le_bytes());
 
     assert_eq!(
-        built.state.apply_frame(&decode_frame(&bytes), 10),
+        built
+            .state
+            .apply_frame(&decode_frame(&bytes), 10_000, &mut Vec::new()),
         Some(805)
     );
     assert_eq!(built.state.coverage().contracts_live, 0);
@@ -459,9 +478,11 @@ fn the_touch_reads_as_unavailable_when_a_side_has_no_quantity() {
     built.state.begin_generation();
     let target = nifty_call(&built.state, 25_000);
 
-    built
-        .state
-        .apply_frame(&decode_frame(&full(target, 300.0, 299.5, 0)), 10);
+    built.state.apply_frame(
+        &decode_frame(&full(target, 300.0, 299.5, 0)),
+        10_000,
+        &mut Vec::new(),
+    );
 
     let contract = built.state.underlyings[1].strikes[5].call;
     assert_eq!(
@@ -496,19 +517,26 @@ fn an_instrument_counts_once_a_second_however_many_updates_it_sends() {
     for round in 0..40i32 {
         built.state.apply_frame(
             &decode_frame(&full(call, 300.0 + round as f32, 299.0, 800)),
-            1_000 + u64::try_from(round).unwrap_or(0) * 10,
+            1_000_000 + u64::try_from(round).unwrap_or(0) * 10_000,
+            &mut Vec::new(),
         );
     }
-    built
-        .state
-        .apply_frame(&decode_frame(&full(put, 120.0, 119.5, 400)), 1_400);
-    built
-        .state
-        .apply_frame(&decode_frame(&ticker(IDX_I, 13, 25_010.0)), 1_500);
+    built.state.apply_frame(
+        &decode_frame(&full(put, 120.0, 119.5, 400)),
+        1_400_000,
+        &mut Vec::new(),
+    );
+    built.state.apply_frame(
+        &decode_frame(&ticker(IDX_I, 13, 25_010.0)),
+        1_500_000,
+        &mut Vec::new(),
+    );
 
-    built
-        .state
-        .apply_frame(&decode_frame(&full(call, 305.0, 304.0, 900)), 2_000);
+    built.state.apply_frame(
+        &decode_frame(&full(call, 305.0, 304.0, 900)),
+        2_000_000,
+        &mut Vec::new(),
+    );
 
     assert_eq!(
         built.state.coverage().updated_last_second,
@@ -524,17 +552,23 @@ fn a_second_with_no_frames_reports_no_instruments_rather_than_the_last_count() {
     built.state.begin_generation();
     let call = nifty_call(&built.state, 25_000);
 
-    built
-        .state
-        .apply_frame(&decode_frame(&full(call, 300.0, 299.0, 800)), 5_000);
-    built
-        .state
-        .apply_frame(&decode_frame(&full(call, 301.0, 300.0, 800)), 6_000);
+    built.state.apply_frame(
+        &decode_frame(&full(call, 300.0, 299.0, 800)),
+        5_000_000,
+        &mut Vec::new(),
+    );
+    built.state.apply_frame(
+        &decode_frame(&full(call, 301.0, 300.0, 800)),
+        6_000_000,
+        &mut Vec::new(),
+    );
     assert_eq!(built.state.coverage().updated_last_second, 1);
 
-    built
-        .state
-        .apply_frame(&decode_frame(&full(call, 302.0, 301.0, 800)), 9_000);
+    built.state.apply_frame(
+        &decode_frame(&full(call, 302.0, 301.0, 800)),
+        9_000_000,
+        &mut Vec::new(),
+    );
     assert_eq!(
         built.state.coverage().updated_last_second,
         0,
@@ -552,22 +586,28 @@ fn the_tick_count_is_the_instruments_in_the_frame_just_applied() {
     batch.extend_from_slice(&ticker(IDX_I, 13, 25_010.0));
     batch.extend_from_slice(&full(call, 300.0, 299.0, 800));
     batch.extend_from_slice(&full(call + 1, 120.0, 119.0, 400));
-    built.state.apply_frame(&decode_frame(&batch), 1_000);
+    built
+        .state
+        .apply_frame(&decode_frame(&batch), 1_000_000, &mut Vec::new());
 
     assert_eq!(built.state.coverage().updates_this_tick, 3);
 
-    built
-        .state
-        .apply_frame(&decode_frame(&ticker(IDX_I, 13, 25_011.0)), 1_100);
+    built.state.apply_frame(
+        &decode_frame(&ticker(IDX_I, 13, 25_011.0)),
+        1_100_000,
+        &mut Vec::new(),
+    );
     assert_eq!(
         built.state.coverage().updates_this_tick,
         1,
         "the tick count describes the frame just applied, not a running total"
     );
 
-    built
-        .state
-        .apply_frame(&decode_frame(&full(999_999, 1.0, 0.5, 10)), 1_200);
+    built.state.apply_frame(
+        &decode_frame(&full(999_999, 1.0, 0.5, 10)),
+        1_200_000,
+        &mut Vec::new(),
+    );
     assert_eq!(
         built.state.coverage().updates_this_tick,
         0,
@@ -580,12 +620,16 @@ fn reconnecting_starts_both_rate_counters_again() {
     let mut built = fixture(&[("NIFTY", 25_000)]);
     built.state.begin_generation();
     let call = nifty_call(&built.state, 25_000);
-    built
-        .state
-        .apply_frame(&decode_frame(&full(call, 300.0, 299.0, 800)), 1_000);
-    built
-        .state
-        .apply_frame(&decode_frame(&full(call, 301.0, 300.0, 800)), 2_000);
+    built.state.apply_frame(
+        &decode_frame(&full(call, 300.0, 299.0, 800)),
+        1_000_000,
+        &mut Vec::new(),
+    );
+    built.state.apply_frame(
+        &decode_frame(&full(call, 301.0, 300.0, 800)),
+        2_000_000,
+        &mut Vec::new(),
+    );
     assert_eq!(built.state.coverage().updated_last_second, 1);
     assert_eq!(built.state.coverage().updates_this_tick, 1);
 
@@ -593,4 +637,104 @@ fn reconnecting_starts_both_rate_counters_again() {
 
     assert_eq!(built.state.coverage().updated_last_second, 0);
     assert_eq!(built.state.coverage().updates_this_tick, 0);
+}
+
+#[test]
+fn the_gap_recorded_is_between_two_updates_of_the_same_instrument() {
+    let mut built = fixture(&[("NIFTY", 25_000)]);
+    built.state.begin_generation();
+    let call = nifty_call(&built.state, 25_000);
+    let put = call + 1;
+    let mut intervals = Vec::new();
+
+    built.state.apply_frame(
+        &decode_frame(&full(call, 300.0, 299.0, 800)),
+        0,
+        &mut intervals,
+    );
+    assert!(
+        intervals.is_empty(),
+        "the first update of an instrument has nothing to measure against"
+    );
+
+    built.state.apply_frame(
+        &decode_frame(&full(call, 301.0, 300.0, 800)),
+        940,
+        &mut intervals,
+    );
+    assert_eq!(
+        intervals,
+        vec![940],
+        "a sub-millisecond gap must survive as microseconds instead of rounding to nothing"
+    );
+
+    intervals.clear();
+    let mut batch = Vec::new();
+    batch.extend_from_slice(&full(call, 302.0, 301.0, 800));
+    batch.extend_from_slice(&full(put, 120.0, 119.0, 400));
+    built
+        .state
+        .apply_frame(&decode_frame(&batch), 1_001_000, &mut intervals);
+    assert_eq!(
+        intervals,
+        vec![1_000_060],
+        "the put's first update contributes no gap, and the call's is measured from its own \
+         previous update, not from the frame before"
+    );
+}
+
+#[test]
+fn intervals_do_not_span_a_reconnect() {
+    let mut built = fixture(&[("NIFTY", 25_000)]);
+    built.state.begin_generation();
+    let call = nifty_call(&built.state, 25_000);
+    let mut intervals = Vec::new();
+
+    built.state.apply_frame(
+        &decode_frame(&full(call, 300.0, 299.0, 800)),
+        0,
+        &mut intervals,
+    );
+    built.state.begin_generation();
+    built.state.apply_frame(
+        &decode_frame(&full(call, 301.0, 300.0, 800)),
+        5_000,
+        &mut intervals,
+    );
+
+    assert!(
+        intervals.is_empty(),
+        "a gap measured across a reconnect would describe the outage, not the feed cadence"
+    );
+}
+
+#[test]
+fn updates_and_instruments_are_counted_apart_for_the_same_second() {
+    let mut built = fixture(&[("NIFTY", 25_000)]);
+    built.state.begin_generation();
+    let call = nifty_call(&built.state, 25_000);
+    let mut intervals = Vec::new();
+
+    for round in 0..12u64 {
+        built.state.apply_frame(
+            &decode_frame(&full(call, 300.0, 299.0, 800)),
+            1_000_000 + round * 1_000,
+            &mut intervals,
+        );
+    }
+    built.state.apply_frame(
+        &decode_frame(&ticker(IDX_I, 13, 25_010.0)),
+        2_000_000,
+        &mut intervals,
+    );
+
+    let coverage = built.state.coverage();
+    assert_eq!(
+        coverage.updated_last_second, 1,
+        "one instrument sent everything in that second"
+    );
+    assert_eq!(
+        coverage.updates_last_second, 12,
+        "it sent twelve updates, and the pair of numbers is what shows the difference"
+    );
 }

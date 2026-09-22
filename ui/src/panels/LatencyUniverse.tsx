@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { Panel } from "../components/Panel";
-import { Value, formatInteger, formatMillis } from "../components/Value";
+import { Value, formatInteger, formatMicros } from "../components/Value";
 import { useEngine } from "../stores/engine";
 import type { Measurement, Metric } from "../types/api";
 
@@ -13,13 +13,13 @@ function Row({ row }: { row: Measurement }) {
     <tr>
       <td>{row.label}</td>
       <td>
-        <Value metric={row.last} format={formatMillis} />
+        <Value metric={row.last} format={formatMicros} />
       </td>
       <td>
-        <Value metric={row.p50} format={formatMillis} />
+        <Value metric={row.p50} format={formatMicros} />
       </td>
       <td>
-        <Value metric={row.p99} format={formatMillis} />
+        <Value metric={row.p99} format={formatMicros} />
       </td>
       <td>{row.samples === 0 ? <span className="value waiting">—</span> : formatInteger(row.samples)}</td>
     </tr>
@@ -58,7 +58,8 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
   };
 
   const rows = [
-    latency.tick_arrival,
+    latency.tick_interval,
+    latency.frame_interval,
     latency.universe_scan,
     latency.order_placement,
     frontend,

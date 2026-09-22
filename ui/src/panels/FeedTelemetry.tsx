@@ -66,7 +66,12 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
               "instruments a second",
               `${formatInteger(market.updated_last_second)} of ${formatInteger(feed.subscribed)}`,
             ],
-            ["updates a tick", formatInteger(market.updates_this_tick)],
+            [
+              "updates a second",
+              `${formatInteger(market.updates_last_second)} (${formatInteger(
+                market.updates_this_tick,
+              )} this tick)`,
+            ],
             ["received", formatBytes(feed.bytes)],
             ["connection generation", formatInteger(market.generation)],
             [
@@ -94,7 +99,9 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
             ],
             [
               "database",
-              <Pill tone={databaseTone(storage.database)}>{storage.database_label}</Pill>,
+              <Pill tone={databaseTone(storage.database)}>
+                {storage.database_label}
+              </Pill>,
             ],
           ]}
         />
