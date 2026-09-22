@@ -1,7 +1,46 @@
 # Depth-aware Watcher, Executioner, and live trade console
 
-Date: 2026-09-22. Repository baseline: `72887ba`.
+Date: 2026-09-22. Repository baseline: `72887ba`. Implementation has since reached `5f1b416`.
 Status: implementation plan, not implemented behavior or authorization to place live orders.
+
+Sections below carry **LANDED** markers where implementation has overtaken the plan text.
+Anything without one is unbuilt. No Watcher, snapshot boundary, Selector, Margin Sense,
+Executioner, Collector, profile model or runtime console exists; §0 is the whole of what
+has been built against this document.
+
+## 0. Landed against this plan
+
+| Plan item | State |
+| --- | --- |
+| §5 tick size and freeze quantity carried by contract state | **Done.** `TICK_SIZE` (paise) and `SM_FREEZE_QTY` (units) parsed, range-validated, carried as `ContractTerms` on every `ContractState`. |
+| §5 lot size never silently substituted | **Done within a chain.** A ladder whose contracts disagree on lot or tick is refused rather than taking the first; a contract with an unusable lot or tick is dropped rather than sized at zero. |
+| §5 wire prices validated before conversion | **Done on both paths.** The REST spot poll now validates through `to_price_units` as the feed already did, instead of accepting any positive float. |
+| §7.1 malformed depth ordering handled explicitly, not trusted | **Done at the decoder.** A Full packet whose bids stop descending or asks stop ascending is refused and counted as `depth_unordered`; the contract keeps its previous book and ages out of liveness. |
+| §6 catalog available for re-centring | **Prerequisite done.** The `Catalog` is retained for the trading day instead of dropped after the band, so the full ladder is in memory. Re-centring itself is not built. |
+| §18 Phase 0 | **Partial.** Tick-size unit evidence recorded. The §3 assumption table is still unresolved and tariff evidence is not recorded, so Phase 0 is not closed. |
+
+Verified on the real 207,159-row master: 118,884 option contracts, unchanged, so the new
+strictness drops nothing on current data. 236 Rust tests, 96 console tests, clippy clean.
+
+Decided and landed during the audit that produced `5f1b416`, **not present in this plan**:
+
+- **A minimum days-to-expiry filter**, `MIN_DAYS_TO_EXPIRY = 1`: nothing may expire on the
+  trading day itself. 210 of the 215 underlyings are physically settled stock options and
+  the engine always holds the front expiry, so a box entered on a same-day expiry becomes a
+  delivery obligation hours later. This plan treats settlement only as a holding-policy
+  question in §7.3 and never as a universe filter. Raising the constant is the lever if the
+  pre-expiry margin ramp also needs avoiding.
+- **A timeout and retries on the instrument master download**, which had neither, so a hung
+  connection would have blocked the trading day with no failure and no retry.
+- **Telegram announcements** for the download, the built universe and the live feed.
+
+Open from that audit and **not** addressed: no feed keepalive, so the 15:30–15:43 quiet
+period lets Dhan drop a silent socket and the engine reconnects in a loop; the
+option-subscribe stage reports `done` on send rather than on data arriving; and 51 subscribe
+messages go out unpaced against a rate limit still listed as unverified.
+
+`TICK_SIZE` is read as paise, a unit Dhan does not document. The range guard is what
+protects that assumption, and it must be confirmed before any order is priced from it.
 
 ## 1. Objective and controlling decisions
 
@@ -49,9 +88,9 @@ The drawing is a functional layout, not a demand to reproduce tiny handwritten t
 | Existing area | Verified starting point | Build on it |
 | --- | --- | --- |
 | `src/dhan_api/dhan_ws.rs` | Connects, subscribes Ticker spots/Full options, decodes, applies updates, records cadence. | Add bounded snapshot publication without putting evaluation in the receive loop. |
-| `src/dhan_api/feed_packets.rs` | Typed quotes, five-level depth, explicit absent prices, partial supplemental payloads. | Keep decoder and full retained fields. |
-| `src/market_data.rs` | Underlyings, strike pairs, contract records, route map, generations, activity/book/spot aggregates. | Extract coherent calculation snapshot and metadata versions. |
-| `src/server/engine.rs` | Builds universe, runs/cancels feed cycles, resets daily. | Add supervised runtime integration; do not put execution ownership inside its cancellable cycle. |
+| `src/dhan_api/feed_packets.rs` | Typed quotes, five-level depth, explicit absent prices, partial supplemental payloads. Since `5f1b416` also refuses an out-of-order book. | Keep decoder and full retained fields. |
+| `src/market_data.rs` | Underlyings, strike pairs, contract records, route map, generations, activity/book/spot aggregates. Since `5f1b416` each contract carries `ContractTerms` (lot, tick, freeze). | Extract coherent calculation snapshot and metadata versions. |
+| `src/server/engine.rs` | Builds universe, runs/cancels feed cycles, resets daily. Since `5f1b416` retains the day's `Catalog` and announces stages over Telegram. | Add supervised runtime integration; do not put execution ownership inside its cancellable cycle. |
 | `src/execution/` | Raw postback journal only. | New order planner, reducer, broker adapter, admission, replay, paper execution. |
 | `src/control.rs` | Five persisted global booleans; no strategy profiles. | Extend with a separate versioned strategy-profile model and precise operational commands. |
 | `src/server/state.rs` | Console snapshot and capabilities; `execution_built: false`. | Publish runtime summaries and enable capabilities only when genuinely implemented. |
@@ -219,10 +258,16 @@ for scanning; it is a published projection, not a second independently updated a
 | Versions | Explicit generation, universe, book revision, profile, rate-card, margin, and exposure versions. |
 
 Preserve underlying, expiry, strike, option side, lot size, contract multiplier, tick
-size, and freeze quantity from reliable instrument metadata. Tick size and freeze
-quantity are not currently carried by `ContractState`; verify source columns and
-add validated metadata before order planning. Never use the decimal storage scale
-as the exchange tick or silently substitute another underlying's lot size.
+size, and freeze quantity from reliable instrument metadata. Never use the decimal storage
+scale as the exchange tick or silently substitute another underlying's lot size.
+
+**LANDED (`5f1b416`).** Source columns verified against the real master: `TICK_SIZE`
+carries paise (`5.0` is ₹0.05) and is converted to price units and range-checked;
+`SM_FREEZE_QTY` carries units, not lots. Both ride on `ContractTerms`, held by every
+`ContractState` beside `lot_size`. A contract whose lot or tick is unusable is dropped at
+parse rather than defaulting, and a ladder whose contracts disagree on either is refused
+instead of taking the first contract's value. Contract multiplier is still not carried;
+confirm whether Dhan states one separately from lot size before order planning.
 
 Use checked integer arithmetic at boundaries and products; enforce maximum quantities
 and scale invariants. Keep full exact totals for decisions/accounting, rounded VWAP
@@ -296,6 +341,13 @@ For a side with ordered prices p[l] and available quantities q[l], consume
 Success requires sum(a)=Q; no extrapolation beyond L5. Skip explicitly unavailable
 levels; malformed ordering/invalid prices must be handled explicitly, not trusted.
 Buys use ascending asks, sells descending bids. Order count is not quantity.
+
+**LANDED (`5f1b416`), at the decoder rather than here.** A Full packet whose present bids
+stop descending or present asks stop ascending is refused before it reaches retained state
+and counted as `depth_unordered`; absent levels carry the previous present price forward and
+never read as a violation. The walk may therefore assume ordering, and a contract with a
+corrupt book keeps its prior one and ages out of liveness rather than being priced wrongly.
+Invalid prices were already `None` rather than a sentinel zero.
 
 Compute and cache for each contract/Q: buy total, sell total, sufficiency, level
 allocations, last consumed price, and quantity headroom inside proposed limits.
@@ -825,7 +877,7 @@ tests. Do not create speculative empty modules or duplicate authoritative stores
 
 | Phase | Deliverables | Acceptance before proceeding |
 | --- | --- | --- |
-| 0. Rebaseline/contracts | Read current code/docs, resolve assumption table, record API/tariff metadata evidence. | No hidden gross gate; units, exits, controls and lifecycle contract agreed; unchanged existing tests pass. |
+| 0. Rebaseline/contracts — **PARTIAL (`5f1b416`)** | Read current code/docs, resolve assumption table, record API/tariff metadata evidence. Done: instrument metadata evidence recorded and the data-integrity faults found by the audit closed. Outstanding: the §3 assumption table is unresolved, tariff rates are unverified, and no broker round trip has been timed. | No hidden gross gate; units, exits, controls and lifecycle contract agreed; unchanged existing tests pass. |
 | 1. Money/depth/math | Typed fixed-point helpers, depth side summaries, slow box oracle, net-only entry and exact exit predicates, versioned fees. | Golden/property tests pass; no API capability in evaluator dependencies. |
 | 2. Snapshot/Selector | Coherent compact snapshots, dynamic windows/pair indices, generations, open-position subscription retention. | Concurrent feed update cannot change active snapshot; bounded memory; no age-only rejection. |
 | 3. Watcher | 50 ms latest-snapshot evaluation, shared side costs, fixed lots, position monitoring, diagnostics. | Optimized output equals oracle; overrun skips backlog; release benchmark recorded. |
