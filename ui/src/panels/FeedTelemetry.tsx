@@ -7,6 +7,7 @@ import { isStale, useEngine } from "../stores/engine";
 export const FeedTelemetry = memo(function FeedTelemetry() {
   const snapshot = useEngine((store) => store.snapshot);
   const feedAgeMs = useEngine((store) => store.feedAgeMs);
+  const silenceLimitMs = useEngine((store) => store.feedSilenceLimitMs);
   const stale = useEngine((store) =>
     isStale(
       {
@@ -51,6 +52,14 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
                 <span className="value waiting">—</span>
               ) : (
                 formatMillis(feedAgeMs)
+              ),
+            ],
+            [
+              "silence limit",
+              silenceLimitMs === null ? (
+                <span className="value waiting">—</span>
+              ) : (
+                formatMillis(silenceLimitMs)
               ),
             ],
             [

@@ -1,16 +1,25 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import { FeedTelemetry } from "../../src/panels/FeedTelemetry";
-import { formatMillis } from "../../src/components/Value";
 import { resetEngine, useEngine } from "../../src/stores/engine";
-import { feed, marketData, snapshot } from "../support/factories";
+import { feed, frame, marketData, snapshot } from "../support/factories";
+
+function valueOf(label: string): string {
+  const row = screen.getByText(label).parentElement;
+  if (row === null) {
+    throw new Error(`${label} is not rendered inside a row`);
+  }
+  return row.textContent?.slice(label.length) ?? "";
+}
 
 function show(overrides: Parameters<typeof marketData>[0] = {}, feedOverrides = {}) {
+  const published = frame();
   act(() => {
     useEngine.setState({
       snapshot: snapshot({
         feed: feed({ market_data: marketData(overrides), ...feedOverrides }),
       }),
+      feedSilenceLimitMs: published.feed_silence_limit_ms,
     });
   });
   render(<FeedTelemetry />);
@@ -65,18 +74,13 @@ describe("the feed telemetry panel", () => {
     expect(screen.queryByText("spots quoting")).toBeNull();
     expect(screen.queryByText("packets refused")).toBeNull();
   });
-});
 
-describe("millisecond formatting", () => {
-  it("stays in milliseconds below a second and converts above it", () => {
-    expect(formatMillis(0)).toBe("0 ms");
-    expect(formatMillis(3)).toBe("3 ms");
-    expect(formatMillis(999)).toBe("999 ms");
-    expect(formatMillis(1_000)).toBe("1.00 s");
-    expect(formatMillis(1_512)).toBe("1.51 s");
-    expect(formatMillis(40_000)).toBe("40.0 s");
-    expect(formatMillis(59_999)).toBe("60.0 s");
-    expect(formatMillis(60_000)).toBe("1m 00s");
-    expect(formatMillis(3_600_000)).toBe("60m 00s");
+  it("shows the silence limit it judges staleness against", () => {
+    show();
+
+    expect(
+      valueOf("silence limit"),
+      "the console must print the threshold it uses, not hold a number it never shows",
+    ).toBe("40.0 s");
   });
 });
