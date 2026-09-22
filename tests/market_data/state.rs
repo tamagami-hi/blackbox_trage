@@ -3,11 +3,12 @@ use super::*;
 use crate::dhan_api::feed_packets::{DepthLevel, DepthSide, decode_frame};
 use crate::dhan_api::instruments::band::{STRIKES_PER_SIDE, ladders};
 use crate::dhan_api::instruments::master::{
-    InstrumentMaster, OptionContract, SpotRow, to_price_units, to_strike_units,
+    InstrumentMaster, OptionContract, SpotKind, SpotRow, to_price_units, to_strike_units,
 };
 use crate::dhan_api::instruments::segments::ExchangeSegment;
 use crate::dhan_api::instruments::spot::resolve_spots;
 use crate::dhan_api::instruments::subscription::front_expiries;
+use crate::market_data::contract::PriceSource;
 
 const AS_OF: &str = "2026-09-21";
 const EXPIRY: &str = "2026-09-29";
