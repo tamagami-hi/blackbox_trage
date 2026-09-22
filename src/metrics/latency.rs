@@ -95,13 +95,13 @@ impl Measurement {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Latency {
-    tick_interval: Ring,
+    sweep_interval: Ring,
     frame_interval: Ring,
 }
 
 impl Latency {
-    pub(crate) fn record_tick_interval(&mut self, micros: u64) {
-        self.tick_interval.record(micros);
+    pub(crate) fn record_sweep_interval(&mut self, micros: u64) {
+        self.sweep_interval.record(micros);
     }
 
     pub(crate) fn record_frame_interval(&mut self, micros: u64) {
@@ -109,13 +109,16 @@ impl Latency {
     }
 
     pub(crate) fn clear(&mut self) {
-        self.tick_interval.clear();
+        self.sweep_interval.clear();
         self.frame_interval.clear();
     }
 
     pub(crate) fn view(&self) -> LatencyView {
         LatencyView {
-            tick_interval: Measurement::from_ring("instrument tick interval", &self.tick_interval),
+            sweep_interval: Measurement::from_ring(
+                "every instrument updated once",
+                &self.sweep_interval,
+            ),
             frame_interval: Measurement::from_ring("frame arrival interval", &self.frame_interval),
             universe_scan: Measurement::not_built("universe scan"),
             order_placement: Measurement::not_built("order placement"),
@@ -126,7 +129,7 @@ impl Latency {
 
 #[derive(Clone, Copy, Debug, Serialize)]
 pub(crate) struct LatencyView {
-    pub(crate) tick_interval: Measurement,
+    pub(crate) sweep_interval: Measurement,
     pub(crate) frame_interval: Measurement,
     pub(crate) universe_scan: Measurement,
     pub(crate) order_placement: Measurement,

@@ -10,15 +10,15 @@ fn an_empty_ring_reports_waiting_rather_than_zero() {
     assert_eq!(ring.percentile(50), None);
 
     let view = Latency::default().view();
-    assert_eq!(view.tick_interval.last.value, None);
-    assert_eq!(view.tick_interval.last.capability, Capability::Built);
-    assert_eq!(view.tick_interval.samples, 0);
+    assert_eq!(view.sweep_interval.last.value, None);
+    assert_eq!(view.sweep_interval.last.capability, Capability::Built);
+    assert_eq!(view.sweep_interval.samples, 0);
 }
 
 #[test]
 fn an_unbuilt_measurement_is_distinguishable_from_one_that_is_merely_waiting() {
     let view = Latency::default().view();
-    assert_eq!(view.tick_interval.last.capability, Capability::Built);
+    assert_eq!(view.sweep_interval.last.capability, Capability::Built);
     assert_eq!(view.universe_scan.last.capability, Capability::NotBuilt);
     assert_eq!(view.order_placement.last.capability, Capability::NotBuilt);
     assert_eq!(view.backend.last.capability, Capability::NotBuilt);
@@ -72,25 +72,25 @@ fn the_ring_wraps_and_keeps_only_the_most_recent_window() {
 #[test]
 fn clearing_returns_the_ring_to_waiting() {
     let mut latency = Latency::default();
-    latency.record_tick_interval(120);
-    assert_eq!(latency.view().tick_interval.last.value, Some(120));
+    latency.record_sweep_interval(120);
+    assert_eq!(latency.view().sweep_interval.last.value, Some(120));
 
     latency.clear();
     let view = latency.view();
-    assert_eq!(view.tick_interval.last.value, None);
-    assert_eq!(view.tick_interval.samples, 0);
+    assert_eq!(view.sweep_interval.last.value, None);
+    assert_eq!(view.sweep_interval.samples, 0);
 }
 
 #[test]
 fn the_two_interval_rings_are_independent() {
     let mut latency = Latency::default();
-    latency.record_tick_interval(1_000_000);
-    latency.record_tick_interval(1_020_000);
+    latency.record_sweep_interval(1_000_000);
+    latency.record_sweep_interval(1_020_000);
     latency.record_frame_interval(420);
 
     let view = latency.view();
-    assert_eq!(view.tick_interval.samples, 2);
-    assert_eq!(view.tick_interval.last.value, Some(1_020_000));
+    assert_eq!(view.sweep_interval.samples, 2);
+    assert_eq!(view.sweep_interval.last.value, Some(1_020_000));
     assert_eq!(
         view.frame_interval.samples, 1,
         "a frame gap must not land in the instrument ring; they answer different questions"
@@ -102,7 +102,7 @@ fn the_two_interval_rings_are_independent() {
     );
 
     latency.clear();
-    assert_eq!(latency.view().tick_interval.samples, 0);
+    assert_eq!(latency.view().sweep_interval.samples, 0);
     assert_eq!(latency.view().frame_interval.samples, 0);
 }
 
@@ -110,7 +110,7 @@ fn the_two_interval_rings_are_independent() {
 fn both_interval_rings_are_measured_rather_than_declared_unbuilt() {
     let view = Latency::default().view();
 
-    for measurement in [view.tick_interval, view.frame_interval] {
+    for measurement in [view.sweep_interval, view.frame_interval] {
         assert_eq!(
             measurement.last.capability,
             Capability::Built,
@@ -129,12 +129,12 @@ fn a_gap_longer_than_a_trading_session_is_recorded_whole() {
     const SESSION_US: u64 = 6 * 3_600 * 1_000_000 + 15 * 60 * 1_000_000;
 
     let mut latency = Latency::default();
-    latency.record_tick_interval(SESSION_US);
+    latency.record_sweep_interval(SESSION_US);
     latency.record_frame_interval(SESSION_US);
 
     let view = latency.view();
     assert_eq!(
-        view.tick_interval.last.value,
+        view.sweep_interval.last.value,
         Some(SESSION_US),
         "a leg that goes quiet for the whole session must report the real gap; microseconds in a \
          u32 would have saturated at 71 minutes and understated it"

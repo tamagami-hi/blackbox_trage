@@ -75,6 +75,7 @@ pub(crate) struct SpotState {
     pub(crate) quote_at: Freshness,
     pub(crate) supplemental_at: Freshness,
     pub(crate) last_update_at: Freshness,
+    pub(crate) sweep: u32,
 }
 
 impl SpotState {
@@ -91,6 +92,7 @@ impl SpotState {
             quote_at: Freshness::default(),
             supplemental_at: Freshness::default(),
             last_update_at: Freshness::default(),
+            sweep: 0,
         }
     }
 
@@ -173,6 +175,7 @@ pub(crate) struct ContractState {
     pub(crate) depth_at: Freshness,
     pub(crate) supplemental_at: Freshness,
     pub(crate) last_update_at: Freshness,
+    pub(crate) sweep: u32,
 }
 
 impl ContractState {
@@ -196,6 +199,7 @@ impl ContractState {
             depth_at: Freshness::default(),
             supplemental_at: Freshness::default(),
             last_update_at: Freshness::default(),
+            sweep: 0,
         }
     }
 
@@ -398,6 +402,8 @@ pub(crate) struct Coverage {
     pub(crate) updated_last_second: usize,
     pub(crate) updates_last_second: usize,
     pub(crate) updates_this_tick: usize,
+    pub(crate) sweep_seen: usize,
+    pub(crate) sweeps_completed: u64,
     pub(crate) packets: u64,
     pub(crate) unsupported: u64,
     pub(crate) unrouted: u64,
@@ -410,12 +416,6 @@ struct SecondTally {
     second: u64,
     instruments: usize,
     updates: usize,
-}
-
-fn push_interval(intervals: &mut Vec<u64>, previous: Freshness, now_us: u64, generation: u32) {
-    if let Some(age) = previous.age_us(now_us, generation) {
-        intervals.push(age);
-    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -436,6 +436,24 @@ pub(crate) struct MarketState {
     generation: u32,
     coverage: Coverage,
     tally: SecondTally,
+    sweep: Sweep,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Sweep {
+    id: u32,
+    seen: usize,
+    started_us: Option<u64>,
+}
+
+impl Default for Sweep {
+    fn default() -> Self {
+        Self {
+            id: 1,
+            seen: 0,
+            started_us: None,
+        }
+    }
 }
 
 fn wire_id(security_id: &str) -> Option<i32> {
@@ -457,6 +475,7 @@ impl MarketState {
             generation: 0,
             coverage: Coverage::default(),
             tally: SecondTally::default(),
+            sweep: Sweep::default(),
         };
         let mut report = UniverseReport {
             chains: ladders.len(),
@@ -578,7 +597,13 @@ impl MarketState {
         self.coverage.updated_last_second = 0;
         self.coverage.updates_last_second = 0;
         self.coverage.updates_this_tick = 0;
+        self.coverage.sweep_seen = 0;
         self.tally = SecondTally::default();
+        self.sweep = Sweep {
+            id: self.sweep.id.wrapping_add(1),
+            seen: 0,
+            started_us: None,
+        };
         self.generation
     }
 
@@ -613,7 +638,7 @@ impl MarketState {
         &mut self,
         frame: &Frame,
         now_us: u64,
-        intervals: &mut Vec<u64>,
+        sweeps: &mut Vec<u64>,
     ) -> Option<i16> {
         self.coverage.unsupported += frame.unsupported.len() as u64;
         self.coverage.unrouted += frame.unknown_segment;
@@ -644,24 +669,42 @@ impl MarketState {
                 disconnect = Some(reason);
                 continue;
             }
-            if self.apply(packet, stamp, second, intervals) {
+            if self.apply(packet, stamp, second) {
                 routed += 1;
+                self.close_sweep(now_us, sweeps);
             } else {
                 self.coverage.unrouted += 1;
             }
         }
         self.tally.updates += routed;
         self.coverage.updates_this_tick = routed;
+        self.coverage.sweep_seen = self.sweep.seen;
         disconnect
     }
 
-    fn apply(
-        &mut self,
-        packet: &Packet,
-        stamp: Stamp,
-        second: u64,
-        intervals: &mut Vec<u64>,
-    ) -> bool {
+    fn close_sweep(&mut self, now_us: u64, sweeps: &mut Vec<u64>) {
+        if self.routes.is_empty() || self.sweep.seen < self.routes.len() {
+            return;
+        }
+        if let Some(started) = self.sweep.started_us {
+            sweeps.push(now_us.saturating_sub(started));
+            self.coverage.sweeps_completed += 1;
+        }
+        self.sweep = Sweep {
+            id: self.sweep.id.wrapping_add(1),
+            seen: 0,
+            started_us: Some(now_us),
+        };
+    }
+
+    fn mark_swept(&mut self, now_us: u64) {
+        self.sweep.seen += 1;
+        if self.sweep.started_us.is_none() {
+            self.sweep.started_us = Some(now_us);
+        }
+    }
+
+    fn apply(&mut self, packet: &Packet, stamp: Stamp, second: u64) -> bool {
         let route = Route {
             segment: packet.segment,
             security_id: packet.security_id,
@@ -670,6 +713,7 @@ impl MarketState {
             return false;
         };
         let generation = self.generation;
+        let sweep = self.sweep.id;
 
         match location {
             Location::Spot { underlying } => {
@@ -678,20 +722,19 @@ impl MarketState {
                 };
                 let was_live = state.spot.quote_at.is_live(generation);
                 let counted = state.spot.last_update_at.counted_in(generation, second);
-                push_interval(
-                    intervals,
-                    state.spot.last_update_at,
-                    stamp.monotonic_us,
-                    generation,
-                );
+                let unswept = state.spot.sweep != sweep;
                 let mut next = state.spot.updated(&packet.payload, stamp);
                 next.last_update_at = next.last_update_at.mark(stamp);
+                next.sweep = sweep;
                 state.spot = next;
                 if !was_live && state.spot.quote_at.is_live(generation) {
                     self.coverage.spots_live += 1;
                 }
                 if !counted {
                     self.tally.instruments += 1;
+                }
+                if unswept {
+                    self.mark_swept(stamp.monotonic_us);
                 }
             }
             Location::Contract {
@@ -707,14 +750,10 @@ impl MarketState {
                     return false;
                 };
                 let previous = *pair.side(option_type);
-                push_interval(
-                    intervals,
-                    previous.last_update_at,
-                    stamp.monotonic_us,
-                    generation,
-                );
+                let unswept = previous.sweep != sweep;
                 let mut next = previous.updated(&packet.payload, stamp);
                 next.last_update_at = next.last_update_at.mark(stamp);
+                next.sweep = sweep;
                 *pair.side_mut(option_type) = next;
                 if !previous.quote_at.is_live(generation) && next.quote_at.is_live(generation) {
                     self.coverage.contracts_live += 1;
@@ -724,6 +763,9 @@ impl MarketState {
                 }
                 if !previous.last_update_at.counted_in(generation, second) {
                     self.tally.instruments += 1;
+                }
+                if unswept {
+                    self.mark_swept(stamp.monotonic_us);
                 }
             }
         }

@@ -640,92 +640,23 @@ fn reconnecting_starts_both_rate_counters_again() {
 }
 
 #[test]
-fn the_gap_recorded_is_between_two_updates_of_the_same_instrument() {
-    let mut built = fixture(&[("NIFTY", 25_000)]);
-    built.state.begin_generation();
-    let call = nifty_call(&built.state, 25_000);
-    let put = call + 1;
-    let mut intervals = Vec::new();
-
-    built.state.apply_frame(
-        &decode_frame(&full(call, 300.0, 299.0, 800)),
-        0,
-        &mut intervals,
-    );
-    assert!(
-        intervals.is_empty(),
-        "the first update of an instrument has nothing to measure against"
-    );
-
-    built.state.apply_frame(
-        &decode_frame(&full(call, 301.0, 300.0, 800)),
-        940,
-        &mut intervals,
-    );
-    assert_eq!(
-        intervals,
-        vec![940],
-        "a sub-millisecond gap must survive as microseconds instead of rounding to nothing"
-    );
-
-    intervals.clear();
-    let mut batch = Vec::new();
-    batch.extend_from_slice(&full(call, 302.0, 301.0, 800));
-    batch.extend_from_slice(&full(put, 120.0, 119.0, 400));
-    built
-        .state
-        .apply_frame(&decode_frame(&batch), 1_001_000, &mut intervals);
-    assert_eq!(
-        intervals,
-        vec![1_000_060],
-        "the put's first update contributes no gap, and the call's is measured from its own \
-         previous update, not from the frame before"
-    );
-}
-
-#[test]
-fn intervals_do_not_span_a_reconnect() {
-    let mut built = fixture(&[("NIFTY", 25_000)]);
-    built.state.begin_generation();
-    let call = nifty_call(&built.state, 25_000);
-    let mut intervals = Vec::new();
-
-    built.state.apply_frame(
-        &decode_frame(&full(call, 300.0, 299.0, 800)),
-        0,
-        &mut intervals,
-    );
-    built.state.begin_generation();
-    built.state.apply_frame(
-        &decode_frame(&full(call, 301.0, 300.0, 800)),
-        5_000,
-        &mut intervals,
-    );
-
-    assert!(
-        intervals.is_empty(),
-        "a gap measured across a reconnect would describe the outage, not the feed cadence"
-    );
-}
-
-#[test]
 fn updates_and_instruments_are_counted_apart_for_the_same_second() {
     let mut built = fixture(&[("NIFTY", 25_000)]);
     built.state.begin_generation();
     let call = nifty_call(&built.state, 25_000);
-    let mut intervals = Vec::new();
+    let mut sweeps = Vec::new();
 
     for round in 0..12u64 {
         built.state.apply_frame(
             &decode_frame(&full(call, 300.0, 299.0, 800)),
             1_000_000 + round * 1_000,
-            &mut intervals,
+            &mut sweeps,
         );
     }
     built.state.apply_frame(
         &decode_frame(&ticker(IDX_I, 13, 25_010.0)),
         2_000_000,
-        &mut intervals,
+        &mut sweeps,
     );
 
     let coverage = built.state.coverage();
@@ -736,5 +667,145 @@ fn updates_and_instruments_are_counted_apart_for_the_same_second() {
     assert_eq!(
         coverage.updates_last_second, 12,
         "it sent twelve updates, and the pair of numbers is what shows the difference"
+    );
+}
+
+fn every_security_id(state: &MarketState) -> Vec<(u8, i32)> {
+    let mut ids = Vec::new();
+    for underlying in &state.underlyings {
+        ids.push((IDX_I, underlying.spot.security_id));
+        for pair in &underlying.strikes {
+            ids.push((NSE_FNO, pair.call.security_id));
+            ids.push((NSE_FNO, pair.put.security_id));
+        }
+    }
+    ids
+}
+
+fn drive(state: &mut MarketState, ids: &[(u8, i32)], from_us: u64, sweeps: &mut Vec<u64>) -> u64 {
+    let mut at = from_us;
+    for (segment, id) in ids {
+        let bytes = if *segment == IDX_I {
+            ticker(IDX_I, *id, 25_000.0)
+        } else {
+            full(*id, 100.0, 99.5, 500)
+        };
+        state.apply_frame(&decode_frame(&bytes), at, sweeps);
+        at += 1_000;
+    }
+    at
+}
+
+#[test]
+fn a_sweep_completes_only_when_every_instrument_has_updated_once() {
+    let mut built = fixture(&[("NIFTY", 25_000), ("BANKNIFTY", 55_000)]);
+    built.state.begin_generation();
+    let ids = every_security_id(&built.state);
+    let mut sweeps = Vec::new();
+
+    assert_eq!(
+        ids.len(),
+        46,
+        "two chains of eleven strikes plus their spots"
+    );
+
+    let at = drive(&mut built.state, &ids[..ids.len() - 1], 0, &mut sweeps);
+    assert!(
+        sweeps.is_empty(),
+        "forty-five of forty-six is not a swept universe"
+    );
+    assert_eq!(built.state.coverage().sweep_seen, 45);
+
+    let last = ids[ids.len() - 1];
+    built.state.apply_frame(
+        &decode_frame(&full(last.1, 100.0, 99.5, 500)),
+        at,
+        &mut sweeps,
+    );
+
+    assert_eq!(
+        sweeps,
+        vec![at],
+        "the sample is the time from the first update of the sweep to the last instrument \
+         joining it"
+    );
+    assert_eq!(built.state.coverage().sweeps_completed, 1);
+    assert_eq!(
+        built.state.coverage().sweep_seen,
+        0,
+        "the next sweep starts empty"
+    );
+}
+
+#[test]
+fn a_second_sweep_is_measured_from_the_end_of_the_first() {
+    let mut built = fixture(&[("NIFTY", 25_000), ("BANKNIFTY", 55_000)]);
+    built.state.begin_generation();
+    let ids = every_security_id(&built.state);
+    let mut sweeps = Vec::new();
+
+    let after_first = drive(&mut built.state, &ids, 0, &mut sweeps);
+    assert_eq!(sweeps.len(), 1);
+    let first = sweeps[0];
+
+    drive(&mut built.state, &ids, after_first + 500_000, &mut sweeps);
+
+    assert_eq!(sweeps.len(), 2);
+    assert_eq!(
+        built.state.coverage().sweeps_completed,
+        2,
+        "a repeating measurement is the point; one sweep says nothing about cadence"
+    );
+    assert!(
+        sweeps[1] > first,
+        "the second sweep began where the first ended, so a half second idle gap belongs to it"
+    );
+}
+
+#[test]
+fn an_instrument_updating_repeatedly_does_not_advance_the_sweep() {
+    let mut built = fixture(&[("NIFTY", 25_000), ("BANKNIFTY", 55_000)]);
+    built.state.begin_generation();
+    let call = nifty_call(&built.state, 25_000);
+    let mut sweeps = Vec::new();
+
+    for round in 0..200u64 {
+        built.state.apply_frame(
+            &decode_frame(&full(call, 300.0, 299.0, 800)),
+            round * 1_000,
+            &mut sweeps,
+        );
+    }
+
+    assert_eq!(
+        built.state.coverage().sweep_seen,
+        1,
+        "two hundred updates from one leg is one instrument covered, not two hundred"
+    );
+    assert!(sweeps.is_empty());
+}
+
+#[test]
+fn a_reconnect_abandons_the_sweep_in_flight() {
+    let mut built = fixture(&[("NIFTY", 25_000), ("BANKNIFTY", 55_000)]);
+    built.state.begin_generation();
+    let ids = every_security_id(&built.state);
+    let mut sweeps = Vec::new();
+
+    drive(&mut built.state, &ids[..20], 0, &mut sweeps);
+    assert_eq!(built.state.coverage().sweep_seen, 20);
+
+    built.state.begin_generation();
+    assert_eq!(
+        built.state.coverage().sweep_seen,
+        0,
+        "a sweep spanning a reconnect would measure the outage rather than the feed"
+    );
+
+    drive(&mut built.state, &ids, 1_000_000, &mut sweeps);
+    assert_eq!(
+        sweeps.len(),
+        1,
+        "the new connection must cover every instrument again before a sweep counts"
     );
 }

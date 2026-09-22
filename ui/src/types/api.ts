@@ -43,6 +43,8 @@ export interface MarketDataView {
   updated_last_second: number;
   updates_last_second: number;
   updates_this_tick: number;
+  sweep_seen: number;
+  sweeps_completed: number;
   packets: number;
   unsupported: number;
   unrouted: number;
@@ -178,7 +180,7 @@ export interface Measurement {
 }
 
 export interface LatencyView {
-  tick_interval: Measurement;
+  sweep_interval: Measurement;
   frame_interval: Measurement;
   universe_scan: Measurement;
   order_placement: Measurement;

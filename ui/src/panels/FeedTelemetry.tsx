@@ -63,15 +63,22 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
               ),
             ],
             [
-              "instruments a second",
+              "instruments that sent something, last second",
               `${formatInteger(market.updated_last_second)} of ${formatInteger(feed.subscribed)}`,
             ],
             [
-              "updates a second",
-              `${formatInteger(market.updates_last_second)} (${formatInteger(
-                market.updates_this_tick,
-              )} this tick)`,
+              "updates applied, last second",
+              formatInteger(market.updates_last_second),
             ],
+            [
+              "updates in the last frame",
+              formatInteger(market.updates_this_tick),
+            ],
+            [
+              "this sweep: instruments seen at least once",
+              `${formatInteger(market.sweep_seen)} of ${formatInteger(feed.subscribed)}`,
+            ],
+            ["sweeps completed", formatInteger(market.sweeps_completed)],
             ["received", formatBytes(feed.bytes)],
             ["connection generation", formatInteger(market.generation)],
             [

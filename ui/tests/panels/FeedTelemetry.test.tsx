@@ -44,24 +44,38 @@ describe("the feed telemetry panel", () => {
     ).toBeInTheDocument();
   });
 
-  it("reports the updates and the instruments that sent them apart", () => {
-    show({ updated_last_second: 900, updates_last_second: 6_200, updates_this_tick: 7 });
+  it("names what each count actually counts", () => {
+    show({
+      updated_last_second: 867,
+      updates_last_second: 1_451,
+      updates_this_tick: 1,
+      sweep_seen: 4_100,
+      sweeps_completed: 12,
+    });
 
-    expect(valueOf("instruments a second")).toBe("900 of 4,945");
+    expect(valueOf("instruments that sent something, last second")).toBe("867 of 4,945");
     expect(
-      valueOf("updates a second"),
-      "900 instruments sending 6,200 updates is the pair that says whether the feed is slow \
+      valueOf("updates applied, last second"),
+      "867 instruments sending 1,451 updates is the pair that says whether the feed is slow \
        or the instruments are quiet",
-    ).toBe("6,200 (7 this tick)");
+    ).toBe("1,451");
+    expect(valueOf("updates in the last frame")).toBe("1");
+  });
+
+  it("shows how far the current sweep of the universe has got", () => {
+    show({ sweep_seen: 4_100, sweeps_completed: 12 });
+
+    expect(valueOf("this sweep: instruments seen at least once")).toBe("4,100 of 4,945");
+    expect(valueOf("sweeps completed")).toBe("12");
   });
 
   it("reads zero when a second passed with no updates", () => {
-    show({ updated_last_second: 0, updates_this_tick: 0 });
+    show({ updated_last_second: 0, updates_last_second: 0, updates_this_tick: 0 });
 
     expect(
-      screen.getByText("0 of 4,945"),
+      valueOf("instruments that sent something, last second"),
       "a silent second must read as silent rather than as the last busy one",
-    ).toBeInTheDocument();
+    ).toBe("0 of 4,945");
   });
 
   it("shows the connection generation so a reconnect is visible", () => {

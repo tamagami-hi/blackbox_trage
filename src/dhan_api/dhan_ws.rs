@@ -74,7 +74,7 @@ pub(crate) async fn ws_dhan_connection(
     state.note(EventKind::Feed, detail);
 
     let since = Instant::now();
-    let mut intervals: Vec<u64> = Vec::with_capacity(256);
+    let mut sweeps: Vec<u64> = Vec::with_capacity(8);
     let mut previous_frame_us: Option<u64> = None;
     let mut reported_spot = false;
     let mut reported_depth = false;
@@ -83,12 +83,12 @@ pub(crate) async fn ws_dhan_connection(
         match message.context("Failed to read Dhan WebSocket message")? {
             Message::Binary(data) => {
                 let frame = decode_frame(&data);
-                intervals.clear();
+                sweeps.clear();
                 let now_us = elapsed_us(since);
                 let gap = frame_gap(previous_frame_us, now_us);
                 previous_frame_us = Some(now_us);
-                let disconnect = market.apply_frame(&frame, now_us, &mut intervals);
-                state.feed_frame(data.len(), market.coverage(), &intervals, gap);
+                let disconnect = market.apply_frame(&frame, now_us, &mut sweeps);
+                state.feed_frame(data.len(), market.coverage(), &sweeps, gap);
 
                 if !reported_spot && let Some(text) = market.first_live_spot(now_us) {
                     println!("First spot tick decoded: {text}");

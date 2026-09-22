@@ -124,6 +124,8 @@ pub(crate) struct MarketDataView {
     pub(crate) updated_last_second: usize,
     pub(crate) updates_last_second: usize,
     pub(crate) updates_this_tick: usize,
+    pub(crate) sweep_seen: usize,
+    pub(crate) sweeps_completed: u64,
     pub(crate) packets: u64,
     pub(crate) unsupported: u64,
     pub(crate) unrouted: u64,
@@ -780,15 +782,15 @@ impl EngineState {
         &self,
         bytes: usize,
         coverage: Coverage,
-        intervals: &[u64],
+        sweeps: &[u64],
         frame_gap_us: Option<u64>,
     ) {
         self.update(move |snapshot, now| {
             if let Some(gap) = frame_gap_us {
                 snapshot.latency.record_frame_interval(gap);
             }
-            for interval in intervals {
-                snapshot.latency.record_tick_interval(*interval);
+            for sweep in sweeps {
+                snapshot.latency.record_sweep_interval(*sweep);
             }
             snapshot.feed.frames += 1;
             snapshot.feed.bytes += bytes as u64;
@@ -799,6 +801,8 @@ impl EngineState {
             snapshot.feed.market_data.updated_last_second = coverage.updated_last_second;
             snapshot.feed.market_data.updates_last_second = coverage.updates_last_second;
             snapshot.feed.market_data.updates_this_tick = coverage.updates_this_tick;
+            snapshot.feed.market_data.sweep_seen = coverage.sweep_seen;
+            snapshot.feed.market_data.sweeps_completed = coverage.sweeps_completed;
             snapshot.feed.market_data.packets = coverage.packets;
             snapshot.feed.market_data.unsupported = coverage.unsupported;
             snapshot.feed.market_data.unrouted = coverage.unrouted;

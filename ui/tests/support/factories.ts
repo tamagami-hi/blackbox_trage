@@ -51,6 +51,8 @@ export function marketData(
     updated_last_second: 4901,
     updates_last_second: 6200,
     updates_this_tick: 7,
+    sweep_seen: 4100,
+    sweeps_completed: 12,
     packets: 18_402,
     unsupported: 0,
     unrouted: 0,
@@ -178,7 +180,7 @@ const NOT_BUILT = { value: null, capability: "not_built" } as const;
 export function metrics(overrides: Partial<MetricsView> = {}): MetricsView {
   return {
     latency: {
-      tick_interval: measurement("instrument tick interval"),
+      sweep_interval: measurement("every instrument updated once"),
       frame_interval: measurement("frame arrival interval"),
       universe_scan: measurement("universe scan", {
         last: NOT_BUILT,

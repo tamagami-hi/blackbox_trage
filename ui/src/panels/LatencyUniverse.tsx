@@ -4,8 +4,11 @@ import { Value, formatInteger, formatMicros } from "../components/Value";
 import { useEngine } from "../stores/engine";
 import type { Measurement, Metric } from "../types/api";
 
-function measured(value: number | null): Metric<number> {
-  return { value, capability: "built" };
+function measured(millis: number | null): Metric<number> {
+  return {
+    value: millis === null ? null : millis * 1_000,
+    capability: "built",
+  };
 }
 
 function Row({ row }: { row: Measurement }) {
@@ -21,13 +24,21 @@ function Row({ row }: { row: Measurement }) {
       <td>
         <Value metric={row.p99} format={formatMicros} />
       </td>
-      <td>{row.samples === 0 ? <span className="value waiting">—</span> : formatInteger(row.samples)}</td>
+      <td>
+        {row.samples === 0 ? (
+          <span className="value waiting">—</span>
+        ) : (
+          formatInteger(row.samples)
+        )}
+      </td>
     </tr>
   );
 }
 
 export const LatencyUniverse = memo(function LatencyUniverse() {
-  const latency = useEngine((store) => store.snapshot?.metrics?.latency ?? null);
+  const latency = useEngine(
+    (store) => store.snapshot?.metrics?.latency ?? null,
+  );
   const frontendLast = useEngine((store) => store.frontendLastMs);
   const frontendP50 = useEngine((store) => store.frontendP50Ms);
   const frontendP99 = useEngine((store) => store.frontendP99Ms);
@@ -58,7 +69,7 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
   };
 
   const rows = [
-    latency.tick_interval,
+    latency.sweep_interval,
     latency.frame_interval,
     latency.universe_scan,
     latency.order_placement,
@@ -68,15 +79,19 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
   ];
 
   return (
-    <Panel title="Latency universe" span={3} aside={<span className="mode">last / p50 / p99</span>}>
+    <Panel
+      title="Latency universe"
+      span={3}
+      aside={<span className="mode">last / p50 / p99</span>}
+    >
       <table className="measurements">
         <thead>
           <tr>
             <th>measurement</th>
             <th>last</th>
-            <th>p50</th>
-            <th>p99</th>
-            <th>n</th>
+            <th>median</th>
+            <th>worst 1%</th>
+            <th>samples</th>
           </tr>
         </thead>
         <tbody>
