@@ -117,6 +117,13 @@ The requested UI reference is retained at
 [Trade controls and runtime pipeline](assets/trade-controls-runtime-pipeline.png).
 The drawing is a functional layout, not a demand to reproduce tiny handwritten text.
 
+**The drawing is stale in one place, confirmed by the operator.** Its Margin Sense node
+says that component "also calculates the entry fee and exit fee for each box." It does
+not and must not. Charges are local, synchronous and versioned, because they sit inside
+the Watcher's expected-net gate, and they already exist in `src/strategy/fees.rs`. Margin
+Sense owns the asynchronous margin and funds calls only. Read §7.4 and §9 over the
+drawing wherever the two disagree.
+
 ## 2. Repository starting point and reconciliation with older material
 
 | Existing area | Verified starting point | Build on it |
