@@ -121,6 +121,8 @@ pub(crate) struct MarketDataView {
     pub(crate) spots_live: usize,
     pub(crate) contracts_live: usize,
     pub(crate) depth_live: usize,
+    pub(crate) updated_last_second: usize,
+    pub(crate) updates_this_tick: usize,
     pub(crate) packets: u64,
     pub(crate) unsupported: u64,
     pub(crate) unrouted: u64,
@@ -785,6 +787,8 @@ impl EngineState {
             snapshot.feed.market_data.spots_live = coverage.spots_live;
             snapshot.feed.market_data.contracts_live = coverage.contracts_live;
             snapshot.feed.market_data.depth_live = coverage.depth_live;
+            snapshot.feed.market_data.updated_last_second = coverage.updated_last_second;
+            snapshot.feed.market_data.updates_this_tick = coverage.updates_this_tick;
             snapshot.feed.market_data.packets = coverage.packets;
             snapshot.feed.market_data.unsupported = coverage.unsupported;
             snapshot.feed.market_data.unrouted = coverage.unrouted;

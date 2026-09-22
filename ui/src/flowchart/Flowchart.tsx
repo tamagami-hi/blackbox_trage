@@ -1,3 +1,4 @@
+import { formatMillis } from "../components/Value";
 import type { CatalogView, StageView } from "../types/api";
 
 const W = 1880;
@@ -71,7 +72,7 @@ function Node({ slot, stage }: { slot: Slot; stage: StageView | undefined }) {
   const status = stage?.status ?? "idle";
   const meta =
     stage !== undefined && stage.status === "done" && stage.duration_ms !== null
-      ? `${stage.duration_ms} ms`
+      ? formatMillis(stage.duration_ms)
       : stage !== undefined && stage.status === "failed"
         ? `${stage.attempts} attempt${stage.attempts === 1 ? "" : "s"}`
         : status;

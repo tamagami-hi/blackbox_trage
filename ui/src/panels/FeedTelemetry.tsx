@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { Facts, Group, Panel } from "../components/Panel";
 import { Pill, booleanTone, databaseTone } from "../components/Pill";
-import { formatBytes, formatInteger } from "../components/Value";
+import { formatBytes, formatInteger, formatMillis } from "../components/Value";
 import { isStale, useEngine } from "../stores/engine";
 
 export const FeedTelemetry = memo(function FeedTelemetry() {
@@ -29,9 +29,8 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
     );
   }
 
-  const { catalog, feed, login, storage } = snapshot;
+  const { feed, storage } = snapshot;
   const market = feed.market_data;
-  const refused = market.unrouted + market.malformed + market.unsupported;
 
   return (
     <Panel
@@ -43,77 +42,28 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
         </Pill>
       }
     >
-      <Group label="Broker session">
-        <Facts
-          rows={[
-            [
-              "dhan login",
-              <Pill tone={login.completed_at_ms === null ? (login.pending ? "busy" : "off") : "good"}>
-                {login.completed_at_ms === null
-                  ? login.pending
-                    ? "in progress"
-                    : "pending"
-                  : "done"}
-              </Pill>,
-            ],
-            ["attempts", `${formatInteger(login.attempts)} (${formatInteger(login.failures)} failed)`],
-          ]}
-        />
-      </Group>
-
       <Group label="Market feed">
         <Facts
           rows={[
-            ["frames", formatInteger(feed.frames)],
-            ["bytes", formatBytes(feed.bytes)],
             [
               "feed age",
-              feedAgeMs === null ? <span className="value waiting">—</span> : `${formatInteger(feedAgeMs)} ms`,
+              feedAgeMs === null ? (
+                <span className="value waiting">—</span>
+              ) : (
+                formatMillis(feedAgeMs)
+              ),
             ],
-            ["disconnects", formatInteger(feed.disconnects)],
-            ["connects", formatInteger(feed.connects)],
             [
-              "subscribe requests",
-              `${formatInteger(feed.subscribed)} sent in ${formatInteger(
-                market.messages_sent,
-              )} messages`,
+              "instruments a second",
+              `${formatInteger(market.updated_last_second)} of ${formatInteger(feed.subscribed)}`,
             ],
-          ]}
-        />
-      </Group>
-
-      <Group label="Market data">
-        <Facts
-          rows={[
+            ["updates a tick", formatInteger(market.updates_this_tick)],
+            ["received", formatBytes(feed.bytes)],
             ["connection generation", formatInteger(market.generation)],
-            ["packets decoded", formatInteger(market.packets)],
             [
-              "spots quoting",
-              `${formatInteger(market.spots_live)} of ${formatInteger(
-                catalog?.spot_instruments ?? 0,
-              )}`,
+              "connects",
+              `${formatInteger(feed.connects)} (${formatInteger(feed.disconnects)} dropped)`,
             ],
-            [
-              "legs quoting",
-              `${formatInteger(market.contracts_live)} of ${formatInteger(
-                catalog?.band_subscribed ?? 0,
-              )}`,
-            ],
-            [
-              "legs with a book",
-              `${formatInteger(market.depth_live)} of ${formatInteger(
-                catalog?.band_subscribed ?? 0,
-              )}`,
-            ],
-            [
-              "packets refused",
-              <span className={refused > 0 ? "error" : undefined}>
-                {`${formatInteger(market.unrouted)} unrouted, ${formatInteger(
-                  market.malformed,
-                )} malformed, ${formatInteger(market.unsupported)} unsupported`}
-              </span>,
-            ],
-            ["length mismatches", formatInteger(market.length_mismatch)],
           ]}
         />
       </Group>

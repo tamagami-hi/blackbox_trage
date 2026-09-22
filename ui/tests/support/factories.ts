@@ -48,6 +48,8 @@ export function marketData(
     spots_live: 215,
     contracts_live: 4730,
     depth_live: 4730,
+    updated_last_second: 4901,
+    updates_this_tick: 7,
     packets: 18_402,
     unsupported: 0,
     unrouted: 0,

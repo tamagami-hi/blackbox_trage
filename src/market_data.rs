@@ -34,6 +34,12 @@ impl Freshness {
         self.stamp.is_some()
     }
 
+    fn counted_in(self, generation: u32, second: u64) -> bool {
+        self.stamp.is_some_and(|stamp| {
+            stamp.generation == generation && stamp.monotonic_ms / 1_000 == second
+        })
+    }
+
     pub(crate) fn age_ms(self, now_ms: u64, generation: u32) -> Option<u64> {
         self.stamp
             .filter(|stamp| stamp.generation == generation)
@@ -68,6 +74,7 @@ pub(crate) struct SpotState {
     pub(crate) source: PriceSource,
     pub(crate) quote_at: Freshness,
     pub(crate) supplemental_at: Freshness,
+    pub(crate) last_update_at: Freshness,
 }
 
 impl SpotState {
@@ -83,6 +90,7 @@ impl SpotState {
             source: PriceSource::RestSeed,
             quote_at: Freshness::default(),
             supplemental_at: Freshness::default(),
+            last_update_at: Freshness::default(),
         }
     }
 
@@ -164,6 +172,7 @@ pub(crate) struct ContractState {
     pub(crate) quote_at: Freshness,
     pub(crate) depth_at: Freshness,
     pub(crate) supplemental_at: Freshness,
+    pub(crate) last_update_at: Freshness,
 }
 
 impl ContractState {
@@ -186,6 +195,7 @@ impl ContractState {
             quote_at: Freshness::default(),
             depth_at: Freshness::default(),
             supplemental_at: Freshness::default(),
+            last_update_at: Freshness::default(),
         }
     }
 
@@ -385,11 +395,19 @@ pub(crate) struct Coverage {
     pub(crate) spots_live: usize,
     pub(crate) contracts_live: usize,
     pub(crate) depth_live: usize,
+    pub(crate) updated_last_second: usize,
+    pub(crate) updates_this_tick: usize,
     pub(crate) packets: u64,
     pub(crate) unsupported: u64,
     pub(crate) unrouted: u64,
     pub(crate) malformed: u64,
     pub(crate) length_mismatch: u64,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct SecondTally {
+    second: u64,
+    instruments: usize,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -409,6 +427,7 @@ pub(crate) struct MarketState {
     routes: HashMap<Route, Location>,
     generation: u32,
     coverage: Coverage,
+    tally: SecondTally,
 }
 
 fn wire_id(security_id: &str) -> Option<i32> {
@@ -429,6 +448,7 @@ impl MarketState {
             routes: HashMap::with_capacity(spots.len() * (full * 2 + 1)),
             generation: 0,
             coverage: Coverage::default(),
+            tally: SecondTally::default(),
         };
         let mut report = UniverseReport {
             chains: ladders.len(),
@@ -547,6 +567,9 @@ impl MarketState {
         self.coverage.spots_live = 0;
         self.coverage.contracts_live = 0;
         self.coverage.depth_live = 0;
+        self.coverage.updated_last_second = 0;
+        self.coverage.updates_this_tick = 0;
+        self.tally = SecondTally::default();
         self.generation
     }
 
@@ -583,7 +606,21 @@ impl MarketState {
         self.coverage.malformed += frame.malformed;
         self.coverage.length_mismatch += frame.length_mismatch;
 
+        let second = now_ms / 1_000;
+        if second != self.tally.second {
+            self.coverage.updated_last_second = if second == self.tally.second + 1 {
+                self.tally.instruments
+            } else {
+                0
+            };
+            self.tally = SecondTally {
+                second,
+                instruments: 0,
+            };
+        }
+
         let mut disconnect = None;
+        let mut routed = 0;
         let stamp = Stamp {
             monotonic_ms: now_ms,
             generation: self.generation,
@@ -594,14 +631,17 @@ impl MarketState {
                 disconnect = Some(reason);
                 continue;
             }
-            if !self.apply(packet, stamp) {
+            if self.apply(packet, stamp, second) {
+                routed += 1;
+            } else {
                 self.coverage.unrouted += 1;
             }
         }
+        self.coverage.updates_this_tick = routed;
         disconnect
     }
 
-    fn apply(&mut self, packet: &Packet, stamp: Stamp) -> bool {
+    fn apply(&mut self, packet: &Packet, stamp: Stamp, second: u64) -> bool {
         let route = Route {
             segment: packet.segment,
             security_id: packet.security_id,
@@ -617,9 +657,15 @@ impl MarketState {
                     return false;
                 };
                 let was_live = state.spot.quote_at.is_live(generation);
-                state.spot = state.spot.updated(&packet.payload, stamp);
+                let counted = state.spot.last_update_at.counted_in(generation, second);
+                let mut next = state.spot.updated(&packet.payload, stamp);
+                next.last_update_at = next.last_update_at.mark(stamp);
+                state.spot = next;
                 if !was_live && state.spot.quote_at.is_live(generation) {
                     self.coverage.spots_live += 1;
+                }
+                if !counted {
+                    self.tally.instruments += 1;
                 }
             }
             Location::Contract {
@@ -635,13 +681,17 @@ impl MarketState {
                     return false;
                 };
                 let previous = *pair.side(option_type);
-                let next = previous.updated(&packet.payload, stamp);
+                let mut next = previous.updated(&packet.payload, stamp);
+                next.last_update_at = next.last_update_at.mark(stamp);
                 *pair.side_mut(option_type) = next;
                 if !previous.quote_at.is_live(generation) && next.quote_at.is_live(generation) {
                     self.coverage.contracts_live += 1;
                 }
                 if !previous.depth_at.is_live(generation) && next.depth_at.is_live(generation) {
                     self.coverage.depth_live += 1;
+                }
+                if !previous.last_update_at.counted_in(generation, second) {
+                    self.tally.instruments += 1;
                 }
             }
         }

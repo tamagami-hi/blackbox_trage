@@ -40,6 +40,8 @@ export interface MarketDataView {
   spots_live: number;
   contracts_live: number;
   depth_live: number;
+  updated_last_second: number;
+  updates_this_tick: number;
   packets: number;
   unsupported: number;
   unrouted: number;

@@ -22,6 +22,7 @@ export function loadedTone(
 
 export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
   const catalog = useEngine((store) => store.snapshot?.catalog ?? null);
+  const feed = useEngine((store) => store.snapshot?.feed ?? null);
 
   if (catalog === null) {
     return (
@@ -54,6 +55,22 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
   );
   const ready = catalog.planned_total > 0;
   const overCapacity = ready && catalog.planned_total > catalog.per_connection;
+  const market = feed?.market_data ?? {
+    generation: 0,
+    messages_sent: 0,
+    spots_live: 0,
+    contracts_live: 0,
+    depth_live: 0,
+    updated_last_second: 0,
+    updates_this_tick: 0,
+    packets: 0,
+    unsupported: 0,
+    unrouted: 0,
+    malformed: 0,
+    length_mismatch: 0,
+  };
+  const subscribed = feed?.subscribed ?? 0;
+  const refused = market.unrouted + market.malformed + market.unsupported;
 
   return (
     <Panel
@@ -109,6 +126,35 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
               catalog.stock_underlyings,
             )} stock`,
           ],
+          [
+            "requested",
+            market.messages_sent === 0
+              ? "nothing sent yet"
+              : `${formatInteger(subscribed)} sent in ${formatInteger(
+                  market.messages_sent,
+                )} messages`,
+          ],
+          [
+            "spots quoting",
+            `${formatInteger(market.spots_live)} of ${formatInteger(catalog.spot_instruments)}`,
+          ],
+          [
+            "legs quoting",
+            `${formatInteger(market.contracts_live)} of ${formatInteger(catalog.band_subscribed)}`,
+          ],
+          [
+            "legs with a book",
+            `${formatInteger(market.depth_live)} of ${formatInteger(catalog.band_subscribed)}`,
+          ],
+          [
+            "packets refused",
+            <span className={refused > 0 ? "error" : undefined}>
+              {`${formatInteger(market.unrouted)} unrouted, ${formatInteger(
+                market.malformed,
+              )} malformed, ${formatInteger(market.unsupported)} unsupported`}
+            </span>,
+          ],
+          ["length mismatches", formatInteger(market.length_mismatch)],
         ]}
       />
 
