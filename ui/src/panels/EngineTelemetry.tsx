@@ -50,6 +50,7 @@ export const EngineTelemetry = memo(function EngineTelemetry() {
             ],
             ["login window", market?.login_window ?? "—"],
             ["market session", market?.market_session ?? "—"],
+            ["feed closes at", market?.feed_closes_at ?? "—"],
             ["resets at", market?.resets_at ?? "—"],
             [
               "holidays configured",

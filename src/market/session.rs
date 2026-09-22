@@ -11,12 +11,14 @@ const UNIVERSE_BUDGET_ENDS_AT: i64 = 8 * 3600 + 50 * 60;
 const FEED_OPENS_AT: i64 = 9 * 3600 + 14 * 60;
 const MARKET_OPENS_AT: i64 = 9 * 3600 + 15 * 60;
 const MARKET_CLOSES_AT: i64 = 15 * 3600 + 30 * 60;
+const FEED_CLOSES_AT: i64 = 15 * 3600 + 43 * 60;
 const RESETS_AT: i64 = 15 * 3600 + 45 * 60;
 
 pub(crate) const LOGIN_LABEL: &str = "08:00-08:30 IST";
 pub(crate) const UNIVERSE_LABEL: &str = "08:45 IST";
 pub(crate) const FEED_LABEL: &str = "09:14 IST";
 pub(crate) const MARKET_LABEL: &str = "09:15-15:30 IST";
+pub(crate) const FEED_CLOSE_LABEL: &str = "15:43 IST";
 pub(crate) const RESET_LABEL: &str = "15:45 IST";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -106,6 +108,19 @@ pub(crate) fn seconds_until_universe_phase(unix_seconds: i64) -> i64 {
 
 pub(crate) fn seconds_until_feed_phase(unix_seconds: i64) -> i64 {
     seconds_until_today(unix_seconds, FEED_OPENS_AT)
+}
+
+pub(crate) fn feed_window_open(unix_seconds: i64) -> bool {
+    clock::second_of_ist_day(unix_seconds) < FEED_CLOSES_AT
+}
+
+pub(crate) fn seconds_until_feed_close(unix_seconds: i64) -> i64 {
+    let second = clock::second_of_ist_day(unix_seconds);
+    if second < FEED_CLOSES_AT {
+        FEED_CLOSES_AT - second
+    } else {
+        clock::SECONDS_PER_DAY - second + FEED_CLOSES_AT
+    }
 }
 
 pub(crate) fn universe_overrun_seconds(unix_seconds: i64) -> i64 {

@@ -83,7 +83,9 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
 
         match outcome {
             Ok(()) => {
-                engine.feed_disconnected("the feed closed cleanly");
+                if engine.snapshot().feed.connected {
+                    engine.feed_disconnected("the feed closed cleanly");
+                }
                 backoff = RETRY_MIN;
             }
             Err(error) => {
@@ -207,6 +209,11 @@ async fn cycle(
             anyhow::bail!(detail);
         }
     };
+
+    if !session::feed_window_open(clock::now_seconds()) {
+        park_until_tomorrow(engine).await;
+        return Ok(());
+    }
 
     let as_of = crate::market::ist_today()?;
     if loaded_for.as_deref() != Some(as_of.as_str()) {
@@ -459,6 +466,22 @@ async fn hold_until(engine: &EngineState, seconds: i64, stage: Stage, label: &st
     engine.set_phase(Phase::LoadingInstruments, detail.clone());
     engine.stage_hold(stage, detail.clone());
     engine.note(EventKind::Phase, detail);
+    tokio::time::sleep(Duration::from_secs(seconds as u64)).await;
+}
+
+async fn park_until_tomorrow(engine: &EngineState) {
+    let seconds = session::seconds_until_login_open(clock::now_seconds()).max(0);
+    let detail = format!(
+        "the feed window closed at {}; nothing reconnects today, so the engine waits {} for the \
+         {} login window",
+        session::FEED_CLOSE_LABEL,
+        clock::describe(seconds),
+        session::LOGIN_LABEL
+    );
+    println!("{detail}");
+    engine.set_phase(Phase::FeedDisconnected, detail.clone());
+    engine.stage_hold(Stage::OptionSubscribe, detail.clone());
+    engine.note(EventKind::Feed, detail);
     tokio::time::sleep(Duration::from_secs(seconds as u64)).await;
 }
 

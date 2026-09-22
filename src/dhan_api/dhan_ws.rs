@@ -1,4 +1,4 @@
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use futures_util::{SinkExt, StreamExt};
@@ -7,6 +7,7 @@ use tokio_tungstenite::{connect_async, tungstenite::Message};
 
 use super::feed_packets::decode_frame;
 use super::instruments::subscription::{MAX_PER_MESSAGE, Subscription};
+use crate::market::{clock, session};
 use crate::market_data::MarketState;
 use crate::pipeline::Stage;
 use crate::server::state::{EngineState, EventKind, now_millis};
@@ -42,6 +43,10 @@ pub(crate) async fn ws_dhan_connection(
     let generation = market.begin_generation();
     let since = Instant::now();
     let origin_ms = now_millis();
+    let closing = tokio::time::sleep(Duration::from_secs(
+        session::seconds_until_feed_close(clock::now_seconds()).max(0) as u64,
+    ));
+    tokio::pin!(closing);
     state.feed_generation(generation, market.coverage(), origin_ms);
     let spots = market.spot_subscriptions();
     let options = market.option_subscriptions();
@@ -80,7 +85,27 @@ pub(crate) async fn ws_dhan_connection(
     let mut reported_spot = false;
     let mut reported_depth = false;
 
-    while let Some(message) = ws_stream.next().await {
+    loop {
+        let message = tokio::select! {
+            biased;
+            () = &mut closing => {
+                let detail = format!(
+                    "the trading day's feed window ended at {}, so the socket is being closed",
+                    session::FEED_CLOSE_LABEL
+                );
+                println!("{detail}");
+                state.note(EventKind::Feed, detail);
+                if let Err(error) = ws_stream.close(None).await {
+                    eprintln!("the Dhan socket would not close cleanly: {error}");
+                }
+                break;
+            }
+            message = ws_stream.next() => match message {
+                Some(message) => message,
+                None => break,
+            },
+        };
+
         match message.context("Failed to read Dhan WebSocket message")? {
             Message::Binary(data) => {
                 let now_us = elapsed_us(since);

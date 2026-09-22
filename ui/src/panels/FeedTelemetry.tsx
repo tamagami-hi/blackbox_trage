@@ -46,14 +46,24 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
 
   const { feed, storage } = snapshot;
   const market = feed.market_data;
+  const schedule = snapshot.market;
+  const shut = schedule !== null && !schedule.feed_window_open;
 
   return (
     <Panel
       title="Feed telemetry"
       span={3}
       aside={
-        <Pill tone={feed.connected ? (stale ? "warn" : "good") : "off"}>
-          {feed.connected ? (stale ? "stale" : "connected") : "disconnected"}
+        <Pill
+          tone={feed.connected ? (stale ? "warn" : "good") : shut ? "neutral" : "off"}
+        >
+          {feed.connected
+            ? stale
+              ? "stale"
+              : "connected"
+            : shut
+              ? "closed for the day"
+              : "disconnected"}
         </Pill>
       }
     >
@@ -82,6 +92,14 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
             [
               "connects",
               `${formatInteger(feed.connects)} (${formatInteger(feed.disconnects)} dropped)`,
+            ],
+            [
+              "closes in",
+              schedule === null || shut ? (
+                <span className="value waiting">—</span>
+              ) : (
+                schedule.until_feed_close
+              ),
             ],
           ]}
         />

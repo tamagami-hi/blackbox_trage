@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import { FeedTelemetry } from "../../src/panels/FeedTelemetry";
 import { resetEngine, useEngine } from "../../src/stores/engine";
-import { feed, frame, marketData, snapshot } from "../support/factories";
+import { feed, frame, market, marketData, snapshot } from "../support/factories";
 
 function valueOf(label: string): string {
   const row = screen.getByText(label).parentElement;
@@ -15,12 +15,14 @@ function valueOf(label: string): string {
 function show(
   overrides: Parameters<typeof marketData>[0] = {},
   feedOverrides = {},
+  scheduleOverrides: Parameters<typeof market>[0] = {},
 ) {
   const published = frame();
   act(() => {
     useEngine.setState({
       snapshot: snapshot({
         feed: feed({ market_data: marketData(overrides), ...feedOverrides }),
+        market: market(scheduleOverrides),
       }),
       feedSilenceLimitMs: published.feed_silence_limit_ms,
     });
@@ -146,5 +148,41 @@ describe("the feed telemetry panel", () => {
       valueOf("silence limit"),
       "the console must print the threshold it uses, not hold a number it never shows",
     ).toBe("40.0 s");
+  });
+
+  it("counts down to the scheduled close while the window is open", () => {
+    show({}, {}, { feed_window_open: true, until_feed_close: "2h 14m" });
+
+    expect(valueOf("closes in")).toBe("2h 14m");
+  });
+
+  it("calls a scheduled close a close rather than a fault", () => {
+    show(
+      {},
+      { connected: false },
+      { feed_window_open: false, until_feed_close: "23h 43m" },
+    );
+
+    expect(
+      screen.getByText("closed for the day"),
+      "after 15:43 a disconnected feed is the schedule working, and reading it as a fault \
+       would send someone looking for a broken socket",
+    ).toBeInTheDocument();
+    expect(screen.queryByText("disconnected")).toBeNull();
+    expect(
+      valueOf("closes in"),
+      "counting down to tomorrow's close from an evening with no socket says nothing",
+    ).toBe("—");
+  });
+
+  it("still reports a fault when the feed drops inside the window", () => {
+    show(
+      {},
+      { connected: false },
+      { feed_window_open: true, until_feed_close: "2h 14m" },
+    );
+
+    expect(screen.getByText("disconnected")).toBeInTheDocument();
+    expect(screen.queryByText("closed for the day")).toBeNull();
   });
 });

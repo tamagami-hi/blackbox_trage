@@ -150,6 +150,9 @@ export interface MarketView {
   tradeable: boolean;
   login_window: string;
   market_session: string;
+  feed_closes_at: string;
+  until_feed_close: string;
+  feed_window_open: boolean;
   resets_at: string;
   next_trading_day: string;
   until_next_session: string;

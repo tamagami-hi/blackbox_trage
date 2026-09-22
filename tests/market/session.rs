@@ -280,3 +280,69 @@ fn the_universe_budget_reports_an_overrun_only_after_it_is_spent() {
     assert_eq!(universe_overrun_seconds(at(MONDAY, 8, 50, 0)), 0);
     assert_eq!(universe_overrun_seconds(at(MONDAY, 8, 51, 30)), 90);
 }
+
+#[test]
+fn the_feed_window_closes_at_fifteen_forty_three_and_stays_closed_all_evening() {
+    assert!(feed_window_open(at(MONDAY, 9, 14, 0)));
+    assert!(feed_window_open(at(MONDAY, 15, 30, 0)));
+    assert!(
+        feed_window_open(at(MONDAY, 15, 42, 59)),
+        "the socket stays open through the last second before the cut"
+    );
+    assert!(!feed_window_open(at(MONDAY, 15, 43, 0)));
+    assert!(
+        !feed_window_open(at(MONDAY, 15, 46, 0)),
+        "the end-of-day reset must not reopen the feed a minute later"
+    );
+    assert!(!feed_window_open(at(MONDAY, 23, 59, 59)));
+    assert!(
+        feed_window_open(at(MONDAY, 0, 0, 0)),
+        "midnight is a new day, so the window is open again and the morning schedule decides \
+         when the socket is built"
+    );
+}
+
+#[test]
+fn the_feed_close_countdown_rolls_to_tomorrow_once_it_has_passed() {
+    assert_eq!(
+        seconds_until_feed_close(at(MONDAY, 9, 14, 0)),
+        6 * 3600 + 29 * 60,
+        "a socket opened at the feed phase has six and a half hours to run"
+    );
+    assert_eq!(seconds_until_feed_close(at(MONDAY, 15, 42, 0)), 60);
+    assert_eq!(
+        seconds_until_feed_close(at(MONDAY, 15, 43, 0)),
+        clock::SECONDS_PER_DAY,
+        "at the cut itself the next cut is a whole day away"
+    );
+    assert_eq!(
+        seconds_until_feed_close(at(MONDAY, 16, 0, 0)),
+        23 * 3600 + 43 * 60
+    );
+}
+
+#[test]
+fn the_feed_closes_before_the_end_of_day_reset_releases_the_universe() {
+    let cut = at(MONDAY, 15, 43, 0);
+    assert!(
+        !reset_due(cut),
+        "the socket must be closed first; a reset that ran first would clear the universe out \
+         from under an open subscription"
+    );
+    assert_eq!(
+        seconds_until_reset(cut),
+        2 * 60,
+        "two minutes separate the close from the reset, which is the room the drain has"
+    );
+}
+
+#[test]
+fn the_feed_close_countdown_never_returns_zero_or_negative() {
+    for minute in 0..(24 * 60) {
+        let wait = seconds_until_feed_close(at(MONDAY, minute / 60, minute % 60, 0));
+        assert!(
+            wait > 0 && wait <= clock::SECONDS_PER_DAY,
+            "minute {minute} produced {wait}, and a zero would fire the deadline immediately"
+        );
+    }
+}
