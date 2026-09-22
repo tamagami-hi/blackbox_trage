@@ -184,6 +184,7 @@ pub(crate) struct ContractState {
     pub(crate) previous_close_units: Option<i64>,
     pub(crate) previous_open_interest: u32,
     pub(crate) depth: Depth,
+    pub(crate) book_revision: u64,
     pub(crate) quote_at: Freshness,
     pub(crate) depth_at: Freshness,
     pub(crate) supplemental_at: Freshness,
@@ -208,6 +209,7 @@ impl ContractState {
             previous_close_units: None,
             previous_open_interest: 0,
             depth: Depth::default(),
+            book_revision: 0,
             quote_at: Freshness::default(),
             depth_at: Freshness::default(),
             supplemental_at: Freshness::default(),
@@ -239,6 +241,7 @@ impl ContractState {
                 quote: book.quote,
                 open_interest: book.open_interest,
                 depth: book.depth,
+                book_revision: self.book_revision.wrapping_add(1),
                 quote_at: self.quote_at.mark(stamp),
                 depth_at: self.depth_at.mark(stamp),
                 ..self
@@ -361,6 +364,7 @@ pub(crate) struct UnderlyingState {
     pub(crate) lot_size: u32,
     pub(crate) strike_step_units: i64,
     pub(crate) subscribed_atm_units: Option<i64>,
+    pub(crate) contract_base: usize,
     pub(crate) spot: SpotState,
     pub(crate) strikes: Vec<StrikePair>,
 }

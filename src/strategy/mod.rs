@@ -4,6 +4,7 @@ pub(crate) mod fees;
 pub(crate) mod money;
 pub(crate) mod oracle;
 pub(crate) mod report;
+pub(crate) mod selector;
 
 #[cfg(test)]
 #[path = "../../tests/support/box_fixtures.rs"]

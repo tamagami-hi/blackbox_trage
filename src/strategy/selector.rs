@@ -1,0 +1,260 @@
+use crate::market_data::snapshot::{EvaluationSnapshot, StrikeSlot, UnderlyingQuote};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ScanBand {
+    One,
+    Two,
+    Three,
+}
+
+impl ScanBand {
+    pub(crate) fn from_env() -> Option<Self> {
+        Self::parse(std::env::var("BLACKBOX_SCAN_BAND").ok()?.trim())
+    }
+
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        match value {
+            "1" | "±1" => Some(Self::One),
+            "2" | "±2" => Some(Self::Two),
+            "3" | "±3" => Some(Self::Three),
+            _ => None,
+        }
+    }
+
+    pub(crate) const fn per_side(self) -> usize {
+        match self {
+            Self::One => 1,
+            Self::Two => 2,
+            Self::Three => 3,
+        }
+    }
+
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::One => "±1",
+            Self::Two => "±2",
+            Self::Three => "±3",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct ScanWindow {
+    pub(crate) underlying: usize,
+    pub(crate) centre_units: i64,
+    pub(crate) strikes: Vec<StrikeSlot>,
+    pub(crate) pairs: Vec<(usize, usize)>,
+    pub(crate) complete: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct SelectorStats {
+    pub(crate) eligible_underlyings: usize,
+    pub(crate) incomplete_windows: usize,
+    pub(crate) unpriced_underlyings: usize,
+    pub(crate) pairs: usize,
+    pub(crate) eligible_strikes: usize,
+    pub(crate) excluded_strikes: usize,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct ScanPlan {
+    pub(crate) universe_version: u64,
+    pub(crate) generation: u32,
+    pub(crate) windows: Vec<ScanWindow>,
+    pub(crate) stats: SelectorStats,
+}
+
+pub(crate) const RECENTRE_NUMERATOR: i64 = 65;
+pub(crate) const RECENTRE_DENOMINATOR: i64 = 100;
+
+pub(crate) fn drifted_past_hysteresis(
+    spot_units: i64,
+    centre_units: i64,
+    strike_step_units: i64,
+) -> bool {
+    if strike_step_units <= 0 {
+        return false;
+    }
+    let distance = spot_units.saturating_sub(centre_units).saturating_abs();
+    distance.saturating_mul(RECENTRE_DENOMINATOR)
+        > strike_step_units.saturating_mul(RECENTRE_NUMERATOR)
+}
+
+pub(crate) fn atm_index(strikes: &[StrikeSlot], spot_units: i64) -> Option<usize> {
+    let mut best: Option<(usize, i64)> = None;
+    for (at, slot) in strikes.iter().enumerate() {
+        let distance = slot
+            .strike_units
+            .saturating_sub(spot_units)
+            .saturating_abs();
+        match best {
+            Some((_, closest)) if distance >= closest => {}
+            _ => best = Some((at, distance)),
+        }
+    }
+    best.map(|(at, _)| at)
+}
+
+fn window_bounds(strikes: usize, centre: usize, per_side: usize) -> (usize, usize) {
+    let first = centre.saturating_sub(per_side);
+    let last = centre
+        .saturating_add(per_side)
+        .min(strikes.saturating_sub(1));
+    (first, last)
+}
+
+pub(crate) fn plan(snapshot: &EvaluationSnapshot, band: ScanBand) -> ScanPlan {
+    let per_side = band.per_side();
+    let required = per_side * 2 + 1;
+    let mut windows = Vec::with_capacity(snapshot.underlyings.len());
+    let mut stats = SelectorStats::default();
+
+    for (at, underlying) in snapshot.underlyings.iter().enumerate() {
+        let Some(window) = build_window(snapshot, underlying, at, per_side, required, &mut stats)
+        else {
+            continue;
+        };
+        stats.pairs += window.pairs.len();
+        if !window.complete {
+            stats.incomplete_windows += 1;
+        }
+        if !window.pairs.is_empty() {
+            stats.eligible_underlyings += 1;
+        }
+        windows.push(window);
+    }
+
+    ScanPlan {
+        universe_version: snapshot.universe_version,
+        generation: snapshot.generation,
+        windows,
+        stats,
+    }
+}
+
+fn build_window(
+    snapshot: &EvaluationSnapshot,
+    underlying: &UnderlyingQuote,
+    at: usize,
+    per_side: usize,
+    required: usize,
+    stats: &mut SelectorStats,
+) -> Option<ScanWindow> {
+    let Some(spot_units) = underlying.spot_units else {
+        stats.unpriced_underlyings += 1;
+        return None;
+    };
+    let centre = atm_index(&underlying.strikes, spot_units)?;
+    let (first, last) = window_bounds(underlying.strikes.len(), centre, per_side);
+
+    let mut strikes = Vec::with_capacity(required);
+    for slot in &underlying.strikes[first..=last] {
+        let both_sided = [slot.call, slot.put].into_iter().all(|index| {
+            snapshot
+                .contract(index)
+                .is_some_and(|quote| quote.book_live && quote.has_two_sided_touch())
+        });
+        if both_sided {
+            stats.eligible_strikes += 1;
+            strikes.push(*slot);
+        } else {
+            stats.excluded_strikes += 1;
+        }
+    }
+
+    let mut pairs = Vec::new();
+    for lower in 0..strikes.len() {
+        for upper in lower + 1..strikes.len() {
+            pairs.push((lower, upper));
+        }
+    }
+
+    Some(ScanWindow {
+        underlying: at,
+        centre_units: underlying.strikes.get(centre)?.strike_units,
+        complete: last - first + 1 == required && strikes.len() == required,
+        strikes,
+        pairs,
+    })
+}
+
+#[derive(Debug)]
+pub(crate) struct Selector {
+    band: Option<ScanBand>,
+    plan: Option<ScanPlan>,
+    recentres: u64,
+    rebuilds: u64,
+}
+
+impl Selector {
+    pub(crate) const fn new(band: Option<ScanBand>) -> Self {
+        Self {
+            band,
+            plan: None,
+            recentres: 0,
+            rebuilds: 0,
+        }
+    }
+
+    pub(crate) fn reconcile(&mut self, snapshot: &EvaluationSnapshot) -> bool {
+        let Some(band) = self.band else {
+            return false;
+        };
+        if !self.needs_rebuild(snapshot) {
+            return false;
+        }
+        if self.plan.is_some() {
+            self.recentres += 1;
+        }
+        self.rebuilds += 1;
+        self.plan = Some(plan(snapshot, band));
+        true
+    }
+
+    fn needs_rebuild(&self, snapshot: &EvaluationSnapshot) -> bool {
+        let Some(current) = &self.plan else {
+            return true;
+        };
+        if current.generation != snapshot.generation
+            || current.universe_version != snapshot.universe_version
+            || current.windows.len() != snapshot.underlyings.len()
+        {
+            return true;
+        }
+        current.windows.iter().any(|window| {
+            snapshot
+                .underlyings
+                .get(window.underlying)
+                .and_then(|underlying| {
+                    let spot = underlying.spot_units?;
+                    Some(drifted_past_hysteresis(
+                        spot,
+                        window.centre_units,
+                        underlying.strike_step_units,
+                    ))
+                })
+                .unwrap_or(false)
+        })
+    }
+
+    pub(crate) fn plan(&self) -> Option<&ScanPlan> {
+        self.plan.as_ref()
+    }
+
+    pub(crate) const fn recentres(&self) -> u64 {
+        self.recentres
+    }
+
+    pub(crate) const fn rebuilds(&self) -> u64 {
+        self.rebuilds
+    }
+
+    pub(crate) fn band_label(&self) -> &'static str {
+        self.band.map_or("unconfigured", ScanBand::label)
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/strategy/selector.rs"]
+mod tests;

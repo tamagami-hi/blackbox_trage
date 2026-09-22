@@ -1,4 +1,4 @@
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 
@@ -14,6 +14,10 @@ const WEEKDAY_NAMES: [&str; 7] = [
     "Friday",
     "Saturday",
 ];
+
+pub(crate) fn elapsed_us(since: Instant) -> u64 {
+    u64::try_from(since.elapsed().as_micros()).unwrap_or(u64::MAX)
+}
 
 pub(crate) fn now_seconds() -> i64 {
     SystemTime::now()

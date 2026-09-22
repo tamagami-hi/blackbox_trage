@@ -1,5 +1,7 @@
 use super::*;
 
+use std::sync::Arc;
+
 use crate::dhan_api::feed_packets::{DepthLevel, DepthSide, decode_frame};
 use crate::dhan_api::instruments::band::{STRIKES_PER_SIDE, ladders};
 use crate::dhan_api::instruments::master::{
@@ -9,6 +11,7 @@ use crate::dhan_api::instruments::segments::ExchangeSegment;
 use crate::dhan_api::instruments::spot::resolve_spots;
 use crate::dhan_api::instruments::subscription::front_expiries;
 use crate::market_data::contract::PriceSource;
+use crate::market_data::snapshot::{ContractQuote, EvaluationSnapshot};
 
 const AS_OF: &str = "2026-09-21";
 const EXPIRY: &str = "2026-09-29";
@@ -967,4 +970,188 @@ fn the_scan_reflects_the_frame_that_triggered_it() {
          triggered must run after its packets rather than before them"
     );
     assert_eq!(activity.oldest_at_us, Some(1_100_000));
+}
+
+fn captured(state: &mut MarketState, now_us: u64) -> EvaluationSnapshot {
+    let mut buffer = EvaluationSnapshot::empty();
+    state.capture_into(&mut buffer, now_us);
+    buffer
+}
+
+fn depth_of(snapshot: &EvaluationSnapshot, security_id: i32) -> ContractQuote {
+    *snapshot
+        .contracts
+        .iter()
+        .find(|quote| quote.security_id == security_id)
+        .expect("the contract is in the projection")
+}
+
+#[test]
+fn a_first_capture_copies_the_whole_universe_and_reports_that_it_did() {
+    let mut fixture = fixture(&[("NIFTY", 24_500), ("BANKNIFTY", 55_000)]);
+    fixture.state.begin_generation();
+
+    let snapshot = captured(&mut fixture.state, 1_000);
+
+    assert!(snapshot.stats.full_copy);
+    assert_eq!(snapshot.stats.sequence, 1);
+    assert_eq!(snapshot.contracts.len(), fixture.state.contracts());
+    assert_eq!(snapshot.stats.copied_contracts, snapshot.contracts.len());
+    assert_eq!(snapshot.stats.tracked_contracts, snapshot.contracts.len());
+    assert_eq!(snapshot.underlyings.len(), 2);
+}
+
+#[test]
+fn a_second_capture_copies_only_what_the_feed_touched() {
+    let mut fixture = fixture(&[("NIFTY", 24_500), ("BANKNIFTY", 55_000)]);
+    fixture.state.begin_generation();
+    let mut buffer = EvaluationSnapshot::empty();
+    fixture.state.capture_into(&mut buffer, 1_000);
+    let tracked = buffer.stats.tracked_contracts;
+    assert!(tracked > 2);
+
+    let id = nifty_call(&fixture.state, 24_500);
+    let mut sweeps = Vec::new();
+    fixture.state.apply_frame(
+        &decode_frame(&full(id, 120.0, 119.0, 600)),
+        2_000,
+        &mut sweeps,
+    );
+
+    fixture.state.capture_into(&mut buffer, 3_000);
+
+    assert!(!buffer.stats.full_copy);
+    assert_eq!(
+        buffer.stats.copied_contracts, 1,
+        "one contract changed, so one record is copied rather than {tracked}"
+    );
+    assert_eq!(buffer.stats.tracked_contracts, tracked);
+    assert_eq!(buffer.stats.sequence, 2);
+}
+
+#[test]
+fn a_capture_after_no_updates_copies_nothing_and_still_advances_its_sequence() {
+    let mut fixture = fixture(&[("NIFTY", 24_500), ("BANKNIFTY", 55_000)]);
+    fixture.state.begin_generation();
+    let mut buffer = EvaluationSnapshot::empty();
+    fixture.state.capture_into(&mut buffer, 1_000);
+
+    fixture.state.capture_into(&mut buffer, 2_000);
+
+    assert_eq!(buffer.stats.copied_contracts, 0);
+    assert_eq!(buffer.stats.copied_underlyings, 0);
+    assert_eq!(buffer.stats.sequence, 2);
+    assert_eq!(buffer.captured_us, 2_000);
+}
+
+#[test]
+fn a_feed_update_cannot_reach_a_snapshot_a_reader_already_holds() {
+    let mut fixture = fixture(&[("NIFTY", 24_500), ("BANKNIFTY", 55_000)]);
+    fixture.state.begin_generation();
+    let id = nifty_call(&fixture.state, 24_500);
+    let mut sweeps = Vec::new();
+    fixture.state.apply_frame(
+        &decode_frame(&full(id, 120.0, 119.0, 600)),
+        1_000,
+        &mut sweeps,
+    );
+
+    let published = Arc::new(captured(&mut fixture.state, 2_000));
+    let held = Arc::clone(&published);
+    let before = depth_of(&held, id);
+    assert_eq!(before.depth[0].bid.quantity, 600);
+
+    fixture.state.apply_frame(
+        &decode_frame(&full(id, 130.0, 129.0, 900)),
+        3_000,
+        &mut sweeps,
+    );
+    let after_owner = captured(&mut fixture.state, 4_000);
+
+    assert_eq!(
+        depth_of(&held, id),
+        before,
+        "applying a frame must not mutate a snapshot a reader is holding"
+    );
+    assert_eq!(depth_of(&after_owner, id).depth[0].bid.quantity, 900);
+    assert!(depth_of(&after_owner, id).book_revision > before.book_revision);
+}
+
+#[test]
+fn a_supplemental_update_does_not_advance_the_book_revision() {
+    let mut fixture = fixture(&[("NIFTY", 24_500), ("BANKNIFTY", 55_000)]);
+    fixture.state.begin_generation();
+    let id = nifty_call(&fixture.state, 24_500);
+    let mut sweeps = Vec::new();
+    fixture.state.apply_frame(
+        &decode_frame(&full(id, 120.0, 119.0, 600)),
+        1_000,
+        &mut sweeps,
+    );
+    let first = captured(&mut fixture.state, 2_000);
+    let revision = depth_of(&first, id).book_revision;
+
+    fixture
+        .state
+        .apply_frame(&decode_frame(&open_interest(id, 4_242)), 3_000, &mut sweeps);
+    let second = captured(&mut fixture.state, 4_000);
+
+    assert_eq!(
+        depth_of(&second, id).book_revision,
+        revision,
+        "open interest is not a book change"
+    );
+    assert_eq!(depth_of(&second, id).depth, depth_of(&first, id).depth);
+}
+
+#[test]
+fn a_new_generation_forces_a_full_copy_and_drops_live_eligibility() {
+    let mut fixture = fixture(&[("NIFTY", 24_500), ("BANKNIFTY", 55_000)]);
+    fixture.state.begin_generation();
+    let id = nifty_call(&fixture.state, 24_500);
+    let mut sweeps = Vec::new();
+    fixture.state.apply_frame(
+        &decode_frame(&full(id, 120.0, 119.0, 600)),
+        1_000,
+        &mut sweeps,
+    );
+    let mut buffer = EvaluationSnapshot::empty();
+    fixture.state.capture_into(&mut buffer, 2_000);
+    assert!(depth_of(&buffer, id).book_live);
+
+    fixture.state.begin_generation();
+    fixture.state.capture_into(&mut buffer, 3_000);
+
+    assert!(buffer.stats.full_copy);
+    let quote = depth_of(&buffer, id);
+    assert!(
+        !quote.book_live,
+        "a reconnect makes the previous connection's book ineligible"
+    );
+    assert_eq!(
+        quote.depth[0].bid.quantity, 600,
+        "the retained value survives; only its liveness is dropped"
+    );
+}
+
+#[test]
+fn the_newest_update_age_is_recorded_rather_than_used_to_reject() {
+    let mut fixture = fixture(&[("NIFTY", 24_500), ("BANKNIFTY", 55_000)]);
+    fixture.state.begin_generation();
+    let id = nifty_call(&fixture.state, 24_500);
+    let mut sweeps = Vec::new();
+    fixture.state.apply_frame(
+        &decode_frame(&full(id, 120.0, 119.0, 600)),
+        1_000,
+        &mut sweeps,
+    );
+
+    let snapshot = captured(&mut fixture.state, 9_000);
+
+    assert_eq!(snapshot.newest_update_us, Some(1_000));
+    assert_eq!(snapshot.stats.newest_update_age_us, Some(8_000));
+    assert!(
+        depth_of(&snapshot, id).book_live,
+        "an eight millisecond age is recorded, never a rejection"
+    );
 }

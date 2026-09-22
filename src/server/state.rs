@@ -10,6 +10,7 @@ use crate::dhan_api::instruments::{Catalog, MAX_CONNECTIONS, MAX_PER_CONNECTION}
 use crate::market::calendar::Holidays;
 use crate::market::session::{self, MarketState};
 use crate::market::{calendar, clock};
+use crate::market_data::snapshot::PublishStats;
 use crate::market_data::{Coverage, Staleness};
 use crate::metrics::MetricsView;
 use crate::metrics::latency::Latency;
@@ -18,6 +19,7 @@ use crate::pipeline::{Pipeline, Stage, Status};
 use crate::storage::activity::{self, Severity};
 use crate::storage::db::Health;
 use crate::storage::{Database, Journal};
+use crate::strategy::selector::Selector;
 
 pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -140,6 +142,30 @@ impl StalenessView {
             .oldest_at_ms
             .map(|at| now_ms.saturating_sub(at).max(0) as u64);
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+pub(crate) struct EvaluationView {
+    pub(crate) captures: u64,
+    pub(crate) deferred_captures: u64,
+    pub(crate) full_copies: u64,
+    pub(crate) buffer_allocations: u64,
+    pub(crate) buffer_reclamations: u64,
+    pub(crate) idle_buffers: usize,
+    pub(crate) sequence: u64,
+    pub(crate) copied_contracts: usize,
+    pub(crate) tracked_contracts: usize,
+    pub(crate) capture_us: u64,
+    pub(crate) newest_update_age_us: Option<u64>,
+    pub(crate) band: &'static str,
+    pub(crate) selector_rebuilds: u64,
+    pub(crate) recentres: u64,
+    pub(crate) eligible_underlyings: usize,
+    pub(crate) incomplete_windows: usize,
+    pub(crate) unpriced_underlyings: usize,
+    pub(crate) pairs: usize,
+    pub(crate) eligible_strikes: usize,
+    pub(crate) excluded_strikes: usize,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize)]
@@ -312,6 +338,7 @@ pub(crate) struct Snapshot {
     pub(crate) as_of: Option<String>,
     pub(crate) catalog: Option<CatalogView>,
     pub(crate) feed: FeedView,
+    pub(crate) evaluation: EvaluationView,
     pub(crate) login: LoginView,
     pub(crate) market: Option<MarketView>,
     pub(crate) metrics: Option<MetricsView>,
@@ -344,6 +371,7 @@ impl Snapshot {
             as_of: None,
             catalog: None,
             feed: FeedView::default(),
+            evaluation: EvaluationView::default(),
             market: None,
             metrics: None,
             switches: Vec::new(),
@@ -871,6 +899,38 @@ impl EngineState {
             snapshot.feed.bytes += bytes as u64;
             snapshot.feed.last_frame_at_ms = Some(now);
             snapshot.feed.market_data.absorb(coverage, origin_ms);
+        });
+    }
+
+    pub(crate) fn feed_snapshot(&self, publish: PublishStats, selector: &Selector) {
+        let band = selector.band_label();
+        let rebuilds = selector.rebuilds();
+        let recentres = selector.recentres();
+        let stats = selector.plan().map(|plan| plan.stats);
+        self.update(move |snapshot, _| {
+            let view = &mut snapshot.evaluation;
+            view.captures = publish.captures;
+            view.deferred_captures = publish.deferred;
+            view.full_copies = publish.full_copies;
+            view.buffer_allocations = publish.allocations;
+            view.buffer_reclamations = publish.reclamations;
+            view.idle_buffers = publish.idle_buffers;
+            view.sequence = publish.last.sequence;
+            view.copied_contracts = publish.last.copied_contracts;
+            view.tracked_contracts = publish.last.tracked_contracts;
+            view.capture_us = publish.last.capture_us;
+            view.newest_update_age_us = publish.last.newest_update_age_us;
+            view.band = band;
+            view.selector_rebuilds = rebuilds;
+            view.recentres = recentres;
+            if let Some(stats) = stats {
+                view.eligible_underlyings = stats.eligible_underlyings;
+                view.incomplete_windows = stats.incomplete_windows;
+                view.unpriced_underlyings = stats.unpriced_underlyings;
+                view.pairs = stats.pairs;
+                view.eligible_strikes = stats.eligible_strikes;
+                view.excluded_strikes = stats.excluded_strikes;
+            }
         });
     }
 

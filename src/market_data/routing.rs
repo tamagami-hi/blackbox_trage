@@ -16,6 +16,7 @@ pub(super) enum Location {
         underlying: usize,
         strike: usize,
         option_type: OptionType,
+        flat: usize,
     },
 }
 

@@ -11,12 +11,23 @@ use super::contract::{
 };
 use super::coverage::{Coverage, SecondTally, Staleness, UniverseReport};
 use super::routing::{Location, Route, wire_id};
+use super::snapshot::{
+    CaptureStats, ContractQuote, EvaluationSnapshot, StrikeSlot, UnderlyingQuote,
+};
 
 #[derive(Clone, Debug)]
 pub(crate) struct MarketState {
     underlyings: Vec<UnderlyingState>,
     routes: HashMap<Route, Location>,
     generation: u32,
+    universe_version: u64,
+    sequence: u64,
+    total_contracts: usize,
+    newest_update_us: Option<u64>,
+    dirty_contracts: Vec<usize>,
+    contract_marked: Vec<bool>,
+    dirty_spots: Vec<usize>,
+    spot_marked: Vec<bool>,
     coverage: Coverage,
     tally: SecondTally,
     sweep: Sweep,
@@ -51,6 +62,14 @@ impl MarketState {
             underlyings: Vec::with_capacity(spots.len()),
             routes: HashMap::with_capacity(spots.len() * (full * 2 + 1)),
             generation: 0,
+            universe_version: 1,
+            sequence: 0,
+            total_contracts: 0,
+            newest_update_us: None,
+            dirty_contracts: Vec::new(),
+            contract_marked: Vec::new(),
+            dirty_spots: Vec::new(),
+            spot_marked: Vec::new(),
             coverage: Coverage::default(),
             tally: SecondTally::default(),
             sweep: Sweep::default(),
@@ -60,6 +79,7 @@ impl MarketState {
             ..UniverseReport::default()
         };
 
+        let mut contract_base = 0_usize;
         for (key, instrument) in spots {
             let Some(spot_id) = wire_id(&instrument.security_id) else {
                 report.unroutable += 1;
@@ -103,8 +123,10 @@ impl MarketState {
                         ),
                         put: ContractState::empty(ladder.segment, put_id, OptionType::Put, terms),
                     });
-                    for (id, option_type) in
+                    for (side, (id, option_type)) in
                         [(call_id, OptionType::Call), (put_id, OptionType::Put)]
+                            .into_iter()
+                            .enumerate()
                     {
                         state.register(
                             Route {
@@ -115,6 +137,7 @@ impl MarketState {
                                 underlying: at,
                                 strike: strike_at,
                                 option_type,
+                                flat: contract_base + strike_at * 2 + side,
                             },
                             &mut report,
                         );
@@ -124,7 +147,8 @@ impl MarketState {
                 report.unpriced.push(key.clone());
             }
 
-            report.legs += strikes.len() * 2;
+            let strike_count = strikes.len();
+            report.legs += strike_count * 2;
             state.register(
                 Route {
                     segment: instrument.segment,
@@ -142,10 +166,18 @@ impl MarketState {
                 lot_size: ladder.map_or(0, |ladder| ladder.lot_size),
                 strike_step_units: ladder.map_or(0, |ladder| ladder.step_units),
                 subscribed_atm_units: atm,
+                contract_base,
                 spot: SpotState::seeded(instrument, spot_id, priced),
                 strikes,
             });
+            contract_base += strike_count * 2;
         }
+
+        state.total_contracts = contract_base;
+        state.contract_marked = vec![false; contract_base];
+        state.spot_marked = vec![false; state.underlyings.len()];
+        state.dirty_contracts = Vec::with_capacity(contract_base);
+        state.dirty_spots = Vec::with_capacity(state.underlyings.len());
 
         (state, report)
     }
@@ -185,8 +217,142 @@ impl MarketState {
             seen: 0,
             started_us: None,
         };
+        self.newest_update_us = None;
+        self.clear_dirty();
         self.refresh_staleness();
         self.generation
+    }
+
+    fn clear_dirty(&mut self) {
+        for flat in self.dirty_contracts.drain(..) {
+            if let Some(marked) = self.contract_marked.get_mut(flat) {
+                *marked = false;
+            }
+        }
+        for underlying in self.dirty_spots.drain(..) {
+            if let Some(marked) = self.spot_marked.get_mut(underlying) {
+                *marked = false;
+            }
+        }
+    }
+
+    pub(crate) fn capture_into(&mut self, buffer: &mut EvaluationSnapshot, now_us: u64) {
+        self.sequence += 1;
+        let full_copy = buffer.generation != self.generation
+            || buffer.universe_version != self.universe_version
+            || buffer.contracts.len() != self.total_contracts
+            || buffer.underlyings.len() != self.underlyings.len();
+
+        let copied_contracts = if full_copy {
+            self.write_everything(buffer);
+            self.total_contracts
+        } else {
+            self.write_dirty(buffer)
+        };
+        let copied_underlyings = if full_copy {
+            self.underlyings.len()
+        } else {
+            self.dirty_spots.len()
+        };
+
+        buffer.sequence = self.sequence;
+        buffer.generation = self.generation;
+        buffer.universe_version = self.universe_version;
+        buffer.captured_us = now_us;
+        buffer.newest_update_us = self.newest_update_us;
+        buffer.stats = CaptureStats {
+            sequence: self.sequence,
+            copied_contracts,
+            copied_underlyings,
+            tracked_contracts: self.total_contracts,
+            full_copy,
+            capture_us: 0,
+            newest_update_age_us: self.newest_update_us.map(|at| now_us.saturating_sub(at)),
+        };
+        self.clear_dirty();
+    }
+
+    fn write_everything(&self, buffer: &mut EvaluationSnapshot) {
+        buffer.contracts.clear();
+        buffer.contracts.reserve(self.total_contracts);
+        buffer.underlyings.clear();
+        buffer.underlyings.reserve(self.underlyings.len());
+
+        for underlying in &self.underlyings {
+            let mut slots = Vec::with_capacity(underlying.strikes.len());
+            for (at, pair) in underlying.strikes.iter().enumerate() {
+                let call = underlying.contract_base + at * 2;
+                slots.push(StrikeSlot {
+                    strike_units: pair.strike_units,
+                    call,
+                    put: call + 1,
+                });
+                buffer
+                    .contracts
+                    .push(self.project(pair.strike_units, &pair.call));
+                buffer
+                    .contracts
+                    .push(self.project(pair.strike_units, &pair.put));
+            }
+            buffer.underlyings.push(UnderlyingQuote {
+                strike_step_units: underlying.strike_step_units,
+                subscribed_atm_units: underlying.subscribed_atm_units,
+                spot_units: underlying.spot.last_price_units,
+                spot_live: underlying.spot.quote_at.is_live(self.generation),
+                strikes: slots,
+            });
+        }
+    }
+
+    fn write_dirty(&self, buffer: &mut EvaluationSnapshot) -> usize {
+        for &flat in &self.dirty_contracts {
+            let Some((strike_units, contract)) = self.contract_at(flat) else {
+                continue;
+            };
+            if let Some(slot) = buffer.contracts.get_mut(flat) {
+                *slot = self.project(strike_units, contract);
+            }
+        }
+        for &at in &self.dirty_spots {
+            let Some(underlying) = self.underlyings.get(at) else {
+                continue;
+            };
+            if let Some(quote) = buffer.underlyings.get_mut(at) {
+                quote.spot_units = underlying.spot.last_price_units;
+                quote.spot_live = underlying.spot.quote_at.is_live(self.generation);
+                quote.subscribed_atm_units = underlying.subscribed_atm_units;
+            }
+        }
+        self.dirty_contracts.len()
+    }
+
+    fn contract_at(&self, flat: usize) -> Option<(i64, &ContractState)> {
+        let underlying = self.underlyings.iter().find(|underlying| {
+            flat >= underlying.contract_base
+                && flat < underlying.contract_base + underlying.strikes.len() * 2
+        })?;
+        let offset = flat - underlying.contract_base;
+        let pair = underlying.strikes.get(offset / 2)?;
+        let contract = if offset.is_multiple_of(2) {
+            &pair.call
+        } else {
+            &pair.put
+        };
+        Some((pair.strike_units, contract))
+    }
+
+    fn project(&self, strike_units: i64, contract: &ContractState) -> ContractQuote {
+        ContractQuote {
+            segment: contract.segment,
+            security_id: contract.security_id,
+            option_type: contract.option_type,
+            strike_units,
+            terms: contract.terms,
+            depth: contract.depth,
+            book_revision: contract.book_revision,
+            book_live: contract.depth_at.is_live(self.generation),
+            observed_us: contract.last_update_at.observed_at(self.generation),
+        }
     }
 
     pub(crate) fn spot_subscriptions(&self) -> Vec<Subscription> {
@@ -346,11 +512,13 @@ impl MarketState {
                 if unswept {
                     self.mark_swept(stamp.monotonic_us);
                 }
+                self.mark_spot_dirty(underlying);
             }
             Location::Contract {
                 underlying,
                 strike,
                 option_type,
+                flat,
             } => {
                 let Some(pair) = self
                     .underlyings
@@ -377,9 +545,32 @@ impl MarketState {
                 if unswept {
                     self.mark_swept(stamp.monotonic_us);
                 }
+                self.mark_contract_dirty(flat);
             }
         }
+        self.newest_update_us = Some(
+            self.newest_update_us
+                .map_or(stamp.monotonic_us, |at| at.max(stamp.monotonic_us)),
+        );
         true
+    }
+
+    fn mark_contract_dirty(&mut self, flat: usize) {
+        if let Some(marked) = self.contract_marked.get_mut(flat)
+            && !*marked
+        {
+            *marked = true;
+            self.dirty_contracts.push(flat);
+        }
+    }
+
+    fn mark_spot_dirty(&mut self, underlying: usize) {
+        if let Some(marked) = self.spot_marked.get_mut(underlying)
+            && !*marked
+        {
+            *marked = true;
+            self.dirty_spots.push(underlying);
+        }
     }
 
     pub(crate) fn first_live_spot(&self, now_us: u64) -> Option<String> {

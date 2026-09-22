@@ -1,6 +1,7 @@
 import type {
   CatalogView,
   EngineEvent,
+  EvaluationView,
   MarketDataView,
   MarketView,
   SwitchKey,
@@ -35,6 +36,34 @@ export function catalog(overrides: Partial<CatalogView> = {}): CatalogView {
     planned_spare: 55,
     per_connection: 5000,
     max_connections: 5,
+    ...overrides,
+  };
+}
+
+export function evaluation(
+  overrides: Partial<EvaluationView> = {},
+): EvaluationView {
+  return {
+    captures: 0,
+    deferred_captures: 0,
+    full_copies: 0,
+    buffer_allocations: 0,
+    buffer_reclamations: 0,
+    idle_buffers: 0,
+    sequence: 0,
+    copied_contracts: 0,
+    tracked_contracts: 0,
+    capture_us: 0,
+    newest_update_age_us: null,
+    band: "unconfigured",
+    selector_rebuilds: 0,
+    recentres: 0,
+    eligible_underlyings: 0,
+    incomplete_windows: 0,
+    unpriced_underlyings: 0,
+    pairs: 0,
+    eligible_strikes: 0,
+    excluded_strikes: 0,
     ...overrides,
   };
 }
@@ -274,6 +303,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     as_of: "2026-09-17",
     catalog: catalog(),
     feed: feed(),
+    evaluation: evaluation(),
     login: login(),
     market: market(),
     metrics: metrics(),

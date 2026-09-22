@@ -63,6 +63,29 @@ export interface MarketDataView {
   length_mismatch: number;
 }
 
+export interface EvaluationView {
+  captures: number;
+  deferred_captures: number;
+  full_copies: number;
+  buffer_allocations: number;
+  buffer_reclamations: number;
+  idle_buffers: number;
+  sequence: number;
+  copied_contracts: number;
+  tracked_contracts: number;
+  capture_us: number;
+  newest_update_age_us: number | null;
+  band: string;
+  selector_rebuilds: number;
+  recentres: number;
+  eligible_underlyings: number;
+  incomplete_windows: number;
+  unpriced_underlyings: number;
+  pairs: number;
+  eligible_strikes: number;
+  excluded_strikes: number;
+}
+
 export interface FeedView {
   connected: boolean;
   connects: number;
@@ -274,6 +297,7 @@ export interface Snapshot {
   as_of: string | null;
   catalog: CatalogView | null;
   feed: FeedView;
+  evaluation: EvaluationView;
   login: LoginView;
   market: MarketView | null;
   metrics: MetricsView | null;

@@ -7,10 +7,13 @@ use tokio_tungstenite::{connect_async, tungstenite::Message};
 
 use super::feed_packets::decode_frame;
 use super::instruments::subscription::{MAX_PER_MESSAGE, Subscription};
+use crate::market::clock::elapsed_us;
 use crate::market::{clock, session};
 use crate::market_data::MarketState;
+use crate::market_data::snapshot::SnapshotPublisher;
 use crate::pipeline::Stage;
 use crate::server::state::{EngineState, EventKind, now_millis};
+use crate::strategy::selector::{ScanBand, Selector};
 use crate::telegram::{Severity, notify};
 
 const DHAN_WEBSOCKET_URL: &str = "wss://api-feed.dhan.co/";
@@ -20,6 +23,7 @@ const REQUEST_FULL: u16 = 21;
 
 const SUBSCRIBE_GAP: Duration = Duration::from_millis(50);
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
+const CAPTURE_FLOOR_US: u64 = 2_000;
 
 struct Sent {
     messages: usize,
@@ -87,6 +91,8 @@ pub(crate) async fn ws_dhan_connection(
     println!("Dhan feed subscribed: {detail}");
     state.note(EventKind::Feed, detail);
 
+    let (mut publisher, snapshots) = SnapshotPublisher::new(CAPTURE_FLOOR_US);
+    let mut selector = Selector::new(ScanBand::from_env());
     let mut sweeps: Vec<u64> = Vec::with_capacity(8);
     let mut previous_frame_us: Option<u64> = None;
     let mut reported_spot = false;
@@ -134,6 +140,12 @@ pub(crate) async fn ws_dhan_connection(
                 let disconnect = market.apply_frame(&frame, now_us, &mut sweeps);
                 let coverage = market.coverage();
                 state.feed_frame(data.len(), coverage, &sweeps, gap, origin_ms);
+
+                if publisher.capture(market, since) {
+                    let snapshot = snapshots.borrow().clone();
+                    selector.reconcile(&snapshot);
+                    state.feed_snapshot(publisher.stats(), &selector);
+                }
 
                 if !delivering && coverage.updates_this_tick > 0 {
                     delivering = true;
@@ -194,10 +206,6 @@ pub(crate) async fn ws_dhan_connection(
     }
 
     Ok(())
-}
-
-fn elapsed_us(since: Instant) -> u64 {
-    u64::try_from(since.elapsed().as_micros()).unwrap_or(u64::MAX)
 }
 
 fn frame_gap(previous_us: Option<u64>, now_us: u64) -> Option<u64> {
