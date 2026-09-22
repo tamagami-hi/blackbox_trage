@@ -150,6 +150,12 @@ impl Pipeline {
         entry.detail = detail;
     }
 
+    pub(crate) fn hold(&mut self, stage: Stage, detail: String) {
+        let entry = self.entry(stage);
+        entry.status = Status::Idle;
+        entry.detail = detail;
+    }
+
     pub(crate) fn reset(&mut self) {
         for entry in &mut self.stages {
             if let Some(reason) = entry.id.reserved_reason() {

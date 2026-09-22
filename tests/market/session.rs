@@ -178,3 +178,105 @@ fn next_trading_day_names_today_during_a_session_and_tomorrow_after_it() {
         "2026-09-21 (Monday)"
     );
 }
+
+#[test]
+fn the_scheduled_login_lands_inside_the_window_and_leaves_room_to_retry() {
+    let first = day_number_of("2026-09-21").unwrap();
+    for day in first..first + 400 {
+        let second = login_second_of_day(day);
+        assert!(
+            (8 * 3600..8 * 3600 + 20 * 60).contains(&second),
+            "day {day} scheduled {second}, which must sit inside 08:00-08:20 so five attempts \
+             still fit before the window closes at 08:30"
+        );
+    }
+}
+
+#[test]
+fn the_scheduled_login_moves_day_to_day_but_never_within_a_day() {
+    let first = day_number_of("2026-09-21").unwrap();
+    let seconds: Vec<i64> = (first..first + 30).map(login_second_of_day).collect();
+
+    assert!(
+        seconds.windows(2).any(|pair| pair[0] != pair[1]),
+        "a fixed second every morning is the signature the randomisation exists to remove"
+    );
+    let distinct: std::collections::BTreeSet<i64> = seconds.iter().copied().collect();
+    assert!(
+        distinct.len() > 25,
+        "thirty days produced only {} distinct times",
+        distinct.len()
+    );
+    assert_eq!(
+        login_second_of_day(first),
+        login_second_of_day(first),
+        "the time must not move across a restart on the same day"
+    );
+}
+
+#[test]
+fn the_countdown_to_the_scheduled_login_reaches_zero_once_it_is_due() {
+    let day = day_number_of(MONDAY).unwrap();
+    let scheduled = login_second_of_day(day);
+    let midnight = day * clock::SECONDS_PER_DAY - clock::IST_OFFSET_SECONDS;
+
+    assert_eq!(
+        seconds_until_scheduled_login(midnight + scheduled - 90),
+        90,
+        "the wait is the gap to today's scheduled second"
+    );
+    assert_eq!(seconds_until_scheduled_login(midnight + scheduled), 0);
+    assert_eq!(
+        seconds_until_scheduled_login(midnight + scheduled + 120),
+        0,
+        "once the scheduled second has passed the login is due now, not tomorrow"
+    );
+}
+
+#[test]
+fn the_universe_and_feed_phases_wait_for_their_hour_and_then_stop_waiting() {
+    assert_eq!(
+        seconds_until_universe_phase(at(MONDAY, 8, 30, 0)),
+        15 * 60,
+        "the instrument download waits for 08:45"
+    );
+    assert_eq!(seconds_until_universe_phase(at(MONDAY, 8, 45, 0)), 0);
+    assert_eq!(
+        seconds_until_universe_phase(at(MONDAY, 11, 0, 0)),
+        0,
+        "a restart after the hour must build the universe now, not sleep until tomorrow"
+    );
+
+    assert_eq!(
+        seconds_until_feed_phase(at(MONDAY, 8, 50, 0)),
+        24 * 60,
+        "the spot poll waits for 09:14"
+    );
+    assert_eq!(seconds_until_feed_phase(at(MONDAY, 9, 14, 0)), 0);
+    assert_eq!(
+        seconds_until_feed_phase(at(MONDAY, 9, 20, 0)),
+        0,
+        "a restart after the open must poll and subscribe immediately"
+    );
+}
+
+#[test]
+fn the_feed_phase_starts_before_the_market_opens() {
+    assert!(
+        seconds_until_feed_phase(at(MONDAY, 9, 14, 0)) == 0
+            && state_at(at(MONDAY, 9, 14, 0), &Holidays::default()) == MarketState::PreOpen,
+        "the socket must be subscribed while the market is still pre-open, or the first trades \
+         of the day arrive before anything is listening"
+    );
+    assert_eq!(
+        state_at(at(MONDAY, 9, 15, 0), &Holidays::default()),
+        MarketState::Open
+    );
+}
+
+#[test]
+fn the_universe_budget_reports_an_overrun_only_after_it_is_spent() {
+    assert_eq!(universe_overrun_seconds(at(MONDAY, 8, 49, 59)), 0);
+    assert_eq!(universe_overrun_seconds(at(MONDAY, 8, 50, 0)), 0);
+    assert_eq!(universe_overrun_seconds(at(MONDAY, 8, 51, 30)), 90);
+}

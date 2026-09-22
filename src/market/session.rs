@@ -5,11 +5,17 @@ use super::clock;
 
 const LOGIN_OPENS_AT: i64 = 8 * 3600;
 const LOGIN_CLOSES_AT: i64 = 8 * 3600 + 30 * 60;
+const LOGIN_RETRY_RESERVE: i64 = 10 * 60;
+const UNIVERSE_OPENS_AT: i64 = 8 * 3600 + 45 * 60;
+const UNIVERSE_BUDGET_ENDS_AT: i64 = 8 * 3600 + 50 * 60;
+const FEED_OPENS_AT: i64 = 9 * 3600 + 14 * 60;
 const MARKET_OPENS_AT: i64 = 9 * 3600 + 15 * 60;
 const MARKET_CLOSES_AT: i64 = 15 * 3600 + 30 * 60;
 const RESETS_AT: i64 = 15 * 3600 + 45 * 60;
 
 pub(crate) const LOGIN_LABEL: &str = "08:00-08:30 IST";
+pub(crate) const UNIVERSE_LABEL: &str = "08:45 IST";
+pub(crate) const FEED_LABEL: &str = "09:14 IST";
 pub(crate) const MARKET_LABEL: &str = "09:15-15:30 IST";
 pub(crate) const RESET_LABEL: &str = "15:45 IST";
 
@@ -63,6 +69,51 @@ pub(crate) fn state_at(unix_seconds: i64, holidays: &Holidays) -> MarketState {
 
 pub(crate) fn login_window_open(unix_seconds: i64) -> bool {
     (LOGIN_OPENS_AT..LOGIN_CLOSES_AT).contains(&clock::second_of_ist_day(unix_seconds))
+}
+
+pub(crate) fn login_second_of_day(day_number: i64) -> i64 {
+    let span = (LOGIN_CLOSES_AT - LOGIN_OPENS_AT - LOGIN_RETRY_RESERVE) as u64;
+    LOGIN_OPENS_AT + (scatter(day_number) % span) as i64
+}
+
+pub(crate) fn seconds_until_scheduled_login(unix_seconds: i64) -> i64 {
+    let scheduled = login_second_of_day(clock::ist_day_number(unix_seconds));
+    (scheduled - clock::second_of_ist_day(unix_seconds)).max(0)
+}
+
+pub(crate) fn scheduled_login_label(unix_seconds: i64) -> String {
+    let second = login_second_of_day(clock::ist_day_number(unix_seconds));
+    format!(
+        "{:02}:{:02}:{:02} IST",
+        second / 3600,
+        (second % 3600) / 60,
+        second % 60
+    )
+}
+
+fn scatter(day_number: i64) -> u64 {
+    let mut value = (day_number as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    value ^= value >> 30;
+    value = value.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    value ^= value >> 27;
+    value = value.wrapping_mul(0x94D0_49BB_1331_11EB);
+    value ^ (value >> 31)
+}
+
+pub(crate) fn seconds_until_universe_phase(unix_seconds: i64) -> i64 {
+    seconds_until_today(unix_seconds, UNIVERSE_OPENS_AT)
+}
+
+pub(crate) fn seconds_until_feed_phase(unix_seconds: i64) -> i64 {
+    seconds_until_today(unix_seconds, FEED_OPENS_AT)
+}
+
+pub(crate) fn universe_overrun_seconds(unix_seconds: i64) -> i64 {
+    (clock::second_of_ist_day(unix_seconds) - UNIVERSE_BUDGET_ENDS_AT).max(0)
+}
+
+fn seconds_until_today(unix_seconds: i64, target: i64) -> i64 {
+    (target - clock::second_of_ist_day(unix_seconds)).max(0)
 }
 
 pub(crate) fn login_window_passed(unix_seconds: i64) -> bool {

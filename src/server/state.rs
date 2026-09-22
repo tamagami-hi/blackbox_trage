@@ -723,6 +723,11 @@ impl EngineState {
         self.update(move |snapshot, _| snapshot.pipeline.block(stage, detail.clone()));
     }
 
+    pub(crate) fn stage_hold(&self, stage: Stage, detail: impl Into<String>) {
+        let detail = truncate(&detail.into());
+        self.update(move |snapshot, _| snapshot.pipeline.hold(stage, detail.clone()));
+    }
+
     pub(crate) fn session_reset(&self, day: &str) {
         let day = day.to_owned();
         self.update(move |snapshot, now| {

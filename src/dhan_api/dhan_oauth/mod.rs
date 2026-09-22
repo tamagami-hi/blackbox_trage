@@ -186,6 +186,25 @@ async fn scheduled_login(engine: &EngineState) -> Result<DhanSession> {
         let mut attempt = 0u32;
         let mut last_error = String::new();
 
+        let scheduled = market::seconds_until_scheduled_login(clock::now_seconds());
+        if scheduled > 0 {
+            let remaining = clock::describe(scheduled);
+            let detail = format!(
+                "today's login is scheduled for {}, {remaining} away, inside the {} window",
+                market::scheduled_login_label(clock::now_seconds()),
+                market::LOGIN_LABEL
+            );
+            engine.set_phase(Phase::Authenticating, detail.clone());
+            engine.stage_hold(Stage::AutoLogin, detail);
+            engine.login_window_wait(Some(remaining));
+            let requested = wait_or_request(engine, Duration::from_secs(scheduled as u64)).await;
+            engine.login_window_wait(None);
+            if let Some(drive) = requested {
+                return login(engine, drive).await;
+            }
+            continue;
+        }
+
         while attempt < MAX_WINDOW_ATTEMPTS && market::login_window_open(clock::now_seconds()) {
             attempt += 1;
             match login(engine, LoginDrive::Scheduled).await {

@@ -15,6 +15,7 @@ use crate::dhan_api::instruments::subscription::{
 };
 use crate::dhan_api::instruments::{Catalog, build_catalog, load_instrument_master};
 use crate::market::clock;
+use crate::market::session;
 use crate::market_data::MarketState;
 use crate::pipeline::Stage;
 use crate::server::report::report_catalog;
@@ -209,6 +210,15 @@ async fn cycle(
 
     let as_of = crate::market::ist_today()?;
     if loaded_for.as_deref() != Some(as_of.as_str()) {
+        hold_until(
+            engine,
+            session::seconds_until_universe_phase(clock::now_seconds()),
+            Stage::InstrumentDownload,
+            session::UNIVERSE_LABEL,
+            "the instrument download",
+        )
+        .await;
+
         engine.set_phase(Phase::LoadingInstruments, format!("trading day {as_of}"));
         match load_universe(engine, &as_of).await {
             Ok(catalog) => {
@@ -219,6 +229,28 @@ async fn cycle(
                 }
                 prune_daily_data(engine).await;
                 engine.set_catalog(&as_of, &catalog);
+
+                let overrun = session::universe_overrun_seconds(clock::now_seconds());
+                if overrun > 0 {
+                    engine.note(
+                        EventKind::Problem,
+                        format!(
+                            "the instrument universe finished {} past its 08:50 budget, so the \
+                             feed phase has less room than intended",
+                            clock::describe(overrun)
+                        ),
+                    );
+                }
+
+                hold_until(
+                    engine,
+                    session::seconds_until_feed_phase(clock::now_seconds()),
+                    Stage::SpotPrices,
+                    session::FEED_LABEL,
+                    "the spot price poll",
+                )
+                .await;
+
                 *market = build_option_universe(engine, &credentials, &catalog).await;
                 *loaded_for = Some(as_of.clone());
             }
@@ -412,6 +444,22 @@ async fn build_option_universe(
     }
 
     Some(market)
+}
+
+async fn hold_until(engine: &EngineState, seconds: i64, stage: Stage, label: &str, what: &str) {
+    if seconds <= 0 {
+        return;
+    }
+    let detail = format!(
+        "holding until {label} before {what}; {} away, so the band is centred on the freshest \
+         price the market offers",
+        clock::describe(seconds)
+    );
+    println!("{detail}");
+    engine.set_phase(Phase::LoadingInstruments, detail.clone());
+    engine.stage_hold(stage, detail.clone());
+    engine.note(EventKind::Phase, detail);
+    tokio::time::sleep(Duration::from_secs(seconds as u64)).await;
 }
 
 pub(crate) async fn load_universe(engine: &EngineState, as_of: &str) -> Result<Catalog> {
