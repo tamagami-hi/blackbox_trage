@@ -163,6 +163,7 @@ pub(crate) struct MarketDataView {
     pub(crate) malformed: u64,
     pub(crate) length_mismatch: u64,
     pub(crate) depth_unordered: u64,
+    pub(crate) negative_quantity: u64,
 }
 
 impl MarketDataView {
@@ -184,6 +185,7 @@ impl MarketDataView {
         self.malformed = coverage.malformed;
         self.length_mismatch = coverage.length_mismatch;
         self.depth_unordered = coverage.depth_unordered;
+        self.negative_quantity = coverage.negative_quantity;
     }
 
     fn age(&mut self, now_ms: i64) {
@@ -788,6 +790,11 @@ impl EngineState {
                 now,
             );
         });
+    }
+
+    pub(crate) fn stage_progress(&self, stage: Stage, detail: impl Into<String>) {
+        let detail = truncate(&detail.into());
+        self.update(move |snapshot, _| snapshot.pipeline.progress(stage, detail.clone()));
     }
 
     pub(crate) fn stage_blocked(&self, stage: Stage, detail: impl Into<String>) {

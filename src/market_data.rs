@@ -446,6 +446,7 @@ pub(crate) struct Coverage {
     pub(crate) malformed: u64,
     pub(crate) length_mismatch: u64,
     pub(crate) depth_unordered: u64,
+    pub(crate) negative_quantity: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -686,6 +687,7 @@ impl MarketState {
         self.coverage.malformed += frame.malformed;
         self.coverage.length_mismatch += frame.length_mismatch;
         self.coverage.depth_unordered += frame.depth_unordered;
+        self.coverage.negative_quantity += frame.negative_quantity;
 
         let second = now_us / 1_000_000;
         let rolled = second != self.tally.second;

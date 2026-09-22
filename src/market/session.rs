@@ -18,6 +18,7 @@ pub(crate) const LOGIN_LABEL: &str = "08:00-08:30 IST";
 pub(crate) const UNIVERSE_LABEL: &str = "08:45 IST";
 pub(crate) const FEED_LABEL: &str = "09:14 IST";
 pub(crate) const MARKET_LABEL: &str = "09:15-15:30 IST";
+pub(crate) const MARKET_CLOSE_LABEL: &str = "15:30 IST";
 pub(crate) const FEED_CLOSE_LABEL: &str = "15:43 IST";
 pub(crate) const RESET_LABEL: &str = "15:45 IST";
 
@@ -112,6 +113,10 @@ pub(crate) fn seconds_until_feed_phase(unix_seconds: i64) -> i64 {
 
 pub(crate) fn feed_window_open(unix_seconds: i64) -> bool {
     clock::second_of_ist_day(unix_seconds) < FEED_CLOSES_AT
+}
+
+pub(crate) fn market_closed(unix_seconds: i64) -> bool {
+    clock::second_of_ist_day(unix_seconds) >= MARKET_CLOSES_AT
 }
 
 pub(crate) fn seconds_until_feed_close(unix_seconds: i64) -> i64 {

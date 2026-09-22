@@ -114,10 +114,30 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
             );
         }
 
-        println!("retrying in {}s", backoff.as_secs());
+        let now = clock::now_seconds();
+        let parked = session::feed_window_open(now) && session::market_closed(now);
+        let wait = if parked {
+            let remaining = session::seconds_until_feed_close(now).max(0);
+            let detail = format!(
+                "the market closed at {}, so the feed carries nothing worth reconnecting for; \
+                 waiting {} for the {} close rather than retrying into a silent socket",
+                session::MARKET_CLOSE_LABEL,
+                clock::describe(remaining),
+                session::FEED_CLOSE_LABEL
+            );
+            println!("{detail}");
+            engine.note(EventKind::Feed, detail);
+            Duration::from_secs(remaining as u64)
+        } else {
+            println!("retrying in {}s", backoff.as_secs());
+            backoff
+        };
+
         tokio::select! {
-            () = tokio::time::sleep(backoff) => {
-                backoff = (backoff * 2).min(RETRY_MAX);
+            () = tokio::time::sleep(wait) => {
+                if !parked {
+                    backoff = (backoff * 2).min(RETRY_MAX);
+                }
             }
             () = engine.wait_for_login_request() => {
                 println!("a login was requested; retrying now");

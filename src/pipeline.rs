@@ -124,6 +124,10 @@ impl Pipeline {
         entry.detail = String::new();
     }
 
+    pub(crate) fn progress(&mut self, stage: Stage, detail: String) {
+        self.entry(stage).detail = detail;
+    }
+
     pub(crate) fn finish(&mut self, stage: Stage, detail: String, now_ms: i64) {
         let entry = self.entry(stage);
         if entry.started_at_ms.is_none() {

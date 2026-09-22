@@ -18,6 +18,9 @@ const DHAN_WEBSOCKET_URL: &str = "wss://api-feed.dhan.co/";
 const REQUEST_TICKER: u16 = 15;
 const REQUEST_FULL: u16 = 21;
 
+const SUBSCRIBE_GAP: Duration = Duration::from_millis(50);
+const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
+
 struct Sent {
     messages: usize,
     instruments: usize,
@@ -76,26 +79,22 @@ pub(crate) async fn ws_dhan_connection(
         sent.instruments,
         sent.messages
     );
-    state.stage_done(Stage::OptionSubscribe, detail.clone());
+    state.stage_progress(
+        Stage::OptionSubscribe,
+        format!("{detail}; waiting for the first routed packet"),
+    );
     state.feed_subscribed(sent.instruments, sent.messages, sent.largest);
     println!("Dhan feed subscribed: {detail}");
     state.note(EventKind::Feed, detail);
-    notify(
-        Severity::Info,
-        format!(
-            "the Dhan market feed is live: {} spots in Ticker and {} option legs in Full, {} \
-             instruments subscribed over {} messages on one connection, generation {generation}",
-            spots.len(),
-            options.len(),
-            sent.instruments,
-            sent.messages
-        ),
-    );
 
     let mut sweeps: Vec<u64> = Vec::with_capacity(8);
     let mut previous_frame_us: Option<u64> = None;
     let mut reported_spot = false;
     let mut reported_depth = false;
+    let mut delivering = false;
+    let mut keepalive = tokio::time::interval(KEEPALIVE_INTERVAL);
+    keepalive.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    keepalive.tick().await;
 
     loop {
         let message = tokio::select! {
@@ -112,6 +111,13 @@ pub(crate) async fn ws_dhan_connection(
                 }
                 break;
             }
+            _ = keepalive.tick() => {
+                ws_stream
+                    .send(Message::Ping(Vec::new().into()))
+                    .await
+                    .context("could not send a keepalive ping to Dhan")?;
+                continue;
+            }
             message = ws_stream.next() => match message {
                 Some(message) => message,
                 None => break,
@@ -126,14 +132,38 @@ pub(crate) async fn ws_dhan_connection(
                 let frame = decode_frame(&data);
                 sweeps.clear();
                 let disconnect = market.apply_frame(&frame, now_us, &mut sweeps);
-                state.feed_frame(data.len(), market.coverage(), &sweeps, gap, origin_ms);
+                let coverage = market.coverage();
+                state.feed_frame(data.len(), coverage, &sweeps, gap, origin_ms);
 
-                if !reported_spot && let Some(text) = market.first_live_spot(now_us) {
+                if !delivering && coverage.updates_this_tick > 0 {
+                    delivering = true;
+                    let detail = format!(
+                        "{} instruments subscribed over {} messages; first routed packet {}ms \
+                         after the socket opened, generation {generation}",
+                        sent.instruments,
+                        sent.messages,
+                        now_us / 1_000
+                    );
+                    state.stage_done(Stage::OptionSubscribe, detail.clone());
+                    println!("Dhan feed delivering: {detail}");
+                    notify(
+                        Severity::Info,
+                        format!("the Dhan market feed is live and delivering: {detail}"),
+                    );
+                }
+
+                if !reported_spot
+                    && coverage.spots_live > 0
+                    && let Some(text) = market.first_live_spot(now_us)
+                {
                     println!("First spot tick decoded: {text}");
                     state.note(EventKind::Feed, format!("first spot tick: {text}"));
                     reported_spot = true;
                 }
-                if !reported_depth && let Some(text) = market.first_live_book(now_us) {
+                if !reported_depth
+                    && coverage.depth_live > 0
+                    && let Some(text) = market.first_live_book(now_us)
+                {
                     println!("First option book decoded: {text}");
                     state.note(EventKind::Feed, format!("first option book: {text}"));
                     reported_depth = true;
@@ -195,6 +225,9 @@ where
 
     for (code, instruments) in [(REQUEST_TICKER, spots), (REQUEST_FULL, options)] {
         for batch in instruments.chunks(MAX_PER_MESSAGE) {
+            if sent.messages > 0 {
+                tokio::time::sleep(SUBSCRIBE_GAP).await;
+            }
             let message = Message::Text(subscribe_request(code, batch).into());
             if let Err(error) = socket.send(message).await {
                 return Err((

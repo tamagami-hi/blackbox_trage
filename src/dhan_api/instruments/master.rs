@@ -295,7 +295,7 @@ fn is_valid_security_id(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 10
         && value.bytes().all(|byte| byte.is_ascii_digit())
-        && value.parse::<u32>().is_ok_and(|id| id > 0)
+        && value.parse::<i32>().is_ok_and(|id| id > 0)
 }
 
 fn parse_strike(value: &str) -> Option<i64> {

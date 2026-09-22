@@ -118,16 +118,22 @@ pub(crate) struct Frame {
     pub(crate) malformed: u64,
     pub(crate) length_mismatch: u64,
     pub(crate) depth_unordered: u64,
+    pub(crate) negative_quantity: u64,
 }
 
 struct Reader<'frame> {
     bytes: &'frame [u8],
     at: usize,
+    negative_quantity: u64,
 }
 
 impl<'frame> Reader<'frame> {
     const fn new(bytes: &'frame [u8]) -> Self {
-        Self { bytes, at: 0 }
+        Self {
+            bytes,
+            at: 0,
+            negative_quantity: 0,
+        }
     }
 
     fn take<const N: usize>(&mut self) -> Option<[u8; N]> {
@@ -159,11 +165,18 @@ impl<'frame> Reader<'frame> {
     }
 
     fn quantity32(&mut self) -> Option<u32> {
-        self.i32().map(|value| u32::try_from(value).unwrap_or(0))
+        let value = self.i32()?;
+        match u32::try_from(value) {
+            Ok(quantity) => Some(quantity),
+            Err(_) => {
+                self.negative_quantity += 1;
+                Some(0)
+            }
+        }
     }
 
     fn quantity16(&mut self) -> Option<u16> {
-        self.i16().map(|value| u16::try_from(value).unwrap_or(0))
+        self.take::<2>().map(u16::from_le_bytes)
     }
 }
 
@@ -204,10 +217,10 @@ pub(crate) fn decode_frame(bytes: &[u8]) -> Frame {
             break;
         }
 
-        match (
-            ExchangeSegment::from_code(segment_code),
-            payload(code, &mut reader),
-        ) {
+        let decoded = payload(code, &mut reader);
+        frame.negative_quantity += reader.negative_quantity;
+
+        match (ExchangeSegment::from_code(segment_code), decoded) {
             (Some(segment), Some(payload)) => match &payload {
                 Payload::Full(book) if !depth_is_ordered(&book.depth) => {
                     frame.depth_unordered += 1;

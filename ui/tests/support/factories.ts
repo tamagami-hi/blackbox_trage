@@ -62,6 +62,7 @@ export function marketData(
     malformed: 0,
     length_mismatch: 0,
     depth_unordered: 0,
+    negative_quantity: 0,
     ...overrides,
   };
 }

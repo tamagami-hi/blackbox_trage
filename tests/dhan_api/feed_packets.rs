@@ -395,6 +395,28 @@ fn a_negative_wire_quantity_reads_as_no_quantity() {
         !depth[0].bid.is_available(),
         "a side with no quantity is unavailable, not free"
     );
+    assert_eq!(
+        frame.negative_quantity, 1,
+        "zeroing the level is right, but it must be counted rather than silent"
+    );
+}
+
+#[test]
+fn a_last_quantity_above_the_signed_ceiling_reads_as_itself_not_as_zero() {
+    let mut bytes = full(OPTION_ID, 100.0);
+    bytes[12..14].copy_from_slice(&40_000u16.to_le_bytes());
+
+    let frame = decode_frame(&bytes);
+    let Payload::Full(book) = &frame.packets[0].payload else {
+        panic!("expected a full payload");
+    };
+
+    assert_eq!(
+        book.quote.last_quantity, 40_000,
+        "lot sizes above 3,500 make a 40,000 unit trade ordinary, and reading the \
+         field signed turned it into no trade at all"
+    );
+    assert_eq!(frame.negative_quantity, 0);
 }
 
 #[test]
