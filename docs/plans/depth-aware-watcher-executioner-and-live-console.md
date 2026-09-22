@@ -177,7 +177,7 @@ remain visible profile choices or proposed defaults, not hidden guesses.
 | --- | --- |
 | Entry Gate | Rupees of expected net for the complete configured-size box, matching reference semantics generalized beyond one lot. Confirm UI units before activation. |
 | Safety buffer | Whole-box rupee deduction from entry expected net; not margin or a realised fee. |
-| Slippage input | Present separate entry/exit rupee allowances under one “Slippage” group; reference has two allowances. Do not silently apply one field twice. |
+| Slippage input | **Decided: both allowances are kept.** Entry and exit slippage are each deducted from `N_detected`, matching the reference, and each is separately configurable under one “Slippage” group. The drawing's single field is a layout choice, not a decision to apply one number twice; if one input drives both, the UI says so. The post-fill rule is unchanged and is a different question: `N_entry` drops the entry allowance because the actual deterioration is already inside `D_filled`, so keeping it there would be the double count the reference's own TASK 1 exists to remove. |
 | Margin P&L adjustment | Proposed: realised net gains/losses since a recorded budget baseline, including abort/unwind costs; no unrealised compounding. |
 | Duplication | Proposed: multiple distinct boxes per underlying versus one active/in-flight box per underlying. Repeated same-box entries remain blocked until resolved; pyramiding requires explicit agreement. |
 | Reset | Proposed: restore selected profile's last saved values in the draft; not factory defaults or live-state rollback. |
@@ -417,6 +417,19 @@ entry when N_detected is below EntryGate. Equality at the expected-net gate pass
 Missing fees or incomplete prices produce unavailable economics, not zero costs.
 Validity, margin, permissions, and duplicate controls are additional requirements.
 Do not port the old independent ₹1,200 gross prefilter or legacy second net threshold.
+
+That prohibition is not because the prefilter is sloppy. The reference defends it as a
+safe lower bound, and its own comment is convincing: the real gate needs
+`requiredNetProfit + charges + executionCost + buffer` of gross, which is strictly more
+than the prefilter, so the prefilter cannot discard a box that would have qualified. The
+argument holds only while `minGrossEdge <= requiredNetProfit`, and nothing enforces that.
+Both default to ₹1,200, so it sits exactly on the boundary. Raise the prefilter above the
+net gate and it begins discarding boxes that would have passed, leaving
+`reject: "below_gross_prefilter"` as the only trace. A derived bound is safe; a configured
+constant that happens to sit below the gate is safe only by convention, and conventions
+are not checked at three in the afternoon. That is the distinction §8 draws between a
+proven optimistic bound and an arbitrary threshold, and it is why this gate is dropped
+rather than tuned.
 
 F_entry_est prices proposed entry orders locally. For reference-compatible initial
 F_exit_est, reverse transaction sides at the same proposed entry prices/quantities;
