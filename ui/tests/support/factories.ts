@@ -53,6 +53,8 @@ export function marketData(
     updates_this_tick: 7,
     sweep_seen: 4100,
     sweeps_completed: 12,
+    oldest_update_age_us: 2_400_000,
+    never_updated: 0,
     packets: 18_402,
     unsupported: 0,
     unrouted: 0,

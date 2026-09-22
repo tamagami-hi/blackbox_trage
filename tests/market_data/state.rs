@@ -809,3 +809,89 @@ fn a_reconnect_abandons_the_sweep_in_flight() {
         "the new connection must cover every instrument again before a sweep counts"
     );
 }
+
+#[test]
+fn the_oldest_update_is_the_worst_staleness_in_the_whole_universe() {
+    let mut built = fixture(&[("NIFTY", 25_000), ("BANKNIFTY", 55_000)]);
+    built.state.begin_generation();
+    let ids = every_security_id(&built.state);
+    let mut sweeps = Vec::new();
+
+    assert_eq!(
+        built.state.coverage().oldest_update_age_us,
+        None,
+        "nothing has updated, so there is no staleness to report yet"
+    );
+    assert_eq!(built.state.coverage().never_updated, ids.len());
+
+    drive(&mut built.state, &ids, 1_000_000, &mut sweeps);
+    built.state.apply_frame(
+        &decode_frame(&ticker(IDX_I, 13, 25_000.0)),
+        3_000_000,
+        &mut sweeps,
+    );
+
+    let coverage = built.state.coverage();
+    assert_eq!(
+        coverage.never_updated, 0,
+        "every instrument has spoken once"
+    );
+    assert_eq!(
+        coverage.oldest_update_age_us,
+        Some(2_000_000),
+        "the first instrument driven was at 1.0s and the scan ran at 3.0s, so the worst \
+         staleness is two seconds even though most legs are fresher"
+    );
+}
+
+#[test]
+fn an_instrument_that_never_speaks_is_counted_rather_than_hidden() {
+    let mut built = fixture(&[("NIFTY", 25_000), ("BANKNIFTY", 55_000)]);
+    built.state.begin_generation();
+    let ids = every_security_id(&built.state);
+    let mut sweeps = Vec::new();
+
+    drive(
+        &mut built.state,
+        &ids[..ids.len() - 2],
+        1_000_000,
+        &mut sweeps,
+    );
+    built.state.apply_frame(
+        &decode_frame(&ticker(IDX_I, 13, 25_000.0)),
+        4_000_000,
+        &mut sweeps,
+    );
+
+    let coverage = built.state.coverage();
+    assert_eq!(
+        coverage.never_updated, 2,
+        "two legs have sent nothing, and the oldest reading cannot speak for them"
+    );
+    assert!(coverage.oldest_update_age_us.is_some());
+}
+
+#[test]
+fn a_reconnect_makes_every_instrument_unheard_from_again() {
+    let mut built = fixture(&[("NIFTY", 25_000), ("BANKNIFTY", 55_000)]);
+    built.state.begin_generation();
+    let ids = every_security_id(&built.state);
+    let mut sweeps = Vec::new();
+
+    drive(&mut built.state, &ids, 1_000_000, &mut sweeps);
+    built.state.apply_frame(
+        &decode_frame(&ticker(IDX_I, 13, 25_000.0)),
+        3_000_000,
+        &mut sweeps,
+    );
+    assert_eq!(built.state.coverage().never_updated, 0);
+
+    built.state.begin_generation();
+
+    let coverage = built.state.coverage();
+    assert_eq!(
+        coverage.oldest_update_age_us, None,
+        "quotes from the previous connection cannot vouch for freshness on this one"
+    );
+    assert_eq!(coverage.never_updated, ids.len());
+}

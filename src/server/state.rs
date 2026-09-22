@@ -126,6 +126,8 @@ pub(crate) struct MarketDataView {
     pub(crate) updates_this_tick: usize,
     pub(crate) sweep_seen: usize,
     pub(crate) sweeps_completed: u64,
+    pub(crate) oldest_update_age_us: Option<u64>,
+    pub(crate) never_updated: usize,
     pub(crate) packets: u64,
     pub(crate) unsupported: u64,
     pub(crate) unrouted: u64,
@@ -803,6 +805,8 @@ impl EngineState {
             snapshot.feed.market_data.updates_this_tick = coverage.updates_this_tick;
             snapshot.feed.market_data.sweep_seen = coverage.sweep_seen;
             snapshot.feed.market_data.sweeps_completed = coverage.sweeps_completed;
+            snapshot.feed.market_data.oldest_update_age_us = coverage.oldest_update_age_us;
+            snapshot.feed.market_data.never_updated = coverage.never_updated;
             snapshot.feed.market_data.packets = coverage.packets;
             snapshot.feed.market_data.unsupported = coverage.unsupported;
             snapshot.feed.market_data.unrouted = coverage.unrouted;

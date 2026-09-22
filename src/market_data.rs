@@ -404,6 +404,8 @@ pub(crate) struct Coverage {
     pub(crate) updates_this_tick: usize,
     pub(crate) sweep_seen: usize,
     pub(crate) sweeps_completed: u64,
+    pub(crate) oldest_update_age_us: Option<u64>,
+    pub(crate) never_updated: usize,
     pub(crate) packets: u64,
     pub(crate) unsupported: u64,
     pub(crate) unrouted: u64,
@@ -598,6 +600,8 @@ impl MarketState {
         self.coverage.updates_last_second = 0;
         self.coverage.updates_this_tick = 0;
         self.coverage.sweep_seen = 0;
+        self.coverage.oldest_update_age_us = None;
+        self.coverage.never_updated = self.routes.len();
         self.tally = SecondTally::default();
         self.sweep = Sweep {
             id: self.sweep.id.wrapping_add(1),
@@ -655,6 +659,7 @@ impl MarketState {
                 instruments: 0,
                 updates: 0,
             };
+            self.refresh_oldest(now_us);
         }
 
         let mut disconnect = None;
@@ -680,6 +685,27 @@ impl MarketState {
         self.coverage.updates_this_tick = routed;
         self.coverage.sweep_seen = self.sweep.seen;
         disconnect
+    }
+
+    fn refresh_oldest(&mut self, now_us: u64) {
+        let generation = self.generation;
+        let mut oldest: Option<u64> = None;
+        let mut never = 0usize;
+
+        let mut consider = |freshness: Freshness| match freshness.age_us(now_us, generation) {
+            Some(age) => oldest = Some(oldest.map_or(age, |current: u64| current.max(age))),
+            None => never += 1,
+        };
+        for underlying in &self.underlyings {
+            consider(underlying.spot.last_update_at);
+            for pair in &underlying.strikes {
+                consider(pair.call.last_update_at);
+                consider(pair.put.last_update_at);
+            }
+        }
+
+        self.coverage.oldest_update_age_us = oldest;
+        self.coverage.never_updated = never;
     }
 
     fn close_sweep(&mut self, now_us: u64, sweeps: &mut Vec<u64>) {

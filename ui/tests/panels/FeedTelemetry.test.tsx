@@ -68,8 +68,29 @@ describe("the feed telemetry panel", () => {
   it("shows how far the current sweep of the universe has got", () => {
     show({ sweep_seen: 4_100, sweeps_completed: 12 });
 
-    expect(valueOf("seen so far")).toBe("4,100 of 4,945");
-    expect(valueOf("completed")).toBe("12");
+    expect(valueOf("seen this sweep")).toBe("4,100 of 4,945");
+    expect(valueOf("sweeps completed")).toBe("12");
+  });
+
+  it("reports the worst staleness in the universe", () => {
+    show({ oldest_update_age_us: 2_400_000, never_updated: 0 });
+
+    expect(
+      valueOf("oldest update"),
+      "every instrument has updated within this long, which is the bound a four-leg box cares about",
+    ).toBe("2.40 s");
+  });
+
+  it("will not let the oldest reading speak for instruments that never reported", () => {
+    show({ oldest_update_age_us: 2_400_000, never_updated: 3 });
+
+    expect(valueOf("oldest update")).toBe("2.40 s (3 never)");
+  });
+
+  it("waits rather than claiming freshness before anything has arrived", () => {
+    show({ oldest_update_age_us: null, never_updated: 4_945 });
+
+    expect(valueOf("oldest update")).toBe("—");
   });
 
   it("reads zero when a second passed with no updates", () => {

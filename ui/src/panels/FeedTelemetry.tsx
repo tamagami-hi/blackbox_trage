@@ -1,7 +1,12 @@
 import { memo } from "react";
 import { Facts, Group, Panel } from "../components/Panel";
 import { Pill, booleanTone, databaseTone } from "../components/Pill";
-import { formatBytes, formatInteger, formatMillis } from "../components/Value";
+import {
+  formatBytes,
+  formatInteger,
+  formatMicros,
+  formatMillis,
+} from "../components/Value";
 import { isStale, useEngine } from "../stores/engine";
 
 export const FeedTelemetry = memo(function FeedTelemetry() {
@@ -85,14 +90,26 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
         />
       </Group>
 
-      <Group label="Universe sweep">
+      <Group label="Universe coverage">
         <Facts
           rows={[
             [
-              "seen so far",
+              "oldest update",
+              market.oldest_update_age_us === null ? (
+                <span className="value waiting">—</span>
+              ) : (
+                `${formatMicros(market.oldest_update_age_us)}${
+                  market.never_updated === 0
+                    ? ""
+                    : ` (${formatInteger(market.never_updated)} never)`
+                }`
+              ),
+            ],
+            [
+              "seen this sweep",
               `${formatInteger(market.sweep_seen)} of ${formatInteger(feed.subscribed)}`,
             ],
-            ["completed", formatInteger(market.sweeps_completed)],
+            ["sweeps completed", formatInteger(market.sweeps_completed)],
           ]}
         />
       </Group>

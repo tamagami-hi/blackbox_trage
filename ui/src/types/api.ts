@@ -45,6 +45,8 @@ export interface MarketDataView {
   updates_this_tick: number;
   sweep_seen: number;
   sweeps_completed: number;
+  oldest_update_age_us: number | null;
+  never_updated: number;
   packets: number;
   unsupported: number;
   unrouted: number;
