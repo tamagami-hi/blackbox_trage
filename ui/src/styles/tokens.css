@@ -36,6 +36,8 @@
 
   --label: 12rem;
   --row: 18px;
+  --log-day: 2.125rem;
+  --log-days-visible: 3;
 
   --fs-micro: 10px;
   --fs-label: 11px;

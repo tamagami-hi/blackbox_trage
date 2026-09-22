@@ -132,9 +132,13 @@ export const ActivityLog = memo(function ActivityLog() {
         )
       }
     >
-      {days.map((day) => (
-        <Day key={day} day={day} />
-      ))}
+      {days.length === 0 ? null : (
+        <div className="log-days">
+          {days.map((day) => (
+            <Day key={day} day={day} />
+          ))}
+        </div>
+      )}
 
       <div className="log-scroll">
         <table className="log-table">

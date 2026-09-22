@@ -488,6 +488,15 @@
   text-align: left;
 }
 
+.log-days {
+  max-height: calc(var(--log-day) * var(--log-days-visible));
+  overflow-y: auto;
+}
+
+.log-days:has(.log-day[open]) {
+  max-height: 26rem;
+}
+
 .log-day {
   border: 1px solid var(--rule);
   background: var(--nested);
