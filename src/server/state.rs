@@ -162,6 +162,7 @@ pub(crate) struct MarketDataView {
     pub(crate) unrouted: u64,
     pub(crate) malformed: u64,
     pub(crate) length_mismatch: u64,
+    pub(crate) depth_unordered: u64,
 }
 
 impl MarketDataView {
@@ -182,6 +183,7 @@ impl MarketDataView {
         self.unrouted = coverage.unrouted;
         self.malformed = coverage.malformed;
         self.length_mismatch = coverage.length_mismatch;
+        self.depth_unordered = coverage.depth_unordered;
     }
 
     fn age(&mut self, now_ms: i64) {

@@ -4,8 +4,8 @@ pub(crate) fn report_catalog(catalog: &Catalog) {
     let report = &catalog.report;
 
     println!(
-        "Front-expiry universe as of {}: {} indices, {} F&O stocks",
-        report.as_of, report.index_underlyings, report.stock_underlyings
+        "Front-expiry universe as of {}: {} indices, {} F&O stocks, nothing expiring before {}",
+        report.as_of, report.index_underlyings, report.stock_underlyings, report.earliest_expiry
     );
 
     println!(
@@ -38,6 +38,13 @@ pub(crate) fn report_catalog(catalog: &Catalog) {
         println!(
             "                 over one connection by {} instruments",
             catalog.planned_total() - MAX_PER_CONNECTION
+        );
+    }
+
+    if report.inconsistent_ladders > 0 {
+        println!(
+            "  {} chain(s) dropped for disagreeing on lot size or tick size across the expiry",
+            report.inconsistent_ladders
         );
     }
 

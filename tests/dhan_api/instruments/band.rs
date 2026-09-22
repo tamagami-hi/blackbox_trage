@@ -12,6 +12,8 @@ fn contract(symbol: &str, strike: f64, option_type: OptionType, id: &str) -> Opt
         strike_units: to_strike_units(strike),
         option_type,
         lot_size: 50,
+        tick_size_units: 5_000,
+        freeze_quantity: 100_000,
         kind: ChainKind::Stock,
     }
 }

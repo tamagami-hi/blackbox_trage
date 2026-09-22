@@ -40,29 +40,49 @@ fn day_bytes() -> Vec<u8> {
     bytes
 }
 
-fn depth_bytes() -> Vec<u8> {
+const ABSENT_PRICE: f32 = 0.0;
+
+fn ordered_prices() -> [(f32, f32); DEPTH_LEVELS] {
+    [
+        (100.00, 100.10),
+        (99.95, 100.15),
+        (99.90, 100.20),
+        (99.85, 100.25),
+        (99.80, 100.30),
+    ]
+}
+
+fn depth_bytes_priced(prices: [(f32, f32); DEPTH_LEVELS]) -> Vec<u8> {
     let mut bytes = Vec::new();
-    for level in 0..DEPTH_LEVELS {
+    for (level, (bid, ask)) in prices.iter().enumerate() {
         let step = level as i32;
         bytes.extend_from_slice(&(1_200 + step * 100).to_le_bytes());
         bytes.extend_from_slice(&(900 + step * 100).to_le_bytes());
         bytes.extend_from_slice(&(7i16 + step as i16).to_le_bytes());
         bytes.extend_from_slice(&(4i16 + step as i16).to_le_bytes());
-        bytes.extend_from_slice(&(100.0f32 - level as f32 * 0.05).to_le_bytes());
-        bytes.extend_from_slice(&(100.10f32 + level as f32 * 0.05).to_le_bytes());
+        bytes.extend_from_slice(&bid.to_le_bytes());
+        bytes.extend_from_slice(&ask.to_le_bytes());
     }
     bytes
 }
 
-fn full(security_id: i32, last_price: f32) -> Vec<u8> {
+fn depth_bytes() -> Vec<u8> {
+    depth_bytes_priced(ordered_prices())
+}
+
+fn full_with_depth(security_id: i32, last_price: f32, depth: &[u8]) -> Vec<u8> {
     let mut bytes = header(8, FULL_BYTES, NSE_FNO, security_id);
     bytes.extend_from_slice(&quote_head_bytes(last_price));
     bytes.extend_from_slice(&55_000i32.to_le_bytes());
     bytes.extend_from_slice(&61_000i32.to_le_bytes());
     bytes.extend_from_slice(&48_000i32.to_le_bytes());
     bytes.extend_from_slice(&day_bytes());
-    bytes.extend_from_slice(&depth_bytes());
+    bytes.extend_from_slice(depth);
     bytes
+}
+
+fn full(security_id: i32, last_price: f32) -> Vec<u8> {
+    full_with_depth(security_id, last_price, &depth_bytes())
 }
 
 fn quote(security_id: i32, last_price: f32) -> Vec<u8> {
@@ -156,6 +176,79 @@ fn a_full_packet_carries_every_depth_level_with_its_quantities_and_order_counts(
         "the touch must not cross, or bid and ask are swapped in the layout"
     );
     assert!(depth.iter().all(|level| level.bid.is_available()));
+}
+
+#[test]
+fn a_book_whose_levels_run_in_order_decodes_without_an_ordering_fault() {
+    let frame = decode_frame(&full(OPTION_ID, 100.05));
+
+    assert_eq!(frame.packets.len(), 1);
+    assert_eq!(frame.depth_unordered, 0);
+}
+
+#[test]
+fn a_book_whose_bids_stop_descending_is_refused_rather_than_priced() {
+    let mut prices = ordered_prices();
+    prices[3].0 = 100.05;
+    let mut bytes = full_with_depth(OPTION_ID, 100.05, &depth_bytes_priced(prices));
+    bytes.extend_from_slice(&ticker(NIFTY_SPOT, 24_800.0, 1));
+
+    let frame = decode_frame(&bytes);
+
+    assert_eq!(frame.depth_unordered, 1);
+    assert_eq!(
+        frame.packets.len(),
+        1,
+        "a refused book must not cost the packets behind it, so framing still advances by \
+         the documented length"
+    );
+    assert_eq!(frame.packets[0].security_id, NIFTY_SPOT);
+    assert_eq!(frame.malformed, 0);
+}
+
+#[test]
+fn a_book_whose_asks_stop_ascending_is_refused_rather_than_priced() {
+    let mut prices = ordered_prices();
+    prices[2].1 = 100.05;
+
+    let frame = decode_frame(&full_with_depth(
+        OPTION_ID,
+        100.05,
+        &depth_bytes_priced(prices),
+    ));
+
+    assert!(
+        frame.packets.is_empty(),
+        "walking five levels in array order assumes they climb, so a book that does not \
+         must never reach the evaluator"
+    );
+    assert_eq!(frame.depth_unordered, 1);
+}
+
+#[test]
+fn absent_depth_levels_between_priced_ones_do_not_read_as_an_unordered_book() {
+    let mut prices = ordered_prices();
+    prices[1] = (ABSENT_PRICE, ABSENT_PRICE);
+    prices[3].0 = ABSENT_PRICE;
+
+    let frame = decode_frame(&full_with_depth(
+        OPTION_ID,
+        100.05,
+        &depth_bytes_priced(prices),
+    ));
+
+    assert_eq!(
+        frame.depth_unordered, 0,
+        "a thin book is legitimate, and an empty level carries no price to compare"
+    );
+    assert_eq!(frame.packets.len(), 1);
+    let Payload::Full(book) = &frame.packets[0].payload else {
+        panic!("expected a full payload");
+    };
+    assert_eq!(book.depth[1].bid.price_units, None);
+    assert_eq!(book.depth[1].ask.price_units, None);
+    assert_eq!(book.depth[3].bid.price_units, None);
+    assert_eq!(book.depth[4].bid.price_units, units(f64::from(99.80f32)));
 }
 
 #[test]

@@ -18,6 +18,8 @@ pub(crate) struct Ladder {
     pub(crate) expiry: String,
     pub(crate) kind: ChainKind,
     pub(crate) lot_size: u32,
+    pub(crate) tick_size_units: i64,
+    pub(crate) freeze_quantity: u32,
     pub(crate) step_units: i64,
     strikes: Vec<i64>,
     pairs: BTreeMap<i64, Pair>,
@@ -92,6 +94,19 @@ fn on_scheme(strikes: Vec<i64>, step: i64) -> Vec<i64> {
 fn ladder_of(contracts: &[&super::master::OptionContract]) -> Option<Ladder> {
     let first = contracts.first()?;
 
+    let lot_size = first.lot_size;
+    let tick_size_units = first.tick_size_units;
+    if contracts.iter().any(|contract| {
+        contract.lot_size != lot_size || contract.tick_size_units != tick_size_units
+    }) {
+        return None;
+    }
+    let freeze_quantity = contracts
+        .iter()
+        .filter_map(|contract| (contract.freeze_quantity > 0).then_some(contract.freeze_quantity))
+        .min()
+        .unwrap_or(0);
+
     let mut calls: BTreeMap<i64, String> = BTreeMap::new();
     let mut puts: BTreeMap<i64, String> = BTreeMap::new();
     for contract in contracts {
@@ -131,7 +146,9 @@ fn ladder_of(contracts: &[&super::master::OptionContract]) -> Option<Ladder> {
         segment: first.segment,
         expiry: first.expiry.clone(),
         kind: first.kind,
-        lot_size: first.lot_size,
+        lot_size,
+        tick_size_units,
+        freeze_quantity,
         step_units: step,
         strikes,
         pairs,
@@ -140,13 +157,13 @@ fn ladder_of(contracts: &[&super::master::OptionContract]) -> Option<Ladder> {
 
 pub(crate) fn ladders(
     master: &InstrumentMaster,
-    as_of: &str,
+    earliest_expiry: &str,
     resolved: &BTreeMap<UnderlyingKey, SpotInstrument>,
     front: &BTreeMap<UnderlyingKey, String>,
-) -> BTreeMap<UnderlyingKey, Ladder> {
+) -> (BTreeMap<UnderlyingKey, Ladder>, usize) {
     let mut grouped: BTreeMap<UnderlyingKey, Vec<&super::master::OptionContract>> = BTreeMap::new();
     for contract in &master.options {
-        if contract.expiry.as_str() < as_of {
+        if contract.expiry.as_str() < earliest_expiry {
             continue;
         }
         let key = UnderlyingKey::new(contract.segment, contract.underlying_symbol.as_str());
@@ -159,10 +176,17 @@ pub(crate) fn ladders(
         grouped.entry(key).or_default().push(contract);
     }
 
-    grouped
-        .into_iter()
-        .filter_map(|(key, contracts)| ladder_of(&contracts).map(|ladder| (key, ladder)))
-        .collect()
+    let mut ladders = BTreeMap::new();
+    let mut inconsistent = 0;
+    for (key, contracts) in grouped {
+        match ladder_of(&contracts) {
+            Some(ladder) => {
+                ladders.insert(key, ladder);
+            }
+            None => inconsistent += 1,
+        }
+    }
+    (ladders, inconsistent)
 }
 
 #[cfg(test)]

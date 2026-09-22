@@ -42,3 +42,21 @@ fn replacing_an_existing_master_leaves_no_half_written_file() {
         "the second write must fully replace the first, not overlay it"
     );
 }
+
+#[tokio::test]
+async fn todays_master_on_disk_is_reused_instead_of_downloaded_again() {
+    let directory = tempfile::tempdir().unwrap();
+    let existing = directory.path().join("2026-09-21.csv");
+    std::fs::write(&existing, vec![b'x'; 4096]).unwrap();
+
+    let outcome = instrument_master_in(directory.path(), "2026-09-21")
+        .await
+        .unwrap();
+
+    assert!(
+        outcome.reused,
+        "a master already on disk must be reported as reused, never fetched again"
+    );
+    assert_eq!(outcome.path, existing);
+    assert_eq!(outcome.bytes, 4096);
+}

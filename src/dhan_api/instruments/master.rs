@@ -8,6 +8,11 @@ use crate::market::parse_iso_date;
 pub(crate) const STRIKE_SCALE: f64 = 100_000.0;
 
 const MAX_PRICE: f64 = 100_000_000.0;
+const MAX_LOT_SIZE: f64 = 1_000_000.0;
+const MAX_FREEZE_QUANTITY: f64 = 1_000_000_000.0;
+const PAISE_TO_PRICE_UNITS: f64 = 1_000.0;
+const MIN_TICK_UNITS: i64 = 100;
+const MAX_TICK_UNITS: i64 = 1_000_000;
 
 pub(crate) fn to_strike_units(price: f64) -> i64 {
     (price * STRIKE_SCALE).round() as i64
@@ -60,6 +65,8 @@ pub(crate) struct OptionContract {
     pub(crate) strike_units: i64,
     pub(crate) option_type: OptionType,
     pub(crate) lot_size: u32,
+    pub(crate) tick_size_units: i64,
+    pub(crate) freeze_quantity: u32,
     pub(crate) kind: ChainKind,
 }
 
@@ -91,6 +98,10 @@ pub(crate) struct ParseReport {
     pub(crate) skipped_bad_expiry: usize,
     pub(crate) skipped_bad_strike: usize,
     pub(crate) skipped_bad_option_type: usize,
+    pub(crate) skipped_missing_underlying: usize,
+    pub(crate) skipped_bad_lot_size: usize,
+    pub(crate) skipped_bad_tick_size: usize,
+    pub(crate) unstated_freeze_quantity: usize,
     pub(crate) skipped_unsupported_segment: usize,
     pub(crate) skipped_duplicate: usize,
 }
@@ -108,6 +119,8 @@ const COLUMNS: &[(&str, &[&str])] = &[
     ("STRIKE_PRICE", &["SEM_STRIKE_PRICE"]),
     ("OPTION_TYPE", &["SEM_OPTION_TYPE"]),
     ("LOT_SIZE", &["SEM_LOT_UNITS"]),
+    ("TICK_SIZE", &["SEM_TICK_SIZE"]),
+    ("SM_FREEZE_QTY", &["FREEZE_QTY", "SEM_FREEZE_QTY"]),
 ];
 
 struct Header {
@@ -123,6 +136,8 @@ struct Header {
     strike_price: Option<usize>,
     option_type: Option<usize>,
     lot_size: Option<usize>,
+    tick_size: Option<usize>,
+    freeze_quantity: Option<usize>,
 }
 
 pub(crate) fn load_instrument_master(path: impl AsRef<Path>) -> Result<InstrumentMaster> {
@@ -193,8 +208,22 @@ pub(crate) fn parse_instrument_master(text: &str) -> Result<InstrumentMaster> {
                     continue;
                 };
                 if underlying_symbol.is_empty() {
-                    master.report.skipped_bad_option_type += 1;
+                    master.report.skipped_missing_underlying += 1;
                     continue;
+                }
+                let Some(lot_size) = parse_lot_size(header.field(&cells, header.lot_size)) else {
+                    master.report.skipped_bad_lot_size += 1;
+                    continue;
+                };
+                let Some(tick_size_units) = parse_tick_size(header.field(&cells, header.tick_size))
+                else {
+                    master.report.skipped_bad_tick_size += 1;
+                    continue;
+                };
+                let freeze_quantity =
+                    parse_freeze_quantity(header.field(&cells, header.freeze_quantity));
+                if freeze_quantity.is_none() {
+                    master.report.unstated_freeze_quantity += 1;
                 }
 
                 master.options.push(OptionContract {
@@ -207,7 +236,9 @@ pub(crate) fn parse_instrument_master(text: &str) -> Result<InstrumentMaster> {
                     expiry: expiry.to_owned(),
                     strike_units,
                     option_type,
-                    lot_size: parse_lot_size(header.field(&cells, header.lot_size)),
+                    lot_size,
+                    tick_size_units,
+                    freeze_quantity: freeze_quantity.unwrap_or(0),
                     kind,
                 });
                 master.report.option_rows += 1;
@@ -268,8 +299,27 @@ fn is_valid_security_id(value: &str) -> bool {
 }
 
 fn parse_strike(value: &str) -> Option<i64> {
-    let price = value.trim().parse::<f64>().ok()?;
-    (price.is_finite() && price > 0.0).then(|| to_strike_units(price))
+    to_price_units(value.trim().parse::<f64>().ok()?)
+}
+
+fn parse_tick_size(value: &str) -> Option<i64> {
+    let paise = value.trim().parse::<f64>().ok()?;
+    if !paise.is_finite() || paise <= 0.0 {
+        return None;
+    }
+    let units = (paise * PAISE_TO_PRICE_UNITS).round() as i64;
+    (MIN_TICK_UNITS..=MAX_TICK_UNITS)
+        .contains(&units)
+        .then_some(units)
+}
+
+fn parse_freeze_quantity(value: &str) -> Option<u32> {
+    let quantity = value.trim().parse::<f64>().ok()?;
+    (quantity.is_finite()
+        && quantity > 0.0
+        && quantity.fract() == 0.0
+        && quantity <= MAX_FREEZE_QUANTITY)
+        .then_some(quantity as u32)
 }
 
 fn parse_option_type(value: &str) -> Option<OptionType> {
@@ -280,13 +330,10 @@ fn parse_option_type(value: &str) -> Option<OptionType> {
     }
 }
 
-fn parse_lot_size(value: &str) -> u32 {
-    value
-        .trim()
-        .parse::<f64>()
-        .ok()
-        .filter(|size| size.is_finite() && *size >= 0.0 && size.fract() == 0.0)
-        .map_or(0, |size| size as u32)
+fn parse_lot_size(value: &str) -> Option<u32> {
+    let size = value.trim().parse::<f64>().ok()?;
+    (size.is_finite() && size > 0.0 && size.fract() == 0.0 && size <= MAX_LOT_SIZE)
+        .then_some(size as u32)
 }
 
 impl Header {
@@ -315,6 +362,8 @@ impl Header {
             strike_price: resolved[9],
             option_type: resolved[10],
             lot_size: resolved[11],
+            tick_size: resolved[12],
+            freeze_quantity: resolved[13],
         }
     }
 

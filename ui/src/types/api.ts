@@ -58,6 +58,7 @@ export interface MarketDataView {
   unsupported: number;
   unrouted: number;
   malformed: number;
+  depth_unordered: number;
   length_mismatch: number;
 }
 

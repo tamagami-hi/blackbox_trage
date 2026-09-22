@@ -117,6 +117,7 @@ pub(crate) struct Frame {
     pub(crate) unknown_segment: u64,
     pub(crate) malformed: u64,
     pub(crate) length_mismatch: u64,
+    pub(crate) depth_unordered: u64,
 }
 
 struct Reader<'frame> {
@@ -207,11 +208,16 @@ pub(crate) fn decode_frame(bytes: &[u8]) -> Frame {
             ExchangeSegment::from_code(segment_code),
             payload(code, &mut reader),
         ) {
-            (Some(segment), Some(payload)) => frame.packets.push(Packet {
-                segment,
-                security_id,
-                payload,
-            }),
+            (Some(segment), Some(payload)) => match &payload {
+                Payload::Full(book) if !depth_is_ordered(&book.depth) => {
+                    frame.depth_unordered += 1;
+                }
+                _ => frame.packets.push(Packet {
+                    segment,
+                    security_id,
+                    payload,
+                }),
+            },
             (None, _) => frame.unknown_segment += 1,
             (_, None) => frame.malformed += 1,
         }
@@ -304,6 +310,23 @@ fn depth_level(reader: &mut Reader) -> Option<DepthLevel> {
             orders: ask_orders,
         },
     })
+}
+
+fn depth_is_ordered(depth: &Depth) -> bool {
+    let mut previous_bid = i64::MAX;
+    let mut previous_ask = i64::MIN;
+
+    for level in depth {
+        let bid = level.bid.price_units.unwrap_or(previous_bid);
+        let ask = level.ask.price_units.unwrap_or(previous_ask);
+        if bid > previous_bid || ask < previous_ask {
+            return false;
+        }
+        previous_bid = bid;
+        previous_ask = ask;
+    }
+
+    true
 }
 
 #[cfg(test)]

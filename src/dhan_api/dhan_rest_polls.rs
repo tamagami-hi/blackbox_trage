@@ -5,7 +5,7 @@ use anyhow::{Context, Result, bail};
 use reqwest::Client;
 use serde::Deserialize;
 
-use super::instruments::master::to_strike_units;
+use super::instruments::master::to_price_units;
 use super::instruments::subscription::Subscription;
 
 pub(crate) const API_BASE: &str = "https://api.dhan.co/v2";
@@ -151,12 +151,10 @@ fn collect(instruments: &[Subscription], envelope: &LtpEnvelope) -> Prices {
                     .and_then(|segment| segment.get(&id))
             })
             .map(|row| row.last_price)
-            .filter(|price| *price > 0.0);
+            .and_then(to_price_units);
         match quoted {
-            Some(price) => {
-                prices
-                    .units
-                    .insert(instrument.clone(), to_strike_units(price));
+            Some(units) => {
+                prices.units.insert(instrument.clone(), units);
             }
             None => prices.missing.push(instrument.clone()),
         }

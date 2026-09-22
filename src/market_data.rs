@@ -166,12 +166,19 @@ impl SpotState {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct ContractTerms {
+    pub(crate) lot_size: u32,
+    pub(crate) tick_size_units: i64,
+    pub(crate) freeze_quantity: u32,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ContractState {
     pub(crate) segment: ExchangeSegment,
     pub(crate) security_id: i32,
     pub(crate) option_type: OptionType,
-    pub(crate) lot_size: u32,
+    pub(crate) terms: ContractTerms,
     pub(crate) quote: Quote,
     pub(crate) open_interest: OpenInterest,
     pub(crate) previous_close_units: Option<i64>,
@@ -189,13 +196,13 @@ impl ContractState {
         segment: ExchangeSegment,
         security_id: i32,
         option_type: OptionType,
-        lot_size: u32,
+        terms: ContractTerms,
     ) -> Self {
         Self {
             segment,
             security_id,
             option_type,
-            lot_size,
+            terms,
             quote: Quote::default(),
             open_interest: OpenInterest::default(),
             previous_close_units: None,
@@ -269,7 +276,7 @@ impl ContractState {
                 OptionType::Put => "PE",
             },
             self.security_id,
-            self.lot_size,
+            self.terms.lot_size,
             rupees(quote.last_price_units),
             quote.last_quantity,
             quote.last_trade_at,
@@ -438,6 +445,7 @@ pub(crate) struct Coverage {
     pub(crate) unrouted: u64,
     pub(crate) malformed: u64,
     pub(crate) length_mismatch: u64,
+    pub(crate) depth_unordered: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -539,20 +547,20 @@ impl MarketState {
                         continue;
                     };
                     let strike_at = strikes.len();
+                    let terms = ContractTerms {
+                        lot_size: ladder.lot_size,
+                        tick_size_units: ladder.tick_size_units,
+                        freeze_quantity: ladder.freeze_quantity,
+                    };
                     strikes.push(StrikePair {
                         strike_units,
                         call: ContractState::empty(
                             ladder.segment,
                             call_id,
                             OptionType::Call,
-                            ladder.lot_size,
+                            terms,
                         ),
-                        put: ContractState::empty(
-                            ladder.segment,
-                            put_id,
-                            OptionType::Put,
-                            ladder.lot_size,
-                        ),
+                        put: ContractState::empty(ladder.segment, put_id, OptionType::Put, terms),
                     });
                     for (id, option_type) in
                         [(call_id, OptionType::Call), (put_id, OptionType::Put)]
@@ -677,6 +685,7 @@ impl MarketState {
         self.coverage.unrouted += frame.unknown_segment;
         self.coverage.malformed += frame.malformed;
         self.coverage.length_mismatch += frame.length_mismatch;
+        self.coverage.depth_unordered += frame.depth_unordered;
 
         let second = now_us / 1_000_000;
         let rolled = second != self.tally.second;

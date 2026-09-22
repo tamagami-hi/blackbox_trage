@@ -7,6 +7,7 @@ use super::master::{ChainKind, InstrumentMaster, SpotKind, UnderlyingKey};
 use super::segments::ExchangeSegment;
 use super::spot::{SpotInstrument, resolve_spots};
 
+pub(crate) const MIN_DAYS_TO_EXPIRY: i64 = 1;
 pub(crate) const MAX_PER_MESSAGE: usize = 100;
 pub(crate) const MAX_PER_CONNECTION: usize = 5_000;
 pub(crate) const MAX_CONNECTIONS: usize = 5;
@@ -59,6 +60,8 @@ pub(crate) struct CatalogReport {
     pub(crate) unresolved: Vec<UnderlyingKey>,
     pub(crate) band_chains: usize,
     pub(crate) band_legs: usize,
+    pub(crate) inconsistent_ladders: usize,
+    pub(crate) earliest_expiry: String,
 }
 
 #[derive(Clone, Debug)]
@@ -83,10 +86,19 @@ impl Catalog {
     }
 }
 
+pub(crate) fn earliest_expiry(as_of: &str) -> Result<String> {
+    let day = crate::market::clock::day_number_of(as_of)?;
+    Ok(crate::market::clock::iso_date(day + MIN_DAYS_TO_EXPIRY))
+}
+
 pub(crate) fn build_catalog(master: &InstrumentMaster, as_of: &str) -> Result<Catalog> {
-    let kinds = live_underlyings(master, as_of);
+    let earliest = earliest_expiry(as_of)?;
+    let kinds = live_underlyings(master, &earliest);
     if kinds.is_empty() {
-        bail!("no live option underlyings in the instrument master as of {as_of}");
+        bail!(
+            "no option underlyings expiring on or after {earliest} in the instrument master as \
+             of {as_of}"
+        );
     }
 
     let resolution = resolve_spots(
@@ -119,8 +131,9 @@ pub(crate) fn build_catalog(master: &InstrumentMaster, as_of: &str) -> Result<Ca
         }
     }
 
-    let front = front_expiries(master, as_of);
-    let ladders = band::ladders(master, as_of, &resolution.resolved, &front);
+    let front = front_expiries(master, &earliest);
+    let (ladders, inconsistent_ladders) =
+        band::ladders(master, &earliest, &resolution.resolved, &front);
     let band_chains = ladders.len();
     let band_legs: usize = ladders
         .values()
@@ -143,6 +156,8 @@ pub(crate) fn build_catalog(master: &InstrumentMaster, as_of: &str) -> Result<Ca
             unresolved: resolution.unresolved,
             band_chains,
             band_legs,
+            inconsistent_ladders,
+            earliest_expiry: earliest,
         },
     };
 
@@ -160,11 +175,11 @@ pub(crate) fn build_catalog(master: &InstrumentMaster, as_of: &str) -> Result<Ca
 
 fn live_underlyings(
     master: &InstrumentMaster,
-    as_of: &str,
+    earliest_expiry: &str,
 ) -> BTreeMap<UnderlyingKey, (ChainKind, String)> {
     let mut kinds = BTreeMap::new();
     for contract in &master.options {
-        if contract.expiry.as_str() < as_of
+        if contract.expiry.as_str() < earliest_expiry
             || !is_subscribed_segment(contract.segment)
             || is_excluded(&contract.underlying_symbol)
         {
@@ -187,11 +202,11 @@ fn is_excluded(underlying_symbol: &str) -> bool {
 
 pub(crate) fn front_expiries(
     master: &InstrumentMaster,
-    as_of: &str,
+    earliest_expiry: &str,
 ) -> BTreeMap<UnderlyingKey, String> {
     let mut front: BTreeMap<UnderlyingKey, String> = BTreeMap::new();
     for contract in &master.options {
-        if contract.expiry.as_str() < as_of
+        if contract.expiry.as_str() < earliest_expiry
             || !is_subscribed_segment(contract.segment)
             || is_excluded(&contract.underlying_symbol)
         {

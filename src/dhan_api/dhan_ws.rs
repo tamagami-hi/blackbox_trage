@@ -11,6 +11,7 @@ use crate::market::{clock, session};
 use crate::market_data::MarketState;
 use crate::pipeline::Stage;
 use crate::server::state::{EngineState, EventKind, now_millis};
+use crate::telegram::{Severity, notify};
 
 const DHAN_WEBSOCKET_URL: &str = "wss://api-feed.dhan.co/";
 
@@ -79,6 +80,17 @@ pub(crate) async fn ws_dhan_connection(
     state.feed_subscribed(sent.instruments, sent.messages, sent.largest);
     println!("Dhan feed subscribed: {detail}");
     state.note(EventKind::Feed, detail);
+    notify(
+        Severity::Info,
+        format!(
+            "the Dhan market feed is live: {} spots in Ticker and {} option legs in Full, {} \
+             instruments subscribed over {} messages on one connection, generation {generation}",
+            spots.len(),
+            options.len(),
+            sent.instruments,
+            sent.messages
+        ),
+    );
 
     let mut sweeps: Vec<u64> = Vec::with_capacity(8);
     let mut previous_frame_us: Option<u64> = None;

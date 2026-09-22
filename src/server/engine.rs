@@ -32,6 +32,7 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
     let mut backoff = RETRY_MIN;
     let mut loaded_for: Option<String> = None;
     let mut market: Option<MarketState> = None;
+    let mut catalog: Option<Catalog> = None;
     let mut reset_day: Option<i64> = None;
 
     loop {
@@ -39,6 +40,7 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
             engine.halted("the kill switch is engaged; the engine will not cycle");
             loaded_for = None;
             market = None;
+            catalog = None;
             tokio::select! {
                 () = engine.wait_for_control_change() => continue,
                 day = wait_for_reset(reset_day) => {
@@ -51,7 +53,7 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
         ensure_schema(&engine).await;
 
         let wake = tokio::select! {
-            result = cycle(&engine, &mut loaded_for, &mut market) => Wake::Cycle(result),
+            result = cycle(&engine, &mut loaded_for, &mut market, &mut catalog) => Wake::Cycle(result),
             day = wait_for_reset(reset_day) => Wake::Reset(day),
             () = engine.wait_for_control_change() => Wake::Control,
             () = engine.wait_for_login_request() => Wake::Login,
@@ -63,6 +65,7 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
                 engine.feed_disconnected("a login was requested from the console");
                 loaded_for = None;
                 market = None;
+                catalog = None;
                 backoff = RETRY_MIN;
                 continue;
             }
@@ -75,6 +78,7 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
                 engine.journal_sweep();
                 loaded_for = None;
                 market = None;
+                catalog = None;
                 backoff = RETRY_MIN;
                 continue;
             }
@@ -196,6 +200,7 @@ async fn cycle(
     engine: &EngineState,
     loaded_for: &mut Option<String>,
     market: &mut Option<MarketState>,
+    catalog: &mut Option<Catalog>,
 ) -> Result<()> {
     engine.set_phase(Phase::Authenticating, "");
 
@@ -228,14 +233,14 @@ async fn cycle(
 
         engine.set_phase(Phase::LoadingInstruments, format!("trading day {as_of}"));
         match load_universe(engine, &as_of).await {
-            Ok(catalog) => {
-                report_catalog(&catalog);
-                match crate::dhan_api::instruments::write_master_list(&catalog, &as_of).await {
+            Ok(built) => {
+                report_catalog(&built);
+                match crate::dhan_api::instruments::write_master_list(&built, &as_of).await {
                     Ok(path) => println!("Subscription master list written to {}", path.display()),
                     Err(error) => eprintln!("Warning: could not write the master list: {error:#}"),
                 }
                 prune_daily_data(engine).await;
-                engine.set_catalog(&as_of, &catalog);
+                engine.set_catalog(&as_of, &built);
 
                 let overrun = session::universe_overrun_seconds(clock::now_seconds());
                 if overrun > 0 {
@@ -258,7 +263,8 @@ async fn cycle(
                 )
                 .await;
 
-                *market = build_option_universe(engine, &credentials, &catalog).await;
+                *market = build_option_universe(engine, &credentials, &built).await;
+                *catalog = Some(built);
                 *loaded_for = Some(as_of.clone());
             }
             Err(error) => {
@@ -415,6 +421,19 @@ async fn build_option_universe(
     engine.set_option_universe(legs, total, messages);
     println!("ATM +-5 band selected: {detail}");
     engine.note(EventKind::Catalog, detail);
+    notify(
+        Severity::Info,
+        format!(
+            "the trading universe is built: {} of {} spots priced in one REST poll, {} option \
+             legs across {} of {} chains, {total} instruments batched into {messages} subscribe \
+             messages",
+            prices.units.len(),
+            prices.requested,
+            report.legs,
+            report.priced,
+            report.chains
+        ),
+    );
 
     if !report.unpriced.is_empty() {
         engine.note(
@@ -488,20 +507,44 @@ async fn park_until_tomorrow(engine: &EngineState) {
 pub(crate) async fn load_universe(engine: &EngineState, as_of: &str) -> Result<Catalog> {
     engine.stage_begin(Stage::InstrumentDownload);
     engine.record_rest_call();
-    let instrument_path = match download_instrument_master(as_of).await {
-        Ok(path) => path,
+    notify(
+        Severity::Info,
+        format!("fetching the Dhan instrument master for trading day {as_of}"),
+    );
+    let instrument_master = match download_instrument_master(as_of).await {
+        Ok(downloaded) => downloaded,
         Err(error) => {
-            engine.stage_failed(Stage::InstrumentDownload, format!("{error:#}"));
+            let detail = format!("{error:#}");
+            engine.stage_failed(Stage::InstrumentDownload, detail.clone());
+            notify(
+                Severity::Problem,
+                format!(
+                    "the instrument master for {as_of} could not be fetched, so no universe can \
+                     be built today: {detail}"
+                ),
+            );
             return Err(error);
         }
     };
+    notify(
+        Severity::Info,
+        format!(
+            "the instrument master for {as_of} is {} ({} bytes)",
+            if instrument_master.reused {
+                "already on disk and was reused"
+            } else {
+                "downloaded"
+            },
+            instrument_master.bytes
+        ),
+    );
     engine.stage_done(
         Stage::InstrumentDownload,
-        format!("{}", instrument_path.display()),
+        format!("{}", instrument_master.path.display()),
     );
 
     engine.stage_begin(Stage::InstrumentParse);
-    let parse_path = instrument_path.clone();
+    let parse_path = instrument_master.path.clone();
     let parsed = tokio::task::spawn_blocking(move || load_instrument_master(&parse_path)).await;
     let master = match parsed {
         Ok(Ok(master)) => master,

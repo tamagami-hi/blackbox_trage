@@ -2,6 +2,7 @@ use super::*;
 use crate::dhan_api::instruments::master::{OptionContract, OptionType, SpotRow};
 
 const AS_OF: &str = "2026-09-15";
+const NEXT_DAY: &str = "2026-09-16";
 
 fn option(
     segment: ExchangeSegment,
@@ -21,6 +22,8 @@ fn option(
         strike_units: strike,
         option_type,
         lot_size: 50,
+        tick_size_units: 5_000,
+        freeze_quantity: 100_000,
         kind,
     }
 }
@@ -130,12 +133,12 @@ fn messages_never_exceed_the_hundred_instrument_limit_and_lose_nothing() {
 }
 
 #[test]
-fn an_expired_contract_is_left_out_while_a_stock_spot_is_still_taken() {
+fn the_earliest_admissible_expiry_is_taken_while_a_stock_spot_is_still_taken() {
     let options = vec![
         option(
             ExchangeSegment::NseFno,
             "NIFTY",
-            AS_OF,
+            NEXT_DAY,
             2_400_000_000,
             OptionType::Call,
             ChainKind::Index,
@@ -144,7 +147,7 @@ fn an_expired_contract_is_left_out_while_a_stock_spot_is_still_taken() {
         option(
             ExchangeSegment::NseFno,
             "NIFTY",
-            AS_OF,
+            NEXT_DAY,
             2_400_000_000,
             OptionType::Put,
             ChainKind::Index,
@@ -193,8 +196,8 @@ fn an_expired_contract_is_left_out_while_a_stock_spot_is_still_taken() {
 
     assert_eq!(
         ladder_expiries(&catalog),
-        vec![("NIFTY", AS_OF)],
-        "expiry equal to as_of stays, a past expiry goes"
+        vec![("NIFTY", NEXT_DAY)],
+        "the earliest expiry at or past the minimum days to expiry stays, a past expiry goes"
     );
     assert_eq!(
         ladder_ids(&catalog),
@@ -212,6 +215,59 @@ fn an_expired_contract_is_left_out_while_a_stock_spot_is_still_taken() {
     assert_eq!(catalog.report.stock_underlyings, 1);
     assert_eq!(catalog.report.spot_index, 1);
     assert_eq!(catalog.report.spot_equity, 1);
+}
+
+#[test]
+fn a_chain_expiring_on_the_trading_day_is_skipped_for_the_next_one() {
+    let options = vec![
+        option(
+            ExchangeSegment::NseFno,
+            "NIFTY",
+            AS_OF,
+            2_400_000_000,
+            OptionType::Call,
+            ChainKind::Index,
+            "35070",
+        ),
+        option(
+            ExchangeSegment::NseFno,
+            "NIFTY",
+            AS_OF,
+            2_400_000_000,
+            OptionType::Put,
+            ChainKind::Index,
+            "35071",
+        ),
+        option(
+            ExchangeSegment::NseFno,
+            "NIFTY",
+            NEXT_DAY,
+            2_400_000_000,
+            OptionType::Call,
+            ChainKind::Index,
+            "36070",
+        ),
+        option(
+            ExchangeSegment::NseFno,
+            "NIFTY",
+            NEXT_DAY,
+            2_400_000_000,
+            OptionType::Put,
+            ChainKind::Index,
+            "36071",
+        ),
+    ];
+
+    let catalog = build_catalog(&master(options, vec![nifty_spot()]), AS_OF).unwrap();
+
+    assert_eq!(
+        ladder_expiries(&catalog),
+        vec![("NIFTY", NEXT_DAY)],
+        "a box entered on a same-day expiry settles hours later, so that chain is never \
+         taken as the front"
+    );
+    assert_eq!(ladder_ids(&catalog), vec!["36070", "36071"]);
+    assert_eq!(catalog.report.earliest_expiry, NEXT_DAY);
 }
 
 #[test]
@@ -549,6 +605,8 @@ fn chola_option(security_id: &str, option_type: OptionType, underlying: &str) ->
         strike_units: 1_000 * 100_000,
         option_type,
         lot_size: 50,
+        tick_size_units: 5_000,
+        freeze_quantity: 100_000,
         kind: ChainKind::Stock,
     }
 }

@@ -24,6 +24,8 @@ fn contract(symbol: &str, strike: i64, option_type: OptionType, id: i32) -> Opti
         strike_units: to_strike_units(strike as f64),
         option_type,
         lot_size: 75,
+        tick_size_units: 5_000,
+        freeze_quantity: 100_000,
         kind: ChainKind::Index,
     }
 }
@@ -86,7 +88,7 @@ fn fixture(prices: &[(&str, i64)]) -> Fixture {
             .map(|(key, kind, id)| (key, *kind, id.as_str())),
     );
     let front = front_expiries(&master, AS_OF);
-    let built = ladders(&master, AS_OF, &resolution.resolved, &front);
+    let (built, _) = ladders(&master, AS_OF, &resolution.resolved, &front);
 
     let spot_units: BTreeMap<UnderlyingKey, i64> = prices
         .iter()
