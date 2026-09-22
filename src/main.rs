@@ -8,6 +8,7 @@ mod metrics;
 mod pipeline;
 mod server;
 mod storage;
+mod strategy;
 mod telegram;
 
 use anyhow::Result;
@@ -23,6 +24,7 @@ async fn main() -> Result<()> {
         Some("--dhan-login") => server::login_only().await,
         Some("--catalog") => server::catalog_only().await,
         Some("--totp") => print_totp(),
+        Some("--box-math") => strategy::report::print(),
         _ => server::run().await,
     }
 }

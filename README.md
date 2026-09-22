@@ -87,6 +87,7 @@ cargo run                  # normal startup
 cargo run -- --catalog     # build and write the subscription list, no login
 cargo run -- --dhan-login  # force a fresh login
 cargo run -- --totp        # print the current 2FA code and its remaining validity
+cargo run -- --box-math    # print the charge card and the box arithmetic, no login
 ```
 
 Configuration lives in `.env`. Paths resolve at runtime against `BLACKBOX_HOME`, which
@@ -97,6 +98,12 @@ anyway, which is how the container is configured.
 
 `--catalog` needs no credentials and no browser. The instrument master is a public
 download, so the subscription set can be inspected before anything connects.
+
+`--box-math` needs nothing at all. It prints the versioned charge card head by head, the
+entry and exit fixtures with their verdicts, and one depth-walked box priced both long and
+short, checking the fast five-level walk against a deliberately slow unit-by-unit oracle
+before it prints. The charge rates in it are **not** confirmed against a Dhan contract
+note, which is why the card version says so and why nothing may be priced from them yet.
 
 ## Containers
 
@@ -310,6 +317,7 @@ src/
   execution/      the order side: the postback journal
   notify/         outbound notification over Telegram
   server/         HTTP, SSE, engine supervision, and the state every consumer reads
+  strategy/       money, depth cost, charges, box entry and exit arithmetic
 data/
   instruments/    instrument master CSV per date (gitignored)
   subscriptions/  the subscription master list per date (gitignored)
