@@ -4,6 +4,7 @@ import { Pill } from "../components/Pill";
 import { EntryControls } from "../panels/controls/EntryControls";
 import { ExecutionControls } from "../panels/controls/ExecutionControls";
 import { ExitControls } from "../panels/controls/ExitControls";
+import { LiveEvaluation } from "../panels/controls/LiveEvaluation";
 import { TariffControls } from "../panels/controls/TariffControls";
 import { useEngine } from "../stores/engine";
 import { isDirty, useProfile } from "../stores/profile";
@@ -162,7 +163,11 @@ export function TradeControls() {
         </Panel>
       ) : (
         <>
+          {/* Controls left, what the active revision is doing right — §13's
+              two columns. Each panel is span 6, so the grid collapses to one
+              column on a narrow viewport without a second layout. */}
           <EntryControls />
+          <LiveEvaluation />
           <ExecutionControls />
           <ExitControls />
           <TariffControls />

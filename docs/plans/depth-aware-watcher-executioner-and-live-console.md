@@ -1096,10 +1096,21 @@ refuse them.
   array per call, reference equality reads it as a change, and the component re-renders
   without end. Select the field and default outside the selector.
 
-**Not built yet, and deliberately:** the live engine flow beside the controls (§13's
-right-hand column), the per-proposal detail panels, and an E2E that drives a real Save
-through to Apply against a running engine. The page is one column of panels until those
-land.
+**The right-hand column is live evaluation, not the pipeline flowchart.** §13 asks for
+the engine flow beside the controls. The flowchart on the master page is a 1880-wide SVG
+of the boot sequence, and squeezing it into half a column would say nothing about what a
+setting does. What belongs beside a control is the admission it governs: both arms'
+counts with the authorising one marked, the budget and what is committed against it, and
+the proposals and exit signals of the last pass with the rate card each was priced
+against. Change the entry gate, watch what qualifies.
+
+Every number in that panel is the engine's, read from the snapshot, never computed from
+the draft. The draft is what *would* apply; those are the admissions the *active*
+revision is making. An operator comparing the two is the reason the page has both.
+
+**Not built yet, and deliberately:** an E2E that drives a real Save through to Apply
+against a running engine, and the reconnect leg of that test. The unit tests cover the
+refusals; only a running engine covers the round trip.
 
 ## 13. Frontend and animated runtime pipeline
 
