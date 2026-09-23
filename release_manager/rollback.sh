@@ -20,17 +20,27 @@ RM_DIR="$ROOT_DIR/release_manager"
 source "$RM_DIR/lib/ui.sh"
 # shellcheck source=lib/stacks.sh
 source "$RM_DIR/lib/stacks.sh"
+# shellcheck source=lib/hosts.sh
+source "$RM_DIR/lib/hosts.sh"
 # shellcheck source=lib/paths.sh
 source "$RM_DIR/lib/paths.sh"
 
 STACK=''
+HOST=''
+FANOUT=false
 REMOTE_ARGS=()
+FANOUT_ARGS=()
 
 usage() {
     cat <<'USAGE'
-Usage: ./release_manager/rollback.sh --engine [options]
+Usage: ./release_manager/rollback.sh --engine <host> [options]
 
 Restores a previously archived release on the VPS.
+
+Hosts (one is required; there is no default):
+  --centrum       algo_centrum      algogon.xyz
+  --centrum2      algo_centrum_2    console.gtsalgoresearch.online
+  --all           both, one after the other
 
 Options:
   --list          show the current version and available targets
@@ -43,17 +53,32 @@ USAGE
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --engine|engine|algo_engine) STACK="$(resolve_stack "$1")" || exit 1; shift ;;
-        --list)        REMOTE_ARGS+=(--list); shift ;;
-        --to)          REMOTE_ARGS+=(--to "${2:-}"); shift 2 ;;
-        --yes|-y)      REMOTE_ARGS+=(--yes); shift ;;
-        --skip-checks) REMOTE_ARGS+=(--skip-checks); shift ;;
+        --engine|engine|algo_engine)
+            STACK="$(resolve_stack "$1")" || exit 1; FANOUT_ARGS+=("$1"); shift ;;
+        --all)         FANOUT=true; shift ;;
+        --list)        REMOTE_ARGS+=(--list); FANOUT_ARGS+=("$1"); shift ;;
+        --to)          REMOTE_ARGS+=(--to "${2:-}"); FANOUT_ARGS+=("$1" "${2:-}"); shift 2 ;;
+        --yes|-y)      REMOTE_ARGS+=(--yes); FANOUT_ARGS+=("$1"); shift ;;
+        --skip-checks) REMOTE_ARGS+=(--skip-checks); FANOUT_ARGS+=("$1"); shift ;;
         --help|-h)     usage; exit 0 ;;
-        *) err "unknown argument: $1"; usage >&2; exit 1 ;;
+        *)
+            if host_selector_p "$1"; then
+                HOST="$(resolve_host "$1")" || exit 1; shift
+            else
+                err "unknown argument: $1"; usage >&2; exit 1
+            fi ;;
     esac
 done
 
 [[ -n "$STACK" ]] || { err "a stack is required: --engine"; usage >&2; exit 1; }
+
+if [[ "$FANOUT" == true ]]; then
+    [[ -z "$HOST" ]] || { err "--all cannot be combined with a host selector"; exit 1; }
+    host_fanout "${BASH_SOURCE[0]}" "${FANOUT_ARGS[@]}"
+    exit $?
+fi
+
+host_require "$HOST" || exit 1
 for c in ssh jq; do command -v "$c" >/dev/null || { err "$c is required"; exit 1; }; done
 
 PATHS_FILE="$(stack_paths_file "$STACK")" || exit 1

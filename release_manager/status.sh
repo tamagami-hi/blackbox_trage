@@ -21,18 +21,40 @@ source "$RM_DIR/lib/ui.sh"
 source "$RM_DIR/lib/version.sh"
 # shellcheck source=lib/stacks.sh
 source "$RM_DIR/lib/stacks.sh"
+# shellcheck source=lib/hosts.sh
+source "$RM_DIR/lib/hosts.sh"
 # shellcheck source=lib/paths.sh
 source "$RM_DIR/lib/paths.sh"
 
 STACK=''
+HOST=''
+FANOUT=false
+FANOUT_ARGS=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --engine|engine|algo_engine) STACK="$(resolve_stack "$1")" || exit 1; shift ;;
-        --help|-h) printf 'Usage: ./release_manager/status.sh --engine\n'; exit 0 ;;
-        *) err "unknown argument: $1"; exit 1 ;;
+        --engine|engine|algo_engine)
+            STACK="$(resolve_stack "$1")" || exit 1; FANOUT_ARGS+=("$1"); shift ;;
+        --all) FANOUT=true; shift ;;
+        --help|-h)
+            printf 'Usage: ./release_manager/status.sh --engine <--centrum|--centrum2|--all>\n'
+            exit 0 ;;
+        *)
+            if host_selector_p "$1"; then
+                HOST="$(resolve_host "$1")" || exit 1; shift
+            else
+                err "unknown argument: $1"; exit 1
+            fi ;;
     esac
 done
 [[ -n "$STACK" ]] || STACK=algo_engine
+
+if [[ "$FANOUT" == true ]]; then
+    [[ -z "$HOST" ]] || { err "--all cannot be combined with a host selector"; exit 1; }
+    host_fanout "${BASH_SOURCE[0]}" "${FANOUT_ARGS[@]}"
+    exit $?
+fi
+
+host_require "$HOST" || exit 1
 
 for c in jq git; do command -v "$c" >/dev/null || { err "$c is required"; exit 1; }; done
 
@@ -103,6 +125,7 @@ fi
 
 # ── remote ──────────────────────────────────────────────────────────────────
 section "REMOTE"
+field "host" "$(host_describe)"
 if ! bb_ssh true 2>/dev/null; then
     warn "cannot reach $BB_SSH_ALIAS over SSH — remote state unknown"
     printf '\n'

@@ -24,8 +24,9 @@
 # volume and any sibling stack are untouched.
 #
 # Usage:
-#   ./release_manager/deploy.sh --engine
-#   ./release_manager/deploy.sh --engine --ship-only
+#   ./release_manager/deploy.sh --engine --centrum
+#   ./release_manager/deploy.sh --engine --centrum2 --ship-only
+#   ./release_manager/deploy.sh --engine --all
 # ─────────────────────────────────────────────────────────────────────────────
 
 set -euo pipefail
@@ -40,23 +41,33 @@ source "$RM_DIR/lib/ui.sh"
 source "$RM_DIR/lib/version.sh"
 # shellcheck source=lib/stacks.sh
 source "$RM_DIR/lib/stacks.sh"
+# shellcheck source=lib/hosts.sh
+source "$RM_DIR/lib/hosts.sh"
 # shellcheck source=lib/paths.sh
 source "$RM_DIR/lib/paths.sh"
 # shellcheck source=lib/resources.sh
 source "$RM_DIR/lib/resources.sh"
 
 STACK=''
+HOST=''
+FANOUT=false
 BUNDLE_ARG=''
 SHIP_ONLY=false
 ASSUME_YES=false
 REMOTE_ARGS=()
+FANOUT_ARGS=()
 
 usage() {
     cat <<'USAGE'
-Usage: ./release_manager/deploy.sh --engine [options]
+Usage: ./release_manager/deploy.sh --engine <host> [options]
 
 Uploads the latest staged bundle to the VPS and then runs the stack's native
 deploy script there. All docker work happens on the VPS.
+
+Hosts (one is required; there is no default):
+  --centrum       algo_centrum      algogon.xyz
+  --centrum2      algo_centrum_2    console.gtsalgoresearch.online
+  --all           both, one after the other, stopping at the first failure
 
 Options:
   --bundle DIR    ship a specific bundle instead of the newest
@@ -72,18 +83,37 @@ USAGE
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --engine|engine|algo_engine) STACK="$(resolve_stack "$1")" || exit 1; shift ;;
-        --bundle)      BUNDLE_ARG="${2:-}"; shift 2 ;;
-        --ship-only)   SHIP_ONLY=true; shift ;;
-        --yes|-y)      ASSUME_YES=true; REMOTE_ARGS+=(--yes); shift ;;
-        --force)       REMOTE_ARGS+=(--force); shift ;;
-        --skip-checks) REMOTE_ARGS+=(--skip-checks); shift ;;
+        --engine|engine|algo_engine)
+            STACK="$(resolve_stack "$1")" || exit 1; FANOUT_ARGS+=("$1"); shift ;;
+        --all)         FANOUT=true; shift ;;
+        --bundle)      BUNDLE_ARG="${2:-}"; FANOUT_ARGS+=("$1" "${2:-}"); shift 2 ;;
+        --ship-only)   SHIP_ONLY=true; FANOUT_ARGS+=("$1"); shift ;;
+        --yes|-y)      ASSUME_YES=true; REMOTE_ARGS+=(--yes); FANOUT_ARGS+=("$1"); shift ;;
+        --force)       REMOTE_ARGS+=(--force); FANOUT_ARGS+=("$1"); shift ;;
+        --skip-checks) REMOTE_ARGS+=(--skip-checks); FANOUT_ARGS+=("$1"); shift ;;
         --help|-h)     usage; exit 0 ;;
-        *) err "unknown argument: $1"; usage >&2; exit 1 ;;
+        *)
+            if host_selector_p "$1"; then
+                HOST="$(resolve_host "$1")" || exit 1; shift
+            else
+                err "unknown argument: $1"; usage >&2; exit 1
+            fi ;;
     esac
 done
 
 [[ -n "$STACK" ]] || { err "a stack is required: --engine"; usage >&2; exit 1; }
+
+# --all re-invokes this script once per host rather than looping inside it, so
+# each box gets its own preconditions, its own confirmation and its own clean
+# exit status. The first failure stops the rest: a bundle that could not reach
+# one live box should not be pushed to the other unexamined.
+if [[ "$FANOUT" == true ]]; then
+    [[ -z "$HOST" ]] || { err "--all cannot be combined with a host selector"; exit 1; }
+    host_fanout "${BASH_SOURCE[0]}" "${FANOUT_ARGS[@]}"
+    exit $?
+fi
+
+host_require "$HOST" || exit 1
 
 for c in ssh rsync jq sha256sum; do
     command -v "$c" >/dev/null || { err "$c is required"; exit 1; }
@@ -158,6 +188,7 @@ fi
 field "bundle"  "${BUNDLE#"$ROOT_DIR"/}"
 field "version" "$VERSION"
 field "kind"    "$KIND"
+field "host"    "$(host_describe)"
 field "remote"  "${BB_SSH_ALIAS}:${REMOTE_DIR}"
 
 # Verify locally before spending bandwidth on a corrupt archive.
@@ -241,7 +272,7 @@ field "remote disk" "${avail:-?}MiB free (bundle ${bundle_mib}MiB)"
 # ── 3. confirm ──────────────────────────────────────────────────────────────
 if [[ "$ASSUME_YES" != true && "$UI_INTERACTIVE" == true ]]; then
     printf '\n'
-    confirm "Ship $VERSION to $STACK on $BB_SSH_ALIAS?" || { warn "aborted"; exit 0; }
+    confirm "Ship $VERSION to $STACK on $(host_describe)?" || { warn "aborted"; exit 0; }
 fi
 
 # ── 4. upload ───────────────────────────────────────────────────────────────

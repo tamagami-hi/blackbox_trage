@@ -32,3 +32,5 @@ Thumbs.db
 /release_manager/build/
 /release_manager/state/*
 !/release_manager/state/.gitkeep
+
+.playwright-mcp/

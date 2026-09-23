@@ -20,18 +20,59 @@ responsible for the live system.
 `export.sh` is the only script that advances the version. No script here writes
 to git.
 
+## Two boxes, one stack
+
+The same stack runs on two EC2 instances against different broker accounts:
+
+| keyword | instance | serves | account |
+| --- | --- | --- | --- |
+| `--centrum` | `algo_centrum` | `algogon.xyz` | primary |
+| `--centrum2` | `algo_centrum_2` | `console.gtsalgoresearch.online` | secondary |
+| `--all` | both, in order | | |
+
+`--one`/`--primary` and `--two`/`--secondary` are accepted as synonyms.
+
+**There is no default host.** `BB_SSH_ALIAS` used to default to `algo_engine`,
+which was harmless with one box and became a way to ship to the wrong live
+account the moment there were two. Every command that touches a VPS now requires
+a selector and fails closed without one. Setting `BB_SSH_ALIAS` yourself still
+works for a box outside the table, and the output says so.
+
+`lib/hosts.sh` is the host registry, and owns host identity the way `lib/stacks.sh`
+owns stack identity: ids, selectors, the ssh alias, and nothing else. Adding a
+third box is an edit to that table and to `~/.ssh/config`.
+
+`--all` re-invokes the entry point once per host rather than looping inside it,
+so each box gets its own preconditions, its own confirmation and its own exit
+status. The first failure stops the rest — a bundle that could not reach one live
+box should not be pushed to the other unexamined.
+
+`export.sh` takes no host. It builds and stages locally, and the same bundle ships
+to both boxes.
+
 ## Usage
 
 ```sh
-./release_manager/provision.sh --engine        # once per host: create the tree
-./release_manager/export.sh    --engine        # build + stage a bundle
-./release_manager/deploy.sh    --engine        # upload + deploy
-./release_manager/status.sh    --engine        # local vs live, read-only
-./release_manager/rollback.sh  --engine --list # what can be restored
+./release_manager/provision.sh --engine --centrum2   # once per host: create the tree
+./release_manager/export.sh    --engine              # build + stage a bundle (no host)
+./release_manager/deploy.sh    --engine --centrum2   # upload + deploy
+./release_manager/deploy.sh    --engine --all        # both boxes, in order
+./release_manager/status.sh    --engine --centrum    # local vs live, read-only
+./release_manager/rollback.sh  --engine --centrum --list
 ```
 
-`deploy.sh --engine --ship-only` uploads without deploying, which is the safe way
-to stage a release ahead of a market open.
+`deploy.sh --engine <host> --ship-only` uploads without deploying, which is the
+safe way to stage a release ahead of a market open.
+
+Both hosts use the same SSH key; only the alias differs. `~/.ssh/config` needs an
+entry per box, because the alias is what the registry resolves to:
+
+```
+Host algo_engine_2
+    HostName 13.202.149.95
+    User ubuntu
+    IdentityFile ~/.ssh/algo_engine.pem
+```
 
 ## paths.json is the only path authority
 
@@ -111,6 +152,7 @@ export.sh  deploy.sh  rollback.sh  status.sh  provision.sh
 lib/
   ui.sh        output helpers
   stacks.sh    stack identity and ssh plumbing (no paths)
+  hosts.sh     host identity: which box, which ssh alias (no paths, no stacks)
   paths.sh     contract validation and lookup
   version.sh   version labelling, from Cargo.toml
 stacks/

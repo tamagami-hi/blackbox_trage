@@ -14,7 +14,11 @@
 # lookup table is cheaper to retarget than scattered literals.
 # ─────────────────────────────────────────────────────────────────────────────
 
-BB_SSH_ALIAS="${BB_SSH_ALIAS:-algo_engine}"
+# Set by host_use in lib/hosts.sh, or by an operator targeting a box that is not
+# in the host table. It used to default to algo_engine, which was safe while one
+# box existed and became a way to ship to the wrong live account once a second
+# one did. Empty now fails closed in bb_ssh_opts.
+BB_SSH_ALIAS="${BB_SSH_ALIAS:-}"
 
 BB_STACKS=(algo_engine)
 
@@ -89,6 +93,10 @@ stack_image_tag() {
 # they are charset-validated first: an alias like "-oProxyCommand=..." would
 # otherwise smuggle an extra option.
 bb_ssh_opts() {
+    if [[ -z "$BB_SSH_ALIAS" ]]; then
+        printf 'bb_ssh_opts: no host selected; pass a host selector or set BB_SSH_ALIAS\n' >&2
+        return 1
+    fi
     if [[ ! "$BB_SSH_ALIAS" =~ ^[A-Za-z0-9._-]+$ || "$BB_SSH_ALIAS" == -* ]]; then
         printf 'bb_ssh_opts: unsafe BB_SSH_ALIAS: %s\n' \
             "$(printf '%s' "$BB_SSH_ALIAS" | LC_ALL=C tr -d '\000-\010\013-\037\177')" >&2
