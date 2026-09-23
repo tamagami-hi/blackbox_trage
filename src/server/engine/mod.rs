@@ -1,5 +1,6 @@
 pub(crate) mod cycle;
 pub(crate) mod maintenance;
+pub(crate) mod schedule;
 pub(crate) mod universe;
 
 use std::sync::Arc;

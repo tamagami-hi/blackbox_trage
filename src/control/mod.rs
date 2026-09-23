@@ -3,8 +3,7 @@ pub(crate) mod revisions;
 pub(crate) mod switches;
 
 pub(crate) use switches::{
-    Authority, Environment, Settings, Switch, SwitchView, availability, load, locked, path, save,
-    view,
+    Authority, Environment, Settings, Switch, SwitchView, load, path, refusal, save, view,
 };
 
 #[cfg(test)]

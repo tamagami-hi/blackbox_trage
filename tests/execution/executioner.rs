@@ -546,6 +546,7 @@ async fn a_live_command_is_refused_until_live_trading_is_on() {
 
     bench.authority.send_replace(Authority {
         killed: false,
+        running: true,
         live_permitted: true,
     });
     bench.executioner.accept(entry(&entry_book())).await;

@@ -122,6 +122,8 @@ export interface WatcherView {
   insufficient_headroom: number;
   entries_stopped: boolean;
   entries_stopped_reason: string | null;
+  skipped_stopped: number;
+  stopped_reason: string | null;
   margin_known: number;
   margin_unknown_cached: number;
   margin_hints: number;
@@ -258,6 +260,8 @@ export interface MarketView {
 }
 
 export type SwitchKey =
+  | "engine_run"
+  | "engine_auto_start"
   | "broker_automated_login"
   | "telegram_control"
   | "telegram_updates"

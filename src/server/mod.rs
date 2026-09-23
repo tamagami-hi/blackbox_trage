@@ -81,6 +81,11 @@ pub(crate) async fn run() -> Result<()> {
         async move { engine::run(engine, pacer).await }
     });
 
+    drop(tokio::spawn({
+        let engine = engine.clone();
+        async move { engine::schedule::run(engine).await }
+    }));
+
     tokio::select! {
         joined = serving => {
             joined?.context("HTTP server stopped")?;

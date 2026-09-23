@@ -69,6 +69,12 @@ impl EngineState {
         if settings.kill_switch {
             println!("Kill switch is ENGAGED from the last run; the engine will not cycle.");
         }
+        let market = session::state_at(clock::now_seconds(), &holidays);
+        println!(
+            "Engine run is {} from the last run; the market is {}.",
+            if settings.engine_run { "on" } else { "off" },
+            market.label()
+        );
         let profiles = revisions::load(&revisions::path());
         let mut initial = Snapshot::new(now_millis());
         initial.profiles_view = ProfilesView {
@@ -84,7 +90,7 @@ impl EngineState {
         initial.profiles = profiles;
         initial.settings = settings;
         let (sender, _) = watch::channel(initial);
-        let (authority, _) = watch::channel(Authority::of(&settings));
+        let (authority, _) = watch::channel(Authority::of(&settings, market));
         Self {
             sender: Arc::new(sender),
             authority: Arc::new(authority),
@@ -118,8 +124,18 @@ impl EngineState {
         self.authority.subscribe()
     }
 
+    pub(crate) fn publish_authority(&self) {
+        let settings = self.sender.borrow().settings;
+        self.authority
+            .send_replace(Authority::of(&settings, self.market_state()));
+    }
+
     pub(crate) fn market_state(&self) -> MarketState {
         session::state_at(clock::now_seconds(), &self.holidays)
+    }
+
+    pub(crate) fn holidays(&self) -> &Holidays {
+        &self.holidays
     }
 
     pub(crate) fn halted(&self, detail: impl Into<String>) {

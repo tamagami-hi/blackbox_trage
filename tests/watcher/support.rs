@@ -330,6 +330,23 @@ pub(crate) fn nothing_exposed()
     receiver
 }
 
+pub(crate) fn running() -> tokio::sync::watch::Receiver<crate::control::Authority> {
+    stopped_or_running(true).1
+}
+
+pub(crate) fn stopped_or_running(
+    running: bool,
+) -> (
+    tokio::sync::watch::Sender<crate::control::Authority>,
+    tokio::sync::watch::Receiver<crate::control::Authority>,
+) {
+    tokio::sync::watch::channel(crate::control::Authority {
+        killed: false,
+        running,
+        live_permitted: false,
+    })
+}
+
 pub(crate) fn generous_margin_settings() -> MarginSettings {
     MarginSettings {
         entered_budget_paise: 10_000_000_000,

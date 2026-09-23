@@ -25,7 +25,7 @@ fn every_switch_is_listed_once_with_a_distinct_key() {
     keys.sort_unstable();
     keys.dedup();
     assert_eq!(keys.len(), total);
-    assert_eq!(total, 5);
+    assert_eq!(total, 7);
 }
 
 #[test]
@@ -39,15 +39,34 @@ fn a_key_round_trips_and_an_unknown_key_is_refused() {
 }
 
 #[test]
-fn everything_defaults_off_so_a_fresh_install_arms_nothing() {
+fn a_fresh_install_arms_nothing_but_still_runs_the_engine_it_always_ran() {
     let settings = Settings::default();
-    for switch in ORDER {
+    for switch in [
+        Switch::BrokerAutomatedLogin,
+        Switch::TelegramControl,
+        Switch::TelegramUpdates,
+        Switch::LiveTrading,
+        Switch::Kill,
+    ] {
         assert!(
             !settings.value(switch),
             "{} must default off",
             switch.label()
         );
     }
+    assert!(
+        settings.value(Switch::EngineRun) && settings.value(Switch::EngineAutoStart),
+        "a settings file written before these switches existed described an engine that ran, \
+         so absent must not read as stopped for a whole session"
+    );
+
+    let written = serde_json::to_string(&settings).expect("settings encode");
+    let read: Settings = serde_json::from_str("{}").expect("an empty object is settings");
+    assert_eq!(
+        serde_json::to_string(&read).expect("settings encode"),
+        written,
+        "the Default impl and the serde defaults have to agree"
+    );
 }
 
 #[test]
@@ -96,25 +115,65 @@ fn live_trading_locks_only_while_it_is_on_and_the_market_is_open() {
     let mut environment = everything_available();
 
     environment.market = MarketState::Open;
-    assert!(!locked(Switch::LiveTrading, &settings, &environment));
+    assert!(refusal(Switch::LiveTrading, &settings, &environment, true).is_none());
 
     settings.set(Switch::LiveTrading, true);
-    assert!(locked(Switch::LiveTrading, &settings, &environment));
+    assert!(
+        refusal(Switch::LiveTrading, &settings, &environment, false).is_some(),
+        "it cannot be turned off mid-session"
+    );
+    assert!(
+        refusal(Switch::LiveTrading, &settings, &environment, true).is_none(),
+        "setting it to the value it already holds is not a change to refuse"
+    );
 
     environment.market = MarketState::PostClose;
-    assert!(!locked(Switch::LiveTrading, &settings, &environment));
+    assert!(refusal(Switch::LiveTrading, &settings, &environment, false).is_none());
 
     environment.market = MarketState::Open;
     assert!(
-        !locked(Switch::Kill, &settings, &environment),
+        refusal(Switch::Kill, &settings, &environment, true).is_none(),
         "the kill switch must stay usable during a live session"
     );
 }
 
 #[test]
+fn the_engine_switch_cannot_be_set_while_the_market_is_shut() {
+    let settings = Settings::default();
+    let mut environment = everything_available();
+
+    environment.market = MarketState::Open;
+    for wanted in [false, true] {
+        assert!(
+            refusal(Switch::EngineRun, &settings, &environment, wanted).is_none(),
+            "it is settable in both directions while the market is open"
+        );
+    }
+
+    for shut in [
+        MarketState::PreOpen,
+        MarketState::PostClose,
+        MarketState::ClosedWeekend,
+        MarketState::ClosedHoliday,
+        MarketState::Reset,
+    ] {
+        environment.market = shut;
+        for wanted in [false, true] {
+            let reason = refusal(Switch::EngineRun, &settings, &environment, wanted)
+                .unwrap_or_else(|| panic!("{shut:?} must refuse a set to {wanted}"));
+            assert!(reason.contains("09:15-15:30 IST"), "{reason}");
+        }
+        assert!(
+            refusal(Switch::EngineAutoStart, &settings, &environment, true).is_none(),
+            "auto start is a policy for tomorrow, so it is settable any time"
+        );
+    }
+}
+
+#[test]
 fn the_view_reports_a_reason_whenever_a_switch_cannot_be_touched() {
     let views = view(&Settings::default(), &nothing_available());
-    assert_eq!(views.len(), 5);
+    assert_eq!(views.len(), 7);
     for entry in &views {
         if !entry.available {
             assert!(!entry.reason.is_empty(), "{} needs a reason", entry.key);
@@ -153,7 +212,12 @@ fn a_missing_or_corrupt_settings_file_falls_back_to_everything_off() {
     std::fs::write(&corrupt, b"{not json").unwrap();
     let loaded = load(&corrupt);
     for switch in ORDER {
-        assert!(!loaded.value(switch), "{} must be off", switch.label());
+        assert_eq!(
+            loaded.value(switch),
+            matches!(switch, Switch::EngineRun | Switch::EngineAutoStart),
+            "{} did not fall back to its default",
+            switch.label()
+        );
     }
 }
 
@@ -172,14 +236,19 @@ fn an_unknown_field_in_the_file_does_not_discard_the_known_ones() {
 #[test]
 fn authority_is_projected_from_the_settings_rather_than_stored_beside_them() {
     let mut settings = Settings::default();
-    assert_eq!(Authority::of(&settings), Authority::default());
+    settings.set(Switch::EngineRun, false);
+    assert_eq!(
+        Authority::of(&settings, MarketState::Open),
+        Authority::default()
+    );
 
     settings.set(Switch::Kill, true);
     settings.set(Switch::LiveTrading, true);
     assert_eq!(
-        Authority::of(&settings),
+        Authority::of(&settings, MarketState::Open),
         Authority {
             killed: true,
+            running: false,
             live_permitted: true,
         }
     );
@@ -187,17 +256,22 @@ fn authority_is_projected_from_the_settings_rather_than_stored_beside_them() {
     settings.set(Switch::TelegramUpdates, true);
     settings.set(Switch::BrokerAutomatedLogin, true);
     assert_eq!(
-        Authority::of(&settings),
+        Authority::of(&settings, MarketState::Open),
         Authority {
             killed: true,
+            running: false,
             live_permitted: true,
         },
         "a switch that does not bear on execution must not change what execution is allowed"
     );
 
-    assert_ne!(
-        Authority::KILLED,
-        Authority::LIVE_OFF,
+    let distinct = [Authority::KILLED, Authority::LIVE_OFF, Authority::STOPPED];
+    let mut seen: Vec<&str> = distinct.to_vec();
+    seen.sort_unstable();
+    seen.dedup();
+    assert_eq!(
+        seen.len(),
+        distinct.len(),
         "two refusals that read the same teach an operator nothing"
     );
 }

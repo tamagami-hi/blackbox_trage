@@ -9,6 +9,7 @@ use super::evaluator::{
     AdmissionCounts, AdmissionState, ArmCounts, DuplicationCounts, Evaluation, Scratch, evaluate,
 };
 use super::monitor::{MonitorCounts, MonitoredBox, monitor};
+use crate::control::Authority;
 use crate::control::profiles::MarginSettings;
 use crate::execution::orders::{Command, Exposure, ResidualBox};
 use crate::margin::admission::Reservations;
@@ -27,6 +28,8 @@ pub(crate) struct WatcherStats {
     pub(crate) coalesced: u64,
     pub(crate) heartbeats: u64,
     pub(crate) skipped_unconfigured: u64,
+    pub(crate) skipped_stopped: u64,
+    pub(crate) stopped: bool,
     pub(crate) heartbeat_ms: u64,
     pub(crate) last_scan_us: u64,
     pub(crate) newest_update_age_us: Option<u64>,
@@ -49,6 +52,7 @@ pub(crate) struct Watcher {
     residual: Vec<(ResidualBox, [usize; BOX_LEGS])>,
     margin: MarginCache,
     margin_channels: Option<Channels>,
+    authority: watch::Receiver<Authority>,
     committed: watch::Receiver<Arc<Reservations>>,
     exposure: watch::Receiver<Arc<Exposure>>,
     committed_margin: Option<Money>,
@@ -62,6 +66,7 @@ impl Watcher {
     pub(crate) fn new(
         config: WatcherConfig,
         margin_settings: MarginSettings,
+        authority: watch::Receiver<Authority>,
         committed: watch::Receiver<Arc<Reservations>>,
         exposure: watch::Receiver<Arc<Exposure>>,
     ) -> Self {
@@ -77,12 +82,17 @@ impl Watcher {
             residual: Vec::new(),
             margin: MarginCache::default(),
             margin_channels: None,
+            authority,
             committed,
             exposure,
             committed_margin: None,
             evaluated_sequence: 0,
             universe_version: 0,
         }
+    }
+
+    pub(crate) fn may_evaluate(&mut self) -> bool {
+        self.authority.borrow_and_update().running
     }
 
     pub(crate) fn budget(&self) -> Budget {
@@ -149,6 +159,7 @@ impl Watcher {
         expiry_safety_active: bool,
     ) -> Evaluation {
         let started_us = elapsed_us(since);
+        self.stats.stopped = false;
         self.drain_estimates();
         if snapshot.universe_version != self.universe_version {
             self.margin.invalidate_universe(snapshot.universe_version);
@@ -234,6 +245,12 @@ impl Watcher {
         self.stats.heartbeats += 1;
     }
 
+    pub(crate) fn note_stopped(&mut self, sequence: u64) {
+        self.stats.skipped_stopped += 1;
+        self.stats.stopped = true;
+        self.evaluated_sequence = sequence;
+    }
+
     pub(crate) fn unwindable(&self, dispatch: &Dispatch) -> Vec<(ResidualBox, [usize; BOX_LEGS])> {
         self.residual
             .iter()
@@ -294,6 +311,17 @@ pub(crate) async fn run(
         }
 
         let snapshot = latest(&mut snapshots);
+        if !watcher.may_evaluate() {
+            watcher.note_stopped(snapshot.sequence);
+            publish(
+                &Evaluation::default(),
+                watcher.stats(),
+                selector.summary(),
+                watcher.budget(),
+                watcher.committed_margin(),
+            );
+            continue;
+        }
         selector.reconcile(&snapshot);
         let outcome = watcher.evaluate_latest(&snapshot, selector.plan(), since, false);
         for candidate in &outcome.proposals {

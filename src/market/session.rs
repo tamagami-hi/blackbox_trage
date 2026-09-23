@@ -173,6 +173,16 @@ pub(crate) fn seconds_until_reset(unix_seconds: i64) -> i64 {
     }
 }
 
+pub(crate) fn seconds_until_market_open(unix_seconds: i64) -> Option<i64> {
+    let second = clock::second_of_ist_day(unix_seconds);
+    (second < MARKET_OPENS_AT).then(|| MARKET_OPENS_AT - second)
+}
+
+pub(crate) fn seconds_until_market_close(unix_seconds: i64) -> Option<i64> {
+    let second = clock::second_of_ist_day(unix_seconds);
+    (second < MARKET_CLOSES_AT).then(|| MARKET_CLOSES_AT - second)
+}
+
 pub(crate) fn seconds_until_next_market_open(unix_seconds: i64, holidays: &Holidays) -> i64 {
     let day = clock::ist_day_number(unix_seconds);
     let second = clock::second_of_ist_day(unix_seconds);

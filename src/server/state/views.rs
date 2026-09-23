@@ -182,6 +182,8 @@ pub(crate) struct WatcherView {
     pub(crate) insufficient_headroom: usize,
     pub(crate) entries_stopped: bool,
     pub(crate) entries_stopped_reason: Option<&'static str>,
+    pub(crate) skipped_stopped: u64,
+    pub(crate) stopped_reason: Option<&'static str>,
     pub(crate) margin_known: usize,
     pub(crate) margin_unknown_cached: usize,
     pub(crate) margin_hints: usize,

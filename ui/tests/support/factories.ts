@@ -115,6 +115,8 @@ export function watcherView(overrides: Partial<WatcherView> = {}): WatcherView {
     insufficient_headroom: 0,
     entries_stopped: false,
     entries_stopped_reason: null,
+    skipped_stopped: 0,
+    stopped_reason: null,
     margin_known: 0,
     margin_unknown_cached: 0,
     margin_hints: 0,
@@ -320,6 +322,8 @@ export function metrics(overrides: Partial<MetricsView> = {}): MetricsView {
 }
 
 const SWITCH_LABELS: Record<SwitchKey, string> = {
+  engine_run: "engine run",
+  engine_auto_start: "engine auto start",
   broker_automated_login: "broker automated login",
   telegram_control: "telegram control",
   telegram_updates: "telegram message updates",
@@ -327,13 +331,20 @@ const SWITCH_LABELS: Record<SwitchKey, string> = {
   kill_switch: "kill switch",
 };
 
+const AVAILABLE = new Set<SwitchKey>([
+  "engine_run",
+  "engine_auto_start",
+  "telegram_updates",
+  "kill_switch",
+]);
+
 export function toggle(key: SwitchKey, overrides: Partial<SwitchView> = {}): SwitchView {
   return {
     key,
     label: SWITCH_LABELS[key],
     description: `what ${SWITCH_LABELS[key]} does`,
     value: false,
-    available: key === "kill_switch" || key === "telegram_updates",
+    available: AVAILABLE.has(key),
     locked: false,
     reason: "",
     ...overrides,

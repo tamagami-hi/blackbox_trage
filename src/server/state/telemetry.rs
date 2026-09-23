@@ -1,3 +1,4 @@
+use crate::control::Authority;
 use crate::margin::admission::Blocked;
 use crate::margin::budget::Budget;
 use crate::market_data::Coverage;
@@ -190,6 +191,8 @@ impl EngineState {
                 margin_known: stats.margin.known,
                 margin_unknown_cached: stats.margin.unknown,
                 margin_hints: stats.margin.pending_hints,
+                skipped_stopped: stats.skipped_stopped,
+                stopped_reason: stats.stopped.then_some(Authority::STOPPED),
                 committed_reservations: stats.committed_reservations,
                 base_budget: format_rupees(budget.base),
                 effective_budget: format_rupees(budget.effective),

@@ -9,6 +9,8 @@ use crate::market::session::MarketState;
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Switch {
+    EngineRun,
+    EngineAutoStart,
     BrokerAutomatedLogin,
     TelegramControl,
     TelegramUpdates,
@@ -16,7 +18,9 @@ pub(crate) enum Switch {
     Kill,
 }
 
-pub(crate) const ORDER: [Switch; 5] = [
+pub(crate) const ORDER: [Switch; 7] = [
+    Switch::EngineRun,
+    Switch::EngineAutoStart,
     Switch::BrokerAutomatedLogin,
     Switch::TelegramControl,
     Switch::TelegramUpdates,
@@ -27,6 +31,8 @@ pub(crate) const ORDER: [Switch; 5] = [
 impl Switch {
     pub(crate) const fn key(self) -> &'static str {
         match self {
+            Self::EngineRun => "engine_run",
+            Self::EngineAutoStart => "engine_auto_start",
             Self::BrokerAutomatedLogin => "broker_automated_login",
             Self::TelegramControl => "telegram_control",
             Self::TelegramUpdates => "telegram_updates",
@@ -37,6 +43,8 @@ impl Switch {
 
     pub(crate) const fn label(self) -> &'static str {
         match self {
+            Self::EngineRun => "engine run",
+            Self::EngineAutoStart => "engine auto start",
             Self::BrokerAutomatedLogin => "broker automated login",
             Self::TelegramControl => "telegram control",
             Self::TelegramUpdates => "telegram message updates",
@@ -47,6 +55,20 @@ impl Switch {
 
     pub(crate) const fn description(self) -> &'static str {
         match self {
+            Self::EngineRun => {
+                "Whether the engine is running. This is the run state itself, not a request \
+                 beside it, so the console reads one value. Off stops evaluation: no entry, exit \
+                 or unwind signal is produced, while the feed stays connected and the console \
+                 keeps showing the market. An open box stops being monitored, so unwind it by \
+                 hand or start the engine again. It can only be set while the market is open, \
+                 and 15:30 turns it off whoever set it, so a start is a today-only decision."
+            }
+            Self::EngineAutoStart => {
+                "Turns the engine switch on at 09:15 on a trading day, once, and does nothing \
+                 afterwards; an engine stopped by hand at 11:00 stays stopped for the day. The \
+                 15:30 stop happens whether this is on or off, because the engine switch is \
+                 never carried into the next session."
+            }
             Self::BrokerAutomatedLogin => {
                 "Drives the Dhan consent page with the Playwright sidecar, using the account id \
                  and PIN from .env and a TOTP generated in process. Scheduled attempts run only \
@@ -83,8 +105,12 @@ impl Switch {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(crate) struct Settings {
+    #[serde(default = "enabled")]
+    pub(crate) engine_run: bool,
+    #[serde(default = "enabled")]
+    pub(crate) engine_auto_start: bool,
     #[serde(default)]
     pub(crate) broker_automated_login: bool,
     #[serde(default)]
@@ -97,9 +123,29 @@ pub(crate) struct Settings {
     pub(crate) kill_switch: bool,
 }
 
+const fn enabled() -> bool {
+    true
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            engine_run: enabled(),
+            engine_auto_start: enabled(),
+            broker_automated_login: false,
+            telegram_control: false,
+            telegram_updates: false,
+            live_trading: false,
+            kill_switch: false,
+        }
+    }
+}
+
 impl Settings {
     pub(crate) const fn value(&self, switch: Switch) -> bool {
         match switch {
+            Switch::EngineRun => self.engine_run,
+            Switch::EngineAutoStart => self.engine_auto_start,
             Switch::BrokerAutomatedLogin => self.broker_automated_login,
             Switch::TelegramControl => self.telegram_control,
             Switch::TelegramUpdates => self.telegram_updates,
@@ -110,6 +156,8 @@ impl Settings {
 
     pub(crate) const fn set(&mut self, switch: Switch, value: bool) {
         match switch {
+            Switch::EngineRun => self.engine_run = value,
+            Switch::EngineAutoStart => self.engine_auto_start = value,
             Switch::BrokerAutomatedLogin => self.broker_automated_login = value,
             Switch::TelegramControl => self.telegram_control = value,
             Switch::TelegramUpdates => self.telegram_updates = value,
@@ -122,6 +170,7 @@ impl Settings {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Authority {
     pub(crate) killed: bool,
+    pub(crate) running: bool,
     pub(crate) live_permitted: bool,
 }
 
@@ -130,10 +179,13 @@ impl Authority {
         "the kill switch is engaged, so the executioner refuses every command";
     pub(crate) const LIVE_OFF: &'static str =
         "live trading is off, so a live order is refused before it is dispatched";
+    pub(crate) const STOPPED: &'static str =
+        "the engine is stopped, so nothing is evaluated and no order is proposed";
 
-    pub(crate) const fn of(settings: &Settings) -> Self {
+    pub(crate) const fn of(settings: &Settings, market: MarketState) -> Self {
         Self {
             killed: settings.kill_switch,
+            running: settings.engine_run && market.is_tradeable() && !settings.kill_switch,
             live_permitted: settings.live_trading,
         }
     }
@@ -181,8 +233,28 @@ pub(crate) fn availability(switch: Switch, environment: &Environment) -> (bool, 
     }
 }
 
-pub(crate) fn locked(switch: Switch, settings: &Settings, environment: &Environment) -> bool {
-    switch == Switch::LiveTrading && settings.live_trading && environment.market.is_tradeable()
+pub(crate) fn refusal(
+    switch: Switch,
+    settings: &Settings,
+    environment: &Environment,
+    wanted: bool,
+) -> Option<String> {
+    let (available, reason) = availability(switch, environment);
+    if !available {
+        return Some(reason);
+    }
+    match switch {
+        Switch::EngineRun if !environment.market.is_tradeable() => Some(format!(
+            "the engine only runs inside {}, and the market is {}; a switch settable to a state \
+             it cannot act on would lie",
+            crate::market::session::MARKET_LABEL,
+            environment.market.label()
+        )),
+        Switch::LiveTrading if settings.live_trading && environment.market.is_tradeable() => {
+            (!wanted).then(|| "a live session is in progress; use the kill switch".to_owned())
+        }
+        _ => None,
+    }
 }
 
 pub(crate) fn view(settings: &Settings, environment: &Environment) -> Vec<SwitchView> {
@@ -190,19 +262,17 @@ pub(crate) fn view(settings: &Settings, environment: &Environment) -> Vec<Switch
         .iter()
         .copied()
         .map(|switch| {
-            let (available, mut reason) = availability(switch, environment);
-            let locked = locked(switch, settings, environment);
-            if locked && reason.is_empty() {
-                reason = "a live session is in progress; use the kill switch".to_owned();
-            }
+            let (available, reason) = availability(switch, environment);
+            let held = settings.value(switch);
+            let refused = refusal(switch, settings, environment, !held);
             SwitchView {
                 key: switch.key(),
                 label: switch.label(),
                 description: switch.description(),
-                value: settings.value(switch),
+                value: held,
                 available,
-                locked,
-                reason,
+                locked: available && refused.is_some(),
+                reason: refused.unwrap_or(reason),
             }
         })
         .collect()

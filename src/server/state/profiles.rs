@@ -1,6 +1,6 @@
 use crate::control::profiles::Profile;
 use crate::control::revisions::{self, Profiles, Refused};
-use crate::control::{self, Authority, Switch, SwitchView};
+use crate::control::{self, Settings, Switch, SwitchView};
 
 use super::now_millis;
 use super::views::{EventKind, ProfilesView};
@@ -104,16 +104,47 @@ impl EngineState {
         let market = self.market_state();
         let environment = environment(market);
         let settings = self.sender.borrow().settings;
-        let (available, reason) = control::availability(switch, &environment);
-        if !available {
+        if let Some(reason) = control::refusal(switch, &settings, &environment, value) {
             return Err(reason);
-        }
-        if control::locked(switch, &settings, &environment) && !value {
-            return Err("a live session is in progress; use the kill switch".to_owned());
         }
 
         let mut updated = settings;
         updated.set(switch, value);
+        self.persist(
+            updated,
+            format!(
+                "{} switched {}",
+                switch.label(),
+                if value { "on" } else { "off" }
+            ),
+        )
+        .await?;
+
+        let view = control::view(&updated, &environment)
+            .into_iter()
+            .find(|entry| entry.key == switch.key())
+            .ok_or_else(|| "unknown switch".to_owned())?;
+        Ok(view)
+    }
+
+    pub(crate) async fn engine_run_set(&self, value: bool, why: &str) {
+        let settings = self.sender.borrow().settings;
+        if settings.engine_run == value {
+            self.publish_authority();
+            return;
+        }
+        let mut updated = settings;
+        updated.set(Switch::EngineRun, value);
+        let announcement = format!(
+            "the engine was {} {why}",
+            if value { "started" } else { "stopped" }
+        );
+        if let Err(error) = self.persist(updated, announcement).await {
+            eprintln!("the engine run switch could not be written: {error}");
+        }
+    }
+
+    async fn persist(&self, updated: Settings, announcement: String) -> Result<(), String> {
         let persisted =
             tokio::task::spawn_blocking(move || control::save(&control::path(), &updated)).await;
         match persisted {
@@ -121,30 +152,15 @@ impl EngineState {
             Ok(Err(error)) => return Err(format!("could not persist the setting: {error:#}")),
             Err(error) => return Err(format!("the settings write task failed: {error}")),
         }
-        if switch == Switch::TelegramUpdates {
-            crate::telegram::set_outbound_enabled(value);
-        }
+        crate::telegram::set_outbound_enabled(updated.telegram_updates);
 
         self.update(move |snapshot, now| {
             snapshot.settings = updated;
-            snapshot.record(
-                EventKind::Login,
-                format!(
-                    "{} switched {}",
-                    switch.label(),
-                    if value { "on" } else { "off" }
-                ),
-                now,
-            );
+            snapshot.record(EventKind::Login, announcement.clone(), now);
         });
-        self.authority.send_replace(Authority::of(&updated));
+        self.publish_authority();
         self.control_signal.notify_one();
-
-        let view = control::view(&updated, &environment)
-            .into_iter()
-            .find(|entry| entry.key == switch.key())
-            .ok_or_else(|| "unknown switch".to_owned())?;
-        Ok(view)
+        Ok(())
     }
 
     pub(crate) async fn wait_for_control_change(&self) {

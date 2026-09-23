@@ -5,7 +5,7 @@ use tokio::sync::watch;
 use crate::strategy::selector::ScanBand;
 use crate::watcher::support::{
     LOT, box_ladder, config, generous_margin_settings, idle_dispatch, nothing_exposed, planned,
-    snapshot_with,
+    running, snapshot_with, stopped_or_running,
 };
 
 #[test]
@@ -13,6 +13,7 @@ fn five_snapshots_published_before_one_evaluation_leave_no_backlog() {
     let mut watcher = Watcher::new(
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
+        running(),
         crate::margin::admission::detached(),
         nothing_exposed(),
     );
@@ -49,6 +50,7 @@ fn consecutive_snapshots_coalesce_nothing() {
     let mut watcher = Watcher::new(
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
+        running(),
         crate::margin::admission::detached(),
         nothing_exposed(),
     );
@@ -71,6 +73,7 @@ fn an_unconfigured_selector_still_evaluates_the_heartbeat_and_counts_the_skip() 
     let mut watcher = Watcher::new(
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
+        running(),
         crate::margin::admission::detached(),
         nothing_exposed(),
     );
@@ -93,6 +96,7 @@ fn a_heartbeat_is_counted_apart_from_an_update_driven_evaluation() {
     let mut watcher = Watcher::new(
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
+        running(),
         crate::margin::admission::detached(),
         nothing_exposed(),
     );
@@ -107,6 +111,7 @@ fn the_scan_duration_is_measured_on_every_evaluation() {
     let mut watcher = Watcher::new(
         config(ScanBand::Three, true, -1_000_000),
         generous_margin_settings(),
+        running(),
         crate::margin::admission::detached(),
         nothing_exposed(),
     );
@@ -129,6 +134,7 @@ async fn the_loop_ends_when_the_publisher_goes_away() {
     let watcher = Watcher::new(
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
+        running(),
         crate::margin::admission::detached(),
         nothing_exposed(),
     );
@@ -164,6 +170,7 @@ fn a_second_evaluation_over_the_same_snapshot_is_not_starved_by_the_first() {
     let mut watcher = Watcher::new(
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
+        running(),
         crate::margin::admission::detached(),
         nothing_exposed(),
     );
@@ -206,6 +213,7 @@ fn twenty_evaluations_leave_the_committed_ledger_untouched() {
     let mut watcher = Watcher::new(
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
+        running(),
         crate::margin::admission::detached(),
         nothing_exposed(),
     );
@@ -236,6 +244,7 @@ fn a_reconnect_cannot_free_margin_the_journal_still_holds() {
     let mut before = Watcher::new(
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
+        running(),
         committed.clone(),
         nothing_exposed(),
     );
@@ -249,6 +258,7 @@ fn a_reconnect_cannot_free_margin_the_journal_still_holds() {
     let mut after = Watcher::new(
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
+        running(),
         committed,
         nothing_exposed(),
     );
@@ -274,6 +284,7 @@ fn a_margin_release_reaches_the_watcher_without_rebuilding_it() {
     let mut watcher = Watcher::new(
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
+        running(),
         committed,
         nothing_exposed(),
     );
@@ -341,6 +352,7 @@ fn a_published_position_is_monitored_once_its_contracts_are_found() {
     let mut watcher = Watcher::new(
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
+        running(),
         crate::margin::admission::detached(),
         exposure,
     );
@@ -366,6 +378,7 @@ fn a_position_whose_contracts_left_the_universe_is_not_monitored_against_the_wro
     let mut watcher = Watcher::new(
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
+        running(),
         crate::margin::admission::detached(),
         exposure,
     );
@@ -387,6 +400,7 @@ fn a_box_that_is_already_live_is_not_proposed_again() {
     let mut watcher = Watcher::new(
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
+        running(),
         crate::margin::admission::detached(),
         nothing_exposed(),
     );
@@ -398,6 +412,7 @@ fn a_box_that_is_already_live_is_not_proposed_again() {
     let mut aware = Watcher::new(
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
+        running(),
         crate::margin::admission::detached(),
         exposure,
     );
@@ -415,4 +430,170 @@ fn a_box_that_is_already_live_is_not_proposed_again() {
         "a suppressed proposal must not consume scan headroom"
     );
     drop(published);
+}
+
+#[test]
+fn a_stopped_engine_evaluates_nothing_and_leaves_no_backlog_behind_it() {
+    let (authority, guard) = stopped_or_running(false);
+    let mut watcher = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        generous_margin_settings(),
+        guard,
+        crate::margin::admission::detached(),
+        nothing_exposed(),
+    );
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    let since = Instant::now();
+
+    assert!(
+        !watcher.may_evaluate(),
+        "a stopped engine must not evaluate"
+    );
+    for sequence in 1..=4 {
+        watcher.note_stopped(sequence);
+    }
+    let stats = watcher.stats();
+    assert_eq!(stats.skipped_stopped, 4);
+    assert_eq!(stats.evaluations, 0);
+    assert!(
+        stats.stopped,
+        "the console has to be told why nothing moved"
+    );
+
+    authority.send_replace(crate::control::Authority {
+        killed: false,
+        running: true,
+        live_permitted: false,
+    });
+    assert!(watcher.may_evaluate());
+
+    let mut next = base.clone();
+    next.sequence = 5;
+    let outcome = watcher.evaluate_latest(&next, selector.plan(), since, false);
+    assert_eq!(outcome.snapshot_sequence, 5);
+    assert_eq!(watcher.stats().evaluations, 1);
+    assert_eq!(
+        watcher.stats().coalesced,
+        0,
+        "snapshots skipped while stopped are not a backlog to blame on coalescing"
+    );
+    assert!(
+        !watcher.stats().stopped,
+        "the stopped reason must clear the moment evaluation resumes"
+    );
+}
+
+#[test]
+fn a_killed_engine_is_never_running_however_the_switches_are_set() {
+    use crate::control::{Authority, Settings, Switch};
+    use crate::market::session::MarketState;
+
+    let mut settings = Settings::default();
+    assert!(
+        settings.engine_run,
+        "an unset engine switch reads as it always ran"
+    );
+    assert_eq!(
+        Authority::of(&settings, MarketState::Open),
+        Authority {
+            killed: false,
+            running: true,
+            live_permitted: false,
+        }
+    );
+
+    settings.set(Switch::Kill, true);
+    assert!(
+        !Authority::of(&settings, MarketState::Open).running,
+        "the kill switch outranks the engine switch"
+    );
+
+    settings.set(Switch::Kill, false);
+    for closed in [
+        MarketState::PreOpen,
+        MarketState::PostClose,
+        MarketState::ClosedWeekend,
+        MarketState::ClosedHoliday,
+        MarketState::Reset,
+    ] {
+        assert!(
+            !Authority::of(&settings, closed).running,
+            "the engine cannot run while the market is {}",
+            closed.label()
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_loop_proposes_nothing_until_the_engine_switch_lets_it() {
+    let (authority, guard) = stopped_or_running(false);
+    let mut watcher = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        generous_margin_settings(),
+        guard,
+        crate::margin::admission::detached(),
+        nothing_exposed(),
+    );
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    funded(&mut watcher, &base, &selector);
+    let evaluated = watcher.stats().evaluations;
+
+    let (snapshots, feed) = watch::channel(Arc::new(base.clone()));
+    let (commands, mut queue) = tokio::sync::mpsc::channel(8);
+    let dispatch = crate::watcher::dispatch::Dispatch {
+        commands,
+        ..idle_dispatch()
+    };
+    let (published, mut reports) = watch::channel(WatcherStats::default());
+
+    let loop_task = tokio::spawn(run(
+        feed,
+        std::time::Duration::from_millis(50),
+        watcher,
+        selector,
+        Instant::now(),
+        dispatch,
+        move |_, stats, _, _, _| {
+            published.send_replace(stats);
+        },
+    ));
+
+    let mut next = base.clone();
+    next.sequence = 6;
+    snapshots.send_replace(Arc::new(next));
+    reports.changed().await.expect("the loop publishes");
+    let stopped = *reports.borrow_and_update();
+    assert_eq!(stopped.skipped_stopped, 1);
+    assert_eq!(stopped.evaluations, evaluated);
+    assert!(stopped.stopped, "the console is told why nothing moved");
+    assert!(
+        queue.try_recv().is_err(),
+        "a stopped engine must not put a command on the wire"
+    );
+
+    authority.send_replace(crate::control::Authority {
+        killed: false,
+        running: true,
+        live_permitted: false,
+    });
+    let mut next = base.clone();
+    next.sequence = 7;
+    snapshots.send_replace(Arc::new(next));
+    reports.changed().await.expect("the loop publishes again");
+    let resumed = *reports.borrow_and_update();
+    assert_eq!(
+        resumed.evaluations,
+        evaluated + 1,
+        "the switch going on is all it takes to resume"
+    );
+    assert!(!resumed.stopped);
+    assert!(
+        queue.try_recv().is_ok(),
+        "the fixture proposes, so the running loop must dispatch"
+    );
+
+    drop(snapshots);
+    loop_task.await.expect("the loop ends when the feed does");
 }

@@ -119,6 +119,7 @@ pub(crate) async fn ws_dhan_connection(
             let mut watcher = Watcher::new(
                 config,
                 profile.margin,
+                state.authority(),
                 channels.committed,
                 channels.exposure,
             );
