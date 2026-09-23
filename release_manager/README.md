@@ -47,14 +47,56 @@ so each box gets its own preconditions, its own confirmation and its own exit
 status. The first failure stops the rest — a bundle that could not reach one live
 box should not be pushed to the other unexamined.
 
-`export.sh` takes no host. It builds and stages locally, and the same bundle ships
-to both boxes.
+### A bundle is built for one host
+
+`export.sh` takes a host too, because the public edge differs per box even though
+the engine image does not:
+
+| | `--centrum` | `--centrum2` |
+| --- | --- | --- |
+| edge config | `Caddyfile.centrum` | `Caddyfile.centrum2` |
+| hostnames served | apex, `www`, `console.algogon.xyz` | `console.gtsalgoresearch.online` only |
+| `web/` staged | yes — it serves the apex page | **no** |
+
+`gtsalgoresearch.online`'s apex is a different EC2 running an unrelated
+application, so the second box owns exactly one hostname and serves no static
+site. Staging `web/` into its bundle would put files on a live box that nothing
+routes to, and the web rsync's `--delete` would keep them in step forever.
+
+Bundles therefore live under `build/<stack>/<host>/<version>/`, each manifest
+records its `host` and `edge`, and `deploy.sh` refuses a bundle whose host does
+not match the target. That check matters because `--bundle` makes it reachable by
+hand: centrum's edge on centrum2 would be a Caddyfile claiming `algogon.xyz`, a
+name that resolves elsewhere and would never get a certificate.
+
+The cost is a second build to ship one commit to both boxes. What it buys is a
+bundle whose contents are exactly what lands.
+
+### The `/dhan/*` exception
+
+Dhan's servers call the OAuth consent callback and the order postback, and they
+cannot authenticate, so those paths must not sit behind Access.
+
+- On **centrum** they live on the public apex, which is why that box splits by
+  hostname.
+- On **centrum2** there is no public hostname to put them on, so they sit on the
+  console host and the exception is made at Cloudflare: a **second Access
+  application scoped to `console.gtsalgoresearch.online/dhan` with a Bypass
+  (Everyone) policy**. Access matches the most specific path, so `/dhan/*` is
+  admitted while everything else stays behind Google.
+
+Without that bypass the second account can never complete consent, and the
+symptom is a flow that hangs rather than an error.
+
+Each box also needs its **own Cloudflare Origin CA pair** at `origin.pem` /
+`origin.key`, issued from its own zone. They are operator-placed, never shipped,
+and the deploy refuses to start if either is not a regular file.
 
 ## Usage
 
 ```sh
 ./release_manager/provision.sh --engine --centrum2   # once per host: create the tree
-./release_manager/export.sh    --engine              # build + stage a bundle (no host)
+./release_manager/export.sh    --engine --centrum2   # build + stage a bundle for that host
 ./release_manager/deploy.sh    --engine --centrum2   # upload + deploy
 ./release_manager/deploy.sh    --engine --all        # both boxes, in order
 ./release_manager/status.sh    --engine --centrum    # local vs live, read-only

@@ -27,27 +27,36 @@ BB_HOST="${BB_HOST:-}"
 
 # host_attr <host> <attr> — echo one attribute, or return 1.
 #
-#   alias    ssh config alias; must exist in ~/.ssh/config
-#   label    the EC2 Name tag, used in prompts and output
-#   site     the public hostname this box serves
-#   account  which broker account it trades, for the confirmation prompt
+#   alias      ssh config alias; must exist in ~/.ssh/config
+#   label      the EC2 Name tag, used in prompts and output
+#   site       the public hostname this box serves
+#   account    which broker account it trades, for the confirmation prompt
+#   caddyfile  which edge config in stacks/<stack>/ this box gets
+#   web        whether the static site in web/ is served from this box
 host_attr() {
     local host="$1" attr="$2"
     case "$host" in
         centrum)
             case "$attr" in
-                alias)   printf 'algo_engine\n' ;;
-                label)   printf 'algo_centrum\n' ;;
-                site)    printf 'algogon.xyz\n' ;;
-                account) printf 'dhan-primary\n' ;;
+                alias)     printf 'algo_engine\n' ;;
+                label)     printf 'algo_centrum\n' ;;
+                site)      printf 'algogon.xyz\n' ;;
+                account)   printf 'dhan-primary\n' ;;
+                caddyfile) printf 'Caddyfile.centrum\n' ;;
+                web)       printf 'true\n' ;;
                 *) return 1 ;;
             esac ;;
         centrum2)
             case "$attr" in
-                alias)   printf 'algo_engine_2\n' ;;
-                label)   printf 'algo_centrum_2\n' ;;
-                site)    printf 'console.gtsalgoresearch.online\n' ;;
-                account) printf 'dhan-secondary\n' ;;
+                alias)     printf 'algo_engine_2\n' ;;
+                label)     printf 'algo_centrum_2\n' ;;
+                site)      printf 'console.gtsalgoresearch.online\n' ;;
+                account)   printf 'dhan-secondary\n' ;;
+                caddyfile) printf 'Caddyfile.centrum2\n' ;;
+                # gtsalgoresearch.online's apex is a different EC2 entirely, so
+                # this box owns one hostname and serves no static site. web/ is
+                # not staged into its bundle and never reaches it.
+                web)       printf 'false\n' ;;
                 *) return 1 ;;
             esac ;;
         *) return 1 ;;

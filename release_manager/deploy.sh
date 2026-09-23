@@ -136,9 +136,10 @@ section "1/7  BUNDLE"
 if [[ -n "$BUNDLE_ARG" ]]; then
     BUNDLE="$(cd "$BUNDLE_ARG" 2>/dev/null && pwd)" || { err "no such bundle: $BUNDLE_ARG"; exit 1; }
 else
-    BUNDLE="$(bundle_path_newest "$BUILD_DIR/$STACK")"
+    BUNDLE="$(bundle_path_newest "$BUILD_DIR/$STACK/$BB_HOST")"
     [[ -n "$BUNDLE" ]] || {
-        err "no bundle staged for $STACK — run: ./release_manager/export.sh --engine"
+        err "no bundle staged for $STACK on $BB_HOST"
+        err "run: ./release_manager/export.sh --engine --$BB_HOST"
         exit 1; }
 fi
 
@@ -174,6 +175,20 @@ if [[ "$BUNDLE_PATHS_SHA" != "$TRACKED_PATHS_SHA" ]]; then
     exit 1
 fi
 ok "bundle path contract matches the tracked contract"
+
+# A bundle is built for one host: it carries that host's Caddyfile under the
+# plain name, and web/ only if that host serves it. Shipping one box's bundle to
+# the other would install the wrong edge — on centrum2 that means a Caddyfile
+# claiming algogon.xyz, which resolves elsewhere and would never get a
+# certificate. --bundle makes this reachable by hand, so it is checked rather
+# than assumed.
+BUNDLE_HOST="$(jq -r '.host // empty' "$BUNDLE/manifest.json")"
+if [[ -n "$BUNDLE_HOST" && "$BB_HOST" != '(BB_SSH_ALIAS)' && "$BUNDLE_HOST" != "$BB_HOST" ]]; then
+    err "this bundle was built for $BUNDLE_HOST, and the target is $BB_HOST"
+    err "re-export with: ./release_manager/export.sh --engine --$BB_HOST"
+    exit 1
+fi
+[[ -n "$BUNDLE_HOST" ]] || warn "bundle predates host-scoped exports; re-export before trusting it"
 
 VERSION="$(jq -r '.version // empty' "$BUNDLE/manifest.json")"
 KIND="$(jq -r '.kind // "unknown"' "$BUNDLE/manifest.json")"

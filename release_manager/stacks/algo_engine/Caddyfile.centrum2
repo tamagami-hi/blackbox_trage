@@ -1,0 +1,107 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Caddyfile.centrum2 — the public edge for algo_centrum_2.
+#
+# ONE HOSTNAME, NOT THREE
+# This box differs from algo_centrum in a way that shapes the whole file: it does
+# not own its apex. gtsalgoresearch.online resolves to a completely different EC2
+# instance serving an unrelated site, and www points at that apex. Only
+# console.gtsalgoresearch.online resolves here. So there is no apex block, no www
+# redirect, and no static site — web/ is not staged into this box's bundle and
+# never reaches it. Adding an apex block here would be worse than useless: Caddy
+# would attempt issuance for a name that resolves elsewhere and fail forever.
+#
+# THE /dhan/* PROBLEM, AND WHY IT IS SOLVED DIFFERENTLY HERE
+# Dhan's servers call two endpoints — the OAuth consent callback and the order
+# postback — and they cannot authenticate. On algo_centrum those live on the
+# public apex, which is why that box splits by hostname. This box has no public
+# hostname to put them on, so they sit on the console host instead, and the
+# exception is made at Cloudflare rather than here.
+#
+#   Cloudflare Access must carry a SECOND application scoped to
+#   console.gtsalgoresearch.online/dhan with a Bypass (Everyone) policy.
+#   Access matches the most specific path, so /dhan/* is admitted without a
+#   login while everything else stays behind Google.
+#
+# Without that bypass the callbacks arrive at Cloudflare, get answered with a
+# login redirect, and the second account can never complete consent. The symptom
+# is a consent flow that hangs rather than an error, so it is worth verifying
+# directly after any Access change.
+#
+# TLS IS A CLOUDFLARE ORIGIN CA PAIR, NOT ACME
+# Same circular reason as the other box, restated because it is expensive to
+# rediscover. The DNS record is proxied and Cloudflare's SSL/TLS mode is
+# Full (strict), so Cloudflare always reaches this origin over HTTPS on 443 —
+# which it can only do for a hostname that already has a certificate. An HTTP-01
+# challenge for a name with no certificate therefore cannot be delivered: the
+# challenge hits Cloudflare, Cloudflare fails the origin handshake, and the edge
+# answers 526. Naming the certificate explicitly also stops Caddy attempting
+# issuance at all, so there is no retry loop and no rate limit to walk into.
+#
+# The pair is operator-placed and bind-mounted, never shipped in a bundle, and
+# must be issued for gtsalgoresearch.online from that zone's Origin CA page —
+# the algogon.xyz pair is a different zone and will not validate here.
+# ─────────────────────────────────────────────────────────────────────────────
+
+{
+	admin off
+}
+
+(hardening) {
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Cross-Origin-Opener-Policy same-origin
+		X-Robots-Tag "noindex, nofollow, noarchive, nosnippet"
+		Content-Security-Policy "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	}
+}
+
+# The operator console, the full API, and the two unauthenticated Dhan callbacks.
+# No auth is enforced here on purpose: the gate lives at Cloudflare's edge, and
+# duplicating it at the origin would be a second thing to get wrong. That has one
+# consequence worth knowing — anyone who learns this box's IP bypasses Access
+# entirely unless the security group restricts 80/443 to Cloudflare's ranges.
+# algo-engine-2 does exactly that; if those rules are ever widened, this block is
+# only as private as the origin IP is obscure.
+#
+# `encode` is safe in front of /api/stream: Caddy does not compress
+# text/event-stream, so there is no buffering to work around.
+console.gtsalgoresearch.online {
+	import hardening
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	encode zstd gzip
+
+	tls /etc/caddy/origin.pem /etc/caddy/origin.key
+
+	# Ordered before the catch-all so the callbacks keep their own handle block.
+	# Functionally this proxies to the same place as everything else; it is split
+	# out so the Access bypass above has an obvious counterpart here, and so a
+	# future change that gates the console at the origin cannot silently take the
+	# callbacks with it.
+	handle /dhan/* {
+		reverse_proxy engine:{$BLACKBOX_HTTP_PORT:8081}
+	}
+
+	handle {
+		reverse_proxy engine:{$BLACKBOX_HTTP_PORT:8081}
+	}
+}
+
+# Loopback only, for verifying the stack from the VPS itself without DNS or TLS.
+# Published to 127.0.0.1 in the compose file, so it is never publicly reachable.
+#
+# algo_centrum serves /srv/web here. This box has no web root, so the probe would
+# have nothing to fetch and bb_check_web would warn on every deploy about an edge
+# that is in fact healthy. Proxying the engine's own health route instead makes
+# the probe mean what it claims: the edge is up AND it can reach the engine.
+:8080 {
+	import hardening
+	handle /health {
+		reverse_proxy engine:{$BLACKBOX_HTTP_PORT:8081}
+	}
+	handle {
+		respond "algo_centrum_2 edge ok" 200
+	}
+}

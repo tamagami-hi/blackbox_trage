@@ -5,7 +5,7 @@
 # Responsibilities, and nothing else:
 #   1. Determine the version label — the only script that does.
 #   2. Build the engine image from the working tree.
-#   3. docker save | gzip it into a versioned bundle under build/<stack>/.
+#   3. docker save | gzip it into a versioned bundle under build/<stack>/<host>/.
 #   4. Write manifest.json with SHA-256 checksums and git provenance.
 #   5. Copy the VPS-native scripts, compose file, paths.json and .env.example
 #      into the bundle, so the bundle is everything the VPS needs.
@@ -13,8 +13,18 @@
 # Explicitly NOT this script's job: touching the VPS (deploy.sh), running docker
 # compose anywhere (the VPS-native scripts), or any git write.
 #
+# A BUNDLE IS BUILT FOR ONE HOST
+# The engine image is identical on every box, but the public edge is not: each
+# host gets its own Caddyfile, and only algo_centrum serves the static site in
+# web/. Rather than ship both edges everywhere and choose on arrival, the bundle
+# is staged for one host and says so in its manifest, which deploy.sh refuses to
+# contradict. That costs a second build to ship the same commit to both boxes;
+# it buys a bundle whose contents are exactly what lands, and no file on a live
+# box that nothing serves.
+#
 # Usage:
-#   ./release_manager/export.sh --engine
+#   ./release_manager/export.sh --engine --centrum
+#   ./release_manager/export.sh --engine --centrum2
 # ─────────────────────────────────────────────────────────────────────────────
 
 set -euo pipefail
@@ -30,19 +40,29 @@ source "$RM_DIR/lib/ui.sh"
 source "$RM_DIR/lib/version.sh"
 # shellcheck source=lib/stacks.sh
 source "$RM_DIR/lib/stacks.sh"
+# shellcheck source=lib/hosts.sh
+source "$RM_DIR/lib/hosts.sh"
 # shellcheck source=lib/paths.sh
 source "$RM_DIR/lib/paths.sh"
 
 STACK=''
+HOST=''
+FANOUT=false
+FANOUT_ARGS=()
 SKIP_BUILD=false
 KEEP_BUNDLES=3
 
 usage() {
     cat <<'USAGE'
-Usage: ./release_manager/export.sh --engine [options]
+Usage: ./release_manager/export.sh --engine <host> [options]
+
+Hosts (one is required; there is no default):
+  --centrum       algo_centrum      serves algogon.xyz + the static site
+  --centrum2      algo_centrum_2    serves console.gtsalgoresearch.online only
+  --all           build a bundle for each host in turn
 
 Builds the engine image from the current working tree and stages a versioned
-release bundle under release_manager/build/<stack>/. Never touches the VPS.
+release bundle under release_manager/build/<stack>/<host>/. Never touches the VPS.
 
 Options:
   --skip-build   reuse an already-built image with this exact tag
@@ -59,18 +79,39 @@ USAGE
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --engine|engine|algo_engine) STACK="$(resolve_stack "$1")" || exit 1; shift ;;
-        --skip-build) SKIP_BUILD=true; shift ;;
+        --engine|engine|algo_engine)
+            STACK="$(resolve_stack "$1")" || exit 1; FANOUT_ARGS+=("$1"); shift ;;
+        --all)        FANOUT=true; shift ;;
+        --skip-build) SKIP_BUILD=true; FANOUT_ARGS+=("$1"); shift ;;
         --keep)
             [[ $# -ge 2 && "$2" =~ ^[0-9]+$ && "$2" -ge 1 ]] \
                 || { err "--keep requires a positive integer"; exit 1; }
-            KEEP_BUNDLES="$2"; shift 2 ;;
+            KEEP_BUNDLES="$2"; FANOUT_ARGS+=("$1" "$2"); shift 2 ;;
         --help|-h) usage; exit 0 ;;
-        *) err "unknown argument: $1"; usage >&2; exit 1 ;;
+        *)
+            if host_selector_p "$1"; then
+                HOST="$(resolve_host "$1")" || exit 1; shift
+            else
+                err "unknown argument: $1"; usage >&2; exit 1
+            fi ;;
     esac
 done
 
 [[ -n "$STACK" ]] || { err "a stack is required: --engine"; usage >&2; exit 1; }
+
+if [[ "$FANOUT" == true ]]; then
+    [[ -z "$HOST" ]] || { err "--all cannot be combined with a host selector"; exit 1; }
+    host_fanout "${BASH_SOURCE[0]}" "${FANOUT_ARGS[@]}"
+    exit $?
+fi
+
+# export touches no VPS, so BB_SSH_ALIAS is irrelevant here; the host is needed
+# only to choose the edge. Resolve it directly rather than through host_require,
+# which would accept a bare BB_SSH_ALIAS that names no edge.
+[[ -n "$HOST" ]] || { err "a host is required: there is no default"; host_usage; exit 1; }
+host_use "$HOST" || exit 1
+CADDYFILE_SRC="$(host_attr "$HOST" caddyfile)" || exit 1
+HOST_SERVES_WEB="$(host_attr "$HOST" web)" || exit 1
 
 for c in docker jq gzip sha256sum git; do
     command -v "$c" >/dev/null || { err "$c is required"; exit 1; }
@@ -89,7 +130,7 @@ else
 fi
 
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-BUNDLE="$BUILD_DIR/$STACK/${VERSION}-${STAMP}"
+BUNDLE="$BUILD_DIR/$STACK/$HOST/${VERSION}-${STAMP}"
 
 GIT_SHA="$(git -C "$ROOT_DIR" rev-parse HEAD 2>/dev/null || echo unknown)"
 GIT_BRANCH="$(git -C "$ROOT_DIR" symbolic-ref --short -q HEAD 2>/dev/null || echo detached)"
@@ -277,11 +318,20 @@ chmod +x "$BUNDLE/$DEPLOY_NAME" "$BUNDLE/$ROLLBACK_NAME"
 # with the engine and covered by the same checksum manifest. Caddy itself is a
 # pinned upstream image pulled on the VPS, so nothing is built for it here.
 if [[ "$(jq -r '.web.enabled // false' "$PATHS_FILE")" == "true" ]]; then
-    [[ -f "$STACKS_SRC/$STACK/Caddyfile" ]] \
-        || { err "web is enabled but stacks/$STACK/Caddyfile is missing"; exit 1; }
+    [[ -f "$STACKS_SRC/$STACK/$CADDYFILE_SRC" ]] \
+        || { err "web is enabled but stacks/$STACK/$CADDYFILE_SRC is missing"; exit 1; }
+    # Staged under the plain name the compose file bind-mounts, so the VPS never
+    # learns which host it is and nothing downstream has to choose.
+    cp "$STACKS_SRC/$STACK/$CADDYFILE_SRC" "$BUNDLE/Caddyfile"
+
+    # Only algo_centrum owns a public apex to serve the static site from. On a
+    # host that serves no web, staging web/ would put files on a live box that
+    # nothing routes to, and --delete would keep them in step forever.
+    if [[ "$HOST_SERVES_WEB" != true ]]; then
+        ok "staged $CADDYFILE_SRC as Caddyfile; web/ skipped for this host"
+    else
     [[ -f "$ROOT_DIR/web/index.html" ]] \
         || { err "web is enabled but web/index.html is missing"; exit 1; }
-    cp "$STACKS_SRC/$STACK/Caddyfile" "$BUNDLE/Caddyfile"
     mkdir -p "$BUNDLE/web"
     # Explicit file types only: never sweep an editor swap file or a stray key
     # into a directory that gets served to the public internet.
@@ -292,7 +342,8 @@ if [[ "$(jq -r '.web.enabled // false' "$PATHS_FILE")" == "true" ]]; then
            -o -name '*.png' -o -name '*.webp' -o -name '*.ico' -o -name '*.woff2' \
            -o -name '*.txt' \) \
         -exec cp -- {} "$BUNDLE/web/" \;
-    ok "staged Caddyfile and $(find "$BUNDLE/web" -type f | wc -l) web file(s)"
+    ok "staged $CADDYFILE_SRC as Caddyfile and $(find "$BUNDLE/web" -type f | wc -l) web file(s)"
+    fi
 fi
 
 # The login sidecar's scripts travel with the release. The compose file bind-mounts
@@ -346,6 +397,8 @@ jq -n \
     --arg version "$VERSION" \
     --arg kind "$RELEASE_KIND" \
     --arg stack "$STACK" \
+    --arg host "$HOST" \
+    --arg edge "$CADDYFILE_SRC" \
     --arg environment "$(stack_attr "$STACK" env)" \
     --arg created_at "$STAMP" \
     --arg git_sha "$GIT_SHA" \
@@ -355,7 +408,8 @@ jq -n \
     --arg compose_sha "$COMPOSE_SHA" \
     --arg paths_sha "$PATHS_SHA" \
     --argjson images "$IMAGES_JSON" \
-    '{version: $version, kind: $kind, stack: $stack, environment: $environment,
+    '{version: $version, kind: $kind, stack: $stack, host: $host,
+      edge: $edge, environment: $environment,
       created_at: $created_at,
       git_sha: $git_sha, git_branch: $git_branch, git_dirty: $git_dirty,
       compose: {file: $compose_file, sha256: $compose_sha},
@@ -374,16 +428,17 @@ BUNDLE_COMPLETE=true
 ok "manifest.json and checksums.sha256 written"
 
 # ── retention ───────────────────────────────────────────────────────────────
-mapfile -t old < <(bundle_dirs_oldest_first "$BUILD_DIR/$STACK")
+mapfile -t old < <(bundle_dirs_oldest_first "$BUILD_DIR/$STACK/$HOST")
 if (( ${#old[@]} > KEEP_BUNDLES )); then
     for v in "${old[@]:0:$(( ${#old[@]} - KEEP_BUNDLES ))}"; do
-        rm -rf -- "$BUILD_DIR/$STACK/$v" && info "pruned old bundle $v"
+        rm -rf -- "$BUILD_DIR/$STACK/$HOST/$v" && info "pruned old bundle $v"
     done
 fi
 
 banner "BUNDLE READY"
 field "stack"   "$STACK"
+field "host"    "$(host_attr "$HOST" label) [$CADDYFILE_SRC]"
 field "version" "$VERSION"
 field "path"    "${BUNDLE#"$ROOT_DIR"/}"
 field "size"    "$(du -sh "$BUNDLE" | cut -f1)"
-printf '\n   Next:  ./release_manager/deploy.sh --engine\n\n'
+printf '\n   Next:  ./release_manager/deploy.sh --engine --%s\n\n' "$HOST"
