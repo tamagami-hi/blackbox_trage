@@ -98,6 +98,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer) -> Result<()> {
                 reset_day = Some(day);
                 let label = crate::market::clock::iso_date(day);
                 println!("End-of-day reset for {label}; releasing the feed and the universe.");
+                schedule::report_unflat_reset(&engine, &label);
                 drain_day(&engine, &label).await;
                 execution = None;
                 engine.session_reset(&label);

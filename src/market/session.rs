@@ -133,6 +133,11 @@ pub(crate) fn seconds_until_feed_close(unix_seconds: i64) -> i64 {
     }
 }
 
+pub(crate) fn feed_close_left_today(unix_seconds: i64) -> Option<i64> {
+    let second = clock::second_of_ist_day(unix_seconds);
+    (second < FEED_CLOSES_AT).then(|| FEED_CLOSES_AT - second)
+}
+
 pub(crate) fn universe_overrun_seconds(unix_seconds: i64) -> i64 {
     (clock::second_of_ist_day(unix_seconds) - UNIVERSE_BUDGET_ENDS_AT).max(0)
 }

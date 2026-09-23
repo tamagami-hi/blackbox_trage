@@ -53,17 +53,9 @@ fn the_three_edges_follow_the_session_in_order() {
 }
 
 #[test]
-fn after_the_close_the_next_edge_is_the_next_trading_day_open() {
+fn after_the_feed_closes_the_next_edge_is_the_next_trading_day_open() {
     let holidays = Holidays::default();
     let day = wednesday();
-
-    let (edge, wait) = next_edge(at(day, CLOSE), &holidays);
-    assert_eq!(edge, Edge::Open);
-    assert_eq!(
-        wait,
-        DAY - CLOSE + OPEN,
-        "the close does not schedule a second close"
-    );
 
     let (edge, wait) = next_edge(at(day, 23 * 3600), &holidays);
     assert_eq!(edge, Edge::Open);
@@ -91,4 +83,25 @@ fn a_closed_day_schedules_the_open_of_the_next_day_that_trades() {
         wait > OPEN - 4 * 3600,
         "a weekend must not schedule an open for the same day"
     );
+}
+
+#[test]
+fn the_feed_close_is_the_last_edge_of_a_trading_day() {
+    let holidays = Holidays::default();
+    let day = wednesday();
+    const FEED_CLOSE: i64 = 15 * 3600 + 43 * 60;
+
+    assert_eq!(
+        next_edge(at(day, CLOSE), &holidays),
+        (Edge::FeedClose, FEED_CLOSE - CLOSE),
+        "the thirteen minutes after the close are the last chance to price an exit"
+    );
+    assert_eq!(
+        next_edge(at(day, FEED_CLOSE - 1), &holidays),
+        (Edge::FeedClose, 1)
+    );
+
+    let (edge, wait) = next_edge(at(day, FEED_CLOSE), &holidays);
+    assert_eq!(edge, Edge::Open, "after the feed closes the day is over");
+    assert_eq!(wait, DAY - FEED_CLOSE + OPEN);
 }
