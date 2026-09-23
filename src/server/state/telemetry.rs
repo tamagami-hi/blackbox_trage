@@ -1,0 +1,272 @@
+use crate::margin::admission::Blocked;
+use crate::margin::budget::Budget;
+use crate::market_data::Coverage;
+use crate::market_data::snapshot::PublishStats;
+use crate::strategy::depth::SideSummary;
+use crate::strategy::money::{Money, format_rupees};
+use crate::strategy::selector::SelectorSummary;
+use crate::watcher::evaluator::Evaluation;
+use crate::watcher::scheduler::WatcherStats;
+use crate::watcher::summaries::Arm;
+
+use crate::dhan_api::instruments::MAX_PER_CONNECTION;
+
+use super::views::{
+    EventKind, ExitSignalView, MarketDataView, Phase, PostbackOutcome, ProposalView, WatcherView,
+};
+use super::{EngineState, PUBLISHED_PROPOSALS, rupee_string, truncate};
+
+impl EngineState {
+    pub(crate) fn feed_connected(&self) {
+        self.update(|snapshot, now| {
+            snapshot.phase = Phase::FeedConnected;
+            snapshot.detail = String::new();
+            snapshot.feed.connected = true;
+            snapshot.feed.connects += 1;
+            snapshot.record(EventKind::Feed, "feed connected", now);
+        });
+    }
+
+    pub(crate) fn feed_disconnected(&self, detail: impl Into<String>) {
+        let detail = truncate(&detail.into());
+        self.update(move |snapshot, now| {
+            snapshot.phase = Phase::FeedDisconnected;
+            snapshot.detail = detail.clone();
+            snapshot.feed.connected = false;
+            snapshot.feed.disconnects += 1;
+            snapshot.feed.subscribed = 0;
+            snapshot.limits.clear_universe();
+            snapshot.record(EventKind::Feed, format!("feed disconnected: {detail}"), now);
+        });
+    }
+
+    pub(crate) fn feed_frame(
+        &self,
+        bytes: usize,
+        coverage: Coverage,
+        sweeps: &[u64],
+        frame_gap_us: Option<u64>,
+        origin_ms: i64,
+    ) {
+        self.update(move |snapshot, now| {
+            if let Some(gap) = frame_gap_us {
+                snapshot.latency.record_frame_interval(gap);
+            }
+            for sweep in sweeps {
+                snapshot.latency.record_sweep_interval(*sweep);
+            }
+            snapshot.feed.frames += 1;
+            snapshot.feed.bytes += bytes as u64;
+            snapshot.feed.last_frame_at_ms = Some(now);
+            snapshot.feed.market_data.absorb(coverage, origin_ms);
+        });
+    }
+
+    pub(crate) fn feed_snapshot(&self, publish: PublishStats) {
+        self.update(move |snapshot, _| {
+            let view = &mut snapshot.evaluation;
+            view.captures = publish.captures;
+            view.deferred_captures = publish.deferred;
+            view.full_copies = publish.full_copies;
+            view.buffer_allocations = publish.allocations;
+            view.buffer_reclamations = publish.reclamations;
+            view.idle_buffers = publish.idle_buffers;
+            view.sequence = publish.last.sequence;
+            view.copied_contracts = publish.last.copied_contracts;
+            view.tracked_contracts = publish.last.tracked_contracts;
+            view.capture_us = publish.last.capture_us;
+            view.newest_update_age_us = publish.last.newest_update_age_us;
+            view.frame_interval_p50_us = snapshot.latency.frame_interval_p50();
+        });
+    }
+
+    pub(crate) fn watcher_unconfigured(&self) {
+        let reason = "no profile revision is active, so no box is evaluated".to_owned();
+        self.update(move |snapshot, _| {
+            snapshot.watcher = WatcherView {
+                configured: false,
+                unconfigured_reason: Some(reason.clone()),
+                authorising_arm: "unconfigured",
+                ..WatcherView::default()
+            };
+        });
+    }
+
+    pub(crate) fn watcher_evaluated(
+        &self,
+        arm: Arm,
+        stats: WatcherStats,
+        selector: SelectorSummary,
+        outcome: &Evaluation,
+        budget: Budget,
+        committed: Money,
+    ) {
+        let generation = outcome.generation;
+        let proposals_detail: Vec<ProposalView> = outcome
+            .proposals
+            .iter()
+            .take(PUBLISHED_PROPOSALS)
+            .map(|candidate| ProposalView {
+                box_id: candidate.box_id(),
+                direction: candidate.direction.label(),
+                quantity: candidate.quantity.units(),
+                gross_edge: format_rupees(candidate.economics.gross_edge),
+                expected_net: format_rupees(candidate.economics.expected_net),
+                entry_charges: format_rupees(candidate.economics.entry_charges),
+                exit_charge_estimate: format_rupees(candidate.economics.exit_charge_estimate),
+                levels_used: candidate
+                    .legs
+                    .iter()
+                    .map(SideSummary::levels_used)
+                    .collect(),
+                contract_ids: candidate.contract_ids.to_vec(),
+                margin_required: format_rupees(candidate.margin_required),
+                rate_card_version: candidate.rate_card_version,
+            })
+            .collect();
+        let exits_detail: Vec<ExitSignalView> = outcome
+            .exits
+            .iter()
+            .take(PUBLISHED_PROPOSALS)
+            .map(|signal| ExitSignalView {
+                box_id: signal.box_id.to_string(),
+                reason: signal.reason.label(),
+                net_pnl: format_rupees(signal.net_pnl),
+                realisable_net: format_rupees(signal.realisable_net),
+                remaining_edge: format_rupees(signal.remaining_edge),
+            })
+            .collect();
+        self.update(move |snapshot, _| {
+            snapshot.latency.record_universe_scan(stats.last_scan_us);
+            let view = &mut snapshot.evaluation;
+            view.band = selector.band;
+            view.selector_rebuilds = selector.rebuilds;
+            view.recentres = selector.recentres;
+            view.eligible_underlyings = selector.stats.eligible_underlyings;
+            view.incomplete_windows = selector.stats.incomplete_windows;
+            view.unpriced_underlyings = selector.stats.unpriced_underlyings;
+            view.pairs = selector.stats.pairs;
+            view.eligible_strikes = selector.stats.eligible_strikes;
+            view.excluded_strikes = selector.stats.excluded_strikes;
+            snapshot.watcher = WatcherView {
+                configured: true,
+                unconfigured_reason: None,
+                authorising_arm: arm.label(),
+                heartbeat_ms: stats.heartbeat_ms,
+                evaluations: stats.evaluations,
+                coalesced: stats.coalesced,
+                heartbeats: stats.heartbeats,
+                last_sequence: outcome.snapshot_sequence,
+                last_scan_us: stats.last_scan_us,
+                newest_update_age_us: stats.newest_update_age_us,
+                proposals: stats.proposals,
+                touch_evaluated: stats.touch.evaluated,
+                touch_qualified: stats.touch.qualified,
+                touch_unpriced: stats.touch.unpriced,
+                touch_best_net: stats.touch.best_net_units.map(rupee_string),
+                depth_evaluated: stats.depth.evaluated,
+                depth_qualified: stats.depth.qualified,
+                depth_unpriced: stats.depth.unpriced,
+                depth_best_net: stats.depth.best_net_units.map(rupee_string),
+                open_boxes: stats.monitor.monitored,
+                exit_signals: stats.monitor.converged
+                    + stats.monitor.captured
+                    + stats.monitor.expiry,
+                generation,
+                admitted: stats.admission.admitted,
+                margin_unknown: stats.admission.margin_unknown,
+                margin_pending: stats.admission.margin_pending,
+                insufficient_headroom: stats.admission.insufficient_headroom,
+                entries_stopped: stats.admission.entries_stopped,
+                entries_stopped_reason: if stats.admission.entries_stopped {
+                    Some(if stats.admission.no_authoritative_budget > 0 {
+                        Blocked::NoAuthoritativeBudget.label()
+                    } else {
+                        Blocked::InsufficientHeadroom.label()
+                    })
+                } else {
+                    None
+                },
+                margin_known: stats.margin.known,
+                margin_unknown_cached: stats.margin.unknown,
+                margin_hints: stats.margin.pending_hints,
+                committed_reservations: stats.committed_reservations,
+                base_budget: format_rupees(budget.base),
+                effective_budget: format_rupees(budget.effective),
+                authoritative_budget: budget.authoritative().map(format_rupees),
+                committed_margin: format_rupees(committed),
+                proposals_detail: proposals_detail.clone(),
+                exits_detail: exits_detail.clone(),
+            };
+        });
+    }
+
+    pub(crate) fn feed_subscribed(&self, instruments: usize, messages: usize, largest: usize) {
+        self.update(move |snapshot, _| {
+            snapshot.feed.subscribed = instruments;
+            snapshot.feed.market_data.messages_sent = messages;
+            snapshot
+                .limits
+                .set_universe(instruments as u64, largest as u64);
+        });
+    }
+
+    pub(crate) fn feed_generation(&self, generation: u32, coverage: Coverage, origin_ms: i64) {
+        self.update(move |snapshot, _| {
+            snapshot.feed.market_data = MarketDataView {
+                generation,
+                ..MarketDataView::default()
+            };
+            snapshot.feed.market_data.absorb(coverage, origin_ms);
+            snapshot.feed.subscribed = 0;
+            snapshot.limits.clear_universe();
+        });
+    }
+
+    pub(crate) fn record_consent(&self) {
+        self.update(|snapshot, now| snapshot.limits.record_consent(now / 1_000));
+    }
+
+    pub(crate) fn record_rest_call(&self) {
+        self.update(|snapshot, now| snapshot.limits.record_rest_call(now / 1_000));
+    }
+
+    pub(crate) fn record_quote_call(&self) {
+        self.update(|snapshot, now| snapshot.limits.record_quote_call(now / 1_000));
+    }
+
+    pub(crate) fn set_option_universe(&self, legs: usize, total: usize, messages: usize) {
+        self.update(move |snapshot, _| {
+            if let Some(catalog) = snapshot.catalog.as_mut() {
+                catalog.band_subscribed = legs;
+                catalog.planned_total = total;
+                catalog.planned_messages = messages;
+                catalog.planned_connections = total.div_ceil(MAX_PER_CONNECTION);
+                catalog.planned_spare = MAX_PER_CONNECTION.saturating_sub(total);
+            }
+        });
+    }
+
+    pub(crate) fn consents_used(&self) -> u64 {
+        self.sender.borrow().limits.consents()
+    }
+
+    pub(crate) fn postback(&self, outcome: PostbackOutcome, bytes: usize) {
+        self.update(move |snapshot, now| {
+            match outcome {
+                PostbackOutcome::Stored => snapshot.feed.postbacks_stored += 1,
+                PostbackOutcome::Oversized => snapshot.feed.postbacks_rejected += 1,
+                PostbackOutcome::Unwritable => snapshot.feed.postbacks_failed += 1,
+            }
+            let kind = match outcome {
+                PostbackOutcome::Stored => EventKind::Postback,
+                _ => EventKind::Problem,
+            };
+            snapshot.record(
+                kind,
+                format!("postback {}, {bytes} bytes", outcome.label()),
+                now,
+            );
+        });
+    }
+}

@@ -1,0 +1,166 @@
+use std::collections::VecDeque;
+
+use serde::Serialize;
+
+use crate::control::Settings;
+use crate::control::revisions::Profiles;
+use crate::control::{self, SwitchView};
+use crate::market::calendar::Holidays;
+use crate::market::clock;
+use crate::market::session::{self};
+use crate::metrics::MetricsView;
+use crate::metrics::latency::Latency;
+use crate::metrics::limits::Limits;
+use crate::pipeline::Pipeline;
+use crate::storage::activity::Severity;
+use crate::storage::db::Health;
+
+use super::views::{
+    CatalogView, EvaluationView, Event, EventKind, FeedView, LoginView, MAX_EVENTS, MarketView,
+    Phase, ProfilesView, StorageView, WatcherView,
+};
+use super::{PROFILE, VERSION, environment};
+
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct Snapshot {
+    pub(crate) version: &'static str,
+    pub(crate) profile: &'static str,
+    pub(crate) sequence: u64,
+    pub(crate) phase: Phase,
+    pub(crate) phase_label: &'static str,
+    pub(crate) detail: String,
+    pub(crate) started_at_ms: i64,
+    pub(crate) updated_at_ms: i64,
+    pub(crate) uptime_seconds: i64,
+    pub(crate) as_of: Option<String>,
+    pub(crate) catalog: Option<CatalogView>,
+    pub(crate) feed: FeedView,
+    pub(crate) evaluation: EvaluationView,
+    pub(crate) watcher: WatcherView,
+    pub(crate) profiles_view: ProfilesView,
+    pub(crate) login: LoginView,
+    pub(crate) market: Option<MarketView>,
+    pub(crate) metrics: Option<MetricsView>,
+    pub(crate) switches: Vec<SwitchView>,
+    pub(crate) storage: StorageView,
+    #[serde(skip)]
+    pub(crate) settings: Settings,
+    #[serde(skip)]
+    pub(crate) profiles: Profiles,
+    #[serde(skip)]
+    pub(crate) latency: Latency,
+    #[serde(skip)]
+    pub(crate) limits: Limits,
+    pub(crate) pipeline: Pipeline,
+    pub(crate) events: VecDeque<Event>,
+    #[serde(skip)]
+    pub(crate) events_recorded: u64,
+}
+
+impl Snapshot {
+    pub(super) fn new(now: i64) -> Self {
+        Self {
+            version: VERSION,
+            profile: PROFILE,
+            sequence: 0,
+            phase: Phase::Starting,
+            phase_label: Phase::Starting.label(),
+            detail: String::new(),
+            started_at_ms: now,
+            updated_at_ms: now,
+            uptime_seconds: 0,
+            as_of: None,
+            catalog: None,
+            feed: FeedView::default(),
+            evaluation: EvaluationView::default(),
+            watcher: WatcherView::default(),
+            profiles_view: ProfilesView::default(),
+            market: None,
+            metrics: None,
+            switches: Vec::new(),
+            storage: StorageView {
+                activity_journal: false,
+                database: Health::Disabled,
+                database_label: Health::Disabled.label(),
+            },
+            settings: Settings::default(),
+            profiles: Profiles::default(),
+            latency: Latency::default(),
+            limits: Limits::default(),
+            pipeline: Pipeline::new(),
+            login: LoginView {
+                totp_configured: crate::dhan_api::dhan_oauth::totp::is_configured(),
+                browser_configured: crate::dhan_api::dhan_oauth::browser_configured(),
+                window: crate::market::session::LOGIN_LABEL,
+                ..LoginView::default()
+            },
+            events: VecDeque::new(),
+            events_recorded: 0,
+        }
+    }
+
+    pub(super) fn record(&mut self, kind: EventKind, text: impl Into<String>, now: i64) {
+        self.record_as(kind, kind.severity(), text, now);
+    }
+
+    pub(super) fn record_as(
+        &mut self,
+        kind: EventKind,
+        severity: Severity,
+        text: impl Into<String>,
+        now: i64,
+    ) {
+        self.events.push_back(Event {
+            at_ms: now,
+            kind,
+            severity,
+            text: text.into(),
+        });
+        self.events_recorded += 1;
+        while self.events.len() > MAX_EVENTS {
+            self.events.pop_front();
+        }
+    }
+
+    pub(crate) fn derive(&mut self, now_ms: i64, holidays: &Holidays) {
+        self.uptime_seconds = (now_ms - self.started_at_ms) / 1_000;
+        let now = now_ms / 1_000;
+        let state = session::state_at(now, holidays);
+        self.market = Some(MarketView {
+            state,
+            state_label: state.label(),
+            tradeable: state.is_tradeable(),
+            login_window: session::LOGIN_LABEL,
+            market_session: session::MARKET_LABEL,
+            feed_closes_at: session::FEED_CLOSE_LABEL,
+            until_feed_close: clock::describe(session::seconds_until_feed_close(now)),
+            feed_window_open: session::feed_window_open(now),
+            resets_at: session::RESET_LABEL,
+            next_trading_day: session::next_trading_day_iso(now, holidays),
+            until_next_session: clock::describe(session::seconds_until_next_market_open(
+                now, holidays,
+            )),
+            holidays_configured: holidays.len(),
+        });
+        self.metrics = Some(MetricsView {
+            latency: self.latency.view(),
+            limits: self.limits.view(now),
+        });
+        self.feed.market_data.age(now_ms);
+        self.switches = control::view(&self.settings, &environment(state));
+    }
+
+    pub(crate) fn set_storage(&mut self, attached: bool, database: Health) {
+        self.storage = StorageView {
+            activity_journal: attached,
+            database,
+            database_label: database.label(),
+        };
+    }
+
+    pub(crate) fn feed_age_ms(&self, now: i64) -> Option<u64> {
+        self.feed
+            .last_frame_at_ms
+            .map(|at| now.saturating_sub(at).max(0) as u64)
+    }
+}

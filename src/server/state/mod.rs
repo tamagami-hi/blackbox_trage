@@ -1,0 +1,214 @@
+pub(crate) mod lifecycle;
+pub(crate) mod profiles;
+pub(crate) mod snapshot;
+pub(crate) mod telemetry;
+pub(crate) mod views;
+
+pub(crate) use snapshot::Snapshot;
+pub(crate) use views::*;
+
+use std::sync::Arc;
+use std::sync::atomic::AtomicU8;
+
+use tokio::sync::{Notify, watch};
+
+use crate::control::revisions::{self};
+use crate::control::{self, Environment, Switch};
+use crate::market::calendar::Holidays;
+use crate::market::session::{self, MarketState};
+use crate::market::{calendar, clock};
+use crate::storage::activity::{self};
+use crate::storage::{Database, Journal};
+use crate::strategy::money::{Money, format_rupees};
+
+pub(crate) const PUBLISHED_PROPOSALS: usize = 8;
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+pub(crate) const PROFILE: &str = if cfg!(debug_assertions) {
+    "debug"
+} else {
+    "release"
+};
+
+pub(crate) const FEED_SILENCE_LIMIT_MS: u64 = 40_000;
+
+#[derive(Clone)]
+pub(crate) struct EngineState {
+    sender: Arc<watch::Sender<Snapshot>>,
+    login_request: Arc<AtomicU8>,
+    login_signal: Arc<Notify>,
+    control_signal: Arc<Notify>,
+    holidays: Arc<Holidays>,
+    journal: Arc<Journal>,
+    database: Arc<Database>,
+}
+
+pub(crate) fn now_millis() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as i64)
+}
+
+pub(super) fn rupee_string(units: i128) -> String {
+    format_rupees(Money::from_units(units))
+}
+
+impl EngineState {
+    pub(crate) fn new() -> Self {
+        let holidays = calendar::load(&calendar::path());
+        println!(
+            "Market calendar: {} holiday(s) configured, weekends always closed",
+            holidays.len()
+        );
+        let settings = control::load(&control::path());
+        crate::telegram::set_outbound_enabled(settings.telegram_updates);
+        if settings.kill_switch {
+            println!("Kill switch is ENGAGED from the last run; the engine will not cycle.");
+        }
+        let profiles = revisions::load(&revisions::path());
+        let mut initial = Snapshot::new(now_millis());
+        initial.profiles_view = ProfilesView {
+            names: profiles.names(),
+            active_name: profiles.active_name.clone(),
+            active_revision: profiles.active.map(|active| active.revision),
+            saved_revision: profiles
+                .active_name
+                .as_ref()
+                .and_then(|name| profiles.saved_revision(name)),
+            applied_at_ms: profiles.active.map(|active| active.applied_at_ms),
+        };
+        initial.profiles = profiles;
+        initial.settings = settings;
+        let (sender, _) = watch::channel(initial);
+        Self {
+            sender: Arc::new(sender),
+            login_request: Arc::new(AtomicU8::new(0)),
+            login_signal: Arc::new(Notify::new()),
+            control_signal: Arc::new(Notify::new()),
+            holidays: Arc::new(holidays),
+            journal: Arc::new(Journal::detached()),
+            database: Arc::new(Database::from_env()),
+        }
+    }
+
+    pub(crate) fn database(&self) -> &Database {
+        &self.database
+    }
+
+    pub(crate) fn attach_journal(&self) {
+        self.journal.attach(activity::root());
+    }
+
+    pub(crate) fn journal_sweep(&self) {
+        self.journal.sweep();
+    }
+
+    pub(crate) fn switch_value(&self, switch: Switch) -> bool {
+        self.sender.borrow().settings.value(switch)
+    }
+
+    pub(crate) fn market_state(&self) -> MarketState {
+        session::state_at(clock::now_seconds(), &self.holidays)
+    }
+
+    pub(crate) fn halted(&self, detail: impl Into<String>) {
+        let detail = truncate(&detail.into());
+        self.update(move |snapshot, now| {
+            let changed = snapshot.phase != Phase::Halted;
+            snapshot.phase = Phase::Halted;
+            snapshot.detail = detail.clone();
+            snapshot.feed.connected = false;
+            if changed {
+                snapshot.record(EventKind::Problem, format!("halted: {detail}"), now);
+            }
+        });
+    }
+
+    pub(crate) fn subscribe(&self) -> watch::Receiver<Snapshot> {
+        self.sender.subscribe()
+    }
+
+    pub(crate) fn snapshot(&self) -> Snapshot {
+        let mut snapshot = self.sender.borrow().clone();
+        snapshot.derive(now_millis(), &self.holidays);
+        snapshot.set_storage(self.journal.is_attached(), self.database.health());
+        snapshot
+    }
+
+    pub(crate) fn derive_into(&self, snapshot: &mut Snapshot, now_ms: i64) {
+        snapshot.derive(now_ms, &self.holidays);
+        snapshot.set_storage(self.journal.is_attached(), self.database.health());
+    }
+
+    fn update(&self, apply: impl FnOnce(&mut Snapshot, i64)) {
+        let mut journalled = Vec::new();
+        self.sender.send_modify(|snapshot| {
+            let now = now_millis();
+            let before = snapshot.events_recorded;
+            apply(snapshot, now);
+            snapshot.sequence += 1;
+            snapshot.updated_at_ms = now;
+            snapshot.uptime_seconds = (now - snapshot.started_at_ms) / 1_000;
+            snapshot.phase_label = snapshot.phase.label();
+
+            let appended = snapshot.events_recorded.saturating_sub(before) as usize;
+            let start = snapshot.events.len().saturating_sub(appended);
+            for event in snapshot.events.iter().skip(start) {
+                journalled.push(activity::Record {
+                    at_ms: event.at_ms,
+                    severity: event.severity,
+                    source: event.kind.source().to_owned(),
+                    text: event.text.clone(),
+                });
+            }
+        });
+        for record in journalled {
+            self.journal.append(record);
+        }
+    }
+
+    pub(crate) fn set_phase(&self, phase: Phase, detail: impl Into<String>) {
+        let detail = detail.into();
+        self.update(move |snapshot, now| {
+            let changed = snapshot.phase != phase;
+            snapshot.phase = phase;
+            snapshot.detail = detail.clone();
+            if changed {
+                let text = if detail.is_empty() {
+                    phase.label().to_owned()
+                } else {
+                    format!("{}: {}", phase.label(), truncate(&detail))
+                };
+                let kind = if matches!(phase, Phase::AuthFailed | Phase::InstrumentsFailed) {
+                    EventKind::Problem
+                } else {
+                    EventKind::Phase
+                };
+                snapshot.record(kind, text, now);
+            }
+        });
+    }
+
+    pub(crate) fn note(&self, kind: EventKind, text: impl Into<String>) {
+        let text = text.into();
+        self.update(move |snapshot, now| snapshot.record(kind, text, now));
+    }
+}
+
+pub(super) fn environment(market: MarketState) -> Environment {
+    Environment {
+        browser_configured: crate::dhan_api::dhan_oauth::browser_configured(),
+        telegram_configured: crate::telegram::Channel::is_configured(),
+        execution_built: false,
+        market,
+    }
+}
+
+pub(super) fn truncate(value: &str) -> String {
+    const LIMIT: usize = 160;
+    let single = value.replace('\n', " ");
+    match single.char_indices().nth(LIMIT) {
+        Some((at, _)) => format!("{}...", &single[..at]),
+        None => single,
+    }
+}
