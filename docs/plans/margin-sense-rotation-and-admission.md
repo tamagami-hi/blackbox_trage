@@ -108,16 +108,54 @@ estimate.
 
 ## 4. The cache key
 
-Measure each box structure **at one lot**. Scale by lots at read time.
+Measure at **one lot**, keyed by **strike width** rather than by exact strikes. Scale by
+lots at read time.
 
 ```
 MarginKey {
-    contract_ids: [i32; 4],
-    direction:    Direction,
-    product:      Product,
-    session:      SessionId,
+    underlying: UnderlyingId,
+    expiry:     ExpiryId,
+    width:      u8,          // strike steps between K1 and K2, 1..=6
+    direction:  Direction,
+    product:    Product,
+    session:    SessionId,
 }
 ```
+
+Every candidate sits within ±3 of ATM, so all of them are near the money and a box's SPAN
+and exposure follow the width — the risk being margined is bounded by W × lot size — far
+more closely than they follow the absolute strike level. That collapses the space from
+9,030 keys to 6 widths × 2 directions × 215 underlyings = **2,580**, and if margin proves
+linear in width it collapses again to two measured points per underlying and direction,
+**860**, with the middle four interpolated.
+
+| keying | keys | full pass at 20/s | share of a 7,000/day order budget |
+| --- | --- | --- | --- |
+| per box, exact strikes | 9,030 | 7.5 min | **cannot complete** |
+| per (underlying, width, direction) | 2,580 | 2.2 min | 37% |
+| two widths, four interpolated | **860** | **43 s** | 12% |
+
+The last row is the target. It matters beyond elegance: until §9's bucket question is
+answered, `margincalculator` is metered as the order bucket at 7,000/day, and under that
+assumption the per-box keying **cannot complete a single pass in a trading day**. Width
+keying survives the pessimistic answer; per-box keying does not.
+
+### Do not batch several boxes into one request
+
+`/margincalculator/multi` computes a **portfolio**, not a list of independent scrips. It
+returns one `total_margin` for the whole `scripList` with SPAN offsets applied across
+everything sent, and the response carries `hedge_benefit` saying so. Boxes on a shared
+strike ladder hedge each other heavily, so a batched total is far below the sum of its
+parts — and **it cannot be decomposed back**, because the offsets are not attributable to
+any single box.
+
+Sending an underlying's whole candidate set in one call therefore answers "what would it
+cost to hold all of these at once", which is not a question admission ever asks. The saving
+that idea is reaching for is real, and §4's width keying is where it actually comes from.
+
+The multi endpoint stays in use for the one thing it is right for: the exact pre-trade
+check in §3, where one box's four legs with `includePosition: true` return the marginal
+requirement against what is already held.
 
 Removed from the current key, and why:
 
@@ -137,11 +175,11 @@ Removed from the current key, and why:
 The key is then **stable for the whole trading day**, which is the property the current
 design lacks and the only reason a 7.5-minute pass is acceptable.
 
-**Held in reserve, not to be built yet:** collapsing the key by strike *width* rather than
-exact strikes. Every candidate sits within ±3 of ATM, so margin tracks width far more
-closely than absolute strike level. That gives 6 widths × 2 directions × 215 underlyings =
-2,580 keys and a roughly 2-minute pass. Build this only if §9's rate-limit question comes
-back tighter than 20/s, or if warm-up proves too slow in practice.
+**The interpolation is conditional on a measurement.** Price width 1, width 3 and width 6
+on one underlying at one lot and check whether the middle point falls on the line through
+the outer two. If it does, measure two and interpolate four. If it does not, measure all
+six and take 2,580. Do not assume linearity — it is cheap to test and load-bearing for a
+third of the call budget.
 
 ## 5. Rotation and budget
 
@@ -233,6 +271,7 @@ answered by reading.
 | Question | How | Consequence if it goes the other way |
 | --- | --- | --- |
 | Which rate-limit bucket does `margincalculator` occupy? | Ask Dhan support | Order-API metering caps the day at 7,000, below one full pass; §4's width-collapsed key becomes mandatory |
+| Is box margin linear in strike width? | Price widths 1, 3 and 6 on one underlying at one lot | Non-linear means 2,580 keys rather than 860, and a 2.2-minute pass rather than 43 seconds |
 | Does `totalMargin` include premium payable? | One live call, long box, compare against known premium | Premium moves with price, so the one-lot measurement needs a materially wider pad |
 | `scripList` or `scripts`? `includePosition` or `includePositions`? Is `includeOrders` accepted? Is `orderType` tolerated? | One live call per variant against a real token | A wrong key may return a margin for an empty list rather than an error, which would look like a working integration |
 | Are the multi response fields genuinely strings? | The same live call | Determines whether the parser needs string coercion or the docs are stale |
