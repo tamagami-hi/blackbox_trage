@@ -1,0 +1,146 @@
+use std::time::Duration;
+
+use reqwest::Client;
+use serde::{Deserialize, Serialize};
+
+use super::cache::MarginKey;
+use crate::dhan_api::dhan_rest_polls::API_BASE;
+use crate::dhan_api::instruments::segments::ExchangeSegment;
+use crate::strategy::box_math::Role;
+use crate::strategy::depth::Side;
+use crate::strategy::money::{Money, PRICE_UNITS_PER_RUPEE};
+
+const HTTP_TIMEOUT_SECONDS: u64 = 10;
+const MAX_RESPONSE_BYTES: usize = 256 * 1024;
+
+#[derive(Debug, Serialize)]
+pub(crate) struct LegRequest {
+    #[serde(rename = "exchangeSegment")]
+    pub(crate) exchange_segment: &'static str,
+    #[serde(rename = "transactionType")]
+    pub(crate) transaction_type: &'static str,
+    #[serde(rename = "productType")]
+    pub(crate) product_type: &'static str,
+    #[serde(rename = "orderType")]
+    pub(crate) order_type: &'static str,
+    #[serde(rename = "securityId")]
+    pub(crate) security_id: String,
+    pub(crate) quantity: u32,
+    pub(crate) price: f64,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct MultiMarginRequest {
+    #[serde(rename = "dhanClientId")]
+    pub(crate) dhan_client_id: String,
+    #[serde(rename = "includePositions")]
+    pub(crate) include_positions: bool,
+    #[serde(rename = "scripList")]
+    pub(crate) scrip_list: Vec<LegRequest>,
+}
+
+#[derive(Debug, Deserialize)]
+struct MultiMarginResponse {
+    #[serde(rename = "totalMargin")]
+    total_margin: Option<f64>,
+    #[serde(rename = "totalMarginRequired")]
+    total_margin_required: Option<f64>,
+    #[serde(rename = "total_margin")]
+    total_margin_snake: Option<f64>,
+}
+
+impl MultiMarginResponse {
+    fn total(&self) -> Option<f64> {
+        self.total_margin
+            .or(self.total_margin_required)
+            .or(self.total_margin_snake)
+    }
+}
+
+pub(crate) fn build_request(
+    client_id: &str,
+    key: &MarginKey,
+    segment: ExchangeSegment,
+) -> MultiMarginRequest {
+    let product_type = key.product.label();
+    let legs = Role::ORDER
+        .into_iter()
+        .enumerate()
+        .map(|(at, role)| LegRequest {
+            exchange_segment: segment.as_str(),
+            transaction_type: match role.entry_side(key.direction) {
+                Side::Buy => "BUY",
+                Side::Sell => "SELL",
+            },
+            product_type,
+            order_type: "LIMIT",
+            security_id: key.contract_ids[at].to_string(),
+            price: rupees(key.limit_units[at]),
+            quantity: key.quantity,
+        })
+        .collect();
+
+    MultiMarginRequest {
+        dhan_client_id: client_id.to_owned(),
+        include_positions: false,
+        scrip_list: legs,
+    }
+}
+
+pub(crate) fn read_total(body: &str) -> Result<Money, String> {
+    let parsed: MultiMarginResponse = serde_json::from_str(body)
+        .map_err(|error| format!("the margin response could not be read: {error}"))?;
+    let Some(total) = parsed.total() else {
+        return Err("the margin response carried no total".to_owned());
+    };
+    if !total.is_finite() || total <= 0.0 {
+        return Err(format!(
+            "the margin total {total} is not a usable requirement"
+        ));
+    }
+    let paise = (total * 100.0).round();
+    if paise > (i64::MAX / 1_000) as f64 {
+        return Err("the margin total does not fit the money type".to_owned());
+    }
+    Ok(Money::from_paise(paise as i64))
+}
+
+pub(crate) async fn fetch(
+    client: &Client,
+    client_id: &str,
+    access_token: &str,
+    key: &MarginKey,
+    segment: ExchangeSegment,
+) -> Result<Money, String> {
+    let request = build_request(client_id, key, segment);
+    let response = client
+        .post(format!("{API_BASE}/margincalculator/multi"))
+        .timeout(Duration::from_secs(HTTP_TIMEOUT_SECONDS))
+        .header("access-token", access_token)
+        .header("client-id", client_id)
+        .json(&request)
+        .send()
+        .await
+        .map_err(|error| format!("the margin request failed: {error}"))?;
+
+    let status = response.status();
+    let body = response
+        .text()
+        .await
+        .map_err(|error| format!("the margin response could not be read: {error}"))?;
+    if body.len() > MAX_RESPONSE_BYTES {
+        return Err("the margin response was larger than expected".to_owned());
+    }
+    if !status.is_success() {
+        return Err(format!("the margin request answered HTTP {status}"));
+    }
+    read_total(&body)
+}
+
+fn rupees(price_units: i64) -> f64 {
+    price_units as f64 / PRICE_UNITS_PER_RUPEE as f64
+}
+
+#[cfg(test)]
+#[path = "../../tests/margin/provider.rs"]
+mod tests;

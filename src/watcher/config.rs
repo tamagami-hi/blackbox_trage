@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use super::summaries::Arm;
 use crate::control::profiles::{Band, ExitFloor, Profile};
+use crate::margin::cache::Product;
 use crate::strategy::box_math::{Direction, EntryBudgets, ExitPolicy, FloorBasis};
 use crate::strategy::fees::{DHAN_NSE_OPTIONS, RateCard};
 use crate::strategy::money::{Money, Rate};
@@ -18,6 +19,7 @@ pub(crate) struct WatcherConfig {
     pub(crate) long_enabled: bool,
     pub(crate) short_enabled: bool,
     pub(crate) quantity_aware: bool,
+    pub(crate) product: Product,
 }
 
 impl WatcherConfig {
@@ -54,6 +56,7 @@ impl WatcherConfig {
             long_enabled: watcher.long_boxes,
             short_enabled: watcher.short_boxes,
             quantity_aware: watcher.quantity_aware,
+            product: Product::of(profile.execution.product),
         }
     }
 

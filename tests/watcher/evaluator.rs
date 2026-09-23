@@ -3,7 +3,7 @@ use super::*;
 use crate::strategy::box_math::{BoxRequest, LegQuote, evaluate_entry};
 use crate::strategy::oracle::evaluate_entry_slowly;
 use crate::strategy::selector::ScanBand;
-use crate::watcher::support::{LOT, box_ladder, config, planned, snapshot_with};
+use crate::watcher::support::{LOT, box_ladder, config, planned, primed_admission, snapshot_with};
 
 fn legs_for(
     snapshot: &crate::market_data::snapshot::EvaluationSnapshot,
@@ -110,9 +110,16 @@ fn both_arms_are_counted_on_every_pass_and_only_one_authorises() {
     let selector = planned(&snapshot, ScanBand::Two);
     let plan = selector.plan().expect("a plan");
     let mut scratch = Scratch::default();
-
     let touch_authorises = config(ScanBand::Two, false, -1_000_000);
-    let outcome = evaluate(&snapshot, plan, &touch_authorises, &mut scratch, 1_000);
+    let mut admission = primed_admission(&snapshot, plan, &touch_authorises);
+    let outcome = evaluate(
+        &snapshot,
+        plan,
+        &touch_authorises,
+        &mut scratch,
+        &mut admission.state(),
+        1_000,
+    );
 
     assert!(
         outcome.touch.evaluated > 0,
@@ -129,7 +136,15 @@ fn both_arms_are_counted_on_every_pass_and_only_one_authorises() {
     );
 
     let depth_authorises = config(ScanBand::Two, true, -1_000_000);
-    let guarded = evaluate(&snapshot, plan, &depth_authorises, &mut scratch, 1_000);
+    let mut admission = primed_admission(&snapshot, plan, &depth_authorises);
+    let guarded = evaluate(
+        &snapshot,
+        plan,
+        &depth_authorises,
+        &mut scratch,
+        &mut admission.state(),
+        1_000,
+    );
     assert!(
         guarded.touch.evaluated > 0,
         "the touch arm is still measured when it cannot authorise"
@@ -148,7 +163,15 @@ fn the_measured_arms_are_identical_when_the_book_is_deep_enough_at_level_one() {
     let mut scratch = Scratch::default();
     let settings = config(ScanBand::Two, true, -1_000_000);
 
-    let outcome = evaluate(&snapshot, plan, &settings, &mut scratch, 1_000);
+    let mut admission = primed_admission(&snapshot, plan, &settings);
+    let outcome = evaluate(
+        &snapshot,
+        plan,
+        &settings,
+        &mut scratch,
+        &mut admission.state(),
+        1_000,
+    );
 
     assert_eq!(outcome.touch.evaluated, outcome.depth.evaluated);
     assert_eq!(
@@ -165,7 +188,15 @@ fn a_gate_that_nothing_clears_yields_no_proposal_but_still_counts_every_pair() {
     let mut scratch = Scratch::default();
     let settings = config(ScanBand::Two, true, 1_000_000);
 
-    let outcome = evaluate(&snapshot, plan, &settings, &mut scratch, 1_000);
+    let mut admission = primed_admission(&snapshot, plan, &settings);
+    let outcome = evaluate(
+        &snapshot,
+        plan,
+        &settings,
+        &mut scratch,
+        &mut admission.state(),
+        1_000,
+    );
 
     assert!(outcome.depth.evaluated > 0);
     assert_eq!(outcome.depth.qualified, 0);
@@ -186,7 +217,15 @@ fn no_direction_enabled_evaluates_nothing() {
     settings.long_enabled = false;
     settings.short_enabled = false;
 
-    let outcome = evaluate(&snapshot, plan, &settings, &mut scratch, 1_000);
+    let mut admission = primed_admission(&snapshot, plan, &settings);
+    let outcome = evaluate(
+        &snapshot,
+        plan,
+        &settings,
+        &mut scratch,
+        &mut admission.state(),
+        1_000,
+    );
 
     assert_eq!(outcome.touch.evaluated, 0);
     assert_eq!(outcome.depth.evaluated, 0);
@@ -201,7 +240,15 @@ fn a_proposal_names_its_four_contracts_in_role_order_and_carries_a_box_id() {
     let mut scratch = Scratch::default();
     let settings = config(ScanBand::Two, true, -1_000_000);
 
-    let outcome = evaluate(&snapshot, plan, &settings, &mut scratch, 1_000);
+    let mut admission = primed_admission(&snapshot, plan, &settings);
+    let outcome = evaluate(
+        &snapshot,
+        plan,
+        &settings,
+        &mut scratch,
+        &mut admission.state(),
+        1_000,
+    );
     let candidate = outcome.proposals.first().expect("a proposal");
 
     assert_eq!(candidate.contract_ids.len(), BOX_LEGS);
@@ -224,7 +271,15 @@ fn one_proposal_per_underlying_is_the_best_expected_net() {
     let mut scratch = Scratch::default();
     let settings = config(ScanBand::Three, true, -1_000_000);
 
-    let outcome = evaluate(&snapshot, plan, &settings, &mut scratch, 1_000);
+    let mut admission = primed_admission(&snapshot, plan, &settings);
+    let outcome = evaluate(
+        &snapshot,
+        plan,
+        &settings,
+        &mut scratch,
+        &mut admission.state(),
+        1_000,
+    );
 
     assert_eq!(outcome.proposals.len(), 1, "one underlying, one proposal");
     let best = outcome.proposals[0].economics.expected_net;
@@ -233,4 +288,87 @@ fn one_proposal_per_underlying_is_the_best_expected_net() {
         outcome.depth.best_net_units,
         "the emitted proposal is the best net the arm measured"
     );
+}
+
+#[test]
+fn an_unpriced_margin_blocks_a_candidate_without_stopping_the_pass() {
+    let snapshot = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&snapshot, ScanBand::Two);
+    let plan = selector.plan().expect("a plan");
+    let settings = config(ScanBand::Two, true, -1_000_000);
+    let mut scratch = Scratch::default();
+    let mut admission = crate::watcher::support::empty_admission();
+
+    let outcome = evaluate(
+        &snapshot,
+        plan,
+        &settings,
+        &mut scratch,
+        &mut admission.state(),
+        1_000,
+    );
+
+    assert!(outcome.depth.qualified > 0, "the economics qualify");
+    assert!(
+        outcome.proposals.is_empty(),
+        "an estimate nobody has fetched must not authorise an entry"
+    );
+    assert_eq!(outcome.admission.admitted, 0);
+    assert!(outcome.admission.margin_pending > 0);
+    assert!(
+        !outcome.admission.entries_stopped,
+        "a pending estimate is not a reason to stop the whole pass"
+    );
+}
+
+#[test]
+fn a_budget_that_fits_one_box_admits_one_and_stops_the_rest() {
+    let snapshot = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&snapshot, ScanBand::Two);
+    let plan = selector.plan().expect("a plan");
+    let settings = config(ScanBand::Two, true, -1_000_000);
+    let mut scratch = Scratch::default();
+    let mut admission =
+        crate::watcher::support::primed_admission_at(&snapshot, plan, &settings, 60_000, 100_000);
+
+    let outcome = evaluate(
+        &snapshot,
+        plan,
+        &settings,
+        &mut scratch,
+        &mut admission.state(),
+        1_000,
+    );
+
+    assert_eq!(
+        outcome.admission.admitted, 1,
+        "one box of sixty thousand fits a hundred thousand once"
+    );
+    assert!(outcome.admission.insufficient_headroom > 0);
+    assert!(
+        outcome.admission.entries_stopped,
+        "once committed margin leaves too little, no further entry is tried at all"
+    );
+    assert_eq!(outcome.proposals.len(), 1);
+}
+
+#[test]
+fn the_evaluator_reaches_no_broker_and_no_clock_of_its_own() {
+    let source = include_str!("../../src/watcher/evaluator.rs");
+
+    for forbidden in [
+        "await",
+        "reqwest",
+        "Client",
+        "tokio",
+        "std::fs",
+        "Instant",
+        "SystemTime",
+        "println",
+    ] {
+        assert!(
+            !source.contains(forbidden),
+            "the evaluator must not mention {forbidden}"
+        );
+    }
 }

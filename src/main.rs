@@ -2,6 +2,7 @@ mod config;
 mod control;
 mod dhan_api;
 mod execution;
+mod margin;
 mod market;
 mod market_data;
 mod metrics;

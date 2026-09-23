@@ -7,6 +7,7 @@ use tokio_tungstenite::{connect_async, tungstenite::Message};
 
 use super::feed_packets::decode_frame;
 use super::instruments::subscription::{MAX_PER_MESSAGE, Subscription};
+use crate::margin::sense as margin_sense;
 use crate::market::clock::elapsed_us;
 use crate::market::{clock, session};
 use crate::market_data::MarketState;
@@ -101,6 +102,16 @@ pub(crate) async fn ws_dhan_connection(
             let observer = state.clone();
             let arm = config.authorising_arm();
             let heartbeat = config.heartbeat;
+            let (channels, worker) = margin_sense::pair();
+            drop(tokio::spawn(margin_sense::run(
+                reqwest::Client::new(),
+                client_id.to_owned(),
+                access_token.to_owned(),
+                crate::dhan_api::instruments::segments::ExchangeSegment::NseFno,
+                worker,
+            )));
+            let mut watcher = Watcher::new(config, profile.margin);
+            watcher.attach_margin(channels);
             println!(
                 "Box evaluation is on: band {}, {} arm authorising",
                 config.band.label(),
@@ -109,11 +120,11 @@ pub(crate) async fn ws_dhan_connection(
             drop(tokio::spawn(run_watcher(
                 snapshots.clone(),
                 heartbeat,
-                Watcher::new(config),
+                watcher,
                 selector,
                 since,
-                move |outcome, stats, selector| {
-                    observer.watcher_evaluated(arm, stats, selector, outcome);
+                move |outcome, stats, selector, budget, committed| {
+                    observer.watcher_evaluated(arm, stats, selector, outcome, budget, committed);
                 },
             )));
         }

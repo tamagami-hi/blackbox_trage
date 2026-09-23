@@ -1,6 +1,6 @@
 use crate::control::profiles::{
     Band, Duplication, ExecutionSettings, ExitFloor, ExitSettings, MarginSettings, MarginSource,
-    OrderType, Profile, SelectorSettings, Validity, WatcherSettings,
+    OrderType, ProductKind, Profile, SelectorSettings, Validity, WatcherSettings,
 };
 
 pub(crate) fn sane() -> Profile {
@@ -34,6 +34,7 @@ pub(crate) fn sane() -> Profile {
             buy_first_dispatch: true,
             order_type: OrderType::Limit,
             validity: Validity::Day,
+            product: ProductKind::Margin,
         },
         exits: ExitSettings {
             convergence_floor_paise: 20_000,

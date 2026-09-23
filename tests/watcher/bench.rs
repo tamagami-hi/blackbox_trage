@@ -25,8 +25,16 @@ fn the_benchmark_scan_prices_both_arms_and_reports_rather_than_asserting_a_targe
     assert!(selector.reconcile(&snapshot));
     let plan = selector.plan().expect("a plan");
     let mut scratch = Scratch::default();
+    let mut admission = crate::watcher::support::empty_admission();
 
-    let outcome = evaluate(&snapshot, plan, &config, &mut scratch, 0);
+    let outcome = evaluate(
+        &snapshot,
+        plan,
+        &config,
+        &mut scratch,
+        &mut admission.state(),
+        0,
+    );
 
     assert_eq!(
         selector.summary().stats.pairs,

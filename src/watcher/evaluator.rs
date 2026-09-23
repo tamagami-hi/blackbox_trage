@@ -5,6 +5,9 @@ use super::monitor::ExitSignal;
 use super::summaries::{
     Arm, Bundle, CALL_BUY, CALL_SELL, PUT_BUY, PUT_SELL, StrikeSummary, summarise,
 };
+use crate::margin::admission::{Blocked, Headroom, Reservations, admit};
+use crate::margin::budget::Budget;
+use crate::margin::cache::{MarginCache, MarginKey};
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::strategy::box_math::{BOX_LEGS, Direction, Role, expected_net, signed_payoff};
 use crate::strategy::depth::SideSummary;
@@ -47,6 +50,7 @@ pub(crate) struct PairEconomics {
 
 #[derive(Clone, Debug)]
 pub(crate) struct Candidate {
+    pub(crate) margin_required: Money,
     pub(crate) symbol: Arc<str>,
     pub(crate) expiry: Arc<str>,
     pub(crate) direction: Direction,
@@ -72,6 +76,30 @@ impl Candidate {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct AdmissionCounts {
+    pub(crate) admitted: usize,
+    pub(crate) margin_unknown: usize,
+    pub(crate) margin_pending: usize,
+    pub(crate) insufficient_headroom: usize,
+    pub(crate) no_authoritative_budget: usize,
+    pub(crate) entries_stopped: bool,
+}
+
+impl AdmissionCounts {
+    fn record(&mut self, blocked: Blocked) {
+        match blocked {
+            Blocked::MarginUnknown => self.margin_unknown += 1,
+            Blocked::MarginPending => self.margin_pending += 1,
+            Blocked::InsufficientHeadroom => self.insufficient_headroom += 1,
+            Blocked::NoAuthoritativeBudget => self.no_authoritative_budget += 1,
+        }
+        if blocked.stops_all_entries() {
+            self.entries_stopped = true;
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Evaluation {
     pub(crate) snapshot_sequence: u64,
@@ -79,6 +107,7 @@ pub(crate) struct Evaluation {
     pub(crate) touch: ArmCounts,
     pub(crate) depth: ArmCounts,
     pub(crate) proposals: Vec<Candidate>,
+    pub(crate) admission: AdmissionCounts,
     pub(crate) exits: Vec<ExitSignal>,
     pub(crate) newest_update_age_us: Option<u64>,
 }
@@ -89,11 +118,19 @@ pub(crate) struct Scratch {
     depth: Vec<StrikeSummary>,
 }
 
+#[derive(Debug)]
+pub(crate) struct AdmissionState<'state> {
+    pub(crate) margin: &'state mut MarginCache,
+    pub(crate) reservations: &'state mut Reservations,
+    pub(crate) budget: &'state Budget,
+}
+
 pub(crate) fn evaluate(
     snapshot: &EvaluationSnapshot,
     plan: &ScanPlan,
     config: &WatcherConfig,
     scratch: &mut Scratch,
+    admission: &mut AdmissionState,
     now_us: u64,
 ) -> Evaluation {
     let authorising = config.authorising_arm();
@@ -159,6 +196,9 @@ pub(crate) fn evaluate(
                         if economics.expected_net < config.budgets.entry_gate {
                             continue;
                         }
+                        if outcome.admission.entries_stopped {
+                            continue;
+                        }
                         let Some(legs) = pair_legs(lower, upper, *direction) else {
                             continue;
                         };
@@ -167,7 +207,29 @@ pub(crate) fn evaluate(
                         else {
                             continue;
                         };
+                        let key = MarginKey {
+                            contract_ids,
+                            direction: *direction,
+                            quantity: quantity.units(),
+                            product: config.product,
+                            limit_units: [
+                                legs[0].worst_price.units(),
+                                legs[1].worst_price.units(),
+                                legs[2].worst_price.units(),
+                                legs[3].worst_price.units(),
+                            ],
+                            universe_version: snapshot.universe_version,
+                        };
+                        let headroom = Headroom::of(admission.budget, admission.reservations);
+                        let required = match admit(admission.margin, headroom, key) {
+                            Ok(required) => required,
+                            Err(blocked) => {
+                                outcome.admission.record(blocked);
+                                continue;
+                            }
+                        };
                         let candidate = Candidate {
+                            margin_required: required,
                             symbol: Arc::clone(&underlying.symbol),
                             expiry: Arc::clone(&underlying.expiry),
                             direction: *direction,
@@ -179,6 +241,13 @@ pub(crate) fn evaluate(
                             contract_ids,
                             rate_card_version: config.card.version,
                         };
+                        if !admission
+                            .reservations
+                            .commit(Arc::from(candidate.box_id().as_str()), required)
+                        {
+                            continue;
+                        }
+                        outcome.admission.admitted += 1;
                         if best
                             .as_ref()
                             .is_none_or(|current| better(&candidate, current))

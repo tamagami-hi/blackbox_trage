@@ -81,6 +81,7 @@ export interface ProposalView {
   exit_charge_estimate: string;
   levels_used: number[];
   contract_ids: number[];
+  margin_required: string;
   rate_card_version: string;
 }
 
@@ -115,6 +116,20 @@ export interface WatcherView {
   open_boxes: number;
   exit_signals: number;
   generation: number;
+  admitted: number;
+  margin_unknown: number;
+  margin_pending: number;
+  insufficient_headroom: number;
+  entries_stopped: boolean;
+  entries_stopped_reason: string | null;
+  margin_known: number;
+  margin_unknown_cached: number;
+  margin_hints: number;
+  committed_reservations: number;
+  base_budget: string;
+  effective_budget: string;
+  authoritative_budget: string | null;
+  committed_margin: string;
   proposals_detail: ProposalView[];
   exits_detail: ExitSignalView[];
 }

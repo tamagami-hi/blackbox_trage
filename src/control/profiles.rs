@@ -40,6 +40,13 @@ pub(crate) enum OrderType {
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
+pub(crate) enum ProductKind {
+    Margin,
+    Intraday,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Validity {
     Day,
     Ioc,
@@ -90,6 +97,7 @@ pub(crate) struct ExecutionSettings {
     pub(crate) buy_first_dispatch: bool,
     pub(crate) order_type: OrderType,
     pub(crate) validity: Validity,
+    pub(crate) product: ProductKind,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

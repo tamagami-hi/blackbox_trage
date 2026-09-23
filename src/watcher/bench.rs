@@ -4,10 +4,14 @@ use std::time::Instant;
 use anyhow::{Result, bail};
 
 use super::config::WatcherConfig;
-use super::evaluator::{Scratch, evaluate};
+use super::evaluator::{AdmissionState, Scratch, evaluate};
+use crate::control::profiles::{MarginSettings, MarginSource};
 use crate::dhan_api::feed_packets::{Depth, DepthLevel, DepthSide};
 use crate::dhan_api::instruments::master::OptionType;
 use crate::dhan_api::instruments::segments::ExchangeSegment;
+use crate::margin::admission::Reservations;
+use crate::margin::budget::{Ledger, effective};
+use crate::margin::cache::MarginCache;
 use crate::market::clock::elapsed_us;
 use crate::market_data::contract::ContractTerms;
 use crate::market_data::snapshot::{
@@ -55,12 +59,20 @@ pub(crate) fn run() -> Result<()> {
     );
 
     let mut scratch = Scratch::default();
+    let mut margin = MarginCache::default();
+    let mut reservations = Reservations::default();
+    let budget = effective(&bench_margin_settings(), Ledger::default(), None);
     let mut ring = Ring::default();
     let mut last = None;
 
     for _ in 0..PASSES {
         let since = Instant::now();
-        let outcome = evaluate(&snapshot, plan, &config, &mut scratch, 0);
+        let mut admission = AdmissionState {
+            margin: &mut margin,
+            reservations: &mut reservations,
+            budget: &budget,
+        };
+        let outcome = evaluate(&snapshot, plan, &config, &mut scratch, &mut admission, 0);
         ring.record(elapsed_us(since));
         last = Some(outcome);
     }
@@ -120,6 +132,16 @@ fn bench_config() -> WatcherConfig {
         long_enabled: true,
         short_enabled: true,
         quantity_aware: true,
+        product: crate::margin::cache::Product::Margin,
+    }
+}
+
+fn bench_margin_settings() -> MarginSettings {
+    MarginSettings {
+        entered_budget_paise: 0,
+        authoritative_source: MarginSource::EnteredBudget,
+        increase_with_realised_profit: false,
+        decrease_with_realised_loss: false,
     }
 }
 

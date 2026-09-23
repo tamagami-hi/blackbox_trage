@@ -1,8 +1,13 @@
 use std::sync::Arc;
 
+use crate::control::profiles::MarginSettings;
+use crate::control::profiles::MarginSource;
 use crate::dhan_api::feed_packets::{Depth, DepthLevel, DepthSide};
 use crate::dhan_api::instruments::master::OptionType;
 use crate::dhan_api::instruments::segments::ExchangeSegment;
+use crate::margin::admission::Reservations;
+use crate::margin::budget::{Budget, Ledger, effective};
+use crate::margin::cache::{Estimate, MarginCache, Source};
 use crate::market_data::contract::ContractTerms;
 use crate::market_data::snapshot::{
     CaptureStats, ContractQuote, EvaluationSnapshot, StrikeSlot, UnderlyingQuote,
@@ -10,8 +15,9 @@ use crate::market_data::snapshot::{
 use crate::strategy::box_math::{EntryBudgets, ExitPolicy, FloorBasis};
 use crate::strategy::fees::DHAN_NSE_OPTIONS;
 use crate::strategy::money::{Money, Rate};
-use crate::strategy::selector::{ScanBand, Selector};
+use crate::strategy::selector::{ScanBand, ScanPlan, Selector};
 use crate::watcher::config::WatcherConfig;
+use crate::watcher::evaluator::{AdmissionState, Scratch, evaluate};
 
 pub(crate) const STEP: i64 = 100 * 100_000;
 pub(crate) const LOT: u32 = 50;
@@ -182,6 +188,7 @@ pub(crate) fn config(band: ScanBand, quantity_aware: bool, gate_rupees: i64) -> 
         long_enabled: true,
         short_enabled: true,
         quantity_aware,
+        product: crate::margin::cache::Product::Margin,
     }
 }
 
@@ -189,4 +196,102 @@ pub(crate) fn planned(snapshot: &EvaluationSnapshot, band: ScanBand) -> Selector
     let mut selector = Selector::new(Some(band));
     selector.reconcile(snapshot);
     selector
+}
+
+pub(crate) struct Admission {
+    pub(crate) margin: MarginCache,
+    pub(crate) reservations: Reservations,
+    pub(crate) budget: Budget,
+}
+
+pub(crate) fn generous_budget() -> Budget {
+    effective(
+        &MarginSettings {
+            entered_budget_paise: 10_000_000_000,
+            authoritative_source: MarginSource::EnteredBudget,
+            increase_with_realised_profit: false,
+            decrease_with_realised_loss: false,
+        },
+        Ledger::default(),
+        None,
+    )
+}
+
+impl Admission {
+    pub(crate) fn state(&mut self) -> AdmissionState<'_> {
+        AdmissionState {
+            margin: &mut self.margin,
+            reservations: &mut self.reservations,
+            budget: &self.budget,
+        }
+    }
+}
+
+pub(crate) fn empty_admission() -> Admission {
+    Admission {
+        margin: MarginCache::default(),
+        reservations: Reservations::default(),
+        budget: generous_budget(),
+    }
+}
+
+pub(crate) fn primed_admission(
+    snapshot: &EvaluationSnapshot,
+    plan: &ScanPlan,
+    config: &WatcherConfig,
+) -> Admission {
+    primed_admission_at(snapshot, plan, config, 1, 100_000_000)
+}
+
+pub(crate) fn primed_admission_at(
+    snapshot: &EvaluationSnapshot,
+    plan: &ScanPlan,
+    config: &WatcherConfig,
+    required_rupees: i64,
+    budget_rupees: i64,
+) -> Admission {
+    let mut admission = Admission {
+        margin: MarginCache::default(),
+        reservations: Reservations::default(),
+        budget: effective(
+            &MarginSettings {
+                entered_budget_paise: budget_rupees * 100,
+                authoritative_source: MarginSource::EnteredBudget,
+                increase_with_realised_profit: false,
+                decrease_with_realised_loss: false,
+            },
+            Ledger::default(),
+            None,
+        ),
+    };
+    let mut scratch = Scratch::default();
+    evaluate(
+        snapshot,
+        plan,
+        config,
+        &mut scratch,
+        &mut admission.state(),
+        0,
+    );
+    for hint in admission.margin.take_hints() {
+        admission.margin.record(
+            hint,
+            Estimate::Known {
+                required: Money::from_rupees(required_rupees),
+                observed_at_ms: 1,
+                source: Source::DhanMulti,
+            },
+        );
+    }
+    admission.reservations = Reservations::default();
+    admission
+}
+
+pub(crate) fn generous_margin_settings() -> MarginSettings {
+    MarginSettings {
+        entered_budget_paise: 10_000_000_000,
+        authoritative_source: MarginSource::EnteredBudget,
+        increase_with_realised_profit: false,
+        decrease_with_realised_loss: false,
+    }
 }

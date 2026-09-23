@@ -4,10 +4,16 @@ use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
 use super::config::WatcherConfig;
-use super::evaluator::{ArmCounts, Evaluation, Scratch, evaluate};
+use super::evaluator::{AdmissionCounts, AdmissionState, ArmCounts, Evaluation, Scratch, evaluate};
 use super::monitor::{MonitorCounts, MonitoredBox, monitor};
+use crate::control::profiles::MarginSettings;
+use crate::margin::admission::Reservations;
+use crate::margin::budget::{Budget, Ledger, effective};
+use crate::margin::cache::{CacheStats, MarginCache};
+use crate::margin::sense::Channels;
 use crate::market::clock::elapsed_us;
 use crate::market_data::snapshot::EvaluationSnapshot;
+use crate::strategy::money::Money;
 use crate::strategy::selector::{ScanPlan, Selector, SelectorSummary};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -23,6 +29,9 @@ pub(crate) struct WatcherStats {
     pub(crate) touch: ArmCounts,
     pub(crate) depth: ArmCounts,
     pub(crate) monitor: MonitorCounts,
+    pub(crate) admission: AdmissionCounts,
+    pub(crate) margin: CacheStats,
+    pub(crate) committed_reservations: usize,
 }
 
 #[derive(Debug)]
@@ -30,21 +39,64 @@ pub(crate) struct Watcher {
     config: WatcherConfig,
     scratch: Scratch,
     positions: Vec<MonitoredBox>,
+    margin: MarginCache,
+    margin_channels: Option<Channels>,
+    reservations: Reservations,
+    budget: Budget,
     stats: WatcherStats,
     evaluated_sequence: u64,
+    universe_version: u64,
 }
 
 impl Watcher {
-    pub(crate) fn new(config: WatcherConfig) -> Self {
+    pub(crate) fn new(config: WatcherConfig, margin_settings: MarginSettings) -> Self {
         Self {
             stats: WatcherStats {
                 heartbeat_ms: config.heartbeat.as_millis() as u64,
                 ..WatcherStats::default()
             },
+            budget: effective(&margin_settings, Ledger::default(), None),
             config,
             scratch: Scratch::default(),
             positions: Vec::new(),
+            margin: MarginCache::default(),
+            margin_channels: None,
+            reservations: Reservations::default(),
             evaluated_sequence: 0,
+            universe_version: 0,
+        }
+    }
+
+    pub(crate) fn budget(&self) -> Budget {
+        self.budget
+    }
+
+    pub(crate) fn committed_margin(&self) -> Money {
+        self.reservations.committed_total()
+    }
+
+    pub(crate) fn attach_margin(&mut self, channels: Channels) {
+        self.margin_channels = Some(channels);
+    }
+
+    fn drain_estimates(&mut self) {
+        let Some(channels) = self.margin_channels.as_mut() else {
+            return;
+        };
+        while let Ok((key, estimate)) = channels.estimates.try_recv() {
+            self.margin.record(key, estimate);
+        }
+    }
+
+    fn request_estimates(&mut self) {
+        let hints = self.margin.take_hints();
+        let Some(channels) = self.margin_channels.as_ref() else {
+            return;
+        };
+        for hint in hints {
+            if channels.hints.try_send(hint).is_err() {
+                return;
+            }
         }
     }
 
@@ -60,6 +112,11 @@ impl Watcher {
         expiry_safety_active: bool,
     ) -> Evaluation {
         let started_us = elapsed_us(since);
+        self.drain_estimates();
+        if snapshot.universe_version != self.universe_version {
+            self.margin.invalidate_universe(snapshot.universe_version);
+            self.universe_version = snapshot.universe_version;
+        }
         if snapshot.sequence > self.evaluated_sequence.saturating_add(1) {
             self.stats.coalesced += snapshot
                 .sequence
@@ -68,7 +125,21 @@ impl Watcher {
         }
 
         let mut outcome = match plan {
-            Some(plan) => evaluate(snapshot, plan, &self.config, &mut self.scratch, started_us),
+            Some(plan) => {
+                let mut admission = AdmissionState {
+                    margin: &mut self.margin,
+                    reservations: &mut self.reservations,
+                    budget: &self.budget,
+                };
+                evaluate(
+                    snapshot,
+                    plan,
+                    &self.config,
+                    &mut self.scratch,
+                    &mut admission,
+                    started_us,
+                )
+            }
             None => {
                 self.stats.skipped_unconfigured += 1;
                 Evaluation {
@@ -97,6 +168,10 @@ impl Watcher {
         self.stats.touch = outcome.touch;
         self.stats.depth = outcome.depth;
         self.stats.monitor = exits.counts;
+        self.stats.admission = outcome.admission;
+        self.stats.margin = self.margin.stats();
+        self.stats.committed_reservations = self.reservations.len();
+        self.request_estimates();
         self.evaluated_sequence = snapshot.sequence;
 
         outcome.newest_update_age_us = self.stats.newest_update_age_us;
@@ -121,7 +196,7 @@ pub(crate) async fn run(
     mut watcher: Watcher,
     mut selector: Selector,
     since: Instant,
-    mut publish: impl FnMut(&Evaluation, WatcherStats, SelectorSummary),
+    mut publish: impl FnMut(&Evaluation, WatcherStats, SelectorSummary, Budget, Money),
 ) {
     let mut heartbeat = tokio::time::interval(heartbeat_ceiling);
     heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -144,7 +219,15 @@ pub(crate) async fn run(
         let snapshot = latest(&mut snapshots);
         selector.reconcile(&snapshot);
         let outcome = watcher.evaluate_latest(&snapshot, selector.plan(), since, false);
-        publish(&outcome, watcher.stats(), selector.summary());
+        let budget = watcher.budget();
+        let committed = watcher.committed_margin();
+        publish(
+            &outcome,
+            watcher.stats(),
+            selector.summary(),
+            budget,
+            committed,
+        );
     }
 }
 

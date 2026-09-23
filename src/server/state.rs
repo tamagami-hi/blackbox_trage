@@ -9,6 +9,8 @@ use crate::control::profiles::Profile;
 use crate::control::revisions::{self, Profiles, Refused};
 use crate::control::{self, Environment, Settings, Switch, SwitchView};
 use crate::dhan_api::instruments::{Catalog, MAX_CONNECTIONS, MAX_PER_CONNECTION};
+use crate::margin::admission::Blocked;
+use crate::margin::budget::Budget;
 use crate::market::calendar::Holidays;
 use crate::market::session::{self, MarketState};
 use crate::market::{calendar, clock};
@@ -163,6 +165,7 @@ pub(crate) struct ProposalView {
     pub(crate) exit_charge_estimate: String,
     pub(crate) levels_used: Vec<usize>,
     pub(crate) contract_ids: Vec<i32>,
+    pub(crate) margin_required: String,
     pub(crate) rate_card_version: &'static str,
 }
 
@@ -208,6 +211,20 @@ pub(crate) struct WatcherView {
     pub(crate) open_boxes: usize,
     pub(crate) exit_signals: usize,
     pub(crate) generation: u32,
+    pub(crate) admitted: usize,
+    pub(crate) margin_unknown: usize,
+    pub(crate) margin_pending: usize,
+    pub(crate) insufficient_headroom: usize,
+    pub(crate) entries_stopped: bool,
+    pub(crate) entries_stopped_reason: Option<&'static str>,
+    pub(crate) margin_known: usize,
+    pub(crate) margin_unknown_cached: usize,
+    pub(crate) margin_hints: usize,
+    pub(crate) committed_reservations: usize,
+    pub(crate) base_budget: String,
+    pub(crate) effective_budget: String,
+    pub(crate) authoritative_budget: Option<String>,
+    pub(crate) committed_margin: String,
     pub(crate) proposals_detail: Vec<ProposalView>,
     pub(crate) exits_detail: Vec<ExitSignalView>,
 }
@@ -1111,6 +1128,8 @@ impl EngineState {
         stats: WatcherStats,
         selector: SelectorSummary,
         outcome: &Evaluation,
+        budget: Budget,
+        committed: Money,
     ) {
         let generation = outcome.generation;
         let proposals_detail: Vec<ProposalView> = outcome
@@ -1131,6 +1150,7 @@ impl EngineState {
                     .map(SideSummary::levels_used)
                     .collect(),
                 contract_ids: candidate.contract_ids.to_vec(),
+                margin_required: format_rupees(candidate.margin_required),
                 rate_card_version: candidate.rate_card_version,
             })
             .collect();
@@ -1183,6 +1203,28 @@ impl EngineState {
                     + stats.monitor.captured
                     + stats.monitor.expiry,
                 generation,
+                admitted: stats.admission.admitted,
+                margin_unknown: stats.admission.margin_unknown,
+                margin_pending: stats.admission.margin_pending,
+                insufficient_headroom: stats.admission.insufficient_headroom,
+                entries_stopped: stats.admission.entries_stopped,
+                entries_stopped_reason: if stats.admission.entries_stopped {
+                    Some(if stats.admission.no_authoritative_budget > 0 {
+                        Blocked::NoAuthoritativeBudget.label()
+                    } else {
+                        Blocked::InsufficientHeadroom.label()
+                    })
+                } else {
+                    None
+                },
+                margin_known: stats.margin.known,
+                margin_unknown_cached: stats.margin.unknown,
+                margin_hints: stats.margin.pending_hints,
+                committed_reservations: stats.committed_reservations,
+                base_budget: format_rupees(budget.base),
+                effective_budget: format_rupees(budget.effective),
+                authoritative_budget: budget.authoritative().map(format_rupees),
+                committed_margin: format_rupees(committed),
                 proposals_detail: proposals_detail.clone(),
                 exits_detail: exits_detail.clone(),
             };

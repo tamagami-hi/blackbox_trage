@@ -1,0 +1,91 @@
+use super::*;
+
+use crate::margin::cache::{MarginKey, Product};
+use crate::strategy::box_math::Direction;
+
+fn key(direction: Direction) -> MarginKey {
+    MarginKey {
+        contract_ids: [11, 22, 33, 44],
+        direction,
+        quantity: 50,
+        product: Product::Margin,
+        limit_units: [350 * 100_000, 100 * 100_000, 330 * 100_000, 105 * 100_000],
+        universe_version: 1,
+    }
+}
+
+#[test]
+fn a_long_box_asks_the_broker_for_the_sides_it_would_actually_send() {
+    let request = build_request("CLIENT1", &key(Direction::Long), ExchangeSegment::NseFno);
+
+    assert_eq!(request.scrip_list.len(), 4);
+    assert_eq!(request.dhan_client_id, "CLIENT1");
+    assert!(
+        !request.include_positions,
+        "the basket is estimated on its own, so the flag travels explicitly"
+    );
+
+    let sides: Vec<&str> = request
+        .scrip_list
+        .iter()
+        .map(|leg| leg.transaction_type)
+        .collect();
+    assert_eq!(sides, vec!["BUY", "SELL", "BUY", "SELL"]);
+    let ids: Vec<&str> = request
+        .scrip_list
+        .iter()
+        .map(|leg| leg.security_id.as_str())
+        .collect();
+    assert_eq!(ids, vec!["11", "22", "33", "44"]);
+}
+
+#[test]
+fn a_short_box_reverses_every_side() {
+    let long = build_request("CLIENT1", &key(Direction::Long), ExchangeSegment::NseFno);
+    let short = build_request("CLIENT1", &key(Direction::Short), ExchangeSegment::NseFno);
+
+    for (long_leg, short_leg) in long.scrip_list.iter().zip(short.scrip_list.iter()) {
+        assert_ne!(long_leg.transaction_type, short_leg.transaction_type);
+    }
+}
+
+#[test]
+fn the_limit_price_crosses_the_wire_in_rupees_not_price_units() {
+    let request = build_request("CLIENT1", &key(Direction::Long), ExchangeSegment::NseFno);
+
+    assert!((request.scrip_list[0].price - 350.0).abs() < 1e-9);
+    assert_eq!(request.scrip_list[0].quantity, 50);
+    assert_eq!(request.scrip_list[0].product_type, "MARGIN");
+}
+
+#[test]
+fn a_usable_total_is_read_from_any_of_the_documented_field_names() {
+    for body in [
+        r#"{"totalMargin": 41234.56}"#,
+        r#"{"totalMarginRequired": 41234.56}"#,
+        r#"{"total_margin": 41234.56}"#,
+    ] {
+        assert_eq!(read_total(body), Ok(Money::from_paise(4_123_456)));
+    }
+}
+
+#[test]
+fn a_zero_or_negative_total_is_unknown_and_never_a_free_box() {
+    for body in [
+        r#"{"totalMargin": 0}"#,
+        r#"{"totalMargin": -5}"#,
+        r#"{"totalMargin": null}"#,
+        r#"{}"#,
+    ] {
+        assert!(
+            read_total(body).is_err(),
+            "{body} must not read as a satisfied margin requirement"
+        );
+    }
+}
+
+#[test]
+fn a_malformed_body_is_refused_rather_than_guessed() {
+    assert!(read_total("not json").is_err());
+    assert!(read_total(r#"{"totalMargin": "many"}"#).is_err());
+}
