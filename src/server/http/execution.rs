@@ -1,0 +1,71 @@
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::Response;
+
+use super::encoded;
+use crate::execution::postback;
+use crate::server::state::{EngineState, PostbackOutcome};
+use crate::telegram::{Severity, notify};
+
+pub(super) async fn api_execution_unwind(
+    State(state): State<EngineState>,
+    axum::extract::Path(intent): axum::extract::Path<String>,
+) -> Response {
+    match state.request_unwind(&intent) {
+        Ok(()) => encoded(
+            StatusCode::ACCEPTED,
+            &serde_json::json!({ "requested": true, "intent": intent }),
+        ),
+        Err(reason) => encoded(
+            StatusCode::CONFLICT,
+            &serde_json::json!({ "requested": false, "detail": reason }),
+        ),
+    }
+}
+
+fn postback_source(headers: &HeaderMap) -> Option<String> {
+    const SOURCE_HEADER: &str = "x-forwarded-for";
+    const SOURCE_MAX_CHARS: usize = 120;
+    let raw = headers.get(SOURCE_HEADER)?.to_str().ok()?.trim();
+    (!raw.is_empty()).then(|| raw.chars().take(SOURCE_MAX_CHARS).collect())
+}
+
+pub(super) async fn dhan_postback(
+    State(state): State<EngineState>,
+    headers: HeaderMap,
+    body: String,
+) -> Response {
+    let bytes = body.len();
+    let source = postback_source(&headers);
+
+    if bytes > postback::MAX_POSTBACK_BYTES {
+        state.postback(PostbackOutcome::Oversized, bytes);
+        return encoded(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            &serde_json::json!({
+                "stored": false,
+                "detail": format!("body is {bytes} bytes; the limit is {}",
+                                  postback::MAX_POSTBACK_BYTES),
+            }),
+        );
+    }
+
+    match postback::record(&body, source.as_deref()).await {
+        Ok(stored) => {
+            state.postback(PostbackOutcome::Stored, bytes);
+            encoded(
+                StatusCode::OK,
+                &serde_json::json!({ "stored": true, "day": stored.day, "bytes": stored.bytes }),
+            )
+        }
+        Err(error) => {
+            state.postback(PostbackOutcome::Unwritable, bytes);
+            eprintln!("cannot store an order postback: {error:#}");
+            notify(Severity::Problem, "an order postback could not be stored");
+            encoded(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                &serde_json::json!({ "stored": false, "detail": "cannot store the postback" }),
+            )
+        }
+    }
+}
