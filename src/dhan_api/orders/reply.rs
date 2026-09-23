@@ -62,7 +62,7 @@ pub(crate) enum Stated {
 }
 
 impl Stated {
-    fn of(text: Option<String>) -> Self {
+    pub(super) fn of(text: Option<String>) -> Self {
         match text {
             Some(text) => match Status::of(&text) {
                 Some(status) => Self::Known(status),
@@ -160,7 +160,7 @@ pub(crate) fn read_placement(http_status: u16, body: &str) -> Outcome {
     }
 }
 
-fn text_of(parsed: &Value, keys: &[&str]) -> Option<String> {
+pub(super) fn text_of(parsed: &Value, keys: &[&str]) -> Option<String> {
     keys.iter().find_map(|key| match parsed.get(*key) {
         Some(Value::String(found)) => Some(found.trim().to_owned()),
         Some(Value::Number(found)) => Some(found.to_string()),
@@ -168,7 +168,7 @@ fn text_of(parsed: &Value, keys: &[&str]) -> Option<String> {
     })
 }
 
-fn error_text(parsed: &Value) -> Option<String> {
+pub(super) fn error_text(parsed: &Value) -> Option<String> {
     let found: Vec<String> = ERROR_KEYS
         .iter()
         .filter_map(|key| {
@@ -180,7 +180,7 @@ fn error_text(parsed: &Value) -> Option<String> {
     (!found.is_empty()).then(|| clip(&found.join(", ")))
 }
 
-fn clip(text: &str) -> String {
+pub(super) fn clip(text: &str) -> String {
     let spaced: String = text
         .chars()
         .map(|found| if found.is_control() { ' ' } else { found })

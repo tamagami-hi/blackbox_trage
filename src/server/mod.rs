@@ -28,6 +28,24 @@ pub(crate) async fn catalog_only() -> Result<()> {
     Ok(())
 }
 
+pub(crate) async fn order_reads_only() -> Result<()> {
+    let engine = EngineState::new();
+    let pacer = paced()?;
+    let credentials = crate::dhan_api::dhan_oauth::get_credentials(
+        &engine,
+        Some(state::LoginDrive::Cached),
+        &pacer,
+    )
+    .await
+    .context("the order books can only be read with a session already on disk")?;
+    let reader = crate::dhan_api::orders::reads::Reader::live(
+        &credentials.client_id,
+        &credentials.access_token,
+    )
+    .map_err(|detail| anyhow::anyhow!(detail))?;
+    crate::dhan_api::orders::report::print(&reader, &pacer).await
+}
+
 pub(crate) async fn login_only() -> Result<()> {
     let engine = EngineState::new();
     engine.attach_journal();

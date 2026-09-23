@@ -101,6 +101,7 @@ cargo run -- --box-math    # print the charge card and the box arithmetic, no lo
 cargo run -- --box-scan    # benchmark a full band scan over a synthetic universe
 cargo run -- --paper-box   # walk one paper box through the execution journal, no login
 cargo run -- --order-wire  # print the four POST /orders bodies for one box, no login
+cargo run -- --order-reads # read today's order and trade books, needs a cached session
 ```
 
 Configuration lives in `.env`. Paths resolve at runtime against `BLACKBOX_HOME`, which
@@ -135,6 +136,13 @@ captured from a live call**, which is the point: run it, place one live one-lot 
 diff the two. Anything the parser cannot read becomes unknown rather than failed, because
 an order wrongly believed dead is a phantom leg and an order wrongly believed alive costs
 one reconciliation read.
+
+`--order-reads` needs a session already on disk and places nothing. Static IP whitelisting
+covers order placement only — fetching order or trade details needs none — so these reads
+work on a live account before any order exists. It prints what `GET /orders`, `GET /trades`
+and the per-order lookups actually returned, and measures the one thing that blocks fill
+accounting: whether `exchangeTradeId` can deduplicate a fill. The vendor's own sample gives
+it the same value as `exchangeOrderId`, so on that evidence it cannot.
 
 ## Containers
 
