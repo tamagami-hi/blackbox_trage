@@ -1,13 +1,7 @@
 use super::*;
 use crate::execution::support::{INTENT, entry, record};
 
-const CORE_FILES: [&str; 5] = [
-    "src/execution/boxes.rs",
-    "src/execution/journal.rs",
-    "src/execution/legs.rs",
-    "src/execution/paper.rs",
-    "src/execution/plan.rs",
-];
+const CORE_ROOT: &str = "src/execution";
 
 const NETWORK_MARKERS: [&str; 5] = [
     "reqwest",
@@ -73,14 +67,36 @@ fn a_fill_identifier_is_unique_across_phase_attempt_leg_and_level() {
     assert_eq!(seen.len(), 120);
 }
 
+fn core_sources(root: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+    let listing = std::fs::read_dir(root).expect("the execution tree is readable");
+    for entry in listing {
+        let path = entry.expect("the directory entry is readable").path();
+        if path.is_dir() {
+            core_sources(&path, found);
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            found.push(path);
+        }
+    }
+}
+
 #[test]
 fn the_execution_core_carries_no_broker_client() {
-    for file in CORE_FILES {
-        let source = std::fs::read_to_string(file).expect("the source file is readable");
+    let mut sources = Vec::new();
+    core_sources(std::path::Path::new(CORE_ROOT), &mut sources);
+    assert!(
+        sources.len() >= 18,
+        "the sweep found only {} files under {CORE_ROOT}; a hardcoded list is how this guard \
+         silently stops covering new code",
+        sources.len()
+    );
+
+    for path in sources {
+        let source = std::fs::read_to_string(&path).expect("the source file is readable");
         for marker in NETWORK_MARKERS {
             assert!(
                 !source.contains(marker),
-                "{file} mentions {marker}; paper execution must not reach a broker"
+                "{} mentions {marker}; paper execution must not reach a broker",
+                path.display()
             );
         }
     }
