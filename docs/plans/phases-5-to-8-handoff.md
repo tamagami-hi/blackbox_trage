@@ -25,10 +25,16 @@ drawing disagree, the plan wins.
    commit; that is the contract the convention buys you.
 2. **`docs/plans/`** — the live design pointers. This file, then
    [phases-2-to-8-handoff.md](phases-2-to-8-handoff.md) for the console specification in
-   its §4 and the decisions in its §2, then the plan itself. §0 of the plan lists what had
-   landed as of Phase 1 and is *not* maintained past that; this file supersedes it.
+   its §4 and the decisions in its §2, then
+   [margin-sense-rotation-and-admission.md](margin-sense-rotation-and-admission.md), then
+   the plan itself. §0 of the plan lists what had landed as of Phase 1 and is *not*
+   maintained past that; this file supersedes it.
    [dhan-order-execution-api.md](dhan-order-execution-api.md) is the order API reference
    Phase 6 needs.
+
+   **`margin-sense-rotation-and-admission.md` supersedes §9 of the plan** and §9 now carries
+   a banner saying so. Read the new document before touching anything under `src/margin/`;
+   §6 of this file explains what that means for the code as it stands.
 3. **`README.md`** in full. It is the authority on conventions: no comments, where tests
    live, commit discipline, file size.
 
@@ -53,8 +59,8 @@ Neither needs credentials or a network.
 
 ## 2. Where you are starting
 
-HEAD is `207272e` on `main`, 18 commits ahead of `origin/main`, working tree clean.
-**416 Rust tests, 96 console tests, `cargo fmt --check` clean,
+HEAD is `ba4eeda` on `main`, 21 commits ahead of `origin/main`, working tree clean.
+**421 Rust tests, 96 console tests, `cargo fmt --check` clean,
 `cargo clippy --all-targets --offline -- -D warnings` clean, console typecheck and build
 clean.** Those are the numbers to beat, not regress.
 
@@ -73,7 +79,7 @@ clean.** Those are the numbers to beat, not regress.
 | `src/watcher/evaluator.rs` | the pair loop, both arms, admission | no `await`, no client, no clock. A test greps the file for `reqwest`, `tokio`, `Instant` and friends |
 | `src/watcher/scheduler.rs` | the evaluation task | one evaluation at a time; `watch` means coalescing, never a backlog |
 | `src/watcher/monitor.rs` | exit signalling over held positions | an unpriceable leg is `unpriced`, never a closed box |
-| `src/margin/` | budget, cache, admission, provider, Margin Sense | unknown is never zero; margin blocks rather than ranks; commitment happens per candidate inside the pass |
+| `src/margin/` | budget, cache, admission, provider, Margin Sense | unknown is never zero; margin blocks rather than ranks; nothing reserves at scan time. **Read §6 — this module is known not to work end to end** |
 | `src/control/` | switches, profile schema, revisions | Save never activates; Apply is a compare-and-swap on the expected revision; validation refuses, never clamps |
 
 ### Three facts about the running engine
@@ -83,15 +89,15 @@ clean.** Those are the numbers to beat, not regress.
   `unconfigured`. This is deliberate — every threshold is an operator decision and none has
   a default. Configure with `POST /api/profiles/{name}` then
   `POST /api/profiles/{name}/apply` carrying `expected_active_revision`.
-- **There is no way to release committed margin.** Not a timeout, not an ACK, not an
-  unwind. Phase 5 adds release together with the confirmed close that justifies it. Until
-  then an admitted box commits its margin for the life of the process, which serialises to
-  one box. That is the fail-closed direction and it is intentional.
+- **Nothing reserves margin at scan time, and nothing can release it.** `Reservations` is
+  the durable ledger and is read-only until Phase 5 supplies the confirmed close that
+  writes and releases it. Scan-local contention lives on `Headroom`, resets every pass, and
+  is charged only for the proposal actually emitted. See §6.
 - **Margin Sense issues real `POST /margincalculator/multi` calls** to Dhan once a profile
   is active and candidates qualify. It is a read-only estimate endpoint and places no
   order, but it is the first outbound broker call beyond auth and the instrument master.
   The operator was offered a switch to keep it dark and has not answered; ask before
-  assuming.
+  assuming. **Every one of those calls currently fails to parse** — see §6.
 
 ## 3. The constraint that will shape your work
 
@@ -129,7 +135,9 @@ deliver four phases as one commit.
 | 7 | Runtime console | Save→Apply and reconnect verified end to end; no fabricated live values; reduced-motion and narrow-width checks pass |
 | 8 | Collector and session integration | Outages lose no outcome; nothing unfinished is deleted at feed close or reset; recovery runs at boot |
 
-**Phase 5 notes.** §11 of the plan is the authority. The journal is the single execution
+**Phase 5 notes.** §11 of the plan is the authority for durability; §8 of
+[margin-sense-rotation-and-admission.md](margin-sense-rotation-and-admission.md) is the
+authority for where the reservation is taken, which is at dispatch against an exact figure. The journal is the single execution
 truth — an append-only versioned local file with torn-tail detection, written before
 dispatch, not the activity queue. `src/execution/` today holds only the raw postback
 journal (68 lines); everything else is yours. `migrations/0001_init.sql` already declares
@@ -164,7 +172,11 @@ commit bodies; the summary is here because getting them wrong is expensive.
   This comparison is a primary deliverable and it is already built — do not let Phase 5 or
   6 quietly stop computing the arm that cannot trade.
 - **Margin blocks admission rather than ranking it**, and releases only on an
-  Executioner-confirmed close.
+  Executioner-confirmed close. Amended by
+  [margin-sense-rotation-and-admission.md](margin-sense-rotation-and-admission.md): the
+  blocking moves to an exact pre-dispatch call, scan time uses a padded approximate filter,
+  a missing entry **passes** the filter rather than blocking it, and no reservation is taken
+  at scan time at all.
 - **Both slippage allowances are kept**, deducted separately at detection. `N_entry` drops
   the entry allowance after the fill because that deterioration is already inside
   `D_filled`.
@@ -174,7 +186,64 @@ commit bodies; the summary is here because getting them wrong is expensive.
   while it stays at or below the net gate and nothing enforces that, which is why it is
   dropped rather than tuned.
 
-## 6. Conventions
+## 6. Margin is the live problem — read this before Phase 5
+
+Phase 4 shipped a margin path that passes its own tests and **cannot admit a box on a real
+session.** The operator found this after the phase was reported; the analysis is
+[margin-sense-rotation-and-admission.md](margin-sense-rotation-and-admission.md) and it is
+authoritative over §9 of the plan. Three defects, of which one is fixed.
+
+**Fixed, in `2003923`.** The evaluator committed a reservation for every candidate that
+passed admission, before `better()` chose the single proposal per underlying, into a ledger
+with no removal method. Margin was consumed by candidates that were only priced;
+`entries_stopped` latched and every later scan in the process was starved. The engine could
+propose about one box, once. `Reservations` is now the durable ledger and is not written at
+scan time at all; scan-local contention lives on `Headroom`, resets each pass, and is
+charged only for the emitted proposal. `committed_total` returns `Option` and fails closed
+rather than reporting an overflowing sum as zero committed.
+
+**Still broken, and both are one-line-shaped but Phase-0-gated.**
+
+- `read_total` in `src/margin/provider.rs` parses `total_margin` as `f64`.
+  `/margincalculator/multi` returns it as a **JSON string** — `"150000.00"`. Serde raises a
+  hard type error, so every response becomes `Estimate::Unknown` and every box is
+  `margin_unknown`. My tests passed because I wrote the fixtures as floats, which tested my
+  assumption rather than the vendor's contract. **That is the lesson worth carrying: a
+  parser fixture that you authored from the same belief as the parser proves nothing.**
+- `/fundlimit` is never called, so `Budget::account_available` is never populated and
+  `MarginSource::AccountMargin` permanently yields `NoAuthoritativeBudget`. The field name
+  is `availabelBalance` — Dhan's own typo — and binding the correct spelling silently
+  yields `None`.
+
+**The cache key is wrong by design, not by mistake.** §9 told it to key on prices and
+quantity; `MarginKey` does, faithfully; and both change every snapshot, so the key churns
+and the cache can never hit. The replacement in the new document measures each structure at
+one lot, keys on `[contract_ids, direction, product, session]`, stays stable for the trading
+day, and scales by lots at read time.
+
+**The shape changes, not just the key.** Margin becomes two mechanisms: an approximate,
+rotating, padded filter read from an immutable published table with no channel and no await
+in the hot path, and an exact `/margincalculator/multi` call for one box immediately before
+the Executioner dispatches it. The reservation is taken there, against the exact figure, and
+nowhere else. That means **the hint channel in `src/margin/sense.rs` and the
+`Watcher::attach_margin` plumbing are to be deleted**, not extended, and the publication
+pattern to copy is `market_data::snapshot`'s `watch::Sender<Arc<…>>` with its buffer pool.
+
+**Do not start rebuilding it.** §9 of the new document lists four questions, two of which
+need a live call against a real token: which rate-limit bucket `margincalculator` occupies,
+whether `totalMargin` includes premium payable, which of the contradictory request field
+names Dhan actually accepts, and whether the response fields are genuinely strings. The
+document says plainly that none of it is worth implementing until those are answered, and
+the answers are to be recorded in its §2 with the raw response, dated.
+
+**What this means for sequencing.** Phase 5 is durable paper execution and does not depend
+on a working margin table — paper fills, the journal, the reducer and quantity ownership are
+all independent of it. Phase 5 *does* own the confirmed-close path that finally writes and
+releases `Reservations`, and under the new design the reservation is taken at dispatch
+against the exact figure, so build that hook to the new document's §8 rather than to §9.
+Ask the operator whether the margin rebuild comes before or after Phase 5.
+
+## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.
 2. **Rust tests in `tests/` mirroring `src/`**, attached with
@@ -196,7 +265,7 @@ commit bodies; the summary is here because getting them wrong is expensive.
 6. **Never deploy.** Images are built locally and shipped as tarballs; the operator runs
    deployment.
 
-## 7. Verification
+## 8. Verification
 
 Run all of these at every phase boundary:
 
@@ -211,7 +280,7 @@ There is **no coverage tooling configured**. Report test counts and the §19 mat
 closed by name; do not assert a percentage, and do not install a coverage tool to produce
 one.
 
-## 8. Prohibitions
+## 9. Prohibitions
 
 Violating any of these fails the pass regardless of test results.
 
@@ -232,7 +301,7 @@ Violating any of these fails the pass regardless of test results.
 - **Nothing in these phases may place a live order.** Live enablement is a separate explicit
   action by the operator after Phase 9.
 
-## 9. Open, and honestly unresolved
+## 10. Open, and honestly unresolved
 
 Nothing below has been closed. Do not treat any of it as settled.
 
@@ -251,10 +320,17 @@ Nothing below has been closed. Do not treat any of it as settled.
 - **`UnpricedCharges` is unreachable with the shipped card** — no realistic turnover
   overflows an `i128` rate product — so its tests reach it through a pathological card. The
   variant is kept because §7.2 anticipates a card that cannot price a head.
-- **The funds endpoint is not built.** `MarginSource::AccountMargin` is selectable and
-  correctly yields `NoAuthoritativeBudget` with no observed figure, stopping entries.
-- **Margin prefetch and prioritisation are not built.** Demand-driven hints only,
-  concurrency of one.
+- **The four margin Phase 0 questions** in §9 of
+  [margin-sense-rotation-and-admission.md](margin-sense-rotation-and-admission.md): the
+  rate-limit bucket, whether `totalMargin` includes premium, which request field names Dhan
+  accepts, and whether the response is string-typed. Two need a live call. Nothing under
+  `src/margin/` should be rebuilt before they are answered and recorded.
+- **The funds endpoint is not built**, so `MarginSource::AccountMargin` is permanently
+  `NoAuthoritativeBudget`. The field is spelled `availabelBalance`.
+- **The multi-margin response parser is wrong** — `f64` against a string-typed field. See §6.
+- **Margin rotation, the pad, and the published table are not built.** What exists is a
+  demand-driven hint channel at concurrency one, which the new document replaces rather than
+  extends.
 - **The realised P&L ledger has no source.** `effective()` takes totals, so
   accumulating-per-tick is impossible by construction, but Phase 4 passes
   `Ledger::default()`. Phase 8's Collector fills it.
@@ -270,7 +346,7 @@ Nothing below has been closed. Do not treat any of it as settled.
   The plan says to update conflicting descriptions only after implementation; that debt is
   outstanding and the operator knows.
 
-## 10. Traps that cost me time
+## 11. Traps that cost me time
 
 - Tests attach with `#[path]` whose depth is relative to the source file's nesting:
   `../tests/…` from `src/x.rs`, `../../tests/…` from `src/a/b.rs`. Both appear in the repo
@@ -287,7 +363,7 @@ Nothing below has been closed. Do not treat any of it as settled.
 - A `watch` receiver's borrow guard must be dropped before evaluation. `latest()` in the
   scheduler exists for exactly that and clippy will push you toward the correct one-liner.
 
-## 11. Reporting
+## 12. Reporting
 
 At each phase boundary report the gate criteria assessed honestly, actual measured test
 counts, what you assumed, and anything in the plan you found wrong. The plan has been
