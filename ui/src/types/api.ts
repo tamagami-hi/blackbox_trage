@@ -63,6 +63,14 @@ export interface MarketDataView {
   length_mismatch: number;
 }
 
+export interface ProfilesView {
+  names: string[];
+  active_name: string | null;
+  active_revision: number | null;
+  saved_revision: number | null;
+  applied_at_ms: number | null;
+}
+
 export interface ProposalView {
   box_id: string;
   direction: string;
@@ -350,6 +358,7 @@ export interface Snapshot {
   feed: FeedView;
   evaluation: EvaluationView;
   watcher: WatcherView;
+  profiles_view: ProfilesView;
   login: LoginView;
   market: MarketView | null;
   metrics: MetricsView | null;

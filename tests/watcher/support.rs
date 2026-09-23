@@ -161,6 +161,7 @@ pub(crate) fn box_ladder(at: usize) -> Ladder {
 pub(crate) fn config(band: ScanBand, quantity_aware: bool, gate_rupees: i64) -> WatcherConfig {
     WatcherConfig {
         band,
+        heartbeat: std::time::Duration::from_millis(50),
         lot_multiplier: 1,
         budgets: EntryBudgets {
             entry_gate: Money::from_rupees(gate_rupees),

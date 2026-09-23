@@ -1,0 +1,237 @@
+use serde::{Deserialize, Serialize};
+
+use crate::market::session;
+
+pub(crate) const MAX_NAME_BYTES: usize = 48;
+pub(crate) const MIN_HEARTBEAT_MS: u64 = 5;
+pub(crate) const MAX_HEARTBEAT_MS: u64 = 1_000;
+pub(crate) const MAX_LOT_MULTIPLIER: u32 = 100;
+pub(crate) const MAX_POSTBACK_WAIT_MS: u64 = 60_000;
+pub(crate) const MIN_ENTRY_STOP_LEAD_MINUTES: i64 = 5;
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Band {
+    One,
+    Two,
+    Three,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum MarginSource {
+    EnteredBudget,
+    AccountMargin,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Duplication {
+    MultiplePerUnderlying,
+    HighestExpectedNet,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum OrderType {
+    Limit,
+    Market,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Validity {
+    Day,
+    Ioc,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ExitFloor {
+    RealisableNet,
+    Net,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct SelectorSettings {
+    pub(crate) band: Band,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct MarginSettings {
+    pub(crate) entered_budget_paise: i64,
+    pub(crate) authoritative_source: MarginSource,
+    pub(crate) increase_with_realised_profit: bool,
+    pub(crate) decrease_with_realised_loss: bool,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct WatcherSettings {
+    pub(crate) heartbeat_ms: u64,
+    pub(crate) entry_gate_paise: i64,
+    pub(crate) safety_buffer_paise: i64,
+    pub(crate) entry_slippage_paise: i64,
+    pub(crate) exit_slippage_paise: i64,
+    pub(crate) long_boxes: bool,
+    pub(crate) short_boxes: bool,
+    pub(crate) duplication: Duplication,
+    pub(crate) quantity_aware: bool,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct ExecutionSettings {
+    pub(crate) box_versus_broker_delta: bool,
+    pub(crate) lot_multiplier: u32,
+    pub(crate) carry_overnight: bool,
+    pub(crate) close_by_ist_minute: i64,
+    pub(crate) immediate_partial_unwind: bool,
+    pub(crate) rest_confirmation_fallback: bool,
+    pub(crate) postback_wait_ms: u64,
+    pub(crate) buy_first_dispatch: bool,
+    pub(crate) order_type: OrderType,
+    pub(crate) validity: Validity,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct ExitSettings {
+    pub(crate) convergence_floor_paise: i64,
+    pub(crate) convergence_percent: u32,
+    pub(crate) profit_capture_percent: u32,
+    pub(crate) minimum_capture_percent: u32,
+    pub(crate) minimum_exit_net_paise: i64,
+    pub(crate) floor: ExitFloor,
+    pub(crate) expiry_safety_minutes: i64,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct Profile {
+    pub(crate) selector: SelectorSettings,
+    pub(crate) margin: MarginSettings,
+    pub(crate) watcher: WatcherSettings,
+    pub(crate) execution: ExecutionSettings,
+    pub(crate) exits: ExitSettings,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Invalid {
+    NameEmpty,
+    NameTooLong,
+    HeartbeatOutOfRange,
+    NegativeMoney(&'static str),
+    NoDirectionEnabled,
+    LotMultiplierOutOfRange,
+    PostbackWaitOutOfRange,
+    PercentOutOfRange(&'static str),
+    CloseByOutsideSession,
+    CloseByTooLate,
+    ExpirySafetyOutOfRange,
+}
+
+impl Invalid {
+    pub(crate) fn detail(self) -> String {
+        match self {
+            Self::NameEmpty => "a profile name cannot be empty".to_owned(),
+            Self::NameTooLong => format!("a profile name is at most {MAX_NAME_BYTES} bytes"),
+            Self::HeartbeatOutOfRange => {
+                format!("heartbeat_ms must be between {MIN_HEARTBEAT_MS} and {MAX_HEARTBEAT_MS}")
+            }
+            Self::NegativeMoney(field) => format!("{field} cannot be negative"),
+            Self::NoDirectionEnabled => {
+                "at least one of long_boxes or short_boxes must be enabled".to_owned()
+            }
+            Self::LotMultiplierOutOfRange => {
+                format!("lot_multiplier must be between 1 and {MAX_LOT_MULTIPLIER}")
+            }
+            Self::PostbackWaitOutOfRange => {
+                format!("postback_wait_ms must be at most {MAX_POSTBACK_WAIT_MS}")
+            }
+            Self::PercentOutOfRange(field) => format!("{field} must be between 0 and 100"),
+            Self::CloseByOutsideSession => {
+                "close_by_ist_minute must fall inside the trading session".to_owned()
+            }
+            Self::CloseByTooLate => format!(
+                "close_by_ist_minute must leave at least {MIN_ENTRY_STOP_LEAD_MINUTES} minutes \
+                 before the market closes"
+            ),
+            Self::ExpirySafetyOutOfRange => {
+                "expiry_safety_minutes must be between 0 and 360".to_owned()
+            }
+        }
+    }
+}
+
+pub(crate) fn validate_name(name: &str) -> Result<(), Invalid> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err(Invalid::NameEmpty);
+    }
+    if trimmed.len() > MAX_NAME_BYTES {
+        return Err(Invalid::NameTooLong);
+    }
+    Ok(())
+}
+
+pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
+    let watcher = &profile.watcher;
+    if !(MIN_HEARTBEAT_MS..=MAX_HEARTBEAT_MS).contains(&watcher.heartbeat_ms) {
+        return Err(Invalid::HeartbeatOutOfRange);
+    }
+    for (field, value) in [
+        ("entry_gate_paise", watcher.entry_gate_paise),
+        ("safety_buffer_paise", watcher.safety_buffer_paise),
+        ("entry_slippage_paise", watcher.entry_slippage_paise),
+        ("exit_slippage_paise", watcher.exit_slippage_paise),
+        ("entered_budget_paise", profile.margin.entered_budget_paise),
+        (
+            "convergence_floor_paise",
+            profile.exits.convergence_floor_paise,
+        ),
+        (
+            "minimum_exit_net_paise",
+            profile.exits.minimum_exit_net_paise,
+        ),
+    ] {
+        if value < 0 {
+            return Err(Invalid::NegativeMoney(field));
+        }
+    }
+    if !watcher.long_boxes && !watcher.short_boxes {
+        return Err(Invalid::NoDirectionEnabled);
+    }
+
+    let execution = &profile.execution;
+    if execution.lot_multiplier == 0 || execution.lot_multiplier > MAX_LOT_MULTIPLIER {
+        return Err(Invalid::LotMultiplierOutOfRange);
+    }
+    if execution.postback_wait_ms > MAX_POSTBACK_WAIT_MS {
+        return Err(Invalid::PostbackWaitOutOfRange);
+    }
+
+    let exits = &profile.exits;
+    for (field, value) in [
+        ("convergence_percent", exits.convergence_percent),
+        ("profit_capture_percent", exits.profit_capture_percent),
+        ("minimum_capture_percent", exits.minimum_capture_percent),
+    ] {
+        if value > 100 {
+            return Err(Invalid::PercentOutOfRange(field));
+        }
+    }
+    if !(0..=360).contains(&exits.expiry_safety_minutes) {
+        return Err(Invalid::ExpirySafetyOutOfRange);
+    }
+
+    let open = session::OPEN_MINUTE;
+    let close = session::CLOSE_MINUTE;
+    if !(open..=close).contains(&execution.close_by_ist_minute) {
+        return Err(Invalid::CloseByOutsideSession);
+    }
+    if close - execution.close_by_ist_minute < MIN_ENTRY_STOP_LEAD_MINUTES {
+        return Err(Invalid::CloseByTooLate);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "../../tests/control/profiles.rs"]
+mod tests;

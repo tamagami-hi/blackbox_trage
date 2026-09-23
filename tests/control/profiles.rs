@@ -1,0 +1,156 @@
+use super::*;
+
+use crate::control::fixtures::sane;
+
+#[test]
+fn a_sane_profile_validates() {
+    assert_eq!(validate(&sane()), Ok(()));
+    assert_eq!(validate_name("intraday"), Ok(()));
+}
+
+#[test]
+fn a_name_must_be_present_and_bounded() {
+    assert_eq!(validate_name("   "), Err(Invalid::NameEmpty));
+    assert_eq!(validate_name(""), Err(Invalid::NameEmpty));
+    let long = "x".repeat(MAX_NAME_BYTES + 1);
+    assert_eq!(validate_name(&long), Err(Invalid::NameTooLong));
+}
+
+#[test]
+fn a_heartbeat_outside_its_range_is_refused_rather_than_clamped() {
+    let mut profile = sane();
+    profile.watcher.heartbeat_ms = MIN_HEARTBEAT_MS - 1;
+    assert_eq!(validate(&profile), Err(Invalid::HeartbeatOutOfRange));
+
+    profile.watcher.heartbeat_ms = MAX_HEARTBEAT_MS + 1;
+    assert_eq!(validate(&profile), Err(Invalid::HeartbeatOutOfRange));
+
+    profile.watcher.heartbeat_ms = MAX_HEARTBEAT_MS;
+    assert_eq!(validate(&profile), Ok(()));
+}
+
+#[test]
+fn every_money_field_refuses_a_negative_amount_and_names_itself() {
+    for (name, mutate) in [
+        (
+            "entry_gate_paise",
+            (|p: &mut Profile| p.watcher.entry_gate_paise = -1) as fn(&mut Profile),
+        ),
+        ("safety_buffer_paise", |p| {
+            p.watcher.safety_buffer_paise = -1
+        }),
+        ("entry_slippage_paise", |p| {
+            p.watcher.entry_slippage_paise = -1
+        }),
+        ("exit_slippage_paise", |p| {
+            p.watcher.exit_slippage_paise = -1
+        }),
+        ("entered_budget_paise", |p| {
+            p.margin.entered_budget_paise = -1
+        }),
+        ("convergence_floor_paise", |p| {
+            p.exits.convergence_floor_paise = -1
+        }),
+        ("minimum_exit_net_paise", |p| {
+            p.exits.minimum_exit_net_paise = -1
+        }),
+    ] {
+        let mut profile = sane();
+        mutate(&mut profile);
+        assert_eq!(
+            validate(&profile),
+            Err(Invalid::NegativeMoney(name)),
+            "{name} must be refused when negative"
+        );
+    }
+}
+
+#[test]
+fn a_profile_with_no_direction_cannot_enter_anything_and_is_refused() {
+    let mut profile = sane();
+    profile.watcher.long_boxes = false;
+    profile.watcher.short_boxes = false;
+    assert_eq!(validate(&profile), Err(Invalid::NoDirectionEnabled));
+
+    profile.watcher.short_boxes = true;
+    assert_eq!(validate(&profile), Ok(()));
+}
+
+#[test]
+fn a_zero_lot_multiplier_would_size_a_box_at_nothing() {
+    let mut profile = sane();
+    profile.execution.lot_multiplier = 0;
+    assert_eq!(validate(&profile), Err(Invalid::LotMultiplierOutOfRange));
+
+    profile.execution.lot_multiplier = MAX_LOT_MULTIPLIER + 1;
+    assert_eq!(validate(&profile), Err(Invalid::LotMultiplierOutOfRange));
+}
+
+#[test]
+fn a_percentage_above_one_hundred_is_refused_with_its_field_named() {
+    for (name, mutate) in [
+        (
+            "convergence_percent",
+            (|p: &mut Profile| p.exits.convergence_percent = 101) as fn(&mut Profile),
+        ),
+        ("profit_capture_percent", |p| {
+            p.exits.profit_capture_percent = 101
+        }),
+        ("minimum_capture_percent", |p| {
+            p.exits.minimum_capture_percent = 101
+        }),
+    ] {
+        let mut profile = sane();
+        mutate(&mut profile);
+        assert_eq!(validate(&profile), Err(Invalid::PercentOutOfRange(name)));
+    }
+}
+
+#[test]
+fn a_close_by_time_must_sit_inside_the_session_and_leave_time_to_execute() {
+    let mut profile = sane();
+    profile.execution.close_by_ist_minute = 8 * 60;
+    assert_eq!(validate(&profile), Err(Invalid::CloseByOutsideSession));
+
+    profile.execution.close_by_ist_minute = 16 * 60;
+    assert_eq!(validate(&profile), Err(Invalid::CloseByOutsideSession));
+
+    profile.execution.close_by_ist_minute = session::CLOSE_MINUTE;
+    assert_eq!(
+        validate(&profile),
+        Err(Invalid::CloseByTooLate),
+        "closing at the bell leaves no time to execute the close"
+    );
+
+    profile.execution.close_by_ist_minute = session::CLOSE_MINUTE - MIN_ENTRY_STOP_LEAD_MINUTES;
+    assert_eq!(validate(&profile), Ok(()));
+}
+
+#[test]
+fn an_expiry_safety_window_is_bounded() {
+    let mut profile = sane();
+    profile.exits.expiry_safety_minutes = 361;
+    assert_eq!(validate(&profile), Err(Invalid::ExpirySafetyOutOfRange));
+
+    profile.exits.expiry_safety_minutes = 0;
+    assert_eq!(validate(&profile), Ok(()));
+}
+
+#[test]
+fn every_refusal_explains_itself_in_words() {
+    for invalid in [
+        Invalid::NameEmpty,
+        Invalid::NameTooLong,
+        Invalid::HeartbeatOutOfRange,
+        Invalid::NegativeMoney("entry_gate_paise"),
+        Invalid::NoDirectionEnabled,
+        Invalid::LotMultiplierOutOfRange,
+        Invalid::PostbackWaitOutOfRange,
+        Invalid::PercentOutOfRange("convergence_percent"),
+        Invalid::CloseByOutsideSession,
+        Invalid::CloseByTooLate,
+        Invalid::ExpirySafetyOutOfRange,
+    ] {
+        assert!(!invalid.detail().is_empty());
+    }
+}

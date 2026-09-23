@@ -1,0 +1,48 @@
+use crate::control::profiles::{
+    Band, Duplication, ExecutionSettings, ExitFloor, ExitSettings, MarginSettings, MarginSource,
+    OrderType, Profile, SelectorSettings, Validity, WatcherSettings,
+};
+
+pub(crate) fn sane() -> Profile {
+    Profile {
+        selector: SelectorSettings { band: Band::Two },
+        margin: MarginSettings {
+            entered_budget_paise: 50_000_000,
+            authoritative_source: MarginSource::EnteredBudget,
+            increase_with_realised_profit: false,
+            decrease_with_realised_loss: false,
+        },
+        watcher: WatcherSettings {
+            heartbeat_ms: 50,
+            entry_gate_paise: 120_000,
+            safety_buffer_paise: 15_000,
+            entry_slippage_paise: 25_000,
+            exit_slippage_paise: 25_000,
+            long_boxes: true,
+            short_boxes: true,
+            duplication: Duplication::HighestExpectedNet,
+            quantity_aware: true,
+        },
+        execution: ExecutionSettings {
+            box_versus_broker_delta: false,
+            lot_multiplier: 1,
+            carry_overnight: false,
+            close_by_ist_minute: 15 * 60 + 15,
+            immediate_partial_unwind: true,
+            rest_confirmation_fallback: true,
+            postback_wait_ms: 2_000,
+            buy_first_dispatch: true,
+            order_type: OrderType::Limit,
+            validity: Validity::Day,
+        },
+        exits: ExitSettings {
+            convergence_floor_paise: 20_000,
+            convergence_percent: 20,
+            profit_capture_percent: 75,
+            minimum_capture_percent: 75,
+            minimum_exit_net_paise: 60_000,
+            floor: ExitFloor::RealisableNet,
+            expiry_safety_minutes: 45,
+        },
+    }
+}

@@ -221,5 +221,5 @@ pub(crate) fn save(path: &Path, settings: &Settings) -> Result<()> {
 }
 
 #[cfg(test)]
-#[path = "../tests/control/switches.rs"]
+#[path = "../../tests/control/switches.rs"]
 mod tests;

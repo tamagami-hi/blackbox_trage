@@ -94,13 +94,21 @@ pub(crate) async fn ws_dhan_connection(
     state.note(EventKind::Feed, detail);
 
     let (mut publisher, snapshots) = SnapshotPublisher::new(CAPTURE_FLOOR_US);
-    match WatcherConfig::from_env() {
-        Ok(config) => {
+    match state.active_profile().await {
+        Some(profile) => {
+            let config = WatcherConfig::from_profile(&profile);
             let selector = Selector::new(Some(config.band));
             let observer = state.clone();
             let arm = config.authorising_arm();
+            let heartbeat = config.heartbeat;
+            println!(
+                "Box evaluation is on: band {}, {} arm authorising",
+                config.band.label(),
+                arm.label()
+            );
             drop(tokio::spawn(run_watcher(
                 snapshots.clone(),
+                heartbeat,
                 Watcher::new(config),
                 selector,
                 since,
@@ -109,9 +117,9 @@ pub(crate) async fn ws_dhan_connection(
                 },
             )));
         }
-        Err(missing) => {
-            state.watcher_unconfigured(missing);
-            println!("Box evaluation is off: {missing} is unset");
+        None => {
+            state.watcher_unconfigured();
+            println!("Box evaluation is off: no profile revision is active");
         }
     }
     let mut sweeps: Vec<u64> = Vec::with_capacity(8);

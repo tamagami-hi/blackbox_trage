@@ -5,6 +5,8 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use serde::Serialize;
 use tokio::sync::{Notify, watch};
 
+use crate::control::profiles::Profile;
+use crate::control::revisions::{self, Profiles, Refused};
 use crate::control::{self, Environment, Settings, Switch, SwitchView};
 use crate::dhan_api::instruments::{Catalog, MAX_CONNECTIONS, MAX_PER_CONNECTION};
 use crate::market::calendar::Holidays;
@@ -23,7 +25,7 @@ use crate::strategy::depth::SideSummary;
 use crate::strategy::money::{Money, format_rupees};
 use crate::strategy::selector::SelectorSummary;
 use crate::watcher::evaluator::Evaluation;
-use crate::watcher::scheduler::{HEARTBEAT_CEILING, WatcherStats};
+use crate::watcher::scheduler::WatcherStats;
 use crate::watcher::summaries::Arm;
 
 pub(crate) const PUBLISHED_PROPOSALS: usize = 8;
@@ -171,6 +173,15 @@ pub(crate) struct ExitSignalView {
     pub(crate) net_pnl: String,
     pub(crate) realisable_net: String,
     pub(crate) remaining_edge: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub(crate) struct ProfilesView {
+    pub(crate) names: Vec<String>,
+    pub(crate) active_name: Option<String>,
+    pub(crate) active_revision: Option<u64>,
+    pub(crate) saved_revision: Option<u64>,
+    pub(crate) applied_at_ms: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -398,6 +409,7 @@ pub(crate) struct Snapshot {
     pub(crate) feed: FeedView,
     pub(crate) evaluation: EvaluationView,
     pub(crate) watcher: WatcherView,
+    pub(crate) profiles_view: ProfilesView,
     pub(crate) login: LoginView,
     pub(crate) market: Option<MarketView>,
     pub(crate) metrics: Option<MetricsView>,
@@ -405,6 +417,8 @@ pub(crate) struct Snapshot {
     pub(crate) storage: StorageView,
     #[serde(skip)]
     pub(crate) settings: Settings,
+    #[serde(skip)]
+    pub(crate) profiles: Profiles,
     #[serde(skip)]
     pub(crate) latency: Latency,
     #[serde(skip)]
@@ -432,6 +446,7 @@ impl Snapshot {
             feed: FeedView::default(),
             evaluation: EvaluationView::default(),
             watcher: WatcherView::default(),
+            profiles_view: ProfilesView::default(),
             market: None,
             metrics: None,
             switches: Vec::new(),
@@ -441,6 +456,7 @@ impl Snapshot {
                 database_label: Health::Disabled.label(),
             },
             settings: Settings::default(),
+            profiles: Profiles::default(),
             latency: Latency::default(),
             limits: Limits::default(),
             pipeline: Pipeline::new(),
@@ -591,7 +607,19 @@ impl EngineState {
         if settings.kill_switch {
             println!("Kill switch is ENGAGED from the last run; the engine will not cycle.");
         }
+        let profiles = revisions::load(&revisions::path());
         let mut initial = Snapshot::new(now_millis());
+        initial.profiles_view = ProfilesView {
+            names: profiles.names(),
+            active_name: profiles.active_name.clone(),
+            active_revision: profiles.active.map(|active| active.revision),
+            saved_revision: profiles
+                .active_name
+                .as_ref()
+                .and_then(|name| profiles.saved_revision(name)),
+            applied_at_ms: profiles.active.map(|active| active.applied_at_ms),
+        };
+        initial.profiles = profiles;
         initial.settings = settings;
         let (sender, _) = watch::channel(initial);
         Self {
@@ -619,6 +647,91 @@ impl EngineState {
 
     pub(crate) fn switch_value(&self, switch: Switch) -> bool {
         self.sender.borrow().settings.value(switch)
+    }
+
+    pub(crate) async fn active_profile(&self) -> Option<Profile> {
+        self.sender.borrow().profiles.active_profile()
+    }
+
+    pub(crate) async fn profile_save(
+        &self,
+        name: String,
+        profile: Profile,
+    ) -> Result<u64, Refused> {
+        let mut profiles = self.sender.borrow().profiles.clone();
+        let now_ms = now_millis();
+        let revision = profiles.save(&name, profile, now_ms)?;
+        self.persist_profiles(profiles).await.map(|()| revision)
+    }
+
+    pub(crate) async fn profile_apply(
+        &self,
+        name: String,
+        revision: u64,
+        expected_active: Option<u64>,
+    ) -> Result<Profile, Refused> {
+        let mut profiles = self.sender.borrow().profiles.clone();
+        let now_ms = now_millis();
+        let applied = profiles.apply(&name, revision, expected_active, now_ms)?;
+        self.persist_profiles(profiles).await.map(|()| applied)
+    }
+
+    pub(crate) fn profile_catalogue(&self) -> Vec<serde_json::Value> {
+        let held = self.sender.borrow();
+        held.profiles
+            .saved
+            .iter()
+            .map(|(name, history)| {
+                serde_json::json!({
+                    "name": name,
+                    "revisions": history.iter().map(|entry| entry.revision).collect::<Vec<_>>(),
+                    "latest": history.last().map(|entry| entry.revision),
+                    "active": held
+                        .profiles
+                        .active_name
+                        .as_deref()
+                        .is_some_and(|active| active == name.as_str()),
+                })
+            })
+            .collect()
+    }
+
+    pub(crate) fn profile_saved(&self, name: &str) -> Option<Profile> {
+        self.sender
+            .borrow()
+            .profiles
+            .latest(name)
+            .map(|latest| latest.profile)
+    }
+
+    async fn persist_profiles(&self, profiles: Profiles) -> Result<(), Refused> {
+        let stored = profiles.clone();
+        let written =
+            tokio::task::spawn_blocking(move || revisions::store(&revisions::path(), &stored))
+                .await;
+        match written {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                return Err(Refused::NotPersisted(format!("{error:#}")));
+            }
+            Err(error) => {
+                return Err(Refused::NotPersisted(format!("{error}")));
+            }
+        }
+        self.update(move |snapshot, _| {
+            snapshot.profiles_view = ProfilesView {
+                names: profiles.names(),
+                active_name: profiles.active_name.clone(),
+                active_revision: profiles.active.map(|active| active.revision),
+                saved_revision: profiles
+                    .active_name
+                    .as_ref()
+                    .and_then(|name| profiles.saved_revision(name)),
+                applied_at_ms: profiles.active.map(|active| active.applied_at_ms),
+            };
+            snapshot.profiles = profiles.clone();
+        });
+        Ok(())
     }
 
     pub(crate) async fn switch_set(
@@ -980,8 +1093,8 @@ impl EngineState {
         });
     }
 
-    pub(crate) fn watcher_unconfigured(&self, missing: &'static str) {
-        let reason = format!("{missing} is unset, so no box is evaluated");
+    pub(crate) fn watcher_unconfigured(&self) {
+        let reason = "no profile revision is active, so no box is evaluated".to_owned();
         self.update(move |snapshot, _| {
             snapshot.watcher = WatcherView {
                 configured: false,
@@ -1049,7 +1162,7 @@ impl EngineState {
                 configured: true,
                 unconfigured_reason: None,
                 authorising_arm: arm.label(),
-                heartbeat_ms: HEARTBEAT_CEILING.as_millis() as u64,
+                heartbeat_ms: stats.heartbeat_ms,
                 evaluations: stats.evaluations,
                 coalesced: stats.coalesced,
                 heartbeats: stats.heartbeats,

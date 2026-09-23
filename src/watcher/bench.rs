@@ -99,6 +99,7 @@ fn percentile(ring: &Ring, at: u32) -> u64 {
 fn bench_config() -> WatcherConfig {
     WatcherConfig {
         band: ScanBand::Three,
+        heartbeat: std::time::Duration::from_millis(50),
         lot_multiplier: 1,
         budgets: EntryBudgets {
             entry_gate: Money::from_rupees(1_200),

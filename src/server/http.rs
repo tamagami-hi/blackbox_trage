@@ -69,6 +69,12 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
         .route("/api/dhan/login/automated", post(api_dhan_login_automated))
         .route("/api/dhan/login/cached", post(api_dhan_login_cached))
         .route("/api/control/{switch}", post(api_control))
+        .route("/api/profiles", get(api_profiles))
+        .route(
+            "/api/profiles/{name}",
+            get(api_profile_latest).post(api_profile_save),
+        )
+        .route("/api/profiles/{name}/apply", post(api_profile_apply))
         .route("/api/activity", get(api_activity));
 
     match callback::callback_path() {
@@ -397,6 +403,111 @@ async fn api_activity(RawQuery(query): RawQuery) -> Response {
 #[derive(serde::Deserialize)]
 struct ControlRequest {
     value: bool,
+}
+
+#[derive(serde::Deserialize)]
+struct ApplyRequest {
+    revision: u64,
+    #[serde(default)]
+    expected_active_revision: Option<u64>,
+}
+
+async fn api_profiles(State(state): State<EngineState>) -> Response {
+    let listed = state.profile_catalogue();
+    encoded(StatusCode::OK, &serde_json::json!({ "profiles": listed }))
+}
+
+async fn api_profile_latest(
+    State(state): State<EngineState>,
+    axum::extract::Path(name): axum::extract::Path<String>,
+) -> Response {
+    match state.profile_saved(&name) {
+        Some(profile) => encoded(
+            StatusCode::OK,
+            &serde_json::json!({ "name": name, "profile": profile }),
+        ),
+        None => encoded(
+            StatusCode::NOT_FOUND,
+            &serde_json::json!({ "detail": format!("no saved revision for {name}") }),
+        ),
+    }
+}
+
+async fn api_profile_save(
+    State(state): State<EngineState>,
+    axum::extract::Path(name): axum::extract::Path<String>,
+    body: String,
+) -> Response {
+    let profile: crate::control::profiles::Profile = match serde_json::from_str(&body) {
+        Ok(profile) => profile,
+        Err(error) => {
+            return encoded(
+                StatusCode::BAD_REQUEST,
+                &serde_json::json!({
+                    "saved": false,
+                    "detail": format!("the profile body could not be read: {error}"),
+                }),
+            );
+        }
+    };
+
+    match state.profile_save(name.clone(), profile).await {
+        Ok(revision) => encoded(
+            StatusCode::OK,
+            &serde_json::json!({
+                "saved": true,
+                "activated": false,
+                "name": name,
+                "revision": revision,
+            }),
+        ),
+        Err(refused) => encoded(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            &serde_json::json!({ "saved": false, "detail": refused.detail() }),
+        ),
+    }
+}
+
+async fn api_profile_apply(
+    State(state): State<EngineState>,
+    axum::extract::Path(name): axum::extract::Path<String>,
+    body: String,
+) -> Response {
+    let request: ApplyRequest = match serde_json::from_str(&body) {
+        Ok(request) => request,
+        Err(_) => {
+            return encoded(
+                StatusCode::BAD_REQUEST,
+                &serde_json::json!({
+                    "applied": false,
+                    "detail": "expected {\"revision\": n, \"expected_active_revision\": n|null}",
+                }),
+            );
+        }
+    };
+
+    match state
+        .profile_apply(
+            name.clone(),
+            request.revision,
+            request.expected_active_revision,
+        )
+        .await
+    {
+        Ok(_) => encoded(
+            StatusCode::OK,
+            &serde_json::json!({
+                "applied": true,
+                "name": name,
+                "revision": request.revision,
+                "effective": "at the next evaluation boundary",
+            }),
+        ),
+        Err(refused) => encoded(
+            StatusCode::CONFLICT,
+            &serde_json::json!({ "applied": false, "detail": refused.detail() }),
+        ),
+    }
 }
 
 async fn api_control(

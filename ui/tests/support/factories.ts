@@ -3,6 +3,7 @@ import type {
   EngineEvent,
   EvaluationView,
   WatcherView,
+  ProfilesView,
   MarketDataView,
   MarketView,
   SwitchKey,
@@ -66,6 +67,19 @@ export function evaluation(
     pairs: 0,
     eligible_strikes: 0,
     excluded_strikes: 0,
+    ...overrides,
+  };
+}
+
+export function profilesView(
+  overrides: Partial<ProfilesView> = {},
+): ProfilesView {
+  return {
+    names: [],
+    active_name: null,
+    active_revision: null,
+    saved_revision: null,
+    applied_at_ms: null,
     ...overrides,
   };
 }
@@ -339,6 +353,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     feed: feed(),
     evaluation: evaluation(),
     watcher: watcherView(),
+    profiles_view: profilesView(),
     login: login(),
     market: market(),
     metrics: metrics(),

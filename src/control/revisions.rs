@@ -1,0 +1,165 @@
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+
+use super::profiles::{Invalid, Profile, validate, validate_name};
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct Revision {
+    pub(crate) revision: u64,
+    pub(crate) saved_at_ms: i64,
+    pub(crate) profile: Profile,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct Active {
+    pub(crate) revision: u64,
+    pub(crate) applied_at_ms: i64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub(crate) struct Profiles {
+    #[serde(default)]
+    pub(crate) saved: BTreeMap<String, Vec<Revision>>,
+    #[serde(default)]
+    pub(crate) active_name: Option<String>,
+    #[serde(default)]
+    pub(crate) active: Option<Active>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Refused {
+    Invalid(Invalid),
+    UnknownProfile(String),
+    UnknownRevision {
+        name: String,
+        revision: u64,
+    },
+    RevisionConflict {
+        expected: Option<u64>,
+        actual: Option<u64>,
+    },
+    NotPersisted(String),
+}
+
+impl Refused {
+    pub(crate) fn detail(&self) -> String {
+        match self {
+            Self::Invalid(invalid) => invalid.detail(),
+            Self::UnknownProfile(name) => format!("no profile named {name}"),
+            Self::UnknownRevision { name, revision } => {
+                format!("profile {name} has no revision {revision}")
+            }
+            Self::NotPersisted(error) => format!("the profile was not persisted: {error}"),
+            Self::RevisionConflict { expected, actual } => format!(
+                "the active revision is {} and not the expected {}",
+                actual.map_or_else(|| "none".to_owned(), |value| value.to_string()),
+                expected.map_or_else(|| "none".to_owned(), |value| value.to_string())
+            ),
+        }
+    }
+}
+
+impl Profiles {
+    pub(crate) fn save(
+        &mut self,
+        name: &str,
+        profile: Profile,
+        now_ms: i64,
+    ) -> Result<u64, Refused> {
+        validate_name(name).map_err(Refused::Invalid)?;
+        validate(&profile).map_err(Refused::Invalid)?;
+
+        let history = self.saved.entry(name.trim().to_owned()).or_default();
+        let revision = history.last().map_or(1, |last| last.revision + 1);
+        history.push(Revision {
+            revision,
+            saved_at_ms: now_ms,
+            profile,
+        });
+        Ok(revision)
+    }
+
+    pub(crate) fn apply(
+        &mut self,
+        name: &str,
+        revision: u64,
+        expected_active: Option<u64>,
+        now_ms: i64,
+    ) -> Result<Profile, Refused> {
+        let held = self.active.map(|active| active.revision);
+        if held != expected_active {
+            return Err(Refused::RevisionConflict {
+                expected: expected_active,
+                actual: held,
+            });
+        }
+        let history = self
+            .saved
+            .get(name.trim())
+            .ok_or_else(|| Refused::UnknownProfile(name.trim().to_owned()))?;
+        let found = history
+            .iter()
+            .find(|candidate| candidate.revision == revision)
+            .ok_or_else(|| Refused::UnknownRevision {
+                name: name.trim().to_owned(),
+                revision,
+            })?;
+
+        self.active_name = Some(name.trim().to_owned());
+        self.active = Some(Active {
+            revision,
+            applied_at_ms: now_ms,
+        });
+        Ok(found.profile)
+    }
+
+    pub(crate) fn latest(&self, name: &str) -> Option<&Revision> {
+        self.saved.get(name.trim())?.last()
+    }
+
+    pub(crate) fn active_profile(&self) -> Option<Profile> {
+        let name = self.active_name.as_ref()?;
+        let active = self.active?;
+        self.saved
+            .get(name)?
+            .iter()
+            .find(|candidate| candidate.revision == active.revision)
+            .map(|found| found.profile)
+    }
+
+    pub(crate) fn names(&self) -> Vec<String> {
+        self.saved.keys().cloned().collect()
+    }
+
+    pub(crate) fn saved_revision(&self, name: &str) -> Option<u64> {
+        self.latest(name).map(|latest| latest.revision)
+    }
+}
+
+pub(crate) fn path() -> PathBuf {
+    crate::config::data_path("profiles.json")
+}
+
+pub(crate) fn load(path: &Path) -> Profiles {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+pub(crate) fn store(path: &Path, profiles: &Profiles) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("Failed to create {}", parent.display()))?;
+    }
+    let text =
+        serde_json::to_string_pretty(profiles).context("Failed to serialise the saved profiles")?;
+    std::fs::write(path, text).with_context(|| format!("Failed to write {}", path.display()))
+}
+
+#[cfg(test)]
+#[path = "../../tests/control/revisions.rs"]
+mod tests;

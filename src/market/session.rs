@@ -11,6 +11,9 @@ const UNIVERSE_BUDGET_ENDS_AT: i64 = 8 * 3600 + 50 * 60;
 const FEED_OPENS_AT: i64 = 9 * 3600 + 14 * 60;
 const MARKET_OPENS_AT: i64 = 9 * 3600 + 15 * 60;
 const MARKET_CLOSES_AT: i64 = 15 * 3600 + 30 * 60;
+
+pub(crate) const OPEN_MINUTE: i64 = MARKET_OPENS_AT / 60;
+pub(crate) const CLOSE_MINUTE: i64 = MARKET_CLOSES_AT / 60;
 const FEED_CLOSES_AT: i64 = 15 * 3600 + 43 * 60;
 const RESETS_AT: i64 = 15 * 3600 + 45 * 60;
 

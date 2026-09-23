@@ -99,16 +99,6 @@ fn build_snapshot(
 }
 
 #[test]
-fn a_band_only_comes_from_an_explicit_setting_and_never_a_default() {
-    assert_eq!(ScanBand::parse("1"), Some(ScanBand::One));
-    assert_eq!(ScanBand::parse("±2"), Some(ScanBand::Two));
-    assert_eq!(ScanBand::parse("3"), Some(ScanBand::Three));
-    assert_eq!(ScanBand::parse(""), None);
-    assert_eq!(ScanBand::parse("4"), None);
-    assert_eq!(ScanBand::parse("two"), None);
-}
-
-#[test]
 fn an_unconfigured_band_builds_no_plan_and_says_so() {
     let mut selector = Selector::new(None);
     let snapshot = build_snapshot(7, Some(4 * STEP), None);

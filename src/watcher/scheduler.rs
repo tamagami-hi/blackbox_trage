@@ -10,14 +10,13 @@ use crate::market::clock::elapsed_us;
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::strategy::selector::{ScanPlan, Selector, SelectorSummary};
 
-pub(crate) const HEARTBEAT_CEILING: Duration = Duration::from_millis(50);
-
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct WatcherStats {
     pub(crate) evaluations: u64,
     pub(crate) coalesced: u64,
     pub(crate) heartbeats: u64,
     pub(crate) skipped_unconfigured: u64,
+    pub(crate) heartbeat_ms: u64,
     pub(crate) last_scan_us: u64,
     pub(crate) newest_update_age_us: Option<u64>,
     pub(crate) proposals: usize,
@@ -38,10 +37,13 @@ pub(crate) struct Watcher {
 impl Watcher {
     pub(crate) fn new(config: WatcherConfig) -> Self {
         Self {
+            stats: WatcherStats {
+                heartbeat_ms: config.heartbeat.as_millis() as u64,
+                ..WatcherStats::default()
+            },
             config,
             scratch: Scratch::default(),
             positions: Vec::new(),
-            stats: WatcherStats::default(),
             evaluated_sequence: 0,
         }
     }
@@ -115,12 +117,13 @@ pub(crate) fn latest(
 
 pub(crate) async fn run(
     mut snapshots: watch::Receiver<Arc<EvaluationSnapshot>>,
+    heartbeat_ceiling: Duration,
     mut watcher: Watcher,
     mut selector: Selector,
     since: Instant,
     mut publish: impl FnMut(&Evaluation, WatcherStats, SelectorSummary),
 ) {
-    let mut heartbeat = tokio::time::interval(HEARTBEAT_CEILING);
+    let mut heartbeat = tokio::time::interval(heartbeat_ceiling);
     heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
     loop {

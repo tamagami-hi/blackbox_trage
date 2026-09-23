@@ -8,19 +8,6 @@ pub(crate) enum ScanBand {
 }
 
 impl ScanBand {
-    pub(crate) fn from_env() -> Option<Self> {
-        Self::parse(std::env::var("BLACKBOX_SCAN_BAND").ok()?.trim())
-    }
-
-    pub(crate) fn parse(value: &str) -> Option<Self> {
-        match value {
-            "1" | "±1" => Some(Self::One),
-            "2" | "±2" => Some(Self::Two),
-            "3" | "±3" => Some(Self::Three),
-            _ => None,
-        }
-    }
-
     pub(crate) const fn per_side(self) -> usize {
         match self {
             Self::One => 1,

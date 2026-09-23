@@ -103,6 +103,7 @@ async fn the_loop_ends_when_the_publisher_goes_away() {
 
     let task = tokio::spawn(run(
         receiver,
+        Duration::from_millis(50),
         watcher,
         selector,
         Instant::now(),
