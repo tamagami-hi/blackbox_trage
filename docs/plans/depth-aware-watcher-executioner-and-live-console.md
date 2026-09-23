@@ -823,10 +823,15 @@ switch, so with `Kill` engaged `POST /api/execution/{intent}/unwind` still reach
 Executioner and dispatches. Paper only today, which is the only reason this is a blocker
 rather than an incident.
 
-The check belongs at the Executioner's command intake, refusing every `Command` while
-`Kill` is engaged — one place, for the same reason the cycle's authority lives in the select
-rather than in scattered checks. A per-call-site check is one forgotten site from being a
-lie. Refuse rather than clear: the journal is the thing least worth dropping on a kill.
+The check belongs at the Executioner's command intake — one place, for the same reason the
+cycle's authority lives in the select rather than in scattered checks. A per-call-site check
+is one forgotten site from being a lie. Refuse rather than clear: the journal is the thing
+least worth dropping on a kill.
+
+**This paragraph originally said "refusing every `Command`". That was wrong and §12c
+corrects it:** the refusal is selective while live exposure is open, because a kill that
+strands a real position freezes risk rather than stopping it. Read §12c before implementing
+this.
 
 **`LiveTrading` has no execution-path enforcement.** It is checked once, in
 `http/login.rs`, as a guard on re-login. There is no check in `src/execution/`. Today that
@@ -884,10 +889,52 @@ until the feed closes, alerts on Telegram at 15:30 with what remains, and alerts
 15:43 if anything survives. Reaching 15:45 with an open box is the loudest event this
 system can raise.
 
-**`Kill` during a drain abandons the position.** That is correct — a kill switch that
-waited for a drain would not be a kill switch — but it means engaging `Kill` with open
-boxes during market hours leaves them open. The switch description must say so, because the
-operator reaching for it in a panic is exactly the one who has not thought it through.
+**`Kill` drains live exposure before it halts. Corrected 2026-09-23; this reverses the
+earlier §12b instruction, which was wrong.**
+
+§12b told the implementer to refuse every command at the Executioner's intake, and that was
+built faithfully in `f78a9ca` — entry, exit and unwind alike. The implementer then
+correctly rewrote the switch description to stop claiming the kill closes positions, since
+the code no longer could. The description was right and the instruction was wrong.
+
+A kill that strands an open box does not stop risk, it freezes it: the position resolves at
+whatever the market does next, profit or loss, with nobody watching. On the 210 of 215
+underlyings that settle physically, it also becomes a delivery obligation. An instantaneous
+halt is not worth that.
+
+So `Kill` has two behaviours, chosen by whether real exposure exists:
+
+| condition | behaviour |
+| --- | --- |
+| no live positions open | immediate halt, exactly as built — every command refused |
+| live positions open | **forced drain**, then halt |
+
+Paper positions do not drain. They are fiction, they carry no delivery obligation, and the
+residual-unwind path already frees their margin and box keys.
+
+**During a kill drain**, only what closing needs stays alive:
+
+- the feed stays up, because exiting needs prices
+- evaluation stops dead; no entry command is accepted under any circumstances
+- exit and unwind commands are accepted and worked until flat
+- everything else — login, margin rotation, telegram control — stops immediately
+- the moment the book is flat, `Kill` becomes the full immediate halt it already is
+
+This makes the intake refusal **selective by command kind while live exposure exists**,
+rather than blanket. `Authority` already carries `killed`; it needs to gate entries
+unconditionally and exits only once flat.
+
+**Exits during a kill drain ignore the economic exit conditions**, exactly as the
+15:20 drain does. The instruction is close everything, profit or loss — §7.3's predicates
+decide *when* an exit is worth taking, and neither drain is asking that question.
+
+**A kill drain that cannot finish is the same incident** as a 15:30 drain that cannot
+finish: keep working the exits until the feed closes, alert with what remains, and never
+reach a quiet stop with exposure on the book.
+
+The switch description must say all of this plainly. An operator reaching for `Kill` in a
+panic needs to know it will take as long as getting flat takes, and that the one thing it
+will not do is abandon money.
 - **Restart during market hours.** `EngineRun` is persisted like every other switch, so a
   process restarted at 11:00 reads it back and resumes whatever it was. That is the desired
   behaviour and it falls out of persistence rather than needing a rule — but it must be
