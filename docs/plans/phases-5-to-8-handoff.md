@@ -76,7 +76,7 @@ the records landed, and finally cuts the tail to show torn-tail detection.
 
 ## 2. Where you are starting
 
-HEAD is the commit that rewrote §5d below; the working tree is clean.
+HEAD is `efdc40e`; the working tree is clean.
 **554 Rust tests, 96 console tests, `cargo fmt --check` clean,
 `cargo clippy --all-targets --offline -- -D warnings` clean, console typecheck and build
 clean.** Those are the numbers to beat, not regress.
@@ -106,7 +106,8 @@ clean.** Those are the numbers to beat, not regress.
 | `src/dhan_api/orders/` | the `/orders` wire: typed request, defensive reply | the request refuses rather than rounds — a sub-paise limit, an index segment, a correlation id outside 30 characters or the broker's character set. The reply reader treats anything it cannot read as **unknown, never failed**, because a phantom leg costs more than a reconciliation read |
 | `src/dhan_api/pacing.rs` | the single REST pacer | one scheduler, four windows; every Dhan REST call this process makes asks it first. `background_per_second` is reserved capacity orders can always take, and `Window::new` refuses a window that leaves none |
 | `src/margin/` | budget, cache, admission, provider, Margin Sense | unknown is never zero; margin blocks rather than ranks; nothing reserves at scan time. **Read §6 — this module is known not to work end to end** |
-| `src/control/switches.rs` | the seven switches, `Authority` and `RunState` | `Authority` is **projected** from `Settings` by a `const fn`, never stored beside it, and `RunState` is derived from it plus what is open — there is no third persisted value to fall out of step. `refusal(switch, settings, environment, wanted)` is the one rule the console and the setter both ask, so a lock cannot be enforced in one and explained in the other |
+| `src/control/authority.rs` | `Authority`, `RunState`, `Drain` | `Authority` is **projected** from `Settings` by a `const fn`, never stored beside it, and `RunState` is derived from it plus what is open — there is no third persisted value to fall out of step |
+| `src/control/switches.rs` | the seven switches and how they persist | `refusal(switch, settings, environment, wanted)` is the one rule the console and the setter both ask, so a lock cannot be enforced in one place and explained in another |
 | `src/server/engine/schedule.rs` | the four session edges | `next_edge` is pure over `(now, holidays)`; the 09:15 edge is gated by auto start and 15:20, 15:30 and 15:43 are not, so an engine switch never survives a session and a drain that misses its window always alerts |
 | `src/control/` | switches, profile schema, revisions | Save never activates; Apply is a compare-and-swap on the expected revision; validation refuses, never clamps |
 
