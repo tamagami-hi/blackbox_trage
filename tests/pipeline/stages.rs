@@ -1,5 +1,13 @@
 use super::*;
 
+fn at(pipeline: &Pipeline, stage: Stage) -> &StageView {
+    pipeline
+        .stages
+        .iter()
+        .find(|entry| entry.id == stage)
+        .expect("every Stage is listed in ORDER")
+}
+
 fn fresh() -> Pipeline {
     Pipeline::new()
 }
@@ -41,8 +49,7 @@ fn a_run_records_a_duration_and_counts_one_attempt() {
     );
     pipeline.finish(Stage::InstrumentDownload, "ok".to_owned(), 1_250);
 
-    let entry = &pipeline.stages[3];
-    assert_eq!(entry.id, Stage::InstrumentDownload);
+    let entry = at(&pipeline, Stage::InstrumentDownload);
     assert_eq!(entry.status, Status::Done);
     assert_eq!(entry.duration_ms, Some(250));
     assert_eq!(entry.attempts, 1);
@@ -56,7 +63,7 @@ fn a_failure_is_never_reported_as_done() {
     pipeline.fail(Stage::Authenticate, "CONSENT_LIMIT_EXCEED".to_owned(), 900);
 
     assert_eq!(pipeline.status_of(Stage::Authenticate), Status::Failed);
-    let entry = &pipeline.stages[1];
+    let entry = at(&pipeline, Stage::Authenticate);
     assert_eq!(entry.duration_ms, Some(400));
     assert!(entry.detail.contains("CONSENT_LIMIT_EXCEED"));
 }
@@ -68,7 +75,7 @@ fn retrying_a_stage_counts_attempts_and_clears_the_previous_outcome() {
     pipeline.fail(Stage::Authenticate, "first".to_owned(), 100);
     pipeline.begin(Stage::Authenticate, 200);
 
-    let entry = &pipeline.stages[1];
+    let entry = at(&pipeline, Stage::Authenticate);
     assert_eq!(entry.attempts, 2);
     assert_eq!(entry.status, Status::Running);
     assert_eq!(entry.finished_at_ms, None);
@@ -81,7 +88,7 @@ fn finishing_without_beginning_still_produces_a_usable_record() {
     let mut pipeline = fresh();
     pipeline.finish(Stage::TokenCache, "reused".to_owned(), 5_000);
 
-    let entry = &pipeline.stages[2];
+    let entry = at(&pipeline, Stage::TokenCache);
     assert_eq!(entry.status, Status::Done);
     assert_eq!(entry.attempts, 1);
     assert_eq!(entry.duration_ms, Some(0));

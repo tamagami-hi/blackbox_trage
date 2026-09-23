@@ -293,6 +293,16 @@ pub(crate) struct FeedView {
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
+pub(crate) struct StaticIpView {
+    pub(crate) asserted: bool,
+    pub(crate) whitelisted: bool,
+    pub(crate) detail: String,
+    pub(crate) declared: Option<String>,
+    pub(crate) changeable_from: Option<String>,
+    pub(crate) lock_note: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
 pub(crate) struct LoginView {
     pub(crate) pending: bool,
     pub(crate) totp_configured: bool,

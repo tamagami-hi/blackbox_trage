@@ -5,6 +5,7 @@ fn everything_available() -> Environment {
         browser_configured: true,
         telegram_configured: true,
         live_execution_built: true,
+        static_ip_whitelisted: true,
         market: MarketState::PreOpen,
     }
 }
@@ -14,6 +15,7 @@ fn nothing_available() -> Environment {
         browser_configured: false,
         telegram_configured: false,
         live_execution_built: false,
+        static_ip_whitelisted: false,
         market: MarketState::ClosedWeekend,
     }
 }
@@ -231,4 +233,27 @@ fn an_unknown_field_in_the_file_does_not_discard_the_known_ones() {
     )
     .unwrap();
     assert!(load(&path).value(Switch::Kill));
+}
+
+#[test]
+fn live_trading_names_the_static_ip_once_execution_is_built() {
+    let mut environment = everything_available();
+    environment.static_ip_whitelisted = false;
+    let (available, reason) = availability(Switch::LiveTrading, &environment);
+    assert!(
+        !available,
+        "an address Dhan has not whitelisted would have every placement rejected"
+    );
+    assert!(reason.contains("static IP whitelist"), "{reason}");
+
+    environment.static_ip_whitelisted = true;
+    assert!(availability(Switch::LiveTrading, &environment).0);
+
+    environment.live_execution_built = false;
+    let (available, reason) = availability(Switch::LiveTrading, &environment);
+    assert!(!available);
+    assert!(
+        reason.contains("only paper execution is built"),
+        "the nearer blocker is reported first: {reason}"
+    );
 }

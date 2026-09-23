@@ -18,6 +18,7 @@ import type {
   LoginView,
   Readiness,
   Snapshot,
+  StaticIpView,
   StreamFrame,
 } from "../../src/types/api";
 
@@ -413,6 +414,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     execution: executionView(),
     profiles_view: profilesView(),
     login: login(),
+    static_ip: staticIp(),
     market: market(),
     metrics: metrics(),
     switches: switches(),
@@ -423,6 +425,18 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     },
     pipeline: pipeline(),
     events: [engineEvent()],
+    ...overrides,
+  };
+}
+
+export function staticIp(overrides: Partial<StaticIpView> = {}): StaticIpView {
+  return {
+    asserted: false,
+    whitelisted: false,
+    detail: "not asserted yet; it is read once a session exists",
+    declared: null,
+    changeable_from: null,
+    lock_note: null,
     ...overrides,
   };
 }

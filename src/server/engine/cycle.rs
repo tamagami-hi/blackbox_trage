@@ -9,6 +9,7 @@ use crate::dhan_api::dhan_oauth;
 use crate::dhan_api::dhan_ws::ws_dhan_connection;
 use crate::dhan_api::instruments::Catalog;
 use crate::dhan_api::pacing::Pacer;
+use crate::dhan_api::static_ip;
 use crate::market::clock;
 use crate::market::session;
 use crate::market_data::MarketState;
@@ -42,6 +43,8 @@ pub(super) async fn cycle(
         park_until_tomorrow(engine).await;
         return Ok(());
     }
+
+    assert_static_ip(engine, &credentials, pacer).await;
 
     let as_of = crate::market::ist_today()?;
     if loaded_for.as_deref() != Some(as_of.as_str()) {
@@ -112,6 +115,27 @@ pub(super) async fn cycle(
         pacer.clone(),
     )
     .await
+}
+
+async fn assert_static_ip(
+    engine: &EngineState,
+    credentials: &dhan_oauth::DhanCredentials,
+    pacer: &Pacer,
+) {
+    engine.stage_begin(Stage::StaticIp);
+    let assertion =
+        static_ip::assert_live(&credentials.client_id, &credentials.access_token, pacer).await;
+    let detail = assertion.describe();
+    println!("Static IP: {detail}");
+    engine.static_ip_asserted(&assertion);
+
+    if assertion.permits_placement() {
+        engine.stage_done(Stage::StaticIp, detail);
+        return;
+    }
+    engine.stage_blocked(Stage::StaticIp, detail.clone());
+    engine.note(EventKind::Problem, detail.clone());
+    notify(Severity::Problem, format!("static IP: {detail}"));
 }
 
 async fn hold_until(engine: &EngineState, seconds: i64, stage: Stage, label: &str, what: &str) {

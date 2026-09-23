@@ -102,7 +102,7 @@ impl EngineState {
         value: bool,
     ) -> Result<SwitchView, String> {
         let market = self.market_state();
-        let environment = environment(market);
+        let environment = environment(market, self.static_ip_permits_placement());
         let settings = self.sender.borrow().settings;
         if let Some(reason) = control::refusal(switch, &settings, &environment, value) {
             return Err(reason);

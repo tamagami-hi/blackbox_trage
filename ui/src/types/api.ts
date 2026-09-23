@@ -192,6 +192,15 @@ export interface LoginView {
   cached_session: CachedSession | null;
 }
 
+export interface StaticIpView {
+  asserted: boolean;
+  whitelisted: boolean;
+  detail: string;
+  declared: string | null;
+  changeable_from: string | null;
+  lock_note: string | null;
+}
+
 export interface CachedSession {
   obtained_today: boolean;
   valid_for: string;
@@ -434,6 +443,7 @@ export interface Snapshot {
   execution: ExecutionView;
   profiles_view: ProfilesView;
   login: LoginView;
+  static_ip: StaticIpView;
   market: MarketView | null;
   metrics: MetricsView | null;
   switches: SwitchView[];
