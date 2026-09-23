@@ -90,6 +90,23 @@ pub(crate) fn walk(depth: &Depth, side: Side, quantity: Quantity) -> Option<Side
     })
 }
 
+pub(crate) fn touch(depth: &Depth, side: Side, quantity: Quantity) -> Option<SideSummary> {
+    let resting = match side {
+        Side::Buy => depth[0].ask,
+        Side::Sell => depth[0].bid,
+    };
+    let price = Price::from_units(resting.price_units?)?;
+    let mut allocations = [None; DEPTH_LEVELS];
+    allocations[0] = Some(Fill { price, quantity });
+
+    Some(SideSummary {
+        side,
+        turnover: Money::of(price, quantity)?,
+        worst_price: price,
+        allocations,
+    })
+}
+
 #[cfg(test)]
 #[path = "../../tests/strategy/depth.rs"]
 mod tests;

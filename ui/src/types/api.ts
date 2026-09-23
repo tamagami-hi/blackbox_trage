@@ -63,6 +63,54 @@ export interface MarketDataView {
   length_mismatch: number;
 }
 
+export interface ProposalView {
+  box_id: string;
+  direction: string;
+  quantity: number;
+  gross_edge: string;
+  expected_net: string;
+  entry_charges: string;
+  exit_charge_estimate: string;
+  levels_used: number[];
+  contract_ids: number[];
+  rate_card_version: string;
+}
+
+export interface ExitSignalView {
+  box_id: string;
+  reason: string;
+  net_pnl: string;
+  realisable_net: string;
+  remaining_edge: string;
+}
+
+export interface WatcherView {
+  configured: boolean;
+  unconfigured_reason: string | null;
+  authorising_arm: string;
+  heartbeat_ms: number;
+  evaluations: number;
+  coalesced: number;
+  heartbeats: number;
+  last_sequence: number;
+  last_scan_us: number;
+  newest_update_age_us: number | null;
+  proposals: number;
+  touch_evaluated: number;
+  touch_qualified: number;
+  touch_unpriced: number;
+  touch_best_net: string | null;
+  depth_evaluated: number;
+  depth_qualified: number;
+  depth_unpriced: number;
+  depth_best_net: string | null;
+  open_boxes: number;
+  exit_signals: number;
+  generation: number;
+  proposals_detail: ProposalView[];
+  exits_detail: ExitSignalView[];
+}
+
 export interface EvaluationView {
   captures: number;
   deferred_captures: number;
@@ -75,6 +123,7 @@ export interface EvaluationView {
   tracked_contracts: number;
   capture_us: number;
   newest_update_age_us: number | null;
+  frame_interval_p50_us: number | null;
   band: string;
   selector_rebuilds: number;
   recentres: number;
@@ -212,7 +261,9 @@ export interface Measurement {
   label: string;
   last: Metric<number>;
   p50: Metric<number>;
+  p95: Metric<number>;
   p99: Metric<number>;
+  max: Metric<number>;
   samples: number;
 }
 
@@ -298,6 +349,7 @@ export interface Snapshot {
   catalog: CatalogView | null;
   feed: FeedView;
   evaluation: EvaluationView;
+  watcher: WatcherView;
   login: LoginView;
   market: MarketView | null;
   metrics: MetricsView | null;

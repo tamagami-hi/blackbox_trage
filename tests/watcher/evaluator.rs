@@ -1,0 +1,236 @@
+use super::*;
+
+use crate::strategy::box_math::{BoxRequest, LegQuote, evaluate_entry};
+use crate::strategy::oracle::evaluate_entry_slowly;
+use crate::strategy::selector::ScanBand;
+use crate::watcher::support::{LOT, box_ladder, config, planned, snapshot_with};
+
+fn legs_for(
+    snapshot: &crate::market_data::snapshot::EvaluationSnapshot,
+    lower: &StrikeSummary,
+    upper: &StrikeSummary,
+) -> [LegQuote; BOX_LEGS] {
+    let quote = |at: usize| {
+        let contract = snapshot.contract(at).expect("the contract is projected");
+        LegQuote {
+            depth: contract.depth,
+            terms: contract.terms,
+        }
+    };
+    [
+        quote(lower.call),
+        quote(upper.call),
+        quote(upper.put),
+        quote(lower.put),
+    ]
+}
+
+#[test]
+fn the_factorisation_equals_the_slow_oracle_on_every_pair_and_direction() {
+    let snapshot = snapshot_with(7, 40, &box_ladder);
+    let settings = config(ScanBand::Three, true, -1_000_000);
+    let selector = planned(&snapshot, ScanBand::Three);
+    let plan = selector.plan().expect("a plan is built");
+    let window = &plan.windows[0];
+    let quantity = Quantity::from_lots(LOT, 1).expect("positive");
+
+    let summaries: Vec<StrikeSummary> = window
+        .strikes
+        .iter()
+        .map(|slot| summarise(&snapshot, *slot, Arm::DepthAware, quantity, &settings.card))
+        .collect();
+    assert!(summaries.len() >= 5);
+
+    let mut compared = 0;
+    for (at, lower) in summaries.iter().enumerate() {
+        for upper in summaries.iter().skip(at + 1) {
+            for direction in [Direction::Long, Direction::Short] {
+                let folded = price_pair(lower, upper, direction, quantity, &settings)
+                    .expect("the folded pair prices");
+
+                let legs = legs_for(&snapshot, lower, upper);
+                let request = BoxRequest {
+                    legs: &legs,
+                    lower_strike_units: lower.strike_units,
+                    upper_strike_units: upper.strike_units,
+                    direction,
+                    lot_multiplier: 1,
+                };
+                let direct = evaluate_entry(&request, &settings.card, &settings.budgets)
+                    .expect("the four-leg path prices");
+                let slow = evaluate_entry_slowly(&request, &settings.card, &settings.budgets)
+                    .expect("the oracle prices");
+
+                assert_eq!(folded.debit, direct.debit, "debit, {direction:?}");
+                assert_eq!(folded.debit, slow.debit, "debit against oracle");
+                assert_eq!(folded.gross_edge, direct.gross_edge);
+                assert_eq!(folded.gross_edge, slow.gross_edge);
+                assert_eq!(
+                    folded.entry_charges, direct.entry_charges,
+                    "folded fees must equal per-leg fees"
+                );
+                assert_eq!(folded.entry_charges, slow.entry_charges);
+                assert_eq!(folded.exit_charge_estimate, direct.exit_charge_estimate);
+                assert_eq!(folded.exit_charge_estimate, slow.exit_charge_estimate);
+                assert_eq!(folded.expected_net, direct.expected_net);
+                assert_eq!(folded.expected_net, slow.expected_net);
+                compared += 1;
+            }
+        }
+    }
+    assert_eq!(
+        compared, 42,
+        "seven strikes give 21 pairs in both directions"
+    );
+}
+
+#[test]
+fn the_touch_arm_prices_a_book_too_thin_for_the_depth_arm() {
+    let snapshot = snapshot_with(5, 0, &box_ladder);
+    let settings = config(ScanBand::Two, true, -1_000_000);
+    let quantity = Quantity::from_lots(LOT, 1).expect("positive");
+    let slot = snapshot.underlyings[0].strikes[0];
+
+    let touch = summarise(&snapshot, slot, Arm::TouchOnly, quantity, &settings.card);
+    let depth = summarise(&snapshot, slot, Arm::DepthAware, quantity, &settings.card);
+
+    assert!(
+        touch.bundle.is_some(),
+        "the touch arm assumes the quantity at level one"
+    );
+    assert!(
+        depth.bundle.is_none(),
+        "one unit per level cannot fill fifty, so the depth arm refuses"
+    );
+}
+
+#[test]
+fn both_arms_are_counted_on_every_pass_and_only_one_authorises() {
+    let snapshot = snapshot_with(5, 0, &box_ladder);
+    let selector = planned(&snapshot, ScanBand::Two);
+    let plan = selector.plan().expect("a plan");
+    let mut scratch = Scratch::default();
+
+    let touch_authorises = config(ScanBand::Two, false, -1_000_000);
+    let outcome = evaluate(&snapshot, plan, &touch_authorises, &mut scratch, 1_000);
+
+    assert!(
+        outcome.touch.evaluated > 0,
+        "the touch arm prices this thin book"
+    );
+    assert!(
+        outcome.depth.unpriced > 0,
+        "the depth arm cannot fill, and that is counted rather than hidden"
+    );
+    assert_eq!(outcome.depth.evaluated, 0);
+    assert!(
+        !outcome.proposals.is_empty(),
+        "with quantity awareness off the touch arm may authorise"
+    );
+
+    let depth_authorises = config(ScanBand::Two, true, -1_000_000);
+    let guarded = evaluate(&snapshot, plan, &depth_authorises, &mut scratch, 1_000);
+    assert!(
+        guarded.touch.evaluated > 0,
+        "the touch arm is still measured when it cannot authorise"
+    );
+    assert!(
+        guarded.proposals.is_empty(),
+        "the depth arm cannot fill, so nothing reaches admission"
+    );
+}
+
+#[test]
+fn the_measured_arms_are_identical_when_the_book_is_deep_enough_at_level_one() {
+    let snapshot = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&snapshot, ScanBand::Two);
+    let plan = selector.plan().expect("a plan");
+    let mut scratch = Scratch::default();
+    let settings = config(ScanBand::Two, true, -1_000_000);
+
+    let outcome = evaluate(&snapshot, plan, &settings, &mut scratch, 1_000);
+
+    assert_eq!(outcome.touch.evaluated, outcome.depth.evaluated);
+    assert_eq!(
+        outcome.touch.best_net_units, outcome.depth.best_net_units,
+        "a book that fills at level one makes the two arms agree exactly"
+    );
+}
+
+#[test]
+fn a_gate_that_nothing_clears_yields_no_proposal_but_still_counts_every_pair() {
+    let snapshot = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&snapshot, ScanBand::Two);
+    let plan = selector.plan().expect("a plan");
+    let mut scratch = Scratch::default();
+    let settings = config(ScanBand::Two, true, 1_000_000);
+
+    let outcome = evaluate(&snapshot, plan, &settings, &mut scratch, 1_000);
+
+    assert!(outcome.depth.evaluated > 0);
+    assert_eq!(outcome.depth.qualified, 0);
+    assert!(outcome.proposals.is_empty());
+    assert!(
+        outcome.depth.best_net_units.is_some(),
+        "the best net is recorded even when it fails the gate"
+    );
+}
+
+#[test]
+fn no_direction_enabled_evaluates_nothing() {
+    let snapshot = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&snapshot, ScanBand::Two);
+    let plan = selector.plan().expect("a plan");
+    let mut scratch = Scratch::default();
+    let mut settings = config(ScanBand::Two, true, -1_000_000);
+    settings.long_enabled = false;
+    settings.short_enabled = false;
+
+    let outcome = evaluate(&snapshot, plan, &settings, &mut scratch, 1_000);
+
+    assert_eq!(outcome.touch.evaluated, 0);
+    assert_eq!(outcome.depth.evaluated, 0);
+    assert!(outcome.proposals.is_empty());
+}
+
+#[test]
+fn a_proposal_names_its_four_contracts_in_role_order_and_carries_a_box_id() {
+    let snapshot = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&snapshot, ScanBand::Two);
+    let plan = selector.plan().expect("a plan");
+    let mut scratch = Scratch::default();
+    let settings = config(ScanBand::Two, true, -1_000_000);
+
+    let outcome = evaluate(&snapshot, plan, &settings, &mut scratch, 1_000);
+    let candidate = outcome.proposals.first().expect("a proposal");
+
+    assert_eq!(candidate.contract_ids.len(), BOX_LEGS);
+    assert!(candidate.box_id().contains("NIFTY"));
+    assert!(candidate.box_id().contains("2026-09-29"));
+    assert!(candidate.box_id().ends_with(candidate.direction.label()));
+    assert_eq!(candidate.quantity.units(), LOT);
+    assert_eq!(
+        candidate.legs[0].side,
+        crate::strategy::box_math::Role::LowerCall.entry_side(candidate.direction),
+        "the first leg is the lower call on the side its direction requires"
+    );
+}
+
+#[test]
+fn one_proposal_per_underlying_is_the_best_expected_net() {
+    let snapshot = snapshot_with(7, 500, &box_ladder);
+    let selector = planned(&snapshot, ScanBand::Three);
+    let plan = selector.plan().expect("a plan");
+    let mut scratch = Scratch::default();
+    let settings = config(ScanBand::Three, true, -1_000_000);
+
+    let outcome = evaluate(&snapshot, plan, &settings, &mut scratch, 1_000);
+
+    assert_eq!(outcome.proposals.len(), 1, "one underlying, one proposal");
+    let best = outcome.proposals[0].economics.expected_net;
+    assert_eq!(
+        Some(best.units()),
+        outcome.depth.best_net_units,
+        "the emitted proposal is the best net the arm measured"
+    );
+}

@@ -19,9 +19,15 @@ use crate::pipeline::{Pipeline, Stage, Status};
 use crate::storage::activity::{self, Severity};
 use crate::storage::db::Health;
 use crate::storage::{Database, Journal};
-use crate::strategy::selector::Selector;
+use crate::strategy::depth::SideSummary;
+use crate::strategy::money::{Money, format_rupees};
+use crate::strategy::selector::SelectorSummary;
+use crate::watcher::evaluator::Evaluation;
+use crate::watcher::scheduler::{HEARTBEAT_CEILING, WatcherStats};
+use crate::watcher::summaries::Arm;
 
-pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub(crate) const PUBLISHED_PROPOSALS: usize = 8;
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub(crate) const PROFILE: &str = if cfg!(debug_assertions) {
     "debug"
@@ -144,6 +150,57 @@ impl StalenessView {
     }
 }
 
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct ProposalView {
+    pub(crate) box_id: String,
+    pub(crate) direction: &'static str,
+    pub(crate) quantity: u32,
+    pub(crate) gross_edge: String,
+    pub(crate) expected_net: String,
+    pub(crate) entry_charges: String,
+    pub(crate) exit_charge_estimate: String,
+    pub(crate) levels_used: Vec<usize>,
+    pub(crate) contract_ids: Vec<i32>,
+    pub(crate) rate_card_version: &'static str,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct ExitSignalView {
+    pub(crate) box_id: String,
+    pub(crate) reason: &'static str,
+    pub(crate) net_pnl: String,
+    pub(crate) realisable_net: String,
+    pub(crate) remaining_edge: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub(crate) struct WatcherView {
+    pub(crate) configured: bool,
+    pub(crate) unconfigured_reason: Option<String>,
+    pub(crate) authorising_arm: &'static str,
+    pub(crate) heartbeat_ms: u64,
+    pub(crate) evaluations: u64,
+    pub(crate) coalesced: u64,
+    pub(crate) heartbeats: u64,
+    pub(crate) last_sequence: u64,
+    pub(crate) last_scan_us: u64,
+    pub(crate) newest_update_age_us: Option<u64>,
+    pub(crate) proposals: usize,
+    pub(crate) touch_evaluated: usize,
+    pub(crate) touch_qualified: usize,
+    pub(crate) touch_unpriced: usize,
+    pub(crate) touch_best_net: Option<String>,
+    pub(crate) depth_evaluated: usize,
+    pub(crate) depth_qualified: usize,
+    pub(crate) depth_unpriced: usize,
+    pub(crate) depth_best_net: Option<String>,
+    pub(crate) open_boxes: usize,
+    pub(crate) exit_signals: usize,
+    pub(crate) generation: u32,
+    pub(crate) proposals_detail: Vec<ProposalView>,
+    pub(crate) exits_detail: Vec<ExitSignalView>,
+}
+
 #[derive(Clone, Copy, Debug, Default, Serialize)]
 pub(crate) struct EvaluationView {
     pub(crate) captures: u64,
@@ -157,6 +214,7 @@ pub(crate) struct EvaluationView {
     pub(crate) tracked_contracts: usize,
     pub(crate) capture_us: u64,
     pub(crate) newest_update_age_us: Option<u64>,
+    pub(crate) frame_interval_p50_us: Option<u64>,
     pub(crate) band: &'static str,
     pub(crate) selector_rebuilds: u64,
     pub(crate) recentres: u64,
@@ -339,6 +397,7 @@ pub(crate) struct Snapshot {
     pub(crate) catalog: Option<CatalogView>,
     pub(crate) feed: FeedView,
     pub(crate) evaluation: EvaluationView,
+    pub(crate) watcher: WatcherView,
     pub(crate) login: LoginView,
     pub(crate) market: Option<MarketView>,
     pub(crate) metrics: Option<MetricsView>,
@@ -372,6 +431,7 @@ impl Snapshot {
             catalog: None,
             feed: FeedView::default(),
             evaluation: EvaluationView::default(),
+            watcher: WatcherView::default(),
             market: None,
             metrics: None,
             switches: Vec::new(),
@@ -902,11 +962,7 @@ impl EngineState {
         });
     }
 
-    pub(crate) fn feed_snapshot(&self, publish: PublishStats, selector: &Selector) {
-        let band = selector.band_label();
-        let rebuilds = selector.rebuilds();
-        let recentres = selector.recentres();
-        let stats = selector.plan().map(|plan| plan.stats);
+    pub(crate) fn feed_snapshot(&self, publish: PublishStats) {
         self.update(move |snapshot, _| {
             let view = &mut snapshot.evaluation;
             view.captures = publish.captures;
@@ -920,17 +976,103 @@ impl EngineState {
             view.tracked_contracts = publish.last.tracked_contracts;
             view.capture_us = publish.last.capture_us;
             view.newest_update_age_us = publish.last.newest_update_age_us;
-            view.band = band;
-            view.selector_rebuilds = rebuilds;
-            view.recentres = recentres;
-            if let Some(stats) = stats {
-                view.eligible_underlyings = stats.eligible_underlyings;
-                view.incomplete_windows = stats.incomplete_windows;
-                view.unpriced_underlyings = stats.unpriced_underlyings;
-                view.pairs = stats.pairs;
-                view.eligible_strikes = stats.eligible_strikes;
-                view.excluded_strikes = stats.excluded_strikes;
-            }
+            view.frame_interval_p50_us = snapshot.latency.frame_interval_p50();
+        });
+    }
+
+    pub(crate) fn watcher_unconfigured(&self, missing: &'static str) {
+        let reason = format!("{missing} is unset, so no box is evaluated");
+        self.update(move |snapshot, _| {
+            snapshot.watcher = WatcherView {
+                configured: false,
+                unconfigured_reason: Some(reason.clone()),
+                authorising_arm: "unconfigured",
+                ..WatcherView::default()
+            };
+        });
+    }
+
+    pub(crate) fn watcher_evaluated(
+        &self,
+        arm: Arm,
+        stats: WatcherStats,
+        selector: SelectorSummary,
+        outcome: &Evaluation,
+    ) {
+        let generation = outcome.generation;
+        let proposals_detail: Vec<ProposalView> = outcome
+            .proposals
+            .iter()
+            .take(PUBLISHED_PROPOSALS)
+            .map(|candidate| ProposalView {
+                box_id: candidate.box_id(),
+                direction: candidate.direction.label(),
+                quantity: candidate.quantity.units(),
+                gross_edge: format_rupees(candidate.economics.gross_edge),
+                expected_net: format_rupees(candidate.economics.expected_net),
+                entry_charges: format_rupees(candidate.economics.entry_charges),
+                exit_charge_estimate: format_rupees(candidate.economics.exit_charge_estimate),
+                levels_used: candidate
+                    .legs
+                    .iter()
+                    .map(SideSummary::levels_used)
+                    .collect(),
+                contract_ids: candidate.contract_ids.to_vec(),
+                rate_card_version: candidate.rate_card_version,
+            })
+            .collect();
+        let exits_detail: Vec<ExitSignalView> = outcome
+            .exits
+            .iter()
+            .take(PUBLISHED_PROPOSALS)
+            .map(|signal| ExitSignalView {
+                box_id: signal.box_id.to_string(),
+                reason: signal.reason.label(),
+                net_pnl: format_rupees(signal.net_pnl),
+                realisable_net: format_rupees(signal.realisable_net),
+                remaining_edge: format_rupees(signal.remaining_edge),
+            })
+            .collect();
+        self.update(move |snapshot, _| {
+            snapshot.latency.record_universe_scan(stats.last_scan_us);
+            let view = &mut snapshot.evaluation;
+            view.band = selector.band;
+            view.selector_rebuilds = selector.rebuilds;
+            view.recentres = selector.recentres;
+            view.eligible_underlyings = selector.stats.eligible_underlyings;
+            view.incomplete_windows = selector.stats.incomplete_windows;
+            view.unpriced_underlyings = selector.stats.unpriced_underlyings;
+            view.pairs = selector.stats.pairs;
+            view.eligible_strikes = selector.stats.eligible_strikes;
+            view.excluded_strikes = selector.stats.excluded_strikes;
+            snapshot.watcher = WatcherView {
+                configured: true,
+                unconfigured_reason: None,
+                authorising_arm: arm.label(),
+                heartbeat_ms: HEARTBEAT_CEILING.as_millis() as u64,
+                evaluations: stats.evaluations,
+                coalesced: stats.coalesced,
+                heartbeats: stats.heartbeats,
+                last_sequence: outcome.snapshot_sequence,
+                last_scan_us: stats.last_scan_us,
+                newest_update_age_us: stats.newest_update_age_us,
+                proposals: stats.proposals,
+                touch_evaluated: stats.touch.evaluated,
+                touch_qualified: stats.touch.qualified,
+                touch_unpriced: stats.touch.unpriced,
+                touch_best_net: stats.touch.best_net_units.map(rupee_string),
+                depth_evaluated: stats.depth.evaluated,
+                depth_qualified: stats.depth.qualified,
+                depth_unpriced: stats.depth.unpriced,
+                depth_best_net: stats.depth.best_net_units.map(rupee_string),
+                open_boxes: stats.monitor.monitored,
+                exit_signals: stats.monitor.converged
+                    + stats.monitor.captured
+                    + stats.monitor.expiry,
+                generation,
+                proposals_detail: proposals_detail.clone(),
+                exits_detail: exits_detail.clone(),
+            };
         });
     }
 
@@ -1034,4 +1176,8 @@ pub(crate) fn now_millis() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as i64)
+}
+
+fn rupee_string(units: i128) -> String {
+    format_rupees(Money::from_units(units))
 }

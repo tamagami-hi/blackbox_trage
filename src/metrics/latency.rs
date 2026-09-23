@@ -52,6 +52,10 @@ impl Ring {
         Some(window[rank.min(self.len - 1)])
     }
 
+    pub(crate) fn largest(&self) -> Option<u64> {
+        (self.len > 0).then(|| self.samples[..self.len].iter().copied().max())?
+    }
+
     pub(crate) const fn len(&self) -> usize {
         self.len
     }
@@ -67,7 +71,9 @@ pub(crate) struct Measurement {
     pub(crate) label: &'static str,
     pub(crate) last: Metric<u64>,
     pub(crate) p50: Metric<u64>,
+    pub(crate) p95: Metric<u64>,
     pub(crate) p99: Metric<u64>,
+    pub(crate) max: Metric<u64>,
     pub(crate) samples: usize,
 }
 
@@ -77,7 +83,9 @@ impl Measurement {
             label,
             last: Metric::from_option(ring.last()),
             p50: Metric::from_option(ring.percentile(50)),
+            p95: Metric::from_option(ring.percentile(95)),
             p99: Metric::from_option(ring.percentile(99)),
+            max: Metric::from_option(ring.largest()),
             samples: ring.len(),
         }
     }
@@ -87,7 +95,9 @@ impl Measurement {
             label,
             last: Metric::not_built(),
             p50: Metric::not_built(),
+            p95: Metric::not_built(),
             p99: Metric::not_built(),
+            max: Metric::not_built(),
             samples: 0,
         }
     }
@@ -97,6 +107,7 @@ impl Measurement {
 pub(crate) struct Latency {
     sweep_interval: Ring,
     frame_interval: Ring,
+    universe_scan: Ring,
 }
 
 impl Latency {
@@ -108,9 +119,18 @@ impl Latency {
         self.frame_interval.record(micros);
     }
 
+    pub(crate) fn record_universe_scan(&mut self, micros: u64) {
+        self.universe_scan.record(micros);
+    }
+
+    pub(crate) fn frame_interval_p50(&self) -> Option<u64> {
+        self.frame_interval.percentile(50)
+    }
+
     pub(crate) fn clear(&mut self) {
         self.sweep_interval.clear();
         self.frame_interval.clear();
+        self.universe_scan.clear();
     }
 
     pub(crate) fn view(&self) -> LatencyView {
@@ -120,7 +140,7 @@ impl Latency {
                 &self.sweep_interval,
             ),
             frame_interval: Measurement::from_ring("frame arrival interval", &self.frame_interval),
-            universe_scan: Measurement::not_built("universe scan"),
+            universe_scan: Measurement::from_ring("box scan", &self.universe_scan),
             order_placement: Measurement::not_built("order placement"),
             backend: Measurement::not_built("backend total"),
         }

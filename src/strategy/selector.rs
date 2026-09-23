@@ -179,6 +179,14 @@ fn build_window(
     })
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct SelectorSummary {
+    pub(crate) band: &'static str,
+    pub(crate) rebuilds: u64,
+    pub(crate) recentres: u64,
+    pub(crate) stats: SelectorStats,
+}
+
 #[derive(Debug)]
 pub(crate) struct Selector {
     band: Option<ScanBand>,
@@ -242,16 +250,21 @@ impl Selector {
         self.plan.as_ref()
     }
 
-    pub(crate) const fn recentres(&self) -> u64 {
-        self.recentres
-    }
-
-    pub(crate) const fn rebuilds(&self) -> u64 {
-        self.rebuilds
-    }
-
     pub(crate) fn band_label(&self) -> &'static str {
         self.band.map_or("unconfigured", ScanBand::label)
+    }
+
+    pub(crate) fn summary(&self) -> SelectorSummary {
+        SelectorSummary {
+            band: self.band_label(),
+            rebuilds: self.rebuilds,
+            recentres: self.recentres,
+            stats: self
+                .plan
+                .as_ref()
+                .map(|plan| plan.stats)
+                .unwrap_or_default(),
+        }
     }
 }
 

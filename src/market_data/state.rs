@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 
 use crate::dhan_api::feed_packets::{Frame, Packet, Payload};
 use crate::dhan_api::instruments::band::Ladder;
@@ -159,9 +160,9 @@ impl MarketState {
             );
             state.underlyings.push(UnderlyingState {
                 key: key.clone(),
+                symbol: Arc::from(key.symbol.as_str()),
                 expiry: ladder
-                    .map(|ladder| ladder.expiry.clone())
-                    .unwrap_or_default(),
+                    .map_or_else(|| Arc::from(""), |ladder| Arc::from(ladder.expiry.as_str())),
                 kind: ladder.map_or(ChainKind::Index, |ladder| ladder.kind),
                 lot_size: ladder.map_or(0, |ladder| ladder.lot_size),
                 strike_step_units: ladder.map_or(0, |ladder| ladder.step_units),
@@ -295,6 +296,9 @@ impl MarketState {
                     .push(self.project(pair.strike_units, &pair.put));
             }
             buffer.underlyings.push(UnderlyingQuote {
+                symbol: Arc::clone(&underlying.symbol),
+                expiry: Arc::clone(&underlying.expiry),
+                lot_size: underlying.lot_size,
                 strike_step_units: underlying.strike_step_units,
                 subscribed_atm_units: underlying.subscribed_atm_units,
                 spot_units: underlying.spot.last_price_units,

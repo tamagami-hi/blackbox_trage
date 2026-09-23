@@ -10,6 +10,7 @@ mod server;
 mod storage;
 mod strategy;
 mod telegram;
+mod watcher;
 
 use anyhow::Result;
 
@@ -25,6 +26,7 @@ async fn main() -> Result<()> {
         Some("--catalog") => server::catalog_only().await,
         Some("--totp") => print_totp(),
         Some("--box-math") => strategy::report::print(),
+        Some("--box-scan") => watcher::bench::run(),
         _ => server::run().await,
     }
 }

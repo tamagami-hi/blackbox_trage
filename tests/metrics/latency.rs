@@ -19,7 +19,7 @@ fn an_empty_ring_reports_waiting_rather_than_zero() {
 fn an_unbuilt_measurement_is_distinguishable_from_one_that_is_merely_waiting() {
     let view = Latency::default().view();
     assert_eq!(view.sweep_interval.last.capability, Capability::Built);
-    assert_eq!(view.universe_scan.last.capability, Capability::NotBuilt);
+    assert_eq!(view.universe_scan.last.capability, Capability::Built);
     assert_eq!(view.order_placement.last.capability, Capability::NotBuilt);
     assert_eq!(view.backend.last.capability, Capability::NotBuilt);
 }
@@ -110,7 +110,7 @@ fn the_two_interval_rings_are_independent() {
 fn both_interval_rings_are_measured_rather_than_declared_unbuilt() {
     let view = Latency::default().view();
 
-    for measurement in [view.sweep_interval, view.frame_interval] {
+    for measurement in [view.sweep_interval, view.frame_interval, view.universe_scan] {
         assert_eq!(
             measurement.last.capability,
             Capability::Built,
@@ -119,7 +119,7 @@ fn both_interval_rings_are_measured_rather_than_declared_unbuilt() {
         );
         assert_eq!(measurement.last.value, None);
     }
-    for measurement in [view.universe_scan, view.order_placement, view.backend] {
+    for measurement in [view.order_placement, view.backend] {
         assert_eq!(measurement.last.capability, Capability::NotBuilt);
     }
 }

@@ -2,6 +2,7 @@ import type {
   CatalogView,
   EngineEvent,
   EvaluationView,
+  WatcherView,
   MarketDataView,
   MarketView,
   SwitchKey,
@@ -55,6 +56,7 @@ export function evaluation(
     tracked_contracts: 0,
     capture_us: 0,
     newest_update_age_us: null,
+    frame_interval_p50_us: null,
     band: "unconfigured",
     selector_rebuilds: 0,
     recentres: 0,
@@ -64,6 +66,36 @@ export function evaluation(
     pairs: 0,
     eligible_strikes: 0,
     excluded_strikes: 0,
+    ...overrides,
+  };
+}
+
+export function watcherView(overrides: Partial<WatcherView> = {}): WatcherView {
+  return {
+    configured: false,
+    unconfigured_reason: "BLACKBOX_SCAN_BAND is unset, so no box is evaluated",
+    authorising_arm: "unconfigured",
+    heartbeat_ms: 50,
+    evaluations: 0,
+    coalesced: 0,
+    heartbeats: 0,
+    last_sequence: 0,
+    last_scan_us: 0,
+    newest_update_age_us: null,
+    proposals: 0,
+    touch_evaluated: 0,
+    touch_qualified: 0,
+    touch_unpriced: 0,
+    touch_best_net: null,
+    depth_evaluated: 0,
+    depth_qualified: 0,
+    depth_unpriced: 0,
+    depth_best_net: null,
+    open_boxes: 0,
+    exit_signals: 0,
+    generation: 0,
+    proposals_detail: [],
+    exits_detail: [],
     ...overrides,
   };
 }
@@ -206,7 +238,9 @@ export function measurement(label: string, overrides: Partial<Measurement> = {})
     label,
     last: { value: null, capability: "built" },
     p50: { value: null, capability: "built" },
+    p95: { value: null, capability: "built" },
     p99: { value: null, capability: "built" },
+    max: { value: null, capability: "built" },
     samples: 0,
     ...overrides,
   };
@@ -219,20 +253,20 @@ export function metrics(overrides: Partial<MetricsView> = {}): MetricsView {
     latency: {
       sweep_interval: measurement("every instrument updated once"),
       frame_interval: measurement("frame arrival interval"),
-      universe_scan: measurement("universe scan", {
-        last: NOT_BUILT,
-        p50: NOT_BUILT,
-        p99: NOT_BUILT,
-      }),
+      universe_scan: measurement("box scan"),
       order_placement: measurement("order placement", {
         last: NOT_BUILT,
         p50: NOT_BUILT,
+        p95: NOT_BUILT,
         p99: NOT_BUILT,
+        max: NOT_BUILT,
       }),
       backend: measurement("backend total", {
         last: NOT_BUILT,
         p50: NOT_BUILT,
+        p95: NOT_BUILT,
         p99: NOT_BUILT,
+        max: NOT_BUILT,
       }),
     },
     limits: {
@@ -304,6 +338,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     catalog: catalog(),
     feed: feed(),
     evaluation: evaluation(),
+    watcher: watcherView(),
     login: login(),
     market: market(),
     metrics: metrics(),

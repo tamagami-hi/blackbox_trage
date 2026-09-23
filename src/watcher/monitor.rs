@@ -1,0 +1,105 @@
+use std::sync::Arc;
+
+use crate::market_data::snapshot::EvaluationSnapshot;
+use crate::strategy::box_math::{
+    BOX_LEGS, ExitPolicy, ExitReason, LegQuote, OpenBox, evaluate_exit, plan_exit,
+};
+use crate::strategy::fees::RateCard;
+use crate::strategy::money::Money;
+
+#[derive(Clone, Debug)]
+pub(crate) struct MonitoredBox {
+    pub(crate) box_id: Arc<str>,
+    pub(crate) position: OpenBox,
+    pub(crate) legs: [usize; BOX_LEGS],
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct ExitSignal {
+    pub(crate) box_id: Arc<str>,
+    pub(crate) reason: ExitReason,
+    pub(crate) net_pnl: Money,
+    pub(crate) realisable_net: Money,
+    pub(crate) remaining_edge: Money,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct MonitorCounts {
+    pub(crate) monitored: usize,
+    pub(crate) unpriced: usize,
+    pub(crate) converged: usize,
+    pub(crate) captured: usize,
+    pub(crate) expiry: usize,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct MonitorOutcome {
+    pub(crate) counts: MonitorCounts,
+    pub(crate) signals: Vec<ExitSignal>,
+}
+
+pub(crate) fn monitor(
+    snapshot: &EvaluationSnapshot,
+    positions: &[MonitoredBox],
+    policy: &ExitPolicy,
+    card: &RateCard,
+    expiry_safety_active: bool,
+) -> MonitorOutcome {
+    let mut outcome = MonitorOutcome::default();
+    outcome.counts.monitored = positions.len();
+
+    for held in positions {
+        let Some(legs) = leg_quotes(snapshot, held.legs) else {
+            outcome.counts.unpriced += 1;
+            continue;
+        };
+        let economics = plan_exit(&held.position, &legs, card).and_then(|closing| {
+            evaluate_exit(&held.position, &closing, policy, expiry_safety_active)
+        });
+        let Ok(economics) = economics else {
+            outcome.counts.unpriced += 1;
+            continue;
+        };
+        let Some(reason) = economics.reason else {
+            continue;
+        };
+        match reason {
+            ExitReason::EdgeConverged => outcome.counts.converged += 1,
+            ExitReason::ProfitCapture => outcome.counts.captured += 1,
+            ExitReason::ExpirySafety => outcome.counts.expiry += 1,
+        }
+        outcome.signals.push(ExitSignal {
+            box_id: Arc::clone(&held.box_id),
+            reason,
+            net_pnl: economics.net_pnl,
+            realisable_net: economics.realisable_net,
+            remaining_edge: economics.remaining_edge,
+        });
+    }
+
+    outcome
+}
+
+fn leg_quotes(
+    snapshot: &EvaluationSnapshot,
+    legs: [usize; BOX_LEGS],
+) -> Option<[LegQuote; BOX_LEGS]> {
+    let quote = |at: usize| {
+        snapshot.contract(at).and_then(|contract| {
+            contract.book_live.then_some(LegQuote {
+                depth: contract.depth,
+                terms: contract.terms,
+            })
+        })
+    };
+    Some([
+        quote(legs[0])?,
+        quote(legs[1])?,
+        quote(legs[2])?,
+        quote(legs[3])?,
+    ])
+}
+
+#[cfg(test)]
+#[path = "../../tests/watcher/monitor.rs"]
+mod tests;

@@ -41,6 +41,9 @@ pub(crate) struct StrikeSlot {
 
 #[derive(Clone, Debug)]
 pub(crate) struct UnderlyingQuote {
+    pub(crate) symbol: Arc<str>,
+    pub(crate) expiry: Arc<str>,
+    pub(crate) lot_size: u32,
     pub(crate) strike_step_units: i64,
     pub(crate) subscribed_atm_units: Option<i64>,
     pub(crate) spot_units: Option<i64>,

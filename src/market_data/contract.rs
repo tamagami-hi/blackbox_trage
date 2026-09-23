@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::dhan_api::feed_packets::{Depth, OpenInterest, Payload, Quote};
 use crate::dhan_api::instruments::master::{
     ChainKind, OptionType, STRIKE_SCALE, SpotKind, UnderlyingKey,
@@ -359,7 +361,8 @@ impl StrikePair {
 #[derive(Clone, Debug)]
 pub(crate) struct UnderlyingState {
     pub(crate) key: UnderlyingKey,
-    pub(crate) expiry: String,
+    pub(crate) symbol: Arc<str>,
+    pub(crate) expiry: Arc<str>,
     pub(crate) kind: ChainKind,
     pub(crate) lot_size: u32,
     pub(crate) strike_step_units: i64,
@@ -382,7 +385,7 @@ impl UnderlyingState {
             if self.expiry.is_empty() {
                 "none"
             } else {
-                self.expiry.as_str()
+                &self.expiry
             },
             self.lot_size,
             rupees(Some(self.strike_step_units)),

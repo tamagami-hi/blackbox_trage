@@ -1,0 +1,10 @@
+pub(crate) mod bench;
+pub(crate) mod config;
+pub(crate) mod evaluator;
+pub(crate) mod monitor;
+pub(crate) mod scheduler;
+pub(crate) mod summaries;
+
+#[cfg(test)]
+#[path = "../../tests/watcher/support.rs"]
+pub(crate) mod support;

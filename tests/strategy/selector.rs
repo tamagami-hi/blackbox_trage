@@ -84,6 +84,9 @@ fn build_snapshot(
         captured_us: 10,
         newest_update_us: Some(5),
         underlyings: vec![UnderlyingQuote {
+            symbol: std::sync::Arc::from("NIFTY"),
+            expiry: std::sync::Arc::from("2026-09-29"),
+            lot_size: 50,
             strike_step_units: STEP,
             subscribed_atm_units: spot_units,
             spot_units,
@@ -113,7 +116,7 @@ fn an_unconfigured_band_builds_no_plan_and_says_so() {
     assert!(!selector.reconcile(&snapshot));
     assert!(selector.plan().is_none());
     assert_eq!(selector.band_label(), "unconfigured");
-    assert_eq!(selector.rebuilds(), 0);
+    assert_eq!(selector.summary().rebuilds, 0);
 }
 
 #[test]
@@ -230,19 +233,19 @@ fn a_quiet_book_does_not_rebuild_the_plan_and_a_drifting_spot_does() {
     let mut selector = Selector::new(Some(ScanBand::Two));
     let snapshot = build_snapshot(7, Some(4 * STEP), None);
     assert!(selector.reconcile(&snapshot));
-    assert_eq!(selector.rebuilds(), 1);
+    assert_eq!(selector.summary().rebuilds, 1);
 
     assert!(
         !selector.reconcile(&snapshot),
         "an unchanged snapshot must not rebuild the plan"
     );
-    assert_eq!(selector.rebuilds(), 1);
-    assert_eq!(selector.recentres(), 0);
+    assert_eq!(selector.summary().rebuilds, 1);
+    assert_eq!(selector.summary().recentres, 0);
 
     let drifted = build_snapshot(7, Some(4 * STEP + STEP * 70 / 100), None);
     assert!(selector.reconcile(&drifted));
-    assert_eq!(selector.rebuilds(), 2);
-    assert_eq!(selector.recentres(), 1);
+    assert_eq!(selector.summary().rebuilds, 2);
+    assert_eq!(selector.summary().recentres, 1);
 }
 
 #[test]

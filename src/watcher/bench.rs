@@ -1,0 +1,220 @@
+use std::sync::Arc;
+use std::time::Instant;
+
+use anyhow::{Result, bail};
+
+use super::config::WatcherConfig;
+use super::evaluator::{Scratch, evaluate};
+use crate::dhan_api::feed_packets::{Depth, DepthLevel, DepthSide};
+use crate::dhan_api::instruments::master::OptionType;
+use crate::dhan_api::instruments::segments::ExchangeSegment;
+use crate::market::clock::elapsed_us;
+use crate::market_data::contract::ContractTerms;
+use crate::market_data::snapshot::{
+    CaptureStats, ContractQuote, EvaluationSnapshot, StrikeSlot, UnderlyingQuote,
+};
+use crate::metrics::latency::Ring;
+use crate::strategy::box_math::{EntryBudgets, ExitPolicy, FloorBasis};
+use crate::strategy::fees::DHAN_NSE_OPTIONS;
+use crate::strategy::money::{Money, Rate, format_rupees};
+use crate::strategy::selector::{ScanBand, Selector};
+
+const UNDERLYINGS: usize = 215;
+const SUBSCRIBED_STRIKES: usize = 11;
+const LOT_SIZE: u32 = 50;
+const LEVEL_QUANTITY: u32 = 40;
+const STRIKE_STEP_UNITS: i64 = 100 * 100_000;
+const PASSES: usize = 200;
+
+pub(crate) fn run() -> Result<()> {
+    let snapshot = synthetic_universe();
+    let config = bench_config();
+    let mut selector = Selector::new(Some(ScanBand::Three));
+    if !selector.reconcile(&snapshot) {
+        bail!("the synthetic universe produced no scan plan");
+    }
+    let Some(plan) = selector.plan() else {
+        bail!("the synthetic universe produced no scan plan");
+    };
+    let summary = selector.summary();
+
+    println!(
+        "synthetic universe: {} underlyings, {} contracts, band {}, {} eligible, {} pairs",
+        snapshot.underlyings.len(),
+        snapshot.contracts.len(),
+        summary.band,
+        summary.stats.eligible_underlyings,
+        summary.stats.pairs
+    );
+    println!(
+        "profile: {} lots of {}, both directions, gate {}, rate card {}",
+        config.lot_multiplier,
+        LOT_SIZE,
+        format_rupees(config.budgets.entry_gate),
+        config.card.version
+    );
+
+    let mut scratch = Scratch::default();
+    let mut ring = Ring::default();
+    let mut last = None;
+
+    for _ in 0..PASSES {
+        let since = Instant::now();
+        let outcome = evaluate(&snapshot, plan, &config, &mut scratch, 0);
+        ring.record(elapsed_us(since));
+        last = Some(outcome);
+    }
+
+    let Some(outcome) = last else {
+        bail!("no pass completed");
+    };
+
+    println!(
+        "scan over {PASSES} passes: p50 {}us p95 {}us p99 {}us max {}us",
+        percentile(&ring, 50),
+        percentile(&ring, 95),
+        percentile(&ring, 99),
+        ring.largest().unwrap_or(0)
+    );
+    println!(
+        "touch arm: {} evaluated, {} unpriced, {} qualified",
+        outcome.touch.evaluated, outcome.touch.unpriced, outcome.touch.qualified
+    );
+    println!(
+        "depth arm: {} evaluated, {} unpriced, {} qualified",
+        outcome.depth.evaluated, outcome.depth.unpriced, outcome.depth.qualified
+    );
+    println!("proposals emitted: {}", outcome.proposals.len());
+    println!(
+        "this machine is not the deployment target; re-run on the VPS before treating any figure \
+         here as the p99 that matters"
+    );
+    Ok(())
+}
+
+fn percentile(ring: &Ring, at: u32) -> u64 {
+    ring.percentile(at).unwrap_or(0)
+}
+
+fn bench_config() -> WatcherConfig {
+    WatcherConfig {
+        band: ScanBand::Three,
+        lot_multiplier: 1,
+        budgets: EntryBudgets {
+            entry_gate: Money::from_rupees(1_200),
+            entry_slippage: Money::from_rupees(250),
+            exit_slippage: Money::from_rupees(250),
+            safety_buffer: Money::from_rupees(150),
+        },
+        card: DHAN_NSE_OPTIONS,
+        exit: ExitPolicy {
+            convergence_floor: Money::from_rupees(200),
+            convergence_fraction: Rate::new(20, 100),
+            profit_capture_fraction: Rate::new(75, 100),
+            minimum_capture_fraction: Rate::new(75, 100),
+            minimum_exit_net: Money::from_rupees(600),
+            exit_slippage: Money::from_rupees(250),
+            floor_basis: FloorBasis::RealisableNet,
+        },
+        long_enabled: true,
+        short_enabled: true,
+        quantity_aware: true,
+    }
+}
+
+fn terms() -> ContractTerms {
+    ContractTerms {
+        lot_size: LOT_SIZE,
+        tick_size_units: 5_000,
+        freeze_quantity: 90_000,
+    }
+}
+
+fn five_level(bid_rupees: i64, ask_rupees: i64) -> Depth {
+    let mut depth = Depth::default();
+    for (level, entry) in depth.iter_mut().enumerate() {
+        let step = i64::try_from(level).unwrap_or(0);
+        *entry = DepthLevel {
+            bid: DepthSide {
+                price_units: Some((bid_rupees - step) * 100_000),
+                quantity: LEVEL_QUANTITY,
+                orders: 3,
+            },
+            ask: DepthSide {
+                price_units: Some((ask_rupees + step) * 100_000),
+                quantity: LEVEL_QUANTITY,
+                orders: 3,
+            },
+        };
+    }
+    depth
+}
+
+fn synthetic_universe() -> EvaluationSnapshot {
+    let mut contracts = Vec::with_capacity(UNDERLYINGS * SUBSCRIBED_STRIKES * 2);
+    let mut underlyings = Vec::with_capacity(UNDERLYINGS);
+    let expiry: Arc<str> = Arc::from("2026-09-29");
+
+    for underlying in 0..UNDERLYINGS {
+        let mut slots = Vec::with_capacity(SUBSCRIBED_STRIKES);
+        for at in 0..SUBSCRIBED_STRIKES {
+            let strike_units = (at as i64 + 1) * STRIKE_STEP_UNITS;
+            let drift = i64::try_from(at).unwrap_or(0) * 50;
+            let call = contracts.len();
+            let id = i32::try_from(call).unwrap_or(i32::MAX);
+            contracts.push(ContractQuote {
+                segment: ExchangeSegment::NseFno,
+                security_id: id,
+                option_type: OptionType::Call,
+                strike_units,
+                terms: terms(),
+                depth: five_level(600 - drift, 601 - drift),
+                book_revision: 1,
+                book_live: true,
+                observed_us: Some(1),
+            });
+            contracts.push(ContractQuote {
+                segment: ExchangeSegment::NseFno,
+                security_id: id.saturating_add(1),
+                option_type: OptionType::Put,
+                strike_units,
+                terms: terms(),
+                depth: five_level(100 + drift, 101 + drift),
+                book_revision: 1,
+                book_live: true,
+                observed_us: Some(1),
+            });
+            slots.push(StrikeSlot {
+                strike_units,
+                call,
+                put: call + 1,
+            });
+        }
+        let centre = (SUBSCRIBED_STRIKES as i64 / 2 + 1) * STRIKE_STEP_UNITS;
+        underlyings.push(UnderlyingQuote {
+            symbol: Arc::from(format!("SYN{underlying:03}").as_str()),
+            expiry: Arc::clone(&expiry),
+            lot_size: LOT_SIZE,
+            strike_step_units: STRIKE_STEP_UNITS,
+            subscribed_atm_units: Some(centre),
+            spot_units: Some(centre),
+            spot_live: true,
+            strikes: slots,
+        });
+    }
+
+    EvaluationSnapshot {
+        sequence: 1,
+        generation: 1,
+        universe_version: 1,
+        captured_us: 0,
+        newest_update_us: Some(0),
+        underlyings,
+        contracts,
+        stats: CaptureStats::default(),
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/watcher/bench.rs"]
+mod tests;

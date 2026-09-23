@@ -1,0 +1,118 @@
+use super::*;
+
+use tokio::sync::watch;
+
+use crate::strategy::selector::ScanBand;
+use crate::watcher::support::{box_ladder, config, planned, snapshot_with};
+
+#[test]
+fn five_snapshots_published_before_one_evaluation_leave_no_backlog() {
+    let mut watcher = Watcher::new(config(ScanBand::Two, true, -1_000_000));
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    let since = Instant::now();
+
+    let (sender, mut receiver) = watch::channel(Arc::new(base.clone()));
+    for sequence in 2..=5 {
+        let mut next = base.clone();
+        next.sequence = sequence;
+        sender.send_replace(Arc::new(next));
+    }
+
+    let snapshot = latest(&mut receiver);
+    assert_eq!(
+        snapshot.sequence, 5,
+        "the latest-value channel keeps only the newest capture"
+    );
+
+    let outcome = watcher.evaluate_latest(&snapshot, selector.plan(), since, false);
+
+    assert_eq!(outcome.snapshot_sequence, 5);
+    assert_eq!(watcher.stats().evaluations, 1);
+    assert_eq!(
+        watcher.stats().coalesced,
+        4,
+        "four superseded captures are counted, not queued"
+    );
+}
+
+#[test]
+fn consecutive_snapshots_coalesce_nothing() {
+    let mut watcher = Watcher::new(config(ScanBand::Two, true, -1_000_000));
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    let since = Instant::now();
+
+    for sequence in 1..=3 {
+        let mut next = base.clone();
+        next.sequence = sequence;
+        watcher.evaluate_latest(&next, selector.plan(), since, false);
+    }
+
+    assert_eq!(watcher.stats().evaluations, 3);
+    assert_eq!(watcher.stats().coalesced, 0);
+}
+
+#[test]
+fn an_unconfigured_selector_still_evaluates_the_heartbeat_and_counts_the_skip() {
+    let mut watcher = Watcher::new(config(ScanBand::Two, true, -1_000_000));
+    let base = snapshot_with(5, 500, &box_ladder);
+    let since = Instant::now();
+
+    let outcome = watcher.evaluate_latest(&base, None, since, false);
+
+    assert!(outcome.proposals.is_empty());
+    assert_eq!(watcher.stats().skipped_unconfigured, 1);
+    assert_eq!(
+        watcher.stats().evaluations,
+        1,
+        "position monitoring still runs when there is no scan plan"
+    );
+}
+
+#[test]
+fn a_heartbeat_is_counted_apart_from_an_update_driven_evaluation() {
+    let mut watcher = Watcher::new(config(ScanBand::Two, true, -1_000_000));
+    watcher.note_heartbeat();
+    watcher.note_heartbeat();
+    assert_eq!(watcher.stats().heartbeats, 2);
+    assert_eq!(watcher.stats().evaluations, 0);
+}
+
+#[test]
+fn the_scan_duration_is_measured_on_every_evaluation() {
+    let mut watcher = Watcher::new(config(ScanBand::Three, true, -1_000_000));
+    let base = snapshot_with(7, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Three);
+
+    watcher.evaluate_latest(&base, selector.plan(), Instant::now(), false);
+
+    assert!(
+        watcher.stats().last_scan_us < 200_000,
+        "a seven strike scan must not take two hundred milliseconds"
+    );
+    assert!(watcher.stats().depth.evaluated > 0);
+}
+
+#[tokio::test]
+async fn the_loop_ends_when_the_publisher_goes_away() {
+    let base = snapshot_with(5, 500, &box_ladder);
+    let (sender, receiver) = watch::channel(Arc::new(base.clone()));
+    let watcher = Watcher::new(config(ScanBand::Two, true, -1_000_000));
+    let selector = planned(&base, ScanBand::Two);
+
+    let task = tokio::spawn(run(
+        receiver,
+        watcher,
+        selector,
+        Instant::now(),
+        |_, _, _| {},
+    ));
+    drop(sender);
+
+    let ended = tokio::time::timeout(Duration::from_secs(2), task).await;
+    assert!(
+        ended.is_ok(),
+        "closing the snapshot channel must end the watcher rather than spin on the heartbeat"
+    );
+}

@@ -57,7 +57,9 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
     label: "frontend update",
     last: measured(frontendLast),
     p50: measured(frontendP50),
+    p95: { value: null, capability: "not_built" },
     p99: measured(frontendP99),
+    max: { value: null, capability: "not_built" },
     samples: frontendSamples,
   };
 
@@ -65,7 +67,9 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
     label: "overall total",
     last: { value: null, capability: "not_built" },
     p50: { value: null, capability: "not_built" },
+    p95: { value: null, capability: "not_built" },
     p99: { value: null, capability: "not_built" },
+    max: { value: null, capability: "not_built" },
     samples: 0,
   };
 

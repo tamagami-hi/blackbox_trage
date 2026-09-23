@@ -1,0 +1,150 @@
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use tokio::sync::watch;
+
+use super::config::WatcherConfig;
+use super::evaluator::{ArmCounts, Evaluation, Scratch, evaluate};
+use super::monitor::{MonitorCounts, MonitoredBox, monitor};
+use crate::market::clock::elapsed_us;
+use crate::market_data::snapshot::EvaluationSnapshot;
+use crate::strategy::selector::{ScanPlan, Selector, SelectorSummary};
+
+pub(crate) const HEARTBEAT_CEILING: Duration = Duration::from_millis(50);
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct WatcherStats {
+    pub(crate) evaluations: u64,
+    pub(crate) coalesced: u64,
+    pub(crate) heartbeats: u64,
+    pub(crate) skipped_unconfigured: u64,
+    pub(crate) last_scan_us: u64,
+    pub(crate) newest_update_age_us: Option<u64>,
+    pub(crate) proposals: usize,
+    pub(crate) touch: ArmCounts,
+    pub(crate) depth: ArmCounts,
+    pub(crate) monitor: MonitorCounts,
+}
+
+#[derive(Debug)]
+pub(crate) struct Watcher {
+    config: WatcherConfig,
+    scratch: Scratch,
+    positions: Vec<MonitoredBox>,
+    stats: WatcherStats,
+    evaluated_sequence: u64,
+}
+
+impl Watcher {
+    pub(crate) fn new(config: WatcherConfig) -> Self {
+        Self {
+            config,
+            scratch: Scratch::default(),
+            positions: Vec::new(),
+            stats: WatcherStats::default(),
+            evaluated_sequence: 0,
+        }
+    }
+
+    pub(crate) const fn stats(&self) -> WatcherStats {
+        self.stats
+    }
+
+    pub(crate) fn evaluate_latest(
+        &mut self,
+        snapshot: &EvaluationSnapshot,
+        plan: Option<&ScanPlan>,
+        since: Instant,
+        expiry_safety_active: bool,
+    ) -> Evaluation {
+        let started_us = elapsed_us(since);
+        if snapshot.sequence > self.evaluated_sequence.saturating_add(1) {
+            self.stats.coalesced += snapshot
+                .sequence
+                .saturating_sub(self.evaluated_sequence)
+                .saturating_sub(1);
+        }
+
+        let mut outcome = match plan {
+            Some(plan) => evaluate(snapshot, plan, &self.config, &mut self.scratch, started_us),
+            None => {
+                self.stats.skipped_unconfigured += 1;
+                Evaluation {
+                    snapshot_sequence: snapshot.sequence,
+                    generation: snapshot.generation,
+                    newest_update_age_us: snapshot
+                        .newest_update_us
+                        .map(|at| started_us.saturating_sub(at)),
+                    ..Evaluation::default()
+                }
+            }
+        };
+
+        let exits = monitor(
+            snapshot,
+            &self.positions,
+            &self.config.exit,
+            &self.config.card,
+            expiry_safety_active,
+        );
+
+        self.stats.evaluations += 1;
+        self.stats.last_scan_us = elapsed_us(since).saturating_sub(started_us);
+        self.stats.newest_update_age_us = outcome.newest_update_age_us;
+        self.stats.proposals = outcome.proposals.len();
+        self.stats.touch = outcome.touch;
+        self.stats.depth = outcome.depth;
+        self.stats.monitor = exits.counts;
+        self.evaluated_sequence = snapshot.sequence;
+
+        outcome.newest_update_age_us = self.stats.newest_update_age_us;
+        outcome.exits = exits.signals;
+        outcome
+    }
+
+    pub(crate) fn note_heartbeat(&mut self) {
+        self.stats.heartbeats += 1;
+    }
+}
+
+pub(crate) fn latest(
+    snapshots: &mut watch::Receiver<Arc<EvaluationSnapshot>>,
+) -> Arc<EvaluationSnapshot> {
+    snapshots.borrow_and_update().clone()
+}
+
+pub(crate) async fn run(
+    mut snapshots: watch::Receiver<Arc<EvaluationSnapshot>>,
+    mut watcher: Watcher,
+    mut selector: Selector,
+    since: Instant,
+    mut publish: impl FnMut(&Evaluation, WatcherStats, SelectorSummary),
+) {
+    let mut heartbeat = tokio::time::interval(HEARTBEAT_CEILING);
+    heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
+    loop {
+        tokio::select! {
+            changed = snapshots.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+            }
+            _ = heartbeat.tick() => {
+                if snapshots.has_changed().is_err() {
+                    return;
+                }
+                watcher.note_heartbeat();
+            }
+        }
+
+        let snapshot = latest(&mut snapshots);
+        selector.reconcile(&snapshot);
+        let outcome = watcher.evaluate_latest(&snapshot, selector.plan(), since, false);
+        publish(&outcome, watcher.stats(), selector.summary());
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/watcher/scheduler.rs"]
+mod tests;

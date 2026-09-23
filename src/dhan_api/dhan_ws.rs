@@ -13,8 +13,10 @@ use crate::market_data::MarketState;
 use crate::market_data::snapshot::SnapshotPublisher;
 use crate::pipeline::Stage;
 use crate::server::state::{EngineState, EventKind, now_millis};
-use crate::strategy::selector::{ScanBand, Selector};
+use crate::strategy::selector::Selector;
 use crate::telegram::{Severity, notify};
+use crate::watcher::config::WatcherConfig;
+use crate::watcher::scheduler::{Watcher, run as run_watcher};
 
 const DHAN_WEBSOCKET_URL: &str = "wss://api-feed.dhan.co/";
 
@@ -92,7 +94,26 @@ pub(crate) async fn ws_dhan_connection(
     state.note(EventKind::Feed, detail);
 
     let (mut publisher, snapshots) = SnapshotPublisher::new(CAPTURE_FLOOR_US);
-    let mut selector = Selector::new(ScanBand::from_env());
+    match WatcherConfig::from_env() {
+        Ok(config) => {
+            let selector = Selector::new(Some(config.band));
+            let observer = state.clone();
+            let arm = config.authorising_arm();
+            drop(tokio::spawn(run_watcher(
+                snapshots.clone(),
+                Watcher::new(config),
+                selector,
+                since,
+                move |outcome, stats, selector| {
+                    observer.watcher_evaluated(arm, stats, selector, outcome);
+                },
+            )));
+        }
+        Err(missing) => {
+            state.watcher_unconfigured(missing);
+            println!("Box evaluation is off: {missing} is unset");
+        }
+    }
     let mut sweeps: Vec<u64> = Vec::with_capacity(8);
     let mut previous_frame_us: Option<u64> = None;
     let mut reported_spot = false;
@@ -142,9 +163,7 @@ pub(crate) async fn ws_dhan_connection(
                 state.feed_frame(data.len(), coverage, &sweeps, gap, origin_ms);
 
                 if publisher.capture(market, since) {
-                    let snapshot = snapshots.borrow().clone();
-                    selector.reconcile(&snapshot);
-                    state.feed_snapshot(publisher.stats(), &selector);
+                    state.feed_snapshot(publisher.stats());
                 }
 
                 if !delivering && coverage.updates_this_tick > 0 {

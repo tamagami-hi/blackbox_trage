@@ -88,6 +88,7 @@ cargo run -- --catalog     # build and write the subscription list, no login
 cargo run -- --dhan-login  # force a fresh login
 cargo run -- --totp        # print the current 2FA code and its remaining validity
 cargo run -- --box-math    # print the charge card and the box arithmetic, no login
+cargo run -- --box-scan    # benchmark a full band scan over a synthetic universe
 ```
 
 Configuration lives in `.env`. Paths resolve at runtime against `BLACKBOX_HOME`, which
@@ -317,7 +318,8 @@ src/
   execution/      the order side: the postback journal
   notify/         outbound notification over Telegram
   server/         HTTP, SSE, engine supervision, and the state every consumer reads
-  strategy/       money, depth cost, charges, box entry and exit arithmetic
+  strategy/       money, depth cost, charges, box entry and exit arithmetic, selector
+  watcher/        snapshot evaluation, both measurement arms, scheduling, exit monitoring
 data/
   instruments/    instrument master CSV per date (gitignored)
   subscriptions/  the subscription master list per date (gitignored)

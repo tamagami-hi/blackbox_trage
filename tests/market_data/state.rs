@@ -187,7 +187,7 @@ fn the_band_is_eleven_strikes_and_twenty_two_legs_per_priced_chain() {
 
     for underlying in &built.state.underlyings {
         assert_eq!(underlying.strikes.len(), 11, "{}", underlying.key.symbol);
-        assert_eq!(underlying.expiry, EXPIRY);
+        assert_eq!(&*underlying.expiry, EXPIRY);
         assert_eq!(underlying.lot_size, 75);
     }
     assert_eq!(built.state.spot_subscriptions().len(), 2);
