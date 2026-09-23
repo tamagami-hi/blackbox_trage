@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use super::boxes::{
-    BoxRecord, BoxState, ExitAttempt, Refusal, check_legs, exit_credit, fault_of, filled_debit,
+    BoxRecord, BoxState, ExitAttempt, Refusal, UnwindAttempt, check_legs, exit_credit, fault_of,
+    filled_debit,
 };
 use super::legs::LegRecord;
 use super::records::{Aborted, BoxPhase, Established, Event, ExitIntent, Fill, Record, Settled};
@@ -68,8 +69,15 @@ impl Book {
                     && one.state == two.state
                     && one.position == two.position
                     && one.reserved == two.reserved
+                    && one.offset == two.offset
+                    && one.charges_incurred == two.charges_incurred
+                    && one.unwind_attempts == two.unwind_attempts
+                    && one.unwind_credit == two.unwind_credit
+                    && one.unwind_charges == two.unwind_charges
+                    && one.resolved_at_ms == two.resolved_at_ms
                     && one.legs.iter().zip(&two.legs).all(same_leg)
                     && same_exit(one.exit.as_ref(), two.exit.as_ref())
+                    && same_unwind(one.unwind.as_ref(), two.unwind.as_ref())
             })
             && self.realised() == other.realised()
             && self.reservations().committed_total() == other.reservations().committed_total()
@@ -81,12 +89,12 @@ impl Book {
             Event::ExitIntent(exit) => self.begin_exit(exit),
             Event::Dispatched(event) => {
                 let margin = self.margin_at_dispatch(&event.intent, event.phase)?;
-                let held = self.leg(&event.intent, event.phase, event.leg)?;
-                let first = held
+                let first = self
+                    .leg(&event.intent, event.phase, event.leg)?
                     .dispatch(record.at_ms, &event.correlation)
                     .map_err(|fault| fault_of(&event.intent, event.leg, fault))?;
                 if first && event.phase == BoxPhase::Entry {
-                    self.reserve(&event.intent, margin)?;
+                    self.reserve(&event.intent, margin);
                 }
                 Ok(())
             }
@@ -281,12 +289,15 @@ impl Book {
                 realised.units()
             )));
         }
+        let ledger = accumulate(self.realised, realised)
+            .ok_or_else(|| inconsistent("the realised ledger overflowed".to_owned()))?;
+
+        let held = self.expect(&event.intent)?;
         held.state = BoxState::Closed;
         held.settled = Some(event.clone());
         held.reserved = Money::ZERO;
         held.resolved_at_ms = Some(at_ms);
-        self.realised = accumulate(self.realised, realised)
-            .ok_or_else(|| inconsistent("the realised ledger overflowed".to_owned()))?;
+        self.realised = ledger;
         Ok(())
     }
 
@@ -301,12 +312,12 @@ impl Book {
         }
     }
 
-    fn reserve(&mut self, intent: &str, margin: Money) -> Result<(), Refusal> {
-        let held = self.expect(intent)?;
-        if held.reserved == Money::ZERO {
+    fn reserve(&mut self, intent: &str, margin: Money) {
+        if let Some(held) = self.boxes.get_mut(intent)
+            && held.reserved == Money::ZERO
+        {
             held.reserved = margin;
         }
-        Ok(())
     }
 
     pub(super) fn expect(&mut self, intent: &str) -> Result<&mut BoxRecord, Refusal> {
@@ -339,6 +350,16 @@ fn same_leg((one, two): (&LegRecord, &LegRecord)) -> bool {
     one.filled_units == two.filled_units
         && one.turnover == two.turnover
         && one.status() == two.status()
+}
+
+fn same_unwind(one: Option<&UnwindAttempt>, two: Option<&UnwindAttempt>) -> bool {
+    match (one, two) {
+        (None, None) => true,
+        (Some(left), Some(right)) => {
+            left.intent == right.intent && left.legs.iter().zip(&right.legs).all(same_leg)
+        }
+        _ => false,
+    }
 }
 
 fn same_exit(one: Option<&ExitAttempt>, two: Option<&ExitAttempt>) -> bool {

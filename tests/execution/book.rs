@@ -589,3 +589,115 @@ fn an_unwind_against_an_open_box_is_refused() {
         Err(Refusal::WrongState { .. })
     ));
 }
+
+#[test]
+fn a_refused_record_leaves_the_book_exactly_as_it_found_it() {
+    let base = closing();
+    let stranded = stranded();
+    let flat = {
+        let mut book = stranded.clone();
+        for (at, event) in [
+            Event::UnwindIntent(crate::execution::records::UnwindIntent {
+                intent: INTENT.to_owned(),
+                attempt: 1,
+                legs: unwind_legs([40, 0, 0, 0]),
+                reference_credit_units: 0,
+            }),
+            dispatched(0, BoxPhase::Unwind),
+            fill(0, BoxPhase::Unwind, 0, 340, 15),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            book.apply(&record(5 + at as u64, event))
+                .expect("the unwind lands");
+        }
+        book
+    };
+
+    let refusals: Vec<(Book, Record)> = vec![
+        (
+            base.clone(),
+            record(
+                900,
+                Event::Settled(Settled {
+                    intent: INTENT.to_owned(),
+                    reason: ExitReason::EdgeConverged,
+                    exit_credit_units: exit_credit_units() + 1,
+                    charges_incurred_units: 35_000_000,
+                    realised_net_units: 0,
+                }),
+            ),
+        ),
+        (
+            base.clone(),
+            record(
+                901,
+                Event::ExitIntent(exit_intent_at(2, exit_credit_units())),
+            ),
+        ),
+        (
+            stranded.clone(),
+            record(
+                902,
+                Event::UnwindIntent(crate::execution::records::UnwindIntent {
+                    intent: INTENT.to_owned(),
+                    attempt: 1,
+                    legs: unwind_legs([90, 0, 0, 0]),
+                    reference_credit_units: 0,
+                }),
+            ),
+        ),
+        (
+            flat.clone(),
+            record(
+                903,
+                Event::Unwound(crate::execution::records::Unwound {
+                    intent: INTENT.to_owned(),
+                    attempt: 1,
+                    offset_units: [15, 0, 0, 0],
+                    residual_units: [25, 0, 0, 0],
+                    credit_units: i128::from(340 * 100_000) * 15,
+                    charges_units: 200_000,
+                    realised_net_units: Some(0),
+                }),
+            ),
+        ),
+        (
+            stranded.clone(),
+            record(904, fill(0, BoxPhase::Entry, 9, 351, 999)),
+        ),
+        (base.clone(), record(905, dispatched(0, BoxPhase::Unwind))),
+    ];
+
+    for (before, offending) in refusals {
+        let mut after = before.clone();
+        let refusal = after
+            .apply(&offending)
+            .expect_err("every record in this list must be refused");
+        assert!(
+            before.matches(&after),
+            "{} mutated the book before refusing: {}",
+            offending.event.label(),
+            refusal.describe()
+        );
+    }
+}
+
+fn exit_intent_at(attempt: u32, credit: i128) -> ExitIntent {
+    ExitIntent {
+        intent: INTENT.to_owned(),
+        attempt,
+        reason: ExitReason::EdgeConverged,
+        legs: [
+            leg_intent(0, Side::Sell, 352, QUANTITY),
+            leg_intent(1, Side::Buy, 100, QUANTITY),
+            leg_intent(2, Side::Sell, 352, QUANTITY),
+            leg_intent(3, Side::Buy, 108, QUANTITY),
+        ],
+        closing_credit_units: credit,
+        exit_charge_estimate_units: 20_000_000,
+        net_pnl_units: 0,
+        realisable_net_units: 0,
+    }
+}
