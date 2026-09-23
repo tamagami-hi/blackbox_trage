@@ -6,7 +6,6 @@ pub(crate) enum Stage {
     AutoLogin,
     Authenticate,
     TokenCache,
-    StaticIp,
     InstrumentDownload,
     InstrumentParse,
     SpotMasterList,
@@ -16,11 +15,10 @@ pub(crate) enum Stage {
     TradingEngine,
 }
 
-pub(crate) const ORDER: [Stage; 11] = [
+pub(crate) const ORDER: [Stage; 10] = [
     Stage::AutoLogin,
     Stage::Authenticate,
     Stage::TokenCache,
-    Stage::StaticIp,
     Stage::InstrumentDownload,
     Stage::InstrumentParse,
     Stage::SpotMasterList,
@@ -36,7 +34,6 @@ impl Stage {
             Self::AutoLogin => "auto login",
             Self::Authenticate => "authenticate",
             Self::TokenCache => "token cache",
-            Self::StaticIp => "static IP whitelist",
             Self::InstrumentDownload => "instrument download",
             Self::InstrumentParse => "instrument parse",
             Self::SpotMasterList => "spot master list",

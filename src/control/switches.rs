@@ -176,7 +176,6 @@ pub(crate) struct Environment {
     pub(crate) browser_configured: bool,
     pub(crate) telegram_configured: bool,
     pub(crate) live_execution_built: bool,
-    pub(crate) static_ip_whitelisted: bool,
     pub(crate) market: MarketState,
 }
 
@@ -208,11 +207,6 @@ pub(crate) fn availability(switch: Switch, environment: &Environment) -> (bool, 
         Switch::LiveTrading if !environment.live_execution_built => (
             false,
             "only paper execution is built; no code can place an order with a broker yet"
-                .to_owned(),
-        ),
-        Switch::LiveTrading if !environment.static_ip_whitelisted => (
-            false,
-            "this box's address is not on Dhan's static IP whitelist, or has not been asserted              against it yet; order placement would be rejected at the broker"
                 .to_owned(),
         ),
         _ => (true, String::new()),

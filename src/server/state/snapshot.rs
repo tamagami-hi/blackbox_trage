@@ -18,7 +18,7 @@ use crate::storage::db::Health;
 use super::execution::ExecutionView;
 use super::views::{
     CatalogView, EvaluationView, Event, EventKind, FeedView, LoginView, MAX_EVENTS, MarketView,
-    Phase, ProfilesView, StaticIpView, StorageView, WatcherView,
+    Phase, ProfilesView, StorageView, WatcherView,
 };
 use super::{PROFILE, VERSION, environment};
 
@@ -41,7 +41,6 @@ pub(crate) struct Snapshot {
     pub(crate) execution: ExecutionView,
     pub(crate) profiles_view: ProfilesView,
     pub(crate) login: LoginView,
-    pub(crate) static_ip: StaticIpView,
     pub(crate) market: Option<MarketView>,
     pub(crate) metrics: Option<MetricsView>,
     pub(crate) switches: Vec<SwitchView>,
@@ -98,11 +97,6 @@ impl Snapshot {
                 window: crate::market::session::LOGIN_LABEL,
                 ..LoginView::default()
             },
-            static_ip: StaticIpView {
-                declared: crate::dhan_api::static_ip::declared(),
-                detail: "not asserted yet; it is read once a session exists".to_owned(),
-                ..StaticIpView::default()
-            },
             events: VecDeque::new(),
             events_recorded: 0,
         }
@@ -156,10 +150,7 @@ impl Snapshot {
             limits: self.limits.view(now),
         });
         self.feed.market_data.age(now_ms);
-        self.switches = control::view(
-            &self.settings,
-            &environment(state, self.static_ip.whitelisted),
-        );
+        self.switches = control::view(&self.settings, &environment(state));
     }
 
     pub(crate) fn set_storage(&mut self, attached: bool, database: Health) {

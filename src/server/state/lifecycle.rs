@@ -1,13 +1,9 @@
 use crate::dhan_api::instruments::Catalog;
-use crate::dhan_api::static_ip::{self, Assertion};
-use crate::market::clock;
 use crate::pipeline::{Stage, Status};
 
 use std::sync::atomic::Ordering;
 
-use super::views::{
-    CachedSession, CatalogView, EventKind, FeedView, LoginDrive, Phase, StaticIpView,
-};
+use super::views::{CachedSession, CatalogView, EventKind, FeedView, LoginDrive, Phase};
 use super::{EngineState, truncate};
 
 impl EngineState {
@@ -137,34 +133,6 @@ impl EngineState {
     pub(crate) fn stage_blocked(&self, stage: Stage, detail: impl Into<String>) {
         let detail = truncate(&detail.into());
         self.update(move |snapshot, _| snapshot.pipeline.block(stage, detail.clone()));
-    }
-
-    pub(crate) fn static_ip_asserted(&self, assertion: &Assertion) {
-        let detail = assertion.describe();
-        let whitelisted = assertion.permits_placement();
-        let changeable_from = match assertion {
-            Assertion::Whitelisted { open_from, .. } => open_from.clone(),
-            Assertion::Mismatch { soonest_change, .. } => soonest_change.clone(),
-            Assertion::Undeclared { .. } | Assertion::Unreadable { .. } => None,
-        };
-        let lock_note = changeable_from
-            .as_deref()
-            .map(|date| static_ip::locked_note(date, clock::now_seconds()));
-        let declared = static_ip::declared();
-        self.update(move |snapshot, _| {
-            snapshot.static_ip = StaticIpView {
-                asserted: true,
-                whitelisted,
-                detail: detail.clone(),
-                declared: declared.clone(),
-                changeable_from: changeable_from.clone(),
-                lock_note: lock_note.clone(),
-            };
-        });
-    }
-
-    pub(crate) fn static_ip_permits_placement(&self) -> bool {
-        self.sender.borrow().static_ip.whitelisted
     }
 
     pub(crate) fn stage_hold(&self, stage: Stage, detail: impl Into<String>) {
