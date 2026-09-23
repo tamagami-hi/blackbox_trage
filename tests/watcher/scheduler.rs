@@ -2,7 +2,7 @@ use super::*;
 
 use tokio::sync::watch;
 
-use crate::control::switches::Drain;
+use crate::control::authority::Drain;
 use crate::strategy::selector::ScanBand;
 use crate::watcher::support::{
     LOT, box_ladder, config, generous_margin_settings, idle_dispatch, nothing_exposed, planned,
