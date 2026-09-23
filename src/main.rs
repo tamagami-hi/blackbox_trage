@@ -29,6 +29,7 @@ async fn main() -> Result<()> {
         Some("--box-math") => strategy::report::print(),
         Some("--box-scan") => watcher::bench::run(),
         Some("--paper-box") => execution::report::run().await,
+        Some("--order-wire") => execution::wire::run(),
         _ => server::run().await,
     }
 }

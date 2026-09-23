@@ -1,0 +1,237 @@
+use super::*;
+use serde_json::Value;
+
+fn envelope() -> Envelope {
+    Envelope {
+        segment: ExchangeSegment::NseFno,
+        product: ProductKind::Margin,
+        order_type: OrderType::Limit,
+        validity: Validity::Day,
+    }
+}
+
+fn leg() -> Leg {
+    Leg {
+        side: Side::Buy,
+        security_id: 70_001,
+        limit_units: 35_005_000,
+        quantity_units: 100,
+    }
+}
+
+fn sent(envelope: &Envelope, leg: &Leg) -> Value {
+    let placement =
+        place("1000000009", envelope, leg, "2026-09-23-000001-e0").expect("the leg is sendable");
+    serde_json::to_value(&placement).expect("the request encodes")
+}
+
+#[test]
+fn the_body_carries_every_field_the_orders_endpoint_names() {
+    let body = sent(&envelope(), &leg());
+    assert_eq!(body["dhanClientId"], "1000000009");
+    assert_eq!(body["correlationId"], "2026-09-23-000001-e0");
+    assert_eq!(body["transactionType"], "BUY");
+    assert_eq!(body["exchangeSegment"], "NSE_FNO");
+    assert_eq!(body["productType"], "MARGIN");
+    assert_eq!(body["orderType"], "LIMIT");
+    assert_eq!(body["validity"], "DAY");
+    assert_eq!(body["securityId"], "70001");
+    assert_eq!(body["quantity"], 100);
+    assert_eq!(body["price"], 350.05);
+
+    let object = body.as_object().expect("the body is an object");
+    assert_eq!(
+        object.len(),
+        10,
+        "an unused field sent as zero is a value the broker may validate: {object:?}"
+    );
+}
+
+#[test]
+fn every_envelope_the_profile_allows_reaches_the_wire_uppercased() {
+    for (product, expected) in [
+        (ProductKind::Margin, "MARGIN"),
+        (ProductKind::Intraday, "INTRADAY"),
+    ] {
+        let body = sent(
+            &Envelope {
+                product,
+                ..envelope()
+            },
+            &leg(),
+        );
+        assert_eq!(body["productType"], expected);
+    }
+    for (order_type, expected) in [(OrderType::Limit, "LIMIT"), (OrderType::Market, "MARKET")] {
+        let body = sent(
+            &Envelope {
+                order_type,
+                ..envelope()
+            },
+            &leg(),
+        );
+        assert_eq!(body["orderType"], expected);
+    }
+    for (validity, expected) in [(Validity::Day, "DAY"), (Validity::Ioc, "IOC")] {
+        let body = sent(
+            &Envelope {
+                validity,
+                ..envelope()
+            },
+            &leg(),
+        );
+        assert_eq!(body["validity"], expected);
+    }
+    let body = sent(
+        &envelope(),
+        &Leg {
+            side: Side::Sell,
+            ..leg()
+        },
+    );
+    assert_eq!(body["transactionType"], "SELL");
+}
+
+#[test]
+fn a_price_reaches_the_wire_as_the_exact_paise_it_was_priced_at() {
+    for paise in [1_i64, 5, 99, 100, 505, 334_580, 99_999_999, 100_000_000] {
+        let body = sent(
+            &envelope(),
+            &Leg {
+                limit_units: paise * 1_000,
+                ..leg()
+            },
+        );
+        let text = body["price"].to_string();
+        let decimals = text.split_once('.').map_or(0, |(_, tail)| tail.len());
+        assert!(
+            decimals <= 2,
+            "{paise} paise serialised as {text}, which is finer than the wire carries"
+        );
+        let read: f64 = text.parse().expect("the price reads back as a number");
+        assert_eq!(
+            (read * 100.0).round() as i64,
+            paise,
+            "{paise} paise did not survive the round trip as {text}"
+        );
+    }
+}
+
+#[test]
+fn a_limit_finer_than_one_paise_is_refused_rather_than_rounded() {
+    let refusal = place(
+        "1000000009",
+        &envelope(),
+        &Leg {
+            limit_units: 35_005_001,
+            ..leg()
+        },
+        "2026-09-23-000001-e0",
+    )
+    .expect_err("a sub-paise limit cannot be sent");
+    assert_eq!(refusal, Refusal::SubPaiseLimit(35_005_001));
+    assert!(refusal.describe().contains("finer than one paise"));
+}
+
+#[test]
+fn an_index_has_no_orderable_instrument() {
+    let refusal = place(
+        "1000000009",
+        &Envelope {
+            segment: ExchangeSegment::IdxI,
+            ..envelope()
+        },
+        &leg(),
+        "2026-09-23-000001-e0",
+    )
+    .expect_err("an index segment cannot carry an order");
+    assert_eq!(refusal, Refusal::Segment(ExchangeSegment::IdxI));
+
+    for segment in [
+        ExchangeSegment::NseFno,
+        ExchangeSegment::BseFno,
+        ExchangeSegment::NseEq,
+        ExchangeSegment::BseEq,
+        ExchangeSegment::McxComm,
+    ] {
+        let body = sent(
+            &Envelope {
+                segment,
+                ..envelope()
+            },
+            &leg(),
+        );
+        assert_eq!(body["exchangeSegment"], segment.as_str());
+    }
+}
+
+#[test]
+fn a_correlation_id_is_held_to_the_thirty_characters_the_broker_documents() {
+    assert!(check_correlation("2026-09-23-000001-e0").is_ok());
+    assert!(check_correlation(&"a".repeat(MAX_CORRELATION_CHARS)).is_ok());
+    assert_eq!(
+        check_correlation(&"a".repeat(MAX_CORRELATION_CHARS + 1)),
+        Err(Refusal::CorrelationLength(MAX_CORRELATION_CHARS + 1))
+    );
+    assert_eq!(check_correlation(""), Err(Refusal::CorrelationLength(0)));
+    for (id, offending) in [
+        ("2026-09-23/000001-e0", '/'),
+        ("2026-09-23-000001-e0!", '!'),
+        ("box|2026", '|'),
+        ("₹-000001", '₹'),
+    ] {
+        assert_eq!(
+            check_correlation(id),
+            Err(Refusal::CorrelationCharacter(offending)),
+            "{id} should have been refused"
+        );
+    }
+    assert!(check_correlation("box 1_2-3").is_ok());
+}
+
+#[test]
+fn nothing_meaningless_reaches_the_broker() {
+    let attempts = [
+        (
+            Leg {
+                quantity_units: 0,
+                ..leg()
+            },
+            Refusal::Quantity,
+        ),
+        (
+            Leg {
+                security_id: 0,
+                ..leg()
+            },
+            Refusal::SecurityId(0),
+        ),
+        (
+            Leg {
+                limit_units: 0,
+                ..leg()
+            },
+            Refusal::Limit(0),
+        ),
+        (
+            Leg {
+                limit_units: -35_005_000,
+                ..leg()
+            },
+            Refusal::Limit(-35_005_000),
+        ),
+        (
+            Leg {
+                limit_units: 100_000_001_000,
+                ..leg()
+            },
+            Refusal::Limit(100_000_001_000),
+        ),
+    ];
+    for (leg, expected) in attempts {
+        let refusal = place("1000000009", &envelope(), &leg, "2026-09-23-000001-e0")
+            .expect_err("the leg should have been refused");
+        assert_eq!(refusal, expected);
+        assert!(!refusal.describe().is_empty());
+    }
+}

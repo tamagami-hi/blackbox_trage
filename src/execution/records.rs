@@ -5,7 +5,6 @@ use crate::strategy::box_math::{BOX_LEGS, Direction, ExitReason, Role};
 use crate::strategy::depth::Side;
 
 pub(crate) const JOURNAL_VERSION: u32 = 1;
-pub(crate) const MAX_CORRELATION_CHARS: usize = 30;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]

@@ -1,6 +1,7 @@
 use super::*;
+use crate::dhan_api::orders::request::{MAX_CORRELATION_CHARS, check_correlation};
 use crate::execution::orders::{BoxIdentity, EntryOrder, EntryProposal, MarginHold};
-use crate::execution::records::{BoxPhase, MAX_CORRELATION_CHARS, MarginBasis, correlation};
+use crate::execution::records::{BoxPhase, MarginBasis, correlation};
 use crate::execution::support::{QUANTITY, SECURITY_IDS, leg_intent, long_legs, settings, units};
 use crate::strategy::box_math::{BoxRequest, Direction, EntryBudgets, Role, evaluate_entry};
 use crate::strategy::depth::Side;
@@ -73,7 +74,11 @@ fn buy_first_on_a_short_box_orders_the_mirrored_sides() {
 fn a_correlation_id_fits_what_the_broker_accepts() {
     let intent = crate::execution::records::intent_id("2026-09-23", 999_999);
     for leg in 0..4 {
-        for (phase, attempt) in [(BoxPhase::Entry, 0), (BoxPhase::Exit, 9)] {
+        for (phase, attempt) in [
+            (BoxPhase::Entry, 0),
+            (BoxPhase::Exit, 9),
+            (BoxPhase::Unwind, 9),
+        ] {
             let tag = correlation(&intent, phase, attempt, leg);
             assert!(
                 tag.chars().count() <= MAX_CORRELATION_CHARS,
@@ -81,9 +86,8 @@ fn a_correlation_id_fits_what_the_broker_accepts() {
                 tag.chars().count()
             );
             assert!(
-                tag.chars()
-                    .all(|letter| letter.is_ascii_alphanumeric() || letter == '-'),
-                "{tag} carries a character the broker may refuse"
+                check_correlation(&tag).is_ok(),
+                "{tag} is not a correlation id the broker accepts"
             );
         }
     }

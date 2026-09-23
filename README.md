@@ -100,6 +100,7 @@ cargo run -- --totp        # print the current 2FA code and its remaining validi
 cargo run -- --box-math    # print the charge card and the box arithmetic, no login
 cargo run -- --box-scan    # benchmark a full band scan over a synthetic universe
 cargo run -- --paper-box   # walk one paper box through the execution journal, no login
+cargo run -- --order-wire  # print the four POST /orders bodies for one box, no login
 ```
 
 Configuration lives in `.env`. Paths resolve at runtime against `BLACKBOX_HOME`, which
@@ -125,6 +126,15 @@ the reconstruction against the state built as the records landed. It writes to a
 file, never to `data/execution/`. The fill model consumes resting depth at arrival with no
 latency and no haircut, so it is optimistic and uncalibrated; every record it writes is
 stamped `paper` so a simulated fill can never read as broker-confirmed.
+
+`--order-wire` needs nothing either, and it sends nothing. It prints the four
+`POST /orders` bodies one box would produce, in dispatch order, with a placeholder client
+id; then what the builder refuses before a byte leaves; then how a battery of placement
+replies reads. The reply bodies in it are handwritten from the documentation, **not
+captured from a live call**, which is the point: run it, place one live one-lot order, and
+diff the two. Anything the parser cannot read becomes unknown rather than failed, because
+an order wrongly believed dead is a phantom leg and an order wrongly believed alive costs
+one reconciliation read.
 
 ## Containers
 

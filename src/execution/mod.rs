@@ -13,6 +13,7 @@ pub(crate) mod recovery;
 pub(crate) mod report;
 pub(crate) mod synthetic;
 pub(crate) mod walkthrough;
+pub(crate) mod wire;
 
 #[cfg(test)]
 #[path = "../../tests/execution/support.rs"]

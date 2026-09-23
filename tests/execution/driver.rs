@@ -131,3 +131,29 @@ async fn the_entry_intent_is_journalled_before_any_leg_is_dispatched() {
     ));
     drop(scratch);
 }
+
+#[tokio::test]
+async fn a_correlation_id_the_broker_would_refuse_is_never_journalled() {
+    let (mut journal, scratch) = journal().await;
+    let mut book = Book::default();
+    let error = commit(
+        &mut journal,
+        &mut book,
+        Event::Dispatched(Dispatched {
+            intent: "2026-09-23-000001".to_owned(),
+            phase: BoxPhase::Entry,
+            leg: 0,
+            correlation: "2026-09-23-000001/entry/leg-0".to_owned(),
+        }),
+    )
+    .await
+    .expect_err("an id holding a slash cannot be dispatched");
+
+    assert!(
+        format!("{error:#}").contains("letters, digits, space, underscore and hyphen"),
+        "{error:#}"
+    );
+    assert_eq!(journal.written(), 0);
+    assert_eq!(book.iter().count(), 0);
+    drop(scratch);
+}

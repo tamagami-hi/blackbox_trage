@@ -9,9 +9,10 @@ use super::paper::Liquidity;
 use super::plan::{dispatch_order, entry_intent, exit_intent};
 use super::records::{
     Aborted, Acknowledged, BoxPhase, Cancelled, Dispatched, Established, Event, Fill, LegIntent,
-    MAX_CORRELATION_CHARS, Mode, Record, Settled, correlation, fill_id, intent_id,
+    Mode, Record, Settled, correlation, fill_id, intent_id,
 };
 use crate::dhan_api::feed_packets::Depth;
+use crate::dhan_api::orders::request::check_correlation;
 use crate::market::clock::elapsed_us;
 use crate::metrics::latency::LegStage;
 use crate::strategy::box_math::{BOX_LEGS, expected_net_after_fill, net_debit, realised_net};
@@ -365,9 +366,14 @@ fn filled_debit(book: &Book, identifier: &str) -> Result<Money> {
 pub(crate) async fn commit(journal: &mut Journal, book: &mut Book, event: Event) -> Result<Record> {
     let label = event.label();
     let intent = event.intent().to_owned();
-    let widest = correlation_width(&event);
-    if widest > MAX_CORRELATION_CHARS {
-        bail!("a correlation id of {widest} characters exceeds what the broker accepts");
+    if let Event::Dispatched(record) = &event
+        && let Err(refusal) = check_correlation(&record.correlation)
+    {
+        bail!(
+            "{} cannot be dispatched: {}",
+            record.correlation,
+            refusal.describe()
+        );
     }
     let record = journal
         .append(crate::server::state::now_millis(), event)
@@ -378,13 +384,6 @@ pub(crate) async fn commit(journal: &mut Journal, book: &mut Book, event: Event)
             "the reducer refused {label} for {intent}: {}",
             refusal.describe()
         ),
-    }
-}
-
-fn correlation_width(event: &Event) -> usize {
-    match event {
-        Event::Dispatched(record) => record.correlation.chars().count(),
-        _ => 0,
     }
 }
 

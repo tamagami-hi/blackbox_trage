@@ -67,8 +67,29 @@ Product types, from the annexure:
 
 The annexure states plainly that CO and BO are valid only for intraday.
 
-Response to a successful placement is `{ "orderId": ..., "orderStatus": ... }` where
-status is one of `TRANSIT` (never reached the exchange), `PENDING`, or `REJECTED`.
+Response to a successful placement is `{ "orderId": "112111182198", "orderStatus": "PENDING" }`,
+with `orderId` documented as a **string**. The status set on the placement, modify and
+cancel replies is six values, not three: `TRANSIT` (Dhan holds it, the exchange has not seen
+it), `PENDING`, `REJECTED`, `CANCELLED`, `TRADED` and `EXPIRED`. The order book and
+`GET /orders/{order-id}` add `PART_TRADED`, making seven there.
+
+**Correction, on a re-read of the orders page on 2026-09-23.** An earlier revision of this
+section recorded only `TRANSIT`, `PENDING` and `REJECTED`. That was an incomplete reading of
+the same page, not a change by the vendor. A reply carrying a status outside the documented
+set must therefore not be treated as an error — the set has already been mis-read once.
+
+**The page's own samples contradict its own schema on types.** `quantity` is documented
+`int` and `price` `float`, while the modify sample sends `"quantity":"40"` and
+`"price":"3345.8"` as JSON strings, and the slicing sample sends `"price":""` and
+`"triggerPrice":""` as empty strings for fields it is not using. This is the same
+string-or-number trap already found on `/margincalculator/multi`, on the request side this
+time. This repository sends numbers as numbers per the schema, and `--order-wire` prints the
+exact bytes so a live call can settle it.
+
+Errors come back as `{ "errorType": "", "errorCode": "", "errorMessage": "" }` — the sample
+on the v2 index page is literally all-empty, so the shape is documented and the contents are
+not. On the order book, a rejection reason appears instead as `omsErrorCode` and
+`omsErrorDescription`, which is the pair reconciliation has to read.
 
 ## 4. The order families, by endpoint
 
@@ -213,6 +234,12 @@ None of these can be settled from the documentation:
    `TRANSIT` status implies the latter is possible.
 6. The rate limit that applies to `/orders`, and whether slicing counts as one request or
    many.
+7. Whether the placement request is accepted with `quantity` and `price` as JSON numbers, as
+   the schema says, or wants them as strings, as every sample on the page sends them.
+8. What an actual rejection body looks like: whether it is the three-field `errorType` /
+   `errorCode` / `errorMessage` envelope, whether it carries an `orderId` alongside, and
+   which HTTP status accompanies it. `--order-wire` prints what this build would make of
+   each shape; only a capture settles which shape arrives.
 
 ## 9. Sources
 
