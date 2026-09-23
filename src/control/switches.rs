@@ -49,9 +49,10 @@ impl Switch {
         match self {
             Self::BrokerAutomatedLogin => {
                 "Drives the Dhan consent page with the Playwright sidecar, using the account id \
-                 and PIN from .env and a TOTP generated in process. Attempts run only inside the \
-                 08:00-08:30 IST window, five per day. Leave it off to have the consent URL \
-                 published for a human to open instead."
+                 and PIN from .env and a TOTP generated in process. Scheduled attempts run only \
+                 inside the 08:00-08:30 IST window, five per day. While it is off no automated \
+                 login runs by any path, including the console's forced one; the consent URL is \
+                 published for a human to open instead, and a manual login still works."
             }
             Self::TelegramControl => {
                 "Accepts inbound commands from the configured group, so the bot can change trade \

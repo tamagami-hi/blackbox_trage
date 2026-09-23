@@ -87,3 +87,49 @@ async fn complete_browser_consent_persists_and_reuses_matching_session() {
     assert_eq!(credentials.client_id, "100001");
     assert_eq!(credentials.access_token, "test-access-token");
 }
+
+#[test]
+fn no_path_drives_the_sidecar_while_the_broker_automated_login_switch_is_off() {
+    use super::{Automation, automation_for};
+    use crate::server::state::LoginDrive;
+
+    let endpoint = || Some("http://127.0.0.1:9999".to_owned());
+    for drive in [LoginDrive::Scheduled, LoginDrive::Automated] {
+        let refused = automation_for(drive, false, endpoint());
+        let Automation::Skipped(reason) = refused else {
+            panic!("{drive:?} drove the sidecar with the switch off");
+        };
+        assert!(
+            reason.contains("broker automated login switch is off"),
+            "{drive:?} was skipped for the wrong reason: {reason}"
+        );
+        assert_eq!(
+            automation_for(drive, true, endpoint()),
+            Automation::Drive("http://127.0.0.1:9999".to_owned()),
+            "{drive:?} must drive the sidecar once the switch is on"
+        );
+    }
+}
+
+#[test]
+fn a_manual_login_and_a_missing_sidecar_are_told_apart() {
+    use super::{Automation, automation_for};
+    use crate::server::state::LoginDrive;
+
+    for drive in [LoginDrive::Manual, LoginDrive::Cached] {
+        for permitted in [false, true] {
+            let outcome = automation_for(drive, permitted, Some("http://unused".to_owned()));
+            let Automation::Skipped(reason) = outcome else {
+                panic!("{drive:?} must never drive the sidecar");
+            };
+            assert!(reason.contains("manual login"), "{reason}");
+        }
+    }
+    for drive in [LoginDrive::Scheduled, LoginDrive::Automated] {
+        let outcome = automation_for(drive, true, None);
+        let Automation::Skipped(reason) = outcome else {
+            panic!("there is no sidecar to drive");
+        };
+        assert!(reason.contains("DHAN_BROWSER_URL"), "{reason}");
+    }
+}

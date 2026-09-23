@@ -263,6 +263,35 @@ async fn wait_or_request(engine: &EngineState, wait: Duration) -> Option<LoginDr
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Automation {
+    Drive(String),
+    Skipped(&'static str),
+}
+
+pub(crate) fn automation_for(
+    drive: LoginDrive,
+    permitted: bool,
+    endpoint: Option<String>,
+) -> Automation {
+    match drive {
+        LoginDrive::Manual | LoginDrive::Cached => {
+            Automation::Skipped("a manual login was requested, so the sidecar was skipped")
+        }
+        LoginDrive::Automated if !permitted => Automation::Skipped(
+            "the broker automated login switch is off, so a forced automated login is refused \
+             too; log in manually or turn the switch on",
+        ),
+        LoginDrive::Scheduled if !permitted => {
+            Automation::Skipped("the broker automated login switch is off")
+        }
+        LoginDrive::Automated | LoginDrive::Scheduled => match endpoint {
+            Some(endpoint) => Automation::Drive(endpoint),
+            None => Automation::Skipped("DHAN_BROWSER_URL is not set, so there is no sidecar"),
+        },
+    }
+}
+
 async fn interactive_login(
     config: &Config,
     engine: &EngineState,
@@ -293,23 +322,19 @@ async fn interactive_login(
     println!("Open this Dhan login URL in your browser:\n{login_url}");
     println!("Callback will arrive at {redirect}");
 
-    let automation = match drive {
-        LoginDrive::Manual | LoginDrive::Cached => None,
-        LoginDrive::Automated => browser::endpoint(),
-        LoginDrive::Scheduled if engine.switch_value(Switch::BrokerAutomatedLogin) => {
-            browser::endpoint()
-        }
-        LoginDrive::Scheduled => None,
-    };
+    let automation = automation_for(
+        drive,
+        engine.switch_value(Switch::BrokerAutomatedLogin),
+        browser::endpoint(),
+    );
     let deadline = Instant::now()
-        + if automation.is_some() {
-            AUTOMATED_TIMEOUT
-        } else {
-            LOGIN_TIMEOUT
+        + match automation {
+            Automation::Drive(_) => AUTOMATED_TIMEOUT,
+            Automation::Skipped(_) => LOGIN_TIMEOUT,
         };
 
     match automation {
-        Some(endpoint) => {
+        Automation::Drive(endpoint) => {
             engine.stage_begin(Stage::AutoLogin);
             engine.note(
                 EventKind::Login,
@@ -345,24 +370,8 @@ async fn interactive_login(
                 }
             }
         }
-        None => engine.stage_blocked(
-            Stage::AutoLogin,
-            match drive {
-                LoginDrive::Manual | LoginDrive::Cached => {
-                    "a manual login was requested, so the sidecar was skipped deliberately"
-                }
-                LoginDrive::Automated => {
-                    "automation was forced but DHAN_BROWSER_URL is not set, so there is no \
-                     sidecar to call"
-                }
-                LoginDrive::Scheduled if browser::endpoint().is_some() => {
-                    "the broker automated login switch is off"
-                }
-                LoginDrive::Scheduled => "automation is off; DHAN_BROWSER_URL is not set",
-            },
-        ),
+        Automation::Skipped(reason) => engine.stage_blocked(Stage::AutoLogin, reason),
     }
-
     let mut rejected = 0u32;
 
     loop {
