@@ -139,7 +139,7 @@ async fn replay_the_file(path: &std::path::Path, live: &Book) -> Result<()> {
             .as_ref()
             .map_or_else(|| "none".to_owned(), Damage::describe)
     );
-    if !same_shape(live, &rebuilt) {
+    if !live.matches(&rebuilt) {
         bail!("the replayed book does not match the one built as the records were written");
     }
     println!("  the replayed book matches the live one on state, fills and margin held");
@@ -172,25 +172,4 @@ async fn print_torn_tail(path: &std::path::Path) -> Result<()> {
         bail!("a cut journal tail was not detected");
     }
     Ok(())
-}
-
-fn same_shape(live: &Book, rebuilt: &Book) -> bool {
-    let left: Vec<_> = live.iter().collect();
-    let right: Vec<_> = rebuilt.iter().collect();
-    left.len() == right.len()
-        && left.iter().zip(&right).all(|(one, two)| {
-            one.intent() == two.intent()
-                && one.state == two.state
-                && one.position == two.position
-                && one.reserved == two.reserved
-                && one.legs.iter().zip(&two.legs).all(same_leg)
-        })
-        && live.realised() == rebuilt.realised()
-        && live.reservations().committed_total() == rebuilt.reservations().committed_total()
-}
-
-fn same_leg((one, two): (&LegRecord, &LegRecord)) -> bool {
-    one.filled_units == two.filled_units
-        && one.turnover == two.turnover
-        && one.status() == two.status()
 }

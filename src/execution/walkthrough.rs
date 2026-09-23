@@ -313,3 +313,7 @@ fn residual(book: &Book, intent: &str) -> Result<[u32; BOX_LEGS]> {
 fn exit_charges(closing: &[ClosingLeg; BOX_LEGS]) -> Money {
     sum(closing.iter().map(|leg| leg.charges)).unwrap_or(Money::ZERO)
 }
+
+#[cfg(test)]
+#[path = "../../tests/execution/walkthrough.rs"]
+mod tests;

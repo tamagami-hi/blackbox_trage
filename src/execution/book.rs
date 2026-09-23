@@ -57,6 +57,22 @@ impl Book {
         held
     }
 
+    pub(crate) fn matches(&self, other: &Self) -> bool {
+        let left: Vec<_> = self.iter().collect();
+        let right: Vec<_> = other.iter().collect();
+        left.len() == right.len()
+            && left.iter().zip(&right).all(|(one, two)| {
+                one.intent() == two.intent()
+                    && one.state == two.state
+                    && one.position == two.position
+                    && one.reserved == two.reserved
+                    && one.legs.iter().zip(&two.legs).all(same_leg)
+                    && same_exit(one.exit.as_ref(), two.exit.as_ref())
+            })
+            && self.realised() == other.realised()
+            && self.reservations().committed_total() == other.reservations().committed_total()
+    }
+
     pub(crate) fn apply(&mut self, record: &Record) -> Result<(), Refusal> {
         match &record.event {
             Event::EntryIntent(entry) => self.open_box(record.at_ms, entry),
@@ -310,6 +326,22 @@ impl Book {
             intent: intent.to_owned(),
             leg,
         })
+    }
+}
+
+fn same_leg((one, two): (&LegRecord, &LegRecord)) -> bool {
+    one.filled_units == two.filled_units
+        && one.turnover == two.turnover
+        && one.status() == two.status()
+}
+
+fn same_exit(one: Option<&ExitAttempt>, two: Option<&ExitAttempt>) -> bool {
+    match (one, two) {
+        (None, None) => true,
+        (Some(left), Some(right)) => {
+            left.intent == right.intent && left.legs.iter().zip(&right.legs).all(same_leg)
+        }
+        _ => false,
     }
 }
 
