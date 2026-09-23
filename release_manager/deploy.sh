@@ -136,7 +136,7 @@ section "1/7  BUNDLE"
 if [[ -n "$BUNDLE_ARG" ]]; then
     BUNDLE="$(cd "$BUNDLE_ARG" 2>/dev/null && pwd)" || { err "no such bundle: $BUNDLE_ARG"; exit 1; }
 else
-    BUNDLE="$(bundle_path_newest "$BUILD_DIR/$STACK/$BB_HOST")"
+    BUNDLE="$(bundle_path_newest "$BUILD_DIR/$(host_build_dir "$STACK")")"
     [[ -n "$BUNDLE" ]] || {
         err "no bundle staged for $STACK on $BB_HOST"
         err "run: ./release_manager/export.sh --engine --$BB_HOST"

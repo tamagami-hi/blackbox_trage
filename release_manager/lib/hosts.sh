@@ -33,6 +33,7 @@ BB_HOST="${BB_HOST:-}"
 #   account    which broker account it trades, for the confirmation prompt
 #   caddyfile  which edge config in stacks/<stack>/ this box gets
 #   web        whether the static site in web/ is served from this box
+#   build      this host's bundle directory under build/
 host_attr() {
     local host="$1" attr="$2"
     case "$host" in
@@ -44,6 +45,7 @@ host_attr() {
                 account)   printf 'dhan-primary\n' ;;
                 caddyfile) printf 'Caddyfile.centrum\n' ;;
                 web)       printf 'true\n' ;;
+                build)     printf 'algo_engine\n' ;;
                 *) return 1 ;;
             esac ;;
         centrum2)
@@ -57,6 +59,7 @@ host_attr() {
                 # this box owns one hostname and serves no static site. web/ is
                 # not staged into its bundle and never reaches it.
                 web)       printf 'false\n' ;;
+                build)     printf 'algo_engine_2\n' ;;
                 *) return 1 ;;
             esac ;;
         *) return 1 ;;
@@ -159,4 +162,21 @@ host_fanout() {
         "$script" "$@" "--$h" || { status=$?; break; }
     done
     return "$status"
+}
+
+# host_build_dir <stack> — the bundle directory for the bound host, absolute
+# under build/. Named after the box rather than nested under the stack so the
+# two are siblings on disk and obvious at a glance: algo_engine, algo_engine_2.
+#
+# The BB_SSH_ALIAS override names no host in the table and therefore no build
+# directory, so it falls back to the stack's own name. Exporting for such a box
+# is not supported; deploying a hand-picked bundle to one is.
+host_build_dir() {
+    local stack="${1:-}" name
+    if [[ "$BB_HOST" == '(BB_SSH_ALIAS)' || -z "$BB_HOST" ]]; then
+        printf '%s\n' "$stack"
+        return 0
+    fi
+    name="$(host_attr "$BB_HOST" build)" || return 1
+    printf '%s\n' "$name"
 }

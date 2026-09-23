@@ -5,7 +5,7 @@
 # Responsibilities, and nothing else:
 #   1. Determine the version label — the only script that does.
 #   2. Build the engine image from the working tree.
-#   3. docker save | gzip it into a versioned bundle under build/<stack>/<host>/.
+#   3. docker save | gzip it into a versioned bundle under build/<host>/.
 #   4. Write manifest.json with SHA-256 checksums and git provenance.
 #   5. Copy the VPS-native scripts, compose file, paths.json and .env.example
 #      into the bundle, so the bundle is everything the VPS needs.
@@ -62,7 +62,7 @@ Hosts (one is required; there is no default):
   --all           build a bundle for each host in turn
 
 Builds the engine image from the current working tree and stages a versioned
-release bundle under release_manager/build/<stack>/<host>/. Never touches the VPS.
+release bundle under release_manager/build/<host>/. Never touches the VPS.
 
 Options:
   --skip-build   reuse an already-built image with this exact tag
@@ -111,6 +111,7 @@ fi
 [[ -n "$HOST" ]] || { err "a host is required: there is no default"; host_usage; exit 1; }
 host_use "$HOST" || exit 1
 CADDYFILE_SRC="$(host_attr "$HOST" caddyfile)" || exit 1
+BUILD_NAME="$(host_build_dir "$STACK")" || exit 1
 HOST_SERVES_WEB="$(host_attr "$HOST" web)" || exit 1
 
 for c in docker jq gzip sha256sum git; do
@@ -130,7 +131,7 @@ else
 fi
 
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-BUNDLE="$BUILD_DIR/$STACK/$HOST/${VERSION}-${STAMP}"
+BUNDLE="$BUILD_DIR/$BUILD_NAME/${VERSION}-${STAMP}"
 
 GIT_SHA="$(git -C "$ROOT_DIR" rev-parse HEAD 2>/dev/null || echo unknown)"
 GIT_BRANCH="$(git -C "$ROOT_DIR" symbolic-ref --short -q HEAD 2>/dev/null || echo detached)"
@@ -428,10 +429,10 @@ BUNDLE_COMPLETE=true
 ok "manifest.json and checksums.sha256 written"
 
 # ── retention ───────────────────────────────────────────────────────────────
-mapfile -t old < <(bundle_dirs_oldest_first "$BUILD_DIR/$STACK/$HOST")
+mapfile -t old < <(bundle_dirs_oldest_first "$BUILD_DIR/$BUILD_NAME")
 if (( ${#old[@]} > KEEP_BUNDLES )); then
     for v in "${old[@]:0:$(( ${#old[@]} - KEEP_BUNDLES ))}"; do
-        rm -rf -- "$BUILD_DIR/$STACK/$HOST/$v" && info "pruned old bundle $v"
+        rm -rf -- "$BUILD_DIR/$BUILD_NAME/$v" && info "pruned old bundle $v"
     done
 fi
 

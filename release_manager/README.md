@@ -63,9 +63,17 @@ application, so the second box owns exactly one hostname and serves no static
 site. Staging `web/` into its bundle would put files on a live box that nothing
 routes to, and the web rsync's `--delete` would keep them in step forever.
 
-Bundles therefore live under `build/<stack>/<host>/<version>/`, each manifest
-records its `host` and `edge`, and `deploy.sh` refuses a bundle whose host does
-not match the target. That check matters because `--bundle` makes it reachable by
+Each box therefore gets its own bundle directory, named after the box so the two
+are siblings on disk rather than nested:
+
+```
+release_manager/build/
+  algo_engine/      <- --centrum
+  algo_engine_2/    <- --centrum2
+```
+
+Each manifest records its `host` and `edge`, and `deploy.sh` refuses a bundle
+whose host does not match the target. That check matters because `--bundle` makes it reachable by
 hand: centrum's edge on centrum2 would be a Caddyfile claiming `algogon.xyz`, a
 name that resolves elsewhere and would never get a certificate.
 

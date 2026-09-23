@@ -79,7 +79,8 @@ else
     field "next label" "$(dev_version "$(bump_version "$CANONICAL" patch)" "$ROOT_DIR") (dev)"
 fi
 
-NEWEST="$(bundle_path_newest "$BUILD_DIR/$STACK/$BB_HOST")"
+BUILD_NAME="$(host_build_dir "$STACK")" || exit 1
+NEWEST="$(bundle_path_newest "$BUILD_DIR/$BUILD_NAME")"
 if [[ -n "$NEWEST" ]]; then
     field "newest bundle" "$(basename "$NEWEST")"
     field "bundle size"   "$(du -sh "$NEWEST" | cut -f1)"
@@ -87,7 +88,7 @@ else
     warn "no bundle staged for this host — run: ./release_manager/export.sh --engine --$BB_HOST"
 fi
 
-COUNT="$(bundle_dirs_oldest_first "$BUILD_DIR/$STACK/$BB_HOST" | wc -l)"
+COUNT="$(bundle_dirs_oldest_first "$BUILD_DIR/$BUILD_NAME" | wc -l)"
 field "bundles kept" "$COUNT"
 
 # ── contract ────────────────────────────────────────────────────────────────
