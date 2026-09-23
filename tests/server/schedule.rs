@@ -4,6 +4,7 @@ use crate::market::calendar::Holidays;
 
 const DAY: i64 = 86_400;
 const OPEN: i64 = 9 * 3600 + 15 * 60;
+const ENTRIES_CLOSE: i64 = 15 * 3600 + 20 * 60;
 const CLOSE: i64 = 15 * 3600 + 30 * 60;
 
 fn wednesday() -> i64 {
@@ -20,7 +21,7 @@ fn at(day: i64, second_of_day: i64) -> i64 {
 }
 
 #[test]
-fn the_open_is_next_before_it_and_the_close_is_next_after_it() {
+fn the_three_edges_follow_the_session_in_order() {
     let holidays = Holidays::default();
     let day = wednesday();
 
@@ -31,14 +32,23 @@ fn the_open_is_next_before_it_and_the_close_is_next_after_it() {
     );
     assert_eq!(
         next_edge(at(day, OPEN), &holidays),
-        (Edge::Close, CLOSE - OPEN),
-        "at the open, the next move is the close"
+        (Edge::EntriesClose, ENTRIES_CLOSE - OPEN),
+        "at the open, the next move is entries closing, not the stop"
+    );
+    assert_eq!(
+        next_edge(at(day, ENTRIES_CLOSE - 1), &holidays),
+        (Edge::EntriesClose, 1)
+    );
+    assert_eq!(
+        next_edge(at(day, ENTRIES_CLOSE), &holidays),
+        (Edge::Close, CLOSE - ENTRIES_CLOSE),
+        "the ten minutes from 15:20 are the budget for getting flat"
     );
     assert_eq!(next_edge(at(day, CLOSE - 1), &holidays), (Edge::Close, 1));
     assert_eq!(
         next_edge(at(day, 11 * 3600), &holidays),
-        (Edge::Close, CLOSE - 11 * 3600),
-        "a process started mid-session waits for the close, not for a second open"
+        (Edge::EntriesClose, ENTRIES_CLOSE - 11 * 3600),
+        "a process started mid-session waits for the drain, not for a second open"
     );
 }
 

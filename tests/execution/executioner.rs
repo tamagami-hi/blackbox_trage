@@ -4,11 +4,20 @@ use crate::execution::synthetic::{
     MARGIN_RUPEES, closing_book, entry_book, exit_policy, identity, thin_book,
 };
 use crate::execution::walkthrough::order;
-use crate::strategy::box_math::{BOX_LEGS, LegQuote, evaluate_exit, plan_exit};
+use crate::strategy::box_math::{BOX_LEGS, Forced, LegQuote, evaluate_exit, plan_exit};
 use crate::strategy::fees::DHAN_NSE_OPTIONS;
 use crate::strategy::money::{Money, format_rupees};
 
 const DAY: &str = "2026-09-23";
+
+fn running() -> Authority {
+    Authority {
+        killed: false,
+        running: true,
+        entries_open: true,
+        live_permitted: false,
+    }
+}
 
 struct Bench {
     executioner: Executioner,
@@ -32,7 +41,7 @@ async fn bench_at(
 ) -> (Bench, Recovery) {
     let (reservations, committed) = watch::channel(Arc::new(Reservations::default()));
     let (published, exposure) = watch::channel(Arc::new(Exposure::default()));
-    let (authority, guard) = watch::channel(Authority::default());
+    let (authority, guard) = watch::channel(running());
     let (executioner, recovery) =
         Executioner::open(DAY, path.clone(), mode, guard, reservations, published)
             .await
@@ -57,7 +66,7 @@ fn closing_order(intent: &str, position: &crate::strategy::box_math::OpenBox) ->
     let quotes = closing_book();
     let closing = plan_exit(position, &quotes, &DHAN_NSE_OPTIONS).expect("the closing walk prices");
     let economics =
-        evaluate_exit(position, &closing, &exit_policy(), false).expect("the exit prices");
+        evaluate_exit(position, &closing, &exit_policy(), Forced::No).expect("the exit prices");
     Command::Exit(Box::new(ExitOrder {
         intent: Arc::from(intent),
         reason: economics.reason.expect("the fixture triggers an exit"),
@@ -491,7 +500,7 @@ async fn every_leg_stage_is_timed_before_any_adapter_could_place_an_order() {
 }
 
 #[tokio::test]
-async fn the_kill_switch_refuses_every_command_at_the_intake() {
+async fn a_kill_over_paper_exposure_refuses_every_command_at_the_intake() {
     let mut bench = bench().await;
     bench.executioner.accept(entry(&entry_book())).await;
     let established = bench.executioner.report().stats;
@@ -500,7 +509,7 @@ async fn the_kill_switch_refuses_every_command_at_the_intake() {
 
     bench.authority.send_replace(Authority {
         killed: true,
-        ..Authority::default()
+        ..running()
     });
 
     let intent = bench.exposure.borrow_and_update().positions[0]
@@ -516,7 +525,10 @@ async fn the_kill_switch_refuses_every_command_at_the_intake() {
     }
 
     let stats = bench.executioner.report().stats;
-    assert_eq!(stats.commands_refused_killed, 3);
+    assert_eq!(
+        stats.commands_refused_stopped, 3,
+        "a paper box is fiction, so a kill over one halts immediately"
+    );
     assert_eq!(stats.entries_accepted, 1, "no second entry was taken");
     assert_eq!(stats.exits_accepted, 0, "the exit never reached the book");
     assert_eq!(stats.unwinds_requested, 0);
@@ -527,13 +539,106 @@ async fn the_kill_switch_refuses_every_command_at_the_intake() {
     assert_eq!(
         stats.committed.map(format_rupees).as_deref(),
         Some("45000.00"),
-        "the open box keeps the margin it holds; a kill refuses, it does not settle"
+        "the open box keeps the margin it holds; a refusal does not settle"
     );
     drop(bench.scratch);
 }
 
 #[tokio::test]
-async fn a_live_command_is_refused_until_live_trading_is_on() {
+async fn a_kill_over_live_exposure_closes_the_book_before_it_halts() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
+    let (mut bench, _) = bench_at(path, scratch, Mode::Live).await;
+    bench.authority.send_replace(Authority {
+        live_permitted: true,
+        ..running()
+    });
+    bench.executioner.accept(entry(&entry_book())).await;
+    assert_eq!(bench.executioner.report().stats.entries_established, 1);
+
+    bench.authority.send_replace(Authority {
+        killed: true,
+        live_permitted: true,
+        ..running()
+    });
+    let intent = bench.exposure.borrow_and_update().positions[0]
+        .intent
+        .clone();
+    let position = bench.exposure.borrow_and_update().positions[0].position;
+
+    bench.executioner.accept(entry(&entry_book())).await;
+    let refused = bench.executioner.report().stats;
+    assert_eq!(
+        refused.entries_refused_draining, 1,
+        "no entry is accepted under any circumstance during a drain"
+    );
+    assert_eq!(refused.commands_refused_stopped, 0);
+
+    bench
+        .executioner
+        .accept(closing_order(&intent, &position))
+        .await;
+    let drained = bench.executioner.report().stats;
+    assert_eq!(
+        drained.exits_settled, 1,
+        "the whole point of the drain is that the close still goes through"
+    );
+    assert_eq!(drained.open_boxes, 0);
+    assert_eq!(
+        drained.committed.map(format_rupees).as_deref(),
+        Some("0.00"),
+        "closing the book releases the margin it held"
+    );
+
+    bench.executioner.accept(entry(&entry_book())).await;
+    let halted = bench.executioner.report().stats;
+    assert_eq!(
+        halted.commands_refused_stopped, 1,
+        "flat means the kill becomes the immediate halt it already was"
+    );
+    drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn a_stopped_engine_still_lets_an_open_box_be_closed() {
+    let mut bench = bench().await;
+    bench.executioner.accept(entry(&entry_book())).await;
+
+    bench.authority.send_replace(Authority {
+        running: false,
+        entries_open: false,
+        ..running()
+    });
+    let intent = bench.exposure.borrow_and_update().positions[0]
+        .intent
+        .clone();
+    let position = bench.exposure.borrow_and_update().positions[0].position;
+
+    bench.executioner.accept(entry(&entry_book())).await;
+    bench
+        .executioner
+        .accept(closing_order(&intent, &position))
+        .await;
+
+    let stats = bench.executioner.report().stats;
+    assert_eq!(stats.entries_refused_draining, 1);
+    assert_eq!(
+        stats.exits_settled, 1,
+        "stopping means stop opening and keep closing"
+    );
+    assert_eq!(stats.commands_refused_stopped, 0);
+
+    bench.executioner.accept(entry(&entry_book())).await;
+    assert_eq!(
+        bench.executioner.report().stats.commands_refused_stopped,
+        1,
+        "once flat there is nothing to drain, so the engine is stopped"
+    );
+    drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn a_live_entry_is_refused_until_live_trading_is_on() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
     let (mut bench, _) = bench_at(path, scratch, Mode::Live).await;
@@ -545,9 +650,8 @@ async fn a_live_command_is_refused_until_live_trading_is_on() {
     assert_eq!(refused.journal_records, 0);
 
     bench.authority.send_replace(Authority {
-        killed: false,
-        running: true,
         live_permitted: true,
+        ..running()
     });
     bench.executioner.accept(entry(&entry_book())).await;
 

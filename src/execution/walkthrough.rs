@@ -13,8 +13,8 @@ use super::synthetic::{
     exit_policy, format_units, identity, thin_book, units,
 };
 use crate::strategy::box_math::{
-    BOX_LEGS, BoxRequest, Direction, LegQuote, Role, evaluate_entry, evaluate_exit, net_debit,
-    plan_exit,
+    BOX_LEGS, BoxRequest, Direction, Forced, LegQuote, Role, evaluate_entry, evaluate_exit,
+    net_debit, plan_exit,
 };
 use crate::strategy::depth::walk;
 use crate::strategy::fees::DHAN_NSE_OPTIONS;
@@ -117,7 +117,7 @@ pub(super) async fn settle(
         Ok(closing) => closing,
         Err(reason) => bail!("the closing walk is unavailable: {}", reason.label()),
     };
-    let economics = match evaluate_exit(&position, &closing, &exit_policy(), false) {
+    let economics = match evaluate_exit(&position, &closing, &exit_policy(), Forced::No) {
         Ok(economics) => economics,
         Err(reason) => bail!("the exit is unpriceable: {}", reason.label()),
     };

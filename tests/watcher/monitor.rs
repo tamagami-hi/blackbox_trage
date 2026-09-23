@@ -2,7 +2,7 @@ use super::*;
 
 use crate::strategy::box_math::{Direction, OpenBox};
 use crate::strategy::fees::DHAN_NSE_OPTIONS;
-use crate::strategy::money::Quantity;
+use crate::strategy::money::{Money, Quantity};
 use crate::strategy::selector::ScanBand;
 use crate::watcher::support::{LOT, box_ladder, config, snapshot_with};
 
@@ -35,7 +35,13 @@ fn an_empty_position_view_monitors_nothing_and_signals_nothing() {
     let snapshot = snapshot_with(5, 500, &box_ladder);
     let settings = config(ScanBand::Two, true, 1_200);
 
-    let outcome = monitor(&snapshot, &[], &settings.exit, &DHAN_NSE_OPTIONS, false);
+    let outcome = monitor(
+        &snapshot,
+        &[],
+        &settings.exit,
+        &DHAN_NSE_OPTIONS,
+        Forced::No,
+    );
 
     assert_eq!(outcome.counts, MonitorCounts::default());
     assert!(outcome.signals.is_empty());
@@ -52,7 +58,7 @@ fn an_open_box_is_priced_against_the_reverse_side_of_the_current_book() {
         &positions,
         &settings.exit,
         &DHAN_NSE_OPTIONS,
-        false,
+        Forced::No,
     );
 
     assert_eq!(outcome.counts.monitored, 1);
@@ -71,7 +77,7 @@ fn a_leg_whose_book_left_the_generation_is_unpriced_and_never_read_as_flat() {
         &positions,
         &settings.exit,
         &DHAN_NSE_OPTIONS,
-        false,
+        Forced::No,
     );
 
     assert_eq!(outcome.counts.monitored, 1);
@@ -83,7 +89,7 @@ fn a_leg_whose_book_left_the_generation_is_unpriced_and_never_read_as_flat() {
 }
 
 #[test]
-fn an_expiry_window_signals_an_exit_a_quiet_book_does_not() {
+fn a_drain_signals_an_exit_a_quiet_book_does_not() {
     let snapshot = snapshot_with(5, 500, &box_ladder);
     let settings = config(ScanBand::Two, true, 1_200);
     let positions = vec![held(&snapshot, 100_000)];
@@ -93,20 +99,24 @@ fn an_expiry_window_signals_an_exit_a_quiet_book_does_not() {
         &positions,
         &settings.exit,
         &DHAN_NSE_OPTIONS,
-        false,
+        Forced::No,
     );
     assert!(quiet.signals.is_empty());
-    assert_eq!(quiet.counts.expiry, 0);
+    assert_eq!(quiet.counts.drained, 0);
 
-    let inside = monitor(
+    let drained = monitor(
         &snapshot,
         &positions,
         &settings.exit,
         &DHAN_NSE_OPTIONS,
-        true,
+        Forced::Drain,
     );
-    assert_eq!(inside.counts.expiry, 1);
-    assert_eq!(inside.signals.len(), 1);
-    assert_eq!(inside.signals[0].reason.label(), "EXPIRY_SAFETY");
-    assert_eq!(&*inside.signals[0].intent, "2026-09-23-000001");
+    assert_eq!(drained.counts.drained, 1);
+    assert_eq!(drained.signals.len(), 1);
+    assert_eq!(drained.signals[0].reason.label(), "DRAIN");
+    assert_eq!(&*drained.signals[0].intent, "2026-09-23-000001");
+    assert!(
+        drained.signals[0].net_pnl < Money::ZERO,
+        "the fixture closes at a loss, which is the point: a drain is not asking"
+    );
 }

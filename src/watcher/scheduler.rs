@@ -9,8 +9,8 @@ use super::evaluator::{
     AdmissionCounts, AdmissionState, ArmCounts, DuplicationCounts, Evaluation, Scratch, evaluate,
 };
 use super::monitor::{MonitorCounts, MonitoredBox, monitor};
-use crate::control::Authority;
 use crate::control::profiles::MarginSettings;
+use crate::control::{Authority, RunState};
 use crate::execution::orders::{Command, Exposure, ResidualBox};
 use crate::margin::admission::Reservations;
 use crate::margin::budget::{Budget, Ledger, effective};
@@ -18,7 +18,7 @@ use crate::margin::cache::{CacheStats, MarginCache};
 use crate::margin::sense::Channels;
 use crate::market::clock::elapsed_us;
 use crate::market_data::snapshot::EvaluationSnapshot;
-use crate::strategy::box_math::BOX_LEGS;
+use crate::strategy::box_math::{BOX_LEGS, Forced};
 use crate::strategy::money::Money;
 use crate::strategy::selector::{ScanPlan, Selector, SelectorSummary};
 
@@ -29,7 +29,8 @@ pub(crate) struct WatcherStats {
     pub(crate) heartbeats: u64,
     pub(crate) skipped_unconfigured: u64,
     pub(crate) skipped_stopped: u64,
-    pub(crate) stopped: bool,
+    pub(crate) entries_drained: u64,
+    pub(crate) run_state: RunState,
     pub(crate) heartbeat_ms: u64,
     pub(crate) last_scan_us: u64,
     pub(crate) newest_update_age_us: Option<u64>,
@@ -91,8 +92,10 @@ impl Watcher {
         }
     }
 
-    pub(crate) fn may_evaluate(&mut self) -> bool {
-        self.authority.borrow_and_update().running
+    pub(crate) fn stance(&mut self) -> RunState {
+        let authority = *self.authority.borrow_and_update();
+        let exposure = self.exposure.borrow();
+        authority.state(exposure.exposed(), exposure.live)
     }
 
     pub(crate) fn budget(&self) -> Budget {
@@ -156,10 +159,10 @@ impl Watcher {
         snapshot: &EvaluationSnapshot,
         plan: Option<&ScanPlan>,
         since: Instant,
-        expiry_safety_active: bool,
+        state: RunState,
     ) -> Evaluation {
         let started_us = elapsed_us(since);
-        self.stats.stopped = false;
+        self.stats.run_state = state;
         self.drain_estimates();
         if snapshot.universe_version != self.universe_version {
             self.margin.invalidate_universe(snapshot.universe_version);
@@ -184,7 +187,7 @@ impl Watcher {
         }
 
         let mut outcome = match plan {
-            Some(plan) => {
+            Some(plan) if state.admits_entries() => {
                 let mut admission = AdmissionState {
                     margin: &mut self.margin,
                     committed: &committed,
@@ -200,8 +203,12 @@ impl Watcher {
                     started_us,
                 )
             }
-            None => {
-                self.stats.skipped_unconfigured += 1;
+            found => {
+                if found.is_none() {
+                    self.stats.skipped_unconfigured += 1;
+                } else {
+                    self.stats.entries_drained += 1;
+                }
                 Evaluation {
                     snapshot_sequence: snapshot.sequence,
                     generation: snapshot.generation,
@@ -218,7 +225,11 @@ impl Watcher {
             &self.positions,
             &self.config.exit,
             &self.config.card,
-            expiry_safety_active,
+            if state.closes_unconditionally() {
+                Forced::Drain
+            } else {
+                Forced::No
+            },
         );
 
         self.stats.evaluations += 1;
@@ -245,9 +256,9 @@ impl Watcher {
         self.stats.heartbeats += 1;
     }
 
-    pub(crate) fn note_stopped(&mut self, sequence: u64) {
+    pub(crate) fn note_stopped(&mut self, sequence: u64, state: RunState) {
         self.stats.skipped_stopped += 1;
-        self.stats.stopped = true;
+        self.stats.run_state = state;
         self.evaluated_sequence = sequence;
     }
 
@@ -311,8 +322,9 @@ pub(crate) async fn run(
         }
 
         let snapshot = latest(&mut snapshots);
-        if !watcher.may_evaluate() {
-            watcher.note_stopped(snapshot.sequence);
+        let state = watcher.stance();
+        if !state.admits_exits() {
+            watcher.note_stopped(snapshot.sequence, state);
             publish(
                 &Evaluation::default(),
                 watcher.stats(),
@@ -323,7 +335,7 @@ pub(crate) async fn run(
             continue;
         }
         selector.reconcile(&snapshot);
-        let outcome = watcher.evaluate_latest(&snapshot, selector.plan(), since, false);
+        let outcome = watcher.evaluate_latest(&snapshot, selector.plan(), since, state);
         for candidate in &outcome.proposals {
             if let Some(order) = dispatch.entry(&snapshot, candidate) {
                 dispatch.send(Command::Enter(Box::new(order)));

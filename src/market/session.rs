@@ -10,6 +10,7 @@ const UNIVERSE_OPENS_AT: i64 = 8 * 3600 + 45 * 60;
 const UNIVERSE_BUDGET_ENDS_AT: i64 = 8 * 3600 + 50 * 60;
 const FEED_OPENS_AT: i64 = 9 * 3600 + 14 * 60;
 const MARKET_OPENS_AT: i64 = 9 * 3600 + 15 * 60;
+const ENTRIES_CLOSE_AT: i64 = 15 * 3600 + 20 * 60;
 const MARKET_CLOSES_AT: i64 = 15 * 3600 + 30 * 60;
 
 pub(crate) const OPEN_MINUTE: i64 = MARKET_OPENS_AT / 60;
@@ -21,6 +22,7 @@ pub(crate) const LOGIN_LABEL: &str = "08:00-08:30 IST";
 pub(crate) const UNIVERSE_LABEL: &str = "08:45 IST";
 pub(crate) const FEED_LABEL: &str = "09:14 IST";
 pub(crate) const MARKET_LABEL: &str = "09:15-15:30 IST";
+pub(crate) const ENTRIES_CLOSE_LABEL: &str = "15:20 IST";
 pub(crate) const MARKET_CLOSE_LABEL: &str = "15:30 IST";
 pub(crate) const FEED_CLOSE_LABEL: &str = "15:43 IST";
 pub(crate) const RESET_LABEL: &str = "15:45 IST";
@@ -176,6 +178,15 @@ pub(crate) fn seconds_until_reset(unix_seconds: i64) -> i64 {
 pub(crate) fn seconds_until_market_open(unix_seconds: i64) -> Option<i64> {
     let second = clock::second_of_ist_day(unix_seconds);
     (second < MARKET_OPENS_AT).then(|| MARKET_OPENS_AT - second)
+}
+
+pub(crate) fn entries_open(unix_seconds: i64) -> bool {
+    (MARKET_OPENS_AT..ENTRIES_CLOSE_AT).contains(&clock::second_of_ist_day(unix_seconds))
+}
+
+pub(crate) fn seconds_until_entries_close(unix_seconds: i64) -> Option<i64> {
+    let second = clock::second_of_ist_day(unix_seconds);
+    (second < ENTRIES_CLOSE_AT).then(|| ENTRIES_CLOSE_AT - second)
 }
 
 pub(crate) fn seconds_until_market_close(unix_seconds: i64) -> Option<i64> {

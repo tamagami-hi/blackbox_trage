@@ -177,10 +177,15 @@ pub(crate) struct Exposure {
     pub(crate) positions: Vec<HeldPosition>,
     pub(crate) residual: Vec<ResidualBox>,
     pub(crate) live_keys: BTreeSet<Arc<str>>,
+    pub(crate) live: bool,
 }
 
 impl Exposure {
     pub(crate) fn is_live(&self, box_key: &str) -> bool {
         self.live_keys.contains(box_key)
+    }
+
+    pub(crate) fn exposed(&self) -> bool {
+        !self.positions.is_empty() || !self.residual.is_empty()
     }
 }

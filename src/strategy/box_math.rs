@@ -309,6 +309,7 @@ pub(crate) enum ExitReason {
     EdgeConverged,
     ProfitCapture,
     ExpirySafety,
+    Drain,
 }
 
 impl ExitReason {
@@ -317,6 +318,22 @@ impl ExitReason {
             Self::EdgeConverged => "EDGE_CONVERGED",
             Self::ProfitCapture => "PROFIT_CAPTURE",
             Self::ExpirySafety => "EXPIRY_SAFETY",
+            Self::Drain => "DRAIN",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Forced {
+    No,
+    Drain,
+}
+
+impl Forced {
+    const fn reason(self) -> Option<ExitReason> {
+        match self {
+            Self::No => None,
+            Self::Drain => Some(ExitReason::Drain),
         }
     }
 }
@@ -377,7 +394,7 @@ pub(crate) fn evaluate_exit(
     position: &OpenBox,
     closing: &[ClosingLeg; BOX_LEGS],
     policy: &ExitPolicy,
-    expiry_safety_active: bool,
+    forced: Forced,
 ) -> Result<ExitEconomics, Unavailable> {
     let closing_credit = net_debit(closing.iter().map(|leg| (leg.side, leg.turnover)))
         .and_then(Money::negated)
@@ -432,10 +449,8 @@ pub(crate) fn evaluate_exit(
             ))
     {
         Some(ExitReason::ProfitCapture)
-    } else if expiry_safety_active {
-        Some(ExitReason::ExpirySafety)
     } else {
-        None
+        forced.reason()
     };
 
     Ok(ExitEconomics {

@@ -2,7 +2,7 @@ use anyhow::{Result, bail};
 
 use super::box_math::{
     BOX_LEGS, BoxRequest, ClosingLeg, Direction, EntryBudgets, EntryEconomics, ExitEconomics,
-    ExitPolicy, ExitReason, FloorBasis, LegQuote, OpenBox, evaluate_entry, evaluate_exit,
+    ExitPolicy, ExitReason, FloorBasis, Forced, LegQuote, OpenBox, evaluate_entry, evaluate_exit,
     expected_net, plan_exit, realised_net,
 };
 use super::depth::Side;
@@ -220,7 +220,7 @@ fn print_plan_exit_fixture() -> Result<()> {
         let Some(closing) = closing_legs(2_000 - remaining) else {
             bail!("the exit fixture could not be priced");
         };
-        let economics = match evaluate_exit(&position, &closing, &policy, false) {
+        let economics = match evaluate_exit(&position, &closing, &policy, Forced::No) {
             Ok(economics) => economics,
             Err(reason) => bail!("the exit fixture is unavailable: {}", reason.label()),
         };
@@ -249,7 +249,7 @@ fn print_walked_exit(
         format_rupees(position.expected_net_at_entry)
     );
 
-    let settled = match evaluate_exit(&position, &closing, &reference_exit_policy(), false) {
+    let settled = match evaluate_exit(&position, &closing, &reference_exit_policy(), Forced::No) {
         Ok(settled) => settled,
         Err(reason) => bail!("the walked exit is unavailable: {}", reason.label()),
     };
@@ -275,7 +275,7 @@ fn print_walked_exit(
             floor_basis: basis,
             ..reference_exit_policy()
         };
-        let exit = match evaluate_exit(&position, &closing, &policy, false) {
+        let exit = match evaluate_exit(&position, &closing, &policy, Forced::No) {
             Ok(exit) => exit,
             Err(reason) => bail!("the walked exit is unavailable: {}", reason.label()),
         };

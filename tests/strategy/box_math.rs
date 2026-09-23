@@ -294,7 +294,8 @@ fn the_three_reference_exit_rows_select_hold_then_capture_then_convergence() {
     for (remaining, expected) in rows {
         let closing = crate::strategy::report::closing_legs(2_000 - remaining)
             .expect("the closing fixture prices");
-        let economics = evaluate_exit(&position, &closing, &policy, false).expect("the row prices");
+        let economics =
+            evaluate_exit(&position, &closing, &policy, Forced::No).expect("the row prices");
 
         assert_eq!(
             economics.remaining_edge,
@@ -321,7 +322,8 @@ fn the_reference_exit_rows_carry_the_plans_net_and_realisable_figures() {
     ] {
         let closing = crate::strategy::report::closing_legs(2_000 - remaining)
             .expect("the closing fixture prices");
-        let economics = evaluate_exit(&position, &closing, &policy, false).expect("the row prices");
+        let economics =
+            evaluate_exit(&position, &closing, &policy, Forced::No).expect("the row prices");
         assert_eq!(format_rupees(economics.net_pnl), net);
         assert_eq!(format_rupees(economics.realisable_net), realisable);
     }
@@ -332,7 +334,7 @@ fn the_convergence_threshold_takes_the_larger_of_the_floor_and_the_fraction() {
     let position = reference_position();
     let policy = reference_exit_policy();
     let closing = crate::strategy::report::closing_legs(1_800).expect("the closing fixture prices");
-    let economics = evaluate_exit(&position, &closing, &policy, false).expect("prices");
+    let economics = evaluate_exit(&position, &closing, &policy, Forced::No).expect("prices");
 
     assert_eq!(
         economics.convergence_threshold,
@@ -345,7 +347,7 @@ fn the_convergence_threshold_takes_the_larger_of_the_floor_and_the_fraction() {
         expected_net_at_entry: Money::from_rupees(500),
         ..position
     };
-    let floored = evaluate_exit(&thin, &closing, &policy, false).expect("prices");
+    let floored = evaluate_exit(&thin, &closing, &policy, Forced::No).expect("prices");
     assert_eq!(
         floored.convergence_threshold,
         Money::from_rupees(200),
@@ -361,7 +363,7 @@ fn the_capture_alternatives_are_or_not_and() {
         ..reference_exit_policy()
     };
     let closing = crate::strategy::report::closing_legs(1_200).expect("the closing fixture prices");
-    let economics = evaluate_exit(&position, &closing, &policy, false).expect("prices");
+    let economics = evaluate_exit(&position, &closing, &policy, Forced::No).expect("prices");
 
     assert!(
         economics.floor_net < economics.profit_target,
@@ -379,7 +381,7 @@ fn a_passing_profit_floor_alone_is_not_an_exit() {
     let position = reference_position();
     let policy = reference_exit_policy();
     let closing = crate::strategy::report::closing_legs(1_200).expect("the closing fixture prices");
-    let economics = evaluate_exit(&position, &closing, &policy, false).expect("prices");
+    let economics = evaluate_exit(&position, &closing, &policy, Forced::No).expect("prices");
 
     assert!(economics.net_pnl.is_positive());
     assert!(economics.floor_net >= policy.minimum_exit_net);
@@ -397,7 +399,7 @@ fn convergence_into_a_negative_net_is_not_a_stop_loss() {
     };
     let policy = reference_exit_policy();
     let closing = crate::strategy::report::closing_legs(1_800).expect("the closing fixture prices");
-    let economics = evaluate_exit(&position, &closing, &policy, false).expect("prices");
+    let economics = evaluate_exit(&position, &closing, &policy, Forced::No).expect("prices");
 
     assert!(economics.remaining_edge <= economics.convergence_threshold);
     assert!(!economics.net_pnl.is_positive());
@@ -408,7 +410,7 @@ fn convergence_into_a_negative_net_is_not_a_stop_loss() {
 }
 
 #[test]
-fn expiry_safety_fires_only_when_no_normal_rule_does_and_may_accept_a_loss() {
+fn a_drain_closes_at_a_loss_but_never_overrides_a_reason_that_already_fired() {
     let position = OpenBox {
         entry_charges_incurred: Money::from_rupees(3_000),
         ..reference_position()
@@ -416,18 +418,24 @@ fn expiry_safety_fires_only_when_no_normal_rule_does_and_may_accept_a_loss() {
     let policy = reference_exit_policy();
     let closing = crate::strategy::report::closing_legs(1_800).expect("the closing fixture prices");
 
-    let quiet = evaluate_exit(&position, &closing, &policy, false).expect("prices");
+    let quiet = evaluate_exit(&position, &closing, &policy, Forced::No).expect("prices");
     assert_eq!(quiet.reason, None);
 
-    let inside_window = evaluate_exit(&position, &closing, &policy, true).expect("prices");
-    assert_eq!(inside_window.reason, Some(ExitReason::ExpirySafety));
-    assert!(!inside_window.net_pnl.is_positive());
+    let drained = evaluate_exit(&position, &closing, &policy, Forced::Drain).expect("prices");
+    assert_eq!(drained.reason, Some(ExitReason::Drain));
+    assert!(
+        !drained.net_pnl.is_positive(),
+        "a drain closes at a loss; §7.3 decides when an exit is worth taking and a drain is \
+         not asking"
+    );
 
-    let normal = evaluate_exit(&reference_position(), &closing, &policy, true).expect("prices");
+    let normal =
+        evaluate_exit(&reference_position(), &closing, &policy, Forced::Drain).expect("prices");
     assert_eq!(
         normal.reason,
         Some(ExitReason::EdgeConverged),
-        "a normal reason keeps priority inside the expiry window"
+        "a reason that fired on its merits is more informative than DRAIN, and the action is \
+         the same"
     );
 }
 
@@ -478,7 +486,7 @@ fn the_floor_basis_chooses_between_net_and_realisable_net() {
     let closing = crate::strategy::report::closing_legs(1_200).expect("the closing fixture prices");
 
     let realisable =
-        evaluate_exit(&position, &closing, &reference_exit_policy(), false).expect("prices");
+        evaluate_exit(&position, &closing, &reference_exit_policy(), Forced::No).expect("prices");
     let net = evaluate_exit(
         &position,
         &closing,
@@ -486,7 +494,7 @@ fn the_floor_basis_chooses_between_net_and_realisable_net() {
             floor_basis: FloorBasis::Net,
             ..reference_exit_policy()
         },
-        false,
+        Forced::No,
     )
     .expect("prices");
 
@@ -632,7 +640,7 @@ fn the_exit_thresholds_come_from_the_stored_entry_net_not_the_entry_gross() {
     let position = reference_position();
     let policy = reference_exit_policy();
     let closing = crate::strategy::report::closing_legs(1_800).expect("the closing fixture prices");
-    let economics = evaluate_exit(&position, &closing, &policy, false).expect("prices");
+    let economics = evaluate_exit(&position, &closing, &policy, Forced::No).expect("prices");
 
     assert_eq!(economics.convergence_threshold, Money::from_rupees(240));
     assert_eq!(economics.profit_target, Money::from_rupees(900));
@@ -651,7 +659,8 @@ fn a_walked_round_trip_on_one_book_loses_the_spread_rather_than_reporting_a_prof
         evaluate_entry(&long_request(&legs), &DHAN_NSE_OPTIONS, &budgets).expect("prices");
     let position = OpenBox::established(&economics, &budgets).expect("establishes");
     let closing = plan_exit(&position, &legs, &DHAN_NSE_OPTIONS).expect("the exit prices");
-    let exit = evaluate_exit(&position, &closing, &reference_exit_policy(), false).expect("prices");
+    let exit =
+        evaluate_exit(&position, &closing, &reference_exit_policy(), Forced::No).expect("prices");
 
     assert!(
         !exit.gross_pnl.is_positive(),
@@ -774,7 +783,7 @@ fn a_realised_result_exceeds_the_realisable_estimate_by_exactly_the_exit_allowan
     let position = reference_position();
     let policy = reference_exit_policy();
     let closing = crate::strategy::report::closing_legs(1_800).expect("the closing fixture prices");
-    let estimate = evaluate_exit(&position, &closing, &policy, false).expect("prices");
+    let estimate = evaluate_exit(&position, &closing, &policy, Forced::No).expect("prices");
 
     let incurred = position
         .entry_charges_incurred
@@ -802,8 +811,8 @@ fn the_entry_safety_buffer_moves_the_exit_thresholds_and_nothing_else() {
     let policy = reference_exit_policy();
     let closing = crate::strategy::report::closing_legs(1_800).expect("the closing fixture prices");
 
-    let without = evaluate_exit(&generous, &closing, &policy, false).expect("prices");
-    let with = evaluate_exit(&buffered, &closing, &policy, false).expect("prices");
+    let without = evaluate_exit(&generous, &closing, &policy, Forced::No).expect("prices");
+    let with = evaluate_exit(&buffered, &closing, &policy, Forced::No).expect("prices");
 
     assert_eq!(without.gross_pnl, with.gross_pnl);
     assert_eq!(without.net_pnl, with.net_pnl);

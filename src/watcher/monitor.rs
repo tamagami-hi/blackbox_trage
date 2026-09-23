@@ -3,7 +3,8 @@ use std::sync::Arc;
 use crate::dhan_api::feed_packets::Depth;
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::strategy::box_math::{
-    BOX_LEGS, ClosingLeg, ExitPolicy, ExitReason, LegQuote, OpenBox, evaluate_exit, plan_exit,
+    BOX_LEGS, ClosingLeg, ExitPolicy, ExitReason, Forced, LegQuote, OpenBox, evaluate_exit,
+    plan_exit,
 };
 use crate::strategy::fees::RateCard;
 use crate::strategy::money::Money;
@@ -37,6 +38,7 @@ pub(crate) struct MonitorCounts {
     pub(crate) converged: usize,
     pub(crate) captured: usize,
     pub(crate) expiry: usize,
+    pub(crate) drained: usize,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -50,7 +52,7 @@ pub(crate) fn monitor(
     positions: &[MonitoredBox],
     policy: &ExitPolicy,
     card: &RateCard,
-    expiry_safety_active: bool,
+    forced: Forced,
 ) -> MonitorOutcome {
     let mut outcome = MonitorOutcome::default();
     outcome.counts.monitored = positions.len();
@@ -64,8 +66,7 @@ pub(crate) fn monitor(
             outcome.counts.unpriced += 1;
             continue;
         };
-        let Ok(economics) = evaluate_exit(&held.position, &closing, policy, expiry_safety_active)
-        else {
+        let Ok(economics) = evaluate_exit(&held.position, &closing, policy, forced) else {
             outcome.counts.unpriced += 1;
             continue;
         };
@@ -76,6 +77,7 @@ pub(crate) fn monitor(
             ExitReason::EdgeConverged => outcome.counts.converged += 1,
             ExitReason::ProfitCapture => outcome.counts.captured += 1,
             ExitReason::ExpirySafety => outcome.counts.expiry += 1,
+            ExitReason::Drain => outcome.counts.drained += 1,
         }
         outcome.signals.push(ExitSignal {
             intent: Arc::clone(&held.intent),

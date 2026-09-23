@@ -90,7 +90,7 @@ impl EngineState {
         initial.profiles = profiles;
         initial.settings = settings;
         let (sender, _) = watch::channel(initial);
-        let (authority, _) = watch::channel(Authority::of(&settings, market));
+        let (authority, _) = watch::channel(Authority::of(&settings, market, clock::now_seconds()));
         Self {
             sender: Arc::new(sender),
             authority: Arc::new(authority),
@@ -126,8 +126,11 @@ impl EngineState {
 
     pub(crate) fn publish_authority(&self) {
         let settings = self.sender.borrow().settings;
-        self.authority
-            .send_replace(Authority::of(&settings, self.market_state()));
+        self.authority.send_replace(Authority::of(
+            &settings,
+            self.market_state(),
+            clock::now_seconds(),
+        ));
     }
 
     pub(crate) fn market_state(&self) -> MarketState {

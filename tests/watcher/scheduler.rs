@@ -2,6 +2,7 @@ use super::*;
 
 use tokio::sync::watch;
 
+use crate::control::switches::Drain;
 use crate::strategy::selector::ScanBand;
 use crate::watcher::support::{
     LOT, box_ladder, config, generous_margin_settings, idle_dispatch, nothing_exposed, planned,
@@ -34,7 +35,7 @@ fn five_snapshots_published_before_one_evaluation_leave_no_backlog() {
         "the latest-value channel keeps only the newest capture"
     );
 
-    let outcome = watcher.evaluate_latest(&snapshot, selector.plan(), since, false);
+    let outcome = watcher.evaluate_latest(&snapshot, selector.plan(), since, RunState::Running);
 
     assert_eq!(outcome.snapshot_sequence, 5);
     assert_eq!(watcher.stats().evaluations, 1);
@@ -61,7 +62,7 @@ fn consecutive_snapshots_coalesce_nothing() {
     for sequence in 1..=3 {
         let mut next = base.clone();
         next.sequence = sequence;
-        watcher.evaluate_latest(&next, selector.plan(), since, false);
+        watcher.evaluate_latest(&next, selector.plan(), since, RunState::Running);
     }
 
     assert_eq!(watcher.stats().evaluations, 3);
@@ -80,7 +81,7 @@ fn an_unconfigured_selector_still_evaluates_the_heartbeat_and_counts_the_skip() 
     let base = snapshot_with(5, 500, &box_ladder);
     let since = Instant::now();
 
-    let outcome = watcher.evaluate_latest(&base, None, since, false);
+    let outcome = watcher.evaluate_latest(&base, None, since, RunState::Running);
 
     assert!(outcome.proposals.is_empty());
     assert_eq!(watcher.stats().skipped_unconfigured, 1);
@@ -118,7 +119,7 @@ fn the_scan_duration_is_measured_on_every_evaluation() {
     let base = snapshot_with(7, 500, &box_ladder);
     let selector = planned(&base, ScanBand::Three);
 
-    watcher.evaluate_latest(&base, selector.plan(), Instant::now(), false);
+    watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
 
     assert!(
         watcher.stats().last_scan_us < 200_000,
@@ -159,7 +160,7 @@ async fn the_loop_ends_when_the_publisher_goes_away() {
 }
 
 fn funded(watcher: &mut Watcher, snapshot: &EvaluationSnapshot, selector: &Selector) {
-    watcher.evaluate_latest(snapshot, selector.plan(), Instant::now(), false);
+    watcher.evaluate_latest(snapshot, selector.plan(), Instant::now(), RunState::Running);
     watcher.prime_margin_for_test(Money::from_rupees(40_000));
 }
 
@@ -177,7 +178,7 @@ fn a_second_evaluation_over_the_same_snapshot_is_not_starved_by_the_first() {
 
     funded(&mut watcher, &base, &selector);
 
-    let first = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), false);
+    let first = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
     assert_eq!(
         first.proposals.len(),
         1,
@@ -185,7 +186,7 @@ fn a_second_evaluation_over_the_same_snapshot_is_not_starved_by_the_first() {
     );
     assert!(!first.admission.entries_stopped);
 
-    let second = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), false);
+    let second = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
     assert_eq!(
         second.proposals.len(),
         1,
@@ -220,7 +221,8 @@ fn twenty_evaluations_leave_the_committed_ledger_untouched() {
     funded(&mut watcher, &base, &selector);
 
     for pass in 1..=20 {
-        let outcome = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), false);
+        let outcome =
+            watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
         assert_eq!(
             outcome.proposals.len(),
             1,
@@ -249,7 +251,7 @@ fn a_reconnect_cannot_free_margin_the_journal_still_holds() {
         nothing_exposed(),
     );
     funded(&mut before, &base, &selector);
-    let _ = before.evaluate_latest(&base, selector.plan(), Instant::now(), false);
+    let _ = before.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
     assert_eq!(before.committed_margin(), Some(held));
     assert_eq!(before.stats().committed_reservations, 1);
 
@@ -263,7 +265,7 @@ fn a_reconnect_cannot_free_margin_the_journal_still_holds() {
         nothing_exposed(),
     );
     funded(&mut after, &base, &selector);
-    let _ = after.evaluate_latest(&base, selector.plan(), Instant::now(), false);
+    let _ = after.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
     assert_eq!(
         after.committed_margin(),
         Some(held),
@@ -289,11 +291,11 @@ fn a_margin_release_reaches_the_watcher_without_rebuilding_it() {
         nothing_exposed(),
     );
     funded(&mut watcher, &base, &selector);
-    let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), false);
+    let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
     assert_eq!(watcher.committed_margin(), Some(Money::from_rupees(45_000)));
 
     published.send_replace(Arc::new(Reservations::default()));
-    let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), false);
+    let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
     assert_eq!(
         watcher.committed_margin(),
         Some(Money::ZERO),
@@ -310,6 +312,7 @@ fn exposed(
     watch::Receiver<Arc<crate::execution::orders::Exposure>>,
 ) {
     let exposure = crate::execution::orders::Exposure {
+        live: false,
         positions,
         residual: Vec::new(),
         live_keys: live.iter().map(|key| Arc::from(*key)).collect(),
@@ -357,7 +360,7 @@ fn a_published_position_is_monitored_once_its_contracts_are_found() {
         exposure,
     );
     funded(&mut watcher, &base, &selector);
-    let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), false);
+    let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
 
     assert_eq!(
         watcher.stats().monitor.monitored,
@@ -383,7 +386,7 @@ fn a_position_whose_contracts_left_the_universe_is_not_monitored_against_the_wro
         exposure,
     );
     funded(&mut watcher, &base, &selector);
-    let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), false);
+    let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
 
     assert_eq!(
         watcher.stats().monitor.monitored,
@@ -405,7 +408,7 @@ fn a_box_that_is_already_live_is_not_proposed_again() {
         nothing_exposed(),
     );
     funded(&mut watcher, &base, &selector);
-    let first = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), false);
+    let first = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
     let proposed = first.proposals[0].box_id();
 
     let (published, exposure) = exposed(Vec::new(), &[proposed.as_str()]);
@@ -417,7 +420,7 @@ fn a_box_that_is_already_live_is_not_proposed_again() {
         exposure,
     );
     funded(&mut aware, &base, &selector);
-    let second = aware.evaluate_latest(&base, selector.plan(), Instant::now(), false);
+    let second = aware.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
 
     assert!(
         second.proposals.is_empty(),
@@ -446,31 +449,34 @@ fn a_stopped_engine_evaluates_nothing_and_leaves_no_backlog_behind_it() {
     let selector = planned(&base, ScanBand::Two);
     let since = Instant::now();
 
-    assert!(
-        !watcher.may_evaluate(),
-        "a stopped engine must not evaluate"
+    assert_eq!(
+        watcher.stance(),
+        RunState::Stopped,
+        "a stopped engine with nothing open must not evaluate"
     );
     for sequence in 1..=4 {
-        watcher.note_stopped(sequence);
+        watcher.note_stopped(sequence, RunState::Stopped);
     }
     let stats = watcher.stats();
     assert_eq!(stats.skipped_stopped, 4);
     assert_eq!(stats.evaluations, 0);
-    assert!(
-        stats.stopped,
+    assert_eq!(
+        stats.run_state,
+        RunState::Stopped,
         "the console has to be told why nothing moved"
     );
 
     authority.send_replace(crate::control::Authority {
         killed: false,
         running: true,
+        entries_open: true,
         live_permitted: false,
     });
-    assert!(watcher.may_evaluate());
+    assert_eq!(watcher.stance(), RunState::Running);
 
     let mut next = base.clone();
     next.sequence = 5;
-    let outcome = watcher.evaluate_latest(&next, selector.plan(), since, false);
+    let outcome = watcher.evaluate_latest(&next, selector.plan(), since, RunState::Running);
     assert_eq!(outcome.snapshot_sequence, 5);
     assert_eq!(watcher.stats().evaluations, 1);
     assert_eq!(
@@ -478,51 +484,11 @@ fn a_stopped_engine_evaluates_nothing_and_leaves_no_backlog_behind_it() {
         0,
         "snapshots skipped while stopped are not a backlog to blame on coalescing"
     );
-    assert!(
-        !watcher.stats().stopped,
-        "the stopped reason must clear the moment evaluation resumes"
-    );
-}
-
-#[test]
-fn a_killed_engine_is_never_running_however_the_switches_are_set() {
-    use crate::control::{Authority, Settings, Switch};
-    use crate::market::session::MarketState;
-
-    let mut settings = Settings::default();
-    assert!(
-        settings.engine_run,
-        "an unset engine switch reads as it always ran"
-    );
     assert_eq!(
-        Authority::of(&settings, MarketState::Open),
-        Authority {
-            killed: false,
-            running: true,
-            live_permitted: false,
-        }
+        watcher.stats().run_state,
+        RunState::Running,
+        "the state must clear the moment evaluation resumes"
     );
-
-    settings.set(Switch::Kill, true);
-    assert!(
-        !Authority::of(&settings, MarketState::Open).running,
-        "the kill switch outranks the engine switch"
-    );
-
-    settings.set(Switch::Kill, false);
-    for closed in [
-        MarketState::PreOpen,
-        MarketState::PostClose,
-        MarketState::ClosedWeekend,
-        MarketState::ClosedHoliday,
-        MarketState::Reset,
-    ] {
-        assert!(
-            !Authority::of(&settings, closed).running,
-            "the engine cannot run while the market is {}",
-            closed.label()
-        );
-    }
 }
 
 #[tokio::test]
@@ -567,7 +533,7 @@ async fn the_loop_proposes_nothing_until_the_engine_switch_lets_it() {
     let stopped = *reports.borrow_and_update();
     assert_eq!(stopped.skipped_stopped, 1);
     assert_eq!(stopped.evaluations, evaluated);
-    assert!(stopped.stopped, "the console is told why nothing moved");
+    assert_eq!(stopped.run_state, RunState::Stopped);
     assert!(
         queue.try_recv().is_err(),
         "a stopped engine must not put a command on the wire"
@@ -576,6 +542,7 @@ async fn the_loop_proposes_nothing_until_the_engine_switch_lets_it() {
     authority.send_replace(crate::control::Authority {
         killed: false,
         running: true,
+        entries_open: true,
         live_permitted: false,
     });
     let mut next = base.clone();
@@ -588,7 +555,7 @@ async fn the_loop_proposes_nothing_until_the_engine_switch_lets_it() {
         evaluated + 1,
         "the switch going on is all it takes to resume"
     );
-    assert!(!resumed.stopped);
+    assert_eq!(resumed.run_state, RunState::Running);
     assert!(
         queue.try_recv().is_ok(),
         "the fixture proposes, so the running loop must dispatch"
@@ -596,4 +563,60 @@ async fn the_loop_proposes_nothing_until_the_engine_switch_lets_it() {
 
     drop(snapshots);
     loop_task.await.expect("the loop ends when the feed does");
+}
+
+#[test]
+fn a_draining_engine_proposes_nothing_and_keeps_signalling_exits() {
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    let (_held, exposure) = exposed(vec![held_at(&base, 0)], &[]);
+    let mut watcher = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        generous_margin_settings(),
+        running(),
+        crate::margin::admission::detached(),
+        exposure,
+    );
+    funded(&mut watcher, &base, &selector);
+
+    let open = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+    assert!(
+        !open.proposals.is_empty(),
+        "the fixture must propose while running, or this test proves nothing"
+    );
+    assert!(
+        !open.exits.is_empty(),
+        "the held box closes on its merits here, which is what the drain must not lose"
+    );
+    let drained_before = watcher.stats().entries_drained;
+
+    let draining = watcher.evaluate_latest(
+        &base,
+        selector.plan(),
+        Instant::now(),
+        RunState::Draining(Drain::Halting),
+    );
+    assert!(
+        draining.proposals.is_empty(),
+        "a draining engine must not price an entry, let alone reserve for one"
+    );
+    assert_eq!(
+        draining.reserved_this_pass,
+        Money::ZERO,
+        "a suppressed pass must not touch the margin headroom"
+    );
+    assert!(
+        !draining.exits.is_empty(),
+        "stop opening and keep closing is the whole of a drain"
+    );
+    assert_eq!(watcher.stats().entries_drained, drained_before + 1);
+    assert_eq!(
+        watcher.stats().run_state,
+        RunState::Draining(Drain::Halting)
+    );
+    assert_eq!(
+        watcher.stats().skipped_unconfigured,
+        0,
+        "a drain is not the same fact as an unconfigured profile"
+    );
 }

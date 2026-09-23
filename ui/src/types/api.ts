@@ -123,7 +123,9 @@ export interface WatcherView {
   entries_stopped: boolean;
   entries_stopped_reason: string | null;
   skipped_stopped: number;
-  stopped_reason: string | null;
+  entries_drained: number;
+  run_state: "running" | "draining" | "stopped";
+  run_state_detail: string | null;
   margin_known: number;
   margin_unknown_cached: number;
   margin_hints: number;
@@ -402,7 +404,8 @@ export interface ExecutionView {
   unwinds_accepted: number;
   unwinds_flattened: number;
   unwinds_refused_unknown: number;
-  commands_refused_killed: number;
+  commands_refused_stopped: number;
+  entries_refused_draining: number;
   commands_refused_live_off: number;
   failures: number;
   open_boxes: number;

@@ -13,7 +13,7 @@ use super::orders::{
 };
 use super::records::{Event, Intervention, Mode};
 use super::recovery::Recovery;
-use crate::control::Authority;
+use crate::control::{Authority, RunState};
 use crate::margin::admission::Reservations;
 use crate::margin::budget::Ledger;
 use crate::metrics::latency::LegStage;
@@ -36,7 +36,8 @@ pub(crate) struct ExecutionStats {
     pub(crate) unwinds_accepted: u64,
     pub(crate) unwinds_flattened: u64,
     pub(crate) unwinds_refused_unknown: u64,
-    pub(crate) commands_refused_killed: u64,
+    pub(crate) commands_refused_stopped: u64,
+    pub(crate) entries_refused_draining: u64,
     pub(crate) commands_refused_live_off: u64,
     pub(crate) journal_records: u64,
     pub(crate) failures: u64,
@@ -126,7 +127,7 @@ impl Executioner {
 
     async fn accept(&mut self, command: Command) {
         let began = std::time::Instant::now();
-        if let Some(refusal) = self.refusal() {
+        if let Some(refusal) = self.refusal(&command) {
             eprintln!("{} for {}: {refusal}", command.label(), command.key());
             self.session.note_backend(began);
             self.publish();
@@ -149,13 +150,36 @@ impl Executioner {
         self.publish();
     }
 
-    fn refusal(&mut self) -> Option<&'static str> {
+    fn state(&mut self) -> RunState {
         let authority = *self.authority.borrow_and_update();
-        if authority.killed {
-            self.stats.commands_refused_killed += 1;
-            return Some(Authority::KILLED);
+        let exposed = self.book.iter().any(|held| held.state.holds_exposure());
+        let live_exposed = self
+            .book
+            .iter()
+            .any(|held| held.state.holds_exposure() && held.entry.mode == Mode::Live);
+        authority.state(exposed, live_exposed)
+    }
+
+    fn refusal(&mut self, command: &Command) -> Option<&'static str> {
+        let killed = self.authority.borrow().killed;
+        let state = self.state();
+        let entry = matches!(command, Command::Enter(_));
+        if !state.admits_exits() {
+            self.stats.commands_refused_stopped += 1;
+            return Some(if killed {
+                Authority::KILLED
+            } else {
+                Authority::STOPPED
+            });
         }
-        if self.session.mode == Mode::Live && !authority.live_permitted {
+        if !entry {
+            return None;
+        }
+        if !state.admits_entries() {
+            self.stats.entries_refused_draining += 1;
+            return Some(Authority::DRAINING);
+        }
+        if self.session.mode == Mode::Live && !self.authority.borrow().live_permitted {
             self.stats.commands_refused_live_off += 1;
             return Some(Authority::LIVE_OFF);
         }
@@ -279,6 +303,10 @@ impl Executioner {
             positions,
             residual,
             live_keys: self.live_keys(),
+            live: self
+                .book
+                .iter()
+                .any(|held| held.state.holds_exposure() && held.entry.mode == Mode::Live),
         };
         self.reservations.send_replace(Arc::new(committed));
         self.exposure.send_replace(Arc::new(exposure));

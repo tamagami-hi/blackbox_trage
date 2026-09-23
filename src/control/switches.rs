@@ -57,17 +57,18 @@ impl Switch {
         match self {
             Self::EngineRun => {
                 "Whether the engine is running. This is the run state itself, not a request \
-                 beside it, so the console reads one value. Off stops evaluation: no entry, exit \
-                 or unwind signal is produced, while the feed stays connected and the console \
-                 keeps showing the market. An open box stops being monitored, so unwind it by \
-                 hand or start the engine again. It can only be set while the market is open, \
-                 and 15:30 turns it off whoever set it, so a start is a today-only decision."
+                 beside it, so the console reads one value. Turning it off does not stop dead: \
+                 it stops opening and keeps closing, working every open box until the book is \
+                 flat, and only then halts. The feed stays up throughout, because exiting needs \
+                 prices. Automatic mode stops entries at 15:20 and halts at 15:30, making those \
+                 ten minutes the budget for getting flat. To abandon positions rather than close \
+                 them, use the kill switch — that difference is why both exist."
             }
             Self::EngineAutoStart => {
-                "Turns the engine switch on at 09:15 on a trading day, once, and does nothing \
-                 afterwards; an engine stopped by hand at 11:00 stays stopped for the day. The \
-                 15:30 stop happens whether this is on or off, because the engine switch is \
-                 never carried into the next session."
+                "Turns the engine switch on at 09:15 on a trading day, stops new entries at \
+                 15:20, and halts at 15:30. It fires on those edges only; an engine stopped by \
+                 hand at 11:00 stays stopped for the day. The 15:30 stop happens whether this is \
+                 on or off, because the engine switch is never carried into the next session."
             }
             Self::BrokerAutomatedLogin => {
                 "Drives the Dhan consent page with the Playwright sidecar, using the account id \
@@ -91,11 +92,14 @@ impl Switch {
                  session is live, deliberately: use the kill switch to stop trading mid-session."
             }
             Self::Kill => {
-                "Halts the engine, releases the feed, and refuses every execution command at the \
-                 executioner: no entry, no exit and no unwind is dispatched while it is engaged. \
-                 It does not flatten anything — a kill taken with exposure open leaves that \
-                 exposure open, and releasing the switch is what lets it be unwound again. The \
-                 state survives a restart, so the engine comes back halted."
+                "Halts the engine and releases the feed. With no live position open that is \
+                 immediate and every execution command is refused. With live positions open it \
+                 first forces them closed at whatever the market gives, profit or loss, ignoring \
+                 every economic exit condition: the feed stays up for prices, exits and unwinds \
+                 are worked until the book is flat, no entry is accepted under any circumstance, \
+                 and the halt lands the moment nothing is open. So it takes as long as getting \
+                 flat takes, and the one thing it will not do is abandon money. Paper positions \
+                 are not drained. The state survives a restart, so the engine comes back halted."
             }
         }
     }
@@ -167,26 +171,105 @@ impl Settings {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Drain {
+    Killed,
+    EntriesClosed,
+    Halting,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum RunState {
+    Running,
+    Draining(Drain),
+    #[default]
+    Stopped,
+}
+
+impl RunState {
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::Draining(_) => "draining",
+            Self::Stopped => "stopped",
+        }
+    }
+
+    pub(crate) const fn detail(self) -> Option<&'static str> {
+        match self {
+            Self::Running => None,
+            Self::Draining(Drain::Killed) => Some(
+                "the kill switch is engaged with live exposure open, so the book is being \
+                 closed at whatever the market gives before the engine halts",
+            ),
+            Self::Draining(Drain::EntriesClosed) => {
+                Some("entries closed at 15:20; open boxes are being closed before the 15:30 stop")
+            }
+            Self::Draining(Drain::Halting) => {
+                Some("the engine is stopping, so open boxes are being closed before it halts")
+            }
+            Self::Stopped => Some("the engine is stopped; nothing is evaluated or dispatched"),
+        }
+    }
+
+    pub(crate) const fn admits_entries(self) -> bool {
+        matches!(self, Self::Running)
+    }
+
+    pub(crate) const fn admits_exits(self) -> bool {
+        !matches!(self, Self::Stopped)
+    }
+
+    pub(crate) const fn closes_unconditionally(self) -> bool {
+        matches!(self, Self::Draining(_))
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Authority {
     pub(crate) killed: bool,
     pub(crate) running: bool,
+    pub(crate) entries_open: bool,
     pub(crate) live_permitted: bool,
 }
 
 impl Authority {
     pub(crate) const KILLED: &'static str =
-        "the kill switch is engaged, so the executioner refuses every command";
+        "the kill switch is engaged and the book is flat, so every command is refused";
     pub(crate) const LIVE_OFF: &'static str =
-        "live trading is off, so a live order is refused before it is dispatched";
+        "live trading is off, so a live entry is refused before it is dispatched";
     pub(crate) const STOPPED: &'static str =
         "the engine is stopped, so nothing is evaluated and no order is proposed";
+    pub(crate) const DRAINING: &'static str =
+        "the engine is draining, so an entry is refused while the open boxes are closed";
 
-    pub(crate) const fn of(settings: &Settings, market: MarketState) -> Self {
+    pub(crate) fn of(settings: &Settings, market: MarketState, unix_seconds: i64) -> Self {
+        let running = settings.engine_run && market.is_tradeable() && !settings.kill_switch;
         Self {
             killed: settings.kill_switch,
-            running: settings.engine_run && market.is_tradeable() && !settings.kill_switch,
+            running,
+            entries_open: running && crate::market::session::entries_open(unix_seconds),
             live_permitted: settings.live_trading,
+        }
+    }
+
+    pub(crate) const fn state(&self, exposed: bool, live_exposed: bool) -> RunState {
+        if self.killed {
+            if live_exposed {
+                return RunState::Draining(Drain::Killed);
+            }
+            return RunState::Stopped;
+        }
+        if self.entries_open {
+            return RunState::Running;
+        }
+        if !exposed {
+            return RunState::Stopped;
+        }
+        if self.running {
+            RunState::Draining(Drain::EntriesClosed)
+        } else {
+            RunState::Draining(Drain::Halting)
         }
     }
 }

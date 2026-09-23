@@ -343,6 +343,7 @@ pub(crate) fn stopped_or_running(
     tokio::sync::watch::channel(crate::control::Authority {
         killed: false,
         running,
+        entries_open: running,
         live_permitted: false,
     })
 }

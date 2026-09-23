@@ -40,7 +40,9 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer) -> Result<()> {
     let mut execution: Option<Execution> = None;
 
     loop {
-        if engine.switch_value(Switch::Kill) {
+        let killed = engine.switch_value(Switch::Kill);
+        let draining = killed && execution.as_ref().is_some_and(Execution::holds_live);
+        if killed && !draining {
             engine.execution_blocked(Some(Authority::KILLED));
             engine.halted("the kill switch is engaged; the engine will not cycle");
             loaded_for = None;
@@ -54,7 +56,11 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer) -> Result<()> {
                 }
             }
         }
-        engine.execution_blocked(None);
+        if draining {
+            engine.execution_blocked(Some(Authority::DRAINING));
+        } else {
+            engine.execution_blocked(None);
+        }
 
         ensure_schema(&engine).await;
 
@@ -198,6 +204,13 @@ pub(crate) struct ExecutionChannels {
 struct Execution {
     day: String,
     channels: ExecutionChannels,
+}
+
+impl Execution {
+    fn holds_live(&self) -> bool {
+        let exposure = self.channels.exposure.borrow();
+        exposure.live && exposure.exposed()
+    }
 }
 
 async fn ensure_execution(

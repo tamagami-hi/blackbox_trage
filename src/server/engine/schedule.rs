@@ -2,13 +2,14 @@ use std::time::Duration;
 
 use crate::control::Switch;
 use crate::market::calendar::Holidays;
-use crate::market::session::MARKET_CLOSE_LABEL;
+use crate::market::session::{ENTRIES_CLOSE_LABEL, MARKET_CLOSE_LABEL};
 use crate::market::{calendar, clock, session};
-use crate::server::state::EngineState;
+use crate::server::state::{EngineState, EventKind};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Edge {
     Open,
+    EntriesClose,
     Close,
 }
 
@@ -16,6 +17,7 @@ impl Edge {
     const fn label(self) -> &'static str {
         match self {
             Self::Open => "on at the open",
+            Self::EntriesClose => "to draining when entries close",
             Self::Close => "off at the close",
         }
     }
@@ -26,6 +28,9 @@ pub(crate) fn next_edge(unix_seconds: i64, holidays: &Holidays) -> (Edge, i64) {
     if calendar::is_trading_day(day, holidays) {
         if let Some(wait) = session::seconds_until_market_open(unix_seconds) {
             return (Edge::Open, wait);
+        }
+        if let Some(wait) = session::seconds_until_entries_close(unix_seconds) {
+            return (Edge::EntriesClose, wait);
         }
         if let Some(wait) = session::seconds_until_market_close(unix_seconds) {
             return (Edge::Close, wait);
@@ -59,6 +64,16 @@ pub(crate) async fn run(engine: EngineState) {
                     .await;
             }
             Edge::Open => engine.publish_authority(),
+            Edge::EntriesClose => {
+                engine.publish_authority();
+                engine.note(
+                    EventKind::Phase,
+                    format!(
+                        "entries closed at {ENTRIES_CLOSE_LABEL}; open boxes are worked until \
+                         flat before the {MARKET_CLOSE_LABEL} stop"
+                    ),
+                );
+            }
             Edge::Close => {
                 engine
                     .engine_run_set(

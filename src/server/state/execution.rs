@@ -53,7 +53,8 @@ pub(crate) struct ExecutionView {
     pub(crate) unwinds_accepted: u64,
     pub(crate) unwinds_flattened: u64,
     pub(crate) unwinds_refused_unknown: u64,
-    pub(crate) commands_refused_killed: u64,
+    pub(crate) commands_refused_stopped: u64,
+    pub(crate) entries_refused_draining: u64,
     pub(crate) commands_refused_live_off: u64,
     pub(crate) open_boxes: usize,
     pub(crate) unresolved_boxes: usize,
@@ -113,9 +114,14 @@ fn announce(snapshot: &mut super::Snapshot, stats: &ExecutionStats, now_ms: i64)
     let view = &snapshot.execution;
     let refusals = [
         (
-            stats.commands_refused_killed,
-            view.commands_refused_killed,
-            Authority::KILLED,
+            stats.commands_refused_stopped,
+            view.commands_refused_stopped,
+            Authority::STOPPED,
+        ),
+        (
+            stats.entries_refused_draining,
+            view.entries_refused_draining,
+            Authority::DRAINING,
         ),
         (
             stats.commands_refused_live_off,
@@ -180,7 +186,8 @@ impl EngineState {
             view.unwinds_accepted = stats.unwinds_accepted;
             view.unwinds_flattened = stats.unwinds_flattened;
             view.unwinds_refused_unknown = stats.unwinds_refused_unknown;
-            view.commands_refused_killed = stats.commands_refused_killed;
+            view.commands_refused_stopped = stats.commands_refused_stopped;
+            view.entries_refused_draining = stats.entries_refused_draining;
             view.commands_refused_live_off = stats.commands_refused_live_off;
             view.journal_records = stats.journal_records as usize;
             view.entries_accepted = stats.entries_accepted;
