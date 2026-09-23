@@ -38,6 +38,11 @@ drawing disagree, the plan wins.
    *not* the one an earlier revision proposed — read §4 itself, not a summary, before
    touching anything under `src/margin/`. §6 of this file explains what that means for the
    code as it stands.
+
+   **§12a, §12b and §12c of the plan were added after Phase 5** and specify switch authority:
+   the resolution order, two new controls, and an audit of three that did not enforce what the
+   console claimed. They are built; §5d of this file records what they cost and the two
+   readings the text did not settle.
 3. **`README.md`** in full. It is the authority on conventions: no comments, where tests
    live, commit discipline, file size.
 
@@ -71,8 +76,8 @@ the records landed, and finally cuts the tail to show torn-tail detection.
 
 ## 2. Where you are starting
 
-HEAD is `d00797e` on `main`, working tree clean.
-**519 Rust tests, 96 console tests, `cargo fmt --check` clean,
+HEAD is the commit that added §5d below; the working tree is clean.
+**546 Rust tests, 96 console tests, `cargo fmt --check` clean,
 `cargo clippy --all-targets --offline -- -D warnings` clean, console typecheck and build
 clean.** Those are the numbers to beat, not regress.
 
@@ -98,8 +103,11 @@ clean.** Those are the numbers to beat, not regress.
 | `src/execution/driver/` | the shared dispatch engine | one path for the Executioner and the walkthrough, so `--paper-box` exercises production code. Every stage boundary is timed |
 | `src/execution/executioner.rs` | the task that owns the journal | spawned per trading day from `engine::run`, so it outlives a feed connection; refuses a duplicate box key; publishes reservations and exposure after every change |
 | `src/execution/paper.rs` | the paper fill model | limit-bounded, partial-capable, and liquidity is owned per `(security_id, side)` so two boxes cannot be filled from the same resting units and a buy cannot consume the bids its own exit needs. No latency, no haircut — optimistic and uncalibrated |
+| `src/dhan_api/orders/` | the `/orders` wire: typed request, defensive reply | the request refuses rather than rounds — a sub-paise limit, an index segment, a correlation id outside 30 characters or the broker's character set. The reply reader treats anything it cannot read as **unknown, never failed**, because a phantom leg costs more than a reconciliation read |
 | `src/dhan_api/pacing.rs` | the single REST pacer | one scheduler, four windows; every Dhan REST call this process makes asks it first. `background_per_second` is reserved capacity orders can always take, and `Window::new` refuses a window that leaves none |
 | `src/margin/` | budget, cache, admission, provider, Margin Sense | unknown is never zero; margin blocks rather than ranks; nothing reserves at scan time. **Read §6 — this module is known not to work end to end** |
+| `src/control/switches.rs` | the seven switches and `Authority` | `Authority` is **projected** from `Settings` by a `const fn`, never stored beside it; `refusal(switch, settings, environment, wanted)` is the one rule the console and the setter both ask, so a lock cannot be enforced in one and explained in the other |
+| `src/server/engine/schedule.rs` | the two session edges | `next_edge` is pure over `(now, holidays)`; the 09:15 edge is gated by auto start and the 15:30 edge is not, so an engine switch never survives a session |
 | `src/control/` | switches, profile schema, revisions | Save never activates; Apply is a compare-and-swap on the expected revision; validation refuses, never clamps |
 
 ### Facts about the running engine
@@ -121,7 +129,15 @@ clean.** Those are the numbers to beat, not regress.
   budget that reads free.
 - **Nothing can place a live order.** There is no broker client under `src/execution/`, and a
   test greps the core for one. `Environment.live_execution_built` is `false`, so the live
-  trading switch reports unavailable with the reason that only paper execution is built.
+  trading switch reports unavailable with the reason that only paper execution is built. The
+  typed request and the reply parser exist under `src/dhan_api/orders/`, reachable only from
+  the `--order-wire` diagnostic; nothing calls them over a socket.
+- **Four switches now have real authority, and the resolution order in §12a of the plan is
+  enforced.** `Kill` refuses every command at the Executioner's intake. `EngineRun` gates the
+  watcher's evaluation pass. `LiveTrading` refuses a live-mode command. `BrokerAutomatedLogin`
+  gates every automated login path, including the forced one. Each refusal is counted and
+  reaches the console; `Authority` is the projection they all read, published on its own
+  `watch` channel and written only where `Settings` is written. See §5d.
 - **Every Dhan REST call is paced.** One scheduler, four windows, orders prioritised over
   margin and quote work with reserved capacity they can always take. Startup prints the
   bucket `margincalculator` is assumed to occupy, because that assumption is unverified.
@@ -180,6 +196,8 @@ budget figures, the execution counters and the residual boxes awaiting an unwind
 crosses as decimal strings. `EngineMasterControl` is page one and must survive unchanged; the
 trade console is page two. Nothing in `ui/src/` has been written for the execution or
 residual views yet — the types exist in `ui/src/types/api.ts` and no component reads them.
+**§12a of the plan binds page two:** `EngineRun`, `EngineAutoStart` and `LiveTrading` appear on
+both pages as the same `SwitchView` posting to the same route, not as a second boolean.
 
 **Phase 8 notes.** `migrations/0001_init.sql` declares `box_candidate`, `box_order`,
 `box_fill` and `pnl_day` and nothing writes them. Read them against
@@ -305,27 +323,33 @@ Built, and why in this order:
 
 Next, in this order:
 
-1. **Typed `/orders` requests.** `docs/plans/dhan-order-execution-api.md` §3 and §5 are the
-   envelope: `NSE_FNO`, `MARGIN` or `INTRADAY`, `LIMIT`, `DAY` or `IOC`, quantity in units,
-   `correlationId` at most 30 characters. `records::correlation` already produces ids inside
-   that bound and a test pins it.
-2. **Defensive response parsing, separated from transport.** `src/margin/provider.rs` is the
-   pattern to copy: `read_total(body)` is a pure function over bytes and `fetch` is a thin
-   wrapper, so the parser can be tested against captured bodies. **Do not let the mock define
-   the contract.** Dhan's own documentation contradicts itself in ways already found the hard
-   way: `/margincalculator/multi` returns its totals as JSON strings while the single-order
-   endpoint returns floats, and the page disagrees with its own cURL sample on `scripList`
-   versus `scripts`. Assume `/orders` carries the same class of trap: accept string-or-number
-   where a number is documented, accept the field-name variants, and treat a missing field as
-   unknown rather than zero. Record what a live call actually returned, dated, rather than
-   what the page says.
+1. ~~**Typed `/orders` requests.**~~ Done in `860086e`. `src/dhan_api/orders/request.rs` builds
+   the body from an `Envelope` (segment, product, order type, validity) and a `Leg`; it refuses
+   an index segment, a correlation id outside the broker's 30 characters or its character set, a
+   zero quantity, a non-positive or absurd limit, and **a limit finer than one paise**, because
+   the wire carries two decimals and silently rounding a limit is worse than refusing it. The
+   correlation rule moved here from `execution::records`, and `driver::commit` calls it, so paper
+   enforces exactly what live will.
+2. ~~**Defensive response parsing, separated from transport.**~~ Done in `860086e`.
+   `src/dhan_api/orders/reply.rs` is `read_placement(http_status, body)` over bytes. Its rule:
+   **unreadable never means failed.** Only an explicit `REJECTED` status, or a 4xx naming no
+   order, is a refusal; a 5xx, a non-JSON body and a reply carrying no order id are all unknown,
+   because a phantom leg costs more than a reconciliation read. `cargo run -- --order-wire`
+   prints the four bodies one box produces and how ten handwritten replies read — **diff a live
+   capture against it rather than trusting either.** §3 of the order document was corrected in
+   the same commit: the status set is six values, not three.
 3. **A paper/live adapter boundary.** §15 of the plan wants an enum at the boundary, not
    virtual dispatch per call. `Executioner` already carries `Mode`; the placement seam is the
    only thing that needs to vary, and paper must remain unable to name the live path.
+   **The honest shape is not symmetric:** paper resolves a leg the moment it is sent, live
+   learns only that the broker holds an id, and fills arrive later from postbacks or the
+   reconciliation reads in step 4. A seam that pretends live returns fills is a lie, so the
+   variant carrying fills should be constructible only by the paper arm.
 4. **Unknown-order reconciliation.** A dispatch whose reply was lost is unknown, never
    failed. `GET /orders/{order-id}`, `GET /orders/external/{correlation-id}` and
    `GET /trades/{order-id}` are the recovery reads; reserve pacer capacity for them, because
-   they run exactly when the order bucket is busiest.
+   they run exactly when the order bucket is busiest. `omsErrorCode` and `omsErrorDescription`
+   on an order-book row are where a rejection reason actually appears.
 5. **The exact pre-dispatch margin call.** §3 and §8 of the margin document: one box, four
    legs, `includePosition: true`, called once by the Executioner immediately before it
    dispatches, and the only place a reservation is taken against an exact figure. This is the
@@ -336,6 +360,60 @@ Next, in this order:
 **The gate cannot be closed by an implementer.** Its acceptance row needs tariff and API
 prerequisites the operator supplies, and the margin rotation is blocked on live calls the
 operator has not made. Build against mocks, report honestly, and leave the gate open.
+
+## 5d. Switch authority — what §12a and §12b of the plan cost, and what they left
+
+§12b was an audit finding, dated 2026-09-23, that three switches lacked the authority the
+console claimed for them. All three are closed, in `f78a9ca` and the commit after it.
+
+- **`Kill` now refuses at the Executioner's command intake**, one place, because a
+  per-call-site check is one forgotten site from being a lie. It refuses entries, exits **and
+  unwinds**, and counts each refusal. The route refuses early too, but only so the console
+  answers immediately instead of returning 202 for a command that will be refused; the intake
+  is the authority.
+- **This changed what Kill means, and the description was wrong before.** It claimed Kill
+  closes every open position. It does not and now provably cannot, since it refuses the
+  unwind. A kill taken with exposure open leaves that exposure open, and releasing the switch
+  is what lets the position be unwound. If the operator wants a flattening kill, that is a
+  different switch and a different design — say so rather than loosening this one.
+- **`LiveTrading` has a refusal seam in execution** that today gates nothing, because nothing
+  runs in `Mode::Live`. It is tested by opening an Executioner in `Mode::Live` with the switch
+  off. Phase 6 extends this gate; do not invent a second one beside it.
+- **`BrokerAutomatedLogin` gates every path.** The decision moved into a pure
+  `automation_for(drive, permitted, endpoint)`; the old code chose the endpoint in one match
+  and explained the skip in another, which is exactly how it came to gate one path and explain
+  the other.
+
+§12a specified `EngineRun` and `EngineAutoStart`. Both are built, and two readings had to be
+made that the text does not settle:
+
+- **`EngineRun` off stops evaluation, not the feed.** §12c asked which. The feed stays up so
+  the console stays watchable, and because releasing the socket is what Kill does — two
+  switches that do the same thing are one switch too many. The consequence is real: **an open
+  box stops being monitored while the engine is stopped.** The manual unwind still works,
+  which is the escape hatch, and the description says so. Nothing closes a position at 15:30;
+  the profile's close-by minute is 15:15, before the auto stop, which is what makes this
+  coherent.
+- **The 15:30 off edge is unconditional; only the 09:15 on edge is gated by
+  `EngineAutoStart`.** §12a says auto start fires twice, then says a manual start with auto
+  start off still ends at 15:30. Both can only be true if the off edge belongs to the session
+  rather than to the switch.
+
+`Authority { killed, running, live_permitted }` is projected from `Settings` by a `const fn`
+and published on its own `watch` channel, written only where `Settings` is written — there is
+no second copy of a boolean to disagree with the first. `running` is false whenever the market
+is shut or `Kill` is engaged, so the resolution order holds for a process started at 16:00
+with the switch left on.
+
+Both new switches **default on**. A settings file written before they existed described an
+engine that ran, and absent reading as stopped would silently kill a trading session. A test
+pins the `Default` impl equal to the serde defaults, because those are two ways to say the
+same thing and they will drift.
+
+Left open: **the trade control page does not exist**, so §12a's rule that `EngineRun`,
+`EngineAutoStart` and `LiveTrading` are one field rendered on two pages has nothing to render
+twice yet. Whoever builds that page must render the same `SwitchView` rather than add a second
+boolean.
 
 ## 6. Margin is the live problem — read this before touching `src/margin/`
 
@@ -445,8 +523,8 @@ cargo clippy --all-targets --offline -- -D warnings
 cd ui && npm run typecheck && npm test && npm run build
 ```
 
-And the three diagnostics, because they exercise paths no test reaches in the same order:
-`cargo run -- --box-math`, `cargo run -- --paper-box`,
+And the four diagnostics, because they exercise paths no test reaches in the same order:
+`cargo run -- --box-math`, `cargo run -- --paper-box`, `cargo run -- --order-wire`,
 `cargo run --release -- --box-scan`.
 
 There is **no coverage tooling configured**. Report test counts and the §19 matrix rows you
@@ -530,6 +608,18 @@ Nothing below has been closed. Do not treat any of it as settled.
 - **`docs/PROGRESS.md` and the architecture docs were not updated** across Phases 1 to 6.
   The plan says to update conflicting descriptions only after implementation; that debt is
   outstanding and the operator knows.
+- **Nothing monitors an open box while the engine is stopped.** `EngineRun` off skips the
+  evaluation pass, so no exit or unwind signal is produced; a `Kill` refuses even a manual
+  unwind. This follows from §12a's resolution order and is written into both switch
+  descriptions, but it has never been exercised with a box open in a real session.
+- **No live reply body has been captured.** The reply reader's rules are handwritten from the
+  documentation and from what `/margincalculator/multi` taught us; `--order-wire` exists so a
+  one-lot live order can be diffed against them. §8 of the order document lists what only that
+  call can settle, including whether Dhan wants `quantity` and `price` as numbers or strings.
+- **`OrderType::Market` still reaches the wire.** A profile may select it, the builder honours
+  it, and the proposal's arithmetic assumes the limit is what fills. Either the profile should
+  refuse `Market` in validation or the entry gate should price a market fill; refusing it only
+  at dispatch would be a control the console accepts and execution ignores.
 
 ## 11. Traps that cost me time
 
@@ -566,6 +656,18 @@ Nothing below has been closed. Do not treat any of it as settled.
   one statement; `latest()` in the scheduler exists for exactly that.
 - **A pacer ticket whose caller timed out used to spend a token.** The grant is now recorded
   only when the permit is delivered. Any queue that hands out capacity has this shape.
+- **An enum variant is exempt from the dead-code lint if serde can construct it.** `Mode::Live`
+  is never constructed in `src/`, and clippy is silent only because `Deserialize` is derived.
+  Do not read a quiet build as proof that a variant is reachable.
+- **Clippy's seven-argument cap decides where state lives, and sometimes for the better.**
+  `watcher::scheduler::run` hit eight when the authority was passed in beside everything else;
+  moving it onto `Watcher` was both the fix and the right home, and it made the gate testable
+  because `Watcher` is what tests construct. The alternative — bundling two unrelated
+  parameters into a struct — would have left the gate reachable only through `run`, which no
+  test drives.
+- **Raw control characters inside a JSON string are not valid JSON.** A fixture built with
+  `format!` and a literal `\n` inside quotes tests the not-JSON branch, not the branch you
+  meant. Build such bodies with `serde_json::json!` so they are escaped.
 
 ## 12. Reporting
 
