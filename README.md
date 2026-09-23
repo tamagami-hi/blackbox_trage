@@ -41,6 +41,10 @@ over broad coverage of trivial code.
 Test code lives in a dedicated test folder, never next to the code it covers: `tests/`
 for Rust, mirroring `src/`, and `ui/tests/` for the console, mirroring `ui/src/`.
 
+A fixture you author from the same belief as the code it tests proves nothing. The
+multi-margin response parser was written for floats and its fixtures were written as floats;
+both were wrong about the vendor, and the suite passed.
+
 ### 3. Keep it simple
 
 Plain, direct Rust. No defensive hardening for threat models that do not apply here —
@@ -48,7 +52,13 @@ no input sanitising against hostile callers, no URL or size gauntlets, no permis
 enforcement beyond what the OS gives by default. Skip abstraction layers and traits
 until something concrete needs them.
 
-### 4. The commit message is the log
+### 4. Files stay small enough to hold
+
+200–400 lines normally, 800 at the outside. Two modules were allowed past it and had to be
+extracted afterwards, which is more work than splitting when the change arrives. Split a file
+when your change touches it, not later.
+
+### 5. The commit message is the log
 
 Because the source carries no comments, `git log` is the only place the reasoning lives.
 A commit body must be written so that reading the history explains the codebase.
@@ -163,6 +173,13 @@ the browser talks to a single origin and no CORS or second web server is involve
 | `/api/state` | the JSON snapshot every consumer reads |
 | `/api/stream` | server-sent events, one frame on connect and then on change |
 | `/api/dhan/login` | POST, forces a fresh Dhan login and breaks the retry backoff |
+| `/api/dhan/login/automated` | POST, drives the login through the browser sidecar |
+| `/api/dhan/login/cached` | POST, reuses a saved session without contacting Dhan |
+| `/api/control/{switch}` | POST, sets one persisted switch; the SSE frame carries the result back |
+| `/api/profiles` | GET, the saved profile names and their revisions |
+| `/api/profiles/{name}` | GET the latest saved revision; POST saves a new one without activating it |
+| `/api/profiles/{name}/apply` | POST, activates an exact revision, carrying the revision it expects to replace |
+| `/api/activity` | GET, the day's activity journal |
 | `/dhan/callback` | the OAuth callback, at the path taken from `DHAN_REDIRECT_URL` |
 | `/dhan/order-updates` | POST, journals Dhan order postbacks verbatim |
 | `/robots.txt` | disallows everything, naming the AI crawlers that ignore wildcards |
@@ -310,21 +327,30 @@ filter, so the file and the chains can never disagree about which day it is.
 ```
 src/
   config.rs       .env loading and BLACKBOX_HOME path resolution
+  control/        persisted switches, the profile schema, immutable revisions
   dhan_api/
     dhan_oauth/   consent flow, the callback gate, the session file, TOTP
     instruments/  instrument master parsing, spot resolution, subscription pools
-    dhan_ws.rs    live feed socket
+    dhan_ws.rs    live feed socket, snapshot capture, watcher supervision
     instrument_dl.rs  instrument master download
   execution/      the order side: the postback journal
-  notify/         outbound notification over Telegram
+  margin/         budget, estimate cache, admission, the Dhan provider, Margin Sense
+  market/         clock, trading calendar, session windows
+  market_data/    retained option state, routing, coverage, the published snapshot
+  metrics/        latency rings and rate-limit consumption
+  pipeline.rs     the ten startup stages and their statuses
   server/         HTTP, SSE, engine supervision, and the state every consumer reads
+  storage/        activity journal, end-of-day drain, PostgreSQL
   strategy/       money, depth cost, charges, box entry and exit arithmetic, selector
+  telegram/       outbound notification
   watcher/        snapshot evaluation, both measurement arms, scheduling, exit monitoring
 data/
   instruments/    instrument master CSV per date (gitignored)
   subscriptions/  the subscription master list per date (gitignored)
   sessions/       saved tokens (gitignored, owner-only)
   execution/      order postbacks, appended verbatim per day (gitignored)
+  settings.json   the five persisted control switches
+  profiles.json   saved profile revisions and which one is active
 tests/            mirrors src, for the sensitive areas only
 ui/src/           the operator console, served by the engine at its own origin
 ui/tests/         console tests mirroring ui/src
@@ -339,9 +365,10 @@ Every test in this repository lives in a dedicated test folder, never beside the
 covers.
 
 - Rust tests are in `tests/`, mirroring `src/`, attached with
-  `#[cfg(test)] #[path = "../../tests/…"] mod tests;` at the foot of the source file. One
-  source file may attach several test modules under different names when it carries
-  several concerns.
+  `#[cfg(test)] #[path = "…/tests/…"] mod tests;` at the foot of the source file. The `../`
+  depth is relative to that file's own nesting — `../tests/` from `src/x.rs`,
+  `../../tests/` from `src/a/b.rs`. One source file may attach several test modules under
+  different names when it carries several concerns.
 - Console tests are in `ui/tests/`, mirroring `ui/src/`. Vitest is configured to discover
   tests only under `tests/`, so a test file placed beside a component would not run.
 - Shared fixtures live in a `support/` directory in each: `tests/support/` for Rust,

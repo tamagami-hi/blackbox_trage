@@ -18,11 +18,15 @@ Do these before writing or changing any code. They are not optional and they are
 
    The source carries no comments, so `git blame` on a line that looks arbitrary reaches the
    commit that explains it. Read the bodies, not just the subjects.
-2. **Read `docs/plans/phases-5-to-8-handoff.md`.** It is the current handoff: what is built,
+2. **Read `README.md` in full. It is not optional and it is not background.** It is the
+   authority on every convention in this repository — no comments in source, where tests
+   live, what gets tested at all, file size, and the shape of a commit body. The summary
+   further down this file is a reminder, not a substitute; when the two differ, README wins.
+   Read it again after a context compaction, because its rules are what a compacted agent
+   most reliably forgets.
+3. **Read `docs/plans/phases-5-to-8-handoff.md`.** It is the current handoff: what is built,
    the invariant each module carries, what is open, and where the traps are. It overrides
    the plan on scope and state. Start there, not at the plan.
-3. **Read `README.md`** in full and follow its conventions strictly. They are hard rules,
-   not preferences. The summary below is not the authority.
 4. **Then, as the work needs them**, from `docs/plans/`:
    - `margin-sense-rotation-and-admission.md` — **authoritative over §9 of the plan.** Read
      before touching anything under `src/margin/`
@@ -57,6 +61,9 @@ cargo run --release -- --box-scan   # full band scan benchmark over a synthetic 
 
 ## Hard rules from README.md
 
+These are a reminder of what `README.md` says, so a compacted session still has them. README
+remains the authority; if this list and README disagree, follow README and fix this list.
+
 1. **No comments in source.** Not `//`, `///`, `//!`, no banner dividers. Applies to Rust
    **and** TypeScript. The only exception is shell under `release_manager/`, where safety
    gates carry contract blocks.
@@ -73,7 +80,8 @@ cargo run --release -- --box-scan   # full band scan benchmark over a synthetic 
    being friction.
 5. **`.env` is operator-owned.** No script reads its contents, writes it, chmods it or
    deletes it. Editing it directly is allowed only when the operator has said so.
-6. **The commit message is the log.** See below.
+6. **Files 200–400 lines normally, 800 maximum.** Split a file when your change touches it.
+7. **The commit message is the log.** See below.
 
 ## Commit discipline
 
