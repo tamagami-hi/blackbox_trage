@@ -588,6 +588,15 @@ BoxId = underlying + expiry + ordered strikes + direction; attempt ID is separat
 
 ## 9. Margin Sense and admission
 
+> **Superseded in part by `margin-sense-rotation-and-admission.md` (2026-09-23).** That
+> document is authoritative for the cache key, the rotation, the split between an
+> approximate scan-time filter and an exact pre-trade authority, and the point at which a
+> reservation is taken. The cache key prescribed below — instruments, direction, Q, product,
+> relevant prices, account, universe, request flags — churns on every snapshot and cannot
+> hit; do not implement it. What remains correct here: margin is a capital requirement and
+> not a deduction from edge, unknown is never zero, margin blocks admission rather than
+> ranking it, and release happens only on an Executioner-confirmed close.
+
 Margin is a capital requirement, not a deduction from expected edge. Funds, gross
 premium notional, realised P&L, and broker margin are separate quantities.
 
