@@ -68,8 +68,10 @@ impl Switch {
                  session is live, deliberately: use the kill switch to stop trading mid-session."
             }
             Self::Kill => {
-                "Halts the engine and releases the feed immediately. During a live session it \
-                 also closes every open position at whatever the result is, profit or loss. The \
+                "Halts the engine, releases the feed, and refuses every execution command at the \
+                 executioner: no entry, no exit and no unwind is dispatched while it is engaged. \
+                 It does not flatten anything — a kill taken with exposure open leaves that \
+                 exposure open, and releasing the switch is what lets it be unwound again. The \
                  state survives a restart, so the engine comes back halted."
             }
         }
@@ -112,6 +114,26 @@ impl Settings {
             Switch::TelegramUpdates => self.telegram_updates = value,
             Switch::LiveTrading => self.live_trading = value,
             Switch::Kill => self.kill_switch = value,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Authority {
+    pub(crate) killed: bool,
+    pub(crate) live_permitted: bool,
+}
+
+impl Authority {
+    pub(crate) const KILLED: &'static str =
+        "the kill switch is engaged, so the executioner refuses every command";
+    pub(crate) const LIVE_OFF: &'static str =
+        "live trading is off, so a live order is refused before it is dispatched";
+
+    pub(crate) const fn of(settings: &Settings) -> Self {
+        Self {
+            killed: settings.kill_switch,
+            live_permitted: settings.live_trading,
         }
     }
 }

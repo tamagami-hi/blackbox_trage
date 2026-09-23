@@ -44,7 +44,7 @@ impl Stage {
         }
     }
 
-    const fn reserved_reason(self) -> Option<&'static str> {
+    pub(crate) const fn reserved_reason(self) -> Option<&'static str> {
         match self {
             Self::TradingEngine => Some("the strategy is not built"),
             _ => None,
@@ -181,6 +181,13 @@ impl Pipeline {
             .iter()
             .position(|candidate| *candidate == stage)
             .map_or(Status::Idle, |index| self.stages[index].status)
+    }
+
+    pub(crate) fn detail_of(&self, stage: Stage) -> &str {
+        ORDER
+            .iter()
+            .position(|candidate| *candidate == stage)
+            .map_or("", |index| self.stages[index].detail.as_str())
     }
 }
 

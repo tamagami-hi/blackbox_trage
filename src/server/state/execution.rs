@@ -5,7 +5,9 @@ use tokio::sync::mpsc;
 
 use super::views::EventKind;
 use super::{EngineState, rupee_string};
+use crate::control::Authority;
 use crate::execution::executioner::ExecutionReport;
+use crate::execution::executioner::ExecutionStats;
 use crate::execution::orders::{Command, ResidualBox};
 use crate::execution::recovery::{HeldBox, Recovery};
 
@@ -51,6 +53,8 @@ pub(crate) struct ExecutionView {
     pub(crate) unwinds_accepted: u64,
     pub(crate) unwinds_flattened: u64,
     pub(crate) unwinds_refused_unknown: u64,
+    pub(crate) commands_refused_killed: u64,
+    pub(crate) commands_refused_live_off: u64,
     pub(crate) open_boxes: usize,
     pub(crate) unresolved_boxes: usize,
     pub(crate) awaiting_unwind: usize,
@@ -105,6 +109,30 @@ impl EngineState {
     }
 }
 
+fn announce(snapshot: &mut super::Snapshot, stats: &ExecutionStats, now_ms: i64) {
+    let view = &snapshot.execution;
+    let refusals = [
+        (
+            stats.commands_refused_killed,
+            view.commands_refused_killed,
+            Authority::KILLED,
+        ),
+        (
+            stats.commands_refused_live_off,
+            view.commands_refused_live_off,
+            Authority::LIVE_OFF,
+        ),
+    ];
+    let named: Vec<&'static str> = refusals
+        .iter()
+        .filter(|(now, before, _)| now > before)
+        .map(|(_, _, reason)| *reason)
+        .collect();
+    for reason in named {
+        snapshot.record(EventKind::Problem, reason.to_owned(), now_ms);
+    }
+}
+
 fn residual_rows(boxes: &[ResidualBox]) -> Vec<ResidualBoxView> {
     boxes
         .iter()
@@ -136,13 +164,14 @@ impl EngineState {
         let residual = residual_rows(&report.residual);
         let timings = report.timings.clone();
         let backend = report.backend.clone();
-        self.update(move |snapshot, _| {
+        self.update(move |snapshot, now| {
             for (stage, micros) in &timings {
                 snapshot.latency.record_leg(*stage, *micros);
             }
             for micros in &backend {
                 snapshot.latency.record_backend(*micros);
             }
+            announce(snapshot, &stats, now);
             let view = &mut snapshot.execution;
             view.mode = stats.mode.label();
             view.residual = residual.clone();
@@ -151,6 +180,8 @@ impl EngineState {
             view.unwinds_accepted = stats.unwinds_accepted;
             view.unwinds_flattened = stats.unwinds_flattened;
             view.unwinds_refused_unknown = stats.unwinds_refused_unknown;
+            view.commands_refused_killed = stats.commands_refused_killed;
+            view.commands_refused_live_off = stats.commands_refused_live_off;
             view.journal_records = stats.journal_records as usize;
             view.entries_accepted = stats.entries_accepted;
             view.entries_established = stats.entries_established;
@@ -177,6 +208,10 @@ impl EngineState {
     }
 
     pub(crate) fn request_unwind(&self, intent: &str) -> Result<(), String> {
+        let authority = *self.authority.borrow();
+        if authority.killed {
+            return Err(Authority::KILLED.to_owned());
+        }
         let sender = self
             .execution_commands
             .lock()

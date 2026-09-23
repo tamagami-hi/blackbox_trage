@@ -13,6 +13,7 @@ use super::orders::{
 };
 use super::records::{Event, Intervention, Mode};
 use super::recovery::Recovery;
+use crate::control::Authority;
 use crate::margin::admission::Reservations;
 use crate::margin::budget::Ledger;
 use crate::metrics::latency::LegStage;
@@ -35,6 +36,8 @@ pub(crate) struct ExecutionStats {
     pub(crate) unwinds_accepted: u64,
     pub(crate) unwinds_flattened: u64,
     pub(crate) unwinds_refused_unknown: u64,
+    pub(crate) commands_refused_killed: u64,
+    pub(crate) commands_refused_live_off: u64,
     pub(crate) journal_records: u64,
     pub(crate) failures: u64,
     pub(crate) open_boxes: usize,
@@ -57,6 +60,7 @@ pub(crate) struct Executioner {
     journal: Journal,
     book: Book,
     session: Session,
+    authority: watch::Receiver<Authority>,
     reservations: watch::Sender<Arc<Reservations>>,
     exposure: watch::Sender<Arc<Exposure>>,
     requested: BTreeSet<Arc<str>>,
@@ -68,6 +72,7 @@ impl Executioner {
         day: &str,
         path: std::path::PathBuf,
         mode: Mode,
+        authority: watch::Receiver<Authority>,
         reservations: watch::Sender<Arc<Reservations>>,
         exposure: watch::Sender<Arc<Exposure>>,
     ) -> Result<(Self, Recovery)> {
@@ -90,6 +95,7 @@ impl Executioner {
             journal,
             book,
             session,
+            authority,
             reservations,
             exposure,
             requested: BTreeSet::new(),
@@ -120,6 +126,12 @@ impl Executioner {
 
     async fn accept(&mut self, command: Command) {
         let began = std::time::Instant::now();
+        if let Some(refusal) = self.refusal() {
+            eprintln!("{} for {}: {refusal}", command.label(), command.key());
+            self.session.note_backend(began);
+            self.publish();
+            return;
+        }
         let outcome = match command {
             Command::Enter(order) => self.accept_entry(&order).await,
             Command::Exit(order) => self.accept_exit(&order).await,
@@ -135,6 +147,19 @@ impl Executioner {
         }
         self.session.note_backend(began);
         self.publish();
+    }
+
+    fn refusal(&mut self) -> Option<&'static str> {
+        let authority = *self.authority.borrow_and_update();
+        if authority.killed {
+            self.stats.commands_refused_killed += 1;
+            return Some(Authority::KILLED);
+        }
+        if self.session.mode == Mode::Live && !authority.live_permitted {
+            self.stats.commands_refused_live_off += 1;
+            return Some(Authority::LIVE_OFF);
+        }
+        None
     }
 
     async fn accept_entry(&mut self, order: &EntryOrder) -> Result<()> {

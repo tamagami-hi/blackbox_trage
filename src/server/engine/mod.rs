@@ -10,7 +10,7 @@ use tokio::sync::{mpsc, watch};
 
 use self::cycle::cycle;
 use self::maintenance::{drain_day, ensure_schema};
-use crate::control::Switch;
+use crate::control::{Authority, Switch};
 use crate::dhan_api::instruments::Catalog;
 use crate::dhan_api::pacing::Pacer;
 use crate::execution::executioner::{COMMAND_CAPACITY, Executioner, run as run_executioner};
@@ -40,6 +40,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer) -> Result<()> {
 
     loop {
         if engine.switch_value(Switch::Kill) {
+            engine.execution_blocked(Some(Authority::KILLED));
             engine.halted("the kill switch is engaged; the engine will not cycle");
             loaded_for = None;
             market = None;
@@ -52,6 +53,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer) -> Result<()> {
                 }
             }
         }
+        engine.execution_blocked(None);
 
         ensure_schema(&engine).await;
 
@@ -222,6 +224,7 @@ async fn ensure_execution(
         &day,
         journal_path(&day),
         Mode::Paper,
+        engine.authority(),
         reservations,
         published,
     )

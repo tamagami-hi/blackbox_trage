@@ -1,6 +1,6 @@
 use crate::control::profiles::Profile;
 use crate::control::revisions::{self, Profiles, Refused};
-use crate::control::{self, Switch, SwitchView};
+use crate::control::{self, Authority, Switch, SwitchView};
 
 use super::now_millis;
 use super::views::{EventKind, ProfilesView};
@@ -137,6 +137,7 @@ impl EngineState {
                 now,
             );
         });
+        self.authority.send_replace(Authority::of(&updated));
         self.control_signal.notify_one();
 
         let view = control::view(&updated, &environment)

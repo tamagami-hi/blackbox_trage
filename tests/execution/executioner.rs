@@ -12,6 +12,7 @@ const DAY: &str = "2026-09-23";
 
 struct Bench {
     executioner: Executioner,
+    authority: watch::Sender<Authority>,
     committed: watch::Receiver<Arc<Reservations>>,
     exposure: watch::Receiver<Arc<Exposure>>,
     scratch: tempfile::TempDir,
@@ -20,20 +21,26 @@ struct Bench {
 async fn bench() -> Bench {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
-    let (bench, _) = bench_at(path.clone(), scratch).await;
+    let (bench, _) = bench_at(path.clone(), scratch, Mode::Paper).await;
     bench
 }
 
-async fn bench_at(path: std::path::PathBuf, scratch: tempfile::TempDir) -> (Bench, Recovery) {
+async fn bench_at(
+    path: std::path::PathBuf,
+    scratch: tempfile::TempDir,
+    mode: Mode,
+) -> (Bench, Recovery) {
     let (reservations, committed) = watch::channel(Arc::new(Reservations::default()));
     let (published, exposure) = watch::channel(Arc::new(Exposure::default()));
+    let (authority, guard) = watch::channel(Authority::default());
     let (executioner, recovery) =
-        Executioner::open(DAY, path.clone(), Mode::Paper, reservations, published)
+        Executioner::open(DAY, path.clone(), mode, guard, reservations, published)
             .await
             .expect("the executioner opens");
     (
         Bench {
             executioner,
+            authority,
             committed,
             exposure,
             scratch,
@@ -210,14 +217,14 @@ async fn an_exit_for_a_box_that_is_not_open_is_refused() {
 async fn reopening_the_journal_recovers_the_margin_and_the_next_intent() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
-    let (mut first, fresh) = bench_at(path.clone(), scratch).await;
+    let (mut first, fresh) = bench_at(path.clone(), scratch, Mode::Paper).await;
     assert_eq!(fresh.records, 0);
     first.executioner.accept(entry(&entry_book())).await;
     let written = first.executioner.report().stats.journal_records;
     assert!(written > 0);
     drop(first.executioner);
 
-    let (second, recovery) = bench_at(path, first.scratch).await;
+    let (second, recovery) = bench_at(path, first.scratch, Mode::Paper).await;
     assert_eq!(recovery.records as u64, written);
     assert_eq!(recovery.open.len(), 1);
     assert_eq!(
@@ -237,7 +244,7 @@ async fn reopening_the_journal_recovers_the_margin_and_the_next_intent() {
 async fn a_restart_does_not_reuse_an_intent_identifier() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
-    let (mut first, _) = bench_at(path.clone(), scratch).await;
+    let (mut first, _) = bench_at(path.clone(), scratch, Mode::Paper).await;
     first.executioner.accept(entry(&entry_book())).await;
     let taken = first
         .exposure
@@ -248,7 +255,7 @@ async fn a_restart_does_not_reuse_an_intent_identifier() {
         .expect("the first box is published");
     drop(first.executioner);
 
-    let (mut second, _) = bench_at(path, first.scratch).await;
+    let (mut second, _) = bench_at(path, first.scratch, Mode::Paper).await;
     let mut reused = order(&entry_book()).expect("the fixture prices");
     reused.proposal.identity.box_key = "ANOTHER|2026-10-29|1|2|long".to_owned();
     second
@@ -288,7 +295,8 @@ async fn a_journal_that_will_not_reduce_refuses_to_open() {
 
     let (reservations, _committed) = watch::channel(Arc::new(Reservations::default()));
     let (published, _exposure) = watch::channel(Arc::new(Exposure::default()));
-    let error = Executioner::open(DAY, path, Mode::Paper, reservations, published)
+    let (_authority, guard) = watch::channel(Authority::default());
+    let error = Executioner::open(DAY, path, Mode::Paper, guard, reservations, published)
         .await
         .expect_err("a dispatch without an intent cannot reduce");
     assert!(error.to_string().contains("will not reduce"));
@@ -425,7 +433,7 @@ async fn a_request_for_a_box_that_needs_nothing_is_refused() {
 async fn the_flattened_box_replays_to_the_same_state() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
-    let (mut first, _) = bench_at(path.clone(), scratch).await;
+    let (mut first, _) = bench_at(path.clone(), scratch, Mode::Paper).await;
     let _ = stranded(&mut first).await;
     let residual = first.exposure.borrow_and_update().clone();
     first
@@ -435,7 +443,7 @@ async fn the_flattened_box_replays_to_the_same_state() {
     assert_eq!(first.executioner.report().stats.unwinds_flattened, 1);
     drop(first.executioner);
 
-    let (second, recovery) = bench_at(path, first.scratch).await;
+    let (second, recovery) = bench_at(path, first.scratch, Mode::Paper).await;
     assert!(recovery.unresolved.is_empty());
     assert_eq!(recovery.committed, Some(Money::ZERO));
     assert!(second.exposure.borrow().residual.is_empty());
@@ -479,5 +487,72 @@ async fn every_leg_stage_is_timed_before_any_adapter_could_place_an_order() {
         drained.timings.is_empty() && drained.backend.is_empty(),
         "timings are drained on publication so a ring never counts a sample twice"
     );
+    drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn the_kill_switch_refuses_every_command_at_the_intake() {
+    let mut bench = bench().await;
+    bench.executioner.accept(entry(&entry_book())).await;
+    let established = bench.executioner.report().stats;
+    assert_eq!(established.entries_established, 1);
+    let records_before = established.journal_records;
+
+    bench.authority.send_replace(Authority {
+        killed: true,
+        ..Authority::default()
+    });
+
+    let intent = bench.exposure.borrow_and_update().positions[0]
+        .intent
+        .clone();
+    let position = bench.exposure.borrow_and_update().positions[0].position;
+    for command in [
+        entry(&entry_book()),
+        closing_order(&intent, &position),
+        Command::RequestUnwind(intent.clone()),
+    ] {
+        bench.executioner.accept(command).await;
+    }
+
+    let stats = bench.executioner.report().stats;
+    assert_eq!(stats.commands_refused_killed, 3);
+    assert_eq!(stats.entries_accepted, 1, "no second entry was taken");
+    assert_eq!(stats.exits_accepted, 0, "the exit never reached the book");
+    assert_eq!(stats.unwinds_requested, 0);
+    assert_eq!(
+        stats.journal_records, records_before,
+        "a refused command must write nothing to the journal"
+    );
+    assert_eq!(
+        stats.committed.map(format_rupees).as_deref(),
+        Some("45000.00"),
+        "the open box keeps the margin it holds; a kill refuses, it does not settle"
+    );
+    drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn a_live_command_is_refused_until_live_trading_is_on() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
+    let (mut bench, _) = bench_at(path, scratch, Mode::Live).await;
+
+    bench.executioner.accept(entry(&entry_book())).await;
+    let refused = bench.executioner.report().stats;
+    assert_eq!(refused.commands_refused_live_off, 1);
+    assert_eq!(refused.entries_accepted, 0);
+    assert_eq!(refused.journal_records, 0);
+
+    bench.authority.send_replace(Authority {
+        killed: false,
+        live_permitted: true,
+    });
+    bench.executioner.accept(entry(&entry_book())).await;
+
+    let permitted = bench.executioner.report().stats;
+    assert_eq!(permitted.commands_refused_live_off, 1);
+    assert_eq!(permitted.entries_accepted, 1);
+    assert_eq!(permitted.mode, Mode::Live);
     drop(bench.scratch);
 }

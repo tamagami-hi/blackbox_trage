@@ -398,6 +398,8 @@ export interface ExecutionView {
   unwinds_accepted: number;
   unwinds_flattened: number;
   unwinds_refused_unknown: number;
+  commands_refused_killed: number;
+  commands_refused_live_off: number;
   failures: number;
   open_boxes: number;
   unresolved_boxes: number;

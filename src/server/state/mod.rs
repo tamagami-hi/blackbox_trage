@@ -14,7 +14,7 @@ use std::sync::atomic::AtomicU8;
 use tokio::sync::{Notify, watch};
 
 use crate::control::revisions::{self};
-use crate::control::{self, Environment, Switch};
+use crate::control::{self, Authority, Environment, Switch};
 use crate::execution::orders::Command;
 use crate::market::calendar::Holidays;
 use crate::market::session::{self, MarketState};
@@ -37,6 +37,7 @@ pub(crate) const FEED_SILENCE_LIMIT_MS: u64 = 40_000;
 #[derive(Clone)]
 pub(crate) struct EngineState {
     sender: Arc<watch::Sender<Snapshot>>,
+    authority: Arc<watch::Sender<Authority>>,
     login_request: Arc<AtomicU8>,
     login_signal: Arc<Notify>,
     control_signal: Arc<Notify>,
@@ -83,8 +84,10 @@ impl EngineState {
         initial.profiles = profiles;
         initial.settings = settings;
         let (sender, _) = watch::channel(initial);
+        let (authority, _) = watch::channel(Authority::of(&settings));
         Self {
             sender: Arc::new(sender),
+            authority: Arc::new(authority),
             login_request: Arc::new(AtomicU8::new(0)),
             login_signal: Arc::new(Notify::new()),
             control_signal: Arc::new(Notify::new()),
@@ -109,6 +112,10 @@ impl EngineState {
 
     pub(crate) fn switch_value(&self, switch: Switch) -> bool {
         self.sender.borrow().settings.value(switch)
+    }
+
+    pub(crate) fn authority(&self) -> watch::Receiver<Authority> {
+        self.authority.subscribe()
     }
 
     pub(crate) fn market_state(&self) -> MarketState {

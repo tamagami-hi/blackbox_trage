@@ -367,6 +367,8 @@ export function executionView(overrides: Partial<ExecutionView> = {}): Execution
     unwinds_accepted: 0,
     unwinds_flattened: 0,
     unwinds_refused_unknown: 0,
+    commands_refused_killed: 0,
+    commands_refused_live_off: 0,
     failures: 0,
     open_boxes: 0,
     unresolved_boxes: 0,

@@ -168,3 +168,36 @@ fn an_unknown_field_in_the_file_does_not_discard_the_known_ones() {
     .unwrap();
     assert!(load(&path).value(Switch::Kill));
 }
+
+#[test]
+fn authority_is_projected_from_the_settings_rather_than_stored_beside_them() {
+    let mut settings = Settings::default();
+    assert_eq!(Authority::of(&settings), Authority::default());
+
+    settings.set(Switch::Kill, true);
+    settings.set(Switch::LiveTrading, true);
+    assert_eq!(
+        Authority::of(&settings),
+        Authority {
+            killed: true,
+            live_permitted: true,
+        }
+    );
+
+    settings.set(Switch::TelegramUpdates, true);
+    settings.set(Switch::BrokerAutomatedLogin, true);
+    assert_eq!(
+        Authority::of(&settings),
+        Authority {
+            killed: true,
+            live_permitted: true,
+        },
+        "a switch that does not bear on execution must not change what execution is allowed"
+    );
+
+    assert_ne!(
+        Authority::KILLED,
+        Authority::LIVE_OFF,
+        "two refusals that read the same teach an operator nothing"
+    );
+}
