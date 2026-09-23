@@ -853,11 +853,41 @@ refusal it was trying to communicate.
 
 ### 12c. Open questions on the new switches
 
-- **15:30 versus 15:43.** The engine currently holds the feed until `FEED_CLOSES_AT`
-  (15:43) and resets at 15:45, parking between the market close and the feed close.
-  `EngineAutoStart` turning `EngineRun` off at 15:30 must not be read as closing the socket
-  early — decide deliberately whether `EngineRun` off stops evaluation only, or the feed
-  too, and say which in the switch's description.
+**Decided 2026-09-23: stopping is a drain, not a switch flip.** `EngineRun` is therefore
+not a boolean. It has three states, and the console must show the middle one.
+
+| state | new entries | exits | feed |
+| --- | --- | --- | --- |
+| `Running` | yes | yes | up |
+| `Draining` | **no** | yes, until flat | up |
+| `Stopped` | no | no | released |
+
+**Automatic.** `EngineAutoStart` gains a third edge. At `ENTRIES_CLOSE_AT` (15:20, a new
+constant) it moves `Running` to `Draining`: evaluation stops proposing entries and the
+Watcher keeps monitoring open boxes and signalling exits. At `MARKET_CLOSES_AT` (15:30) it
+moves `Draining` to `Stopped`. The ten-minute window is the budget for getting flat.
+
+**Manual.** Turning `EngineRun` off during market hours moves `Running` to `Draining`
+immediately, not to `Stopped`. It stops evaluating, works the open boxes until flat, and
+only then reaches `Stopped`. An operator who wants to abandon positions rather than close
+them has `Kill`, and that distinction is the whole reason both switches exist.
+
+**The feed stays up through a drain.** Exiting needs prices. `Draining` therefore does not
+release the socket, which fits what the engine already does between 15:30 and
+`FEED_CLOSES_AT` (15:43).
+
+**Not flat at 15:30 is an incident, not a state transition.** 210 of the 215 underlyings
+are physically settled stock options, which is why `MIN_DAYS_TO_EXPIRY = 1` exists at all.
+A box still open when the drain window ends is a delivery obligation forming, so the engine
+must not reach `Stopped` quietly with exposure on the book. It keeps working the exits
+until the feed closes, alerts on Telegram at 15:30 with what remains, and alerts again at
+15:43 if anything survives. Reaching 15:45 with an open box is the loudest event this
+system can raise.
+
+**`Kill` during a drain abandons the position.** That is correct — a kill switch that
+waited for a drain would not be a kill switch — but it means engaging `Kill` with open
+boxes during market hours leaves them open. The switch description must say so, because the
+operator reaching for it in a panic is exactly the one who has not thought it through.
 - **Restart during market hours.** `EngineRun` is persisted like every other switch, so a
   process restarted at 11:00 reads it back and resumes whatever it was. That is the desired
   behaviour and it falls out of persistence rather than needing a rule — but it must be
