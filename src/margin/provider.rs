@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use reqwest::Client;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::cache::MarginKey;
 use crate::dhan_api::dhan_rest_polls::API_BASE;
@@ -39,23 +39,7 @@ pub(crate) struct MultiMarginRequest {
     pub(crate) scrip_list: Vec<LegRequest>,
 }
 
-#[derive(Debug, Deserialize)]
-struct MultiMarginResponse {
-    #[serde(rename = "totalMargin")]
-    total_margin: Option<f64>,
-    #[serde(rename = "totalMarginRequired")]
-    total_margin_required: Option<f64>,
-    #[serde(rename = "total_margin")]
-    total_margin_snake: Option<f64>,
-}
-
-impl MultiMarginResponse {
-    fn total(&self) -> Option<f64> {
-        self.total_margin
-            .or(self.total_margin_required)
-            .or(self.total_margin_snake)
-    }
-}
+const TOTAL_KEYS: [&str; 3] = ["total_margin", "totalMargin", "totalMarginRequired"];
 
 pub(crate) fn build_request(
     client_id: &str,
@@ -88,10 +72,25 @@ pub(crate) fn build_request(
 }
 
 pub(crate) fn read_total(body: &str) -> Result<Money, String> {
-    let parsed: MultiMarginResponse = serde_json::from_str(body)
+    let parsed: serde_json::Value = serde_json::from_str(body)
         .map_err(|error| format!("the margin response could not be read: {error}"))?;
-    let Some(total) = parsed.total() else {
+    let Some((key, found)) = TOTAL_KEYS
+        .iter()
+        .find_map(|key| parsed.get(*key).map(|found| (*key, found)))
+    else {
         return Err("the margin response carried no total".to_owned());
+    };
+    let total = match found {
+        serde_json::Value::Number(number) => number
+            .as_f64()
+            .ok_or_else(|| format!("{key} {number} is not a number this can read"))?,
+        serde_json::Value::String(text) => text.trim().parse::<f64>().map_err(|_| {
+            format!(
+                "{key} {text:?} is a string that does not read as a number",
+                text = text.chars().take(40).collect::<String>()
+            )
+        })?,
+        other => return Err(format!("{key} is {other}, which is not a margin total")),
     };
     if !total.is_finite() || total <= 0.0 {
         return Err(format!(

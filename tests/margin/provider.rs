@@ -70,6 +70,62 @@ fn a_usable_total_is_read_from_any_of_the_documented_field_names() {
 }
 
 #[test]
+fn the_multi_response_reads_as_the_strings_the_vendor_actually_sends() {
+    let documented = r#"{
+        "total_margin": "150000.00",
+        "span_margin": "100000.00",
+        "exposure_margin": "50000.00",
+        "equity_margin": "0.00",
+        "fo_margin": "150000.00",
+        "commodity_margin": "0.00",
+        "currency": "0.00",
+        "hedge_benefit": "25000.00"
+    }"#;
+    assert_eq!(
+        read_total(documented),
+        Ok(Money::from_rupees(150_000)),
+        "the multi endpoint types every total as a string; a parser written for the \
+         single-order endpoint's floats reads nothing at all"
+    );
+
+    for (body, paise) in [
+        (r#"{"total_margin": "41234.56"}"#, 4_123_456),
+        (r#"{"total_margin": " 41234.56 "}"#, 4_123_456),
+        (r#"{"total_margin": "41234.565"}"#, 4_123_457),
+        (r#"{"total_margin": 41234.56}"#, 4_123_456),
+        (r#"{"total_margin": "1e5"}"#, 10_000_000),
+    ] {
+        assert_eq!(
+            read_total(body),
+            Ok(Money::from_paise(paise)),
+            "{body} did not read as {paise} paise"
+        );
+    }
+}
+
+#[test]
+fn a_string_that_is_not_a_number_names_what_it_found() {
+    for body in [
+        r#"{"total_margin": "150,000.00"}"#,
+        r#"{"total_margin": "Rs 150000"}"#,
+        r#"{"total_margin": ""}"#,
+        r#"{"total_margin": "0.00"}"#,
+        r#"{"total_margin": "-1"}"#,
+        r#"{"total_margin": {"amount": "1"}}"#,
+        r#"{"total_margin": ["1"]}"#,
+        r#"{"total_margin": true}"#,
+    ] {
+        let refusal = read_total(body).expect_err("this cannot be a margin total");
+        assert!(!refusal.is_empty(), "{body} was refused without saying why");
+    }
+    let refusal = read_total(r#"{"total_margin": "150,000.00"}"#).expect_err("refused");
+    assert!(
+        refusal.contains("total_margin") && refusal.contains("150,000.00"),
+        "a refusal has to carry the field and the value a live call returned: {refusal}"
+    );
+}
+
+#[test]
 fn a_zero_or_negative_total_is_unknown_and_never_a_free_box() {
     for body in [
         r#"{"totalMargin": 0}"#,
