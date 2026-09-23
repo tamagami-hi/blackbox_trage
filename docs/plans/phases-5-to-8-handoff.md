@@ -76,8 +76,8 @@ the records landed, and finally cuts the tail to show torn-tail detection.
 
 ## 2. Where you are starting
 
-HEAD is `efdc40e`; the working tree is clean.
-**554 Rust tests, 96 console tests, `cargo fmt --check` clean,
+HEAD is the commit that added §5e below; the working tree is clean.
+**573 Rust tests, 96 console tests, `cargo fmt --check` clean,
 `cargo clippy --all-targets --offline -- -D warnings` clean, console typecheck and build
 clean.** Those are the numbers to beat, not regress.
 
@@ -103,7 +103,8 @@ clean.** Those are the numbers to beat, not regress.
 | `src/execution/driver/` | the shared dispatch engine | one path for the Executioner and the walkthrough, so `--paper-box` exercises production code. Every stage boundary is timed |
 | `src/execution/executioner.rs` | the task that owns the journal | spawned per trading day from `engine::run`, so it outlives a feed connection; refuses a duplicate box key; publishes reservations and exposure after every change |
 | `src/execution/paper.rs` | the paper fill model | limit-bounded, partial-capable, and liquidity is owned per `(security_id, side)` so two boxes cannot be filled from the same resting units and a buy cannot consume the bids its own exit needs. No latency, no haircut — optimistic and uncalibrated |
-| `src/dhan_api/orders/` | the `/orders` wire: typed request, defensive reply | the request refuses rather than rounds — a sub-paise limit, an index segment, a correlation id outside 30 characters or the broker's character set. The reply reader treats anything it cannot read as **unknown, never failed**, because a phantom leg costs more than a reconciliation read |
+| `src/dhan_api/orders/` | the `/orders` wire: typed request, defensive reply, the recovery reads | the request refuses rather than rounds — a sub-paise limit, an index segment, a correlation id outside 30 characters or the broker's character set, a market order anywhere but a drain exit. The readers treat anything they cannot read as **unknown, never failed**, and **absence only ever follows from a complete list** — a failed lookup is not evidence an order was never taken. A price from the broker is carried as text until a capture says it can be money |
+| `src/dhan_api/static_ip.rs` | the whitelist assertion | everything that is not a match refuses placement, and an unreadable whitelist is unknown rather than wrong. The seven-day lock is why the date is reported, not just the mismatch |
 | `src/dhan_api/pacing.rs` | the single REST pacer | one scheduler, four windows; every Dhan REST call this process makes asks it first. `background_per_second` is reserved capacity orders can always take, and `Window::new` refuses a window that leaves none |
 | `src/margin/` | budget, cache, admission, provider, Margin Sense | unknown is never zero; margin blocks rather than ranks; nothing reserves at scan time. **Read §6 — this module is known not to work end to end** |
 | `src/control/authority.rs` | `Authority`, `RunState`, `Drain` | `Authority` is **projected** from `Settings` by a `const fn`, never stored beside it, and `RunState` is derived from it plus what is open — there is no third persisted value to fall out of step |
@@ -323,9 +324,9 @@ Built, and why in this order:
   that the rings are already threaded to the console, so the first live order is measured
   instead of being the run where the plumbing gets discovered.
 
-**Phase 6 is paused here, deliberately, by the operator's decision on 2026-09-23.** Steps 1
-and 2 below are done; steps 3 to 5 are **not to be started until a live one-lot capture
-exists.** The reasoning, which the operator asked to be on the record:
+**Phase 6 is paused at placement, deliberately, by the operator's decision on 2026-09-23.**
+Steps 1, 2 and the read half of step 4 are done. **Step 3 and the placement half of step 4
+are not to be started until a live one-lot capture exists.** The reasoning, which the operator asked to be on the record:
 
 - Wrong fill accounting is wrong money, where a transport bug is only a failed request. There
   is no live capture, so every parsing rule for fills would be a guess.
@@ -339,7 +340,11 @@ exists.** The reasoning, which the operator asked to be on the record:
   that.
 
 Run `cargo run -- --order-wire`, place one live one-lot order, and diff the two. §8 of the
-order document lists what only that call can settle.
+order document lists what only that call can settle. **`cargo run -- --order-reads` is the
+other half of the capture** and needs no order at all: it reads today's books on a live
+account, prints exactly what came back, and measures whether `exchangeTradeId` can identify a
+fill. Three of §8's questions may fall out of the reads alone — the `/orders` rate limit, how
+slicing is counted, and the acknowledgement boundary.
 
 Next, when that capture exists, in this order:
 
@@ -370,11 +375,17 @@ Next, when that capture exists, in this order:
    satisfied only by an arm nothing constructs. Build the reader with the writer.
    `Kind::Drain` already exists on the request builder for the market order a drain exit is
    allowed to send; the exit planner that chooses it is part of this work.
-4. **Unknown-order reconciliation.** A dispatch whose reply was lost is unknown, never
-   failed. `GET /orders/{order-id}`, `GET /orders/external/{correlation-id}` and
-   `GET /trades/{order-id}` are the recovery reads; reserve pacer capacity for them, because
-   they run exactly when the order bucket is busiest. `omsErrorCode` and `omsErrorDescription`
-   on an order-book row are where a rejection reason actually appears.
+4. **Unknown-order reconciliation.** The **reads are built** in
+   `src/dhan_api/orders/reads.rs`: `GET /orders`, `GET /orders/{order-id}`,
+   `GET /orders/external/{correlation-id}`, `GET /trades` and `GET /trades/{order-id}`, all
+   through the pacer as `Bucket::Order` at `Priority::Critical` — §10 reserves capacity *for*
+   recovery, so when placement lands it is the **entry** placement that should yield to these,
+   not the reverse. `omsErrorCode` and `omsErrorDescription` carry the real rejection reason.
+   The rule the module is built around: **absence is only ever concluded from a complete
+   list.** `locate` over a whole day's book may answer `Absent`; a single-order lookup never
+   may, whatever it returns, because a wrong `Absent` invents a phantom leg.
+   What remains is the **consumer**: deciding which unresolved legs to ask about, and what to
+   journal from the answer. That is fill accounting, and it is blocked — see §5e.
 5. **The exact pre-dispatch margin call.** §3 and §8 of the margin document: one box, four
    legs, `includePosition: true`, called once by the Executioner immediately before it
    dispatches, and the only place a reservation is taken against an exact figure. This is the
@@ -463,6 +474,42 @@ Left open: **the trade control page does not exist**, so §12a's rule that `Engi
 `EngineAutoStart` and `LiveTrading` are one field rendered on two pages has nothing to render
 twice yet. Whoever builds it must render the same `SwitchView`, and must show `Draining` —
 `WatcherView.run_state` and `run_state_detail` carry it.
+
+## 5e. What the broker's own types have cost, and the one that still blocks fills
+
+Three of Dhan's documented types are now known wrong, and the pattern matters more than any
+one of them: **the parameter tables are a hint, not a contract.** Anything parsed from them
+gets a defensive reader and a refusal, never a coercion.
+
+| Where | The table says | What is true | What it cost |
+| --- | --- | --- | --- |
+| `/margincalculator/multi` | `total_margin` float | JSON string `"150000.00"` | every margin read was `Unknown`; fixed in `21e9339` |
+| `/orders` reply | three statuses | six on placement, seven on a read | an unrecognised status would have read as an error |
+| order row | `averageTradedPrice` integer | cannot be true of an option premium | **still blocking fill accounting** |
+
+**The blocker, precisely.** Journalling a fill needs two things from the broker: a price, and
+an identity to deduplicate on. Neither survives inspection:
+
+- `averageTradedPrice` is documented `integer`. An option premium is not an integer, so either
+  the type is wrong or the units are not rupees, and a parser that guesses gets money wrong.
+- `exchangeTradeId` is the only candidate for a fill identity, and **Dhan's own trade-book
+  sample gives it the same value as `exchangeOrderId`**. An identity that collides with its
+  order cannot distinguish a second fill from a repeat of the first. Dedupe on it as shown and
+  either two fills collapse into one or one is counted twice; both are wrong money.
+
+So `reads.rs` carries both as **the text they arrived as** and never as `Money`.
+`--order-reads` measures the identity question on live rows and prints the verdict; that
+measurement is what unblocks step 3, not a decision.
+
+**Static IP is settled and is not a prerequisite for the reads.** The documentation is precise:
+whitelisting is required for the Order Placement APIs — Orders, Super Order, Forever Order —
+and *fetching order or trade details requires none*. The earlier assumption in this repository
+that it gated the whole phase was wrong in both directions. The IP is whitelisted on the
+dashboard, and `src/dhan_api/static_ip.rs` asserts it at login: it compares both whitelisted
+addresses against `DHAN_STATIC_IP` and reports the date from which either may next be changed,
+because a whitelisted address is locked for seven days and that date is what makes a drift
+fixable on a known day rather than discovered mid-session. Every outcome that is not a match
+refuses placement, and an unreadable whitelist is unknown rather than wrong.
 
 ## 6. Margin is the live problem — read this before touching `src/margin/`
 
@@ -575,9 +622,11 @@ cargo clippy --all-targets --offline -- -D warnings
 cd ui && npm run typecheck && npm test && npm run build
 ```
 
-And the four diagnostics, because they exercise paths no test reaches in the same order:
-`cargo run -- --box-math`, `cargo run -- --paper-box`, `cargo run -- --order-wire`,
-`cargo run --release -- --box-scan`.
+And the four credential-free diagnostics, because they exercise paths no test reaches in the
+same order: `cargo run -- --box-math`, `cargo run -- --paper-box`,
+`cargo run -- --order-wire`, `cargo run --release -- --box-scan`.
+`cargo run -- --order-reads` needs a cached session, so it is the operator's to run, not part
+of the standing sweep.
 
 There is **no coverage tooling configured**. Report test counts and the §19 matrix rows you
 closed by name; do not assert a percentage, and do not install a coverage tool to produce
@@ -660,15 +709,19 @@ Nothing below has been closed. Do not treat any of it as settled.
 - **`docs/PROGRESS.md` and the architecture docs were not updated** across Phases 1 to 6.
   The plan says to update conflicting descriptions only after implementation; that debt is
   outstanding and the operator knows.
-- **No live reply body has been captured.** The reply reader's rules are handwritten from the
-  documentation and from what `/margincalculator/multi` taught us; `--order-wire` exists so a
-  one-lot live order can be diffed against them. §8 of the order document lists what only that
-  call can settle, including whether Dhan wants `quantity` and `price` as numbers or strings.
+- **No live body of any kind has been captured yet.** Every parsing rule in
+  `src/dhan_api/orders/` is handwritten from the documentation and from what
+  `/margincalculator/multi` taught us. `--order-wire` and `--order-reads` exist to be diffed
+  against a real account; until then §8 of the order document is the list of open questions,
+  and §5e is why two of them block money rather than plumbing.
 - ~~**`OrderType::Market` still reaches the wire.**~~ Decided and built: profile validation
   refuses it outright, and the request builder refuses it per leg unless the leg is a drain
   exit. **Nothing yet chooses it** — the exit planner always walks a limit, so the drain path
   that a market order exists for is still priced as a limit. That belongs with the exit planner
   in step 3 of §5c.
+- ~~**Static-IP prerequisites are unverified.**~~ Satisfied: the IP is whitelisted, and the
+  engine asserts it at login rather than assuming it. Whitelisting covers order placement only,
+  so the reconciliation reads never needed it. See §5e.
 - **A drain has never been exercised with a box open in a real session.** Everything in §5d is
   tested against fixtures. The 15:20 edge, the three alerts and the kill drain have never run
   against a live clock with exposure on the book.
