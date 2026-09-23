@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
+use tokio::sync::watch;
 
 use crate::control::Switch;
 use crate::dhan_api::dhan_oauth;
@@ -14,6 +16,9 @@ use crate::dhan_api::instruments::subscription::{
     MAX_PER_CONNECTION, MAX_PER_MESSAGE, Subscription,
 };
 use crate::dhan_api::instruments::{Catalog, build_catalog, load_instrument_master};
+use crate::execution::holdings::Holdings;
+use crate::execution::journal::journal_path;
+use crate::margin::admission::Reservations;
 use crate::market::clock;
 use crate::market::session;
 use crate::market_data::MarketState;
@@ -34,6 +39,7 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
     let mut market: Option<MarketState> = None;
     let mut catalog: Option<Catalog> = None;
     let mut reset_day: Option<i64> = None;
+    let mut holdings: Option<(String, Holdings)> = None;
 
     loop {
         if engine.switch_value(Switch::Kill) {
@@ -52,8 +58,21 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
 
         ensure_schema(&engine).await;
 
+        let committed = match ensure_holdings(&engine, &mut holdings).await {
+            Some(committed) => committed,
+            None => {
+                tokio::select! {
+                    () = tokio::time::sleep(backoff) => {
+                        backoff = (backoff * 2).min(RETRY_MAX);
+                    }
+                    day = wait_for_reset(reset_day) => reset_day = Some(day),
+                }
+                continue;
+            }
+        };
+
         let wake = tokio::select! {
-            result = cycle(&engine, &mut loaded_for, &mut market, &mut catalog) => Wake::Cycle(result),
+            result = cycle(&engine, &mut loaded_for, &mut market, &mut catalog, committed) => Wake::Cycle(result),
             day = wait_for_reset(reset_day) => Wake::Reset(day),
             () = engine.wait_for_control_change() => Wake::Control,
             () = engine.wait_for_login_request() => Wake::Login,
@@ -74,6 +93,7 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
                 let label = crate::market::clock::iso_date(day);
                 println!("End-of-day reset for {label}; releasing the feed and the universe.");
                 drain_day(&engine, &label).await;
+                holdings = None;
                 engine.session_reset(&label);
                 engine.journal_sweep();
                 loaded_for = None;
@@ -216,11 +236,46 @@ async fn wait_for_reset(already_reset: Option<i64>) -> i64 {
     }
 }
 
+async fn ensure_holdings(
+    engine: &EngineState,
+    holdings: &mut Option<(String, Holdings)>,
+) -> Option<watch::Receiver<Arc<Reservations>>> {
+    let day = match crate::market::ist_today() {
+        Ok(day) => day,
+        Err(error) => {
+            eprintln!("the trading day is unreadable, so execution cannot recover: {error:#}");
+            return None;
+        }
+    };
+    if let Some((recovered_for, held)) = holdings.as_ref()
+        && recovered_for == &day
+    {
+        return Some(held.subscribe());
+    }
+
+    match Holdings::recover(&day, &journal_path(&day)).await {
+        Ok((held, recovery)) => {
+            let committed = held.subscribe();
+            println!("{}", recovery.describe());
+            engine.execution_recovered(&recovery);
+            *holdings = Some((day, held));
+            Some(committed)
+        }
+        Err(error) => {
+            let detail = format!("{error:#}");
+            eprintln!("the execution journal for {day} could not be recovered: {detail}");
+            engine.execution_unrecoverable(&day, detail);
+            None
+        }
+    }
+}
+
 async fn cycle(
     engine: &EngineState,
     loaded_for: &mut Option<String>,
     market: &mut Option<MarketState>,
     catalog: &mut Option<Catalog>,
+    committed: watch::Receiver<Arc<Reservations>>,
 ) -> Result<()> {
     engine.set_phase(Phase::Authenticating, "");
 
@@ -305,6 +360,7 @@ async fn cycle(
         &credentials.access_token,
         engine,
         market,
+        committed,
     )
     .await
 }

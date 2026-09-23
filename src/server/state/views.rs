@@ -319,6 +319,7 @@ pub(crate) enum EventKind {
     Feed,
     Catalog,
     Postback,
+    Execution,
     Problem,
 }
 
@@ -330,6 +331,7 @@ impl EventKind {
             Self::Feed => "feed",
             Self::Catalog => "catalog",
             Self::Postback => "postback",
+            Self::Execution => "execution",
             Self::Problem => "problem",
         }
     }

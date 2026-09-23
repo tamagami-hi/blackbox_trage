@@ -42,7 +42,8 @@ pub(crate) struct Watcher {
     positions: Vec<MonitoredBox>,
     margin: MarginCache,
     margin_channels: Option<Channels>,
-    reservations: Reservations,
+    committed: watch::Receiver<Arc<Reservations>>,
+    committed_margin: Option<Money>,
     budget: Budget,
     stats: WatcherStats,
     evaluated_sequence: u64,
@@ -50,7 +51,11 @@ pub(crate) struct Watcher {
 }
 
 impl Watcher {
-    pub(crate) fn new(config: WatcherConfig, margin_settings: MarginSettings) -> Self {
+    pub(crate) fn new(
+        config: WatcherConfig,
+        margin_settings: MarginSettings,
+        committed: watch::Receiver<Arc<Reservations>>,
+    ) -> Self {
         Self {
             stats: WatcherStats {
                 heartbeat_ms: config.heartbeat.as_millis() as u64,
@@ -62,7 +67,8 @@ impl Watcher {
             positions: Vec::new(),
             margin: MarginCache::default(),
             margin_channels: None,
-            reservations: Reservations::default(),
+            committed,
+            committed_margin: None,
             evaluated_sequence: 0,
             universe_version: 0,
         }
@@ -72,8 +78,8 @@ impl Watcher {
         self.budget
     }
 
-    pub(crate) fn committed_margin(&self) -> Option<Money> {
-        self.reservations.committed_total()
+    pub(crate) const fn committed_margin(&self) -> Option<Money> {
+        self.committed_margin
     }
 
     #[cfg(test)]
@@ -144,11 +150,14 @@ impl Watcher {
                 .saturating_sub(1);
         }
 
+        let committed = self.committed.borrow().clone();
+        self.committed_margin = committed.committed_total();
+
         let mut outcome = match plan {
             Some(plan) => {
                 let mut admission = AdmissionState {
                     margin: &mut self.margin,
-                    committed: &self.reservations,
+                    committed: &committed,
                     budget: &self.budget,
                 };
                 evaluate(
@@ -190,7 +199,7 @@ impl Watcher {
         self.stats.monitor = exits.counts;
         self.stats.admission = outcome.admission;
         self.stats.margin = self.margin.stats();
-        self.stats.committed_reservations = self.reservations.len();
+        self.stats.committed_reservations = committed.len();
         self.stats.reserved_this_pass = outcome.reserved_this_pass;
         self.request_estimates();
         self.evaluated_sequence = snapshot.sequence;

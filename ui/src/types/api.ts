@@ -359,6 +359,26 @@ export interface Pipeline {
   stages: StageView[];
 }
 
+export interface HeldBoxView {
+  intent: string;
+  state: string;
+  margin_held: string;
+  filled_units: number[];
+  requested_units: number;
+}
+
+export interface ExecutionView {
+  recovered: boolean;
+  recovery_failed: string | null;
+  day: string | null;
+  journal_records: number;
+  torn_tail: string | null;
+  discarded_bytes: number;
+  committed_margin: string | null;
+  open: HeldBoxView[];
+  unresolved: HeldBoxView[];
+}
+
 export interface Snapshot {
   version: string;
   profile: string;
@@ -374,6 +394,7 @@ export interface Snapshot {
   feed: FeedView;
   evaluation: EvaluationView;
   watcher: WatcherView;
+  execution: ExecutionView;
   profiles_view: ProfilesView;
   login: LoginView;
   market: MarketView | null;

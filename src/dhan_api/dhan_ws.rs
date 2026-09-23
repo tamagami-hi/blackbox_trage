@@ -1,12 +1,15 @@
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::json;
+use tokio::sync::watch;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
 use super::feed_packets::decode_frame;
 use super::instruments::subscription::{MAX_PER_MESSAGE, Subscription};
+use crate::margin::admission::Reservations;
 use crate::margin::sense as margin_sense;
 use crate::market::clock::elapsed_us;
 use crate::market::{clock, session};
@@ -39,6 +42,7 @@ pub(crate) async fn ws_dhan_connection(
     access_token: &str,
     state: &EngineState,
     market: &mut MarketState,
+    committed: watch::Receiver<Arc<Reservations>>,
 ) -> Result<()> {
     let ws_url = format!(
         "{DHAN_WEBSOCKET_URL}?version=2&token={access_token}&clientId={client_id}&authType=2"
@@ -110,7 +114,7 @@ pub(crate) async fn ws_dhan_connection(
                 crate::dhan_api::instruments::segments::ExchangeSegment::NseFno,
                 worker,
             )));
-            let mut watcher = Watcher::new(config, profile.margin);
+            let mut watcher = Watcher::new(config, profile.margin, committed);
             watcher.attach_margin(channels);
             println!(
                 "Box evaluation is on: band {}, {} arm authorising",

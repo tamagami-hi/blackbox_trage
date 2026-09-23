@@ -2,6 +2,7 @@ import type {
   CatalogView,
   EngineEvent,
   EvaluationView,
+  ExecutionView,
   WatcherView,
   ProfilesView,
   MarketDataView,
@@ -352,6 +353,21 @@ export function switches(): SwitchView[] {
   return (Object.keys(SWITCH_LABELS) as SwitchKey[]).map((key) => toggle(key));
 }
 
+export function executionView(overrides: Partial<ExecutionView> = {}): ExecutionView {
+  return {
+    recovered: true,
+    recovery_failed: null,
+    day: "2026-09-17",
+    journal_records: 0,
+    torn_tail: null,
+    discarded_bytes: 0,
+    committed_margin: "0.00",
+    open: [],
+    unresolved: [],
+    ...overrides,
+  };
+}
+
 export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
   return {
     version: "0.1.0",
@@ -368,6 +384,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     feed: feed(),
     evaluation: evaluation(),
     watcher: watcherView(),
+    execution: executionView(),
     profiles_view: profilesView(),
     login: login(),
     market: market(),

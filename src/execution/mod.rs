@@ -1,6 +1,7 @@
 pub(crate) mod book;
 pub(crate) mod boxes;
 pub(crate) mod driver;
+pub(crate) mod holdings;
 pub(crate) mod journal;
 pub(crate) mod legs;
 pub(crate) mod paper;

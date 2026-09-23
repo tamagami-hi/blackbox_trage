@@ -89,6 +89,13 @@ impl Headroom {
     }
 }
 
+#[cfg(test)]
+pub(crate) fn detached() -> tokio::sync::watch::Receiver<Arc<Reservations>> {
+    let (sender, receiver) = tokio::sync::watch::channel(Arc::new(Reservations::default()));
+    drop(sender);
+    receiver
+}
+
 pub(crate) fn admit(
     cache: &mut MarginCache,
     headroom: &Headroom,
