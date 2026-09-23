@@ -175,11 +175,17 @@ services:
       - "127.0.0.1:8080:8080"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Empty on a host that serves no static site: only algo_centrum owns a
+      # public apex, so export stages web/ for it alone. The mount stays for both
+      # because that host's Caddyfile is the only thing that roots anything at
+      # /srv/web, and an unused empty directory costs nothing.
       - ./web:/srv/web:ro
-      # Cloudflare Origin CA pair for console.algogon.xyz. Operator-placed and
-      # never shipped in a bundle, same as .env. Read-only, and the deploy refuses
-      # to run unless both are regular files, because a bind mount of a missing
-      # path silently becomes a directory.
+      # The Cloudflare Origin CA pair for whichever console hostname THIS box
+      # serves — console.algogon.xyz on algo_centrum, console.gtsalgoresearch.online
+      # on algo_centrum_2. Each is issued from its own zone and will not validate
+      # for the other. Operator-placed and never shipped in a bundle, same as .env.
+      # Read-only, and the deploy refuses to run unless both are regular files,
+      # because a bind mount of a missing path silently becomes a directory.
       - ./origin.pem:/etc/caddy/origin.pem:ro
       - ./origin.key:/etc/caddy/origin.key:ro
       - caddy-data:/data
