@@ -76,8 +76,8 @@ the records landed, and finally cuts the tail to show torn-tail detection.
 
 ## 2. Where you are starting
 
-HEAD is the commit that added §5d below; the working tree is clean.
-**546 Rust tests, 96 console tests, `cargo fmt --check` clean,
+HEAD is the commit that rewrote §5d below; the working tree is clean.
+**554 Rust tests, 96 console tests, `cargo fmt --check` clean,
 `cargo clippy --all-targets --offline -- -D warnings` clean, console typecheck and build
 clean.** Those are the numbers to beat, not regress.
 
@@ -106,8 +106,8 @@ clean.** Those are the numbers to beat, not regress.
 | `src/dhan_api/orders/` | the `/orders` wire: typed request, defensive reply | the request refuses rather than rounds — a sub-paise limit, an index segment, a correlation id outside 30 characters or the broker's character set. The reply reader treats anything it cannot read as **unknown, never failed**, because a phantom leg costs more than a reconciliation read |
 | `src/dhan_api/pacing.rs` | the single REST pacer | one scheduler, four windows; every Dhan REST call this process makes asks it first. `background_per_second` is reserved capacity orders can always take, and `Window::new` refuses a window that leaves none |
 | `src/margin/` | budget, cache, admission, provider, Margin Sense | unknown is never zero; margin blocks rather than ranks; nothing reserves at scan time. **Read §6 — this module is known not to work end to end** |
-| `src/control/switches.rs` | the seven switches and `Authority` | `Authority` is **projected** from `Settings` by a `const fn`, never stored beside it; `refusal(switch, settings, environment, wanted)` is the one rule the console and the setter both ask, so a lock cannot be enforced in one and explained in the other |
-| `src/server/engine/schedule.rs` | the two session edges | `next_edge` is pure over `(now, holidays)`; the 09:15 edge is gated by auto start and the 15:30 edge is not, so an engine switch never survives a session |
+| `src/control/switches.rs` | the seven switches, `Authority` and `RunState` | `Authority` is **projected** from `Settings` by a `const fn`, never stored beside it, and `RunState` is derived from it plus what is open — there is no third persisted value to fall out of step. `refusal(switch, settings, environment, wanted)` is the one rule the console and the setter both ask, so a lock cannot be enforced in one and explained in the other |
+| `src/server/engine/schedule.rs` | the four session edges | `next_edge` is pure over `(now, holidays)`; the 09:15 edge is gated by auto start and 15:20, 15:30 and 15:43 are not, so an engine switch never survives a session and a drain that misses its window always alerts |
 | `src/control/` | switches, profile schema, revisions | Save never activates; Apply is a compare-and-swap on the expected revision; validation refuses, never clamps |
 
 ### Facts about the running engine
@@ -132,12 +132,13 @@ clean.** Those are the numbers to beat, not regress.
   trading switch reports unavailable with the reason that only paper execution is built. The
   typed request and the reply parser exist under `src/dhan_api/orders/`, reachable only from
   the `--order-wire` diagnostic; nothing calls them over a socket.
-- **Four switches now have real authority, and the resolution order in §12a of the plan is
-  enforced.** `Kill` refuses every command at the Executioner's intake. `EngineRun` gates the
-  watcher's evaluation pass. `LiveTrading` refuses a live-mode command. `BrokerAutomatedLogin`
-  gates every automated login path, including the forced one. Each refusal is counted and
-  reaches the console; `Authority` is the projection they all read, published on its own
-  `watch` channel and written only where `Settings` is written. See §5d.
+- **Stopping the engine drains the book; it does not strand it.** A `RunState` derived from
+  the switches, the clock and what is open decides whether entries are priced at all and
+  whether an exit is forced regardless of §7.3. `Kill` over live exposure closes the book
+  before it halts; `Kill` over paper halts at once. Entries close at 15:20, the engine stops at
+  15:30, and a drain that has not finished by then alerts three times. Every refusal is counted
+  and reaches the console. **§5d is the section to read before touching any of this**, because
+  §12b of the plan still contains the instruction the operator reversed.
 - **Every Dhan REST call is paced.** One scheduler, four windows, orders prioritised over
   margin and quote work with reserved capacity they can always take. Startup prints the
   bucket `margincalculator` is assumed to occupy, because that assumption is unverified.
@@ -184,7 +185,7 @@ deliver a phase as one commit if it can be split into steps that each compile an
 | Phase | Deliverable | Gate | State |
 | --- | --- | --- | --- |
 | 5 | Durable paper execution | Crash and partial-fill scenarios replay from the journal; paper cannot reach live placement; margin releases on a confirmed close and on nothing else | **Built; three gate criteria accepted by the operator.** §5a and §5b are what it left |
-| 6 | Dhan adapter and recovery | Mocked full lifecycle including races passes; **per-leg dispatch, ACK and fill timings instrumented before the adapter can place anything** | **Part-built. The gate cannot be closed by an implementer** — see §5c |
+| 6 | Dhan adapter and recovery | Mocked full lifecycle including races passes; **per-leg dispatch, ACK and fill timings instrumented before the adapter can place anything** | **Paused at the pure boundary on the operator's decision** — see §5c |
 | 7 | Runtime console | Save→Apply and reconnect verified end to end; no fabricated live values; reduced-motion and narrow-width checks pass | Not started |
 | 8 | Collector and session integration | Outages lose no outcome; nothing unfinished is deleted at feed close or reset; recovery runs at boot | Not started. Recovery at boot already runs, from `Executioner::open` |
 
@@ -321,7 +322,25 @@ Built, and why in this order:
   that the rings are already threaded to the console, so the first live order is measured
   instead of being the run where the plumbing gets discovered.
 
-Next, in this order:
+**Phase 6 is paused here, deliberately, by the operator's decision on 2026-09-23.** Steps 1
+and 2 below are done; steps 3 to 5 are **not to be started until a live one-lot capture
+exists.** The reasoning, which the operator asked to be on the record:
+
+- Wrong fill accounting is wrong money, where a transport bug is only a failed request. There
+  is no live capture, so every parsing rule for fills would be a guess.
+- `averageTradedPrice` is documented as `integer`, which cannot be true for an option premium.
+  That is the **second** confirmed type error in these tables, after
+  `/margincalculator/multi` returning string totals where the single-order endpoint returns
+  floats. Two independent instances means the parameter tables are a hint, not a contract.
+- The three gates that keep a live order impossible — `live_execution_built = false`, so
+  `LiveTrading` cannot be turned on, so `Mode::Live` is never selected — are real, but the top
+  one is a single line from being reachable. Building a placement path behind it is not worth
+  that.
+
+Run `cargo run -- --order-wire`, place one live one-lot order, and diff the two. §8 of the
+order document lists what only that call can settle.
+
+Next, when that capture exists, in this order:
 
 1. ~~**Typed `/orders` requests.**~~ Done in `860086e`. `src/dhan_api/orders/request.rs` builds
    the body from an `Envelope` (segment, product, order type, validity) and a `Leg`; it refuses
@@ -345,6 +364,11 @@ Next, in this order:
    learns only that the broker holds an id, and fills arrive later from postbacks or the
    reconciliation reads in step 4. A seam that pretends live returns fills is a lie, so the
    variant carrying fills should be constructible only by the paper arm.
+   **Steps 3 and 4 are one commit, not two.** Splitting them ships a path that places four
+   real orders and cannot account for them, and the no-dead-code rule would otherwise be
+   satisfied only by an arm nothing constructs. Build the reader with the writer.
+   `Kind::Drain` already exists on the request builder for the market order a drain exit is
+   allowed to send; the exit planner that chooses it is part of this work.
 4. **Unknown-order reconciliation.** A dispatch whose reply was lost is unknown, never
    failed. `GET /orders/{order-id}`, `GET /orders/external/{correlation-id}` and
    `GET /trades/{order-id}` are the recovery reads; reserve pacer capacity for them, because
@@ -361,59 +385,83 @@ Next, in this order:
 prerequisites the operator supplies, and the margin rotation is blocked on live calls the
 operator has not made. Build against mocks, report honestly, and leave the gate open.
 
-## 5d. Switch authority — what §12a and §12b of the plan cost, and what they left
+## 5d. Switch authority and the drain — what §12a to §12c cost, and what they left
 
-§12b was an audit finding, dated 2026-09-23, that three switches lacked the authority the
-console claimed for them. All three are closed, in `f78a9ca` and the commit after it.
+Read §12a, §12b and §12c of the plan first. **§12b's "refuse every `Command`" instruction was
+reversed by the operator in `9643925`**, and this section describes what is built, not what
+that paragraph says.
 
-- **`Kill` now refuses at the Executioner's command intake**, one place, because a
-  per-call-site check is one forgotten site from being a lie. It refuses entries, exits **and
-  unwinds**, and counts each refusal. The route refuses early too, but only so the console
-  answers immediately instead of returning 202 for a command that will be refused; the intake
-  is the authority.
-- **This changed what Kill means, and the description was wrong before.** It claimed Kill
-  closes every open position. It does not and now provably cannot, since it refuses the
-  unwind. A kill taken with exposure open leaves that exposure open, and releasing the switch
-  is what lets the position be unwound. If the operator wants a flattening kill, that is a
-  different switch and a different design — say so rather than loosening this one.
-- **`LiveTrading` has a refusal seam in execution** that today gates nothing, because nothing
-  runs in `Mode::Live`. It is tested by opening an Executioner in `Mode::Live` with the switch
-  off. Phase 6 extends this gate; do not invent a second one beside it.
-- **`BrokerAutomatedLogin` gates every path.** The decision moved into a pure
-  `automation_for(drive, permitted, endpoint)`; the old code chose the endpoint in one match
-  and explained the skip in another, which is exactly how it came to gate one path and explain
-  the other.
+### The run state, and why stopping is not a flip
 
-§12a specified `EngineRun` and `EngineAutoStart`. Both are built, and two readings had to be
-made that the text does not settle:
+`EngineRun` is not a boolean state. What every consumer asks is `RunState`, derived — never
+stored — from `Authority { killed, running, entries_open, live_permitted }` and what is
+actually open:
 
-- **`EngineRun` off stops evaluation, not the feed.** §12c asked which. The feed stays up so
-  the console stays watchable, and because releasing the socket is what Kill does — two
-  switches that do the same thing are one switch too many. The consequence is real: **an open
-  box stops being monitored while the engine is stopped.** The manual unwind still works,
-  which is the escape hatch, and the description says so. Nothing closes a position at 15:30;
-  the profile's close-by minute is 15:15, before the auto stop, which is what makes this
-  coherent.
+| | entries | exits and unwinds | reached when |
+| --- | --- | --- | --- |
+| `Running` | yes | yes | the switch is on, the market is open, before 15:20 |
+| `Draining(Killed)` | no | yes | `Kill` engaged with **live** exposure open |
+| `Draining(EntriesClosed)` | no | yes | 15:20 to 15:30 with anything open |
+| `Draining(Halting)` | no | yes | the switch off, or the session over, with anything open |
+| `Stopped` | no | no | nothing is open, or `Kill` over paper only |
+
+Two enforcement points read it, and both are tested: the watcher suppresses entry pricing and
+forces exits while draining, and the Executioner's intake refuses entries but accepts the
+close. **A kill over paper exposure halts immediately** — paper is fiction, carries no
+delivery obligation, and the residual unwind already frees its margin and box keys.
+
+Everything else follows from that table rather than from a rule: a manual stop at 11:00 drains
+and then stops, a manual stop when flat stops at once, 15:20 to 15:30 is the budget for
+getting flat, and a process started at 16:00 with the switch left on is `Stopped` because the
+market is shut.
+
+### Two readings the documents did not settle
+
+- **`EngineRun` off stops evaluation, not the feed.** §12c asked which; exiting needs prices,
+  and releasing the socket is what `Kill` does — two switches that do the same thing are one
+  too many.
 - **The 15:30 off edge is unconditional; only the 09:15 on edge is gated by
-  `EngineAutoStart`.** §12a says auto start fires twice, then says a manual start with auto
-  start off still ends at 15:30. Both can only be true if the off edge belongs to the session
-  rather than to the switch.
+  `EngineAutoStart`.** §12a says auto start fires twice and also says a manual start with auto
+  start off still ends at 15:30. Both are true only if the off edge belongs to the session.
 
-`Authority { killed, running, live_permitted }` is projected from `Settings` by a `const fn`
-and published on its own `watch` channel, written only where `Settings` is written — there is
-no second copy of a boolean to disagree with the first. `running` is false whenever the market
-is shut or `Kill` is engaged, so the resolution order holds for a process started at 16:00
-with the switch left on.
+### What a drain does to an exit
 
-Both new switches **default on**. A settings file written before they existed described an
-engine that ran, and absent reading as stopped would silently kill a trading session. A test
-pins the `Default` impl equal to the serde defaults, because those are two ways to say the
-same thing and they will drift.
+Exits during either drain ignore §7.3. `evaluate_exit`'s `expiry_safety_active: bool` became
+`Forced`, and `ExitReason::Drain` is new, because a journal that records `EXPIRY_SAFETY` when
+a kill forced the close is lying about why. **An economic reason that fired on its own still
+wins** — the action is identical and the reason is more informative. `Forced` replaced a
+force path that nothing ever set to true, so wiring §7.3's expiry window means re-adding a
+variant and finding the days-to-expiry input; it is no less built than it was.
+
+### A drain that does not finish
+
+Three escalating alerts, on the session walker in `src/server/engine/schedule.rs`: at 15:30
+that the drain did not finish and exits keep being worked, at 15:43 that there is no feed left
+to price a close with, at 15:45 that the reset is releasing execution and nothing inside the
+process can close those boxes afterwards. Each reaches Telegram and the activity journal. They
+fire on the clock rather than on the transition to flat, so a drain finishing at 15:29:59 is
+silent and one finishing at 15:30:01 alerts once.
+
+### The other two switches from §12b
+
+- **`LiveTrading` gates entries only, never a close.** A live entry is refused while the
+  switch is off; an exit never is, because refusing to close real exposure is the failure this
+  whole section exists to prevent. Phase 6 extends this gate rather than adding one beside it.
+- **`BrokerAutomatedLogin` gates every path.** The decision is the pure
+  `automation_for(drive, permitted, endpoint)`; the old code chose the endpoint in one match
+  and explained the skip in another, which is how it came to gate one path and explain the
+  other.
+
+`Authority` is projected from `Settings` by one `const fn` and published on its own `watch`
+channel, written only where `Settings` is written, so there is no second copy of a boolean to
+disagree with the first. Both new switches **default on**: a settings file written before they
+existed described an engine that ran, and absent reading as stopped would silently kill a
+session. A test pins the `Default` impl equal to the serde defaults.
 
 Left open: **the trade control page does not exist**, so §12a's rule that `EngineRun`,
 `EngineAutoStart` and `LiveTrading` are one field rendered on two pages has nothing to render
-twice yet. Whoever builds that page must render the same `SwitchView` rather than add a second
-boolean.
+twice yet. Whoever builds it must render the same `SwitchView`, and must show `Draining` —
+`WatcherView.run_state` and `run_state_detail` carry it.
 
 ## 6. Margin is the live problem — read this before touching `src/margin/`
 
@@ -433,12 +481,15 @@ whose lifetime is the process; the `Watcher` reads it and cannot construct one i
 
 **Still broken, and both are one-line-shaped but Phase-0-gated.**
 
-- `read_total` in `src/margin/provider.rs` parses `total_margin` as `f64`.
-  `/margincalculator/multi` returns it as a **JSON string** — `"150000.00"`. Serde raises a
-  hard type error, so every response becomes `Estimate::Unknown` and every box is
-  `margin_unknown`. The tests passed because the fixtures were written as floats, which
-  tested the author's assumption rather than the vendor's contract. **That is the lesson worth
-  carrying: a parser fixture you authored from the same belief as the parser proves nothing.**
+- ~~`read_total` parses `total_margin` as `f64`.~~ **Fixed, parser only, on the operator's
+  explicit authorisation.** It now walks a `Value` and accepts a string or a number at any of
+  the documented keys, and the documented eight-field multi body from §2 of the margin document
+  reads. **The lesson is still worth carrying: the old fixtures passed because they were
+  authored from the same belief as the parser, so they tested the author rather than the
+  vendor.** `build_request` was deliberately left wrong — it sends `includePositions`, which
+  matches neither of the vendor's two samples, and an `orderType` that is not a documented
+  parameter of either margin endpoint. Fixing the reader does not make the writer right, and
+  §9's Phase 0 questions own the writer.
 - `/fundlimit` is never called, so `Budget::account_available` is never populated and
   `MarginSource::AccountMargin` permanently yields `NoAuthoritativeBudget`. The field name
   is `availabelBalance` — Dhan's own typo — and binding the correct spelling silently
@@ -608,18 +659,18 @@ Nothing below has been closed. Do not treat any of it as settled.
 - **`docs/PROGRESS.md` and the architecture docs were not updated** across Phases 1 to 6.
   The plan says to update conflicting descriptions only after implementation; that debt is
   outstanding and the operator knows.
-- **Nothing monitors an open box while the engine is stopped.** `EngineRun` off skips the
-  evaluation pass, so no exit or unwind signal is produced; a `Kill` refuses even a manual
-  unwind. This follows from §12a's resolution order and is written into both switch
-  descriptions, but it has never been exercised with a box open in a real session.
 - **No live reply body has been captured.** The reply reader's rules are handwritten from the
   documentation and from what `/margincalculator/multi` taught us; `--order-wire` exists so a
   one-lot live order can be diffed against them. §8 of the order document lists what only that
   call can settle, including whether Dhan wants `quantity` and `price` as numbers or strings.
-- **`OrderType::Market` still reaches the wire.** A profile may select it, the builder honours
-  it, and the proposal's arithmetic assumes the limit is what fills. Either the profile should
-  refuse `Market` in validation or the entry gate should price a market fill; refusing it only
-  at dispatch would be a control the console accepts and execution ignores.
+- ~~**`OrderType::Market` still reaches the wire.**~~ Decided and built: profile validation
+  refuses it outright, and the request builder refuses it per leg unless the leg is a drain
+  exit. **Nothing yet chooses it** — the exit planner always walks a limit, so the drain path
+  that a market order exists for is still priced as a limit. That belongs with the exit planner
+  in step 3 of §5c.
+- **A drain has never been exercised with a box open in a real session.** Everything in §5d is
+  tested against fixtures. The 15:20 edge, the three alerts and the kill drain have never run
+  against a live clock with exposure on the book.
 
 ## 11. Traps that cost me time
 
