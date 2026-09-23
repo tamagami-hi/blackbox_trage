@@ -3,10 +3,26 @@
 Authorised scope: Phases 5 through 8 of
 [the watcher plan](depth-aware-watcher-executioner-and-live-console.md). Phase 9 and live
 enablement remain a separate explicit decision by the operator. Phases 1 to 5 are done and
-committed and Phase 6 is part-built; §2 below is what they left you.
+committed, Phase 6 is paused at placement, and **Phase 7 is part-built**; §2 below is what
+they left you.
 
 Where this file and the plan disagree, this file wins. Where the plan and the operator's
 drawing disagree, the plan wins.
+
+## 0. The working agreement, set 2026-09-23
+
+**Collect questions; do not ask them mid-build.** The operator has asked that open questions
+be written down and raised in one pass **after Phase 7 lands**, rather than interrupting the
+work. So when you hit an unknown: take the conservative reading, record the assumption in the
+section it belongs to, add a row to §0a of the plan, and keep going.
+
+Nothing in that list may quietly become a default. An unanswered question either has a safe
+behaviour that is written down, or it blocks the thing that depends on it. And this does not
+extend to anything that would place an order or move money — live enablement is still a
+separate explicit action.
+
+§0a of [the plan](depth-aware-watcher-executioner-and-live-console.md) holds the current
+list and the conservative behaviour taken for each.
 
 ## 1. What to read, and what to disbelieve
 
@@ -42,7 +58,16 @@ drawing disagree, the plan wins.
    **§12a, §12b and §12c of the plan were added after Phase 5** and specify switch authority:
    the resolution order, two new controls, and an audit of three that did not enforce what the
    console claimed. They are built; §5d of this file records what they cost and the two
-   readings the text did not settle.
+   readings the text did not settle. **§12d was added after Phase 7's controls landed** and
+   records what building them settled; §6a of this file is the resume point for that work.
+
+   **§0a of the plan is the question list** the operator asked to be collected rather than
+   raised mid-build — see §0 of this file.
+
+   **§7.4 of the plan changed on 2026-09-23.** Statutory rates are operator-editable, live in
+   the profile, and the card version is a fingerprint of the values rather than a written
+   label. Its old note about "Dhan 0.1% versus Zerodha 0.15% STT" read as a dispute between
+   two brokers and was a dispute between two dates.
 3. **`README.md`** in full. It is the authority on conventions: no comments, where tests
    live, commit discipline, file size.
 
@@ -76,10 +101,22 @@ the records landed, and finally cuts the tail to show torn-tail detection.
 
 ## 2. Where you are starting
 
-HEAD is the commit that added §5e below; the working tree is clean.
-**573 Rust tests, 96 console tests, `cargo fmt --check` clean,
-`cargo clippy --all-targets --offline -- -D warnings` clean, console typecheck and build
-clean.** Those are the numbers to beat, not regress.
+HEAD is `9bdb814`; the working tree is clean.
+**577 Rust tests, 131 console tests, `cargo fmt --check` clean,
+`cargo clippy --all-targets --offline -- -D warnings` clean, console typecheck, test and
+build clean.** Those are the numbers to beat, not regress.
+
+**Read the last five commits before anything else.** They are the current design record and
+they changed things this file used to say:
+
+```
+9bdb814 chore(console): add a launch config for the dev server
+75495b4 feat(console): put live evaluation beside the trade controls
+25b2726 feat(console): build the trade controls page and the profile draft
+a470d4f feat(fees): put the statutory rates in the profile, and correct STT to 0.15%
+7e8a005 feat(execution): send a drain exit to market, and record which type an exit was
+93504e7 revert(dhan): drop the static IP whitelist assertion
+```
 
 ### Built, and the invariant each carries
 
@@ -87,7 +124,7 @@ clean.** Those are the numbers to beat, not regress.
 | --- | --- | --- |
 | `src/strategy/money.rs` | `Price`/`Quantity`/`Money`/`Rate`, checked throughout | `i64` price units at 100,000 per rupee; `i128` totals; no floats in a decision; rounding is half away from zero and explicit per head |
 | `src/strategy/depth.rs` | the fixed-Q five-level walk and the touch-only walk | absent levels are skipped, not trusted; nothing extrapolates past L5; the limit is the worst consumed price on tick, never the VWAP |
-| `src/strategy/fees.rs` | the versioned charge card | `Rate::plus` combines exchange and IPFT **before** rounding; splitting that changes every fee. Version reads `-unverified` and must keep saying so until a contract note confirms it |
+| `src/strategy/fees.rs` | `Tariffs`, `RateCard`, `RateCardVersion` | `Rate::plus` combines exchange and IPFT **before** rounding; splitting that changes every fee. **Rates are operator-editable and live in the profile**, stored as micro-percent (percent x 1,000,000). `RateCard::of` is the only constructor, because the version is a fingerprint of the values and must never be writable beside them |
 | `src/strategy/box_math.rs` | roles, entry predicate, §7.3 exits, `realised_net` | entry is `N_detected >= EntryGate` and nothing else; `realised_net` cannot see a buffer or allowance because they are not parameters. `ClosingLeg` carries the tick-rounded `limit_price`, because an exit cannot be dispatched without one |
 | `src/strategy/oracle.rs` | the deliberately slow reference | it is the equivalence authority for every optimisation. Do not delete it, do not speed it up |
 | `src/strategy/selector.rs` | ATM, window, pairs, recentre | ATM from the ladder's own strikes with the lower tie; clip at chain edges; recentre past 65% of a step |
@@ -102,15 +139,16 @@ clean.** Those are the numbers to beat, not regress.
 | `src/execution/legs.rs` | per-leg quantity ownership | filled units never decrease; fill ids dedupe; a cancelled leg keeps its fills; a late acknowledgement cannot roll the status back |
 | `src/execution/driver/` | the shared dispatch engine | one path for the Executioner and the walkthrough, so `--paper-box` exercises production code. Every stage boundary is timed |
 | `src/execution/executioner.rs` | the task that owns the journal | spawned per trading day from `engine::run`, so it outlives a feed connection; refuses a duplicate box key; publishes reservations and exposure after every change |
-| `src/execution/paper.rs` | the paper fill model | limit-bounded, partial-capable, and liquidity is owned per `(security_id, side)` so two boxes cannot be filled from the same resting units and a buy cannot consume the bids its own exit needs. No latency, no haircut — optimistic and uncalibrated |
+| `src/execution/paper.rs` | the paper fill model | partial-capable, and liquidity is owned per `(security_id, side)` so two boxes cannot be filled from the same resting units and a buy cannot consume the bids its own exit needs. **`take` now takes an `OrderType`**: at a limit the walk stops at the first level worse than the leg's price, at market it takes every level the book shows. Still bounded by five levels. No latency, no haircut — optimistic and uncalibrated |
 | `src/dhan_api/orders/` | the `/orders` wire: typed request, defensive reply, the recovery reads | the request refuses rather than rounds — a sub-paise limit, an index segment, a correlation id outside 30 characters or the broker's character set, a market order anywhere but a drain exit. The readers treat anything they cannot read as **unknown, never failed**, and **absence only ever follows from a complete list** — a failed lookup is not evidence an order was never taken. A price from the broker is carried as text until a capture says it can be money |
-| `src/dhan_api/static_ip.rs` | the whitelist assertion | everything that is not a match refuses placement, and an unreadable whitelist is unknown rather than wrong. The seven-day lock is why the date is reported, not just the mismatch |
 | `src/dhan_api/pacing.rs` | the single REST pacer | one scheduler, four windows; every Dhan REST call this process makes asks it first. `background_per_second` is reserved capacity orders can always take, and `Window::new` refuses a window that leaves none |
 | `src/margin/` | budget, cache, admission, provider, Margin Sense | unknown is never zero; margin blocks rather than ranks; nothing reserves at scan time. **Read §6 — this module is known not to work end to end** |
 | `src/control/authority.rs` | `Authority`, `RunState`, `Drain` | `Authority` is **projected** from `Settings` by a `const fn`, never stored beside it, and `RunState` is derived from it plus what is open — there is no third persisted value to fall out of step |
 | `src/control/switches.rs` | the seven switches and how they persist | `refusal(switch, settings, environment, wanted)` is the one rule the console and the setter both ask, so a lock cannot be enforced in one place and explained in another |
 | `src/server/engine/schedule.rs` | the four session edges | `next_edge` is pure over `(now, holidays)`; the 09:15 edge is gated by auto start and 15:20, 15:30 and 15:43 are not, so an engine switch never survives a session and a drain that misses its window always alerts |
-| `src/control/` | switches, profile schema, revisions | Save never activates; Apply is a compare-and-swap on the expected revision; validation refuses, never clamps |
+| `src/control/` | switches, profile schema, revisions | Save never activates; Apply is a compare-and-swap on the expected revision; validation refuses, never clamps. `Profile` now carries a `tariffs` group, `#[serde(default)]` so a profile saved before it existed loads as the published rates — which is what it was priced with |
+| `ui/src/stores/profile.ts` | the console's profile draft | draft, saved and active are three different things and stay apart. A dirty draft cannot be applied; nothing subscribing to the stream may write the draft; a save sends the whole profile back so a group this build does not know about survives the round trip |
+| `ui/src/components/Field.tsx` | the control primitives | `TypedInput` holds the typed text and commits the parsed value as it parses. Do not "simplify" it to a controlled input bound to the value — see §11 |
 
 ### Facts about the running engine
 
@@ -129,6 +167,12 @@ clean.** Those are the numbers to beat, not regress.
   feed connection and used to lose every committed rupee with it. Recovery replays the day's
   journal **before authentication** and publishes the table, so nothing evaluates against a
   budget that reads free.
+- **The console can edit and apply a profile.** `ui/src/pages/TradeControls.tsx` is page two
+  and every profile group is editable there. Save persists an immutable revision and
+  activates nothing; Apply is a separate action carrying the expected active revision and is
+  refused while the draft is dirty. **Note the consequence for a fresh box:** there is no
+  `data/profiles.json` until one is saved, so the trade page correctly shows its empty state
+  and the engine evaluates nothing.
 - **Nothing can place a live order.** There is no broker client under `src/execution/`, and a
   test greps the core for one. `Environment.live_execution_built` is `false`, so the live
   trading switch reports unavailable with the reason that only paper execution is built. The
@@ -141,6 +185,11 @@ clean.** Those are the numbers to beat, not regress.
   15:30, and a drain that has not finished by then alerts three times. Every refusal is counted
   and reaches the console. **§5d is the section to read before touching any of this**, because
   §12b of the plan still contains the instruction the operator reversed.
+- **A drain exit goes to market.** `ExitReason::Drain` maps to `OrderType::Market` and every
+  other reason to `LIMIT`, in one function, `plan::exit_order_type`. `ExitIntent` carries the
+  resulting `order_type` — it carried none at all before, so an exit was journaled with no
+  statement of what it was sent as. `Kind::for_exit` derives the wire kind from the same
+  reason, because `place` refuses a market order on `Kind::Exit` and the two must agree.
 - **Every Dhan REST call is paced.** One scheduler, four windows, orders prioritised over
   margin and quote work with reserved capacity they can always take. Startup prints the
   bucket `margincalculator` is assumed to occupy, because that assumption is unverified.
@@ -188,19 +237,19 @@ deliver a phase as one commit if it can be split into steps that each compile an
 | --- | --- | --- | --- |
 | 5 | Durable paper execution | Crash and partial-fill scenarios replay from the journal; paper cannot reach live placement; margin releases on a confirmed close and on nothing else | **Built; three gate criteria accepted by the operator.** §5a and §5b are what it left |
 | 6 | Dhan adapter and recovery | Mocked full lifecycle including races passes; **per-leg dispatch, ACK and fill timings instrumented before the adapter can place anything** | **Paused at the pure boundary on the operator's decision** — see §5c |
-| 7 | Runtime console | Save→Apply and reconnect verified end to end; no fabricated live values; reduced-motion and narrow-width checks pass | Not started |
+| 7 | Runtime console | Save→Apply and reconnect verified end to end; no fabricated live values; reduced-motion and narrow-width checks pass | **Part-built.** The trade controls page, the profile draft, every group editable, Save/Reset/Apply, statutory charges, and live evaluation beside the controls. What remains is the E2E — see §6a |
 | 8 | Collector and session integration | Outages lose no outcome; nothing unfinished is deleted at feed close or reset; recovery runs at boot | Not started. Recovery at boot already runs, from `Executioner::open` |
 
 **Phase 7 notes.** §4 of [phases-2-to-8-handoff.md](phases-2-to-8-handoff.md) is the console
-specification and it is detailed — read it rather than the drawing. The wire already carries
-`WatcherView`, `EvaluationView`, `ProfilesView`, `ProposalView`, `ExitSignalView` and
-`ExecutionView`, including both arms' counts side by side, the admission block reasons, the
-budget figures, the execution counters and the residual boxes awaiting an unwind. Money
-crosses as decimal strings. `EngineMasterControl` is page one and must survive unchanged; the
-trade console is page two. Nothing in `ui/src/` has been written for the execution or
-residual views yet — the types exist in `ui/src/types/api.ts` and no component reads them.
-**§12a of the plan binds page two:** `EngineRun`, `EngineAutoStart` and `LiveTrading` appear on
-both pages as the same `SwitchView` posting to the same route, not as a second boolean.
+specification and it is detailed — read it rather than the drawing, and read **§12d of the
+plan** for what building the page actually settled. The wire carries `WatcherView`,
+`EvaluationView`, `ProfilesView`, `ProposalView`, `ExitSignalView` and `ExecutionView`;
+money crosses as decimal strings. `EngineMasterControl` is page one and survives unchanged;
+`TradeControls` is page two, selected by a two-entry nav in `App.tsx` rather than a router.
+**Still unread by any component:** `ExecutionView` and the residual boxes awaiting an unwind.
+**§12a of the plan binds page two:** `EngineRun`, `EngineAutoStart` and `LiveTrading` must
+appear on both pages as the same `SwitchView` posting to the same route, not as a second
+boolean — **and that is not done**; page two carries no switches yet.
 
 **Phase 8 notes.** `migrations/0001_init.sql` declares `box_candidate`, `box_order`,
 `box_fill` and `pnl_day` and nothing writes them. Read them against
@@ -232,6 +281,12 @@ commit bodies; the summary is here because getting them wrong is expensive.
   `D_filled`.
 - **Charges are local, synchronous and versioned, inside the Watcher's net gate.** The
   drawing's Margin Sense node claims otherwise and is stale on that point.
+- **The rates themselves are the operator's, not the build's.** They move by government
+  circular, so they live in the profile as `Tariffs` and change by edit and Apply rather than
+  by deploy. Stored as micro-percent because every source prints a percentage. The card
+  version is **derived from the values** — a written label was honest while the rates were a
+  constant and became a lie the moment they could be edited, because it would have gone on
+  every trade regardless of what was charged.
 - **No gross-edge gate.** The reference system's `minGrossEdge` prefilter is safe only
   while it stays at or below the net gate and nothing enforces that, which is why it is
   dropped rather than tuned.
@@ -373,8 +428,9 @@ Next, when that capture exists, in this order:
    **Steps 3 and 4 are one commit, not two.** Splitting them ships a path that places four
    real orders and cannot account for them, and the no-dead-code rule would otherwise be
    satisfied only by an arm nothing constructs. Build the reader with the writer.
-   `Kind::Drain` already exists on the request builder for the market order a drain exit is
-   allowed to send; the exit planner that chooses it is part of this work.
+   **The exit planner half is now done** (`7e8a005`): `plan::exit_order_type` maps
+   `ExitReason::Drain` to `MARKET`, `Kind::for_exit` derives the matching wire kind, and
+   `ExitIntent` records which it was. What is left here is the seam itself.
 4. **Unknown-order reconciliation.** The **reads are built** in
    `src/dhan_api/orders/reads.rs`: `GET /orders`, `GET /orders/{order-id}`,
    `GET /orders/external/{correlation-id}`, `GET /trades` and `GET /trades/{order-id}`, all
@@ -470,46 +526,52 @@ disagree with the first. Both new switches **default on**: a settings file writt
 existed described an engine that ran, and absent reading as stopped would silently kill a
 session. A test pins the `Default` impl equal to the serde defaults.
 
-Left open: **the trade control page does not exist**, so §12a's rule that `EngineRun`,
-`EngineAutoStart` and `LiveTrading` are one field rendered on two pages has nothing to render
-twice yet. Whoever builds it must render the same `SwitchView`, and must show `Draining` —
-`WatcherView.run_state` and `run_state_detail` carry it.
+Left open: **the trade control page now exists and carries no switches.** §12a's rule that
+`EngineRun`, `EngineAutoStart` and `LiveTrading` are one field rendered on two pages is
+therefore still unmet — page two must render the same `SwitchView` posting to the same route,
+not a second boolean. It *does* already show `Draining`, from `WatcherView.run_state` and
+`run_state_detail`, in the live evaluation panel. See §6a.
 
 ## 5e. What the broker's own types have cost, and the one that still blocks fills
 
-Three of Dhan's documented types are now known wrong, and the pattern matters more than any
-one of them: **the parameter tables are a hint, not a contract.** Anything parsed from them
-gets a defensive reader and a refusal, never a coercion.
+Dhan's documented types are known wrong in several places, and the pattern matters more than
+any one of them: **the parameter tables are a hint, not a contract.** Anything parsed from
+them gets a defensive reader and a refusal, never a coercion.
 
-| Where | The table says | What is true | What it cost |
+| Where | The table says | What is true | State |
 | --- | --- | --- | --- |
-| `/margincalculator/multi` | `total_margin` float | JSON string `"150000.00"` | every margin read was `Unknown`; fixed in `21e9339` |
-| `/orders` reply | three statuses | six on placement, seven on a read | an unrecognised status would have read as an error |
-| order row | `averageTradedPrice` integer | cannot be true of an option premium | **still blocking fill accounting** |
+| `/margincalculator` | `totalMargin` float | genuinely a JSON number | confirmed 2026-09-23 |
+| `/margincalculator/multi` | `total_margin` float | JSON string `"150000.00"` | confirmed; parser accepts either, `21e9339` |
+| `/orders` reply | three statuses | six on placement, seven on a read | handled |
+| order row | `averageTradedPrice` integer | **a decimal** — `1917.45`, `106.49`, `11.03` | **resolved 2026-09-23** |
+| trade row | `exchangeTradeId` a trade identity | equals `exchangeOrderId` in the vendor's own sample | **still blocking fill accounting** |
 
-**The blocker, precisely.** Journalling a fill needs two things from the broker: a price, and
-an identity to deduplicate on. Neither survives inspection:
+**`averageTradedPrice` is settled.** Dhan's Live Order Update document types the same field as
+a float, and real `GET /orders` payloads carry fractional values. Unexecuted orders return
+`0`, which is probably how the schema came to say integer. Parse it as a decimal. Nothing had
+to change — `reads.rs` carries it as the text it arrived as and never coerced — but the Phase 6
+blocker it represented is closed.
 
-- `averageTradedPrice` is documented `integer`. An option premium is not an integer, so either
-  the type is wrong or the units are not rupees, and a parser that guesses gets money wrong.
-- `exchangeTradeId` is the only candidate for a fill identity, and **Dhan's own trade-book
-  sample gives it the same value as `exchangeOrderId`**. An identity that collides with its
-  order cannot distinguish a second fill from a repeat of the first. Dedupe on it as shown and
-  either two fills collapse into one or one is counted twice; both are wrong money.
+**What still blocks, precisely.** Journalling a fill needs a price *and* an identity to
+deduplicate on. The price is now settled; the identity is not. `exchangeTradeId` is the only
+candidate, and **Dhan's own trade-book sample gives it the same value as `exchangeOrderId`**.
+An identity that collides with its order cannot distinguish a second fill from a repeat of the
+first: dedupe on it as shown and either two fills collapse into one or one is counted twice.
+Both are wrong money.
 
-So `reads.rs` carries both as **the text they arrived as** and never as `Money`.
-`--order-reads` measures the identity question on live rows and prints the verdict; that
-measurement is what unblocks step 3, not a decision.
+`--order-reads` measures that question on live rows and prints the verdict. **That measurement
+is what unblocks step 3** — it is a measurement, not a decision, and it is the operator's to
+run.
 
-**Static IP is settled and is not a prerequisite for the reads.** The documentation is precise:
-whitelisting is required for the Order Placement APIs — Orders, Super Order, Forever Order —
-and *fetching order or trade details requires none*. The earlier assumption in this repository
-that it gated the whole phase was wrong in both directions. The IP is whitelisted on the
-dashboard, and `src/dhan_api/static_ip.rs` asserts it at login: it compares both whitelisted
-addresses against `DHAN_STATIC_IP` and reports the date from which either may next be changed,
-because a whitelisted address is locked for seven days and that date is what makes a drift
-fixable on a known day rather than discovered mid-session. Every outcome that is not a match
-refuses placement, and an unreadable whitelist is unknown rather than wrong.
+**Static IP was removed on the operator's instruction (`93504e7`).** The documentation is
+precise: whitelisting is required for the Order Placement APIs — Orders, Super Order, Forever
+Order — and *fetching order or trade details requires none*. The IP is whitelisted on the
+dashboard and the operator did not want the engine asserting it, so
+`src/dhan_api/static_ip.rs`, `Stage::StaticIp`, the `getIP` read and the `LiveTrading`
+availability reason are all gone. `DHAN_STATIC_IP` is left inert in the operator's `.env`
+files. The commit body records why the check existed in case it is ever wanted back: the
+seven-day edit lock means a drifted address cannot be corrected on the day it breaks. **Do not
+reinstate it without being asked.**
 
 ## 6. Margin is the live problem — read this before touching `src/margin/`
 
@@ -574,14 +636,75 @@ nowhere else. That means **the hint channel in `src/margin/sense.rs` and the
 pattern to copy is `market_data::snapshot`'s `watch::Sender<Arc<…>>` with its buffer pool —
 which `Executioner` now also demonstrates for `Reservations` and `Exposure`.
 
-**Do not start rebuilding it.** §9 of the margin document lists the Phase 0 questions, most
-of which need a live call against a real token: which rate-limit bucket `margincalculator`
-occupies, whether `totalMargin` includes premium payable, which of the contradictory request
-field names Dhan accepts, whether the response fields are genuinely strings, and whether
-margin is linear in width. The document says plainly that none of it is worth implementing
-until those are answered, and the answers are to be recorded in its §2 with the raw response,
-dated. **Margin Sense comes after the Phase 6 adapter**, on the operator's explicit
-sequencing.
+**Two of §9's five questions are now closed** (2026-09-23, recorded in §2 of the margin
+document): the multi response *is* string-typed while the single-order endpoint returns real
+numbers, and `read_total` already handles both. **Three remain and all need a live token:**
+which rate-limit bucket `margincalculator` occupies, whether `totalMargin` includes premium
+payable, which of the contradictory request field names Dhan accepts, and whether margin is
+linear in strike width. `build_request` is still wrong — it sends `includePositions`, which
+matches neither vendor sample, and an `orderType` that is not a documented parameter of
+either margin endpoint.
+
+**Do not start rebuilding it.** The document says plainly that none of it is worth
+implementing until those are answered, and the answers are to be recorded in its §2 with the
+raw response, dated. **Margin Sense comes after the Phase 6 adapter**, on the operator's
+explicit sequencing.
+
+## 6a. Phase 7: what is built, and the two defects it found
+
+`ui/src/pages/TradeControls.tsx`, the controls in `ui/src/panels/controls/`, one draft in
+`ui/src/stores/profile.ts`, the primitives in `ui/src/components/Field.tsx`. **§12d of the
+plan is the design record; read it.** What matters for resuming:
+
+- **Three states, held apart in the store rather than in each panel.** A profile is a *draft*
+  on screen, a *saved* immutable revision, and an *active* revision the engine evaluates
+  against — routinely all different. A dirty draft cannot be applied, because Apply names an
+  exact saved revision. Switching profiles is blocked while edits are unsaved.
+- **Nothing subscribing to the stream may write the draft.** The snapshot arrives several
+  times a second. The profile is read once, when the active name first becomes known, and
+  never re-read. A test pushes a fresh snapshot mid-edit and asserts the draft survives.
+- **A control that is not built is rendered, disabled, with the reason.**
+  `multiple_per_underlying`, `account_margin` and a `MARKET` entry all appear that way.
+  Hiding them would let the console disagree with the schema that still refuses them.
+- **A save sends the whole profile back.** The console replaces only the groups it
+  understands; `SavedProfile`'s index signature exists so a group added to the engine but not
+  yet to the console survives the round trip instead of being dropped.
+- **The right column is live evaluation, not the pipeline flowchart.** Both arms' counts with
+  the authorising one marked, the budget and what is committed against it, and the last
+  pass's proposals and exit signals with the rate card version each was priced against. Every
+  number is the engine's, read from the snapshot, **never computed from the draft** — the
+  draft is what *would* apply and those are what the active revision *is* doing, and an
+  operator comparing them is the reason the page holds both.
+
+**Two defects the tests found. Both will be reintroduced by anyone "simplifying" the code:**
+
+- *A controlled input bound to a parsed value cannot be typed into.* Every numeric field
+  rejects what it cannot parse, so an empty box re-renders as the old number and the next
+  keystroke lands inside it — clearing `0.15` and typing `0.2` gives `0.152`. Half a decimal's
+  intermediate states (`0.`, `0.0`, empty) are unparseable and all are on the way somewhere
+  legitimate. `TypedInput` holds the typed text and commits the parsed value as it parses,
+  resyncing only when the value changes from outside. Its effect deliberately does not depend
+  on the text.
+- *A zustand selector ending `?? []` renders forever.* The fallback allocates a new array per
+  call, reference equality reads it as a change, and the component re-renders without end.
+  Select the field, default outside the selector.
+
+**What remains in Phase 7:**
+
+1. **The E2E.** Save through Apply against a running engine, plus the reconnect leg. The unit
+   tests cover every refusal; only a running engine covers the round trip. It needs the engine
+   up *and* a saved profile — there is no `data/profiles.json` on a fresh box.
+2. **The switches on page two.** §12a requires `EngineRun`, `EngineAutoStart` and
+   `LiveTrading` to be the same `SwitchView` on both pages. Page two has none yet.
+3. **`ExecutionView` and the residual boxes.** The types are in `ui/src/types/api.ts` and no
+   component reads them. A residual box awaiting an unwind has no console surface at all,
+   though `POST /api/execution/{intent}/unwind` exists.
+4. **Reduced-motion and narrow-width verification.** The CSS carries a
+   `prefers-reduced-motion` block and a 900px collapse; neither has been checked in a browser
+   against a populated page.
+
+`.claude/launch.json` starts the console dev server on 5179 for a visual check. It runs vite
+only; the engine is separate.
 
 ## 7. Conventions
 
@@ -601,10 +724,12 @@ sequencing.
    that forced the change, what was verified with real numbers, tradeoffs, and corrections.
    Do not restate the diff.
 5. **Files 200–400 lines normally, 800 maximum.** Split a file when your change touches it,
-   not later. Currently over 400 in `src/`: `market_data/state.rs` 609,
-   `strategy/box_math.rs` 482, `server/state/views.rs` 434,
-   `dhan_api/instruments/master.rs` 411, `watcher/evaluator.rs` 408,
-   `strategy/report.rs` 401. `ui/src/types/api.ts` is 463. Test files have been allowed past
+   not later. Over 400 as of `9bdb814`: `market_data/state.rs` 609,
+   **`server/state/views.rs` 581**, **`ui/src/types/api.ts` 574**,
+   `strategy/box_math.rs` 497, `dhan_api/instruments/master.rs` 411,
+   `watcher/evaluator.rs` 409, `dhan_api/dhan_oauth/mod.rs` 402,
+   `strategy/report.rs` 401, `execution/driver/mod.rs` 401. The two in bold grew with the
+   tariff views and are the next extractions due — re-count rather than quoting this. Test files have been allowed past
    it by long precedent — `tests/market_data/state.rs` is 1,157 — but do not add to that.
    Four extractions are in the log as the pattern to follow: `3900182`, `207272e`, `e049301`,
    `c1a376f`.
@@ -663,14 +788,23 @@ Violating any of these fails the pass regardless of test results.
 
 Nothing below has been closed. Do not treat any of it as settled.
 
-- **Tariffs are unverified.** The card is `dhan-nse-options-2026-04-01-unverified`. Its buy
-  leg of 100 at 100.00 totals ₹28.10, matching the reference's published worked example,
-  and its sell differs from that example by exactly the 0.05% sell-STT gap between the two
-  brokers — so it is corroborated, not broker-confirmed. `--box-math` prints it head by
-  head for comparison against a real contract note.
-- **Tick size is read as paise**, a unit Dhan does not document, protected only by a range
-  guard. It now sets the limit price on every entry, exit and unwind leg in the journal, so
-  confirming the unit matters more than it did.
+- **Tariffs are the published rates, not contract-note verified.** Corrected 2026-09-23:
+  STT on an option sale is **0.15%** from 2026-04-01 under the Finance Act 2026, on premium
+  turnover, paid by the seller. The card carried 0.10% — the rate that applied from
+  2024-10-01 to 2026-03-31 — under a version string that already read `2026-04-01`. The
+  walkthrough's realised result moved **1723.01 to 1676.01 on identical fills**; both golden
+  totals in the tests moved with it. Published rates are a stronger source than the guesses
+  they replace and still not a priced fill. `--box-math` prints the card head by head for
+  comparison against a real contract note, and the console labels it unreconciled.
+- **Tick size is settled, and the answer is counter-intuitive — do not "fix" it.**
+  `TICK_SIZE` in the detailed master Dhan ships is **paise**: NSE option rows carry `5.0000`
+  and `1.0000`, while `STRIKE_PRICE` in the same row is rupees (`18950.00000`). One file,
+  two money columns, two units. NSE's contract specification and Dhan's own documentation
+  both describe the tick in rupees (`0.05`), so a reader working from the documents will
+  conclude the parser is wrong. It is not. Converting it to rupees would make every tick
+  ₹5.00, `MAX_TICK_UNITS` would pass it, and every limit price would silently round to the
+  nearest five rupees. The opposite mistake fails loudly, below `MIN_TICK_UNITS`. See §2 of
+  the margin document for the measurement.
 - **Contract multiplier is not carried.** `Q = lot_size × lot_multiplier`. A multiplier
   other than 1 would be silently wrong. Confirm whether Dhan states one separately.
 - **The §3 assumption table is unresolved.** Every row is still "Proposed".
@@ -684,7 +818,9 @@ Nothing below has been closed. Do not treat any of it as settled.
   Nothing under `src/margin/` should be rebuilt before they are answered and recorded.
 - **The funds endpoint is not built**, so `MarginSource::AccountMargin` is permanently
   `NoAuthoritativeBudget`. The field is spelled `availabelBalance`.
-- **The multi-margin response parser is wrong** — `f64` against a string-typed field. See §6.
+- **The multi-margin request writer is wrong** — `includePositions` and an undocumented
+  `orderType`. The *reader* was fixed and is now confirmed correct against both endpoints.
+  See §6.
 - **Margin rotation, the pad, and the published table are not built.** What exists is a
   demand-driven hint channel at concurrency one, now paced, which the margin document
   replaces rather than extends.
@@ -714,14 +850,18 @@ Nothing below has been closed. Do not treat any of it as settled.
   `/margincalculator/multi` taught us. `--order-wire` and `--order-reads` exist to be diffed
   against a real account; until then §8 of the order document is the list of open questions,
   and §5e is why two of them block money rather than plumbing.
-- ~~**`OrderType::Market` still reaches the wire.**~~ Decided and built: profile validation
-  refuses it outright, and the request builder refuses it per leg unless the leg is a drain
-  exit. **Nothing yet chooses it** — the exit planner always walks a limit, so the drain path
-  that a market order exists for is still priced as a limit. That belongs with the exit planner
-  in step 3 of §5c.
-- ~~**Static-IP prerequisites are unverified.**~~ Satisfied: the IP is whitelisted, and the
-  engine asserts it at login rather than assuming it. Whitelisting covers order placement only,
-  so the reconciliation reads never needed it. See §5e.
+- ~~**`OrderType::Market` still reaches the wire.**~~ ~~**Nothing yet chooses it.**~~ Both
+  closed in `7e8a005`. A drain exit goes to market, the choice is derived from `ExitReason` in
+  one place, and `ExitIntent` records it. **One thing stays open:** `place` sends the
+  journaled limit as `price` on a `MARKET` order because the schema requires the field, and
+  whether Dhan wants it zero is §3 of the order document's open question. One live drain
+  settles it.
+- ~~**Static-IP prerequisites are unverified.**~~ Removed on the operator's instruction. See
+  §5e; do not reinstate without being asked.
+- **The console has never rendered a populated trade page in a browser.** The jsdom tests
+  cover every state, and `npm run dev` was opened to confirm the nav and the empty state, but
+  there is no `data/profiles.json` on this box so the populated layout, the reduced-motion
+  block and the 900px collapse are unverified visually.
 - **A drain has never been exercised with a box open in a real session.** Everything in §5d is
   tested against fixtures. The 15:20 edge, the three alerts and the kill drain have never run
   against a live clock with exposure on the book.
@@ -770,6 +910,17 @@ Nothing below has been closed. Do not treat any of it as settled.
   because `Watcher` is what tests construct. The alternative — bundling two unrelated
   parameters into a struct — would have left the gate reachable only through `run`, which no
   test drives.
+- **A controlled React input bound to a parsed value cannot be typed into.** If the field
+  rejects unparseable text, clearing it re-renders the old value and the next keystroke lands
+  inside it. This is not a test artefact; it is what an operator would hit. `TypedInput` in
+  `ui/src/components/Field.tsx` is the fix and its effect must not gain a `text` dependency.
+- **A zustand selector that builds a value renders forever.** `(s) => s.x?.y ?? []` allocates
+  a fresh array per call; the default reference comparison reads every render as a change.
+  Select the field and default outside the selector. The symptom is React's "Maximum update
+  depth exceeded", which points at the store rather than at the selector.
+- **`git rm` is not implied by deleting a file in a script.** Retiring
+  `ui/src/panels/Tariffs.tsx` needed `git add -A` to stage the deletion; a plain `git add` of
+  the new path leaves the old file tracked.
 - **Raw control characters inside a JSON string are not valid JSON.** A fixture built with
   `format!` and a literal `\n` inside quotes tests the not-JSON branch, not the branch you
   meant. Build such bodies with `serde_json::json!` so they are escaped.
