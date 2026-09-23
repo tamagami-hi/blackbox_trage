@@ -756,6 +756,115 @@ liquidity to overlapping paper trades. Optimistic touch-only estimates are label
 
 ## 12. Profiles and every control in the new drawing
 
+### 12a. Switch authority — the resolution order and who may override whom
+
+Added 2026-09-23. This supersedes any earlier text that implies a switch is advisory, and
+it is the specification for two new controls as well as a correction to three existing ones.
+
+**The order. First match wins, evaluated top down.**
+
+| | condition | result |
+| --- | --- | --- |
+| 1 | `Kill` engaged | halted. Nothing cycles, nothing dispatches, every switch below is irrelevant |
+| 2 | outside `09:15–15:30` on a trading day | idle. The engine does not run and `EngineRun` cannot be set |
+| 3 | `EngineRun` on | the engine runs |
+| 4 | `EngineRun` off | idle |
+
+`LiveTrading` appears nowhere in that table on purpose. It never decides whether the engine
+runs, only whether the orders it places are real. It is subordinate to all four rows.
+
+**`EngineRun` is the engine's run-state, not an override above it.**
+
+This is the part most likely to be built wrong. `EngineRun` is not a manual flag consulted
+alongside some separate notion of whether the engine is running — it *is* that notion. The
+console reads engine state by reading this switch, and setting it is how the engine is
+started or stopped. There is exactly one value.
+
+**`EngineAutoStart` is edge-triggered, and it writes `EngineRun`.**
+
+It fires twice a trading day and does nothing in between:
+
+- at `MARKET_OPENS_AT` (09:15) on a trading day, it sets `EngineRun` on
+- at `MARKET_CLOSES_AT` (15:30), it sets `EngineRun` off
+
+That is the whole of its behaviour. It does not hold `EngineRun` at a value, does not
+re-assert it, and does not watch it. The consequences are all intended:
+
+- An operator who turns `EngineRun` off at 11:00 stays off for the rest of the day. Auto
+  start already fired at 09:15 and will not fire again until tomorrow.
+- An operator who turns `EngineRun` on at 11:00 with auto start off runs until 15:30.
+- 15:30 turns `EngineRun` off whoever set it, so a manual start is a today-only decision
+  and cannot latch into tomorrow. There is no expiry rule to write because the close does
+  the work.
+
+**`EngineRun` is locked outside market hours**, through the existing `locked()` and
+`availability()` machinery, with a reason naming the session window. A switch that can be
+set to a state it cannot act on is a switch that lies; refusing is better than accepting
+and ignoring. Non-trading days lock it for the whole day.
+
+**One value, two views.** `EngineRun` and `LiveTrading` both appear on the master control
+page and on the trade control page. They are the same `Settings` field rendered twice,
+posting to the same `/api/control/{switch}`, re-rendering from the same SSE state — not a
+second boolean that means the same thing. Two booleans will disagree, and on the day they
+do, neither page tells the truth.
+
+### 12b. Three existing switches do not have the authority the page claims
+
+Found by audit on 2026-09-23. All three must be closed before the Dhan adapter can place
+anything, because a hierarchy is only as good as its weakest enforcement point.
+
+**`Kill` does not reach the Executioner.** It is enforced where it should be for the
+cycle — `engine::run` races the cycle future against a control change, so any switch change
+drops the cycle, cancels the feed connection and re-checks at the top. That is authority by
+structure and it is correct. But the Executioner is spawned per trading day and
+deliberately outlives a feed connection, so cancellation never reaches it, and the `Kill`
+branch does not clear `execution` the way the reset branch does. `request_unwind` checks no
+switch, so with `Kill` engaged `POST /api/execution/{intent}/unwind` still reaches a live
+Executioner and dispatches. Paper only today, which is the only reason this is a blocker
+rather than an incident.
+
+The check belongs at the Executioner's command intake, refusing every `Command` while
+`Kill` is engaged — one place, for the same reason the cycle's authority lives in the select
+rather than in scattered checks. A per-call-site check is one forgotten site from being a
+lie. Refuse rather than clear: the journal is the thing least worth dropping on a kill.
+
+**`LiveTrading` has no execution-path enforcement.** It is checked once, in
+`http/login.rs`, as a guard on re-login. There is no check in `src/execution/`. Today that
+is safe by absence of a broker client and the Phase 5 gate accepted exactly that reasoning.
+Build the refusal seam now, while it still gates nothing, so Phase 6 extends an existing
+gate instead of inventing one beside the thing it restrains.
+
+**`BrokerAutomatedLogin` does not gate the forced path.** In `dhan_oauth/mod.rs`,
+`LoginDrive::Scheduled` checks the switch and `LoginDrive::Automated` does not — it goes
+straight to `browser::endpoint()`. `POST /api/dhan/login/automated` passes `Automated`
+ungated, so with the switch off that route still drives the sidecar and completes an
+automated login with stored credentials. The failure text at that site reads "automation
+was forced", so this was designed as an operator override of scheduled policy. That design
+is rejected: a switch named *Broker automated login* means no automated login happens by
+any path while it is off. Gate it where the drive is resolved, not in the UI — the route is
+reachable directly. `Manual` and `Cached` keep their behaviour, since neither drives the
+sidecar, and the switch description should say so rather than leave an operator wondering
+whether they can log in at all.
+
+**Every refusal must reach the wire**, the way `unwinds_refused_unknown` does, and
+`stage_blocked` should name the switch as the cause. A command that vanishes silently
+teaches an operator that the console is unreliable, which is more expensive than the
+refusal it was trying to communicate.
+
+### 12c. Open questions on the new switches
+
+- **15:30 versus 15:43.** The engine currently holds the feed until `FEED_CLOSES_AT`
+  (15:43) and resets at 15:45, parking between the market close and the feed close.
+  `EngineAutoStart` turning `EngineRun` off at 15:30 must not be read as closing the socket
+  early — decide deliberately whether `EngineRun` off stops evaluation only, or the feed
+  too, and say which in the switch's description.
+- **Restart during market hours.** `EngineRun` is persisted like every other switch, so a
+  process restarted at 11:00 reads it back and resumes whatever it was. That is the desired
+  behaviour and it falls out of persistence rather than needing a rule — but it must be
+  tested, because the alternative reading, that a restart waits for the next 09:15 edge,
+  leaves a box dead through a trading session.
+
+
 | Section | Control and behavior |
 | --- | --- |
 | Header | Saved-profile dropdown/name; saved and active revisions; one authoritative live execution switch. |
