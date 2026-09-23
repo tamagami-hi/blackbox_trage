@@ -428,12 +428,14 @@
 }
 
 .limits,
+.tariffs,
 .measurements {
   width: 100%;
   border-collapse: collapse;
 }
 
 .limits th,
+.tariffs th,
 .measurements th {
   text-align: left;
   font-weight: 700;
@@ -445,7 +447,8 @@
   border-bottom: 1px solid var(--rule);
 }
 
-.limits td {
+.limits td,
+.tariffs td {
   padding: 0 0.5rem 0 0;
   height: var(--row);
   font-size: var(--fs-body);
@@ -453,6 +456,7 @@
 }
 
 .limits td:first-child,
+.tariffs td:first-child,
 .measurements td:first-child {
   color: var(--dim);
   font-size: var(--fs-label);
@@ -466,7 +470,9 @@
 }
 
 .limits td.n,
-.limits th.n {
+.limits th.n,
+.tariffs td.n,
+.tariffs th.n {
   text-align: right;
   padding-right: 0.75rem;
 }
@@ -809,4 +815,63 @@
   .split {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* ── statutory charges ───────────────────────────────────────────────────── */
+/* Rates are transcribed from NSE and government circulars, so the input is
+   plain text with a decimal keypad rather than a number spinner: a stepper
+   invites nudging a tax rate by an arrow key, which is never what is wanted. */
+.tariffs td:last-child {
+  color: var(--blocked);
+  font-size: var(--fs-micro);
+  white-space: normal;
+}
+
+.tariffs input.rate {
+  width: 7.5rem;
+  padding: 0.1875rem 0.375rem;
+  border: 1px solid var(--rule);
+  background: var(--nested);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-body);
+  text-align: right;
+}
+
+.tariffs input.rate:focus-visible {
+  outline: 2px solid var(--tone);
+  outline-offset: 1px;
+}
+
+.tariffs tr[data-invalid="true"] input.rate {
+  border-color: var(--failed);
+  color: var(--failed);
+}
+
+.panel .actions:has(> button) {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.panel .actions > button {
+  padding: 0.3125rem 0.75rem;
+  border: 1px solid var(--rule);
+  background: var(--nested);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-label);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.panel .actions > button:not(:disabled):hover {
+  border-color: var(--tone);
+  color: var(--tone);
+}
+
+.panel .actions > button:disabled {
+  color: var(--blocked);
+  cursor: not-allowed;
 }

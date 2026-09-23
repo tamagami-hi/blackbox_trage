@@ -9,7 +9,7 @@ use crate::strategy::box_math::{
     Role,
 };
 use crate::strategy::depth::Side;
-use crate::strategy::fees::RateCard;
+use crate::strategy::fees::{RateCard, RateCardVersion};
 use crate::strategy::money::{Money, Price, Quantity};
 
 #[derive(Clone, Debug)]
@@ -50,7 +50,7 @@ pub(crate) struct EntryProposal {
     pub(crate) entry_charges: Money,
     pub(crate) exit_charge_estimate: Money,
     pub(crate) expected_net: Money,
-    pub(crate) rate_card_version: &'static str,
+    pub(crate) rate_card_version: RateCardVersion,
 }
 
 impl EntryProposal {

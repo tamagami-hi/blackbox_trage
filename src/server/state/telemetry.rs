@@ -121,7 +121,7 @@ impl EngineState {
                     .collect(),
                 contract_ids: candidate.contract_ids.to_vec(),
                 margin_required: format_rupees(candidate.margin_required),
-                rate_card_version: candidate.rate_card_version,
+                rate_card_version: candidate.rate_card_version.label(),
             })
             .collect();
         let exits_detail: Vec<ExitSignalView> = outcome

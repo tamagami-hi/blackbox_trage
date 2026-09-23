@@ -121,7 +121,10 @@ fn an_entry_intent_carries_the_tick_rounded_limit_and_the_reference_turnover() {
         intent.expected_net_units,
         placed.proposal.expected_net.units()
     );
-    assert_eq!(intent.rate_card_version, placed.proposal.rate_card_version);
+    assert_eq!(
+        intent.rate_card_version,
+        placed.proposal.rate_card_version.label()
+    );
 }
 
 #[test]

@@ -63,12 +63,51 @@ export interface MarketDataView {
   length_mismatch: number;
 }
 
+export interface TariffRowView {
+  key: string;
+  label: string;
+  micro_percent: number;
+  percent: string;
+  basis: string;
+  source: string;
+}
+
+export interface TariffsView {
+  version: string;
+  brokerage_per_order: string;
+  brokerage_per_order_paise: number;
+  rows: TariffRowView[];
+  contract_note_verified: boolean;
+}
+
 export interface ProfilesView {
   names: string[];
   active_name: string | null;
   active_revision: number | null;
   saved_revision: number | null;
   applied_at_ms: number | null;
+  tariffs: TariffsView | null;
+}
+
+/** Every rate an operator may edit, in the units the profile stores. */
+export interface Tariffs {
+  brokerage_per_order_paise: number;
+  sell_securities_transaction_tax: number;
+  exchange_transaction: number;
+  investor_protection_fund: number;
+  securities_board: number;
+  buy_stamp_duty: number;
+  goods_and_services_tax: number;
+}
+
+/**
+ * The console never builds a profile; it reads one, replaces the tariffs and
+ * sends it back. Every other group is carried opaquely so a field this build
+ * does not know about survives the round trip instead of being dropped.
+ */
+export interface SavedProfile {
+  tariffs?: Tariffs;
+  [group: string]: unknown;
 }
 
 export interface ProposalView {

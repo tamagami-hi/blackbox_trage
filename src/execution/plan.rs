@@ -41,7 +41,7 @@ pub(crate) fn entry_intent(intent: String, mode: Mode, order: &EntryOrder) -> En
         entry_charges_units: proposal.entry_charges.units(),
         exit_charge_estimate_units: proposal.exit_charge_estimate.units(),
         expected_net_units: proposal.expected_net.units(),
-        rate_card_version: proposal.rate_card_version.to_owned(),
+        rate_card_version: proposal.rate_card_version.label(),
         profile_revision: order.profile_revision,
     }
 }

@@ -5,8 +5,12 @@ use crate::strategy::box_math::ExitReason;
 use crate::strategy::money::{Money, format_rupees};
 
 const EXPECTED_RECORDS: usize = 71;
-const SETTLED_REALISED: &str = "1723.01";
-const SETTLED_CHARGES: &str = "356.99";
+// These moved by exactly 47.00 when STT went from 0.10% to the Finance Act 2026
+// rate of 0.15%: the same fills, the same prices, forty-seven rupees less profit.
+// That is the whole reason an unverified rate card is a correctness problem and
+// not a documentation one.
+const SETTLED_REALISED: &str = "1676.01";
+const SETTLED_CHARGES: &str = "403.99";
 
 struct Walked {
     book: Book,

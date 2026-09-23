@@ -188,7 +188,7 @@ async fn a_full_loop_settles_and_releases_the_margin() {
     assert_eq!(stats.open_boxes, 0);
     assert_eq!(stats.unresolved_boxes, 0);
     assert_eq!(stats.committed, Some(Money::ZERO));
-    assert_eq!(format_rupees(stats.realised.realised_gains), "1723.01");
+    assert_eq!(format_rupees(stats.realised.realised_gains), "1676.01");
 
     let committed = bench.committed.borrow_and_update().clone();
     assert_eq!(committed.len(), 0);

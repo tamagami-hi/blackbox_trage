@@ -7,6 +7,7 @@ import { Limits } from "../panels/Limits";
 import { LivePipeline } from "../panels/LivePipeline";
 import { LoginPanel } from "../panels/LoginPanel";
 import { SubscriptionTelemetry } from "../panels/SubscriptionTelemetry";
+import { Tariffs } from "../panels/Tariffs";
 import { TradingEngine } from "../panels/TradingEngine";
 
 export function EngineMasterControl() {
@@ -21,6 +22,7 @@ export function EngineMasterControl() {
       <LatencyUniverse />
       <LivePipeline />
       <TradingEngine />
+      <Tariffs />
       <ActivityLog />
     </div>
   );

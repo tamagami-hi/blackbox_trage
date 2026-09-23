@@ -77,16 +77,7 @@ impl EngineState {
         );
         let profiles = revisions::load(&revisions::path());
         let mut initial = Snapshot::new(now_millis());
-        initial.profiles_view = ProfilesView {
-            names: profiles.names(),
-            active_name: profiles.active_name.clone(),
-            active_revision: profiles.active.map(|active| active.revision),
-            saved_revision: profiles
-                .active_name
-                .as_ref()
-                .and_then(|name| profiles.saved_revision(name)),
-            applied_at_ms: profiles.active.map(|active| active.applied_at_ms),
-        };
+        initial.profiles_view = ProfilesView::of(&profiles);
         initial.profiles = profiles;
         initial.settings = settings;
         let (sender, _) = watch::channel(initial);

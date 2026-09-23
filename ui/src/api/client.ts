@@ -1,5 +1,6 @@
 import type {
   ActivityDay,
+  SavedProfile,
   Liveness,
   LoginRequested,
   Readiness,
@@ -43,6 +44,35 @@ export const api = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ value }),
     }),
+  profile: (name: string) =>
+    request<{ name: string; profile: SavedProfile }>(
+      `/api/profiles/${encodeURIComponent(name)}`,
+    ),
+  saveProfile: (name: string, profile: SavedProfile) =>
+    request<{ saved: boolean; revision: number }>(
+      `/api/profiles/${encodeURIComponent(name)}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(profile),
+      },
+    ),
+  applyProfile: (
+    name: string,
+    revision: number,
+    expectedActiveRevision: number | null,
+  ) =>
+    request<{ applied: boolean; revision: number }>(
+      `/api/profiles/${encodeURIComponent(name)}/apply`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          revision,
+          expected_active_revision: expectedActiveRevision,
+        }),
+      },
+    ),
   activity: (day?: string) =>
     request<ActivityDay>(day === undefined ? "/api/activity" : `/api/activity?day=${day}`),
 };

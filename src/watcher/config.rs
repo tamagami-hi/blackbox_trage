@@ -4,7 +4,7 @@ use super::summaries::Arm;
 use crate::control::profiles::{Band, ExitFloor, Profile};
 use crate::margin::cache::Product;
 use crate::strategy::box_math::{Direction, EntryBudgets, ExitPolicy, FloorBasis};
-use crate::strategy::fees::{DHAN_NSE_OPTIONS, RateCard};
+use crate::strategy::fees::RateCard;
 use crate::strategy::money::{Money, Rate};
 use crate::strategy::selector::ScanBand;
 
@@ -40,7 +40,7 @@ impl WatcherConfig {
                 exit_slippage: Money::from_paise(watcher.exit_slippage_paise),
                 safety_buffer: Money::from_paise(watcher.safety_buffer_paise),
             },
-            card: DHAN_NSE_OPTIONS,
+            card: RateCard::of(&profile.tariffs),
             exit: ExitPolicy {
                 convergence_floor: Money::from_paise(exits.convergence_floor_paise),
                 convergence_fraction: percent(exits.convergence_percent),

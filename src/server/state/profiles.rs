@@ -81,16 +81,7 @@ impl EngineState {
             }
         }
         self.update(move |snapshot, _| {
-            snapshot.profiles_view = ProfilesView {
-                names: profiles.names(),
-                active_name: profiles.active_name.clone(),
-                active_revision: profiles.active.map(|active| active.revision),
-                saved_revision: profiles
-                    .active_name
-                    .as_ref()
-                    .and_then(|name| profiles.saved_revision(name)),
-                applied_at_ms: profiles.active.map(|active| active.applied_at_ms),
-            };
+            snapshot.profiles_view = ProfilesView::of(&profiles);
             snapshot.profiles = profiles.clone();
         });
         Ok(())

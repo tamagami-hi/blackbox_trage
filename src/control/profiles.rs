@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::market::session;
+use crate::strategy::fees::{MAX_MICRO_PERCENT, PUBLISHED_TARIFFS, Tariffs};
 
 pub(crate) const MAX_NAME_BYTES: usize = 48;
 pub(crate) const MIN_HEARTBEAT_MS: u64 = 5;
@@ -8,6 +9,8 @@ pub(crate) const MAX_HEARTBEAT_MS: u64 = 1_000;
 pub(crate) const MAX_LOT_MULTIPLIER: u32 = 100;
 pub(crate) const MAX_POSTBACK_WAIT_MS: u64 = 60_000;
 pub(crate) const MIN_ENTRY_STOP_LEAD_MINUTES: i64 = 5;
+/// A brokerage above this is a transcription error, not a broker's price.
+pub(crate) const MAX_BROKERAGE_PAISE: i64 = 1_000_000;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -118,6 +121,17 @@ pub(crate) struct Profile {
     pub(crate) watcher: WatcherSettings,
     pub(crate) execution: ExecutionSettings,
     pub(crate) exits: ExitSettings,
+    /// Statutory charges, which move by government circular rather than by
+    /// anything this engine does. Held here so a rate change is an edit and an
+    /// Apply rather than a rebuild, and defaulted so a profile saved before this
+    /// group existed still loads — as the published rates, which is what it was
+    /// priced with, since they were compiled in at the time.
+    #[serde(default = "published_tariffs")]
+    pub(crate) tariffs: Tariffs,
+}
+
+fn published_tariffs() -> Tariffs {
+    PUBLISHED_TARIFFS
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -135,6 +149,7 @@ pub(crate) enum Invalid {
     ExpirySafetyOutOfRange,
     DuplicationNotBuilt,
     MarketEntryRefused,
+    TariffOutOfRange(&'static str),
 }
 
 impl Invalid {
@@ -179,6 +194,9 @@ impl Invalid {
             Self::ExpirySafetyOutOfRange => {
                 "expiry_safety_minutes must be between 0 and 360".to_owned()
             }
+            Self::TariffOutOfRange(field) => format!(
+                "{field} is outside what a statutory charge can be. Rates are micro-percent,                  so 0.15% is 150000 and 18% is 18000000; a value entered as a fraction rather                  than a percentage prices every box wrongly and quietly"
+            ),
         }
     }
 }
@@ -248,6 +266,26 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
     }
     if !(0..=360).contains(&exits.expiry_safety_minutes) {
         return Err(Invalid::ExpirySafetyOutOfRange);
+    }
+
+    let tariffs = &profile.tariffs;
+    if !(0..=MAX_BROKERAGE_PAISE).contains(&tariffs.brokerage_per_order_paise) {
+        return Err(Invalid::TariffOutOfRange("brokerage_per_order_paise"));
+    }
+    for (field, value) in [
+        (
+            "sell_securities_transaction_tax",
+            tariffs.sell_securities_transaction_tax,
+        ),
+        ("exchange_transaction", tariffs.exchange_transaction),
+        ("investor_protection_fund", tariffs.investor_protection_fund),
+        ("securities_board", tariffs.securities_board),
+        ("buy_stamp_duty", tariffs.buy_stamp_duty),
+        ("goods_and_services_tax", tariffs.goods_and_services_tax),
+    ] {
+        if !(0..=MAX_MICRO_PERCENT).contains(&value) {
+            return Err(Invalid::TariffOutOfRange(field));
+        }
     }
 
     let open = session::OPEN_MINUTE;

@@ -63,6 +63,47 @@ The documentation also contradicts itself on the multi request. The cURL sample 
 neither — and omits the orders flag. `orderType` is sent but is not a documented parameter
 of either margin endpoint. None of this is resolvable by reading; see §9.
 
+### Settled 2026-09-23, from the vendor's own docs, NSE and real payloads
+
+Three of §9's five rows are closed. The evidence is NSE's and the Income Tax Department's
+published material plus `GET /orders` payloads published by Dhan users, cross-checked
+against the instrument master this engine actually downloads. **Not one of them needed a
+live token**, which is why they could close before Phase 6 finishes.
+
+| Question | Answer | What it changed |
+| --- | --- | --- |
+| Are the multi response fields genuinely strings? | **Yes**, and only on multi. `/margincalculator` returns real JSON numbers; `/margincalculator/multi` returns strings. | Nothing. `read_total` already walks a `Value` and accepts either, so it reads both endpoints. The parser was made general before the reason was known, and the reason turned out to be real. |
+| Is `averageTradedPrice` really an integer? | **No.** Dhan's Live Order Update doc types the same field as a float, and real payloads carry `1917.45`, `106.49`, `11.03`. Unexecuted orders return `0`, which is probably how the schema came to say integer. | Nothing to fix: `reads.rs` carries it as the text it arrived as and never coerces. It does close a Phase 6 blocker — fill accounting may parse it as a decimal. |
+| What unit is `TICK_SIZE`? | **Paise, in the file Dhan ships** — and rupees in Dhan's documentation and in NSE's contract specification. Both are true of different artifacts. | Nothing, and that is the point. See below. |
+
+**The tick-size contradiction, written down because it reads like an error and is not.**
+
+NSE specifies an index-option tick as `0.05`, meaning ₹0.05. Dhan's instrument-list
+documentation describes `TICK_SIZE` the same way. The detailed master CSV this engine
+downloads does not agree with either:
+
+```
+NSE option rows, 2026-09-22 master, TICK_SIZE column
+  71258  5.0000
+   9044  1.0000
+```
+
+Those are paise. ₹5.00 is not a NIFTY option tick; 5 paise is. The same row carries
+`STRIKE_PRICE=18950.00000` in rupees, so **one file encodes two money columns in two
+different units**, and `parse_strike` and `parse_tick_size` differ for that reason.
+
+`parse_tick_size` therefore multiplies by `PAISE_TO_PRICE_UNITS` and is **correct**.
+"Correcting" it to rupees on the strength of the documentation would make every option
+tick ₹5.00 — and `MAX_TICK_UNITS` would pass it, because ₹5 is a plausible tick for
+something. Every limit price on every leg would round to the nearest five rupees,
+silently. The opposite mistake fails loudly: a file carrying `0.05` yields 50 units,
+below `MIN_TICK_UNITS`, and the contract is dropped and counted. That asymmetry is luck
+rather than design and should not be relied on a second time.
+
+**Still open, and still needing a live token:** which rate-limit bucket `margincalculator`
+occupies, whether `totalMargin` includes premium payable, which of the contradictory
+request field names Dhan accepts, and whether margin is linear in strike width.
+
 The docs carry one constraint that shapes the whole design:
 **"Margin values returned are indicative and valid only for the current trading session."**
 Nothing may be cached across a session boundary.

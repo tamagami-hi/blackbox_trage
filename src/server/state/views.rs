@@ -5,6 +5,8 @@ use crate::market::session::MarketState;
 use crate::market_data::{Coverage, Staleness};
 use crate::storage::activity::Severity;
 use crate::storage::db::Health;
+use crate::strategy::fees::{RateCard, Tariffs};
+use crate::strategy::money::{Money, format_rupees};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -131,7 +133,7 @@ pub(crate) struct ProposalView {
     pub(crate) levels_used: Vec<usize>,
     pub(crate) contract_ids: Vec<i32>,
     pub(crate) margin_required: String,
-    pub(crate) rate_card_version: &'static str,
+    pub(crate) rate_card_version: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -150,6 +152,147 @@ pub(crate) struct ProfilesView {
     pub(crate) active_revision: Option<u64>,
     pub(crate) saved_revision: Option<u64>,
     pub(crate) applied_at_ms: Option<i64>,
+    /// The statutory charges the active revision prices with. `None` when no
+    /// revision is active, because there is then no card in force and showing
+    /// the compiled defaults would claim otherwise.
+    pub(crate) tariffs: Option<TariffsView>,
+}
+
+impl ProfilesView {
+    /// Built in one place so the boot path and the save path cannot drift.
+    pub(crate) fn of(profiles: &crate::control::revisions::Profiles) -> Self {
+        Self {
+            names: profiles.names(),
+            active_name: profiles.active_name.clone(),
+            active_revision: profiles.active.map(|active| active.revision),
+            saved_revision: profiles
+                .active_name
+                .as_ref()
+                .and_then(|name| profiles.saved_revision(name)),
+            applied_at_ms: profiles.active.map(|active| active.applied_at_ms),
+            tariffs: profiles
+                .active_profile()
+                .map(|profile| TariffsView::of(&profile.tariffs)),
+        }
+    }
+}
+
+/// One statutory charge, carried twice on purpose.
+///
+/// `micro_percent` is the stored integer an editor must round-trip without loss.
+/// `percent` is the same number formatted the way the source document prints it,
+/// so an operator comparing the console against an NSE page is comparing like
+/// with like instead of decoding a scaled integer.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct TariffRowView {
+    pub(crate) key: &'static str,
+    pub(crate) label: &'static str,
+    pub(crate) micro_percent: i64,
+    pub(crate) percent: String,
+    pub(crate) basis: &'static str,
+    pub(crate) source: &'static str,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct TariffsView {
+    pub(crate) version: String,
+    pub(crate) brokerage_per_order: String,
+    pub(crate) brokerage_per_order_paise: i64,
+    pub(crate) rows: Vec<TariffRowView>,
+    /// Whether these rates have been reconciled against a real contract note.
+    /// Published rates are a strong source and still not a priced fill; the
+    /// console says which it is rather than letting the reader assume.
+    pub(crate) contract_note_verified: bool,
+}
+
+impl TariffsView {
+    pub(crate) fn of(tariffs: &Tariffs) -> Self {
+        Self {
+            version: RateCard::of(tariffs).version.label(),
+            brokerage_per_order: format_rupees(Money::from_paise(
+                tariffs.brokerage_per_order_paise,
+            )),
+            brokerage_per_order_paise: tariffs.brokerage_per_order_paise,
+            rows: vec![
+                row(
+                    "sell_securities_transaction_tax",
+                    "securities transaction tax",
+                    tariffs.sell_securities_transaction_tax,
+                    "premium turnover, sell legs only",
+                    "NSE / Finance Act 2026, effective 2026-04-01",
+                ),
+                row(
+                    "exchange_transaction",
+                    "exchange transaction charge",
+                    tariffs.exchange_transaction,
+                    "premium turnover, both sides",
+                    "NSE",
+                ),
+                row(
+                    "investor_protection_fund",
+                    "investor protection fund",
+                    tariffs.investor_protection_fund,
+                    "premium turnover, both sides",
+                    "NSE",
+                ),
+                row(
+                    "securities_board",
+                    "SEBI turnover fee",
+                    tariffs.securities_board,
+                    "premium turnover, both sides",
+                    "SEBI",
+                ),
+                row(
+                    "buy_stamp_duty",
+                    "stamp duty",
+                    tariffs.buy_stamp_duty,
+                    "premium turnover, buy legs only",
+                    "state stamp duty, buy side",
+                ),
+                row(
+                    "goods_and_services_tax",
+                    "GST",
+                    tariffs.goods_and_services_tax,
+                    "brokerage + exchange + SEBI, not on STT or stamp duty",
+                    "GST Council",
+                ),
+            ],
+            contract_note_verified: false,
+        }
+    }
+}
+
+fn row(
+    key: &'static str,
+    label: &'static str,
+    micro_percent: i64,
+    basis: &'static str,
+    source: &'static str,
+) -> TariffRowView {
+    TariffRowView {
+        key,
+        label,
+        micro_percent,
+        percent: format_micro_percent(micro_percent),
+        basis,
+        source,
+    }
+}
+
+/// Renders micro-percent the way the source documents print it: 150000 reads as
+/// `0.15%`, 35030 as `0.03503%`, 18000000 as `18%`. Trailing zeroes are dropped
+/// so a rate is not made to look more precise than it is.
+pub(crate) fn format_micro_percent(micro_percent: i64) -> String {
+    let whole = micro_percent / 1_000_000;
+    let fraction = (micro_percent % 1_000_000).unsigned_abs();
+    if fraction == 0 {
+        return format!("{whole}");
+    }
+    let mut digits = format!("{fraction:06}");
+    while digits.ends_with('0') {
+        digits.pop();
+    }
+    format!("{whole}.{digits}")
 }
 
 #[derive(Clone, Debug, Default, Serialize)]

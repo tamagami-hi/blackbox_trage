@@ -5,6 +5,7 @@ import type {
   ExecutionView,
   WatcherView,
   ProfilesView,
+  TariffsView,
   MarketDataView,
   MarketView,
   SwitchKey,
@@ -72,6 +73,36 @@ export function evaluation(
   };
 }
 
+export function tariffsView(
+  overrides: Partial<TariffsView> = {},
+): TariffsView {
+  return {
+    version: "tariff-0000000000000000",
+    brokerage_per_order: "20.00",
+    brokerage_per_order_paise: 2_000,
+    contract_note_verified: false,
+    rows: [
+      {
+        key: "sell_securities_transaction_tax",
+        label: "securities transaction tax",
+        micro_percent: 150_000,
+        percent: "0.15",
+        basis: "premium turnover, sell legs only",
+        source: "NSE / Finance Act 2026, effective 2026-04-01",
+      },
+      {
+        key: "goods_and_services_tax",
+        label: "GST",
+        micro_percent: 18_000_000,
+        percent: "18",
+        basis: "brokerage + exchange + SEBI",
+        source: "GST Council",
+      },
+    ],
+    ...overrides,
+  };
+}
+
 export function profilesView(
   overrides: Partial<ProfilesView> = {},
 ): ProfilesView {
@@ -81,6 +112,7 @@ export function profilesView(
     active_revision: null,
     saved_revision: null,
     applied_at_ms: null,
+    tariffs: null,
     ...overrides,
   };
 }

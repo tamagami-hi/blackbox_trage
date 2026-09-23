@@ -2,12 +2,40 @@ use super::*;
 use crate::strategy::money::format_rupees;
 
 #[test]
-fn the_pinned_version_says_it_is_unverified() {
-    assert_eq!(DHAN_NSE_OPTIONS.version, DHAN_NSE_OPTIONS_UNVERIFIED);
-    assert!(
-        DHAN_NSE_OPTIONS.version.contains("unverified"),
-        "the version travels with every decision, so it must not read as authoritative"
-    );
+fn the_version_is_derived_from_the_rates_and_moves_when_any_of_them_does() {
+    let published = RateCard::of(&PUBLISHED_TARIFFS);
+    assert_eq!(published.version, DHAN_NSE_OPTIONS.version);
+
+    let fields: [fn(&mut Tariffs); 7] = [
+        |t| t.brokerage_per_order_paise += 1,
+        |t| t.sell_securities_transaction_tax += 1,
+        |t| t.exchange_transaction += 1,
+        |t| t.investor_protection_fund += 1,
+        |t| t.securities_board += 1,
+        |t| t.buy_stamp_duty += 1,
+        |t| t.goods_and_services_tax += 1,
+    ];
+    for (at, nudge) in fields.into_iter().enumerate() {
+        let mut moved = PUBLISHED_TARIFFS;
+        nudge(&mut moved);
+        assert_ne!(
+            RateCard::of(&moved).version,
+            published.version,
+            "field {at} changed the rates without changing the version, so a journal \
+             record would claim a card it was not priced with"
+        );
+    }
+}
+
+#[test]
+fn the_published_stt_is_the_finance_act_2026_rate_and_not_either_older_one() {
+    // 0.0625% until 2024-09-30, 0.10% until 2026-03-31, 0.15% from 2026-04-01.
+    // A card carrying an older rate under-prices every short leg.
+    assert_eq!(PUBLISHED_TARIFFS.sell_securities_transaction_tax, 150_000);
+
+    let sold = LegCharges::of(&DHAN_NSE_OPTIONS, Side::Sell, Money::from_rupees(100_000))
+        .expect("the leg prices");
+    assert_eq!(format_rupees(sold.securities_transaction_tax), "150.00");
 }
 
 #[test]
@@ -30,9 +58,9 @@ fn the_same_sell_leg_differs_from_the_buy_leg_only_by_stt_and_stamp_duty() {
     let buy = LegCharges::of(&DHAN_NSE_OPTIONS, Side::Buy, turnover).expect("the buy prices");
     let sell = LegCharges::of(&DHAN_NSE_OPTIONS, Side::Sell, turnover).expect("the sell prices");
 
-    assert_eq!(format_rupees(sell.securities_transaction_tax), "10.00");
+    assert_eq!(format_rupees(sell.securities_transaction_tax), "15.00");
     assert_eq!(format_rupees(sell.stamp_duty), "0.00");
-    assert_eq!(format_rupees(sell.total), "37.80");
+    assert_eq!(format_rupees(sell.total), "42.80");
 
     assert_eq!(buy.brokerage, sell.brokerage);
     assert_eq!(buy.exchange_transaction, sell.exchange_transaction);
@@ -46,8 +74,8 @@ fn stt_rounds_to_the_nearest_rupee_and_every_other_head_to_the_paise() {
         .expect("the leg prices");
     assert_eq!(
         format_rupees(charges.securities_transaction_tax),
-        "10.00",
-        "10.36 rounds down to the rupee rather than staying in paise"
+        "16.00",
+        "15.54 rounds to the nearest rupee rather than staying in paise"
     );
     assert_eq!(format_rupees(charges.exchange_transaction), "3.68");
 }

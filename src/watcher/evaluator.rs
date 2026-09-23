@@ -12,6 +12,7 @@ use crate::margin::cache::{MarginCache, MarginKey};
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::strategy::box_math::{BOX_LEGS, Direction, Role, expected_net, signed_payoff};
 use crate::strategy::depth::SideSummary;
+use crate::strategy::fees::RateCardVersion;
 use crate::strategy::money::{Money, Quantity};
 use crate::strategy::selector::ScanPlan;
 
@@ -63,7 +64,7 @@ pub(crate) struct Candidate {
     pub(crate) contract_ids: [i32; BOX_LEGS],
     pub(crate) legs_at: [usize; BOX_LEGS],
     pub(crate) tick_size_units: i64,
-    pub(crate) rate_card_version: &'static str,
+    pub(crate) rate_card_version: RateCardVersion,
 }
 
 impl Candidate {

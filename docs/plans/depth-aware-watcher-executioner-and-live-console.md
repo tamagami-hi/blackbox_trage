@@ -17,10 +17,32 @@ has been built against this document.
 | §5 wire prices validated before conversion | **Done on both paths.** The REST spot poll now validates through `to_price_units` as the feed already did, instead of accepting any positive float. |
 | §7.1 malformed depth ordering handled explicitly, not trusted | **Done at the decoder.** A Full packet whose bids stop descending or asks stop ascending is refused and counted as `depth_unordered`; the contract keeps its previous book and ages out of liveness. |
 | §6 catalog available for re-centring | **Prerequisite done.** The `Catalog` is retained for the trading day instead of dropped after the band, so the full ladder is in memory. Re-centring itself is not built. |
-| §18 Phase 0 | **Partial.** Tick-size unit evidence recorded. The §3 assumption table is still unresolved and tariff evidence is not recorded, so Phase 0 is not closed. |
+| §18 Phase 0 | **Partial, and materially further on (2026-09-23).** Four contract questions closed from published sources with no live token: the multi-margin string typing, `averageTradedPrice` being a decimal and not the documented integer, the `TICK_SIZE` unit, and the current STT rate. Statutory rates are now operator-editable and carry a derived version. Still open: the §3 assumption table, contract-note verification of the rate card, the contract multiplier, and four margin questions that need a live call. |
 
 Verified on the real 207,159-row master: 118,884 option contracts, unchanged, so the new
 strictness drops nothing on current data. 236 Rust tests, 96 console tests, clippy clean.
+
+## 0a. How this plan is being worked, from 2026-09-23
+
+**Questions are collected, not asked.** The operator has asked that open questions be
+noted here and raised in one pass **after Phase 7 lands**, rather than interrupting the
+build. So work continues past an unknown by taking the conservative reading, recording the
+assumption in the section it belongs to, and adding a row to the list below. Nothing in
+that list may silently become a default: an unanswered question either has a safe
+behaviour that is written down, or it blocks the thing that depends on it.
+
+This does not extend to anything that would place an order or move money. Live enablement
+remains a separate explicit action, as §18 has always said.
+
+### Held for the operator, to raise after Phase 7
+
+| # | Question | Conservative behaviour taken meanwhile |
+| --- | --- | --- |
+| 1 | Is the rate card correct against a real contract note? | Published rates are used and the console labels them unreconciled. |
+| 2 | Does Dhan state a contract multiplier separately from lot size? | `Q = lot_size x lot_multiplier` with multiplier 1; any other value would be silently wrong. |
+| 3 | Must `price` be zero on a `MARKET` order? | The journaled limit is sent, because the schema requires the field. One live drain settles it. |
+| 4 | The four margin questions in §9 of the margin document. | Nothing under `src/margin/` is rebuilt. |
+| 5 | The §3 assumption table rows still marked Proposed. | Each stays a visible profile choice, never a hidden default. |
 
 Decided and landed during the audit that produced `5f1b416`, **not present in this plan**:
 
@@ -521,6 +543,34 @@ explicit rounding. Fee heads: brokerage, sell-side STT, exchange/IPFT, SEBI, buy
 stamp duty, GST on the appropriate charge base. Pin the charge version on each decision.
 Verify current rates and rounding with Dhan/NSE evidence before live enablement;
 historical Dhan 0.1% versus Zerodha 0.15% STT defaults are not current tariff authority.
+
+**Rates are operator-editable and live in the profile. Built 2026-09-23.**
+
+The note above about "Dhan 0.1% versus Zerodha 0.15%" read as a dispute between two
+brokers and was in fact a dispute between two dates. STT on an option sale was 0.0625%
+to 2024-09-30, 0.10% to 2026-03-31, and **0.15% from 2026-04-01** under the Finance Act
+2026, charged on premium turnover and payable by the seller. The card carried 0.10% while
+its own version string read `2026-04-01` — correctly labelled, wrongly valued, which is
+the hardest kind of error to see. The corrected rate moves the walkthrough's realised
+result from ₹1,723.01 to ₹1,676.01 on identical fills: forty-seven rupees that were never
+ours, on one box.
+
+That is why these rates no longer live in the binary. They move by government circular,
+not by anything this engine does, so they sit in the profile as `Tariffs` and change by
+edit and Apply rather than by deploy. They are stored as **micro-percent** — percent x
+1,000,000 — because every source prints a percentage and an operator transcribing a
+circular should type what the page says.
+
+**The version is now derived, not written.** A hand-written label was honest while the
+rates were a constant and became a lie the moment they could be edited: it would have gone
+on every trade regardless of what was charged. `RateCardVersion` is a fingerprint of the
+values, so changing any rate changes the version, and no journal record can claim a card
+it was not priced with. `RateCard::of` is the only constructor, so the two cannot drift.
+
+**Phase 0's tariff row is not closed.** These are the *published* rates, which is a
+stronger source than the guesses they replace and still not a priced fill. A contract note
+is the only thing that catches a head nobody modelled, and the console says which of the
+two it is holding rather than letting the reader assume.
 
 Charge per actual order boundary. Multiple fills of one order do not each incur a
 new flat brokerage; additional replacement/unwind orders may. Slicing changes order

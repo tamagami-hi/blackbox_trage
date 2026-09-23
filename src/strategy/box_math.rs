@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::depth::{Side, SideSummary, walk};
-use super::fees::{LegCharges, RateCard};
+use super::fees::{LegCharges, RateCard, RateCardVersion};
 use super::money::{Money, Price, Quantity, Rate, Rounding, sum};
 use crate::dhan_api::feed_packets::Depth;
 use crate::market_data::ContractTerms;
@@ -127,7 +127,7 @@ pub(crate) struct EntryEconomics {
     pub(crate) entry_charges: Money,
     pub(crate) exit_charge_estimate: Money,
     pub(crate) expected_net: Money,
-    pub(crate) rate_card_version: &'static str,
+    pub(crate) rate_card_version: RateCardVersion,
 }
 
 impl EntryEconomics {

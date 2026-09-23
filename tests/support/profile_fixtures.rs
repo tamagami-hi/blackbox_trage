@@ -2,6 +2,7 @@ use crate::control::profiles::{
     Band, Duplication, ExecutionSettings, ExitFloor, ExitSettings, MarginSettings, MarginSource,
     OrderType, ProductKind, Profile, SelectorSettings, Validity, WatcherSettings,
 };
+use crate::strategy::fees::PUBLISHED_TARIFFS;
 
 pub(crate) fn sane() -> Profile {
     Profile {
@@ -45,5 +46,6 @@ pub(crate) fn sane() -> Profile {
             floor: ExitFloor::RealisableNet,
             expiry_safety_minutes: 45,
         },
+        tariffs: PUBLISHED_TARIFFS,
     }
 }
