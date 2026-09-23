@@ -59,6 +59,7 @@ pub(crate) fn run() -> Result<()> {
     );
 
     let mut scratch = Scratch::default();
+    let nothing_live = crate::execution::orders::Exposure::default();
     let mut margin = MarginCache::default();
     let reservations = Reservations::default();
     let budget = effective(&bench_margin_settings(), Ledger::default(), None);
@@ -72,7 +73,15 @@ pub(crate) fn run() -> Result<()> {
             committed: &reservations,
             budget: &budget,
         };
-        let outcome = evaluate(&snapshot, plan, &config, &mut scratch, &mut admission, 0);
+        let outcome = evaluate(
+            &snapshot,
+            plan,
+            &config,
+            &mut scratch,
+            &mut admission,
+            &nothing_live,
+            0,
+        );
         ring.record(elapsed_us(since));
         last = Some(outcome);
     }

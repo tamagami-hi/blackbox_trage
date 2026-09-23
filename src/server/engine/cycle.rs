@@ -1,15 +1,13 @@
-use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
-use tokio::sync::watch;
 
+use super::ExecutionChannels;
 use super::maintenance::prune_daily_data;
 use super::universe::{build_option_universe, load_universe};
 use crate::dhan_api::dhan_oauth;
 use crate::dhan_api::dhan_ws::ws_dhan_connection;
 use crate::dhan_api::instruments::Catalog;
-use crate::margin::admission::Reservations;
 use crate::market::clock;
 use crate::market::session;
 use crate::market_data::MarketState;
@@ -23,7 +21,7 @@ pub(super) async fn cycle(
     loaded_for: &mut Option<String>,
     market: &mut Option<MarketState>,
     catalog: &mut Option<Catalog>,
-    committed: watch::Receiver<Arc<Reservations>>,
+    channels: ExecutionChannels,
 ) -> Result<()> {
     engine.set_phase(Phase::Authenticating, "");
 
@@ -108,7 +106,7 @@ pub(super) async fn cycle(
         &credentials.access_token,
         engine,
         market,
-        committed,
+        channels,
     )
     .await
 }

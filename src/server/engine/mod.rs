@@ -6,14 +6,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 
 use self::cycle::cycle;
 use self::maintenance::{drain_day, ensure_schema};
 use crate::control::Switch;
 use crate::dhan_api::instruments::Catalog;
-use crate::execution::holdings::Holdings;
+use crate::execution::executioner::{COMMAND_CAPACITY, Executioner, run as run_executioner};
 use crate::execution::journal::journal_path;
+use crate::execution::orders::{Command, Exposure};
+use crate::execution::records::Mode;
 use crate::margin::admission::Reservations;
 use crate::market::clock;
 use crate::market::session;
@@ -33,7 +35,7 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
     let mut market: Option<MarketState> = None;
     let mut catalog: Option<Catalog> = None;
     let mut reset_day: Option<i64> = None;
-    let mut holdings: Option<(String, Holdings)> = None;
+    let mut execution: Option<Execution> = None;
 
     loop {
         if engine.switch_value(Switch::Kill) {
@@ -52,8 +54,8 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
 
         ensure_schema(&engine).await;
 
-        let committed = match ensure_holdings(&engine, &mut holdings).await {
-            Some(committed) => committed,
+        let channels = match ensure_execution(&engine, &mut execution).await {
+            Some(channels) => channels,
             None => {
                 tokio::select! {
                     () = tokio::time::sleep(backoff) => {
@@ -66,7 +68,7 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
         };
 
         let wake = tokio::select! {
-            result = cycle(&engine, &mut loaded_for, &mut market, &mut catalog, committed) => Wake::Cycle(result),
+            result = cycle(&engine, &mut loaded_for, &mut market, &mut catalog, channels) => Wake::Cycle(result),
             day = wait_for_reset(reset_day) => Wake::Reset(day),
             () = engine.wait_for_control_change() => Wake::Control,
             () = engine.wait_for_login_request() => Wake::Login,
@@ -87,7 +89,7 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
                 let label = crate::market::clock::iso_date(day);
                 println!("End-of-day reset for {label}; releasing the feed and the universe.");
                 drain_day(&engine, &label).await;
-                holdings = None;
+                execution = None;
                 engine.session_reset(&label);
                 engine.journal_sweep();
                 loaded_for = None;
@@ -182,10 +184,22 @@ async fn wait_for_reset(already_reset: Option<i64>) -> i64 {
     }
 }
 
-async fn ensure_holdings(
+#[derive(Clone)]
+pub(crate) struct ExecutionChannels {
+    pub(crate) commands: mpsc::Sender<Command>,
+    pub(crate) committed: watch::Receiver<Arc<Reservations>>,
+    pub(crate) exposure: watch::Receiver<Arc<Exposure>>,
+}
+
+struct Execution {
+    day: String,
+    channels: ExecutionChannels,
+}
+
+async fn ensure_execution(
     engine: &EngineState,
-    holdings: &mut Option<(String, Holdings)>,
-) -> Option<watch::Receiver<Arc<Reservations>>> {
+    execution: &mut Option<Execution>,
+) -> Option<ExecutionChannels> {
     let day = match crate::market::ist_today() {
         Ok(day) => day,
         Err(error) => {
@@ -193,19 +207,44 @@ async fn ensure_holdings(
             return None;
         }
     };
-    if let Some((recovered_for, held)) = holdings.as_ref()
-        && recovered_for == &day
+    if let Some(running) = execution.as_ref()
+        && running.day == day
     {
-        return Some(held.subscribe());
+        return Some(running.channels.clone());
     }
 
-    match Holdings::recover(&day, &journal_path(&day)).await {
-        Ok((held, recovery)) => {
-            let committed = held.subscribe();
+    let (reservations, committed) = watch::channel(Arc::new(Reservations::default()));
+    let (published, exposure) = watch::channel(Arc::new(Exposure::default()));
+    let (commands, queue) = mpsc::channel(COMMAND_CAPACITY);
+
+    match Executioner::open(
+        &day,
+        journal_path(&day),
+        Mode::Paper,
+        reservations,
+        published,
+    )
+    .await
+    {
+        Ok((executioner, recovery)) => {
             println!("{}", recovery.describe());
             engine.execution_recovered(&recovery);
-            *holdings = Some((day, held));
-            Some(committed)
+            let observer = engine.clone();
+            drop(tokio::spawn(run_executioner(
+                executioner,
+                queue,
+                move |stats| observer.execution_progress(stats),
+            )));
+            let channels = ExecutionChannels {
+                commands,
+                committed,
+                exposure,
+            };
+            *execution = Some(Execution {
+                day,
+                channels: channels.clone(),
+            });
+            Some(channels)
         }
         Err(error) => {
             let detail = format!("{error:#}");

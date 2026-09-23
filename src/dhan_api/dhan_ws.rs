@@ -1,25 +1,24 @@
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::json;
-use tokio::sync::watch;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
 use super::feed_packets::decode_frame;
 use super::instruments::subscription::{MAX_PER_MESSAGE, Subscription};
-use crate::margin::admission::Reservations;
 use crate::margin::sense as margin_sense;
 use crate::market::clock::elapsed_us;
 use crate::market::{clock, session};
 use crate::market_data::MarketState;
 use crate::market_data::snapshot::SnapshotPublisher;
 use crate::pipeline::Stage;
+use crate::server::engine::ExecutionChannels;
 use crate::server::state::{EngineState, EventKind, now_millis};
 use crate::strategy::selector::Selector;
 use crate::telegram::{Severity, notify};
 use crate::watcher::config::WatcherConfig;
+use crate::watcher::dispatch::Dispatch;
 use crate::watcher::scheduler::{Watcher, run as run_watcher};
 
 const DHAN_WEBSOCKET_URL: &str = "wss://api-feed.dhan.co/";
@@ -42,7 +41,7 @@ pub(crate) async fn ws_dhan_connection(
     access_token: &str,
     state: &EngineState,
     market: &mut MarketState,
-    committed: watch::Receiver<Arc<Reservations>>,
+    channels: ExecutionChannels,
 ) -> Result<()> {
     let ws_url = format!(
         "{DHAN_WEBSOCKET_URL}?version=2&token={access_token}&clientId={client_id}&authType=2"
@@ -106,7 +105,7 @@ pub(crate) async fn ws_dhan_connection(
             let observer = state.clone();
             let arm = config.authorising_arm();
             let heartbeat = config.heartbeat;
-            let (channels, worker) = margin_sense::pair();
+            let (sense, worker) = margin_sense::pair();
             drop(tokio::spawn(margin_sense::run(
                 reqwest::Client::new(),
                 client_id.to_owned(),
@@ -114,19 +113,31 @@ pub(crate) async fn ws_dhan_connection(
                 crate::dhan_api::instruments::segments::ExchangeSegment::NseFno,
                 worker,
             )));
-            let mut watcher = Watcher::new(config, profile.margin, committed);
-            watcher.attach_margin(channels);
+            let mut watcher = Watcher::new(
+                config,
+                profile.margin,
+                channels.committed,
+                channels.exposure,
+            );
+            watcher.attach_margin(sense);
             println!(
                 "Box evaluation is on: band {}, {} arm authorising",
                 config.band.label(),
                 arm.label()
             );
+            let dispatch = Dispatch {
+                commands: channels.commands,
+                execution: profile.execution,
+                budgets: config.budgets,
+                profile_revision: state.active_revision().await,
+            };
             drop(tokio::spawn(run_watcher(
                 snapshots.clone(),
                 heartbeat,
                 watcher,
                 selector,
                 since,
+                dispatch,
                 move |outcome, stats, selector, budget, committed| {
                     observer.watcher_evaluated(arm, stats, selector, outcome, budget, committed);
                 },

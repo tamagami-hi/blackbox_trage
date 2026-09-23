@@ -3,7 +3,9 @@ use super::*;
 use crate::strategy::box_math::{BoxRequest, LegQuote, evaluate_entry};
 use crate::strategy::oracle::evaluate_entry_slowly;
 use crate::strategy::selector::ScanBand;
-use crate::watcher::support::{LOT, box_ladder, config, planned, primed_admission, snapshot_with};
+use crate::watcher::support::{
+    LOT, box_ladder, config, nothing_live, planned, primed_admission, snapshot_with,
+};
 
 fn legs_for(
     snapshot: &crate::market_data::snapshot::EvaluationSnapshot,
@@ -118,6 +120,7 @@ fn both_arms_are_counted_on_every_pass_and_only_one_authorises() {
         &touch_authorises,
         &mut scratch,
         &mut admission.state(),
+        &nothing_live(),
         1_000,
     );
 
@@ -143,6 +146,7 @@ fn both_arms_are_counted_on_every_pass_and_only_one_authorises() {
         &depth_authorises,
         &mut scratch,
         &mut admission.state(),
+        &nothing_live(),
         1_000,
     );
     assert!(
@@ -170,6 +174,7 @@ fn the_measured_arms_are_identical_when_the_book_is_deep_enough_at_level_one() {
         &settings,
         &mut scratch,
         &mut admission.state(),
+        &nothing_live(),
         1_000,
     );
 
@@ -195,6 +200,7 @@ fn a_gate_that_nothing_clears_yields_no_proposal_but_still_counts_every_pair() {
         &settings,
         &mut scratch,
         &mut admission.state(),
+        &nothing_live(),
         1_000,
     );
 
@@ -224,6 +230,7 @@ fn no_direction_enabled_evaluates_nothing() {
         &settings,
         &mut scratch,
         &mut admission.state(),
+        &nothing_live(),
         1_000,
     );
 
@@ -247,6 +254,7 @@ fn a_proposal_names_its_four_contracts_in_role_order_and_carries_a_box_id() {
         &settings,
         &mut scratch,
         &mut admission.state(),
+        &nothing_live(),
         1_000,
     );
     let candidate = outcome.proposals.first().expect("a proposal");
@@ -278,6 +286,7 @@ fn one_proposal_per_underlying_is_the_best_expected_net() {
         &settings,
         &mut scratch,
         &mut admission.state(),
+        &nothing_live(),
         1_000,
     );
 
@@ -305,6 +314,7 @@ fn an_unpriced_margin_blocks_a_candidate_without_stopping_the_pass() {
         &settings,
         &mut scratch,
         &mut admission.state(),
+        &nothing_live(),
         1_000,
     );
 
@@ -337,6 +347,7 @@ fn a_budget_that_fits_one_box_funds_one_underlying_and_stops_the_rest() {
         &settings,
         &mut scratch,
         &mut admission.state(),
+        &nothing_live(),
         1_000,
     );
 
@@ -378,6 +389,7 @@ fn only_the_emitted_proposal_reserves_not_every_candidate_that_passed_admission(
         &settings,
         &mut scratch,
         &mut admission.state(),
+        &nothing_live(),
         1_000,
     );
 

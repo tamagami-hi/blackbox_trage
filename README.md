@@ -343,7 +343,7 @@ src/
     instruments/  instrument master parsing, spot resolution, subscription pools
     dhan_ws.rs    live feed socket, snapshot capture, watcher supervision
     instrument_dl.rs  instrument master download
-  execution/      the order side: the postback journal, the execution journal and its reducer
+  execution/      the order side: the durable journal, its reducer, paper fills, the Executioner
   margin/         budget, estimate cache, admission, the Dhan provider, Margin Sense
   market/         clock, trading calendar, session windows
   market_data/    retained option state, routing, coverage, the published snapshot

@@ -1,5 +1,6 @@
 use super::*;
-use crate::execution::records::{BoxPhase, MAX_CORRELATION_CHARS, correlation, intent_id};
+use crate::execution::orders::{BoxIdentity, EntryOrder, EntryProposal, MarginHold};
+use crate::execution::records::{BoxPhase, MAX_CORRELATION_CHARS, MarginBasis, correlation};
 use crate::execution::support::{QUANTITY, SECURITY_IDS, leg_intent, long_legs, settings, units};
 use crate::strategy::box_math::{BoxRequest, Direction, EntryBudgets, Role, evaluate_entry};
 use crate::strategy::depth::Side;
@@ -26,6 +27,29 @@ fn budgets() -> EntryBudgets {
     }
 }
 
+fn order(direction: Direction) -> EntryOrder {
+    let quotes = crate::strategy::report::example_legs();
+    let request = BoxRequest {
+        legs: &quotes,
+        lower_strike_units: units(24_000),
+        upper_strike_units: units(24_500),
+        direction,
+        lot_multiplier: 1,
+    };
+    let economics =
+        evaluate_entry(&request, &DHAN_NSE_OPTIONS, &budgets()).expect("the fixture prices");
+    EntryOrder {
+        proposal: EntryProposal::from_economics(identity(), &economics, &quotes),
+        margin: MarginHold {
+            amount: Money::from_rupees(45_000),
+            basis: MarginBasis::Estimated,
+        },
+        budgets: budgets(),
+        execution: settings(),
+        profile_revision: Some(3),
+    }
+}
+
 #[test]
 fn buy_first_puts_both_buys_ahead_of_both_sells_and_keeps_the_role_order() {
     let legs = long_legs();
@@ -46,7 +70,7 @@ fn buy_first_on_a_short_box_orders_the_mirrored_sides() {
 
 #[test]
 fn a_correlation_id_fits_what_the_broker_accepts() {
-    let intent = intent_id("2026-09-23", 999_999);
+    let intent = crate::execution::records::intent_id("2026-09-23", 999_999);
     for leg in 0..4 {
         for (phase, attempt) in [(BoxPhase::Entry, 0), (BoxPhase::Exit, 9)] {
             let tag = correlation(&intent, phase, attempt, leg);
@@ -66,73 +90,36 @@ fn a_correlation_id_fits_what_the_broker_accepts() {
 
 #[test]
 fn an_entry_intent_carries_the_tick_rounded_limit_and_the_reference_turnover() {
-    let quotes = crate::strategy::report::example_legs();
-    let request = BoxRequest {
-        legs: &quotes,
-        lower_strike_units: units(24_000),
-        upper_strike_units: units(24_500),
-        direction: Direction::Long,
-        lot_multiplier: 1,
-    };
-    let economics =
-        evaluate_entry(&request, &DHAN_NSE_OPTIONS, &budgets()).expect("the fixture prices");
-    let intent = entry_intent(
-        intent_id("2026-09-23", 1),
-        Mode::Paper,
-        &identity(),
-        &economics,
-        MarginHold {
-            amount: Money::from_rupees(45_000),
-            basis: MarginBasis::Estimated,
-        },
-        &settings(),
-        Some(3),
-    );
+    let placed = order(Direction::Long);
+    let intent = entry_intent("2026-09-23-000001".to_owned(), Mode::Paper, &placed);
 
     assert_eq!(intent.mode, Mode::Paper);
     assert_eq!(intent.margin_basis, MarginBasis::Estimated);
     assert_eq!(intent.profile_revision, Some(3));
-    assert_eq!(intent.quantity_units, economics.quantity.units());
+    assert_eq!(intent.quantity_units, placed.proposal.quantity.units());
     for (at, leg) in intent.legs.iter().enumerate() {
         assert_eq!(leg.role, Role::ORDER[at]);
         assert_eq!(leg.security_id, SECURITY_IDS[at]);
-        assert_eq!(leg.quantity_units, economics.quantity.units());
-        assert_eq!(leg.limit_units, economics.legs[at].limit_price.units());
+        assert_eq!(leg.quantity_units, placed.proposal.quantity.units());
+        assert_eq!(leg.limit_units, placed.proposal.legs[at].limit.units());
         assert_eq!(
             leg.reference_turnover_units,
-            economics.legs[at].summary.turnover.units()
+            placed.proposal.legs[at].reference_turnover.units()
         );
         assert_eq!(leg.limit_units % 5_000, 0);
     }
-    assert_eq!(intent.debit_units, economics.debit.units());
-    assert_eq!(intent.expected_net_units, economics.expected_net.units());
-    assert_eq!(intent.rate_card_version, economics.rate_card_version);
+    assert_eq!(intent.debit_units, placed.proposal.debit.units());
+    assert_eq!(
+        intent.expected_net_units,
+        placed.proposal.expected_net.units()
+    );
+    assert_eq!(intent.rate_card_version, placed.proposal.rate_card_version);
 }
 
 #[test]
 fn a_recorded_intent_never_carries_a_live_mode_it_was_not_given() {
-    let quotes = crate::strategy::report::example_legs();
-    let request = BoxRequest {
-        legs: &quotes,
-        lower_strike_units: units(24_000),
-        upper_strike_units: units(24_500),
-        direction: Direction::Short,
-        lot_multiplier: 1,
-    };
-    let economics =
-        evaluate_entry(&request, &DHAN_NSE_OPTIONS, &budgets()).expect("the fixture prices");
-    let intent = entry_intent(
-        intent_id("2026-09-23", 2),
-        Mode::Paper,
-        &identity(),
-        &economics,
-        MarginHold {
-            amount: Money::from_rupees(45_000),
-            basis: MarginBasis::Estimated,
-        },
-        &settings(),
-        None,
-    );
+    let placed = order(Direction::Short);
+    let intent = entry_intent("2026-09-23-000002".to_owned(), Mode::Paper, &placed);
     assert_eq!(intent.mode, Mode::Paper);
     assert_eq!(intent.direction, Direction::Short);
 }

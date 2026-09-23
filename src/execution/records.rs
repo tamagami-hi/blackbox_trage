@@ -7,9 +7,10 @@ use crate::strategy::depth::Side;
 pub(crate) const JOURNAL_VERSION: u32 = 1;
 pub(crate) const MAX_CORRELATION_CHARS: usize = 30;
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Mode {
+    #[default]
     Paper,
     Live,
 }

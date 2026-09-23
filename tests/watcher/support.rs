@@ -285,6 +285,7 @@ pub(crate) fn primed_admission_at(
         config,
         &mut scratch,
         &mut admission.state(),
+        &nothing_live(),
         0,
     );
     for hint in admission.margin.take_hints() {
@@ -299,6 +300,33 @@ pub(crate) fn primed_admission_at(
     }
     admission.reservations = Reservations::default();
     admission
+}
+
+pub(crate) fn nothing_live() -> crate::execution::orders::Exposure {
+    crate::execution::orders::Exposure::default()
+}
+
+pub(crate) fn idle_dispatch() -> crate::watcher::dispatch::Dispatch {
+    let (commands, queue) = tokio::sync::mpsc::channel(1);
+    drop(queue);
+    crate::watcher::dispatch::Dispatch {
+        commands,
+        execution: crate::control::fixtures::sane().execution,
+        budgets: crate::strategy::box_math::EntryBudgets {
+            entry_slippage: Money::ZERO,
+            exit_slippage: Money::ZERO,
+            safety_buffer: Money::ZERO,
+            entry_gate: Money::ZERO,
+        },
+        profile_revision: None,
+    }
+}
+
+pub(crate) fn nothing_exposed()
+-> tokio::sync::watch::Receiver<std::sync::Arc<crate::execution::orders::Exposure>> {
+    let (sender, receiver) = tokio::sync::watch::channel(std::sync::Arc::new(nothing_live()));
+    drop(sender);
+    receiver
 }
 
 pub(crate) fn generous_margin_settings() -> MarginSettings {

@@ -86,7 +86,7 @@ export interface ProposalView {
 }
 
 export interface ExitSignalView {
-  box_id: string;
+  intent: string;
   reason: string;
   net_pnl: string;
   realisable_net: string;
@@ -370,11 +370,24 @@ export interface HeldBoxView {
 export interface ExecutionView {
   recovered: boolean;
   recovery_failed: string | null;
+  mode: string;
   day: string | null;
   journal_records: number;
   torn_tail: string | null;
   discarded_bytes: number;
   committed_margin: string | null;
+  realised_gains: string;
+  realised_losses: string;
+  entries_accepted: number;
+  entries_established: number;
+  entries_aborted: number;
+  entries_refused_duplicate: number;
+  exits_accepted: number;
+  exits_settled: number;
+  exits_refused_unknown: number;
+  failures: number;
+  open_boxes: number;
+  unresolved_boxes: number;
   open: HeldBoxView[];
   unresolved: HeldBoxView[];
 }

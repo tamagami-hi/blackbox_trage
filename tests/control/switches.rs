@@ -4,7 +4,7 @@ fn everything_available() -> Environment {
     Environment {
         browser_configured: true,
         telegram_configured: true,
-        execution_built: true,
+        live_execution_built: true,
         market: MarketState::PreOpen,
     }
 }
@@ -13,7 +13,7 @@ fn nothing_available() -> Environment {
     Environment {
         browser_configured: false,
         telegram_configured: false,
-        execution_built: false,
+        live_execution_built: false,
         market: MarketState::ClosedWeekend,
     }
 }
@@ -60,10 +60,10 @@ fn inbound_telegram_is_never_available_because_it_is_not_built() {
 #[test]
 fn live_trading_is_unavailable_until_an_execution_path_exists() {
     let mut environment = everything_available();
-    environment.execution_built = false;
+    environment.live_execution_built = false;
     let (available, reason) = availability(Switch::LiveTrading, &environment);
     assert!(!available);
-    assert!(reason.contains("execution"), "{reason}");
+    assert!(reason.contains("paper execution"), "{reason}");
 }
 
 #[test]

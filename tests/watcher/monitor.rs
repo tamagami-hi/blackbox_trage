@@ -15,7 +15,8 @@ fn held(
     let upper = slots[2];
     let quantity = Quantity::from_lots(LOT, 1).expect("positive");
     MonitoredBox {
-        box_id: Arc::from("NIFTY|2026-09-29|long"),
+        intent: Arc::from("2026-09-23-000001"),
+        security_ids: [1, 2, 3, 4],
         position: OpenBox {
             direction: Direction::Long,
             width_units: upper.strike_units - lower.strike_units,
@@ -107,5 +108,5 @@ fn an_expiry_window_signals_an_exit_a_quiet_book_does_not() {
     assert_eq!(inside.counts.expiry, 1);
     assert_eq!(inside.signals.len(), 1);
     assert_eq!(inside.signals[0].reason.label(), "EXPIRY_SAFETY");
-    assert_eq!(&*inside.signals[0].box_id, "NIFTY|2026-09-29|long");
+    assert_eq!(&*inside.signals[0].intent, "2026-09-23-000001");
 }

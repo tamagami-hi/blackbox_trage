@@ -200,7 +200,7 @@ pub(super) fn environment(market: MarketState) -> Environment {
     Environment {
         browser_configured: crate::dhan_api::dhan_oauth::browser_configured(),
         telegram_configured: crate::telegram::Channel::is_configured(),
-        execution_built: false,
+        live_execution_built: false,
         market,
     }
 }

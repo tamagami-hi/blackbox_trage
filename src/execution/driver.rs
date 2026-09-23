@@ -2,27 +2,113 @@ use anyhow::{Result, bail};
 
 use super::book::Book;
 use super::journal::Journal;
+use super::orders::{EntryOrder, ExitOrder};
 use super::paper::Liquidity;
-use super::plan::dispatch_order;
+use super::plan::{dispatch_order, entry_intent, exit_intent};
 use super::records::{
-    Acknowledged, BoxPhase, Cancelled, Dispatched, Event, Fill, LegIntent, MAX_CORRELATION_CHARS,
-    Record, correlation, fill_id,
+    Aborted, Acknowledged, BoxPhase, Cancelled, Dispatched, Established, Event, Fill, LegIntent,
+    MAX_CORRELATION_CHARS, Mode, Record, Settled, correlation, fill_id, intent_id,
 };
-use crate::strategy::box_math::{BOX_LEGS, LegQuote};
+use crate::dhan_api::feed_packets::Depth;
+use crate::strategy::box_math::{BOX_LEGS, expected_net_after_fill, net_debit, realised_net};
+use crate::strategy::money::{Money, Quantity, sum};
 
-pub(super) struct Working {
-    pub(super) intent: String,
-    pub(super) phase: BoxPhase,
-    pub(super) attempt: u32,
-    pub(super) legs: [LegIntent; BOX_LEGS],
-    pub(super) buy_first: bool,
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum EntryOutcome {
+    Established,
+    Aborted { residual: bool },
 }
 
-pub(super) async fn work(
+#[derive(Debug)]
+pub(crate) struct Session {
+    pub(crate) day: String,
+    pub(crate) mode: Mode,
+    pub(crate) sequence: u64,
+}
+
+impl Session {
+    pub(crate) fn next_intent(&mut self) -> String {
+        self.sequence += 1;
+        intent_id(&self.day, self.sequence)
+    }
+}
+
+pub(crate) async fn enter(
+    journal: &mut Journal,
+    book: &mut Book,
+    session: &mut Session,
+    order: &EntryOrder,
+) -> Result<(String, EntryOutcome)> {
+    let identifier = session.next_intent();
+    let intent = entry_intent(identifier.clone(), session.mode, order);
+    let legs = intent.legs;
+    let buy_first = intent.buy_first;
+    commit(journal, book, Event::EntryIntent(intent)).await?;
+
+    let quotes: [Depth; BOX_LEGS] = std::array::from_fn(|at| order.proposal.legs[at].depth);
+    work(
+        journal,
+        book,
+        &Working {
+            intent: identifier.clone(),
+            phase: BoxPhase::Entry,
+            attempt: 0,
+            legs,
+            buy_first,
+        },
+        &quotes,
+    )
+    .await?;
+
+    let outcome = finish_entry(journal, book, &identifier, order).await?;
+    Ok((identifier, outcome))
+}
+
+pub(crate) async fn exit(
+    journal: &mut Journal,
+    book: &mut Book,
+    quantity: Quantity,
+    order: &ExitOrder,
+) -> Result<bool> {
+    let identifier = order.intent.to_string();
+    let attempt = next_attempt(book, &identifier);
+    let intent = exit_intent(identifier.clone(), attempt, quantity, order);
+    let legs = intent.legs;
+    let buy_first = book
+        .get(&identifier)
+        .is_some_and(|held| held.entry.buy_first);
+    commit(journal, book, Event::ExitIntent(intent)).await?;
+
+    work(
+        journal,
+        book,
+        &Working {
+            intent: identifier.clone(),
+            phase: BoxPhase::Exit,
+            attempt,
+            legs,
+            buy_first,
+        },
+        &order.quotes,
+    )
+    .await?;
+
+    finish_exit(journal, book, &identifier, order).await
+}
+
+struct Working {
+    intent: String,
+    phase: BoxPhase,
+    attempt: u32,
+    legs: [LegIntent; BOX_LEGS],
+    buy_first: bool,
+}
+
+async fn work(
     journal: &mut Journal,
     book: &mut Book,
     session: &Working,
-    quotes: &[LegQuote; BOX_LEGS],
+    quotes: &[Depth; BOX_LEGS],
 ) -> Result<()> {
     let mut liquidity = Liquidity::default();
     let Working {
@@ -57,7 +143,7 @@ pub(super) async fn work(
         )
         .await?;
 
-        let outcome = liquidity.take(&quotes[at].depth, &legs[at]);
+        let outcome = liquidity.take(&quotes[at], &legs[at]);
         for (level, fill) in outcome.fills().enumerate() {
             commit(
                 journal,
@@ -89,22 +175,144 @@ pub(super) async fn work(
     Ok(())
 }
 
-pub(super) async fn commit(journal: &mut Journal, book: &mut Book, event: Event) -> Result<Record> {
+async fn finish_entry(
+    journal: &mut Journal,
+    book: &mut Book,
+    identifier: &str,
+    order: &EntryOrder,
+) -> Result<EntryOutcome> {
+    let held = book
+        .get(identifier)
+        .ok_or_else(|| anyhow::anyhow!("{identifier} left the book mid-entry"))?;
+    let residual: [u32; BOX_LEGS] = std::array::from_fn(|at| held.legs[at].filled_units);
+    let complete = held
+        .legs
+        .iter()
+        .all(|leg| leg.filled_units == leg.intent.quantity_units);
+
+    if !complete {
+        commit(
+            journal,
+            book,
+            Event::Aborted(Aborted {
+                intent: identifier.to_owned(),
+                detail: "the book could not fill every leg at its limit".to_owned(),
+                residual_units: residual,
+            }),
+        )
+        .await?;
+        return Ok(EntryOutcome::Aborted {
+            residual: residual.iter().any(|units| *units > 0),
+        });
+    }
+
+    let filled = filled_debit(book, identifier)?;
+    let expected_net = expected_net_after_fill(
+        order.proposal.gross_edge,
+        order.proposal.entry_charges,
+        order.proposal.exit_charge_estimate,
+        &order.budgets,
+    )
+    .ok_or_else(|| anyhow::anyhow!("the entry net after the fill overflowed"))?;
+    commit(
+        journal,
+        book,
+        Event::Established(Established {
+            intent: identifier.to_owned(),
+            filled_debit_units: filled.units(),
+            entry_charges_units: order.proposal.entry_charges.units(),
+            gross_edge_units: order.proposal.gross_edge.units(),
+            expected_net_units: expected_net.units(),
+        }),
+    )
+    .await?;
+    Ok(EntryOutcome::Established)
+}
+
+async fn finish_exit(
+    journal: &mut Journal,
+    book: &mut Book,
+    identifier: &str,
+    order: &ExitOrder,
+) -> Result<bool> {
+    let held = book
+        .get(identifier)
+        .ok_or_else(|| anyhow::anyhow!("{identifier} left the book mid-exit"))?;
+    let attempt = held
+        .exit
+        .as_ref()
+        .ok_or_else(|| anyhow::anyhow!("{identifier} has no exit attempt"))?;
+    if !attempt
+        .legs
+        .iter()
+        .all(|leg| leg.filled_units == leg.intent.quantity_units)
+    {
+        return Ok(false);
+    }
+    let position = held
+        .position
+        .ok_or_else(|| anyhow::anyhow!("{identifier} was never established"))?;
+    let credit = net_debit(
+        attempt
+            .legs
+            .iter()
+            .map(|leg| (leg.intent.side, leg.turnover)),
+    )
+    .and_then(Money::negated)
+    .ok_or_else(|| anyhow::anyhow!("the closing credit overflowed"))?;
+    let incurred = position
+        .entry_charges_incurred
+        .add(sum(order.closing.iter().map(|leg| leg.charges)).unwrap_or(Money::ZERO))
+        .ok_or_else(|| anyhow::anyhow!("the incurred charges overflowed"))?;
+    let realised = realised_net(position.filled_debit, credit, incurred)
+        .ok_or_else(|| anyhow::anyhow!("the realised result overflowed"))?;
+
+    commit(
+        journal,
+        book,
+        Event::Settled(Settled {
+            intent: identifier.to_owned(),
+            reason: order.reason,
+            exit_credit_units: credit.units(),
+            charges_incurred_units: incurred.units(),
+            realised_net_units: realised.units(),
+        }),
+    )
+    .await?;
+    Ok(true)
+}
+
+fn next_attempt(book: &Book, identifier: &str) -> u32 {
+    book.get(identifier)
+        .and_then(|held| held.exit.as_ref())
+        .map_or(1, |attempt| attempt.intent.attempt + 1)
+}
+
+fn filled_debit(book: &Book, identifier: &str) -> Result<Money> {
+    let held = book
+        .get(identifier)
+        .ok_or_else(|| anyhow::anyhow!("{identifier} is not on the book"))?;
+    net_debit(held.legs.iter().map(|leg| (leg.intent.side, leg.turnover)))
+        .ok_or_else(|| anyhow::anyhow!("the filled debit overflowed"))
+}
+
+pub(crate) async fn commit(journal: &mut Journal, book: &mut Book, event: Event) -> Result<Record> {
     let label = event.label();
+    let intent = event.intent().to_owned();
     let widest = correlation_width(&event);
     if widest > MAX_CORRELATION_CHARS {
         bail!("a correlation id of {widest} characters exceeds what the broker accepts");
     }
-    let intent = event.intent().to_owned();
     let record = journal
         .append(crate::server::state::now_millis(), event)
         .await?;
     match book.apply(&record) {
-        Ok(()) => {}
-        Err(refusal) => bail!("the reducer refused {label}: {}", refusal.describe()),
+        Ok(()) => Ok(record),
+        Err(refusal) => bail!(
+            "the reducer refused {label} for {intent}: {}",
+            refusal.describe()
+        ),
     }
-    println!("    #{:<3} {label:<13} {intent}", record.seq);
-    Ok(record)
 }
 
 fn correlation_width(event: &Event) -> usize {
@@ -113,3 +321,7 @@ fn correlation_width(event: &Event) -> usize {
         _ => 0,
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/execution/driver.rs"]
+mod tests;

@@ -120,7 +120,7 @@ impl Settings {
 pub(crate) struct Environment {
     pub(crate) browser_configured: bool,
     pub(crate) telegram_configured: bool,
-    pub(crate) execution_built: bool,
+    pub(crate) live_execution_built: bool,
     pub(crate) market: MarketState,
 }
 
@@ -149,9 +149,10 @@ pub(crate) fn availability(switch: Switch, environment: &Environment) -> (bool, 
             false,
             "inbound Telegram is not built; the notifier is outbound only".to_owned(),
         ),
-        Switch::LiveTrading if !environment.execution_built => (
+        Switch::LiveTrading if !environment.live_execution_built => (
             false,
-            "no order execution path exists yet, so this would arm nothing".to_owned(),
+            "only paper execution is built; no code can place an order with a broker yet"
+                .to_owned(),
         ),
         _ => (true, String::new()),
     }

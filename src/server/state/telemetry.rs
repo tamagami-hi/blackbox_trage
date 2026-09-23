@@ -129,7 +129,7 @@ impl EngineState {
             .iter()
             .take(PUBLISHED_PROPOSALS)
             .map(|signal| ExitSignalView {
-                box_id: signal.box_id.to_string(),
+                intent: signal.intent.to_string(),
                 reason: signal.reason.label(),
                 net_pnl: format_rupees(signal.net_pnl),
                 realisable_net: format_rupees(signal.realisable_net),

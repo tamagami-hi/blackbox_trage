@@ -1,0 +1,149 @@
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use super::records::MarginBasis;
+use crate::control::profiles::ExecutionSettings;
+use crate::dhan_api::feed_packets::Depth;
+use crate::strategy::box_math::{
+    BOX_LEGS, ClosingLeg, Direction, EntryBudgets, EntryEconomics, ExitReason, LegQuote, OpenBox,
+    Role,
+};
+use crate::strategy::depth::Side;
+use crate::strategy::money::{Money, Price, Quantity};
+
+#[derive(Clone, Debug)]
+pub(crate) struct BoxIdentity {
+    pub(crate) box_key: String,
+    pub(crate) symbol: String,
+    pub(crate) expiry: String,
+    pub(crate) lower_strike_units: i64,
+    pub(crate) upper_strike_units: i64,
+    pub(crate) security_ids: [i32; BOX_LEGS],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MarginHold {
+    pub(crate) amount: Money,
+    pub(crate) basis: MarginBasis,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ProposedLeg {
+    pub(crate) role: Role,
+    pub(crate) side: Side,
+    pub(crate) security_id: i32,
+    pub(crate) limit: Price,
+    pub(crate) reference_turnover: Money,
+    pub(crate) depth: Depth,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct EntryProposal {
+    pub(crate) identity: BoxIdentity,
+    pub(crate) direction: Direction,
+    pub(crate) quantity: Quantity,
+    pub(crate) width_units: i64,
+    pub(crate) legs: [ProposedLeg; BOX_LEGS],
+    pub(crate) debit: Money,
+    pub(crate) gross_edge: Money,
+    pub(crate) entry_charges: Money,
+    pub(crate) exit_charge_estimate: Money,
+    pub(crate) expected_net: Money,
+    pub(crate) rate_card_version: &'static str,
+}
+
+impl EntryProposal {
+    pub(crate) fn from_economics(
+        identity: BoxIdentity,
+        economics: &EntryEconomics,
+        quotes: &[LegQuote; BOX_LEGS],
+    ) -> Self {
+        let legs = std::array::from_fn(|at| {
+            let leg = &economics.legs[at];
+            ProposedLeg {
+                role: leg.role,
+                side: leg.side,
+                security_id: identity.security_ids[at],
+                limit: leg.limit_price,
+                reference_turnover: leg.summary.turnover,
+                depth: quotes[at].depth,
+            }
+        });
+        Self {
+            identity,
+            direction: economics.direction,
+            quantity: economics.quantity,
+            width_units: economics.width_units,
+            legs,
+            debit: economics.debit,
+            gross_edge: economics.gross_edge,
+            entry_charges: economics.entry_charges,
+            exit_charge_estimate: economics.exit_charge_estimate,
+            expected_net: economics.expected_net,
+            rate_card_version: economics.rate_card_version,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct EntryOrder {
+    pub(crate) proposal: EntryProposal,
+    pub(crate) margin: MarginHold,
+    pub(crate) budgets: EntryBudgets,
+    pub(crate) execution: ExecutionSettings,
+    pub(crate) profile_revision: Option<u64>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct ExitOrder {
+    pub(crate) intent: Arc<str>,
+    pub(crate) reason: ExitReason,
+    pub(crate) closing: [ClosingLeg; BOX_LEGS],
+    pub(crate) security_ids: [i32; BOX_LEGS],
+    pub(crate) quotes: [Depth; BOX_LEGS],
+    pub(crate) closing_credit: Money,
+    pub(crate) exit_charge_estimate: Money,
+    pub(crate) net_pnl: Money,
+    pub(crate) realisable_net: Money,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum Command {
+    Enter(Box<EntryOrder>),
+    Exit(Box<ExitOrder>),
+}
+
+impl Command {
+    pub(crate) fn label(&self) -> &'static str {
+        match self {
+            Self::Enter(_) => "enter",
+            Self::Exit(_) => "exit",
+        }
+    }
+
+    pub(crate) fn key(&self) -> &str {
+        match self {
+            Self::Enter(order) => &order.proposal.identity.box_key,
+            Self::Exit(order) => &order.intent,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct HeldPosition {
+    pub(crate) intent: Arc<str>,
+    pub(crate) position: OpenBox,
+    pub(crate) security_ids: [i32; BOX_LEGS],
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Exposure {
+    pub(crate) positions: Vec<HeldPosition>,
+    pub(crate) live_keys: BTreeSet<Arc<str>>,
+}
+
+impl Exposure {
+    pub(crate) fn is_live(&self, box_key: &str) -> bool {
+        self.live_keys.contains(box_key)
+    }
+}

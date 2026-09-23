@@ -120,6 +120,10 @@ impl Profiles {
         self.saved.get(name.trim())?.last()
     }
 
+    pub(crate) fn active_revision(&self) -> Option<u64> {
+        self.active.map(|active| active.revision)
+    }
+
     pub(crate) fn active_profile(&self) -> Option<Profile> {
         let name = self.active_name.as_ref()?;
         let active = self.active?;

@@ -136,7 +136,7 @@ pub(crate) struct ProposalView {
 
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct ExitSignalView {
-    pub(crate) box_id: String,
+    pub(crate) intent: String,
     pub(crate) reason: &'static str,
     pub(crate) net_pnl: String,
     pub(crate) realisable_net: String,

@@ -5,6 +5,7 @@ use super::monitor::ExitSignal;
 use super::summaries::{
     Arm, Bundle, CALL_BUY, CALL_SELL, PUT_BUY, PUT_SELL, StrikeSummary, summarise,
 };
+use crate::execution::orders::Exposure;
 use crate::margin::admission::{Blocked, Headroom, Reservations, admit};
 use crate::margin::budget::Budget;
 use crate::margin::cache::{MarginCache, MarginKey};
@@ -60,6 +61,8 @@ pub(crate) struct Candidate {
     pub(crate) economics: PairEconomics,
     pub(crate) legs: [SideSummary; BOX_LEGS],
     pub(crate) contract_ids: [i32; BOX_LEGS],
+    pub(crate) legs_at: [usize; BOX_LEGS],
+    pub(crate) tick_size_units: i64,
     pub(crate) rate_card_version: &'static str,
 }
 
@@ -108,6 +111,7 @@ pub(crate) struct Evaluation {
     pub(crate) depth: ArmCounts,
     pub(crate) proposals: Vec<Candidate>,
     pub(crate) admission: AdmissionCounts,
+    pub(crate) duplication: DuplicationCounts,
     pub(crate) reserved_this_pass: Money,
     pub(crate) exits: Vec<ExitSignal>,
     pub(crate) newest_update_age_us: Option<u64>,
@@ -126,12 +130,18 @@ pub(crate) struct AdmissionState<'state> {
     pub(crate) budget: &'state Budget,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct DuplicationCounts {
+    pub(crate) already_live: usize,
+}
+
 pub(crate) fn evaluate(
     snapshot: &EvaluationSnapshot,
     plan: &ScanPlan,
     config: &WatcherConfig,
     scratch: &mut Scratch,
     admission: &mut AdmissionState,
+    live: &Exposure,
     now_us: u64,
 ) -> Evaluation {
     let authorising = config.authorising_arm();
@@ -209,6 +219,13 @@ pub(crate) fn evaluate(
                         else {
                             continue;
                         };
+                        let legs_at = pair_leg_indices(lower, upper);
+                        let Some(tick_size_units) = snapshot
+                            .contract(legs_at[0])
+                            .map(|contract| contract.terms.tick_size_units)
+                        else {
+                            continue;
+                        };
                         let key = MarginKey {
                             contract_ids,
                             direction: *direction,
@@ -240,6 +257,8 @@ pub(crate) fn evaluate(
                             economics,
                             legs,
                             contract_ids,
+                            legs_at,
+                            tick_size_units,
                             rate_card_version: config.card.version,
                         };
                         if best
@@ -254,7 +273,9 @@ pub(crate) fn evaluate(
         }
 
         if let Some((proposal, required)) = best {
-            if headroom.reserve_for_proposal(required) {
+            if live.is_live(&proposal.box_id()) {
+                outcome.duplication.already_live += 1;
+            } else if headroom.reserve_for_proposal(required) {
                 outcome.admission.admitted += 1;
                 outcome.proposals.push(proposal);
             } else {
@@ -345,6 +366,13 @@ pub(crate) fn pair_contract_ids(
             id(lower_put)?,
         ]),
     }
+}
+
+pub(crate) const fn pair_leg_indices(
+    lower: &StrikeSummary,
+    upper: &StrikeSummary,
+) -> [usize; BOX_LEGS] {
+    [lower.call, upper.call, upper.put, lower.put]
 }
 
 pub(crate) fn pair_legs(

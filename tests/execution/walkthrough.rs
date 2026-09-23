@@ -10,6 +10,8 @@ const HELD_ON_ABORT: &str = "45000.00";
 
 struct Walked {
     book: Book,
+    settled: String,
+    aborted: String,
     path: std::path::PathBuf,
     scratch: tempfile::TempDir,
 }
@@ -21,24 +23,24 @@ async fn walk() -> Walked {
     assert!(opened.records.is_empty());
 
     let mut book = Book::default();
+    let mut session = session();
+    let settled = establish(&mut journal, &mut book, &mut session)
+        .await
+        .expect("the entry walks");
     assert!(
-        establish(&mut journal, &mut book)
-            .await
-            .expect("the entry walks"),
-        "the walkthrough box did not reach an established position"
-    );
-    assert!(
-        settle(&mut journal, &mut book)
+        settle(&mut journal, &mut book, &settled)
             .await
             .expect("the exit walks"),
         "the walkthrough box did not settle"
     );
-    abort(&mut journal, &mut book)
+    let aborted = abort(&mut journal, &mut book, &mut session)
         .await
         .expect("the thin box aborts");
 
     Walked {
         book,
+        settled,
+        aborted,
         path,
         scratch,
     }
@@ -49,7 +51,7 @@ async fn the_walkthrough_settles_the_first_box_on_the_numbers_it_reports() {
     let walked = walk().await;
     let held = walked
         .book
-        .get(&intent_id(DAY, 1))
+        .get(&walked.settled)
         .expect("the first box is on the book");
 
     assert_eq!(held.state, BoxState::Closed);
@@ -75,11 +77,20 @@ async fn the_walkthrough_settles_the_first_box_on_the_numbers_it_reports() {
 }
 
 #[tokio::test]
+async fn the_two_boxes_take_separate_intent_identifiers() {
+    let walked = walk().await;
+    assert_ne!(walked.settled, walked.aborted);
+    assert!(walked.settled.ends_with("000001"));
+    assert!(walked.aborted.ends_with("000002"));
+    drop(walked.scratch);
+}
+
+#[tokio::test]
 async fn the_aborted_box_keeps_its_residual_and_its_margin() {
     let walked = walk().await;
     let held = walked
         .book
-        .get(&intent_id(DAY, 2))
+        .get(&walked.aborted)
         .expect("the second box is on the book");
 
     assert_eq!(held.state, BoxState::NeedsIntervention);

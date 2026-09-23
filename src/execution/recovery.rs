@@ -1,0 +1,65 @@
+use super::book::Book;
+use super::boxes::BoxRecord;
+use super::journal::{Damage, Replay};
+use crate::strategy::box_math::BOX_LEGS;
+use crate::strategy::money::{Money, format_rupees};
+
+#[derive(Clone, Debug)]
+pub(crate) struct HeldBox {
+    pub(crate) intent: String,
+    pub(crate) state: &'static str,
+    pub(crate) margin: Money,
+    pub(crate) filled_units: [u32; BOX_LEGS],
+    pub(crate) requested_units: u32,
+}
+
+impl HeldBox {
+    fn of(record: &BoxRecord) -> Self {
+        Self {
+            intent: record.intent().to_owned(),
+            state: record.state.label(),
+            margin: record.reserved,
+            filled_units: std::array::from_fn(|at| record.legs[at].filled_units),
+            requested_units: record.entry.quantity_units,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Recovery {
+    pub(crate) day: String,
+    pub(crate) records: usize,
+    pub(crate) torn_tail: Option<String>,
+    pub(crate) discarded_bytes: u64,
+    pub(crate) open: Vec<HeldBox>,
+    pub(crate) unresolved: Vec<HeldBox>,
+    pub(crate) committed: Option<Money>,
+}
+
+impl Recovery {
+    pub(crate) fn of(day: &str, replayed: &Replay, book: &Book) -> Self {
+        Self {
+            day: day.to_owned(),
+            records: replayed.records.len(),
+            torn_tail: replayed.torn_tail.as_ref().map(Damage::describe),
+            discarded_bytes: replayed.discarded_bytes,
+            open: book.open().map(HeldBox::of).collect(),
+            unresolved: book.unresolved().map(HeldBox::of).collect(),
+            committed: book.reservations().committed_total(),
+        }
+    }
+
+    pub(crate) fn describe(&self) -> String {
+        let held = self
+            .committed
+            .map_or_else(|| "an unreadable total".to_owned(), format_rupees);
+        format!(
+            "{} execution record(s) replayed for {}: {} open, {} unresolved, {held} of margin \
+             still held",
+            self.records,
+            self.day,
+            self.open.len(),
+            self.unresolved.len()
+        )
+    }
+}

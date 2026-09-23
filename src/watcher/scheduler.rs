@@ -4,15 +4,20 @@ use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
 use super::config::WatcherConfig;
-use super::evaluator::{AdmissionCounts, AdmissionState, ArmCounts, Evaluation, Scratch, evaluate};
+use super::dispatch::Dispatch;
+use super::evaluator::{
+    AdmissionCounts, AdmissionState, ArmCounts, DuplicationCounts, Evaluation, Scratch, evaluate,
+};
 use super::monitor::{MonitorCounts, MonitoredBox, monitor};
 use crate::control::profiles::MarginSettings;
+use crate::execution::orders::{Command, Exposure};
 use crate::margin::admission::Reservations;
 use crate::margin::budget::{Budget, Ledger, effective};
 use crate::margin::cache::{CacheStats, MarginCache};
 use crate::margin::sense::Channels;
 use crate::market::clock::elapsed_us;
 use crate::market_data::snapshot::EvaluationSnapshot;
+use crate::strategy::box_math::BOX_LEGS;
 use crate::strategy::money::Money;
 use crate::strategy::selector::{ScanPlan, Selector, SelectorSummary};
 
@@ -30,6 +35,7 @@ pub(crate) struct WatcherStats {
     pub(crate) depth: ArmCounts,
     pub(crate) monitor: MonitorCounts,
     pub(crate) admission: AdmissionCounts,
+    pub(crate) duplication: DuplicationCounts,
     pub(crate) margin: CacheStats,
     pub(crate) committed_reservations: usize,
     pub(crate) reserved_this_pass: Money,
@@ -43,6 +49,7 @@ pub(crate) struct Watcher {
     margin: MarginCache,
     margin_channels: Option<Channels>,
     committed: watch::Receiver<Arc<Reservations>>,
+    exposure: watch::Receiver<Arc<Exposure>>,
     committed_margin: Option<Money>,
     budget: Budget,
     stats: WatcherStats,
@@ -55,6 +62,7 @@ impl Watcher {
         config: WatcherConfig,
         margin_settings: MarginSettings,
         committed: watch::Receiver<Arc<Reservations>>,
+        exposure: watch::Receiver<Arc<Exposure>>,
     ) -> Self {
         Self {
             stats: WatcherStats {
@@ -68,6 +76,7 @@ impl Watcher {
             margin: MarginCache::default(),
             margin_channels: None,
             committed,
+            exposure,
             committed_margin: None,
             evaluated_sequence: 0,
             universe_version: 0,
@@ -152,6 +161,8 @@ impl Watcher {
 
         let committed = self.committed.borrow().clone();
         self.committed_margin = committed.committed_total();
+        let exposure = self.exposure.borrow().clone();
+        self.resolve_positions(snapshot, &exposure);
 
         let mut outcome = match plan {
             Some(plan) => {
@@ -166,6 +177,7 @@ impl Watcher {
                     &self.config,
                     &mut self.scratch,
                     &mut admission,
+                    &exposure,
                     started_us,
                 )
             }
@@ -198,6 +210,7 @@ impl Watcher {
         self.stats.depth = outcome.depth;
         self.stats.monitor = exits.counts;
         self.stats.admission = outcome.admission;
+        self.stats.duplication = outcome.duplication;
         self.stats.margin = self.margin.stats();
         self.stats.committed_reservations = committed.len();
         self.stats.reserved_this_pass = outcome.reserved_this_pass;
@@ -211,6 +224,23 @@ impl Watcher {
 
     pub(crate) fn note_heartbeat(&mut self) {
         self.stats.heartbeats += 1;
+    }
+
+    fn resolve_positions(&mut self, snapshot: &EvaluationSnapshot, exposure: &Exposure) {
+        self.positions.clear();
+        if exposure.positions.is_empty() {
+            return;
+        }
+        for held in &exposure.positions {
+            if let Some(legs) = locate(snapshot, held.security_ids) {
+                self.positions.push(MonitoredBox {
+                    intent: Arc::clone(&held.intent),
+                    position: held.position,
+                    legs,
+                    security_ids: held.security_ids,
+                });
+            }
+        }
     }
 }
 
@@ -226,6 +256,7 @@ pub(crate) async fn run(
     mut watcher: Watcher,
     mut selector: Selector,
     since: Instant,
+    dispatch: Dispatch,
     mut publish: impl FnMut(&Evaluation, WatcherStats, SelectorSummary, Budget, Option<Money>),
 ) {
     let mut heartbeat = tokio::time::interval(heartbeat_ceiling);
@@ -249,6 +280,14 @@ pub(crate) async fn run(
         let snapshot = latest(&mut snapshots);
         selector.reconcile(&snapshot);
         let outcome = watcher.evaluate_latest(&snapshot, selector.plan(), since, false);
+        for candidate in &outcome.proposals {
+            if let Some(order) = dispatch.entry(&snapshot, candidate) {
+                dispatch.send(Command::Enter(Box::new(order)));
+            }
+        }
+        for signal in &outcome.exits {
+            dispatch.send(Command::Exit(Box::new(Dispatch::exit(signal))));
+        }
         let budget = watcher.budget();
         let committed = watcher.committed_margin();
         publish(
@@ -264,3 +303,18 @@ pub(crate) async fn run(
 #[cfg(test)]
 #[path = "../../tests/watcher/scheduler.rs"]
 mod tests;
+
+fn locate(snapshot: &EvaluationSnapshot, wanted: [i32; BOX_LEGS]) -> Option<[usize; BOX_LEGS]> {
+    let mut found = [usize::MAX; BOX_LEGS];
+    for (at, contract) in snapshot.contracts.iter().enumerate() {
+        for (leg, id) in wanted.iter().enumerate() {
+            if contract.security_id == *id {
+                found[leg] = at;
+            }
+        }
+    }
+    if found.contains(&usize::MAX) {
+        return None;
+    }
+    Some(found)
+}

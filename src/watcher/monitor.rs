@@ -1,26 +1,33 @@
 use std::sync::Arc;
 
+use crate::dhan_api::feed_packets::Depth;
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::strategy::box_math::{
-    BOX_LEGS, ExitPolicy, ExitReason, LegQuote, OpenBox, evaluate_exit, plan_exit,
+    BOX_LEGS, ClosingLeg, ExitPolicy, ExitReason, LegQuote, OpenBox, evaluate_exit, plan_exit,
 };
 use crate::strategy::fees::RateCard;
 use crate::strategy::money::Money;
 
 #[derive(Clone, Debug)]
 pub(crate) struct MonitoredBox {
-    pub(crate) box_id: Arc<str>,
+    pub(crate) intent: Arc<str>,
     pub(crate) position: OpenBox,
     pub(crate) legs: [usize; BOX_LEGS],
+    pub(crate) security_ids: [i32; BOX_LEGS],
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct ExitSignal {
-    pub(crate) box_id: Arc<str>,
+    pub(crate) intent: Arc<str>,
     pub(crate) reason: ExitReason,
     pub(crate) net_pnl: Money,
     pub(crate) realisable_net: Money,
     pub(crate) remaining_edge: Money,
+    pub(crate) closing_credit: Money,
+    pub(crate) exit_charge_estimate: Money,
+    pub(crate) closing: [ClosingLeg; BOX_LEGS],
+    pub(crate) quotes: [Depth; BOX_LEGS],
+    pub(crate) security_ids: [i32; BOX_LEGS],
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -53,10 +60,12 @@ pub(crate) fn monitor(
             outcome.counts.unpriced += 1;
             continue;
         };
-        let economics = plan_exit(&held.position, &legs, card).and_then(|closing| {
-            evaluate_exit(&held.position, &closing, policy, expiry_safety_active)
-        });
-        let Ok(economics) = economics else {
+        let Ok(closing) = plan_exit(&held.position, &legs, card) else {
+            outcome.counts.unpriced += 1;
+            continue;
+        };
+        let Ok(economics) = evaluate_exit(&held.position, &closing, policy, expiry_safety_active)
+        else {
             outcome.counts.unpriced += 1;
             continue;
         };
@@ -69,11 +78,16 @@ pub(crate) fn monitor(
             ExitReason::ExpirySafety => outcome.counts.expiry += 1,
         }
         outcome.signals.push(ExitSignal {
-            box_id: Arc::clone(&held.box_id),
+            intent: Arc::clone(&held.intent),
             reason,
             net_pnl: economics.net_pnl,
             realisable_net: economics.realisable_net,
             remaining_edge: economics.remaining_edge,
+            closing_credit: economics.closing_credit,
+            exit_charge_estimate: economics.exit_charge_estimate,
+            closing,
+            quotes: std::array::from_fn(|at| legs[at].depth),
+            security_ids: held.security_ids,
         });
     }
 

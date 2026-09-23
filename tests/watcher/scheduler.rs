@@ -4,7 +4,8 @@ use tokio::sync::watch;
 
 use crate::strategy::selector::ScanBand;
 use crate::watcher::support::{
-    box_ladder, config, generous_margin_settings, planned, snapshot_with,
+    LOT, box_ladder, config, generous_margin_settings, idle_dispatch, nothing_exposed, planned,
+    snapshot_with,
 };
 
 #[test]
@@ -13,6 +14,7 @@ fn five_snapshots_published_before_one_evaluation_leave_no_backlog() {
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
         crate::margin::admission::detached(),
+        nothing_exposed(),
     );
     let base = snapshot_with(5, 500, &box_ladder);
     let selector = planned(&base, ScanBand::Two);
@@ -48,6 +50,7 @@ fn consecutive_snapshots_coalesce_nothing() {
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
         crate::margin::admission::detached(),
+        nothing_exposed(),
     );
     let base = snapshot_with(5, 500, &box_ladder);
     let selector = planned(&base, ScanBand::Two);
@@ -69,6 +72,7 @@ fn an_unconfigured_selector_still_evaluates_the_heartbeat_and_counts_the_skip() 
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
         crate::margin::admission::detached(),
+        nothing_exposed(),
     );
     let base = snapshot_with(5, 500, &box_ladder);
     let since = Instant::now();
@@ -90,6 +94,7 @@ fn a_heartbeat_is_counted_apart_from_an_update_driven_evaluation() {
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
         crate::margin::admission::detached(),
+        nothing_exposed(),
     );
     watcher.note_heartbeat();
     watcher.note_heartbeat();
@@ -103,6 +108,7 @@ fn the_scan_duration_is_measured_on_every_evaluation() {
         config(ScanBand::Three, true, -1_000_000),
         generous_margin_settings(),
         crate::margin::admission::detached(),
+        nothing_exposed(),
     );
     let base = snapshot_with(7, 500, &box_ladder);
     let selector = planned(&base, ScanBand::Three);
@@ -124,6 +130,7 @@ async fn the_loop_ends_when_the_publisher_goes_away() {
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
         crate::margin::admission::detached(),
+        nothing_exposed(),
     );
     let selector = planned(&base, ScanBand::Two);
 
@@ -133,6 +140,7 @@ async fn the_loop_ends_when_the_publisher_goes_away() {
         watcher,
         selector,
         Instant::now(),
+        idle_dispatch(),
         |_, _, _, _, _| {},
     ));
     drop(sender);
@@ -157,6 +165,7 @@ fn a_second_evaluation_over_the_same_snapshot_is_not_starved_by_the_first() {
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
         crate::margin::admission::detached(),
+        nothing_exposed(),
     );
 
     funded(&mut watcher, &base, &selector);
@@ -198,6 +207,7 @@ fn twenty_evaluations_leave_the_committed_ledger_untouched() {
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
         crate::margin::admission::detached(),
+        nothing_exposed(),
     );
     funded(&mut watcher, &base, &selector);
 
@@ -227,6 +237,7 @@ fn a_reconnect_cannot_free_margin_the_journal_still_holds() {
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
         committed.clone(),
+        nothing_exposed(),
     );
     funded(&mut before, &base, &selector);
     let _ = before.evaluate_latest(&base, selector.plan(), Instant::now(), false);
@@ -239,6 +250,7 @@ fn a_reconnect_cannot_free_margin_the_journal_still_holds() {
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
         committed,
+        nothing_exposed(),
     );
     funded(&mut after, &base, &selector);
     let _ = after.evaluate_latest(&base, selector.plan(), Instant::now(), false);
@@ -263,6 +275,7 @@ fn a_margin_release_reaches_the_watcher_without_rebuilding_it() {
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
         committed,
+        nothing_exposed(),
     );
     funded(&mut watcher, &base, &selector);
     let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), false);
@@ -276,4 +289,129 @@ fn a_margin_release_reaches_the_watcher_without_rebuilding_it() {
         "a settlement republishes the table and the running Watcher must pick it up"
     );
     assert_eq!(watcher.stats().committed_reservations, 0);
+}
+
+fn exposed(
+    positions: Vec<crate::execution::orders::HeldPosition>,
+    live: &[&str],
+) -> (
+    watch::Sender<Arc<crate::execution::orders::Exposure>>,
+    watch::Receiver<Arc<crate::execution::orders::Exposure>>,
+) {
+    let exposure = crate::execution::orders::Exposure {
+        positions,
+        live_keys: live.iter().map(|key| Arc::from(*key)).collect(),
+    };
+    watch::channel(Arc::new(exposure))
+}
+
+fn held_at(
+    snapshot: &crate::market_data::snapshot::EvaluationSnapshot,
+    strike: usize,
+) -> crate::execution::orders::HeldPosition {
+    let slot = snapshot.underlyings[0].strikes[strike];
+    let upper = snapshot.underlyings[0].strikes[strike + 1];
+    crate::execution::orders::HeldPosition {
+        intent: Arc::from("2026-09-23-000001"),
+        position: crate::strategy::box_math::OpenBox {
+            direction: crate::strategy::box_math::Direction::Long,
+            width_units: 50_000_000,
+            quantity: crate::strategy::money::Quantity::from_units(LOT).expect("a lot"),
+            filled_debit: Money::from_rupees(1),
+            gross_edge_at_entry: Money::from_rupees(1),
+            expected_net_at_entry: Money::from_rupees(1),
+            entry_charges_incurred: Money::ZERO,
+        },
+        security_ids: [
+            snapshot.contracts[slot.call].security_id,
+            snapshot.contracts[upper.call].security_id,
+            snapshot.contracts[upper.put].security_id,
+            snapshot.contracts[slot.put].security_id,
+        ],
+    }
+}
+
+#[test]
+fn a_published_position_is_monitored_once_its_contracts_are_found() {
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    let (published, exposure) = exposed(vec![held_at(&base, 0)], &[]);
+
+    let mut watcher = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        generous_margin_settings(),
+        crate::margin::admission::detached(),
+        exposure,
+    );
+    funded(&mut watcher, &base, &selector);
+    let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), false);
+
+    assert_eq!(
+        watcher.stats().monitor.monitored,
+        1,
+        "the published position must resolve to snapshot indices and be monitored"
+    );
+    drop(published);
+}
+
+#[test]
+fn a_position_whose_contracts_left_the_universe_is_not_monitored_against_the_wrong_leg() {
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    let mut stranded = held_at(&base, 0);
+    stranded.security_ids = [90_001, 90_002, 90_003, 90_004];
+    let (published, exposure) = exposed(vec![stranded], &[]);
+
+    let mut watcher = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        generous_margin_settings(),
+        crate::margin::admission::detached(),
+        exposure,
+    );
+    funded(&mut watcher, &base, &selector);
+    let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), false);
+
+    assert_eq!(
+        watcher.stats().monitor.monitored,
+        0,
+        "an unresolvable position must be dropped rather than mapped onto another contract"
+    );
+    drop(published);
+}
+
+#[test]
+fn a_box_that_is_already_live_is_not_proposed_again() {
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    let mut watcher = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        generous_margin_settings(),
+        crate::margin::admission::detached(),
+        nothing_exposed(),
+    );
+    funded(&mut watcher, &base, &selector);
+    let first = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), false);
+    let proposed = first.proposals[0].box_id();
+
+    let (published, exposure) = exposed(Vec::new(), &[proposed.as_str()]);
+    let mut aware = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        generous_margin_settings(),
+        crate::margin::admission::detached(),
+        exposure,
+    );
+    funded(&mut aware, &base, &selector);
+    let second = aware.evaluate_latest(&base, selector.plan(), Instant::now(), false);
+
+    assert!(
+        second.proposals.is_empty(),
+        "the box {proposed} is already live and must not be proposed a second time"
+    );
+    assert_eq!(second.duplication.already_live, 1);
+    assert_eq!(
+        second.reserved_this_pass,
+        Money::ZERO,
+        "a suppressed proposal must not consume scan headroom"
+    );
+    drop(published);
 }

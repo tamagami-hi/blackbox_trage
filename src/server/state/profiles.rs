@@ -11,6 +11,10 @@ impl EngineState {
         self.sender.borrow().profiles.active_profile()
     }
 
+    pub(crate) async fn active_revision(&self) -> Option<u64> {
+        self.sender.borrow().profiles.active_revision()
+    }
+
     pub(crate) async fn profile_save(
         &self,
         name: String,

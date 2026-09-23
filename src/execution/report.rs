@@ -6,7 +6,7 @@ use super::journal::{Damage, Journal, frame, journal_path, replay};
 use super::legs::LegRecord;
 use super::paper::FILL_MODEL;
 use super::synthetic::{DAY, format_units};
-use super::walkthrough::{abort, establish, settle};
+use super::walkthrough::{abort, establish, session, settle};
 use crate::strategy::money::format_rupees;
 
 const CUT_BYTES: usize = 12;
@@ -30,16 +30,17 @@ pub(crate) async fn run() -> Result<()> {
     println!("  this run writes to {}", journal.path().display());
 
     let mut book = Book::default();
-    let established = establish(&mut journal, &mut book).await?;
-    let settled = settle(&mut journal, &mut book).await?;
-    abort(&mut journal, &mut book).await?;
+    let mut session = session();
+    let identifier = establish(&mut journal, &mut book, &mut session).await?;
+    let settled = settle(&mut journal, &mut book, &identifier).await?;
+    abort(&mut journal, &mut book, &mut session).await?;
 
     print_book(&book);
     replay_the_file(&path, &book).await?;
     print_torn_tail(&path).await?;
 
-    if !established || !settled {
-        bail!("the walkthrough did not both establish and settle the box");
+    if !settled {
+        bail!("the walkthrough did not settle the box it established");
     }
     Ok(())
 }

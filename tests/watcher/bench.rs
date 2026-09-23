@@ -1,5 +1,7 @@
 use super::*;
 
+use crate::watcher::support::nothing_live;
+
 #[test]
 fn the_synthetic_universe_matches_the_real_subscribed_shape() {
     let snapshot = synthetic_universe();
@@ -33,6 +35,7 @@ fn the_benchmark_scan_prices_both_arms_and_reports_rather_than_asserting_a_targe
         &config,
         &mut scratch,
         &mut admission.state(),
+        &nothing_live(),
         0,
     );
 

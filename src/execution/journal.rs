@@ -193,6 +193,10 @@ impl Journal {
         &self.path
     }
 
+    pub(crate) const fn written(&self) -> u64 {
+        self.next.saturating_sub(1)
+    }
+
     pub(crate) async fn append(&mut self, at_ms: i64, event: Event) -> Result<Record> {
         let record = Record {
             v: JOURNAL_VERSION,
