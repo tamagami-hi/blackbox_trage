@@ -99,6 +99,7 @@ cargo run -- --dhan-login  # force a fresh login
 cargo run -- --totp        # print the current 2FA code and its remaining validity
 cargo run -- --box-math    # print the charge card and the box arithmetic, no login
 cargo run -- --box-scan    # benchmark a full band scan over a synthetic universe
+cargo run -- --paper-box   # walk one paper box through the execution journal, no login
 ```
 
 Configuration lives in `.env`. Paths resolve at runtime against `BLACKBOX_HOME`, which
@@ -115,6 +116,15 @@ entry and exit fixtures with their verdicts, and one depth-walked box priced bot
 short, checking the fast five-level walk against a deliberately slow unit-by-unit oracle
 before it prints. The charge rates in it are **not** confirmed against a Dhan contract
 note, which is why the card version says so and why nothing may be priced from them yet.
+
+`--paper-box` needs nothing either. It drives one paper box from durable intent through
+dispatch, paper fills, establishment, a converged exit and settlement, then a second box
+that only half fills and aborts with residual exposure. Every record is fsynced before the
+leg it authorises, and the run finishes by replaying the file it just wrote and checking
+the reconstruction against the state built as the records landed. It writes to a scratch
+file, never to `data/execution/`. The fill model consumes resting depth at arrival with no
+latency and no haircut, so it is optimistic and uncalibrated; every record it writes is
+stamped `paper` so a simulated fill can never read as broker-confirmed.
 
 ## Containers
 
@@ -333,7 +343,7 @@ src/
     instruments/  instrument master parsing, spot resolution, subscription pools
     dhan_ws.rs    live feed socket, snapshot capture, watcher supervision
     instrument_dl.rs  instrument master download
-  execution/      the order side: the postback journal
+  execution/      the order side: the postback journal, the execution journal and its reducer
   margin/         budget, estimate cache, admission, the Dhan provider, Margin Sense
   market/         clock, trading calendar, session windows
   market_data/    retained option state, routing, coverage, the published snapshot
@@ -348,7 +358,7 @@ data/
   instruments/    instrument master CSV per date (gitignored)
   subscriptions/  the subscription master list per date (gitignored)
   sessions/       saved tokens (gitignored, owner-only)
-  execution/      order postbacks, appended verbatim per day (gitignored)
+  execution/      order postbacks and the execution journal, per day (gitignored)
   settings.json   the five persisted control switches
   profiles.json   saved profile revisions and which one is active
 tests/            mirrors src, for the sensitive areas only

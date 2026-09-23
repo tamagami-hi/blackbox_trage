@@ -1,0 +1,332 @@
+use std::collections::BTreeMap;
+
+use super::boxes::{
+    BoxRecord, BoxState, ExitAttempt, Refusal, check_legs, exit_credit, fault_of, filled_debit,
+};
+use super::legs::LegRecord;
+use super::records::{Aborted, BoxPhase, Established, Event, ExitIntent, Fill, Record, Settled};
+use crate::margin::admission::Reservations;
+use crate::margin::budget::Ledger;
+use crate::strategy::box_math::{BOX_LEGS, OpenBox, realised_net};
+use crate::strategy::money::{Money, Quantity};
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Book {
+    boxes: BTreeMap<String, BoxRecord>,
+    sequence: Vec<String>,
+    realised: Ledger,
+}
+
+impl Book {
+    pub(crate) fn replay(records: &[Record]) -> Result<Self, Refusal> {
+        let mut book = Self::default();
+        for record in records {
+            book.apply(record)?;
+        }
+        Ok(book)
+    }
+
+    pub(crate) fn get(&self, intent: &str) -> Option<&BoxRecord> {
+        self.boxes.get(intent)
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &BoxRecord> {
+        self.sequence
+            .iter()
+            .filter_map(|intent| self.boxes.get(intent))
+    }
+
+    pub(crate) fn open(&self) -> impl Iterator<Item = &BoxRecord> {
+        self.iter().filter(|held| held.state == BoxState::Open)
+    }
+
+    pub(crate) fn unresolved(&self) -> impl Iterator<Item = &BoxRecord> {
+        self.iter()
+            .filter(|held| held.state != BoxState::Open && held.state.holds_exposure())
+    }
+
+    pub(crate) const fn realised(&self) -> Ledger {
+        self.realised
+    }
+
+    pub(crate) fn reservations(&self) -> Reservations {
+        let mut held = Reservations::default();
+        for record in self.iter().filter(|record| record.holds_margin()) {
+            held.reserve(record.intent(), record.reserved);
+        }
+        held
+    }
+
+    pub(crate) fn apply(&mut self, record: &Record) -> Result<(), Refusal> {
+        match &record.event {
+            Event::EntryIntent(entry) => self.open_box(record.at_ms, entry),
+            Event::ExitIntent(exit) => self.begin_exit(exit),
+            Event::Dispatched(event) => {
+                let margin = self.margin_at_dispatch(&event.intent, event.phase)?;
+                let held = self.leg(&event.intent, event.phase, event.leg)?;
+                let first = held
+                    .dispatch(record.at_ms, &event.correlation)
+                    .map_err(|fault| fault_of(&event.intent, event.leg, fault))?;
+                if first && event.phase == BoxPhase::Entry {
+                    self.reserve(&event.intent, margin)?;
+                }
+                Ok(())
+            }
+            Event::Acknowledged(event) => {
+                let held = self.leg(&event.intent, event.phase, event.leg)?;
+                held.acknowledge(record.at_ms, &event.broker_ref)
+                    .map_err(|fault| fault_of(&event.intent, event.leg, fault))
+            }
+            Event::Fill(event) => self.fill(event),
+            Event::Rejected(event) => {
+                let held = self.leg(&event.intent, event.phase, event.leg)?;
+                held.reject(&event.detail)
+                    .map_err(|fault| fault_of(&event.intent, event.leg, fault))
+            }
+            Event::Cancelled(event) => {
+                self.leg(&event.intent, event.phase, event.leg)?.cancel();
+                Ok(())
+            }
+            Event::Established(event) => self.establish(record.at_ms, event),
+            Event::Aborted(event) => self.abort(record.at_ms, event),
+            Event::Settled(event) => self.settle(record.at_ms, event),
+            Event::Intervention(event) => {
+                let held = self.expect(&event.intent)?;
+                held.state = BoxState::NeedsIntervention;
+                held.detail = Some(event.detail.clone());
+                Ok(())
+            }
+        }
+    }
+
+    fn open_box(&mut self, at_ms: i64, entry: &super::records::EntryIntent) -> Result<(), Refusal> {
+        if self.boxes.contains_key(&entry.intent) {
+            return Err(Refusal::DuplicateIntent(entry.intent.clone()));
+        }
+        check_legs(&entry.intent, &entry.legs, entry.quantity_units)?;
+        self.sequence.push(entry.intent.clone());
+        self.boxes
+            .insert(entry.intent.clone(), BoxRecord::opened(at_ms, entry));
+        Ok(())
+    }
+
+    fn begin_exit(&mut self, exit: &ExitIntent) -> Result<(), Refusal> {
+        let held = self.expect(&exit.intent)?;
+        if held.state != BoxState::Open {
+            return Err(Refusal::WrongState {
+                intent: exit.intent.clone(),
+                state: held.state,
+                wanted: "open",
+            });
+        }
+        check_legs(&exit.intent, &exit.legs, held.entry.quantity_units)?;
+        if let Some(previous) = &held.exit
+            && previous.intent.attempt >= exit.attempt
+        {
+            return Err(Refusal::Inconsistent {
+                intent: exit.intent.clone(),
+                detail: format!("exit attempt {} does not advance", exit.attempt),
+            });
+        }
+        held.exit = Some(ExitAttempt {
+            intent: exit.clone(),
+            legs: exit.legs.map(LegRecord::planned),
+        });
+        held.state = BoxState::Closing;
+        Ok(())
+    }
+
+    fn fill(&mut self, event: &Fill) -> Result<(), Refusal> {
+        let held = self.leg(&event.intent, event.phase, event.leg)?;
+        held.fill(&event.fill_id, event.price_units, event.quantity_units)
+            .map(|_| ())
+            .map_err(|fault| fault_of(&event.intent, event.leg, fault))
+    }
+
+    fn establish(&mut self, at_ms: i64, event: &Established) -> Result<(), Refusal> {
+        let held = self.expect(&event.intent)?;
+        if held.state != BoxState::Establishing {
+            return Err(Refusal::WrongState {
+                intent: event.intent.clone(),
+                state: held.state,
+                wanted: "establishing",
+            });
+        }
+        let inconsistent = |detail: String| Refusal::Inconsistent {
+            intent: event.intent.clone(),
+            detail,
+        };
+        if !BoxRecord::all_filled(&held.legs) {
+            return Err(inconsistent(
+                "not every entry leg is fully filled".to_owned(),
+            ));
+        }
+        let debit = filled_debit(&held.legs)
+            .ok_or_else(|| inconsistent("the filled debit overflowed".to_owned()))?;
+        if debit.units() != event.filled_debit_units {
+            return Err(inconsistent(format!(
+                "the recorded debit {} does not match the fills, which give {}",
+                event.filled_debit_units,
+                debit.units()
+            )));
+        }
+        let quantity = Quantity::from_units(held.entry.quantity_units)
+            .ok_or_else(|| inconsistent("the box quantity is unusable".to_owned()))?;
+        held.position = Some(OpenBox {
+            direction: held.entry.direction,
+            width_units: held.entry.width_units,
+            quantity,
+            filled_debit: debit,
+            gross_edge_at_entry: Money::from_units(event.gross_edge_units),
+            expected_net_at_entry: Money::from_units(event.expected_net_units),
+            entry_charges_incurred: Money::from_units(event.entry_charges_units),
+        });
+        held.state = BoxState::Open;
+        held.resolved_at_ms = Some(at_ms);
+        Ok(())
+    }
+
+    fn abort(&mut self, at_ms: i64, event: &Aborted) -> Result<(), Refusal> {
+        let held = self.expect(&event.intent)?;
+        if held.state != BoxState::Establishing {
+            return Err(Refusal::WrongState {
+                intent: event.intent.clone(),
+                state: held.state,
+                wanted: "establishing",
+            });
+        }
+        let confirmed: [u32; BOX_LEGS] = std::array::from_fn(|at| held.legs[at].filled_units);
+        if confirmed != event.residual_units {
+            return Err(Refusal::ResidualMismatch {
+                intent: event.intent.clone(),
+            });
+        }
+        held.detail = Some(event.detail.clone());
+        held.resolved_at_ms = Some(at_ms);
+        if confirmed.iter().all(|units| *units == 0) {
+            held.state = BoxState::Aborted;
+            held.reserved = Money::ZERO;
+        } else {
+            held.state = BoxState::NeedsIntervention;
+        }
+        Ok(())
+    }
+
+    fn settle(&mut self, at_ms: i64, event: &Settled) -> Result<(), Refusal> {
+        let held = self.expect(&event.intent)?;
+        if held.state != BoxState::Closing {
+            return Err(Refusal::WrongState {
+                intent: event.intent.clone(),
+                state: held.state,
+                wanted: "closing",
+            });
+        }
+        let inconsistent = |detail: String| Refusal::Inconsistent {
+            intent: event.intent.clone(),
+            detail,
+        };
+        let attempt = held
+            .exit
+            .as_ref()
+            .ok_or_else(|| inconsistent("there is no exit attempt to settle".to_owned()))?;
+        if !BoxRecord::all_filled(&attempt.legs) {
+            return Err(inconsistent(
+                "not every closing leg is fully filled".to_owned(),
+            ));
+        }
+        let credit = exit_credit(&attempt.legs)
+            .ok_or_else(|| inconsistent("the closing credit overflowed".to_owned()))?;
+        if credit.units() != event.exit_credit_units {
+            return Err(inconsistent(format!(
+                "the recorded credit {} does not match the fills, which give {}",
+                event.exit_credit_units,
+                credit.units()
+            )));
+        }
+        let position = held
+            .position
+            .ok_or_else(|| inconsistent("the box was never established".to_owned()))?;
+        let realised = realised_net(
+            position.filled_debit,
+            credit,
+            Money::from_units(event.charges_incurred_units),
+        )
+        .ok_or_else(|| inconsistent("the realised result overflowed".to_owned()))?;
+        if realised.units() != event.realised_net_units {
+            return Err(inconsistent(format!(
+                "the recorded realised net {} does not match the arithmetic, which gives {}",
+                event.realised_net_units,
+                realised.units()
+            )));
+        }
+        held.state = BoxState::Closed;
+        held.settled = Some(event.clone());
+        held.reserved = Money::ZERO;
+        held.resolved_at_ms = Some(at_ms);
+        self.realised = accumulate(self.realised, realised)
+            .ok_or_else(|| inconsistent("the realised ledger overflowed".to_owned()))?;
+        Ok(())
+    }
+
+    fn margin_at_dispatch(&self, intent: &str, phase: BoxPhase) -> Result<Money, Refusal> {
+        let held = self
+            .boxes
+            .get(intent)
+            .ok_or_else(|| Refusal::UnknownIntent(intent.to_owned()))?;
+        match phase {
+            BoxPhase::Entry => Ok(Money::from_units(held.entry.margin_units)),
+            BoxPhase::Exit => Ok(held.reserved),
+        }
+    }
+
+    fn reserve(&mut self, intent: &str, margin: Money) -> Result<(), Refusal> {
+        let held = self.expect(intent)?;
+        if held.reserved == Money::ZERO {
+            held.reserved = margin;
+        }
+        Ok(())
+    }
+
+    fn expect(&mut self, intent: &str) -> Result<&mut BoxRecord, Refusal> {
+        self.boxes
+            .get_mut(intent)
+            .ok_or_else(|| Refusal::UnknownIntent(intent.to_owned()))
+    }
+
+    fn leg(
+        &mut self,
+        intent: &str,
+        phase: BoxPhase,
+        leg: usize,
+    ) -> Result<&mut LegRecord, Refusal> {
+        let held = self.expect(intent)?;
+        let state = held.state;
+        let legs = held.phase_legs(phase).ok_or(Refusal::WrongState {
+            intent: intent.to_owned(),
+            state,
+            wanted: "closing",
+        })?;
+        legs.get_mut(leg).ok_or(Refusal::UnknownLeg {
+            intent: intent.to_owned(),
+            leg,
+        })
+    }
+}
+
+fn accumulate(ledger: Ledger, realised: Money) -> Option<Ledger> {
+    if realised.is_positive() {
+        Some(Ledger {
+            realised_gains: ledger.realised_gains.add(realised)?,
+            ..ledger
+        })
+    } else {
+        Some(Ledger {
+            realised_losses: ledger.realised_losses.add(realised.magnitude()?)?,
+            ..ledger
+        })
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/execution/book.rs"]
+mod tests;

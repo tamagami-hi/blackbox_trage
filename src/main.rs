@@ -28,6 +28,7 @@ async fn main() -> Result<()> {
         Some("--totp") => print_totp(),
         Some("--box-math") => strategy::report::print(),
         Some("--box-scan") => watcher::bench::run(),
+        Some("--paper-box") => execution::report::run().await,
         _ => server::run().await,
     }
 }

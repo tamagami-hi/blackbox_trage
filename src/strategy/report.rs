@@ -7,7 +7,7 @@ use super::box_math::{
 };
 use super::depth::Side;
 use super::fees::{DHAN_NSE_OPTIONS, LegCharges, RateCard};
-use super::money::{Money, Quantity, Rate, format_rate, format_rupees};
+use super::money::{Money, Price, Quantity, Rate, format_rate, format_rupees};
 use super::oracle::evaluate_entry_slowly;
 use crate::dhan_api::feed_packets::{Depth, DepthLevel, DepthSide};
 use crate::market_data::ContractTerms;
@@ -217,7 +217,9 @@ fn print_plan_exit_fixture() -> Result<()> {
          closing charges"
     );
     for remaining in [800_i64, 500, 200] {
-        let closing = closing_legs(2_000 - remaining);
+        let Some(closing) = closing_legs(2_000 - remaining) else {
+            bail!("the exit fixture could not be priced");
+        };
         let economics = match evaluate_exit(&position, &closing, &policy, false) {
             Ok(economics) => economics,
             Err(reason) => bail!("the exit fixture is unavailable: {}", reason.label()),
@@ -318,30 +320,35 @@ pub(crate) fn reference_exit_policy() -> ExitPolicy {
     }
 }
 
-pub(crate) fn closing_legs(closing_credit_rupees: i64) -> [ClosingLeg; BOX_LEGS] {
+pub(crate) fn closing_legs(closing_credit_rupees: i64) -> Option<[ClosingLeg; BOX_LEGS]> {
     let sold = Money::from_rupees(closing_credit_rupees + 500);
-    [
+    let nominal = Price::from_units(price_units(100))?;
+    Some([
         ClosingLeg {
             side: Side::Sell,
             turnover: sold,
+            limit_price: nominal,
             charges: Money::ZERO,
         },
         ClosingLeg {
             side: Side::Buy,
             turnover: Money::from_rupees(300),
+            limit_price: nominal,
             charges: Money::ZERO,
         },
         ClosingLeg {
             side: Side::Sell,
             turnover: Money::ZERO,
+            limit_price: nominal,
             charges: Money::ZERO,
         },
         ClosingLeg {
             side: Side::Buy,
             turnover: Money::from_rupees(200),
+            limit_price: nominal,
             charges: Money::ZERO,
         },
-    ]
+    ])
 }
 
 fn verdict(passes: bool) -> &'static str {

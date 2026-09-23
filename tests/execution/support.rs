@@ -1,0 +1,145 @@
+use crate::control::profiles::{ExecutionSettings, OrderType, ProductKind, Validity};
+use crate::dhan_api::feed_packets::{Depth, DepthLevel, DepthSide};
+use crate::execution::records::{
+    BoxPhase, Dispatched, EntryIntent, Event, Fill, JOURNAL_VERSION, LegIntent, MarginBasis, Mode,
+    Record,
+};
+use crate::strategy::box_math::{BOX_LEGS, Direction, Role};
+use crate::strategy::depth::Side;
+
+pub(crate) const INTENT: &str = "2026-09-23-000001";
+pub(crate) const QUANTITY: u32 = 100;
+pub(crate) const SECURITY_IDS: [i32; BOX_LEGS] = [90_001, 90_002, 90_003, 90_004];
+
+pub(crate) const fn units(rupees: i64) -> i64 {
+    rupees * 100_000
+}
+
+pub(crate) fn leg_intent(at: usize, side: Side, limit_rupees: i64, quantity: u32) -> LegIntent {
+    LegIntent {
+        role: Role::ORDER[at],
+        side,
+        security_id: SECURITY_IDS[at],
+        limit_units: units(limit_rupees),
+        quantity_units: quantity,
+        reference_turnover_units: i128::from(units(limit_rupees)) * i128::from(quantity),
+    }
+}
+
+pub(crate) fn long_legs() -> [LegIntent; BOX_LEGS] {
+    [
+        leg_intent(0, Side::Buy, 351, QUANTITY),
+        leg_intent(1, Side::Sell, 99, QUANTITY),
+        leg_intent(2, Side::Buy, 331, QUANTITY),
+        leg_intent(3, Side::Sell, 103, QUANTITY),
+    ]
+}
+
+pub(crate) fn settings() -> ExecutionSettings {
+    ExecutionSettings {
+        box_versus_broker_delta: false,
+        lot_multiplier: 1,
+        carry_overnight: false,
+        close_by_ist_minute: 15 * 60 + 15,
+        immediate_partial_unwind: false,
+        rest_confirmation_fallback: true,
+        postback_wait_ms: 2_000,
+        buy_first_dispatch: true,
+        order_type: OrderType::Limit,
+        validity: Validity::Day,
+        product: ProductKind::Margin,
+    }
+}
+
+pub(crate) fn entry(margin_rupees: i64) -> EntryIntent {
+    let execution = settings();
+    EntryIntent {
+        intent: INTENT.to_owned(),
+        box_key: "TEST|2026-10-29|2400000000|2450000000|long".to_owned(),
+        mode: Mode::Paper,
+        symbol: "TEST".to_owned(),
+        expiry: "2026-10-29".to_owned(),
+        direction: Direction::Long,
+        lower_strike_units: units(24_000),
+        upper_strike_units: units(24_500),
+        width_units: units(500),
+        quantity_units: QUANTITY,
+        legs: long_legs(),
+        order_type: execution.order_type,
+        validity: execution.validity,
+        product: execution.product,
+        buy_first: execution.buy_first_dispatch,
+        margin_units: i128::from(units(margin_rupees)),
+        margin_basis: MarginBasis::Estimated,
+        debit_units: i128::from(units(48_000)),
+        gross_edge_units: i128::from(units(2_000)),
+        entry_charges_units: i128::from(units(150)),
+        exit_charge_estimate_units: i128::from(units(200)),
+        expected_net_units: i128::from(units(1_250)),
+        rate_card_version: "test-card".to_owned(),
+        profile_revision: Some(7),
+    }
+}
+
+pub(crate) fn record(seq: u64, event: Event) -> Record {
+    Record {
+        v: JOURNAL_VERSION,
+        seq,
+        at_ms: 1_790_000_000_000 + i64::from(seq as u32),
+        event,
+    }
+}
+
+pub(crate) fn dispatched(leg: usize, phase: BoxPhase) -> Event {
+    Event::Dispatched(Dispatched {
+        intent: INTENT.to_owned(),
+        phase,
+        leg,
+        correlation: format!("{INTENT}-e{leg}"),
+    })
+}
+
+pub(crate) fn fill(
+    leg: usize,
+    phase: BoxPhase,
+    at: usize,
+    price_rupees: i64,
+    quantity: u32,
+) -> Event {
+    Event::Fill(Fill {
+        intent: INTENT.to_owned(),
+        phase,
+        leg,
+        fill_id: format!("{INTENT}-{}-{leg}-{at}", phase.label()),
+        price_units: units(price_rupees),
+        quantity_units: quantity,
+    })
+}
+
+pub(crate) fn depth_of(bids: &[(i64, u32)], asks: &[(i64, u32)]) -> Depth {
+    let mut depth = Depth::default();
+    for (level, entry) in depth.iter_mut().enumerate() {
+        let bid = bids.get(level).copied();
+        let ask = asks.get(level).copied();
+        *entry = DepthLevel {
+            bid: side_of(bid),
+            ask: side_of(ask),
+        };
+    }
+    depth
+}
+
+fn side_of(level: Option<(i64, u32)>) -> DepthSide {
+    match level {
+        Some((rupees, quantity)) => DepthSide {
+            price_units: Some(units(rupees)),
+            quantity,
+            orders: 1,
+        },
+        None => DepthSide {
+            price_units: None,
+            quantity: 0,
+            orders: 0,
+        },
+    }
+}

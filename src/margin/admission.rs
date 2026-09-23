@@ -37,6 +37,10 @@ pub(crate) struct Reservations {
 }
 
 impl Reservations {
+    pub(crate) fn reserve(&mut self, intent: &str, amount: Money) {
+        self.committed.insert(Arc::from(intent), amount);
+    }
+
     pub(crate) fn committed_total(&self) -> Option<Money> {
         self.committed
             .values()

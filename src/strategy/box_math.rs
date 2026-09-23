@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 use super::depth::{Side, SideSummary, walk};
 use super::fees::{LegCharges, RateCard};
 use super::money::{Money, Price, Quantity, Rate, Rounding, sum};
@@ -6,7 +8,8 @@ use crate::market_data::ContractTerms;
 
 pub(crate) const BOX_LEGS: usize = 4;
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Direction {
     Long,
     Short,
@@ -21,7 +24,8 @@ impl Direction {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Role {
     LowerCall,
     UpperCall,
@@ -299,7 +303,8 @@ impl OpenBox {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum ExitReason {
     EdgeConverged,
     ProfitCapture,
@@ -320,6 +325,7 @@ impl ExitReason {
 pub(crate) struct ClosingLeg {
     pub(crate) side: Side,
     pub(crate) turnover: Money,
+    pub(crate) limit_price: Price,
     pub(crate) charges: Money,
 }
 
@@ -350,6 +356,9 @@ pub(crate) fn plan_exit(
         Ok(ClosingLeg {
             side,
             turnover: summary.turnover,
+            limit_price: summary
+                .limit_price(legs[index].terms.tick_size_units)
+                .ok_or(Unavailable::Overflow)?,
             charges: LegCharges::of(card, side, summary.turnover)
                 .ok_or(Unavailable::UnpricedCharges)?
                 .total,

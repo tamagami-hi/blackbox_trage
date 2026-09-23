@@ -1,1 +1,16 @@
+pub(crate) mod book;
+pub(crate) mod boxes;
+pub(crate) mod driver;
+pub(crate) mod journal;
+pub(crate) mod legs;
+pub(crate) mod paper;
+pub(crate) mod plan;
 pub(crate) mod postback;
+pub(crate) mod records;
+pub(crate) mod report;
+pub(crate) mod synthetic;
+pub(crate) mod walkthrough;
+
+#[cfg(test)]
+#[path = "../../tests/execution/support.rs"]
+pub(crate) mod support;

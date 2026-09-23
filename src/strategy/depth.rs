@@ -1,7 +1,10 @@
+use serde::{Deserialize, Serialize};
+
 use super::money::{Money, Price, Quantity};
 use crate::dhan_api::feed_packets::{DEPTH_LEVELS, Depth};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Side {
     Buy,
     Sell,
