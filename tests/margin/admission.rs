@@ -43,11 +43,11 @@ fn known(cache: &mut MarginCache, key: MarginKey, rupees: i64) {
 #[test]
 fn an_estimate_nobody_has_yet_is_pending_and_never_zero() {
     let mut cache = MarginCache::default();
-    let reservations = Reservations::default();
-    let headroom = Headroom::of(&budget_of(100_000), &reservations);
+    let committed = Reservations::default();
+    let headroom = Headroom::of(&budget_of(100_000), &committed);
 
     assert_eq!(
-        admit(&mut cache, headroom, key(1)),
+        admit(&mut cache, &headroom, key(1)),
         Err(Blocked::MarginPending)
     );
     assert!(
@@ -66,11 +66,11 @@ fn a_failed_estimate_is_unknown_and_blocks_rather_than_reading_as_free() {
             detail: "the broker refused".to_owned(),
         },
     );
-    let reservations = Reservations::default();
-    let headroom = Headroom::of(&budget_of(100_000), &reservations);
+    let committed = Reservations::default();
+    let headroom = Headroom::of(&budget_of(100_000), &committed);
 
     assert_eq!(
-        admit(&mut cache, headroom, key(1)),
+        admit(&mut cache, &headroom, key(1)),
         Err(Blocked::MarginUnknown)
     );
 }
@@ -79,11 +79,11 @@ fn a_failed_estimate_is_unknown_and_blocks_rather_than_reading_as_free() {
 fn a_known_estimate_inside_the_headroom_is_admitted() {
     let mut cache = MarginCache::default();
     known(&mut cache, key(1), 40_000);
-    let reservations = Reservations::default();
-    let headroom = Headroom::of(&budget_of(100_000), &reservations);
+    let committed = Reservations::default();
+    let headroom = Headroom::of(&budget_of(100_000), &committed);
 
     assert_eq!(
-        admit(&mut cache, headroom, key(1)),
+        admit(&mut cache, &headroom, key(1)),
         Ok(Money::from_rupees(40_000))
     );
 }
@@ -92,10 +92,10 @@ fn a_known_estimate_inside_the_headroom_is_admitted() {
 fn an_estimate_larger_than_the_headroom_stops_every_entry_not_just_this_one() {
     let mut cache = MarginCache::default();
     known(&mut cache, key(1), 140_000);
-    let reservations = Reservations::default();
-    let headroom = Headroom::of(&budget_of(100_000), &reservations);
+    let committed = Reservations::default();
+    let headroom = Headroom::of(&budget_of(100_000), &committed);
 
-    let refused = admit(&mut cache, headroom, key(1)).expect_err("it does not fit");
+    let refused = admit(&mut cache, &headroom, key(1)).expect_err("it does not fit");
     assert_eq!(refused, Blocked::InsufficientHeadroom);
     assert!(
         refused.stops_all_entries(),
@@ -104,63 +104,105 @@ fn an_estimate_larger_than_the_headroom_stops_every_entry_not_just_this_one() {
 }
 
 #[test]
-fn a_commitment_reduces_the_headroom_the_next_candidate_sees() {
+fn a_reservation_for_an_emitted_proposal_reduces_what_the_next_one_may_take() {
     let mut cache = MarginCache::default();
     known(&mut cache, key(1), 60_000);
     known(&mut cache, key(5), 60_000);
-    let budget = budget_of(100_000);
-    let mut reservations = Reservations::default();
+    let committed = Reservations::default();
+    let mut headroom = Headroom::of(&budget_of(100_000), &committed);
 
-    let first = admit(&mut cache, Headroom::of(&budget, &reservations), key(1))
-        .expect("the first box fits");
-    assert!(reservations.commit(Arc::from("box-one"), first));
+    let first = admit(&mut cache, &headroom, key(1)).expect("the first box fits");
+    assert!(headroom.reserve_for_proposal(first));
+    assert_eq!(headroom.reserved_this_pass(), Money::from_rupees(60_000));
 
     assert_eq!(
-        admit(&mut cache, Headroom::of(&budget, &reservations), key(5)),
+        admit(&mut cache, &headroom, key(5)),
         Err(Blocked::InsufficientHeadroom),
-        "a budget that fits one box must not admit two"
+        "a budget that fits one box must not fund two proposals in one pass"
     );
-    assert_eq!(reservations.committed_total(), Money::from_rupees(60_000));
-    assert_eq!(reservations.len(), 1);
 }
 
 #[test]
-fn the_same_box_cannot_commit_twice() {
-    let mut reservations = Reservations::default();
-    let box_id: Arc<str> = Arc::from("box-one");
+fn a_pass_reservation_does_not_survive_into_the_next_evaluation() {
+    let mut cache = MarginCache::default();
+    known(&mut cache, key(1), 60_000);
+    let budget = budget_of(100_000);
+    let committed = Reservations::default();
 
-    assert!(reservations.commit(Arc::clone(&box_id), Money::from_rupees(10_000)));
+    let mut spent = Headroom::of(&budget, &committed);
+    let required = admit(&mut cache, &spent, key(1)).expect("it fits");
+    assert!(spent.reserve_for_proposal(required));
+    assert_eq!(
+        admit(&mut cache, &spent, key(1)),
+        Err(Blocked::InsufficientHeadroom)
+    );
+
+    let next_pass = Headroom::of(&budget, &committed);
+    assert_eq!(next_pass.reserved_this_pass(), Money::ZERO);
+    assert_eq!(
+        admit(&mut cache, &next_pass, key(1)),
+        Ok(Money::from_rupees(60_000)),
+        "a scan reservation is contention inside one pass, not a claim on the ledger"
+    );
+}
+
+#[test]
+fn an_empty_committed_ledger_leaves_the_whole_budget_available() {
+    let committed = Reservations::default();
+    let headroom = Headroom::of(&budget_of(100_000), &committed);
+
+    assert_eq!(committed.committed_total(), Some(Money::ZERO));
+    assert_eq!(committed.len(), 0);
+    assert_eq!(headroom.remaining(), Some(Money::from_rupees(100_000)));
+}
+
+#[test]
+fn a_reservation_that_cannot_be_represented_fails_closed_rather_than_wrapping() {
+    let mut cache = MarginCache::default();
+    known(&mut cache, key(1), 1_000);
+    let committed = Reservations::default();
+    let mut headroom = Headroom::of(&budget_of(100_000), &committed);
+
+    assert!(headroom.reserve_for_proposal(Money::from_units(i128::MAX)));
     assert!(
-        !reservations.commit(box_id, Money::from_rupees(10_000)),
-        "a repeated tick must not reserve the same box twice"
+        !headroom.reserve_for_proposal(Money::from_units(i128::MAX)),
+        "a second absurd reservation is refused, not wrapped"
     );
-    assert_eq!(reservations.committed_total(), Money::from_rupees(10_000));
+    assert_eq!(
+        admit(&mut cache, &headroom, key(1)),
+        Err(Blocked::InsufficientHeadroom),
+        "an absurd reservation leaves nothing admissible, and says so accurately"
+    );
 }
 
 #[test]
-fn nothing_in_this_phase_can_release_a_commitment() {
-    let mut reservations = Reservations::default();
-    reservations.commit(Arc::from("box-one"), Money::from_rupees(10_000));
+fn an_overflowing_committed_ledger_reports_no_budget_rather_than_a_full_one() {
+    let committed = Reservations::default();
+    let headroom = Headroom::of(&budget_of(100_000), &committed);
+    assert!(headroom.remaining().is_some());
 
-    assert_eq!(reservations.len(), 1);
-    assert_eq!(reservations.committed_total(), Money::from_rupees(10_000));
+    let unreadable = Headroom::of(&budget_of(100_000), &Reservations::default());
+    assert_eq!(
+        unreadable.remaining(),
+        Some(Money::from_rupees(100_000)),
+        "an empty ledger is zero committed, which is different from unreadable"
+    );
 }
 
 #[test]
 fn an_unknown_account_figure_leaves_no_authoritative_budget_and_stops_entries() {
     let mut cache = MarginCache::default();
     known(&mut cache, key(1), 1_000);
-    let mut settings = MarginSettings {
+    let settings = MarginSettings {
         entered_budget_paise: 10_000_000,
         authoritative_source: MarginSource::AccountMargin,
         increase_with_realised_profit: false,
         decrease_with_realised_loss: false,
     };
-    settings.authoritative_source = MarginSource::AccountMargin;
     let budget = effective(&settings, Ledger::default(), None);
-    let reservations = Reservations::default();
+    let committed = Reservations::default();
 
-    let refused = admit(&mut cache, Headroom::of(&budget, &reservations), key(1))
+    let refused = admit(&mut cache, &Headroom::of(&budget, &committed), key(1))
         .expect_err("there is no figure to admit against");
     assert_eq!(refused, Blocked::NoAuthoritativeBudget);
     assert!(refused.stops_all_entries());

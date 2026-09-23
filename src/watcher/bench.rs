@@ -60,7 +60,7 @@ pub(crate) fn run() -> Result<()> {
 
     let mut scratch = Scratch::default();
     let mut margin = MarginCache::default();
-    let mut reservations = Reservations::default();
+    let reservations = Reservations::default();
     let budget = effective(&bench_margin_settings(), Ledger::default(), None);
     let mut ring = Ring::default();
     let mut last = None;
@@ -69,7 +69,7 @@ pub(crate) fn run() -> Result<()> {
         let since = Instant::now();
         let mut admission = AdmissionState {
             margin: &mut margin,
-            reservations: &mut reservations,
+            committed: &reservations,
             budget: &budget,
         };
         let outcome = evaluate(&snapshot, plan, &config, &mut scratch, &mut admission, 0);

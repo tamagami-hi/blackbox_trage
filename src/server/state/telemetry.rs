@@ -99,7 +99,7 @@ impl EngineState {
         selector: SelectorSummary,
         outcome: &Evaluation,
         budget: Budget,
-        committed: Money,
+        committed: Option<Money>,
     ) {
         let generation = outcome.generation;
         let proposals_detail: Vec<ProposalView> = outcome
@@ -194,7 +194,8 @@ impl EngineState {
                 base_budget: format_rupees(budget.base),
                 effective_budget: format_rupees(budget.effective),
                 authoritative_budget: budget.authoritative().map(format_rupees),
-                committed_margin: format_rupees(committed),
+                committed_margin: committed.map(format_rupees),
+                reserved_this_pass: format_rupees(stats.reserved_this_pass),
                 proposals_detail: proposals_detail.clone(),
                 exits_detail: exits_detail.clone(),
             };

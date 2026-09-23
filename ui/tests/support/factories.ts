@@ -122,6 +122,7 @@ export function watcherView(overrides: Partial<WatcherView> = {}): WatcherView {
     effective_budget: "0.00",
     authoritative_budget: null,
     committed_margin: "0.00",
+    reserved_this_pass: "0.00",
     proposals_detail: [],
     exits_detail: [],
     ...overrides,

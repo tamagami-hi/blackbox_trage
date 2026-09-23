@@ -98,49 +98,54 @@ pub(crate) fn snapshot_with(
     per_level: u32,
     prices: &dyn Fn(usize) -> Ladder,
 ) -> EvaluationSnapshot {
-    let mut contracts = Vec::new();
-    let mut slots = Vec::new();
-    for at in 0..strikes {
-        let strike_units = (at as i64 + 1) * STEP;
-        let ladder = prices(at);
-        let call = contracts.len();
-        let id = i32::try_from(call).expect("fixture ids are small");
-        contracts.push(quote(
-            strike_units,
-            OptionType::Call,
-            if per_level == 0 {
-                thin_depth(ladder.call_bid, ladder.call_ask)
-            } else {
-                ladder_depth(ladder.call_bid, ladder.call_ask, per_level)
-            },
-            id,
-        ));
-        contracts.push(quote(
-            strike_units,
-            OptionType::Put,
-            if per_level == 0 {
-                thin_depth(ladder.put_bid, ladder.put_ask)
-            } else {
-                ladder_depth(ladder.put_bid, ladder.put_ask, per_level)
-            },
-            id + 1,
-        ));
-        slots.push(StrikeSlot {
-            strike_units,
-            call,
-            put: call + 1,
-        });
-    }
+    snapshot_of(1, strikes, per_level, prices)
+}
 
-    let centre = (strikes as i64 / 2 + 1) * STEP;
-    EvaluationSnapshot {
-        sequence: 1,
-        generation: 1,
-        universe_version: 1,
-        captured_us: 1_000,
-        newest_update_us: Some(900),
-        underlyings: vec![UnderlyingQuote {
-            symbol: Arc::from("NIFTY"),
+pub(crate) fn snapshot_of(
+    underlyings: usize,
+    strikes: usize,
+    per_level: u32,
+    prices: &dyn Fn(usize) -> Ladder,
+) -> EvaluationSnapshot {
+    let mut contracts = Vec::new();
+    let mut books = Vec::new();
+
+    for underlying in 0..underlyings {
+        let mut slots = Vec::new();
+        for at in 0..strikes {
+            let strike_units = (at as i64 + 1) * STEP;
+            let ladder = prices(at);
+            let call = contracts.len();
+            let id = i32::try_from(call).expect("fixture ids are small");
+            let depth_of = |bid, ask| {
+                if per_level == 0 {
+                    thin_depth(bid, ask)
+                } else {
+                    ladder_depth(bid, ask, per_level)
+                }
+            };
+            contracts.push(quote(
+                strike_units,
+                OptionType::Call,
+                depth_of(ladder.call_bid, ladder.call_ask),
+                id,
+            ));
+            contracts.push(quote(
+                strike_units,
+                OptionType::Put,
+                depth_of(ladder.put_bid, ladder.put_ask),
+                id + 1,
+            ));
+            slots.push(StrikeSlot {
+                strike_units,
+                call,
+                put: call + 1,
+            });
+        }
+
+        let centre = (strikes as i64 / 2 + 1) * STEP;
+        books.push(UnderlyingQuote {
+            symbol: Arc::from(format!("SYN{underlying}").as_str()),
             expiry: Arc::from("2026-09-29"),
             lot_size: LOT,
             strike_step_units: STEP,
@@ -148,7 +153,16 @@ pub(crate) fn snapshot_with(
             spot_units: Some(centre),
             spot_live: true,
             strikes: slots,
-        }],
+        });
+    }
+
+    EvaluationSnapshot {
+        sequence: 1,
+        generation: 1,
+        universe_version: 1,
+        captured_us: 1_000,
+        newest_update_us: Some(900),
+        underlyings: books,
         contracts,
         stats: CaptureStats::default(),
     }
@@ -221,7 +235,7 @@ impl Admission {
     pub(crate) fn state(&mut self) -> AdmissionState<'_> {
         AdmissionState {
             margin: &mut self.margin,
-            reservations: &mut self.reservations,
+            committed: &self.reservations,
             budget: &self.budget,
         }
     }

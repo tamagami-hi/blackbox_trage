@@ -252,7 +252,7 @@ fn a_proposal_names_its_four_contracts_in_role_order_and_carries_a_box_id() {
     let candidate = outcome.proposals.first().expect("a proposal");
 
     assert_eq!(candidate.contract_ids.len(), BOX_LEGS);
-    assert!(candidate.box_id().contains("NIFTY"));
+    assert!(candidate.box_id().contains("SYN0"));
     assert!(candidate.box_id().contains("2026-09-29"));
     assert!(candidate.box_id().ends_with(candidate.direction.label()));
     assert_eq!(candidate.quantity.units(), LOT);
@@ -322,8 +322,8 @@ fn an_unpriced_margin_blocks_a_candidate_without_stopping_the_pass() {
 }
 
 #[test]
-fn a_budget_that_fits_one_box_admits_one_and_stops_the_rest() {
-    let snapshot = snapshot_with(5, 500, &box_ladder);
+fn a_budget_that_fits_one_box_funds_one_underlying_and_stops_the_rest() {
+    let snapshot = crate::watcher::support::snapshot_of(3, 5, 500, &box_ladder);
     let selector = planned(&snapshot, ScanBand::Two);
     let plan = selector.plan().expect("a plan");
     let settings = config(ScanBand::Two, true, -1_000_000);
@@ -341,15 +341,61 @@ fn a_budget_that_fits_one_box_admits_one_and_stops_the_rest() {
     );
 
     assert_eq!(
+        plan.windows.len(),
+        3,
+        "three underlyings compete for one budget"
+    );
+    assert_eq!(
         outcome.admission.admitted, 1,
         "one box of sixty thousand fits a hundred thousand once"
     );
+    assert_eq!(outcome.proposals.len(), 1);
     assert!(outcome.admission.insufficient_headroom > 0);
     assert!(
         outcome.admission.entries_stopped,
-        "once committed margin leaves too little, no further entry is tried at all"
+        "once the pass has reserved what the budget allows, no further entry is tried"
     );
-    assert_eq!(outcome.proposals.len(), 1);
+    assert_eq!(
+        outcome.reserved_this_pass,
+        Money::from_rupees(60_000),
+        "only the emitted proposal reserves, not every candidate that was priced"
+    );
+}
+
+#[test]
+fn only_the_emitted_proposal_reserves_not_every_candidate_that_passed_admission() {
+    let snapshot = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&snapshot, ScanBand::Two);
+    let plan = selector.plan().expect("a plan");
+    let settings = config(ScanBand::Two, true, -1_000_000);
+    let mut scratch = Scratch::default();
+    let mut admission =
+        crate::watcher::support::primed_admission_at(&snapshot, plan, &settings, 1_000, 10_000_000);
+
+    let outcome = evaluate(
+        &snapshot,
+        plan,
+        &settings,
+        &mut scratch,
+        &mut admission.state(),
+        1_000,
+    );
+
+    assert!(
+        outcome.depth.qualified > 1,
+        "many candidates qualify on this book"
+    );
+    assert_eq!(
+        outcome.proposals.len(),
+        1,
+        "one underlying emits one proposal"
+    );
+    assert_eq!(
+        outcome.reserved_this_pass,
+        Money::from_rupees(1_000),
+        "twenty qualifying candidates must not reserve twenty boxes of margin"
+    );
+    assert_eq!(outcome.admission.admitted, 1);
 }
 
 #[test]

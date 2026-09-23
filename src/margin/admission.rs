@@ -37,19 +37,10 @@ pub(crate) struct Reservations {
 }
 
 impl Reservations {
-    pub(crate) fn commit(&mut self, box_id: Arc<str>, required: Money) -> bool {
-        if self.committed.contains_key(&box_id) {
-            return false;
-        }
-        self.committed.insert(box_id, required);
-        true
-    }
-
-    pub(crate) fn committed_total(&self) -> Money {
+    pub(crate) fn committed_total(&self) -> Option<Money> {
         self.committed
             .values()
             .try_fold(Money::ZERO, |total, amount| total.add(*amount))
-            .unwrap_or(Money::ZERO)
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -59,26 +50,44 @@ impl Reservations {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Headroom {
-    pub(crate) authoritative: Option<Money>,
-    pub(crate) committed: Money,
+    authoritative: Option<Money>,
+    committed: Option<Money>,
+    reserved_this_pass: Money,
 }
 
 impl Headroom {
-    pub(crate) fn of(budget: &Budget, reservations: &Reservations) -> Self {
+    pub(crate) fn of(budget: &Budget, committed: &Reservations) -> Self {
         Self {
             authoritative: budget.authoritative(),
-            committed: reservations.committed_total(),
+            committed: committed.committed_total(),
+            reserved_this_pass: Money::ZERO,
         }
     }
 
     pub(crate) fn remaining(&self) -> Option<Money> {
-        self.authoritative?.sub(self.committed)
+        self.authoritative?
+            .sub(self.committed?)?
+            .sub(self.reserved_this_pass)
+    }
+
+    pub(crate) fn reserve_for_proposal(&mut self, required: Money) -> bool {
+        match self.reserved_this_pass.add(required) {
+            Some(reserved) => {
+                self.reserved_this_pass = reserved;
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub(crate) const fn reserved_this_pass(&self) -> Money {
+        self.reserved_this_pass
     }
 }
 
 pub(crate) fn admit(
     cache: &mut MarginCache,
-    headroom: Headroom,
+    headroom: &Headroom,
     key: MarginKey,
 ) -> Result<Money, Blocked> {
     let Some(remaining) = headroom.remaining() else {

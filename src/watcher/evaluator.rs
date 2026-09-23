@@ -108,6 +108,7 @@ pub(crate) struct Evaluation {
     pub(crate) depth: ArmCounts,
     pub(crate) proposals: Vec<Candidate>,
     pub(crate) admission: AdmissionCounts,
+    pub(crate) reserved_this_pass: Money,
     pub(crate) exits: Vec<ExitSignal>,
     pub(crate) newest_update_age_us: Option<u64>,
 }
@@ -121,7 +122,7 @@ pub(crate) struct Scratch {
 #[derive(Debug)]
 pub(crate) struct AdmissionState<'state> {
     pub(crate) margin: &'state mut MarginCache,
-    pub(crate) reservations: &'state mut Reservations,
+    pub(crate) committed: &'state Reservations,
     pub(crate) budget: &'state Budget,
 }
 
@@ -147,6 +148,7 @@ pub(crate) fn evaluate(
     if directions.is_empty() {
         return outcome;
     }
+    let mut headroom = Headroom::of(admission.budget, admission.committed);
 
     for window in &plan.windows {
         let Some(underlying) = snapshot.underlyings.get(window.underlying) else {
@@ -175,7 +177,7 @@ pub(crate) fn evaluate(
             ));
         }
 
-        let mut best: Option<Candidate> = None;
+        let mut best: Option<(Candidate, Money)> = None;
         for (arm, summaries, counts) in [
             (Arm::TouchOnly, &scratch.touch, &mut outcome.touch),
             (Arm::DepthAware, &scratch.depth, &mut outcome.depth),
@@ -220,8 +222,7 @@ pub(crate) fn evaluate(
                             ],
                             universe_version: snapshot.universe_version,
                         };
-                        let headroom = Headroom::of(admission.budget, admission.reservations);
-                        let required = match admit(admission.margin, headroom, key) {
+                        let required = match admit(admission.margin, &headroom, key) {
                             Ok(required) => required,
                             Err(blocked) => {
                                 outcome.admission.record(blocked);
@@ -241,29 +242,28 @@ pub(crate) fn evaluate(
                             contract_ids,
                             rate_card_version: config.card.version,
                         };
-                        if !admission
-                            .reservations
-                            .commit(Arc::from(candidate.box_id().as_str()), required)
-                        {
-                            continue;
-                        }
-                        outcome.admission.admitted += 1;
                         if best
                             .as_ref()
-                            .is_none_or(|current| better(&candidate, current))
+                            .is_none_or(|(current, _)| better(&candidate, current))
                         {
-                            best = Some(candidate);
+                            best = Some((candidate, required));
                         }
                     }
                 }
             }
         }
 
-        if let Some(best) = best {
-            outcome.proposals.push(best);
+        if let Some((proposal, required)) = best {
+            if headroom.reserve_for_proposal(required) {
+                outcome.admission.admitted += 1;
+                outcome.proposals.push(proposal);
+            } else {
+                outcome.admission.record(Blocked::InsufficientHeadroom);
+            }
         }
     }
 
+    outcome.reserved_this_pass = headroom.reserved_this_pass();
     outcome
 }
 

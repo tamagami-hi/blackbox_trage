@@ -189,7 +189,8 @@ pub(crate) struct WatcherView {
     pub(crate) base_budget: String,
     pub(crate) effective_budget: String,
     pub(crate) authoritative_budget: Option<String>,
-    pub(crate) committed_margin: String,
+    pub(crate) committed_margin: Option<String>,
+    pub(crate) reserved_this_pass: String,
     pub(crate) proposals_detail: Vec<ProposalView>,
     pub(crate) exits_detail: Vec<ExitSignalView>,
 }

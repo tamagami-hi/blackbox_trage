@@ -129,7 +129,8 @@ export interface WatcherView {
   base_budget: string;
   effective_budget: string;
   authoritative_budget: string | null;
-  committed_margin: string;
+  committed_margin: string | null;
+  reserved_this_pass: string;
   proposals_detail: ProposalView[];
   exits_detail: ExitSignalView[];
 }

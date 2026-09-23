@@ -32,6 +32,7 @@ pub(crate) struct WatcherStats {
     pub(crate) admission: AdmissionCounts,
     pub(crate) margin: CacheStats,
     pub(crate) committed_reservations: usize,
+    pub(crate) reserved_this_pass: Money,
 }
 
 #[derive(Debug)]
@@ -71,8 +72,24 @@ impl Watcher {
         self.budget
     }
 
-    pub(crate) fn committed_margin(&self) -> Money {
+    pub(crate) fn committed_margin(&self) -> Option<Money> {
         self.reservations.committed_total()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn prime_margin_for_test(&mut self, required: Money) {
+        use crate::margin::cache::{Estimate, Source};
+
+        for hint in self.margin.take_hints() {
+            self.margin.record(
+                hint,
+                Estimate::Known {
+                    required,
+                    observed_at_ms: 1,
+                    source: Source::DhanMulti,
+                },
+            );
+        }
     }
 
     pub(crate) fn attach_margin(&mut self, channels: Channels) {
@@ -89,6 +106,9 @@ impl Watcher {
     }
 
     fn request_estimates(&mut self) {
+        if self.margin_channels.is_none() {
+            return;
+        }
         let hints = self.margin.take_hints();
         let Some(channels) = self.margin_channels.as_ref() else {
             return;
@@ -128,7 +148,7 @@ impl Watcher {
             Some(plan) => {
                 let mut admission = AdmissionState {
                     margin: &mut self.margin,
-                    reservations: &mut self.reservations,
+                    committed: &self.reservations,
                     budget: &self.budget,
                 };
                 evaluate(
@@ -171,6 +191,7 @@ impl Watcher {
         self.stats.admission = outcome.admission;
         self.stats.margin = self.margin.stats();
         self.stats.committed_reservations = self.reservations.len();
+        self.stats.reserved_this_pass = outcome.reserved_this_pass;
         self.request_estimates();
         self.evaluated_sequence = snapshot.sequence;
 
@@ -196,7 +217,7 @@ pub(crate) async fn run(
     mut watcher: Watcher,
     mut selector: Selector,
     since: Instant,
-    mut publish: impl FnMut(&Evaluation, WatcherStats, SelectorSummary, Budget, Money),
+    mut publish: impl FnMut(&Evaluation, WatcherStats, SelectorSummary, Budget, Option<Money>),
 ) {
     let mut heartbeat = tokio::time::interval(heartbeat_ceiling);
     heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);

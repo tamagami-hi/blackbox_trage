@@ -137,3 +137,71 @@ async fn the_loop_ends_when_the_publisher_goes_away() {
         "closing the snapshot channel must end the watcher rather than spin on the heartbeat"
     );
 }
+
+fn funded(watcher: &mut Watcher, snapshot: &EvaluationSnapshot, selector: &Selector) {
+    watcher.evaluate_latest(snapshot, selector.plan(), Instant::now(), false);
+    watcher.prime_margin_for_test(Money::from_rupees(40_000));
+}
+
+#[test]
+fn a_second_evaluation_over_the_same_snapshot_is_not_starved_by_the_first() {
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    let mut watcher = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        generous_margin_settings(),
+    );
+
+    funded(&mut watcher, &base, &selector);
+
+    let first = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), false);
+    assert_eq!(
+        first.proposals.len(),
+        1,
+        "the first pass proposes once the estimate is known"
+    );
+    assert!(!first.admission.entries_stopped);
+
+    let second = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), false);
+    assert_eq!(
+        second.proposals.len(),
+        1,
+        "the second pass must propose again; a scan reservation is not a held position"
+    );
+    assert!(
+        !second.admission.entries_stopped,
+        "entries_stopped must not latch across evaluations"
+    );
+    assert_eq!(
+        second.reserved_this_pass, first.reserved_this_pass,
+        "each pass reserves from the same headroom, not from what the last pass spent"
+    );
+    assert_eq!(
+        watcher.committed_margin(),
+        Some(Money::ZERO),
+        "nothing is committed to the durable ledger until a position exists"
+    );
+}
+
+#[test]
+fn twenty_evaluations_leave_the_committed_ledger_untouched() {
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    let mut watcher = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        generous_margin_settings(),
+    );
+    funded(&mut watcher, &base, &selector);
+
+    for pass in 1..=20 {
+        let outcome = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), false);
+        assert_eq!(
+            outcome.proposals.len(),
+            1,
+            "pass {pass} must still be able to propose"
+        );
+    }
+
+    assert_eq!(watcher.committed_margin(), Some(Money::ZERO));
+    assert_eq!(watcher.stats().committed_reservations, 0);
+}
