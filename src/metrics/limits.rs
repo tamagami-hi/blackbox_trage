@@ -5,6 +5,8 @@ use crate::market::clock;
 
 pub(crate) const CONSENTS_PER_DAY: u64 = 25;
 pub(crate) const ORDERS_PER_SECOND: u64 = 10;
+pub(crate) const ORDERS_PER_MINUTE: u64 = 250;
+pub(crate) const ORDERS_PER_HOUR: u64 = 1_000;
 pub(crate) const ORDERS_PER_DAY: u64 = 7_000;
 pub(crate) const DATA_PER_SECOND: u64 = 5;
 pub(crate) const DATA_PER_DAY: u64 = 100_000;

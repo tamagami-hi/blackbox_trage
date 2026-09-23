@@ -7,6 +7,7 @@ use tokio_tungstenite::{connect_async, tungstenite::Message};
 
 use super::feed_packets::decode_frame;
 use super::instruments::subscription::{MAX_PER_MESSAGE, Subscription};
+use super::pacing::Pacer;
 use crate::margin::sense as margin_sense;
 use crate::market::clock::elapsed_us;
 use crate::market::{clock, session};
@@ -42,6 +43,7 @@ pub(crate) async fn ws_dhan_connection(
     state: &EngineState,
     market: &mut MarketState,
     channels: ExecutionChannels,
+    pacer: Pacer,
 ) -> Result<()> {
     let ws_url = format!(
         "{DHAN_WEBSOCKET_URL}?version=2&token={access_token}&clientId={client_id}&authType=2"
@@ -112,6 +114,7 @@ pub(crate) async fn ws_dhan_connection(
                 access_token.to_owned(),
                 crate::dhan_api::instruments::segments::ExchangeSegment::NseFno,
                 worker,
+                pacer,
             )));
             let mut watcher = Watcher::new(
                 config,

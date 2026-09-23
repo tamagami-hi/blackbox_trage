@@ -5,6 +5,8 @@ pub(crate) mod state;
 
 use anyhow::{Context, Result};
 
+use crate::dhan_api::pacing::{self, Bucket, Ceilings, Pacer};
+
 pub(crate) use state::EngineState;
 
 pub(crate) async fn catalog_only() -> Result<()> {
@@ -55,9 +57,21 @@ pub(crate) async fn run() -> Result<()> {
         async move { http::serve(engine, addr).await }
     });
 
+    let Some(ceilings) = Ceilings::documented() else {
+        anyhow::bail!("the documented Dhan ceilings leave no capacity reserved for orders");
+    };
+    let (pacer, scheduler) = Pacer::new(ceilings);
+    drop(tokio::spawn(pacing::run(scheduler)));
+    println!(
+        "One scheduler paces the margin and quote calls; login consent and the instrument master \
+         download are not through it yet. The bucket margincalculator occupies is not documented, \
+         so it is metered as {}",
+        Bucket::margin_bucket_evidence()
+    );
+
     let running = tokio::spawn({
         let engine = engine.clone();
-        async move { engine::run(engine).await }
+        async move { engine::run(engine, pacer).await }
     });
 
     tokio::select! {

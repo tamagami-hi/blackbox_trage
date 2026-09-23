@@ -12,6 +12,7 @@ use self::cycle::cycle;
 use self::maintenance::{drain_day, ensure_schema};
 use crate::control::Switch;
 use crate::dhan_api::instruments::Catalog;
+use crate::dhan_api::pacing::Pacer;
 use crate::execution::executioner::{COMMAND_CAPACITY, Executioner, run as run_executioner};
 use crate::execution::journal::journal_path;
 use crate::execution::orders::{Command, Exposure};
@@ -29,7 +30,7 @@ const RETRY_MIN: Duration = Duration::from_secs(5);
 const RETRY_MAX: Duration = Duration::from_secs(300);
 const DISCONNECTS_BEFORE_ALERT: u64 = 5;
 
-pub(crate) async fn run(engine: EngineState) -> Result<()> {
+pub(crate) async fn run(engine: EngineState, pacer: Pacer) -> Result<()> {
     let mut backoff = RETRY_MIN;
     let mut loaded_for: Option<String> = None;
     let mut market: Option<MarketState> = None;
@@ -68,7 +69,7 @@ pub(crate) async fn run(engine: EngineState) -> Result<()> {
         };
 
         let wake = tokio::select! {
-            result = cycle(&engine, &mut loaded_for, &mut market, &mut catalog, channels) => Wake::Cycle(result),
+            result = cycle(&engine, &mut loaded_for, &mut market, &mut catalog, channels, &pacer) => Wake::Cycle(result),
             day = wait_for_reset(reset_day) => Wake::Reset(day),
             () = engine.wait_for_control_change() => Wake::Control,
             () = engine.wait_for_login_request() => Wake::Login,

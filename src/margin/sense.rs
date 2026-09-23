@@ -4,6 +4,7 @@ use tokio::sync::mpsc;
 use super::cache::{Estimate, MarginKey, Source};
 use super::provider::fetch;
 use crate::dhan_api::instruments::segments::ExchangeSegment;
+use crate::dhan_api::pacing::{Bucket, Pacer, Priority};
 use crate::server::state::now_millis;
 
 pub(crate) const HINT_CAPACITY: usize = 64;
@@ -42,8 +43,15 @@ pub(crate) async fn run(
     access_token: String,
     segment: ExchangeSegment,
     mut worker: Worker,
+    pacer: Pacer,
 ) {
     while let Some(key) = worker.hints.recv().await {
+        if !pacer
+            .permit(Bucket::of_margin_calculator(), Priority::Background)
+            .await
+        {
+            return;
+        }
         let estimate = match fetch(&client, &client_id, &access_token, &key, segment).await {
             Ok(required) => Estimate::Known {
                 required,

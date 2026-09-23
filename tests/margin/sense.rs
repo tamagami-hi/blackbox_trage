@@ -1,5 +1,13 @@
 use super::*;
 
+fn idle_pacer() -> crate::dhan_api::pacing::Pacer {
+    let ceilings =
+        crate::dhan_api::pacing::Ceilings::documented().expect("the documented ceilings hold");
+    let (pacer, scheduler) = crate::dhan_api::pacing::Pacer::new(ceilings);
+    drop(tokio::spawn(crate::dhan_api::pacing::run(scheduler)));
+    pacer
+}
+
 use crate::margin::cache::{MarginCache, Product};
 use crate::strategy::box_math::Direction;
 use crate::strategy::money::Money;
@@ -74,6 +82,7 @@ async fn the_worker_stops_when_the_watcher_goes_away() {
             "token".to_owned(),
             crate::dhan_api::instruments::segments::ExchangeSegment::NseFno,
             worker,
+            idle_pacer(),
         ),
     )
     .await;

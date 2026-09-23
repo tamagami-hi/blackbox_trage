@@ -1,0 +1,151 @@
+use super::*;
+
+fn ceilings() -> Ceilings {
+    Ceilings::documented().expect("the documented ceilings are consistent")
+}
+
+fn started(ceilings: Ceilings) -> Pacer {
+    let (pacer, scheduler) = Pacer::new(ceilings);
+    drop(tokio::spawn(run(scheduler)));
+    pacer
+}
+
+async fn grants(pacer: &Pacer, bucket: Bucket, priority: Priority, count: usize) -> Vec<Instant> {
+    let mut at = Vec::with_capacity(count);
+    for _ in 0..count {
+        assert!(
+            pacer.permit(bucket, priority).await,
+            "the pacer refused a permit it should have granted"
+        );
+        at.push(Instant::now());
+    }
+    at
+}
+
+fn busiest_second(grants: &[Instant]) -> usize {
+    grants
+        .iter()
+        .map(|from| {
+            grants
+                .iter()
+                .filter(|at| **at >= *from && at.duration_since(*from) < Duration::from_secs(1))
+                .count()
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+#[test]
+fn a_window_must_leave_the_critical_class_room_that_background_cannot_take() {
+    assert!(Window::new(10, None, None, None, 9).is_some());
+    assert!(
+        Window::new(10, None, None, None, 10).is_none(),
+        "background equal to the ceiling leaves an order nothing reserved"
+    );
+    assert!(Window::new(10, None, None, None, 11).is_none());
+    assert!(Window::new(0, None, None, None, 0).is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_instant_consumer_cannot_push_a_bucket_past_its_per_second_ceiling() {
+    let pacer = started(ceilings());
+    let at = grants(&pacer, Bucket::Order, Priority::Critical, 35).await;
+
+    assert_eq!(at.len(), 35);
+    assert!(
+        busiest_second(&at) <= 10,
+        "a one-second window saw {} grants against a ceiling of 10",
+        busiest_second(&at)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_quote_bucket_is_paced_at_one_a_second_not_at_the_order_rate() {
+    let pacer = started(ceilings());
+    let at = grants(&pacer, Bucket::Quote, Priority::Critical, 4).await;
+
+    assert!(
+        busiest_second(&at) <= 1,
+        "the quote bucket allowed {} in a second",
+        busiest_second(&at)
+    );
+    let span = at
+        .last()
+        .zip(at.first())
+        .map(|(last, first)| last.duration_since(*first))
+        .unwrap_or_default();
+    assert!(
+        span >= Duration::from_secs(3),
+        "four quote calls at 1/s cannot finish in {span:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_order_is_served_before_background_work_that_was_already_queued() {
+    let pacer = started(ceilings());
+    let ((), first_background) = tokio::join!(
+        async {
+            for _ in 0..12 {
+                let _taken = pacer.permit(Bucket::Order, Priority::Background).await;
+            }
+        },
+        async {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            let asked = Instant::now();
+            assert!(pacer.permit(Bucket::Order, Priority::Critical).await);
+            Instant::now().duration_since(asked)
+        }
+    );
+    assert!(
+        first_background < Duration::from_secs(1),
+        "an order waited {first_background:?} behind background work; the reserved capacity did \
+         not hold"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn background_work_cannot_spend_the_capacity_reserved_for_orders() {
+    let pacer = started(ceilings());
+    let at = grants(&pacer, Bucket::Order, Priority::Background, 20).await;
+
+    assert!(
+        busiest_second(&at) <= 5,
+        "background took {} order tokens in a second against a sub-cap of 5",
+        busiest_second(&at)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_minute_window_binds_once_the_second_window_no_longer_does() {
+    let ceilings = Ceilings::with_order_window(
+        Window::new(10, Some(12), None, None, 5).expect("a consistent window"),
+    );
+    let pacer = started(ceilings);
+    let at = grants(&pacer, Bucket::Order, Priority::Critical, 14).await;
+
+    let span = at
+        .last()
+        .zip(at.first())
+        .map(|(last, first)| last.duration_since(*first))
+        .unwrap_or_default();
+    assert!(
+        span >= Duration::from_secs(60),
+        "a 12-a-minute ceiling cannot pass 14 calls in {span:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_bucket_margin_calls_are_paced_in_is_recorded_as_unverified() {
+    assert_eq!(Bucket::of_margin_calculator(), Bucket::Order);
+    assert!(
+        Bucket::margin_bucket_evidence().ends_with("-unverified"),
+        "the bucket margincalculator occupies is not documented, so the label must say so"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_dropped_scheduler_answers_nothing_rather_than_hanging_a_caller() {
+    let (pacer, scheduler) = Pacer::new(ceilings());
+    drop(scheduler);
+    assert!(!pacer.permit(Bucket::Order, Priority::Critical).await);
+}

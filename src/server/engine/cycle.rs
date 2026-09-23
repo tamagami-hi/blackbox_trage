@@ -8,6 +8,7 @@ use super::universe::{build_option_universe, load_universe};
 use crate::dhan_api::dhan_oauth;
 use crate::dhan_api::dhan_ws::ws_dhan_connection;
 use crate::dhan_api::instruments::Catalog;
+use crate::dhan_api::pacing::Pacer;
 use crate::market::clock;
 use crate::market::session;
 use crate::market_data::MarketState;
@@ -22,6 +23,7 @@ pub(super) async fn cycle(
     market: &mut Option<MarketState>,
     catalog: &mut Option<Catalog>,
     channels: ExecutionChannels,
+    pacer: &Pacer,
 ) -> Result<()> {
     engine.set_phase(Phase::Authenticating, "");
 
@@ -84,7 +86,7 @@ pub(super) async fn cycle(
                 )
                 .await;
 
-                *market = build_option_universe(engine, &credentials, &built).await;
+                *market = build_option_universe(engine, &credentials, &built, pacer).await;
                 *catalog = Some(built);
                 *loaded_for = Some(as_of.clone());
             }
@@ -107,6 +109,7 @@ pub(super) async fn cycle(
         engine,
         market,
         channels,
+        pacer.clone(),
     )
     .await
 }

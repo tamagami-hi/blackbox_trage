@@ -23,6 +23,9 @@ sha1 = "0.10"
 tokio-postgres = { version = "0.7.18", features = ["with-time-0_3"] }
 mimalloc = "0.1.52"
 
+[dev-dependencies]
+tokio = { version = "1.53.1", features = ["full", "test-util"] }
+
 [profile.release]
 lto = "fat"
 codegen-units = 1

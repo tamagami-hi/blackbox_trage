@@ -7,6 +7,7 @@ use serde::Deserialize;
 
 use super::instruments::master::to_price_units;
 use super::instruments::subscription::Subscription;
+use super::pacing::{Bucket, Pacer, Priority};
 
 pub(crate) const API_BASE: &str = "https://api.dhan.co/v2";
 pub(crate) const MAX_PER_REQUEST: usize = 1_000;
@@ -19,9 +20,13 @@ pub(crate) async fn last_prices_with_retry(
     client_id: &str,
     access_token: &str,
     instruments: &[Subscription],
+    pacer: &Pacer,
 ) -> Result<Prices> {
     let mut last_error = None;
     for attempt in 1..=MAX_ATTEMPTS {
+        if !pacer.permit(Bucket::Quote, Priority::Background).await {
+            anyhow::bail!("the rate pacer is gone, so no quote call may be made");
+        }
         match last_prices(client_id, access_token, instruments).await {
             Ok(prices) if prices.units.is_empty() && !instruments.is_empty() => {
                 last_error = Some(anyhow::anyhow!(

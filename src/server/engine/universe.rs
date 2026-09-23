@@ -10,6 +10,7 @@ use crate::dhan_api::instruments::subscription::{
     MAX_PER_CONNECTION, MAX_PER_MESSAGE, Subscription,
 };
 use crate::dhan_api::instruments::{Catalog, build_catalog, load_instrument_master};
+use crate::dhan_api::pacing::Pacer;
 use crate::market_data::MarketState;
 use crate::pipeline::Stage;
 use crate::server::state::{EngineState, EventKind};
@@ -19,6 +20,7 @@ pub(super) async fn build_option_universe(
     engine: &EngineState,
     credentials: &DhanCredentials,
     catalog: &Catalog,
+    pacer: &Pacer,
 ) -> Option<MarketState> {
     engine.stage_begin(Stage::SpotPrices);
     engine.record_rest_call();
@@ -27,6 +29,7 @@ pub(super) async fn build_option_universe(
         &credentials.client_id,
         &credentials.access_token,
         &catalog.spot.instruments,
+        pacer,
     )
     .await
     {
