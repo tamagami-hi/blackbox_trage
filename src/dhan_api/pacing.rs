@@ -297,13 +297,15 @@ pub(crate) async fn run(scheduler: Scheduler) {
 
         if let Some(at) = servable(&waiting, &meters, now) {
             let ticket = waiting.remove(at);
+            if ticket.reply.send(()).is_err() {
+                continue;
+            }
             if let Some((_, meter)) = meters
                 .iter_mut()
                 .find(|(bucket, _)| *bucket == ticket.bucket)
             {
                 meter.grant(now, ticket.priority);
             }
-            let _served = ticket.reply.send(());
             continue;
         }
 

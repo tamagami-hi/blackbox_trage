@@ -18,6 +18,7 @@ pub(crate) use browser::is_configured as browser_configured;
 pub(crate) use types::DhanCredentials;
 
 use crate::control::Switch;
+use crate::dhan_api::pacing::Pacer;
 use crate::market::{clock, session as market};
 use crate::metrics::limits::{self, CONSENTS_PER_DAY};
 use crate::pipeline::Stage;
@@ -44,6 +45,7 @@ async fn saved_credentials() -> Option<(DhanCredentials, i64, i64)> {
 pub(crate) async fn get_credentials(
     engine: &EngineState,
     forced: Option<LoginDrive>,
+    pacer: &Pacer,
 ) -> Result<DhanCredentials> {
     let held = saved_credentials().await;
     let now = clock::now_seconds();
@@ -87,7 +89,7 @@ pub(crate) async fn get_credentials(
     }
 
     if let Some(drive) = forced {
-        return Ok(login(engine, drive).await?.into());
+        return Ok(login(engine, drive, pacer).await?.into());
     }
     if let Some((existing, obtained_at, expires_at)) = held {
         let remaining = clock::describe(expires_at - now);
@@ -106,13 +108,17 @@ pub(crate) async fn get_credentials(
             ),
         );
     }
-    Ok(scheduled_login(engine).await?.into())
+    Ok(scheduled_login(engine, pacer).await?.into())
 }
 
-pub(crate) async fn login(engine: &EngineState, drive: LoginDrive) -> Result<DhanSession> {
+pub(crate) async fn login(
+    engine: &EngineState,
+    drive: LoginDrive,
+    pacer: &Pacer,
+) -> Result<DhanSession> {
     let config = Config::from_env()?;
     engine.login_requested();
-    match interactive_login(&config, engine, drive).await {
+    match interactive_login(&config, engine, drive, pacer).await {
         Ok(session) => {
             engine.login_succeeded();
             let remaining = clock::describe(session.expires_at - clock::now_seconds());
@@ -136,7 +142,7 @@ pub(crate) async fn login(engine: &EngineState, drive: LoginDrive) -> Result<Dha
     }
 }
 
-async fn scheduled_login(engine: &EngineState) -> Result<DhanSession> {
+async fn scheduled_login(engine: &EngineState, pacer: &Pacer) -> Result<DhanSession> {
     let mut exhausted_day: Option<i64> = None;
     let mut alerted_day: Option<i64> = None;
 
@@ -178,7 +184,7 @@ async fn scheduled_login(engine: &EngineState) -> Result<DhanSession> {
             let requested = wait_or_request(engine, Duration::from_secs(wait as u64)).await;
             engine.login_window_wait(None);
             if let Some(drive) = requested {
-                return login(engine, drive).await;
+                return login(engine, drive, pacer).await;
             }
             continue;
         }
@@ -200,14 +206,14 @@ async fn scheduled_login(engine: &EngineState) -> Result<DhanSession> {
             let requested = wait_or_request(engine, Duration::from_secs(scheduled as u64)).await;
             engine.login_window_wait(None);
             if let Some(drive) = requested {
-                return login(engine, drive).await;
+                return login(engine, drive, pacer).await;
             }
             continue;
         }
 
         while attempt < MAX_WINDOW_ATTEMPTS && market::login_window_open(clock::now_seconds()) {
             attempt += 1;
-            match login(engine, LoginDrive::Scheduled).await {
+            match login(engine, LoginDrive::Scheduled, pacer).await {
                 Ok(session) => return Ok(session),
                 Err(error) => last_error = format!("{error:#}"),
             }
@@ -227,7 +233,7 @@ async fn scheduled_login(engine: &EngineState) -> Result<DhanSession> {
             if let Some(drive) =
                 wait_or_request(engine, RETRY_GAP.min(Duration::from_secs(left as u64))).await
             {
-                return login(engine, drive).await;
+                return login(engine, drive, pacer).await;
             }
         }
 
@@ -261,6 +267,7 @@ async fn interactive_login(
     config: &Config,
     engine: &EngineState,
     drive: LoginDrive,
+    pacer: &Pacer,
 ) -> Result<DhanSession> {
     let redirect = callback::redirect_url()?;
     let (_gate, mut candidates) = callback::begin(redirect.clone());
@@ -275,7 +282,7 @@ async fn interactive_login(
         bail!(detail);
     }
     engine.record_consent();
-    let login_url = match generate_consent(config, AUTH_BASE).await {
+    let login_url = match generate_consent(config, AUTH_BASE, pacer).await {
         Ok(url) => url,
         Err(error) => {
             engine.stage_failed(Stage::Authenticate, format!("{error:#}"));
@@ -316,7 +323,7 @@ async fn interactive_login(
                 Ok(token_id) => {
                     engine.stage_done(Stage::AutoLogin, "the sidecar returned a tokenId");
                     engine.record_rest_call();
-                    match exchange_token(config, &token_id, AUTH_BASE).await {
+                    match exchange_token(config, &token_id, AUTH_BASE, pacer).await {
                         Ok(session) => {
                             engine.stage_done(Stage::Authenticate, "token exchanged");
                             session::store(session::path(), &session).await?;
@@ -367,7 +374,7 @@ async fn interactive_login(
         };
 
         engine.record_rest_call();
-        match exchange_token(config, &token_id, AUTH_BASE).await {
+        match exchange_token(config, &token_id, AUTH_BASE, pacer).await {
             Ok(session) => {
                 engine.stage_done(Stage::Authenticate, "token exchanged");
                 session::store(session::path(), &session).await?;

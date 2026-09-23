@@ -1,4 +1,6 @@
 use super::*;
+
+use crate::dhan_api::fixtures::idle;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
@@ -29,7 +31,7 @@ async fn generates_consent_with_documented_post_and_headers() {
     )
     .await;
     let config = Config::new("123", "key", "secret").unwrap();
-    let url = generate_consent(&config, &base).await.unwrap();
+    let url = generate_consent(&config, &base, &idle()).await.unwrap();
     assert_eq!(
         url,
         "https://auth.dhan.co/login/consentApp-login?consentAppId=id%26value"
@@ -48,7 +50,9 @@ async fn exchanges_callback_with_documented_get_and_encoded_token() {
     )
     .await;
     let config = Config::new("123", "key", "secret").unwrap();
-    let session = exchange_token(&config, "value&extra", &base).await.unwrap();
+    let session = exchange_token(&config, "value&extra", &base, &idle())
+        .await
+        .unwrap();
     assert_eq!(session.access_token, "token");
     assert!(
         request
@@ -67,7 +71,7 @@ async fn rejects_failed_consent_and_oversized_response() {
         "x".repeat(MAX_RESPONSE_BYTES + 1),
     ] {
         let (base, request) = mock_response("200 OK", &body).await;
-        assert!(generate_consent(&config, &base).await.is_err());
+        assert!(generate_consent(&config, &base, &idle()).await.is_err());
         request.await.unwrap();
     }
 }
@@ -77,7 +81,7 @@ async fn rejects_invalid_callback_before_sending_request() {
     let config = Config::new("123", "key", "secret").unwrap();
     for token_id in ["".to_owned(), "bad\nvalue".to_owned(), "x".repeat(4097)] {
         assert!(
-            exchange_token(&config, &token_id, "http://invalid.invalid")
+            exchange_token(&config, &token_id, "http://invalid.invalid", &idle())
                 .await
                 .is_err()
         );
@@ -93,7 +97,7 @@ async fn rejects_http_errors_and_malformed_bodies_without_secret_leakage() {
         ("302 Found", "sensitive-value"),
     ] {
         let (base, request) = mock_response(status, body).await;
-        let error = exchange_token(&config, "private-token-id", &base)
+        let error = exchange_token(&config, "private-token-id", &base, &idle())
             .await
             .err()
             .unwrap();
@@ -113,7 +117,10 @@ async fn surfaces_a_dhan_error_returned_with_http_200() {
     .await;
     let error = format!(
         "{:#}",
-        generate_consent(&config, &base).await.err().unwrap()
+        generate_consent(&config, &base, &idle())
+            .await
+            .err()
+            .unwrap()
     );
     assert!(error.contains("CONSENT_LIMIT_EXCEED"), "{error}");
     assert!(error.contains("Consent limit Exceeded"), "{error}");
@@ -131,7 +138,10 @@ async fn surfaces_a_dhan_error_returned_with_an_http_failure_status() {
     .await;
     let error = format!(
         "{:#}",
-        generate_consent(&config, &base).await.err().unwrap()
+        generate_consent(&config, &base, &idle())
+            .await
+            .err()
+            .unwrap()
     );
     assert!(error.contains("401"), "{error}");
     assert!(error.contains("Invalid_Authentication"), "{error}");
@@ -145,7 +155,10 @@ async fn keeps_the_generic_message_when_a_body_carries_no_error_envelope() {
         let (base, request) = mock_response("200 OK", body).await;
         let error = format!(
             "{:#}",
-            generate_consent(&config, &base).await.err().unwrap()
+            generate_consent(&config, &base, &idle())
+                .await
+                .err()
+                .unwrap()
         );
         assert!(error.contains("invalid response"), "{body} gave {error}");
         request.await.unwrap();

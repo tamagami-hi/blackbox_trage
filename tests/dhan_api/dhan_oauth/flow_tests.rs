@@ -1,4 +1,6 @@
 use reqwest::Url;
+
+use crate::dhan_api::fixtures::idle;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
@@ -47,7 +49,7 @@ async fn complete_browser_consent_persists_and_reuses_matching_session() {
     assert!(session::load(&path, &config, now).unwrap().is_none());
     let (base, broker) = mock_broker().await;
 
-    let login_url = server_callbacks::generate_consent(&config, &base)
+    let login_url = server_callbacks::generate_consent(&config, &base, &idle())
         .await
         .unwrap();
     let parsed = Url::parse(&login_url).unwrap();
@@ -59,7 +61,7 @@ async fn complete_browser_consent_persists_and_reuses_matching_session() {
         &Url::parse("https://algogon.xyz/dhan/callback").unwrap(),
     )
     .unwrap();
-    let authenticated = server_callbacks::exchange_token(&config, &token_id, &base)
+    let authenticated = server_callbacks::exchange_token(&config, &token_id, &base, &idle())
         .await
         .unwrap();
     session::save(&path, &authenticated).unwrap();

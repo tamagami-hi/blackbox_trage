@@ -5,3 +5,7 @@ pub(crate) mod feed_packets;
 pub(crate) mod instrument_dl;
 pub(crate) mod instruments;
 pub(crate) mod pacing;
+
+#[cfg(test)]
+#[path = "../../tests/support/pacing_fixtures.rs"]
+pub(crate) mod fixtures;

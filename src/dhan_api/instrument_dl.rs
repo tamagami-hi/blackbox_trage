@@ -5,6 +5,8 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use reqwest::Client;
 
+use super::pacing::{Bucket, Pacer, Priority};
+
 const INSTRUMENT_MASTER_URL: &str = "https://images.dhan.co/api-data/api-scrip-master-detailed.csv";
 const INSTRUMENT_DIRECTORY: &str = "data/instruments";
 const MIN_MASTER_BYTES: usize = 1024 * 1024;
@@ -18,7 +20,10 @@ pub(crate) struct Downloaded {
     pub(crate) bytes: u64,
 }
 
-pub(crate) async fn download_instrument_master(as_of: &str) -> Result<Downloaded> {
+pub(crate) async fn download_instrument_master(as_of: &str, pacer: &Pacer) -> Result<Downloaded> {
+    if !pacer.permit(Bucket::NonTrading, Priority::Background).await {
+        anyhow::bail!("the rate pacer is gone, so the instrument master cannot be fetched");
+    }
     instrument_master_in(&crate::config::data_path(INSTRUMENT_DIRECTORY), as_of).await
 }
 

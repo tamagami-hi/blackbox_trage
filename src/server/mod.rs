@@ -9,10 +9,19 @@ use crate::dhan_api::pacing::{self, Bucket, Ceilings, Pacer};
 
 pub(crate) use state::EngineState;
 
+fn paced() -> Result<Pacer> {
+    let Some(ceilings) = Ceilings::documented() else {
+        anyhow::bail!("the documented Dhan ceilings leave no capacity reserved for orders");
+    };
+    let (pacer, scheduler) = Pacer::new(ceilings);
+    drop(tokio::spawn(pacing::run(scheduler)));
+    Ok(pacer)
+}
+
 pub(crate) async fn catalog_only() -> Result<()> {
     let engine = EngineState::new();
     let as_of = crate::market::ist_today()?;
-    let catalog = engine::load_universe(&engine, &as_of).await?;
+    let catalog = engine::load_universe(&engine, &as_of, &paced()?).await?;
     report::report_catalog(&catalog);
     let path = crate::dhan_api::instruments::write_master_list(&catalog, &as_of).await?;
     println!("Subscription master list written to {}", path.display());
@@ -29,9 +38,12 @@ pub(crate) async fn login_only() -> Result<()> {
         async move { http::serve(engine, addr).await }
     });
 
-    let outcome =
-        crate::dhan_api::dhan_oauth::login(&engine, crate::server::state::LoginDrive::Scheduled)
-            .await;
+    let outcome = crate::dhan_api::dhan_oauth::login(
+        &engine,
+        crate::server::state::LoginDrive::Scheduled,
+        &paced()?,
+    )
+    .await;
     serving.abort();
 
     outcome.map(|_| {
@@ -57,15 +69,10 @@ pub(crate) async fn run() -> Result<()> {
         async move { http::serve(engine, addr).await }
     });
 
-    let Some(ceilings) = Ceilings::documented() else {
-        anyhow::bail!("the documented Dhan ceilings leave no capacity reserved for orders");
-    };
-    let (pacer, scheduler) = Pacer::new(ceilings);
-    drop(tokio::spawn(pacing::run(scheduler)));
+    let pacer = paced()?;
     println!(
-        "One scheduler paces the margin and quote calls; login consent and the instrument master \
-         download are not through it yet. The bucket margincalculator occupies is not documented, \
-         so it is metered as {}",
+        "One scheduler paces every Dhan REST call this process makes. The bucket \
+         margincalculator occupies is not documented, so it is metered as {}",
         Bucket::margin_bucket_evidence()
     );
 

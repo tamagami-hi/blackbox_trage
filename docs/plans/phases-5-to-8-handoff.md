@@ -236,6 +236,17 @@ record is what lets the two be told apart after the fact.
   questions in §9 of
   [margin-sense-rotation-and-admission.md](margin-sense-rotation-and-admission.md) are
   answered against a live token.
+- **`margincalculator` is metered as an Order API, and that assumption changes the margin
+  design.** The bucket is undocumented, so the pacer takes the tightest plausible one and
+  labels it `margincalculator-as-order-bucket-unverified`. Follow the arithmetic before
+  designing against it: the Order bucket caps the day at 7,000 calls, so §5 of the margin
+  document's 9,030-key rotation **cannot complete even once**, and the 2,580-key
+  width-collapsed fallback it holds in reserve costs 2,580 of 7,000 — **37% of the day's
+  order budget** — for one pass, competing with the order placements it exists to protect.
+  Under the Non-Trading reading the same rotation is free of any daily cap and the question
+  is only pacing. The two readings therefore imply different designs, not different tuning:
+  do not specify the rotation until the operator has the answer. Recorded here so the margin
+  phase is not built against a ceiling that may not exist.
 - **Phase 6 cannot be closed by an implementer.** Its acceptance needs tariff and API
   prerequisites the operator supplies, and the margin rotation is blocked on live calls.
   Build the typed requests, the rate scheduler and reconciliation against mocks; leave the

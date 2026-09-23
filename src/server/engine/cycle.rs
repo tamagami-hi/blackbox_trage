@@ -28,7 +28,7 @@ pub(super) async fn cycle(
     engine.set_phase(Phase::Authenticating, "");
 
     let forced = engine.take_login_request();
-    let credentials = match dhan_oauth::get_credentials(engine, forced).await {
+    let credentials = match dhan_oauth::get_credentials(engine, forced, pacer).await {
         Ok(credentials) => credentials,
         Err(error) => {
             let detail = format!("{error:#}");
@@ -55,7 +55,7 @@ pub(super) async fn cycle(
         .await;
 
         engine.set_phase(Phase::LoadingInstruments, format!("trading day {as_of}"));
-        match load_universe(engine, &as_of).await {
+        match load_universe(engine, &as_of, pacer).await {
             Ok(built) => {
                 report_catalog(&built);
                 match crate::dhan_api::instruments::write_master_list(&built, &as_of).await {

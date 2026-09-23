@@ -161,14 +161,18 @@ pub(super) async fn build_option_universe(
     Some(market)
 }
 
-pub(crate) async fn load_universe(engine: &EngineState, as_of: &str) -> Result<Catalog> {
+pub(crate) async fn load_universe(
+    engine: &EngineState,
+    as_of: &str,
+    pacer: &Pacer,
+) -> Result<Catalog> {
     engine.stage_begin(Stage::InstrumentDownload);
     engine.record_rest_call();
     notify(
         Severity::Info,
         format!("fetching the Dhan instrument master for trading day {as_of}"),
     );
-    let instrument_master = match download_instrument_master(as_of).await {
+    let instrument_master = match download_instrument_master(as_of, pacer).await {
         Ok(downloaded) => downloaded,
         Err(error) => {
             let detail = format!("{error:#}");

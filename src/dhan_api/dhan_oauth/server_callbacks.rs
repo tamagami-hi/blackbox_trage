@@ -1,4 +1,5 @@
 use super::types::is_valid_token;
+use crate::dhan_api::pacing::{Bucket, Pacer, Priority};
 use anyhow::{Result, bail};
 use reqwest::{Client, Response, Url};
 use serde::de::DeserializeOwned;
@@ -86,7 +87,10 @@ fn clip(value: String) -> Option<String> {
     (!clipped.is_empty()).then_some(clipped)
 }
 
-pub(super) async fn generate_consent(config: &Config, base: &str) -> Result<String> {
+pub(super) async fn generate_consent(config: &Config, base: &str, pacer: &Pacer) -> Result<String> {
+    if !pacer.permit(Bucket::NonTrading, Priority::Critical).await {
+        anyhow::bail!("the rate pacer is gone, so no consent may be generated");
+    }
     let response: ConsentResponse = decode(
         http_client()?
             .post(format!("{base}/app/generate-consent"))
@@ -114,10 +118,14 @@ pub(super) async fn exchange_token(
     config: &Config,
     token_id: &str,
     base: &str,
+    pacer: &Pacer,
 ) -> Result<DhanSession> {
     if token_id.trim().is_empty() || token_id.len() > 4096 || token_id.chars().any(char::is_control)
     {
         bail!("Dhan callback tokenId is missing or invalid");
+    }
+    if !pacer.permit(Bucket::NonTrading, Priority::Critical).await {
+        bail!("the rate pacer is gone, so no token may be exchanged");
     }
     let response: TokenResponse = decode(
         http_client()?
