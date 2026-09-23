@@ -8,27 +8,52 @@ reasoning behind this codebase does not live in the source.
 Do these before writing or changing any code. They are not optional and they are not
 "only if the task looks related".
 
-1. **Read `README.md`** and follow its conventions strictly. They are hard rules, not
-   preferences. See below for the summary, but read the file — the summary is not the
-   authority.
-2. **Re-read the `docs/` folder**, every file **except `ARBITRAGE_ALGO.md`**:
-   - `docs/ARCHITECTURE_BUILT.md` — the machine as it is: every feature that has landed and
-     the reasoning that produced it. Read this before changing anything that already works
-   - `docs/ARCHITECTURE_PLAN.md` — only what is still to be built, and the decisions behind it
-   - `docs/PROGRESS.md` — which phase is done, which is next, and the open questions
-   - `docs/SESSION_HANDOFF.md` — environment, deployment, protocol reference, corrections
-   - any other file present
-3. **Read the unpushed commits.** They are the design log and they are not on the remote:
+1. **Read the unpushed commits first.** They are the design log, they are not on the remote,
+   and they are the most current thing in the repository:
 
    ```sh
    git log origin/main..HEAD --stat
    git log origin/main..HEAD          # full bodies, this is where the reasoning is
    ```
 
-   Anything not yet pushed is recent decision-making that will not be in your context
-   otherwise. Read the bodies, not just the subjects.
+   The source carries no comments, so `git blame` on a line that looks arbitrary reaches the
+   commit that explains it. Read the bodies, not just the subjects.
+2. **Read `docs/plans/phases-5-to-8-handoff.md`.** It is the current handoff: what is built,
+   the invariant each module carries, what is open, and where the traps are. It overrides
+   the plan on scope and state. Start there, not at the plan.
+3. **Read `README.md`** in full and follow its conventions strictly. They are hard rules,
+   not preferences. The summary below is not the authority.
+4. **Then, as the work needs them**, from `docs/plans/`:
+   - `margin-sense-rotation-and-admission.md` — **authoritative over §9 of the plan.** Read
+     before touching anything under `src/margin/`
+   - `phases-2-to-8-handoff.md` — §4 is the console specification, §2 the execution decisions
+   - `depth-aware-watcher-executioner-and-live-console.md` — the plan. Its §0 is stale past
+     Phase 1 and its §9 is superseded; both say so inline
+   - `dhan-order-execution-api.md` — the order API, for the Executioner
+   - `websocket-market-data-and-option-state.md` — the feed reference
 
-`ARBITRAGE_ALGO.md` is excluded deliberately. Do not read it unless the operator asks.
+### Do not build from these
+
+`docs/ARCHITECTURE_BUILT.md`, `docs/ARCHITECTURE_PLAN.md`, `docs/PROGRESS.md`,
+`docs/SESSION_HANDOFF.md` and `docs/LATENCY_METRICS_AUDIT_HANDOFF.md` describe the engine
+before the strategy half existed. **They are stale and they will contradict the handoff.**
+`ARCHITECTURE_BUILT.md` in particular is not "the machine as it is" — it predates the
+Watcher, Selector, snapshot boundary, profiles and margin entirely. They remain useful
+history on the feed, authentication and deployment; treat any claim they make about what
+exists as unreliable. Bringing them current is outstanding work, recorded in the handoff.
+
+`docs/arbitrage-engine/` documents an earlier TypeScript system. Its entry and exit
+formulas, charge heads and exit-reason priority are the reference the arithmetic was
+verified against; its MongoDB, Kite endpoints, one-lot touch gate, age cutoffs and gross
+prefilter are not migration targets. `ARBITRAGE_ALGO.md` is excluded deliberately — do not
+read it unless the operator asks.
+
+### Orienting in the code without credentials
+
+```sh
+cargo run -- --box-math     # charge card, entry and exit fixtures, one walked box
+cargo run --release -- --box-scan   # full band scan benchmark over a synthetic universe
+```
 
 ## Hard rules from README.md
 
@@ -41,7 +66,11 @@ Do these before writing or changing any code. They are not optional and they are
 3. **Plain, simple code.** No hardening for threat models that do not apply. No abstraction
    layers or traits until something concrete needs them.
 4. **No leftover code.** No `allow(dead_code)` anywhere. Dead code is deleted, not
-   permitted. **Zero build warnings and zero clippy warnings is the standing state.**
+   permitted. **Zero build warnings and zero clippy warnings is the standing state**, and
+   `clippy --all-targets -- -D warnings` fails on an unread field, an unused method or an
+   unconstructed variant. Wire a field to a real reader in the same change that adds it, or
+   do not add it yet. Treat this as a design tool: it has found four genuine gaps rather than
+   being friction.
 5. **`.env` is operator-owned.** No script reads its contents, writes it, chmods it or
    deletes it. Editing it directly is allowed only when the operator has said so.
 6. **The commit message is the log.** See below.
@@ -81,20 +110,33 @@ Group by concern, one file per concern, shallowest path that still names it.
 ```
 src/
   config.rs          .env loading, BLACKBOX_HOME path resolution
+  control/           persisted switches, profile schema, immutable revisions
   dhan_api/
     dhan_oauth/      consent flow, callback gate, session file, TOTP
     instruments/     master parsing, spot resolution, subscription universe
-    dhan_ws.rs       feed socket
+    dhan_ws.rs       feed socket, snapshot capture, watcher supervision
     instrument_dl.rs master download
   execution/         order side: postback journal
-  notify/            outbound notification, Telegram
-  server/            HTTP, SSE, engine supervision, state
-ui/src/              console: api/ components/ pages/ stores/ types/
+  margin/            budget, estimate cache, admission, Dhan provider, Margin Sense
+  market/            clock, trading calendar, session windows
+  market_data/       retained state, routing, coverage, published snapshot
+  metrics/           latency rings, rate-limit consumption
+  server/            HTTP, SSE, engine supervision, state/ views and telemetry
+  storage/           activity journal, drain, Postgres
+  strategy/          money, depth cost, charges, box arithmetic, oracle, selector
+  telegram/          outbound notification
+  watcher/           evaluation, both measurement arms, scheduling, exit monitoring
+ui/src/              console: api/ components/ pages/ panels/ stores/ types/
 ```
 
 Tests live in a dedicated folder mirroring the source, never beside it: `tests/` for Rust
-attached with `#[cfg(test)] #[path = "../../tests/…"] mod tests;`, and `ui/tests/` for the
-console. Shared fixtures go in `tests/support/` and `ui/tests/support/`.
+attached with `#[cfg(test)] #[path = "…/tests/…"] mod tests;` at the foot of the source file,
+and `ui/tests/` for the console. **The `../` depth is relative to the source file's own
+nesting** — `../tests/` from `src/x.rs`, `../../tests/` from `src/a/b.rs`. Shared fixtures go
+in `tests/support/` and `ui/tests/support/`.
+
+**Files 200–400 lines normally, 800 maximum.** Two modules were allowed past it and had to be
+extracted (`3900182`, `207272e`); split a file when your change touches it, not later.
 
 ## Deployment
 
