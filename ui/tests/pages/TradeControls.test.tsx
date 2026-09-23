@@ -1,0 +1,261 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { api } from "../../src/api/client";
+import { TradeControls } from "../../src/pages/TradeControls";
+import { resetEngine, useEngine } from "../../src/stores/engine";
+import { resetProfileStore, useProfile } from "../../src/stores/profile";
+import { profilesView, snapshot, tariffsView } from "../support/factories";
+import type { SavedProfile } from "../../src/types/api";
+
+const PROFILE: SavedProfile = {
+  selector: { band: "two" },
+  margin: {
+    entered_budget_paise: 50_000_000,
+    authoritative_source: "entered_budget",
+    increase_with_realised_profit: false,
+    decrease_with_realised_loss: false,
+  },
+  watcher: {
+    heartbeat_ms: 50,
+    entry_gate_paise: 120_000,
+    safety_buffer_paise: 15_000,
+    entry_slippage_paise: 25_000,
+    exit_slippage_paise: 25_000,
+    long_boxes: true,
+    short_boxes: true,
+    duplication: "highest_expected_net",
+    quantity_aware: true,
+  },
+  execution: {
+    box_versus_broker_delta: false,
+    lot_multiplier: 1,
+    carry_overnight: false,
+    close_by_ist_minute: 15 * 60 + 15,
+    immediate_partial_unwind: true,
+    rest_confirmation_fallback: true,
+    postback_wait_ms: 2_000,
+    buy_first_dispatch: true,
+    order_type: "limit",
+    validity: "day",
+    product: "margin",
+  },
+  exits: {
+    convergence_floor_paise: 20_000,
+    convergence_percent: 20,
+    profit_capture_percent: 75,
+    minimum_capture_percent: 75,
+    minimum_exit_net_paise: 60_000,
+    floor: "realisable_net",
+    expiry_safety_minutes: 45,
+  },
+  tariffs: {
+    brokerage_per_order_paise: 2_000,
+    sell_securities_transaction_tax: 150_000,
+    exchange_transaction: 35_030,
+    investor_protection_fund: 500,
+    securities_board: 100,
+    buy_stamp_duty: 3_000,
+    goods_and_services_tax: 18_000_000,
+  },
+  some_future_group: { kept: true },
+} as never;
+
+function engineWithProfile() {
+  act(() => {
+    useEngine.setState({
+      snapshot: snapshot({
+        profiles_view: profilesView({
+          names: ["default", "cautious"],
+          active_name: "default",
+          active_revision: 11,
+          tariffs: tariffsView(),
+        }),
+      }),
+    });
+  });
+}
+
+async function openPage() {
+  vi.spyOn(api, "profile").mockResolvedValue({ name: "default", profile: PROFILE });
+  engineWithProfile();
+  render(<TradeControls />);
+  await waitFor(() =>
+    expect(screen.getByLabelText("entry gate")).toBeInTheDocument(),
+  );
+}
+
+describe("the trade controls page", () => {
+  beforeEach(() => {
+    resetEngine();
+    resetProfileStore();
+    vi.restoreAllMocks();
+  });
+
+  it("says there is nothing to edit rather than showing empty controls", () => {
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({ profiles_view: profilesView({ active_name: null }) }),
+      });
+    });
+    render(<TradeControls />);
+
+    expect(
+      screen.getByText("no profile is active, so there is nothing to edit yet"),
+    ).toBeInTheDocument();
+  });
+
+  it("loads the active profile and shows money in rupees", async () => {
+    await openPage();
+
+    expect(screen.getByLabelText("entry gate")).toHaveValue("1200.00");
+    expect(screen.getByLabelText("entered trade budget")).toHaveValue("500000.00");
+  });
+
+  it("shows the close-by time as a clock and the lead it leaves", async () => {
+    await openPage();
+
+    expect(screen.getByLabelText("close by")).toHaveValue("15:15");
+    expect(screen.getByText(/15 minutes before the close/)).toBeInTheDocument();
+  });
+
+  it("refuses a market entry and says why, rather than hiding the option", async () => {
+    await openPage();
+
+    const market = screen.getByLabelText("order type MARKET");
+    expect(market).toBeDisabled();
+    expect(market).toHaveAttribute(
+      "title",
+      expect.stringContaining("surrenders the only thing the strategy earns"),
+    );
+  });
+
+  it("disables the duplication mode that is not built and says so", async () => {
+    await openPage();
+
+    expect(screen.getByLabelText("duplication multiple per underlying")).toBeDisabled();
+  });
+
+  it("disables the account-margin source while the funds endpoint is missing", async () => {
+    await openPage();
+
+    expect(screen.getByLabelText("authoritative source account margin")).toBeDisabled();
+  });
+
+  it("starts clean, and an edit marks it unsaved", async () => {
+    await openPage();
+    expect(screen.getByText("clean")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByLabelText("box around ATM ±3"));
+
+    expect(screen.getByText("unsaved")).toBeInTheDocument();
+  });
+
+  it("holds Apply back while the draft is dirty and explains it", async () => {
+    await openPage();
+    await userEvent.click(screen.getByLabelText("box around ATM ±3"));
+
+    expect(screen.getByRole("button", { name: "apply" })).toBeDisabled();
+    expect(
+      screen.getByText(/activates a saved revision, not what is on screen/),
+    ).toBeInTheDocument();
+  });
+
+  it("blocks a profile switch while edits are unsaved rather than losing them", async () => {
+    await openPage();
+    await userEvent.click(screen.getByLabelText("box around ATM ±3"));
+
+    expect(screen.getByLabelText("profile")).toBeDisabled();
+    expect(
+      screen.getByText(/switching profiles is blocked while edits are unsaved/),
+    ).toBeInTheDocument();
+  });
+
+  it("saves a revision, activates nothing, and offers the apply separately", async () => {
+    await openPage();
+    const saved = vi
+      .spyOn(api, "saveProfile")
+      .mockResolvedValue({ saved: true, revision: 12 });
+    const applied = vi
+      .spyOn(api, "applyProfile")
+      .mockResolvedValue({ applied: true, revision: 12 });
+
+    await userEvent.click(screen.getByLabelText("box around ATM ±3"));
+    await userEvent.click(screen.getByRole("button", { name: "save a revision" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "apply r12" })).toBeEnabled(),
+    );
+    expect(applied).not.toHaveBeenCalled();
+    const body = saved.mock.calls[0]?.[1];
+    expect((body?.selector as { band: string }).band).toBe("three");
+    expect(body?.some_future_group).toEqual({ kept: true });
+
+    await userEvent.click(screen.getByRole("button", { name: "apply r12" }));
+    await waitFor(() => expect(applied).toHaveBeenCalledWith("default", 12, 11));
+  });
+
+  it("resets a dirty draft back to the saved revision", async () => {
+    await openPage();
+    await userEvent.click(screen.getByLabelText("box around ATM ±3"));
+    expect(screen.getByText("unsaved")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "reset to saved" }));
+
+    expect(screen.getByText("clean")).toBeInTheDocument();
+    expect(screen.getByLabelText("box around ATM ±2")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+
+  it("a market snapshot never overwrites what is being typed", async () => {
+    await openPage();
+    await userEvent.click(screen.getByLabelText("box around ATM ±1"));
+
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          profiles_view: profilesView({
+            names: ["default"],
+            active_name: "default",
+            active_revision: 11,
+            tariffs: tariffsView(),
+          }),
+        }),
+      });
+    });
+
+    expect(screen.getByLabelText("box around ATM ±1")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(screen.getByText("unsaved")).toBeInTheDocument();
+  });
+
+  it("edits a statutory rate as the percentage its source prints", async () => {
+    await openPage();
+    const field = screen.getByLabelText("securities transaction tax percent");
+    expect(field).toHaveValue("0.15");
+
+    await userEvent.clear(field);
+    await userEvent.type(field, "0.2");
+
+    const draft = useProfile.getState().draft as {
+      tariffs: { sell_securities_transaction_tax: number };
+    };
+    expect(draft.tariffs.sell_securities_transaction_tax).toBe(200_000);
+  });
+
+  it("surfaces a refused save instead of looking like it worked", async () => {
+    await openPage();
+    vi.spyOn(api, "saveProfile").mockRejectedValue(new Error("a validation refusal"));
+
+    await userEvent.click(screen.getByLabelText("box around ATM ±3"));
+    await userEvent.click(screen.getByRole("button", { name: "save a revision" }));
+
+    await waitFor(() =>
+      expect(screen.getByText(/a validation refusal/)).toBeInTheDocument(),
+    );
+  });
+});

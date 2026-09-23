@@ -1061,6 +1061,46 @@ control route conventions. Use structured typed responses and actionable errors;
 expose revision conflicts rather than last-writer-wins. Auth follows existing console
 edge boundaries; broker public callbacks remain a distinct surface.
 
+### 12d. The trade controls page, as built
+
+`ui/src/pages/TradeControls.tsx`, with the controls in `panels/controls/` and one
+draft in `stores/profile.ts`. The §12 table above is the contract; what follows is what
+building it settled.
+
+**The three states are held apart in the store, not in each panel.** A profile is a
+*draft* on screen, a *saved* immutable revision, and an *active* revision the engine is
+evaluating — routinely all different. Two rules fall out and are enforced in the store
+rather than by convention: a dirty draft cannot be applied, because Apply names an exact
+saved revision and would otherwise activate something the operator is not looking at; and
+switching profiles is blocked while edits are unsaved rather than discarding them.
+
+**Nothing subscribing to the stream may write the draft.** The snapshot arrives several
+times a second. The profile is read once, when the active name first becomes known, and
+never re-read. There is a test that pushes a fresh snapshot mid-edit and asserts the draft
+survives it.
+
+**A control that is not built says so instead of disappearing.** `multiple_per_underlying`,
+`account_margin` and a `MARKET` entry are all rendered, disabled, carrying the reason.
+Hiding them would make the console disagree with the profile schema, which still has to
+refuse them.
+
+**Two defects the tests found, both worth recording because neither is obvious:**
+
+- *A controlled input bound to a parsed value cannot be typed into.* Every numeric field
+  rejects what it cannot parse, so an empty box re-renders as the old number and the next
+  keystroke lands inside it: clearing `0.15` and typing `0.2` yields `0.152`. Half the
+  intermediate states of a decimal — `0.`, `0.0`, empty — are unparseable and all are on
+  the way somewhere legitimate. `TypedInput` holds the typed text and commits the parsed
+  value as it parses, resyncing only when the value changes from outside.
+- *A zustand selector ending in `?? []` renders forever.* The fallback allocates a new
+  array per call, reference equality reads it as a change, and the component re-renders
+  without end. Select the field and default outside the selector.
+
+**Not built yet, and deliberately:** the live engine flow beside the controls (§13's
+right-hand column), the per-proposal detail panels, and an E2E that drives a real Save
+through to Apply against a running engine. The page is one column of panels until those
+land.
+
 ## 13. Frontend and animated runtime pipeline
 
 Desktop: Trade Controls on the left; live engine flow on the right, matching the new
@@ -1223,7 +1263,7 @@ tests. Do not create speculative empty modules or duplicate authoritative stores
 | 4. Profiles/Margin | Save/Reset/Apply revision semantics, local budget, asynchronous margin cache and eligibility. | No REST in Watcher; unknown margin blocks new admission; concurrent reservations consistent. |
 | 5. Durable paper execution | Intent journal/replay, reducer, duplicate/quantity ownership, realistic paper fills, all outcome accounting. | Crash and partial-fill scenarios replay; paper cannot call live placement. |
 | 6. Dhan adapter/recovery | Typed requests, rate scheduler, validated updates, unknown-order reconciliation, buy-first/validity policies, delta analysis. | Mocked full lifecycle including races passes; static-IP/product/tariff/API prerequisites verified. |
-| 7. Runtime console | Two-column controls + graph, all dependencies, honest readiness, exact economics labels, detail panels. | Save→Apply and reconnect E2E; no fabricated live values; reduced-motion/responsive checks. |
+| 7. Runtime console — **PARTIAL (2026-09-23)** | Two-column controls + graph, all dependencies, honest readiness, exact economics labels, detail panels. Done: the trade controls page, every profile group editable, draft/saved/active held apart, Save/Reset/Apply with their documented semantics, statutory charges. Outstanding: the live engine flow beside the controls, the detail panels, and an E2E over a real Save to Apply. | Save→Apply and reconnect E2E; no fabricated live values; reduced-motion/responsive checks. |
 | 8. Collector/session integration | PostgreSQL projections, Telegram outbox, kill/drain/session/reset ownership, recovery at boot. | Outages don't lose outcomes; no unfinished state deleted at feed close/reset. |
 | 9. End-to-end qualification | Load/replay on deployment-class CPU, final maths review, failure matrix and docs. | All acceptance checks pass; performance evidence attached; live enablement remains a separate explicit action. |
 

@@ -1,0 +1,193 @@
+import { memo } from "react";
+import { Choice, MoneyField, NumberField, Toggle } from "../../components/Field";
+import { Group, Panel } from "../../components/Panel";
+import { useEngine } from "../../stores/engine";
+import { useProfile } from "../../stores/profile";
+import type {
+  Band,
+  Duplication,
+  MarginSource,
+  MarginSettings,
+  SelectorSettings,
+  WatcherSettings,
+} from "../../types/api";
+
+const MIN_HEARTBEAT_MS = 5;
+const MAX_HEARTBEAT_MS = 1_000;
+
+export const EntryControls = memo(function EntryControls() {
+  const draft = useProfile((store) => store.draft);
+  const edit = useProfile((store) => store.edit);
+  const eligible = useEngine(
+    (store) => store.snapshot?.evaluation?.eligible_strikes ?? null,
+  );
+
+  if (draft === null) {
+    return (
+      <Panel title="Entry" span={6} tone="control">
+        <p className="muted">no profile is loaded</p>
+      </Panel>
+    );
+  }
+
+  const selector = draft.selector as SelectorSettings | undefined;
+  const margin = draft.margin as MarginSettings | undefined;
+  const watcher = draft.watcher as WatcherSettings | undefined;
+  if (selector === undefined || margin === undefined || watcher === undefined) {
+    return (
+      <Panel title="Entry" span={6} tone="control">
+        <p className="error">
+          this profile is missing a group the console edits, so it is shown rather
+          than guessed at
+        </p>
+      </Panel>
+    );
+  }
+
+  const setSelector = (change: Partial<SelectorSettings>) =>
+    edit((held) => ({ ...held, selector: { ...selector, ...change } }));
+  const setMargin = (change: Partial<MarginSettings>) =>
+    edit((held) => ({ ...held, margin: { ...margin, ...change } }));
+  const setWatcher = (change: Partial<WatcherSettings>) =>
+    edit((held) => ({ ...held, watcher: { ...watcher, ...change } }));
+
+  const noDirection = !watcher.long_boxes && !watcher.short_boxes;
+
+  return (
+    <Panel title="Entry" span={6} tone="control">
+      <Group label="Selector">
+        <Choice<Band>
+          label="box around ATM"
+          hint="How many strikes either side of the money the scan covers. Wider bands price more pairs per pass."
+          value={selector.band}
+          options={[
+            { value: "one", label: "±1" },
+            { value: "two", label: "±2" },
+            { value: "three", label: "±3" },
+          ]}
+          onChange={(band) => setSelector({ band })}
+        />
+        {eligible === null ? null : (
+          <p className="muted">{eligible} strikes eligible in the live universe</p>
+        )}
+      </Group>
+
+      <Group label="Margin">
+        <MoneyField
+          label="entered trade budget"
+          hint="The capital this engine may commit. Margin is a capital requirement, not a deduction from edge."
+          paise={margin.entered_budget_paise}
+          onChange={(entered_budget_paise) => setMargin({ entered_budget_paise })}
+        />
+        <Choice<MarginSource>
+          label="authoritative source"
+          hint="Which figure gates admission. The account balance needs the funds endpoint, which is not built, so it yields no budget at all."
+          value={margin.authoritative_source}
+          options={[
+            { value: "entered_budget", label: "entered budget" },
+            {
+              value: "account_margin",
+              label: "account margin",
+              unavailable:
+                "the funds endpoint is not built, so this would permanently report no authoritative budget",
+            },
+          ]}
+          onChange={(authoritative_source) => setMargin({ authoritative_source })}
+        />
+        <Toggle
+          label="increase with realised profit"
+          hint="Raise the effective budget as realised gains accumulate against the recorded baseline."
+          value={margin.increase_with_realised_profit}
+          onChange={(increase_with_realised_profit) =>
+            setMargin({ increase_with_realised_profit })
+          }
+        />
+        <Toggle
+          label="decrease with realised loss"
+          hint="Lower the effective budget as realised losses accumulate. Independent of the increase above."
+          value={margin.decrease_with_realised_loss}
+          onChange={(decrease_with_realised_loss) =>
+            setMargin({ decrease_with_realised_loss })
+          }
+        />
+      </Group>
+
+      <Group label="Watcher">
+        <NumberField
+          label="heartbeat"
+          hint="How often the latest snapshot is evaluated. An overrun skips the backlog rather than queueing it."
+          unit="ms"
+          value={watcher.heartbeat_ms}
+          min={MIN_HEARTBEAT_MS}
+          max={MAX_HEARTBEAT_MS}
+          onChange={(heartbeat_ms) => setWatcher({ heartbeat_ms })}
+        />
+        <MoneyField
+          label="entry gate"
+          hint="Expected net for the whole box, after both slippage allowances and the safety buffer. Not gross."
+          paise={watcher.entry_gate_paise}
+          onChange={(entry_gate_paise) => setWatcher({ entry_gate_paise })}
+        />
+        <MoneyField
+          label="safety buffer"
+          hint="A flat deduction from expected net. Not margin and not a realised fee."
+          paise={watcher.safety_buffer_paise}
+          onChange={(safety_buffer_paise) => setWatcher({ safety_buffer_paise })}
+        />
+        <MoneyField
+          label="entry slippage"
+          hint="Deducted from expected net at the gate. Dropped after the fill, because the real deterioration is already inside the filled debit."
+          paise={watcher.entry_slippage_paise}
+          onChange={(entry_slippage_paise) => setWatcher({ entry_slippage_paise })}
+        />
+        <MoneyField
+          label="exit slippage"
+          hint="Deducted at the gate and again in the exit predicates. Configured separately from entry on purpose."
+          paise={watcher.exit_slippage_paise}
+          onChange={(exit_slippage_paise) => setWatcher({ exit_slippage_paise })}
+        />
+        <Toggle
+          label="long boxes"
+          value={watcher.long_boxes}
+          onChange={(long_boxes) => setWatcher({ long_boxes })}
+          reason={noDirection ? "at least one direction must be enabled" : undefined}
+        />
+        <Toggle
+          label="short boxes"
+          value={watcher.short_boxes}
+          onChange={(short_boxes) => setWatcher({ short_boxes })}
+          reason={noDirection ? "at least one direction must be enabled" : undefined}
+        />
+      </Group>
+
+      <Group label="Admission">
+        <Choice<Duplication>
+          label="duplication"
+          hint="Whether several distinct boxes may be open on one underlying, or only the best one."
+          value={watcher.duplication}
+          options={[
+            { value: "highest_expected_net", label: "highest expected net" },
+            {
+              value: "multiple_per_underlying",
+              label: "multiple per underlying",
+              unavailable:
+                "not built: no document specifies the per-underlying cap this mode needs",
+            },
+          ]}
+          onChange={(duplication) => setWatcher({ duplication })}
+        />
+        <Toggle
+          label="quantity awareness"
+          hint="On, an entry must be backed by real depth for the whole size. Off evaluates the touch alone. Both arms are computed every pass; this selects which one may authorise."
+          value={watcher.quantity_aware}
+          onChange={(quantity_aware) => setWatcher({ quantity_aware })}
+          reason={
+            watcher.quantity_aware
+              ? "five-level depth authorises"
+              : "the touch authorises, with no quantity sufficiency"
+          }
+        />
+      </Group>
+    </Panel>
+  );
+});

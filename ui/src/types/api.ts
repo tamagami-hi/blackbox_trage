@@ -100,12 +100,75 @@ export interface Tariffs {
   goods_and_services_tax: number;
 }
 
+export type Band = "one" | "two" | "three";
+export type MarginSource = "entered_budget" | "account_margin";
+export type Duplication = "multiple_per_underlying" | "highest_expected_net";
+export type OrderType = "limit" | "market";
+export type ProductKind = "margin" | "intraday";
+export type Validity = "day" | "ioc";
+export type ExitFloor = "realisable_net" | "net";
+
+export interface SelectorSettings {
+  band: Band;
+}
+
+export interface MarginSettings {
+  entered_budget_paise: number;
+  authoritative_source: MarginSource;
+  increase_with_realised_profit: boolean;
+  decrease_with_realised_loss: boolean;
+}
+
+export interface WatcherSettings {
+  heartbeat_ms: number;
+  entry_gate_paise: number;
+  safety_buffer_paise: number;
+  entry_slippage_paise: number;
+  exit_slippage_paise: number;
+  long_boxes: boolean;
+  short_boxes: boolean;
+  duplication: Duplication;
+  quantity_aware: boolean;
+}
+
+export interface ExecutionSettings {
+  box_versus_broker_delta: boolean;
+  lot_multiplier: number;
+  carry_overnight: boolean;
+  close_by_ist_minute: number;
+  immediate_partial_unwind: boolean;
+  rest_confirmation_fallback: boolean;
+  postback_wait_ms: number;
+  buy_first_dispatch: boolean;
+  order_type: OrderType;
+  validity: Validity;
+  product: ProductKind;
+}
+
+export interface ExitSettings {
+  convergence_floor_paise: number;
+  convergence_percent: number;
+  profit_capture_percent: number;
+  minimum_capture_percent: number;
+  minimum_exit_net_paise: number;
+  floor: ExitFloor;
+  expiry_safety_minutes: number;
+}
+
 /**
- * The console never builds a profile; it reads one, replaces the tariffs and
- * sends it back. Every other group is carried opaquely so a field this build
- * does not know about survives the round trip instead of being dropped.
+ * The profile as the engine stores it.
+ *
+ * The index signature is deliberate and load-bearing: the console reads a saved
+ * profile, replaces the groups it understands and sends the whole thing back, so
+ * a group added to the engine but not yet to this build survives the round trip
+ * instead of being silently dropped on the next save.
  */
 export interface SavedProfile {
+  selector?: SelectorSettings;
+  margin?: MarginSettings;
+  watcher?: WatcherSettings;
+  execution?: ExecutionSettings;
+  exits?: ExitSettings;
   tariffs?: Tariffs;
   [group: string]: unknown;
 }

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { App } from "../src/App";
 import { api } from "../src/api/client";
 import { resetEngine, useEngine } from "../src/stores/engine";
@@ -58,5 +59,36 @@ describe("the console shell", () => {
     expect(
       await screen.findByText("the market feed is not connected"),
     ).toBeInTheDocument();
+  });
+});
+
+describe("the page navigation", () => {
+  beforeEach(() => {
+    resetEngine();
+    vi.restoreAllMocks();
+  });
+
+  it("opens on the master control page", () => {
+    render(<App />);
+    expect(
+      screen.getByRole("button", { name: "Engine master control" }),
+    ).toHaveAttribute("aria-current", "page");
+  });
+
+  it("switches to the trade controls page and back", async () => {
+    render(<App />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Trade controls" }));
+    expect(screen.getByRole("button", { name: "Trade controls" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Engine master control" }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Engine master control" }),
+    ).toHaveAttribute("aria-current", "page");
   });
 });
