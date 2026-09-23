@@ -6,7 +6,7 @@ use super::synthetic::{entry_book, format_units};
 use super::walkthrough::order;
 use crate::dhan_api::instruments::segments::ExchangeSegment;
 use crate::dhan_api::orders::reply::read_placement;
-use crate::dhan_api::orders::request::{Envelope, Leg, Refusal, place};
+use crate::dhan_api::orders::request::{Envelope, Kind, Leg, Refusal, place};
 use crate::strategy::depth::Side;
 
 const CLIENT_ID: &str = "DHANCLIENTID";
@@ -79,7 +79,7 @@ pub(crate) fn run() -> Result<()> {
             leg.security_id,
             format_units(leg.limit_units)
         );
-        let placement = place(CLIENT_ID, &envelope, &wire_leg(leg), &tag)
+        let placement = place(CLIENT_ID, &envelope, Kind::Entry, &wire_leg(leg), &tag)
             .map_err(|refusal| anyhow::anyhow!(refusal.describe()))?;
         println!("    {}", serde_json::to_string(&placement)?);
     }
@@ -105,31 +105,53 @@ fn print_refusals(envelope: &Envelope) {
         limit_units: 35_000_000,
         quantity_units: 100,
     };
-    let attempts: [(&str, Envelope, Leg, &str); 6] = [
+    let market = Envelope {
+        order_type: crate::control::profiles::OrderType::Market,
+        ..*envelope
+    };
+    let attempts: [(&str, Envelope, Kind, Leg, &str); 8] = [
+        (
+            "a market order on an entry",
+            market,
+            Kind::Entry,
+            sound,
+            TAG,
+        ),
+        (
+            "a market order on an exit taken on its merits",
+            market,
+            Kind::Exit,
+            sound,
+            TAG,
+        ),
         (
             "an index segment",
             Envelope {
                 segment: ExchangeSegment::IdxI,
                 ..*envelope
             },
+            Kind::Entry,
             sound,
             TAG,
         ),
         (
             "a correlation id of 32 characters",
             *envelope,
+            Kind::Entry,
             sound,
             "0000000000-0000000000-0000000000",
         ),
         (
             "a correlation id holding a slash",
             *envelope,
+            Kind::Entry,
             sound,
             "0000-00-00/000001-e0",
         ),
         (
             "a limit finer than one paise",
             *envelope,
+            Kind::Entry,
             Leg {
                 limit_units: sound.limit_units + 1,
                 ..sound
@@ -139,6 +161,7 @@ fn print_refusals(envelope: &Envelope) {
         (
             "a limit of a million rupees",
             *envelope,
+            Kind::Entry,
             Leg {
                 limit_units: 100_000_001_000,
                 ..sound
@@ -148,6 +171,7 @@ fn print_refusals(envelope: &Envelope) {
         (
             "an order for zero units",
             *envelope,
+            Kind::Entry,
             Leg {
                 quantity_units: 0,
                 ..sound
@@ -157,12 +181,18 @@ fn print_refusals(envelope: &Envelope) {
     ];
 
     println!("\nwhat the builder refuses before any byte leaves");
-    for (what, envelope, leg, tag) in attempts {
-        let refused = place(CLIENT_ID, &envelope, &leg, tag)
+    for (what, envelope, kind, leg, tag) in attempts {
+        let refused = place(CLIENT_ID, &envelope, kind, &leg, tag)
             .err()
             .map_or_else(|| "nothing, which is wrong".to_owned(), Refusal::describe);
         println!("  {what}: {refused}");
     }
+
+    let drained = place(CLIENT_ID, &market, Kind::Drain, &sound, TAG)
+        .map(|placement| serde_json::to_string(&placement).unwrap_or_default())
+        .unwrap_or_else(|refusal| refusal.describe());
+    println!("\nwhat a drain exit is allowed to send instead");
+    println!("  {drained}");
 }
 
 fn print_replies() {

@@ -11,6 +11,27 @@ const MAX_PRICE_PAISE: i128 = 100_000_000;
 const PAISE_PER_RUPEE: f64 = 100.0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Kind {
+    Entry,
+    Exit,
+    Drain,
+}
+
+impl Kind {
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Entry => "an entry",
+            Self::Exit => "an exit on its merits",
+            Self::Drain => "a drain exit",
+        }
+    }
+
+    const fn takes_a_market_order(self) -> bool {
+        matches!(self, Self::Drain)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Envelope {
     pub(crate) segment: ExchangeSegment,
     pub(crate) product: ProductKind,
@@ -50,6 +71,7 @@ pub(crate) struct Placement {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Refusal {
     Segment(ExchangeSegment),
+    MarketOrder(Kind),
     CorrelationLength(usize),
     CorrelationCharacter(char),
     SecurityId(i32),
@@ -61,6 +83,11 @@ pub(crate) enum Refusal {
 impl Refusal {
     pub(crate) fn describe(self) -> String {
         match self {
+            Self::MarketOrder(kind) => format!(
+                "a market order is refused for {}: only a drain exit takes one, because there \
+                 getting out matters more than the price",
+                kind.label()
+            ),
             Self::Segment(segment) => format!(
                 "{} holds no orderable instrument, so no order can be built against it",
                 segment.as_str()
@@ -88,10 +115,14 @@ impl Refusal {
 pub(crate) fn place(
     client_id: &str,
     envelope: &Envelope,
+    kind: Kind,
     leg: &Leg,
     correlation: &str,
 ) -> Result<Placement, Refusal> {
     let exchange_segment = orderable(envelope.segment)?;
+    if envelope.order_type == OrderType::Market && !kind.takes_a_market_order() {
+        return Err(Refusal::MarketOrder(kind));
+    }
     check_correlation(correlation)?;
     if leg.security_id <= 0 {
         return Err(Refusal::SecurityId(leg.security_id));

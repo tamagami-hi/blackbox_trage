@@ -20,8 +20,12 @@ fn leg() -> Leg {
 }
 
 fn sent(envelope: &Envelope, leg: &Leg) -> Value {
-    let placement =
-        place("1000000009", envelope, leg, "2026-09-23-000001-e0").expect("the leg is sendable");
+    sent_as(envelope, Kind::Entry, leg)
+}
+
+fn sent_as(envelope: &Envelope, kind: Kind, leg: &Leg) -> Value {
+    let placement = place("1000000009", envelope, kind, leg, "2026-09-23-000001-e0")
+        .expect("the leg is sendable");
     serde_json::to_value(&placement).expect("the request encodes")
 }
 
@@ -62,16 +66,23 @@ fn every_envelope_the_profile_allows_reaches_the_wire_uppercased() {
         );
         assert_eq!(body["productType"], expected);
     }
-    for (order_type, expected) in [(OrderType::Limit, "LIMIT"), (OrderType::Market, "MARKET")] {
-        let body = sent(
-            &Envelope {
-                order_type,
-                ..envelope()
-            },
-            &leg(),
-        );
-        assert_eq!(body["orderType"], expected);
-    }
+    let body = sent(
+        &Envelope {
+            order_type: OrderType::Limit,
+            ..envelope()
+        },
+        &leg(),
+    );
+    assert_eq!(body["orderType"], "LIMIT");
+    let drained = sent_as(
+        &Envelope {
+            order_type: OrderType::Market,
+            ..envelope()
+        },
+        Kind::Drain,
+        &leg(),
+    );
+    assert_eq!(drained["orderType"], "MARKET");
     for (validity, expected) in [(Validity::Day, "DAY"), (Validity::Ioc, "IOC")] {
         let body = sent(
             &Envelope {
@@ -122,6 +133,7 @@ fn a_limit_finer_than_one_paise_is_refused_rather_than_rounded() {
     let refusal = place(
         "1000000009",
         &envelope(),
+        Kind::Entry,
         &Leg {
             limit_units: 35_005_001,
             ..leg()
@@ -141,6 +153,7 @@ fn an_index_has_no_orderable_instrument() {
             segment: ExchangeSegment::IdxI,
             ..envelope()
         },
+        Kind::Entry,
         &leg(),
         "2026-09-23-000001-e0",
     )
@@ -229,9 +242,62 @@ fn nothing_meaningless_reaches_the_broker() {
         ),
     ];
     for (leg, expected) in attempts {
-        let refusal = place("1000000009", &envelope(), &leg, "2026-09-23-000001-e0")
-            .expect_err("the leg should have been refused");
+        let refusal = place(
+            "1000000009",
+            &envelope(),
+            Kind::Entry,
+            &leg,
+            "2026-09-23-000001-e0",
+        )
+        .expect_err("the leg should have been refused");
         assert_eq!(refusal, expected);
         assert!(!refusal.describe().is_empty());
+    }
+}
+
+#[test]
+fn a_market_order_is_refused_for_everything_but_a_drain_exit() {
+    let market = Envelope {
+        order_type: OrderType::Market,
+        ..envelope()
+    };
+    for kind in [Kind::Entry, Kind::Exit] {
+        let refusal = place("1000000009", &market, kind, &leg(), "2026-09-23-000001-e0")
+            .expect_err("a market order must be refused here");
+        assert_eq!(refusal, Refusal::MarketOrder(kind));
+        let detail = refusal.describe();
+        assert!(detail.contains("drain exit"), "{detail}");
+        assert!(
+            detail.contains(if kind == Kind::Entry {
+                "an entry"
+            } else {
+                "an exit on its merits"
+            }),
+            "the refusal has to say which one it refused: {detail}"
+        );
+    }
+    assert!(
+        place(
+            "1000000009",
+            &market,
+            Kind::Drain,
+            &leg(),
+            "2026-09-23-000001-e0"
+        )
+        .is_ok(),
+        "a drain closes at whatever the market gives, which is what a market order is for"
+    );
+    for kind in [Kind::Entry, Kind::Exit, Kind::Drain] {
+        assert!(
+            place(
+                "1000000009",
+                &envelope(),
+                kind,
+                &leg(),
+                "2026-09-23-000001-e0"
+            )
+            .is_ok(),
+            "a limit order is allowed everywhere"
+        );
     }
 }

@@ -150,7 +150,25 @@ fn every_refusal_explains_itself_in_words() {
         Invalid::CloseByOutsideSession,
         Invalid::CloseByTooLate,
         Invalid::ExpirySafetyOutOfRange,
+        Invalid::DuplicationNotBuilt,
+        Invalid::MarketEntryRefused,
     ] {
         assert!(!invalid.detail().is_empty());
     }
+}
+
+#[test]
+fn a_market_order_type_is_refused_on_the_profile_that_prices_entries() {
+    let mut profile = sane();
+    profile.execution.order_type = OrderType::Market;
+    assert_eq!(validate(&profile), Err(Invalid::MarketEntryRefused));
+    let detail = Invalid::MarketEntryRefused.detail();
+    assert!(detail.contains("entries"), "{detail}");
+    assert!(
+        detail.contains("drain exit"),
+        "the refusal must name where a market order is allowed: {detail}"
+    );
+
+    profile.execution.order_type = OrderType::Limit;
+    assert_eq!(validate(&profile), Ok(()));
 }

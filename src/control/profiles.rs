@@ -134,6 +134,7 @@ pub(crate) enum Invalid {
     CloseByTooLate,
     ExpirySafetyOutOfRange,
     DuplicationNotBuilt,
+    MarketEntryRefused,
 }
 
 impl Invalid {
@@ -145,6 +146,13 @@ impl Invalid {
                 format!("heartbeat_ms must be between {MIN_HEARTBEAT_MS} and {MAX_HEARTBEAT_MS}")
             }
             Self::NegativeMoney(field) => format!("{field} cannot be negative"),
+            Self::MarketEntryRefused => {
+                "order_type market is refused for entries: a box depends on four legs at known \
+                 prices and the entry gate prices the limit it walked, so a market fill \
+                 surrenders the only thing the strategy earns. A drain exit may use one, \
+                 because getting out matters more than the price there"
+                    .to_owned()
+            }
             Self::DuplicationNotBuilt => {
                 "multiple_per_underlying is not built: the evaluator keeps one best box per \
                  underlying and no document specifies the per-underlying cap the other mode \
@@ -223,6 +231,9 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
     }
     if execution.postback_wait_ms > MAX_POSTBACK_WAIT_MS {
         return Err(Invalid::PostbackWaitOutOfRange);
+    }
+    if execution.order_type == OrderType::Market {
+        return Err(Invalid::MarketEntryRefused);
     }
 
     let exits = &profile.exits;
