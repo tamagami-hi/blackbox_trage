@@ -16,12 +16,56 @@ fn an_empty_ring_reports_waiting_rather_than_zero() {
 }
 
 #[test]
-fn an_unbuilt_measurement_is_distinguishable_from_one_that_is_merely_waiting() {
+fn every_series_is_now_wired_so_an_empty_ring_reads_as_waiting_not_unbuilt() {
     let view = Latency::default().view();
-    assert_eq!(view.sweep_interval.last.capability, Capability::Built);
-    assert_eq!(view.universe_scan.last.capability, Capability::Built);
-    assert_eq!(view.order_placement.last.capability, Capability::NotBuilt);
-    assert_eq!(view.backend.last.capability, Capability::NotBuilt);
+    for measurement in [
+        view.sweep_interval,
+        view.universe_scan,
+        view.order_dispatch,
+        view.order_acknowledged,
+        view.order_first_fill,
+        view.order_final_fill,
+        view.backend,
+    ] {
+        assert_eq!(
+            measurement.last.capability,
+            Capability::Built,
+            "{} has a recorder, so an empty ring is waiting rather than unbuilt",
+            measurement.label
+        );
+        assert_eq!(measurement.last.value, None);
+    }
+}
+
+#[test]
+fn each_leg_stage_lands_in_its_own_series() {
+    let mut latency = Latency::default();
+    latency.record_leg(LegStage::Dispatch, 1_100);
+    latency.record_leg(LegStage::Acknowledged, 2_200);
+    latency.record_leg(LegStage::FirstFill, 3_300);
+    latency.record_leg(LegStage::FinalFill, 4_400);
+    latency.record_backend(5_500);
+
+    let view = latency.view();
+    assert_eq!(view.order_dispatch.last.value, Some(1_100));
+    assert_eq!(view.order_acknowledged.last.value, Some(2_200));
+    assert_eq!(view.order_first_fill.last.value, Some(3_300));
+    assert_eq!(view.order_final_fill.last.value, Some(4_400));
+    assert_eq!(view.backend.last.value, Some(5_500));
+    assert_eq!(view.order_dispatch.samples, 1);
+}
+
+#[test]
+fn the_reset_clears_the_order_series_with_the_rest() {
+    let mut latency = Latency::default();
+    latency.record_leg(LegStage::Dispatch, 10);
+    latency.record_backend(20);
+    latency.clear();
+
+    let view = latency.view();
+    assert_eq!(view.order_dispatch.last.value, None);
+    assert_eq!(view.backend.last.value, None);
+    assert_eq!(view.order_dispatch.samples, 0);
 }
 
 #[test]
@@ -118,9 +162,6 @@ fn both_interval_rings_are_measured_rather_than_declared_unbuilt() {
             measurement.label
         );
         assert_eq!(measurement.last.value, None);
-    }
-    for measurement in [view.order_placement, view.backend] {
-        assert_eq!(measurement.last.capability, Capability::NotBuilt);
     }
 }
 

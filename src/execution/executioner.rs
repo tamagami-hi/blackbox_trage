@@ -15,6 +15,7 @@ use super::records::{Event, Intervention, Mode};
 use super::recovery::Recovery;
 use crate::margin::admission::Reservations;
 use crate::margin::budget::Ledger;
+use crate::metrics::latency::LegStage;
 use crate::strategy::money::Money;
 
 pub(crate) const COMMAND_CAPACITY: usize = 32;
@@ -47,6 +48,8 @@ pub(crate) struct ExecutionStats {
 pub(crate) struct ExecutionReport {
     pub(crate) stats: ExecutionStats,
     pub(crate) residual: Vec<ResidualBox>,
+    pub(crate) timings: Vec<(LegStage, u64)>,
+    pub(crate) backend: Vec<u64>,
 }
 
 #[derive(Debug)]
@@ -80,6 +83,8 @@ impl Executioner {
             day: day.to_owned(),
             mode,
             sequence: highest_sequence(&book),
+            timings: Vec::new(),
+            backend: Vec::new(),
         };
         let mut owner = Self {
             journal,
@@ -97,8 +102,10 @@ impl Executioner {
         Ok((owner, recovery))
     }
 
-    pub(crate) fn report(&self) -> ExecutionReport {
+    pub(crate) fn report(&mut self) -> ExecutionReport {
         ExecutionReport {
+            timings: self.session.drain_timings(),
+            backend: self.session.drain_backend(),
             stats: self.stats,
             residual: self
                 .exposure
@@ -112,6 +119,7 @@ impl Executioner {
     }
 
     async fn accept(&mut self, command: Command) {
+        let began = std::time::Instant::now();
         let outcome = match command {
             Command::Enter(order) => self.accept_entry(&order).await,
             Command::Exit(order) => self.accept_exit(&order).await,
@@ -125,6 +133,7 @@ impl Executioner {
             self.stats.failures += 1;
             eprintln!("the executioner could not finish a command: {error:#}");
         }
+        self.session.note_backend(began);
         self.publish();
     }
 
@@ -158,7 +167,15 @@ impl Executioner {
             return Ok(());
         };
         self.stats.exits_accepted += 1;
-        if exit(&mut self.journal, &mut self.book, quantity, order).await? {
+        if exit(
+            &mut self.journal,
+            &mut self.book,
+            quantity,
+            order,
+            &mut self.session,
+        )
+        .await?
+        {
             self.stats.exits_settled += 1;
         } else {
             self.unfinished(order.intent.as_ref()).await?;
@@ -176,7 +193,7 @@ impl Executioner {
             return Ok(());
         }
         self.stats.unwinds_accepted += 1;
-        if unwind(&mut self.journal, &mut self.book, order).await? {
+        if unwind(&mut self.journal, &mut self.book, order, &mut self.session).await? {
             self.stats.unwinds_flattened += 1;
             self.requested.remove(order.intent.as_ref());
         }

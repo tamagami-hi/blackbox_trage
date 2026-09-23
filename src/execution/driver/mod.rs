@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use anyhow::{Result, bail};
 
 use super::book::Book;
@@ -10,6 +12,8 @@ use super::records::{
     MAX_CORRELATION_CHARS, Mode, Record, Settled, correlation, fill_id, intent_id,
 };
 use crate::dhan_api::feed_packets::Depth;
+use crate::market::clock::elapsed_us;
+use crate::metrics::latency::LegStage;
 use crate::strategy::box_math::{BOX_LEGS, expected_net_after_fill, net_debit, realised_net};
 use crate::strategy::fees::{LegCharges, RateCard};
 use crate::strategy::money::{Money, Quantity, sum};
@@ -29,12 +33,30 @@ pub(crate) struct Session {
     pub(crate) day: String,
     pub(crate) mode: Mode,
     pub(crate) sequence: u64,
+    pub(crate) timings: Vec<(LegStage, u64)>,
+    pub(crate) backend: Vec<u64>,
 }
 
 impl Session {
     pub(crate) fn next_intent(&mut self) -> String {
         self.sequence += 1;
         intent_id(&self.day, self.sequence)
+    }
+
+    pub(crate) fn note(&mut self, stage: LegStage, since: Instant) {
+        self.timings.push((stage, elapsed_us(since)));
+    }
+
+    pub(crate) fn drain_timings(&mut self) -> Vec<(LegStage, u64)> {
+        std::mem::take(&mut self.timings)
+    }
+
+    pub(crate) fn note_backend(&mut self, since: Instant) {
+        self.backend.push(elapsed_us(since));
+    }
+
+    pub(crate) fn drain_backend(&mut self) -> Vec<u64> {
+        std::mem::take(&mut self.backend)
     }
 }
 
@@ -62,6 +84,7 @@ pub(crate) async fn enter(
             buy_first,
         },
         &quotes,
+        session,
     )
     .await?;
 
@@ -74,6 +97,7 @@ pub(crate) async fn exit(
     book: &mut Book,
     quantity: Quantity,
     order: &ExitOrder,
+    session: &mut Session,
 ) -> Result<bool> {
     let identifier = order.intent.to_string();
     let attempt = next_attempt(book, &identifier);
@@ -95,6 +119,7 @@ pub(crate) async fn exit(
             buy_first,
         },
         &order.quotes,
+        session,
     )
     .await?;
 
@@ -112,8 +137,9 @@ pub(super) struct Working {
 pub(super) async fn work(
     journal: &mut Journal,
     book: &mut Book,
-    session: &Working,
+    working: &Working,
     quotes: &[Depth; BOX_LEGS],
+    session: &mut Session,
 ) -> Result<()> {
     let mut liquidity = Liquidity::default();
     let Working {
@@ -122,9 +148,10 @@ pub(super) async fn work(
         attempt,
         legs,
         buy_first,
-    } = session;
+    } = working;
     for at in dispatch_order(legs, *buy_first) {
         let tag = correlation(intent, *phase, *attempt, at);
+        let leg_began = Instant::now();
         commit(
             journal,
             book,
@@ -136,6 +163,7 @@ pub(super) async fn work(
             }),
         )
         .await?;
+        session.note(LegStage::Dispatch, leg_began);
         commit(
             journal,
             book,
@@ -147,8 +175,10 @@ pub(super) async fn work(
             }),
         )
         .await?;
+        session.note(LegStage::Acknowledged, leg_began);
 
         let outcome = liquidity.take(&quotes[at], &legs[at]);
+        let mut first_fill = true;
         for (level, fill) in outcome.fills().enumerate() {
             commit(
                 journal,
@@ -163,6 +193,13 @@ pub(super) async fn work(
                 }),
             )
             .await?;
+            if first_fill {
+                session.note(LegStage::FirstFill, leg_began);
+                first_fill = false;
+            }
+        }
+        if outcome.filled_units > 0 {
+            session.note(LegStage::FinalFill, leg_began);
         }
         if outcome.filled_units < legs[at].quantity_units {
             commit(

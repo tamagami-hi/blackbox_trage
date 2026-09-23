@@ -295,7 +295,10 @@ export interface LatencyView {
   sweep_interval: Measurement;
   frame_interval: Measurement;
   universe_scan: Measurement;
-  order_placement: Measurement;
+  order_dispatch: Measurement;
+  order_acknowledged: Measurement;
+  order_first_fill: Measurement;
+  order_final_fill: Measurement;
   backend: Measurement;
 }
 

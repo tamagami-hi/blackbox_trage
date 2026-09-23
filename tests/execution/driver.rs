@@ -12,6 +12,8 @@ fn session() -> Session {
         day: DAY.to_owned(),
         mode: Mode::Paper,
         sequence: 0,
+        timings: Vec::new(),
+        backend: Vec::new(),
     }
 }
 

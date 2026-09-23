@@ -28,7 +28,7 @@ async fn walk() -> Walked {
         .await
         .expect("the entry walks");
     assert!(
-        settle(&mut journal, &mut book, &settled)
+        settle(&mut journal, &mut book, &settled, &mut session)
             .await
             .expect("the exit walks"),
         "the walkthrough box did not settle"
@@ -37,7 +37,7 @@ async fn walk() -> Walked {
         .await
         .expect("the thin box aborts");
     assert!(
-        unwind_the_residual(&mut journal, &mut book, &aborted)
+        unwind_the_residual(&mut journal, &mut book, &aborted, &mut session)
             .await
             .expect("the unwind walks"),
         "the unwind did not flatten the residual"

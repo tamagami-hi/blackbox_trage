@@ -134,7 +134,15 @@ impl EngineState {
     pub(crate) fn execution_progress(&self, report: &ExecutionReport) {
         let stats = report.stats;
         let residual = residual_rows(&report.residual);
+        let timings = report.timings.clone();
+        let backend = report.backend.clone();
         self.update(move |snapshot, _| {
+            for (stage, micros) in &timings {
+                snapshot.latency.record_leg(*stage, *micros);
+            }
+            for micros in &backend {
+                snapshot.latency.record_backend(*micros);
+            }
             let view = &mut snapshot.execution;
             view.mode = stats.mode.label();
             view.residual = residual.clone();

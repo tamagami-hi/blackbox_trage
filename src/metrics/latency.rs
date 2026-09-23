@@ -89,18 +89,6 @@ impl Measurement {
             samples: ring.len(),
         }
     }
-
-    const fn not_built(label: &'static str) -> Self {
-        Self {
-            label,
-            last: Metric::not_built(),
-            p50: Metric::not_built(),
-            p95: Metric::not_built(),
-            p99: Metric::not_built(),
-            max: Metric::not_built(),
-            samples: 0,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -108,6 +96,11 @@ pub(crate) struct Latency {
     sweep_interval: Ring,
     frame_interval: Ring,
     universe_scan: Ring,
+    order_dispatch: Ring,
+    order_acknowledged: Ring,
+    order_first_fill: Ring,
+    order_final_fill: Ring,
+    backend: Ring,
 }
 
 impl Latency {
@@ -123,6 +116,19 @@ impl Latency {
         self.universe_scan.record(micros);
     }
 
+    pub(crate) fn record_leg(&mut self, stage: LegStage, micros: u64) {
+        match stage {
+            LegStage::Dispatch => self.order_dispatch.record(micros),
+            LegStage::Acknowledged => self.order_acknowledged.record(micros),
+            LegStage::FirstFill => self.order_first_fill.record(micros),
+            LegStage::FinalFill => self.order_final_fill.record(micros),
+        }
+    }
+
+    pub(crate) fn record_backend(&mut self, micros: u64) {
+        self.backend.record(micros);
+    }
+
     pub(crate) fn frame_interval_p50(&self) -> Option<u64> {
         self.frame_interval.percentile(50)
     }
@@ -131,6 +137,11 @@ impl Latency {
         self.sweep_interval.clear();
         self.frame_interval.clear();
         self.universe_scan.clear();
+        self.order_dispatch.clear();
+        self.order_acknowledged.clear();
+        self.order_first_fill.clear();
+        self.order_final_fill.clear();
+        self.backend.clear();
     }
 
     pub(crate) fn view(&self) -> LatencyView {
@@ -141,8 +152,23 @@ impl Latency {
             ),
             frame_interval: Measurement::from_ring("frame arrival interval", &self.frame_interval),
             universe_scan: Measurement::from_ring("box scan", &self.universe_scan),
-            order_placement: Measurement::not_built("order placement"),
-            backend: Measurement::not_built("backend total"),
+            order_dispatch: Measurement::from_ring(
+                LegStage::Dispatch.label(),
+                &self.order_dispatch,
+            ),
+            order_acknowledged: Measurement::from_ring(
+                LegStage::Acknowledged.label(),
+                &self.order_acknowledged,
+            ),
+            order_first_fill: Measurement::from_ring(
+                LegStage::FirstFill.label(),
+                &self.order_first_fill,
+            ),
+            order_final_fill: Measurement::from_ring(
+                LegStage::FinalFill.label(),
+                &self.order_final_fill,
+            ),
+            backend: Measurement::from_ring("backend total", &self.backend),
         }
     }
 }
@@ -152,8 +178,30 @@ pub(crate) struct LatencyView {
     pub(crate) sweep_interval: Measurement,
     pub(crate) frame_interval: Measurement,
     pub(crate) universe_scan: Measurement,
-    pub(crate) order_placement: Measurement,
+    pub(crate) order_dispatch: Measurement,
+    pub(crate) order_acknowledged: Measurement,
+    pub(crate) order_first_fill: Measurement,
+    pub(crate) order_final_fill: Measurement,
     pub(crate) backend: Measurement,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum LegStage {
+    Dispatch,
+    Acknowledged,
+    FirstFill,
+    FinalFill,
+}
+
+impl LegStage {
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Dispatch => "leg dispatch",
+            Self::Acknowledged => "leg acknowledgement",
+            Self::FirstFill => "leg first fill",
+            Self::FinalFill => "leg final fill",
+        }
+    }
 }
 
 #[cfg(test)]

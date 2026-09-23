@@ -25,6 +25,8 @@ pub(super) fn session() -> Session {
         day: DAY.to_owned(),
         mode: Mode::Paper,
         sequence: 0,
+        timings: Vec::new(),
+        backend: Vec::new(),
     }
 }
 
@@ -103,6 +105,7 @@ pub(super) async fn settle(
     journal: &mut Journal,
     book: &mut Book,
     identifier: &str,
+    session: &mut Session,
 ) -> Result<bool> {
     let quotes = closing_book();
     let position = book
@@ -141,7 +144,7 @@ pub(super) async fn settle(
         net_pnl: economics.net_pnl,
         realisable_net: economics.realisable_net,
     };
-    let settled = exit(journal, book, position.quantity, &order).await?;
+    let settled = exit(journal, book, position.quantity, &order, session).await?;
 
     let held = book
         .get(identifier)
@@ -208,6 +211,7 @@ pub(super) async fn unwind_the_residual(
     journal: &mut Journal,
     book: &mut Book,
     identifier: &str,
+    session: &mut Session,
 ) -> Result<bool> {
     let quotes = entry_book();
     let held = book
@@ -261,7 +265,7 @@ pub(super) async fn unwind_the_residual(
         reference_credit,
         card: DHAN_NSE_OPTIONS,
     };
-    let flat = unwind(journal, book, &order).await?;
+    let flat = unwind(journal, book, &order, session).await?;
 
     let held = book
         .get(identifier)

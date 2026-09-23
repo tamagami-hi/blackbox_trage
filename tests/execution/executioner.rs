@@ -441,3 +441,43 @@ async fn the_flattened_box_replays_to_the_same_state() {
     assert!(second.exposure.borrow().residual.is_empty());
     drop(second.scratch);
 }
+
+#[tokio::test]
+async fn every_leg_stage_is_timed_before_any_adapter_could_place_an_order() {
+    let mut bench = bench().await;
+    bench.executioner.accept(entry(&entry_book())).await;
+    let report = bench.executioner.report();
+
+    let stages: Vec<crate::metrics::latency::LegStage> =
+        report.timings.iter().map(|(stage, _)| *stage).collect();
+    for stage in [
+        crate::metrics::latency::LegStage::Dispatch,
+        crate::metrics::latency::LegStage::Acknowledged,
+        crate::metrics::latency::LegStage::FirstFill,
+        crate::metrics::latency::LegStage::FinalFill,
+    ] {
+        assert_eq!(
+            stages.iter().filter(|seen| **seen == stage).count(),
+            BOX_LEGS,
+            "{} was not timed once per leg; this is the only round trip the system will ever \
+             measure and it cannot be collected retroactively",
+            stage.label()
+        );
+    }
+    assert_eq!(
+        report.backend.len(),
+        1,
+        "one command is one backend measurement"
+    );
+    assert!(
+        report.timings.iter().all(|(_, micros)| *micros > 0),
+        "a stage that reports zero microseconds is not measuring anything"
+    );
+
+    let drained = bench.executioner.report();
+    assert!(
+        drained.timings.is_empty() && drained.backend.is_empty(),
+        "timings are drained on publication so a ring never counts a sample twice"
+    );
+    drop(bench.scratch);
+}

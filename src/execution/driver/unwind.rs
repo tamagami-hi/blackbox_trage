@@ -1,6 +1,6 @@
 use anyhow::Result;
 
-use super::{Working, charges_of, commit, work};
+use super::{Session, Working, charges_of, commit, work};
 use crate::dhan_api::feed_packets::Depth;
 use crate::execution::book::Book;
 use crate::execution::journal::Journal;
@@ -13,6 +13,7 @@ pub(crate) async fn unwind(
     journal: &mut Journal,
     book: &mut Book,
     order: &UnwindOrder,
+    session: &mut Session,
 ) -> Result<bool> {
     let identifier = order.intent.to_string();
     let attempt = next_unwind_attempt(book, &identifier);
@@ -51,6 +52,7 @@ pub(crate) async fn unwind(
             buy_first,
         },
         &quotes,
+        session,
     )
     .await?;
 

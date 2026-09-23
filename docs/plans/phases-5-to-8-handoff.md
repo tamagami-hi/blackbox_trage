@@ -283,9 +283,15 @@ rather than reporting an overflowing sum as zero committed.
 
 **The cache key is wrong by design, not by mistake.** §9 told it to key on prices and
 quantity; `MarginKey` does, faithfully; and both change every snapshot, so the key churns
-and the cache can never hit. The replacement in the new document measures each structure at
-one lot, keys on `[contract_ids, direction, product, session]`, stays stable for the trading
-day, and scales by lots at read time.
+and the cache can never hit. The replacement is **§4 of the margin document as revised in
+`3707145`**, which keys on `[underlying, expiry, width, direction, product, session]` at one
+lot and scales by lots at read time — *not* on contract ids, which an earlier revision of
+that section proposed and which cannot complete a pass inside a 7,000/day order budget. Read
+§4 before writing any of it, and note two things it does not yet settle: the key names a
+class of box but the request needs a concrete strike pair, so the rotation has to choose a
+representative pair per `(underlying, width)`; and its closing bullet still justifies
+session-scoped invalidation by saying a universe change changes `contract_ids`, which the new
+key no longer contains.
 
 **The shape changes, not just the key.** Margin becomes two mechanisms: an approximate,
 rotating, padded filter read from an immutable published table with no channel and no await

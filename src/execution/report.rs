@@ -32,9 +32,9 @@ pub(crate) async fn run() -> Result<()> {
     let mut book = Book::default();
     let mut session = session();
     let identifier = establish(&mut journal, &mut book, &mut session).await?;
-    let settled = settle(&mut journal, &mut book, &identifier).await?;
+    let settled = settle(&mut journal, &mut book, &identifier, &mut session).await?;
     let aborted = abort(&mut journal, &mut book, &mut session).await?;
-    let flat = unwind_the_residual(&mut journal, &mut book, &aborted).await?;
+    let flat = unwind_the_residual(&mut journal, &mut book, &aborted, &mut session).await?;
 
     print_book(&book);
     replay_the_file(&path, &book).await?;
