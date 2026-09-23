@@ -1,12 +1,15 @@
 use super::*;
+use crate::control::profiles::OrderType;
 use crate::dhan_api::orders::request::{MAX_CORRELATION_CHARS, check_correlation};
-use crate::execution::orders::{BoxIdentity, EntryOrder, EntryProposal, MarginHold};
+use crate::execution::orders::{BoxIdentity, EntryOrder, EntryProposal, ExitOrder, MarginHold};
 use crate::execution::records::{BoxPhase, MarginBasis, correlation};
 use crate::execution::support::{QUANTITY, SECURITY_IDS, leg_intent, long_legs, settings, units};
-use crate::strategy::box_math::{BoxRequest, Direction, EntryBudgets, Role, evaluate_entry};
+use crate::strategy::box_math::{
+    BoxRequest, ClosingLeg, Direction, EntryBudgets, ExitReason, Role, evaluate_entry,
+};
 use crate::strategy::depth::Side;
 use crate::strategy::fees::DHAN_NSE_OPTIONS;
-use crate::strategy::money::Money;
+use crate::strategy::money::{Money, Price, Quantity};
 
 fn identity() -> BoxIdentity {
     BoxIdentity {
@@ -127,4 +130,71 @@ fn a_recorded_intent_never_carries_a_live_mode_it_was_not_given() {
     let intent = entry_intent("2026-09-23-000002".to_owned(), Mode::Paper, &placed);
     assert_eq!(intent.mode, Mode::Paper);
     assert_eq!(intent.direction, Direction::Short);
+}
+
+fn closing_order(reason: ExitReason) -> ExitOrder {
+    ExitOrder {
+        intent: std::sync::Arc::from("2026-09-23-000003"),
+        reason,
+        closing: std::array::from_fn(|at| ClosingLeg {
+            side: if at % 2 == 0 { Side::Sell } else { Side::Buy },
+            turnover: Money::from_rupees(1_000),
+            limit_price: Price::from_units(units(350)).expect("the fixture limit is a price"),
+            charges: Money::from_rupees(20),
+        }),
+        security_ids: SECURITY_IDS,
+        quotes: [crate::dhan_api::feed_packets::Depth::default(); 4],
+        closing_credit: Money::from_rupees(50_000),
+        exit_charge_estimate: Money::from_rupees(200),
+        net_pnl: Money::from_rupees(1_400),
+        realisable_net: Money::from_rupees(1_200),
+    }
+}
+
+#[test]
+fn a_drain_exit_goes_to_market_because_getting_out_beats_the_price() {
+    let intent = exit_intent(
+        "2026-09-23-000003".to_owned(),
+        1,
+        Quantity::from_units(QUANTITY).expect("the fixture quantity is positive"),
+        &closing_order(ExitReason::Drain),
+    );
+    assert_eq!(intent.reason, ExitReason::Drain);
+    assert_eq!(intent.order_type, OrderType::Market);
+}
+
+#[test]
+fn every_exit_taken_on_its_merits_keeps_its_limit() {
+    for reason in [
+        ExitReason::EdgeConverged,
+        ExitReason::ProfitCapture,
+        ExitReason::ExpirySafety,
+    ] {
+        let intent = exit_intent(
+            "2026-09-23-000004".to_owned(),
+            1,
+            Quantity::from_units(QUANTITY).expect("the fixture quantity is positive"),
+            &closing_order(reason),
+        );
+        assert_eq!(
+            intent.order_type,
+            OrderType::Limit,
+            "{} was not dispatched at a limit",
+            reason.label()
+        );
+    }
+}
+
+#[test]
+fn a_drain_still_journals_the_limit_it_was_worth_when_the_decision_was_taken() {
+    let order = closing_order(ExitReason::Drain);
+    let intent = exit_intent(
+        "2026-09-23-000005".to_owned(),
+        1,
+        Quantity::from_units(QUANTITY).expect("the fixture quantity is positive"),
+        &order,
+    );
+    for (at, leg) in intent.legs.iter().enumerate() {
+        assert_eq!(leg.limit_units, order.closing[at].limit_price.units());
+    }
 }

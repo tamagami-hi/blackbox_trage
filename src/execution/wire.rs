@@ -1,12 +1,13 @@
 use anyhow::Result;
 
-use super::plan::{dispatch_order, entry_intent};
+use super::plan::{dispatch_order, entry_intent, exit_order_type};
 use super::records::{BoxPhase, LegIntent, Mode, correlation};
 use super::synthetic::{entry_book, format_units};
 use super::walkthrough::order;
 use crate::dhan_api::instruments::segments::ExchangeSegment;
 use crate::dhan_api::orders::reply::read_placement;
 use crate::dhan_api::orders::request::{Envelope, Kind, Leg, Refusal, place};
+use crate::strategy::box_math::ExitReason;
 use crate::strategy::depth::Side;
 
 const CLIENT_ID: &str = "DHANCLIENTID";
@@ -188,11 +189,22 @@ fn print_refusals(envelope: &Envelope) {
         println!("  {what}: {refused}");
     }
 
-    let drained = place(CLIENT_ID, &market, Kind::Drain, &sound, TAG)
-        .map(|placement| serde_json::to_string(&placement).unwrap_or_default())
-        .unwrap_or_else(|refusal| refusal.describe());
-    println!("\nwhat a drain exit is allowed to send instead");
-    println!("  {drained}");
+    println!("\nwhat each exit reason actually sends, order type and kind from the reason");
+    for reason in [
+        ExitReason::EdgeConverged,
+        ExitReason::ProfitCapture,
+        ExitReason::ExpirySafety,
+        ExitReason::Drain,
+    ] {
+        let exiting = Envelope {
+            order_type: exit_order_type(reason),
+            ..*envelope
+        };
+        let sent = place(CLIENT_ID, &exiting, Kind::for_exit(reason), &sound, TAG)
+            .map(|placement| serde_json::to_string(&placement).unwrap_or_default())
+            .unwrap_or_else(|refusal| refusal.describe());
+        println!("  {}: {sent}", reason.label());
+    }
 }
 
 fn print_replies() {

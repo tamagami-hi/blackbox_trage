@@ -301,3 +301,49 @@ fn a_market_order_is_refused_for_everything_but_a_drain_exit() {
         );
     }
 }
+
+#[test]
+fn the_kind_and_the_order_type_an_exit_reason_produces_are_always_placeable() {
+    use crate::execution::plan::exit_order_type;
+
+    let envelope = envelope();
+    let leg = Leg {
+        side: Side::Sell,
+        security_id: 70_001,
+        limit_units: 35_000_000,
+        quantity_units: 100,
+    };
+
+    for reason in [
+        ExitReason::EdgeConverged,
+        ExitReason::ProfitCapture,
+        ExitReason::ExpirySafety,
+        ExitReason::Drain,
+    ] {
+        let paired = Envelope {
+            order_type: exit_order_type(reason),
+            ..envelope
+        };
+        assert!(
+            place("DHANCLIENTID", &paired, Kind::for_exit(reason), &leg, "x-1").is_ok(),
+            "{} is journaled as an order type its own kind refuses",
+            reason.label()
+        );
+    }
+}
+
+#[test]
+fn only_a_drain_reaches_the_market() {
+    use crate::execution::plan::exit_order_type;
+
+    assert_eq!(exit_order_type(ExitReason::Drain), OrderType::Market);
+    assert_eq!(Kind::for_exit(ExitReason::Drain), Kind::Drain);
+    for reason in [
+        ExitReason::EdgeConverged,
+        ExitReason::ProfitCapture,
+        ExitReason::ExpirySafety,
+    ] {
+        assert_eq!(exit_order_type(reason), OrderType::Limit);
+        assert_eq!(Kind::for_exit(reason), Kind::Exit);
+    }
+}

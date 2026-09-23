@@ -1,4 +1,5 @@
 use super::*;
+use crate::control::profiles::OrderType;
 use crate::execution::boxes::{BoxState, Refusal};
 use crate::execution::records::{
     Acknowledged, BoxPhase, Cancelled, ExitIntent, Intervention, Record,
@@ -70,6 +71,7 @@ fn exit_records(book_len: u64) -> Vec<Record> {
             intent: INTENT.to_owned(),
             attempt: 1,
             reason: ExitReason::EdgeConverged,
+            order_type: OrderType::Limit,
             legs: closing,
             closing_credit_units: exit_credit_units(),
             exit_charge_estimate_units: 20_000_000,
@@ -689,6 +691,7 @@ fn exit_intent_at(attempt: u32, credit: i128) -> ExitIntent {
         intent: INTENT.to_owned(),
         attempt,
         reason: ExitReason::EdgeConverged,
+        order_type: OrderType::Limit,
         legs: [
             leg_intent(0, Side::Sell, 352, QUANTITY),
             leg_intent(1, Side::Buy, 100, QUANTITY),

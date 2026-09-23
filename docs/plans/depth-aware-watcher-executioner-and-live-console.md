@@ -935,6 +935,36 @@ reach a quiet stop with exposure on the book.
 The switch description must say all of this plainly. An operator reaching for `Kill` in a
 panic needs to know it will take as long as getting flat takes, and that the one thing it
 will not do is abandon money.
+**A drain exit goes to market. Built 2026-09-23.**
+
+A forced close that walks a limit is not a forced close. The 15:20-15:30 window and the
+kill drain both say *close everything, profit or loss*, and a limit that nobody lifts
+leaves the box open with the instruction nominally obeyed. So `ExitReason::Drain` now maps
+to `MARKET` and every other exit reason to `LIMIT`, in one function, `plan::exit_order_type`.
+
+`ExitIntent` carries the resulting `order_type` on the record. It did not before —
+`EntryIntent` had one and the exit had none at all — so an exit was journaled with no
+statement of what it was sent as, and there was nothing for a live placement to read. It is
+the journal's one defaulted field: records written before it exist, and every exit that
+predates it was a limit, so `LIMIT` is what those bytes meant rather than a guess.
+
+`Kind::for_exit` derives the wire kind from the same reason. The pairing matters because
+`place` refuses a market order on `Kind::Exit`: a drain journaled as `MARKET` and dispatched
+as an ordinary exit would be refused at the builder, and the position would stay open with
+no order and no error on the wire. Deriving both from `ExitReason` removes the chance to
+pair them by hand.
+
+The paper fill model honours this. At a limit the walk stops at the first level worse than
+the leg's price; at market it takes every level the book shows until filled. It is still
+bounded by the five published levels and still cannot take units another box already took,
+so a drain into a thin book fills partially and cancels the remainder — which is the honest
+answer, not a hidden failure.
+
+**Still open, and it is the operator's call to settle:** `place` sends the journaled limit
+as `price` on a `MARKET` order, because the schema requires the field and §3 of the
+order-API document's open questions has not established whether Dhan wants it zero. One
+live drain settles it.
+
 - **Restart during market hours.** `EngineRun` is persisted like every other switch, so a
   process restarted at 11:00 reads it back and resumes whatever it was. That is the desired
   behaviour and it falls out of persistence rather than needing a rule — but it must be

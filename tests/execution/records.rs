@@ -101,3 +101,85 @@ fn the_execution_core_carries_no_broker_client() {
         }
     }
 }
+
+/// An `exit_intent` exactly as the journal wrote it before `order_type` existed.
+/// Kept as a literal rather than built from the current struct, because a struct
+/// that has moved on cannot produce the bytes already on disk.
+const EXIT_INTENT_BEFORE_ORDER_TYPE: &str = r#"{
+  "v": 1,
+  "seq": 12,
+  "at_ms": 1758600000000,
+  "event": {
+    "exit_intent": {
+      "intent": "2026-09-23-000001",
+      "attempt": 1,
+      "reason": "edge_converged",
+      "legs": [
+        {"role":"lower_call","side":"sell","security_id":70001,"limit_units":35200000,"quantity_units":100,"reference_turnover_units":3520000000},
+        {"role":"upper_call","side":"buy","security_id":70002,"limit_units":10000000,"quantity_units":100,"reference_turnover_units":1000000000},
+        {"role":"upper_put","side":"sell","security_id":70003,"limit_units":35200000,"quantity_units":100,"reference_turnover_units":3520000000},
+        {"role":"lower_put","side":"buy","security_id":70004,"limit_units":10800000,"quantity_units":100,"reference_turnover_units":1080000000}
+      ],
+      "closing_credit_units": 4960000000,
+      "exit_charge_estimate_units": 20000000,
+      "net_pnl_units": 0,
+      "realisable_net_units": 0
+    }
+  }
+}"#;
+
+#[test]
+fn an_exit_written_before_order_type_existed_replays_as_the_limit_it_was() {
+    let decoded: Record =
+        serde_json::from_str(EXIT_INTENT_BEFORE_ORDER_TYPE).expect("an older exit still decodes");
+    let Event::ExitIntent(exit) = decoded.event else {
+        panic!("the fixture is an exit intent");
+    };
+    assert_eq!(exit.order_type, crate::control::profiles::OrderType::Limit);
+    assert_eq!(exit.attempt, 1);
+    assert_eq!(exit.closing_credit_units, 4_960_000_000);
+}
+
+#[test]
+fn a_drain_exit_records_the_market_order_it_was_dispatched_as() {
+    let original = record(
+        13,
+        Event::ExitIntent(crate::execution::plan::exit_intent(
+            INTENT.to_owned(),
+            1,
+            crate::strategy::money::Quantity::from_units(100).expect("a positive quantity"),
+            &drain_order(),
+        )),
+    );
+    let encoded = serde_json::to_string(&original).expect("the record encodes");
+    assert!(
+        encoded.contains("\"order_type\":\"market\""),
+        "a drain must say on disk that it went to market: {encoded}"
+    );
+    let decoded: Record = serde_json::from_str(&encoded).expect("the record decodes");
+    assert_eq!(decoded, original);
+}
+
+fn drain_order() -> crate::execution::orders::ExitOrder {
+    use crate::strategy::money::{Money, Price};
+    crate::execution::orders::ExitOrder {
+        intent: std::sync::Arc::from(INTENT),
+        reason: crate::strategy::box_math::ExitReason::Drain,
+        closing: std::array::from_fn(|at| crate::strategy::box_math::ClosingLeg {
+            side: if at % 2 == 0 {
+                crate::strategy::depth::Side::Sell
+            } else {
+                crate::strategy::depth::Side::Buy
+            },
+            turnover: Money::from_rupees(1_000),
+            limit_price: Price::from_units(35_200_000).expect("a fixture price"),
+            charges: Money::from_rupees(20),
+        }),
+        security_ids: [70_001, 70_002, 70_003, 70_004],
+        quotes: [crate::dhan_api::feed_packets::Depth::default(); 4],
+        closing_credit: Money::from_rupees(49_600),
+        exit_charge_estimate: Money::from_rupees(200),
+        net_pnl: Money::from_rupees(0),
+        realisable_net: Money::from_rupees(0),
+    }
+}

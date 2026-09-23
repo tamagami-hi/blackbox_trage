@@ -1,6 +1,7 @@
 use super::orders::{EntryOrder, ExitOrder};
 use super::records::{EntryIntent, ExitIntent, LegIntent, Mode};
-use crate::strategy::box_math::{BOX_LEGS, Role};
+use crate::control::profiles::OrderType;
+use crate::strategy::box_math::{BOX_LEGS, ExitReason, Role};
 use crate::strategy::depth::Side;
 use crate::strategy::money::Quantity;
 
@@ -63,11 +64,27 @@ pub(crate) fn exit_intent(
         intent,
         attempt,
         reason: order.reason,
+        order_type: exit_order_type(order.reason),
         legs,
         closing_credit_units: order.closing_credit.units(),
         exit_charge_estimate_units: order.exit_charge_estimate.units(),
         net_pnl_units: order.net_pnl.units(),
         realisable_net_units: order.realisable_net.units(),
+    }
+}
+
+/// A drain is the forced close of the 15:20-15:30 window: every open position goes,
+/// profitable or not, and an exit that can simply fail to fill does not close anything.
+/// So a drain goes to market and every other exit stays at its computed limit. The limit
+/// is still journaled on a drain leg — it is what the box was worth when the decision was
+/// taken, and `place` still sends it as `price`, which the broker may or may not require
+/// for a `MARKET` order (§3 of the order-API document's open questions).
+pub(crate) const fn exit_order_type(reason: ExitReason) -> OrderType {
+    match reason {
+        ExitReason::Drain => OrderType::Market,
+        ExitReason::EdgeConverged | ExitReason::ProfitCapture | ExitReason::ExpirySafety => {
+            OrderType::Limit
+        }
     }
 }
 

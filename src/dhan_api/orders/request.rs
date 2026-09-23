@@ -2,6 +2,7 @@ use serde::Serialize;
 
 use crate::control::profiles::{OrderType, ProductKind, Validity};
 use crate::dhan_api::instruments::segments::ExchangeSegment;
+use crate::strategy::box_math::ExitReason;
 use crate::strategy::depth::Side;
 use crate::strategy::money::PRICE_UNITS_PER_PAISE;
 
@@ -28,6 +29,20 @@ impl Kind {
 
     const fn takes_a_market_order(self) -> bool {
         matches!(self, Self::Drain)
+    }
+
+    /// The kind an exit is placed as, derived from the same reason that decided its
+    /// order type in `execution::plan`. The two must agree: `place` refuses a market
+    /// order on `Kind::Exit`, so a drain journaled as `MARKET` and dispatched as an
+    /// ordinary exit would be refused at the builder and the position would stay open.
+    /// Deriving both from `ExitReason` is what stops that pairing being chosen by hand.
+    pub(crate) const fn for_exit(reason: ExitReason) -> Self {
+        match reason {
+            ExitReason::Drain => Self::Drain,
+            ExitReason::EdgeConverged | ExitReason::ProfitCapture | ExitReason::ExpirySafety => {
+                Self::Exit
+            }
+        }
     }
 }
 

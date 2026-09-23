@@ -11,6 +11,7 @@ use super::records::{
     Aborted, Acknowledged, BoxPhase, Cancelled, Dispatched, Established, Event, Fill, LegIntent,
     Mode, Record, Settled, correlation, fill_id, intent_id,
 };
+use crate::control::profiles::OrderType;
 use crate::dhan_api::feed_packets::Depth;
 use crate::dhan_api::orders::request::check_correlation;
 use crate::market::clock::elapsed_us;
@@ -71,6 +72,7 @@ pub(crate) async fn enter(
     let intent = entry_intent(identifier.clone(), session.mode, order);
     let legs = intent.legs;
     let buy_first = intent.buy_first;
+    let order_type = intent.order_type;
     commit(journal, book, Event::EntryIntent(intent)).await?;
 
     let quotes: [Depth; BOX_LEGS] = std::array::from_fn(|at| order.proposal.legs[at].depth);
@@ -83,6 +85,7 @@ pub(crate) async fn enter(
             attempt: 0,
             legs,
             buy_first,
+            order_type,
         },
         &quotes,
         session,
@@ -104,6 +107,7 @@ pub(crate) async fn exit(
     let attempt = next_attempt(book, &identifier);
     let intent = exit_intent(identifier.clone(), attempt, quantity, order);
     let legs = intent.legs;
+    let order_type = intent.order_type;
     let buy_first = book
         .get(&identifier)
         .is_some_and(|held| held.entry.buy_first);
@@ -118,6 +122,7 @@ pub(crate) async fn exit(
             attempt,
             legs,
             buy_first,
+            order_type,
         },
         &order.quotes,
         session,
@@ -133,6 +138,9 @@ pub(super) struct Working {
     pub(super) attempt: u32,
     pub(super) legs: [LegIntent; BOX_LEGS],
     pub(super) buy_first: bool,
+    /// Carried from the intent rather than re-derived here, so the journal and the
+    /// fill model cannot disagree about what was sent.
+    pub(super) order_type: OrderType,
 }
 
 pub(super) async fn work(
@@ -149,6 +157,7 @@ pub(super) async fn work(
         attempt,
         legs,
         buy_first,
+        order_type,
     } = working;
     for at in dispatch_order(legs, *buy_first) {
         let tag = correlation(intent, *phase, *attempt, at);
@@ -178,7 +187,7 @@ pub(super) async fn work(
         .await?;
         session.note(LegStage::Acknowledged, leg_began);
 
-        let outcome = liquidity.take(&quotes[at], &legs[at]);
+        let outcome = liquidity.take(&quotes[at], &legs[at], *order_type);
         let mut first_fill = true;
         for (level, fill) in outcome.fills().enumerate() {
             commit(

@@ -1,6 +1,7 @@
 use anyhow::Result;
 
 use super::{Session, Working, charges_of, commit, work};
+use crate::control::profiles::OrderType;
 use crate::dhan_api::feed_packets::Depth;
 use crate::execution::book::Book;
 use crate::execution::journal::Journal;
@@ -50,6 +51,10 @@ pub(crate) async fn unwind(
             attempt,
             legs,
             buy_first,
+            // An unwind is bounded completion of a partial entry at prices the
+            // caller computed, not a forced close. It keeps its limit; only a
+            // drain exit gives that up.
+            order_type: OrderType::Limit,
         },
         &quotes,
         session,

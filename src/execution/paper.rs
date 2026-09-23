@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::records::LegIntent;
+use crate::control::profiles::OrderType;
 use crate::dhan_api::feed_packets::{DEPTH_LEVELS, Depth};
 use crate::strategy::depth::Side;
 
@@ -30,7 +31,21 @@ pub(crate) struct Liquidity {
 }
 
 impl Liquidity {
-    pub(crate) fn take(&mut self, depth: &Depth, leg: &LegIntent) -> PaperOutcome {
+    /// `order_type` decides what the limit on the leg means. At a limit it is a
+    /// price the fill may not cross, and the walk stops at the first level worse
+    /// than it. At market the leg's price is a reference, not a bound: the walk
+    /// takes every resting level the book offers until the quantity is filled.
+    ///
+    /// The market walk is still bounded by the five levels Dhan publishes, so a
+    /// drain into a book too thin to absorb it fills partially and cancels the
+    /// remainder, exactly as it would at a limit. What it does not do is refuse a
+    /// level for being expensive, which is the whole point of a forced close.
+    pub(crate) fn take(
+        &mut self,
+        depth: &Depth,
+        leg: &LegIntent,
+        order_type: OrderType,
+    ) -> PaperOutcome {
         let resting_book = (leg.security_id, leg.side);
         let mut skip = self.consumed.get(&resting_book).copied().unwrap_or(0);
         let mut outstanding = leg.quantity_units;
@@ -50,7 +65,9 @@ impl Liquidity {
             let Some(price_units) = resting.price_units else {
                 continue;
             };
-            if !within_limit(leg.side, price_units, leg.limit_units) {
+            if order_type == OrderType::Limit
+                && !within_limit(leg.side, price_units, leg.limit_units)
+            {
                 break;
             }
             let mut available = resting.quantity;
