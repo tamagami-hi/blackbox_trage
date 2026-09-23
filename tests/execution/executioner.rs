@@ -69,7 +69,7 @@ async fn an_entry_establishes_a_box_and_publishes_its_margin_and_position() {
     let mut bench = bench().await;
     bench.executioner.accept(entry(&entry_book())).await;
 
-    let stats = bench.executioner.stats();
+    let stats = bench.executioner.report().stats;
     assert_eq!(stats.entries_accepted, 1);
     assert_eq!(stats.entries_established, 1);
     assert_eq!(stats.entries_aborted, 0);
@@ -104,7 +104,7 @@ async fn a_second_entry_for_the_same_box_is_refused_rather_than_doubled() {
     bench.executioner.accept(entry(&entry_book())).await;
     bench.executioner.accept(entry(&entry_book())).await;
 
-    let stats = bench.executioner.stats();
+    let stats = bench.executioner.report().stats;
     assert_eq!(stats.entries_accepted, 1);
     assert_eq!(stats.entries_refused_duplicate, 1);
     assert_eq!(stats.open_boxes, 1);
@@ -131,7 +131,7 @@ async fn a_thin_book_aborts_and_keeps_the_margin_it_reserved() {
         .accept(Command::Enter(Box::new(placed)))
         .await;
 
-    let stats = bench.executioner.stats();
+    let stats = bench.executioner.report().stats;
     assert_eq!(stats.entries_established, 0);
     assert_eq!(stats.entries_aborted, 1);
     assert_eq!(stats.open_boxes, 0);
@@ -166,7 +166,7 @@ async fn a_full_loop_settles_and_releases_the_margin() {
         .accept(closing_order(&held.intent, &held.position))
         .await;
 
-    let stats = bench.executioner.stats();
+    let stats = bench.executioner.report().stats;
     assert_eq!(stats.exits_accepted, 1);
     assert_eq!(stats.exits_settled, 1);
     assert_eq!(stats.open_boxes, 0);
@@ -199,7 +199,7 @@ async fn an_exit_for_a_box_that_is_not_open_is_refused() {
         .accept(closing_order("2026-09-23-000099", &position))
         .await;
 
-    let stats = bench.executioner.stats();
+    let stats = bench.executioner.report().stats;
     assert_eq!(stats.exits_accepted, 0);
     assert_eq!(stats.exits_refused_unknown, 1);
     assert_eq!(stats.failures, 0);
@@ -213,7 +213,7 @@ async fn reopening_the_journal_recovers_the_margin_and_the_next_intent() {
     let (mut first, fresh) = bench_at(path.clone(), scratch).await;
     assert_eq!(fresh.records, 0);
     first.executioner.accept(entry(&entry_book())).await;
-    let written = first.executioner.stats().journal_records;
+    let written = first.executioner.report().stats.journal_records;
     assert!(written > 0);
     drop(first.executioner);
 
@@ -293,4 +293,151 @@ async fn a_journal_that_will_not_reduce_refuses_to_open() {
         .expect_err("a dispatch without an intent cannot reduce");
     assert!(error.to_string().contains("will not reduce"));
     drop(scratch);
+}
+
+async fn stranded(bench: &mut Bench) -> Arc<str> {
+    let mut placed = order(&entry_book()).expect("the fixture prices");
+    let thin = thin_book();
+    placed.proposal.legs = std::array::from_fn(|at| {
+        let mut leg = placed.proposal.legs[at];
+        leg.depth = thin[at].depth;
+        leg
+    });
+    bench
+        .executioner
+        .accept(Command::Enter(Box::new(placed)))
+        .await;
+    let exposure = bench.exposure.borrow_and_update().clone();
+    Arc::clone(&exposure.residual[0].intent)
+}
+
+fn unwind_for(residual: &crate::execution::orders::ResidualBox) -> Command {
+    let quotes = entry_book();
+    let legs: [crate::execution::orders::UnwindLeg; BOX_LEGS] = std::array::from_fn(|at| {
+        let side = residual.opened_sides[at].reversed();
+        let units = residual.residual_units[at];
+        let (limit, turnover) = match crate::strategy::money::Quantity::from_units(units) {
+            Some(quantity) => {
+                let summary = crate::strategy::depth::walk(&quotes[at].depth, side, quantity)
+                    .expect("the residual walks");
+                (
+                    summary
+                        .limit_price(quotes[at].terms.tick_size_units)
+                        .expect("a tick-rounded limit"),
+                    summary.turnover,
+                )
+            }
+            None => (
+                crate::strategy::money::Price::from_units(35_000_000).expect("a price"),
+                Money::ZERO,
+            ),
+        };
+        crate::execution::orders::UnwindLeg {
+            role: crate::strategy::box_math::Role::ORDER[at],
+            side,
+            security_id: residual.security_ids[at],
+            quantity_units: units,
+            limit,
+            reference_turnover: turnover,
+            depth: quotes[at].depth,
+        }
+    });
+    Command::Unwind(Box::new(crate::execution::orders::UnwindOrder {
+        intent: Arc::clone(&residual.intent),
+        legs,
+        reference_credit: Money::ZERO,
+        card: DHAN_NSE_OPTIONS,
+    }))
+}
+
+#[tokio::test]
+async fn a_residual_box_is_published_for_an_unwind_and_names_its_sides() {
+    let mut bench = bench().await;
+    let intent = stranded(&mut bench).await;
+
+    let exposure = bench.exposure.borrow_and_update().clone();
+    assert_eq!(exposure.residual.len(), 1);
+    let residual = &exposure.residual[0];
+    assert_eq!(residual.intent, intent);
+    assert_eq!(residual.residual_units, [100, 30, 100, 100]);
+    assert!(!residual.requested);
+    assert_eq!(
+        residual.opened_sides,
+        [
+            crate::strategy::depth::Side::Buy,
+            crate::strategy::depth::Side::Sell,
+            crate::strategy::depth::Side::Buy,
+            crate::strategy::depth::Side::Sell
+        ],
+        "the unwind has to know which way the legs were opened"
+    );
+    assert_eq!(bench.executioner.report().stats.awaiting_unwind, 1);
+    drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn an_operator_request_marks_the_box_and_survives_until_it_is_flat() {
+    let mut bench = bench().await;
+    let intent = stranded(&mut bench).await;
+
+    bench
+        .executioner
+        .accept(Command::RequestUnwind(Arc::clone(&intent)))
+        .await;
+    let marked = bench.exposure.borrow_and_update().clone();
+    assert!(marked.residual[0].requested);
+    assert_eq!(bench.executioner.report().stats.unwinds_requested, 1);
+
+    let order = unwind_for(&marked.residual[0]);
+    bench.executioner.accept(order).await;
+
+    let stats = bench.executioner.report().stats;
+    assert_eq!(stats.unwinds_accepted, 1);
+    assert_eq!(stats.unwinds_flattened, 1);
+    assert_eq!(stats.awaiting_unwind, 0);
+    assert_eq!(stats.committed, Some(Money::ZERO));
+
+    let after = bench.exposure.borrow_and_update().clone();
+    assert!(after.residual.is_empty());
+    assert!(
+        after.live_keys.is_empty(),
+        "a flattened box must release its key so the underlying can be traded again"
+    );
+    assert_eq!(bench.committed.borrow_and_update().len(), 0);
+    drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn a_request_for_a_box_that_needs_nothing_is_refused() {
+    let mut bench = bench().await;
+    bench.executioner.accept(entry(&entry_book())).await;
+    let exposure = bench.exposure.borrow_and_update().clone();
+    let open = Arc::clone(&exposure.positions[0].intent);
+
+    bench.executioner.accept(Command::RequestUnwind(open)).await;
+    let stats = bench.executioner.report().stats;
+    assert_eq!(stats.unwinds_requested, 0);
+    assert_eq!(stats.unwinds_refused_unknown, 1);
+    drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn the_flattened_box_replays_to_the_same_state() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
+    let (mut first, _) = bench_at(path.clone(), scratch).await;
+    let _ = stranded(&mut first).await;
+    let residual = first.exposure.borrow_and_update().clone();
+    first
+        .executioner
+        .accept(unwind_for(&residual.residual[0]))
+        .await;
+    assert_eq!(first.executioner.report().stats.unwinds_flattened, 1);
+    drop(first.executioner);
+
+    let (second, recovery) = bench_at(path, first.scratch).await;
+    assert!(recovery.unresolved.is_empty());
+    assert_eq!(recovery.committed, Some(Money::ZERO));
+    assert!(second.exposure.borrow().residual.is_empty());
+    drop(second.scratch);
 }

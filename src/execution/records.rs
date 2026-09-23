@@ -29,6 +29,7 @@ impl Mode {
 pub(crate) enum BoxPhase {
     Entry,
     Exit,
+    Unwind,
 }
 
 impl BoxPhase {
@@ -36,6 +37,7 @@ impl BoxPhase {
         match self {
             Self::Entry => "entry",
             Self::Exit => "exit",
+            Self::Unwind => "unwind",
         }
     }
 }
@@ -161,6 +163,7 @@ pub(crate) struct Aborted {
     pub(crate) intent: String,
     pub(crate) detail: String,
     pub(crate) residual_units: [u32; BOX_LEGS],
+    pub(crate) charges_units: i128,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -170,6 +173,25 @@ pub(crate) struct Settled {
     pub(crate) exit_credit_units: i128,
     pub(crate) charges_incurred_units: i128,
     pub(crate) realised_net_units: i128,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct UnwindIntent {
+    pub(crate) intent: String,
+    pub(crate) attempt: u32,
+    pub(crate) legs: [LegIntent; BOX_LEGS],
+    pub(crate) reference_credit_units: i128,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct Unwound {
+    pub(crate) intent: String,
+    pub(crate) attempt: u32,
+    pub(crate) offset_units: [u32; BOX_LEGS],
+    pub(crate) residual_units: [u32; BOX_LEGS],
+    pub(crate) credit_units: i128,
+    pub(crate) charges_units: i128,
+    pub(crate) realised_net_units: Option<i128>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -191,6 +213,8 @@ pub(crate) enum Event {
     Established(Established),
     Aborted(Aborted),
     Settled(Settled),
+    UnwindIntent(UnwindIntent),
+    Unwound(Unwound),
     Intervention(Intervention),
 }
 
@@ -207,6 +231,8 @@ impl Event {
             Self::Established(record) => &record.intent,
             Self::Aborted(record) => &record.intent,
             Self::Settled(record) => &record.intent,
+            Self::UnwindIntent(record) => &record.intent,
+            Self::Unwound(record) => &record.intent,
             Self::Intervention(record) => &record.intent,
         }
     }
@@ -223,6 +249,8 @@ impl Event {
             Self::Established(_) => "established",
             Self::Aborted(_) => "aborted",
             Self::Settled(_) => "settled",
+            Self::UnwindIntent(_) => "unwind_intent",
+            Self::Unwound(_) => "unwound",
             Self::Intervention(_) => "intervention",
         }
     }
@@ -244,6 +272,7 @@ pub(crate) fn correlation(intent: &str, phase: BoxPhase, attempt: u32, leg: usiz
     match phase {
         BoxPhase::Entry => format!("{intent}-e{leg}"),
         BoxPhase::Exit => format!("{intent}-x{attempt}{leg}"),
+        BoxPhase::Unwind => format!("{intent}-u{attempt}{leg}"),
     }
 }
 

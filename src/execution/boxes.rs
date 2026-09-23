@@ -1,5 +1,5 @@
 use super::legs::{LegFault, LegRecord};
-use super::records::{BoxPhase, EntryIntent, ExitIntent, LegIntent, Settled};
+use super::records::{BoxPhase, EntryIntent, ExitIntent, LegIntent, Settled, UnwindIntent};
 use crate::strategy::box_math::{BOX_LEGS, OpenBox, net_debit};
 use crate::strategy::money::Money;
 
@@ -10,6 +10,8 @@ pub(crate) enum BoxState {
     Closing,
     Closed,
     Aborted,
+    Unwinding,
+    Unwound,
     NeedsIntervention,
 }
 
@@ -21,6 +23,8 @@ impl BoxState {
             Self::Closing => "closing",
             Self::Closed => "closed",
             Self::Aborted => "aborted",
+            Self::Unwinding => "unwinding",
+            Self::Unwound => "unwound",
             Self::NeedsIntervention => "needs_intervention",
         }
     }
@@ -28,8 +32,16 @@ impl BoxState {
     pub(crate) const fn holds_exposure(self) -> bool {
         matches!(
             self,
-            Self::Establishing | Self::Open | Self::Closing | Self::NeedsIntervention
+            Self::Establishing
+                | Self::Open
+                | Self::Closing
+                | Self::Unwinding
+                | Self::NeedsIntervention
         )
+    }
+
+    pub(crate) const fn awaits_unwind(self) -> bool {
+        matches!(self, Self::NeedsIntervention)
     }
 }
 
@@ -95,10 +107,22 @@ pub(crate) struct ExitAttempt {
 }
 
 #[derive(Clone, Debug)]
+pub(crate) struct UnwindAttempt {
+    pub(crate) intent: UnwindIntent,
+    pub(crate) legs: [LegRecord; BOX_LEGS],
+}
+
+#[derive(Clone, Debug)]
 pub(crate) struct BoxRecord {
     pub(crate) entry: EntryIntent,
     pub(crate) legs: [LegRecord; BOX_LEGS],
     pub(crate) exit: Option<ExitAttempt>,
+    pub(crate) unwind: Option<UnwindAttempt>,
+    pub(crate) unwind_attempts: u32,
+    pub(crate) unwind_credit: Money,
+    pub(crate) unwind_charges: Money,
+    pub(crate) offset: [u32; BOX_LEGS],
+    pub(crate) charges_incurred: Money,
     pub(crate) state: BoxState,
     pub(crate) position: Option<OpenBox>,
     pub(crate) reserved: Money,
@@ -114,6 +138,12 @@ impl BoxRecord {
             entry: entry.clone(),
             legs: entry.legs.map(LegRecord::planned),
             exit: None,
+            unwind: None,
+            unwind_attempts: 0,
+            unwind_credit: Money::ZERO,
+            unwind_charges: Money::ZERO,
+            offset: [0; BOX_LEGS],
+            charges_incurred: Money::ZERO,
             state: BoxState::Establishing,
             position: None,
             reserved: Money::ZERO,
@@ -136,7 +166,12 @@ impl BoxRecord {
         match phase {
             BoxPhase::Entry => Some(&mut self.legs),
             BoxPhase::Exit => self.exit.as_mut().map(|attempt| &mut attempt.legs),
+            BoxPhase::Unwind => self.unwind.as_mut().map(|attempt| &mut attempt.legs),
         }
+    }
+
+    pub(crate) fn residual_units(&self) -> [u32; BOX_LEGS] {
+        std::array::from_fn(|at| self.legs[at].filled_units.saturating_sub(self.offset[at]))
     }
 
     pub(super) fn all_filled(legs: &[LegRecord; BOX_LEGS]) -> bool {

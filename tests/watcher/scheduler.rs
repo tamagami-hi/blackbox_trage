@@ -300,6 +300,7 @@ fn exposed(
 ) {
     let exposure = crate::execution::orders::Exposure {
         positions,
+        residual: Vec::new(),
         live_keys: live.iter().map(|key| Arc::from(*key)).collect(),
     };
     watch::channel(Arc::new(exposure))

@@ -4,17 +4,19 @@ use anyhow::{Result, bail};
 
 use super::book::Book;
 use super::boxes::BoxState;
-use super::driver::{EntryOutcome, Session, enter, exit};
+use super::driver::{EntryOutcome, Session, enter, exit, unwind};
 use super::journal::Journal;
-use super::orders::{EntryOrder, EntryProposal, ExitOrder, MarginHold};
+use super::orders::{EntryOrder, EntryProposal, ExitOrder, MarginHold, UnwindLeg, UnwindOrder};
 use super::records::{MarginBasis, Mode};
 use super::synthetic::{
     DAY, LOWER_STRIKE, MARGIN_RUPEES, UPPER_STRIKE, budgets, closing_book, entry_book, execution,
     exit_policy, format_units, identity, thin_book, units,
 };
 use crate::strategy::box_math::{
-    BOX_LEGS, BoxRequest, Direction, LegQuote, evaluate_entry, evaluate_exit, plan_exit,
+    BOX_LEGS, BoxRequest, Direction, LegQuote, Role, evaluate_entry, evaluate_exit, net_debit,
+    plan_exit,
 };
+use crate::strategy::depth::walk;
 use crate::strategy::fees::DHAN_NSE_OPTIONS;
 use crate::strategy::money::{Money, format_rupees};
 
@@ -47,6 +49,7 @@ pub(super) fn order(quotes: &[LegQuote; BOX_LEGS]) -> Result<EntryOrder> {
         },
         budgets,
         execution: execution(),
+        card: DHAN_NSE_OPTIONS,
         profile_revision: None,
     })
 }
@@ -200,3 +203,82 @@ pub(super) async fn abort(
 #[cfg(test)]
 #[path = "../../tests/execution/walkthrough.rs"]
 mod tests;
+
+pub(super) async fn unwind_the_residual(
+    journal: &mut Journal,
+    book: &mut Book,
+    identifier: &str,
+) -> Result<bool> {
+    let quotes = entry_book();
+    let held = book
+        .get(identifier)
+        .ok_or_else(|| anyhow::anyhow!("{identifier} is not on the book"))?;
+    let residual = held.residual_units();
+    let opened: [crate::strategy::depth::Side; BOX_LEGS] =
+        std::array::from_fn(|at| held.legs[at].intent.side);
+    let ids = identity().security_ids;
+
+    println!("\nunwinding {identifier} against a residual of {residual:?}");
+    let legs: [Option<UnwindLeg>; BOX_LEGS] = std::array::from_fn(|at| {
+        let side = opened[at].reversed();
+        let units = residual[at];
+        let (limit, turnover) = match crate::strategy::money::Quantity::from_units(units) {
+            Some(quantity) => {
+                let summary = walk(&quotes[at].depth, side, quantity)?;
+                (
+                    summary.limit_price(quotes[at].terms.tick_size_units)?,
+                    summary.turnover,
+                )
+            }
+            None => (
+                crate::strategy::money::Price::from_units(units_of(&quotes[at], side)?)?,
+                Money::ZERO,
+            ),
+        };
+        Some(UnwindLeg {
+            role: Role::ORDER[at],
+            side,
+            security_id: ids[at],
+            quantity_units: units,
+            limit,
+            reference_turnover: turnover,
+            depth: quotes[at].depth,
+        })
+    });
+    let legs = [
+        legs[0].ok_or_else(|| anyhow::anyhow!("the unwind could not be priced"))?,
+        legs[1].ok_or_else(|| anyhow::anyhow!("the unwind could not be priced"))?,
+        legs[2].ok_or_else(|| anyhow::anyhow!("the unwind could not be priced"))?,
+        legs[3].ok_or_else(|| anyhow::anyhow!("the unwind could not be priced"))?,
+    ];
+    let reference_credit = net_debit(legs.iter().map(|leg| (leg.side, leg.reference_turnover)))
+        .and_then(Money::negated)
+        .ok_or_else(|| anyhow::anyhow!("the unwind credit overflowed"))?;
+
+    let order = UnwindOrder {
+        intent: Arc::from(identifier),
+        legs,
+        reference_credit,
+        card: DHAN_NSE_OPTIONS,
+    };
+    let flat = unwind(journal, book, &order).await?;
+
+    let held = book
+        .get(identifier)
+        .ok_or_else(|| anyhow::anyhow!("{identifier} left the book"))?;
+    println!(
+        "  {} residual {:?}, margin held {}",
+        held.state.label(),
+        held.residual_units(),
+        format_rupees(held.reserved)
+    );
+    Ok(flat)
+}
+
+fn units_of(quote: &LegQuote, side: crate::strategy::depth::Side) -> Option<i64> {
+    let resting = match side {
+        crate::strategy::depth::Side::Buy => quote.depth[0].ask,
+        crate::strategy::depth::Side::Sell => quote.depth[0].bid,
+    };
+    resting.price_units
+}

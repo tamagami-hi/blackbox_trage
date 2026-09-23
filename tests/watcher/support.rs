@@ -318,6 +318,7 @@ pub(crate) fn idle_dispatch() -> crate::watcher::dispatch::Dispatch {
             safety_buffer: Money::ZERO,
             entry_gate: Money::ZERO,
         },
+        card: crate::strategy::fees::DHAN_NSE_OPTIONS,
         profile_revision: None,
     }
 }

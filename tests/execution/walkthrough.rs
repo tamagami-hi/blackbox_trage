@@ -1,12 +1,12 @@
 use super::*;
 use crate::execution::journal::replay;
+use crate::execution::walkthrough::unwind_the_residual;
 use crate::strategy::box_math::ExitReason;
 use crate::strategy::money::{Money, format_rupees};
 
-const EXPECTED_RECORDS: usize = 54;
+const EXPECTED_RECORDS: usize = 71;
 const SETTLED_REALISED: &str = "1723.01";
 const SETTLED_CHARGES: &str = "356.99";
-const HELD_ON_ABORT: &str = "45000.00";
 
 struct Walked {
     book: Book,
@@ -36,6 +36,12 @@ async fn walk() -> Walked {
     let aborted = abort(&mut journal, &mut book, &mut session)
         .await
         .expect("the thin box aborts");
+    assert!(
+        unwind_the_residual(&mut journal, &mut book, &aborted)
+            .await
+            .expect("the unwind walks"),
+        "the unwind did not flatten the residual"
+    );
 
     Walked {
         book,
@@ -71,8 +77,11 @@ async fn the_walkthrough_settles_the_first_box_on_the_numbers_it_reports() {
     );
 
     let ledger = walked.book.realised();
-    assert_eq!(format_rupees(ledger.realised_gains), SETTLED_REALISED);
-    assert_eq!(ledger.realised_losses, Money::ZERO);
+    assert_eq!(
+        format_rupees(ledger.realised_gains),
+        SETTLED_REALISED,
+        "the settled box is the only gain; the unwound one is a loss"
+    );
     drop(walked.scratch);
 }
 
@@ -86,26 +95,36 @@ async fn the_two_boxes_take_separate_intent_identifiers() {
 }
 
 #[tokio::test]
-async fn the_aborted_box_keeps_its_residual_and_its_margin() {
+async fn the_aborted_box_is_unwound_flat_and_gives_its_margin_back() {
     let walked = walk().await;
     let held = walked
         .book
         .get(&walked.aborted)
         .expect("the second box is on the book");
 
-    assert_eq!(held.state, BoxState::NeedsIntervention);
-    assert_eq!(format_rupees(held.reserved), HELD_ON_ABORT);
+    assert_eq!(held.state, BoxState::Unwound);
     let filled: Vec<u32> = held.legs.iter().map(|leg| leg.filled_units).collect();
     assert_eq!(filled, vec![100, 30, 100, 100]);
+    assert_eq!(held.residual_units(), [0, 0, 0, 0]);
+    assert_eq!(held.reserved, Money::ZERO);
 
-    let reservations = walked.book.reservations();
-    assert_eq!(reservations.len(), 1);
+    assert_eq!(walked.book.reservations().len(), 0);
     assert_eq!(
-        reservations.committed_total().map(format_rupees).as_deref(),
-        Some(HELD_ON_ABORT)
+        walked
+            .book
+            .reservations()
+            .committed_total()
+            .map(format_rupees)
+            .as_deref(),
+        Some("0.00"),
+        "nothing is held once the residual is flat"
     );
     assert_eq!(walked.book.open().count(), 0);
-    assert_eq!(walked.book.unresolved().count(), 1);
+    assert_eq!(walked.book.unresolved().count(), 0);
+    assert!(
+        walked.book.realised().realised_losses > Money::ZERO,
+        "unwinding a half-filled box at the touch costs money and must be recorded"
+    );
     drop(walked.scratch);
 }
 

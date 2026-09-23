@@ -11,7 +11,12 @@ use super::records::{
 };
 use crate::dhan_api::feed_packets::Depth;
 use crate::strategy::box_math::{BOX_LEGS, expected_net_after_fill, net_debit, realised_net};
+use crate::strategy::fees::{LegCharges, RateCard};
 use crate::strategy::money::{Money, Quantity, sum};
+
+mod unwind;
+
+pub(crate) use unwind::unwind;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum EntryOutcome {
@@ -96,15 +101,15 @@ pub(crate) async fn exit(
     finish_exit(journal, book, &identifier, order).await
 }
 
-struct Working {
-    intent: String,
-    phase: BoxPhase,
-    attempt: u32,
-    legs: [LegIntent; BOX_LEGS],
-    buy_first: bool,
+pub(super) struct Working {
+    pub(super) intent: String,
+    pub(super) phase: BoxPhase,
+    pub(super) attempt: u32,
+    pub(super) legs: [LegIntent; BOX_LEGS],
+    pub(super) buy_first: bool,
 }
 
-async fn work(
+pub(super) async fn work(
     journal: &mut Journal,
     book: &mut Book,
     session: &Working,
@@ -191,6 +196,7 @@ async fn finish_entry(
         .all(|leg| leg.filled_units == leg.intent.quantity_units);
 
     if !complete {
+        let incurred = entry_charges_of(book, identifier, &order.card)?;
         commit(
             journal,
             book,
@@ -198,6 +204,7 @@ async fn finish_entry(
                 intent: identifier.to_owned(),
                 detail: "the book could not fill every leg at its limit".to_owned(),
                 residual_units: residual,
+                charges_units: incurred.units(),
             }),
         )
         .await?;
@@ -282,6 +289,28 @@ async fn finish_exit(
     Ok(true)
 }
 
+fn entry_charges_of(book: &Book, identifier: &str, card: &RateCard) -> Result<Money> {
+    let held = book
+        .get(identifier)
+        .ok_or_else(|| anyhow::anyhow!("{identifier} is not on the book"))?;
+    charges_of(
+        card,
+        held.legs.iter().map(|leg| (leg.intent.side, leg.turnover)),
+    )
+    .ok_or_else(|| anyhow::anyhow!("the incurred entry charges could not be priced"))
+}
+
+pub(super) fn charges_of(
+    card: &RateCard,
+    legs: impl IntoIterator<Item = (crate::strategy::depth::Side, Money)>,
+) -> Option<Money> {
+    legs.into_iter()
+        .filter(|(_, turnover)| *turnover > Money::ZERO)
+        .try_fold(Money::ZERO, |total, (side, turnover)| {
+            total.add(LegCharges::of(card, side, turnover)?.total)
+        })
+}
+
 fn next_attempt(book: &Book, identifier: &str) -> u32 {
     book.get(identifier)
         .and_then(|held| held.exit.as_ref())
@@ -323,5 +352,5 @@ fn correlation_width(event: &Event) -> usize {
 }
 
 #[cfg(test)]
-#[path = "../../tests/execution/driver.rs"]
+#[path = "../../../tests/execution/driver.rs"]
 mod tests;

@@ -284,6 +284,7 @@ fn an_abort_with_no_confirmed_fills_releases_the_margin() {
                 intent: INTENT.to_owned(),
                 detail: "every leg was rejected".to_owned(),
                 residual_units: [0; 4],
+                charges_units: 0,
             }),
         ),
     ];
@@ -307,6 +308,7 @@ fn an_abort_with_confirmed_fills_holds_the_margin_and_needs_intervention() {
                 intent: INTENT.to_owned(),
                 detail: "one leg filled and the rest did not".to_owned(),
                 residual_units: [40, 0, 0, 0],
+                charges_units: 2_000_000,
             }),
         ),
     ];
@@ -331,6 +333,7 @@ fn an_abort_that_understates_its_residual_is_refused() {
                 intent: INTENT.to_owned(),
                 detail: "nothing filled, honestly".to_owned(),
                 residual_units: [0; 4],
+                charges_units: 0,
             }),
         ),
     ];
@@ -397,4 +400,192 @@ fn a_replay_rebuilds_the_same_reservations_and_ledger() {
         first.get(INTENT).map(|held| held.state),
         Some(BoxState::Closed)
     );
+}
+
+fn unwind_legs(units: [u32; 4]) -> [crate::execution::records::LegIntent; 4] {
+    [
+        leg_intent(0, Side::Sell, 340, units[0]),
+        leg_intent(1, Side::Buy, 110, units[1]),
+        leg_intent(2, Side::Sell, 320, units[2]),
+        leg_intent(3, Side::Buy, 115, units[3]),
+    ]
+}
+
+fn stranded() -> Book {
+    let records = vec![
+        record(1, Event::EntryIntent(entry(45_000))),
+        record(2, dispatched(0, BoxPhase::Entry)),
+        record(3, fill(0, BoxPhase::Entry, 0, 351, 40)),
+        record(
+            4,
+            Event::Aborted(Aborted {
+                intent: INTENT.to_owned(),
+                detail: "one leg filled".to_owned(),
+                residual_units: [40, 0, 0, 0],
+                charges_units: 2_000_000,
+            }),
+        ),
+    ];
+    Book::replay(&records).expect("the abort replays")
+}
+
+#[test]
+fn an_unwind_must_reverse_the_side_it_was_opened_on() {
+    let mut book = stranded();
+    let wrong = record(
+        5,
+        Event::UnwindIntent(crate::execution::records::UnwindIntent {
+            intent: INTENT.to_owned(),
+            attempt: 1,
+            legs: [
+                leg_intent(0, Side::Buy, 340, 40),
+                leg_intent(1, Side::Buy, 110, 0),
+                leg_intent(2, Side::Sell, 320, 0),
+                leg_intent(3, Side::Buy, 115, 0),
+            ],
+            reference_credit_units: 0,
+        }),
+    );
+    assert!(matches!(
+        book.apply(&wrong),
+        Err(Refusal::Inconsistent { .. })
+    ));
+}
+
+#[test]
+fn an_unwind_cannot_offset_more_than_the_residual() {
+    let mut book = stranded();
+    let wrong = record(
+        5,
+        Event::UnwindIntent(crate::execution::records::UnwindIntent {
+            intent: INTENT.to_owned(),
+            attempt: 1,
+            legs: unwind_legs([60, 0, 0, 0]),
+            reference_credit_units: 0,
+        }),
+    );
+    assert!(matches!(
+        book.apply(&wrong),
+        Err(Refusal::Inconsistent { .. })
+    ));
+}
+
+#[test]
+fn an_unwind_to_flat_releases_the_margin_and_records_the_loss() {
+    let mut book = stranded();
+    let mut seq = 5;
+    for event in [
+        Event::UnwindIntent(crate::execution::records::UnwindIntent {
+            intent: INTENT.to_owned(),
+            attempt: 1,
+            legs: unwind_legs([40, 0, 0, 0]),
+            reference_credit_units: 0,
+        }),
+        dispatched(0, BoxPhase::Unwind),
+        fill(0, BoxPhase::Unwind, 0, 340, 40),
+    ] {
+        book.apply(&record(seq, event)).expect("the unwind lands");
+        seq += 1;
+    }
+
+    let credit = i128::from(340 * 100_000) * 40;
+    let debit = i128::from(351 * 100_000) * 40;
+    let realised = credit - debit - 2_000_000 - 500_000;
+    book.apply(&record(
+        seq,
+        Event::Unwound(crate::execution::records::Unwound {
+            intent: INTENT.to_owned(),
+            attempt: 1,
+            offset_units: [40, 0, 0, 0],
+            residual_units: [0; 4],
+            credit_units: credit,
+            charges_units: 500_000,
+            realised_net_units: Some(realised),
+        }),
+    ))
+    .expect("the unwind settles");
+
+    let held = book.get(INTENT).expect("the box is on the book");
+    assert_eq!(held.state, BoxState::Unwound);
+    assert_eq!(held.reserved, Money::ZERO);
+    assert_eq!(held.residual_units(), [0; 4]);
+    assert_eq!(book.reservations().len(), 0);
+    assert_eq!(book.unresolved().count(), 0);
+    assert_eq!(book.realised().realised_losses.units(), -realised);
+}
+
+#[test]
+fn a_partial_unwind_keeps_the_margin_and_may_not_state_a_result() {
+    let mut book = stranded();
+    let mut seq = 5;
+    for event in [
+        Event::UnwindIntent(crate::execution::records::UnwindIntent {
+            intent: INTENT.to_owned(),
+            attempt: 1,
+            legs: unwind_legs([40, 0, 0, 0]),
+            reference_credit_units: 0,
+        }),
+        dispatched(0, BoxPhase::Unwind),
+        fill(0, BoxPhase::Unwind, 0, 340, 15),
+    ] {
+        book.apply(&record(seq, event)).expect("the unwind lands");
+        seq += 1;
+    }
+
+    let credit = i128::from(340 * 100_000) * 15;
+    let premature = record(
+        seq,
+        Event::Unwound(crate::execution::records::Unwound {
+            intent: INTENT.to_owned(),
+            attempt: 1,
+            offset_units: [15, 0, 0, 0],
+            residual_units: [25, 0, 0, 0],
+            credit_units: credit,
+            charges_units: 200_000,
+            realised_net_units: Some(0),
+        }),
+    );
+    assert!(matches!(
+        book.apply(&premature),
+        Err(Refusal::Inconsistent { .. })
+    ));
+
+    book.apply(&record(
+        seq,
+        Event::Unwound(crate::execution::records::Unwound {
+            intent: INTENT.to_owned(),
+            attempt: 1,
+            offset_units: [15, 0, 0, 0],
+            residual_units: [25, 0, 0, 0],
+            credit_units: credit,
+            charges_units: 200_000,
+            realised_net_units: None,
+        }),
+    ))
+    .expect("a partial unwind is accepted");
+
+    let held = book.get(INTENT).expect("the box is on the book");
+    assert_eq!(held.state, BoxState::NeedsIntervention);
+    assert_eq!(held.residual_units(), [25, 0, 0, 0]);
+    assert_eq!(held.reserved.units(), MARGIN);
+    assert_eq!(book.reservations().len(), 1);
+    assert_eq!(book.realised(), crate::margin::budget::Ledger::default());
+}
+
+#[test]
+fn an_unwind_against_an_open_box_is_refused() {
+    let mut book = opened();
+    let wrong = record(
+        99,
+        Event::UnwindIntent(crate::execution::records::UnwindIntent {
+            intent: INTENT.to_owned(),
+            attempt: 1,
+            legs: unwind_legs([100, 100, 100, 100]),
+            reference_credit_units: 0,
+        }),
+    );
+    assert!(matches!(
+        book.apply(&wrong),
+        Err(Refusal::WrongState { .. })
+    ));
 }

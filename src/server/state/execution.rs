@@ -1,8 +1,12 @@
+use std::sync::Arc;
+
 use serde::Serialize;
+use tokio::sync::mpsc;
 
 use super::views::EventKind;
 use super::{EngineState, rupee_string};
-use crate::execution::executioner::ExecutionStats;
+use crate::execution::executioner::ExecutionReport;
+use crate::execution::orders::{Command, ResidualBox};
 use crate::execution::recovery::{HeldBox, Recovery};
 
 const PUBLISHED_HELD_BOXES: usize = 8;
@@ -14,6 +18,13 @@ pub(crate) struct HeldBoxView {
     pub(crate) margin_held: String,
     pub(crate) filled_units: Vec<u32>,
     pub(crate) requested_units: u32,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub(crate) struct ResidualBoxView {
+    pub(crate) intent: String,
+    pub(crate) residual_units: Vec<u32>,
+    pub(crate) requested: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -36,10 +47,16 @@ pub(crate) struct ExecutionView {
     pub(crate) exits_settled: u64,
     pub(crate) exits_refused_unknown: u64,
     pub(crate) failures: u64,
+    pub(crate) unwinds_requested: u64,
+    pub(crate) unwinds_accepted: u64,
+    pub(crate) unwinds_flattened: u64,
+    pub(crate) unwinds_refused_unknown: u64,
     pub(crate) open_boxes: usize,
     pub(crate) unresolved_boxes: usize,
+    pub(crate) awaiting_unwind: usize,
     pub(crate) open: Vec<HeldBoxView>,
     pub(crate) unresolved: Vec<HeldBoxView>,
+    pub(crate) residual: Vec<ResidualBoxView>,
 }
 
 impl EngineState {
@@ -88,6 +105,17 @@ impl EngineState {
     }
 }
 
+fn residual_rows(boxes: &[ResidualBox]) -> Vec<ResidualBoxView> {
+    boxes
+        .iter()
+        .map(|record| ResidualBoxView {
+            intent: record.intent.to_string(),
+            residual_units: record.residual_units.to_vec(),
+            requested: record.requested,
+        })
+        .collect()
+}
+
 fn held(boxes: &[HeldBox]) -> Vec<HeldBoxView> {
     boxes
         .iter()
@@ -103,10 +131,18 @@ fn held(boxes: &[HeldBox]) -> Vec<HeldBoxView> {
 }
 
 impl EngineState {
-    pub(crate) fn execution_progress(&self, stats: ExecutionStats) {
+    pub(crate) fn execution_progress(&self, report: &ExecutionReport) {
+        let stats = report.stats;
+        let residual = residual_rows(&report.residual);
         self.update(move |snapshot, _| {
             let view = &mut snapshot.execution;
             view.mode = stats.mode.label();
+            view.residual = residual.clone();
+            view.awaiting_unwind = stats.awaiting_unwind;
+            view.unwinds_requested = stats.unwinds_requested;
+            view.unwinds_accepted = stats.unwinds_accepted;
+            view.unwinds_flattened = stats.unwinds_flattened;
+            view.unwinds_refused_unknown = stats.unwinds_refused_unknown;
             view.journal_records = stats.journal_records as usize;
             view.entries_accepted = stats.entries_accepted;
             view.entries_established = stats.entries_established;
@@ -122,5 +158,25 @@ impl EngineState {
             view.realised_gains = rupee_string(stats.realised.realised_gains.units());
             view.realised_losses = rupee_string(stats.realised.realised_losses.units());
         });
+    }
+}
+
+impl EngineState {
+    pub(crate) fn attach_execution_commands(&self, commands: mpsc::Sender<Command>) {
+        if let Ok(mut held) = self.execution_commands.lock() {
+            *held = Some(commands);
+        }
+    }
+
+    pub(crate) fn request_unwind(&self, intent: &str) -> Result<(), String> {
+        let sender = self
+            .execution_commands
+            .lock()
+            .ok()
+            .and_then(|held| held.clone())
+            .ok_or_else(|| "no execution owner is running yet".to_owned())?;
+        sender
+            .try_send(Command::RequestUnwind(Arc::from(intent)))
+            .map_err(|error| format!("the executioner would not take the request: {error}"))
     }
 }

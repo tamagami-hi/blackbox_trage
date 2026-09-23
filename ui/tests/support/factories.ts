@@ -372,11 +372,17 @@ export function executionView(overrides: Partial<ExecutionView> = {}): Execution
     exits_accepted: 0,
     exits_settled: 0,
     exits_refused_unknown: 0,
+    unwinds_requested: 0,
+    unwinds_accepted: 0,
+    unwinds_flattened: 0,
+    unwinds_refused_unknown: 0,
     failures: 0,
     open_boxes: 0,
     unresolved_boxes: 0,
+    awaiting_unwind: 0,
     open: [],
     unresolved: [],
+    residual: [],
     ...overrides,
   };
 }

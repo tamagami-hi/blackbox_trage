@@ -119,7 +119,7 @@ note, which is why the card version says so and why nothing may be priced from t
 
 `--paper-box` needs nothing either. It drives one paper box from durable intent through
 dispatch, paper fills, establishment, a converged exit and settlement, then a second box
-that only half fills and aborts with residual exposure. Every record is fsynced before the
+that only half fills, aborts with residual exposure, and is unwound flat at a recorded loss. Every record is fsynced before the
 leg it authorises, and the run finishes by replaying the file it just wrote and checking
 the reconstruction against the state built as the records landed. It writes to a scratch
 file, never to `data/execution/`. The fill model consumes resting depth at arrival with no
@@ -190,6 +190,7 @@ the browser talks to a single origin and no CORS or second web server is involve
 | `/api/profiles/{name}` | GET the latest saved revision; POST saves a new one without activating it |
 | `/api/profiles/{name}/apply` | POST, activates an exact revision, carrying the revision it expects to replace |
 | `/api/activity` | GET, the day's activity journal |
+| `/api/execution/{intent}/unwind` | POST, asks the Executioner to offset a box's residual legs; the SSE frame carries the result back |
 | `/dhan/callback` | the OAuth callback, at the path taken from `DHAN_REDIRECT_URL` |
 | `/dhan/order-updates` | POST, journals Dhan order postbacks verbatim |
 | `/robots.txt` | disallows everything, naming the AI crawlers that ignore wildcards |

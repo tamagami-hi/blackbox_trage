@@ -10,7 +10,7 @@ use super::evaluator::{
 };
 use super::monitor::{MonitorCounts, MonitoredBox, monitor};
 use crate::control::profiles::MarginSettings;
-use crate::execution::orders::{Command, Exposure};
+use crate::execution::orders::{Command, Exposure, ResidualBox};
 use crate::margin::admission::Reservations;
 use crate::margin::budget::{Budget, Ledger, effective};
 use crate::margin::cache::{CacheStats, MarginCache};
@@ -46,6 +46,7 @@ pub(crate) struct Watcher {
     config: WatcherConfig,
     scratch: Scratch,
     positions: Vec<MonitoredBox>,
+    residual: Vec<(ResidualBox, [usize; BOX_LEGS])>,
     margin: MarginCache,
     margin_channels: Option<Channels>,
     committed: watch::Receiver<Arc<Reservations>>,
@@ -73,6 +74,7 @@ impl Watcher {
             config,
             scratch: Scratch::default(),
             positions: Vec::new(),
+            residual: Vec::new(),
             margin: MarginCache::default(),
             margin_channels: None,
             committed,
@@ -163,6 +165,12 @@ impl Watcher {
         self.committed_margin = committed.committed_total();
         let exposure = self.exposure.borrow().clone();
         self.resolve_positions(snapshot, &exposure);
+        self.residual.clear();
+        for residual in &exposure.residual {
+            if let Some(legs) = locate(snapshot, residual.security_ids) {
+                self.residual.push((residual.clone(), legs));
+            }
+        }
 
         let mut outcome = match plan {
             Some(plan) => {
@@ -226,6 +234,14 @@ impl Watcher {
         self.stats.heartbeats += 1;
     }
 
+    pub(crate) fn unwindable(&self, dispatch: &Dispatch) -> Vec<(ResidualBox, [usize; BOX_LEGS])> {
+        self.residual
+            .iter()
+            .filter(|(residual, _)| residual.requested || dispatch.unwinds_without_asking())
+            .cloned()
+            .collect()
+    }
+
     fn resolve_positions(&mut self, snapshot: &EvaluationSnapshot, exposure: &Exposure) {
         self.positions.clear();
         if exposure.positions.is_empty() {
@@ -287,6 +303,11 @@ pub(crate) async fn run(
         }
         for signal in &outcome.exits {
             dispatch.send(Command::Exit(Box::new(Dispatch::exit(signal))));
+        }
+        for (residual, legs) in &watcher.unwindable(&dispatch) {
+            if let Some(order) = dispatch.unwind(&snapshot, residual, *legs) {
+                dispatch.send(Command::Unwind(Box::new(order)));
+            }
         }
         let budget = watcher.budget();
         let committed = watcher.committed_margin();

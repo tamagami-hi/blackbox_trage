@@ -46,6 +46,7 @@ fn order(direction: Direction) -> EntryOrder {
         },
         budgets: budgets(),
         execution: settings(),
+        card: DHAN_NSE_OPTIONS,
         profile_revision: Some(3),
     }
 }

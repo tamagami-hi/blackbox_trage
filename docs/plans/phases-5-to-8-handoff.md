@@ -145,6 +145,8 @@ journal (68 lines); everything else is yours. `migrations/0001_init.sql` already
 them before designing records. Phase 5 also owns the piece Phase 4 deliberately left out:
 `Reservations` needs a release path, reachable only from a confirmed close.
 
+**Phase 5 is built and its three gate criteria are accepted.** What it left behind is in §5a.
+
 **Phase 6 caveat, repeated because it cannot be recovered.** Instrument the per-leg timings
 *before* the adapter can place anything. The operator will place one to five live boxes
 ever, eight to forty order calls in total. That is the only broker round-trip measurement
@@ -185,6 +187,59 @@ commit bodies; the summary is here because getting them wrong is expensive.
 - **No gross-edge gate.** The reference system's `minGrossEdge` prefilter is safe only
   while it stays at or below the net gate and nothing enforces that, which is why it is
   dropped rather than tuned.
+
+## 5a. Why a zero-residual abort releases margin, and why Phase 6 may not inherit it
+
+`Reservations` releases on a settlement, and on an abort whose residual is zero. The second
+is not a second exception to "release only on a confirmed close" — it is the same rule, and
+the reasoning has to be written down because the next reader will otherwise either delete it
+or, worse, carry it into the live adapter.
+
+**Why it is sound in paper.** The reducer does not take the abort record's word for it. It
+recomputes the residual from the leg records it has already accepted — confirmed fills, each
+deduped by fill id — and refuses the record if the claim disagrees
+(`ResidualMismatch`). A residual of all zeros therefore means every leg is confirmed to hold
+nothing. And in paper the fill model *is* the authority: the filler runs in-process,
+synchronously with the dispatch record, against the book carried on the proposal. There is no
+second party who could have filled an order we believe was cancelled. Holding margin forever
+against a box that provably never existed would be the wrong kind of caution: it would starve
+the budget and, because a live box key is also suppressed from re-proposal, silently remove
+that underlying from the depth-aware versus depth-blind comparison the sessions exist to
+produce.
+
+**Why it stops being sound live.** Under a real broker, local leg state is a belief, not a
+fact. A cancellation the exchange did not honour reads as flat locally and is filled
+upstream; a fill postback can arrive after the abort; `TRANSIT` means Dhan has not told us
+whether the exchange took it. Every one of those makes a locally-zero residual compatible
+with a real position.
+
+**What Phase 6 must do instead.** Re-derive flatness from broker state — the order book, the
+trade book, and `GET /orders/external/{correlation-id}` for a leg whose id was lost — before
+any release. Do not extend the paper rule by widening the condition; make the live path ask,
+and keep the paper path as the separate, narrower case it is. The `Mode` on every intent
+record is what lets the two be told apart after the fact.
+
+## 5b. What Phase 5 left open
+
+- **An aborted box with residual is unwound in paper, not live.** `driver::unwind` offsets the
+  confirmed residual at the reversed side, journals `UnwindIntent`/`Unwound`, and releases the
+  margin only when the residual reaches zero. A partial unwind keeps the margin and may not
+  state a realised figure; the realised result is computed once, on the flat transition, from
+  the accumulated unwind credit against the partial entry debit. The operator triggers it with
+  `POST /api/execution/{intent}/unwind`, or `execution.immediate_partial_unwind` does it
+  without asking. The live equivalent needs the adapter and belongs to Phase 6.
+- **`watcher.duplication` refuses `multiple_per_underlying`.** The evaluator keeps one best box
+  per underlying, and no document specifies the per-underlying cap the other mode would need,
+  so validation rejects it rather than accepting a control nothing honours. Specify the cap
+  before building it.
+- **The reserved figure is `estimated`, not `exact`.** It stays that way until the four Phase 0
+  questions in §9 of
+  [margin-sense-rotation-and-admission.md](margin-sense-rotation-and-admission.md) are
+  answered against a live token.
+- **Phase 6 cannot be closed by an implementer.** Its acceptance needs tariff and API
+  prerequisites the operator supplies, and the margin rotation is blocked on live calls.
+  Build the typed requests, the rate scheduler and reconciliation against mocks; leave the
+  gate open and say so.
 
 ## 6. Margin is the live problem — read this before Phase 5
 

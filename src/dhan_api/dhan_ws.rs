@@ -129,6 +129,7 @@ pub(crate) async fn ws_dhan_connection(
                 commands: channels.commands,
                 execution: profile.execution,
                 budgets: config.budgets,
+                card: config.card,
                 profile_revision: state.active_revision().await,
             };
             drop(tokio::spawn(run_watcher(

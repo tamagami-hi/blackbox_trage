@@ -6,9 +6,11 @@ use tokio::sync::{mpsc, watch};
 
 use super::book::Book;
 use super::boxes::{BoxRecord, BoxState};
-use super::driver::{EntryOutcome, Session, enter, exit};
+use super::driver::{EntryOutcome, Session, enter, exit, unwind};
 use super::journal::Journal;
-use super::orders::{Command, EntryOrder, ExitOrder, Exposure, HeldPosition};
+use super::orders::{
+    Command, EntryOrder, ExitOrder, Exposure, HeldPosition, ResidualBox, UnwindOrder,
+};
 use super::records::{Event, Intervention, Mode};
 use super::recovery::Recovery;
 use crate::margin::admission::Reservations;
@@ -16,6 +18,7 @@ use crate::margin::budget::Ledger;
 use crate::strategy::money::Money;
 
 pub(crate) const COMMAND_CAPACITY: usize = 32;
+const PUBLISHED_RESIDUAL: usize = 8;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct ExecutionStats {
@@ -27,12 +30,23 @@ pub(crate) struct ExecutionStats {
     pub(crate) exits_accepted: u64,
     pub(crate) exits_settled: u64,
     pub(crate) exits_refused_unknown: u64,
+    pub(crate) unwinds_requested: u64,
+    pub(crate) unwinds_accepted: u64,
+    pub(crate) unwinds_flattened: u64,
+    pub(crate) unwinds_refused_unknown: u64,
     pub(crate) journal_records: u64,
     pub(crate) failures: u64,
     pub(crate) open_boxes: usize,
     pub(crate) unresolved_boxes: usize,
+    pub(crate) awaiting_unwind: usize,
     pub(crate) realised: Ledger,
     pub(crate) committed: Option<Money>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ExecutionReport {
+    pub(crate) stats: ExecutionStats,
+    pub(crate) residual: Vec<ResidualBox>,
 }
 
 #[derive(Debug)]
@@ -42,6 +56,7 @@ pub(crate) struct Executioner {
     session: Session,
     reservations: watch::Sender<Arc<Reservations>>,
     exposure: watch::Sender<Arc<Exposure>>,
+    requested: BTreeSet<Arc<str>>,
     stats: ExecutionStats,
 }
 
@@ -72,6 +87,7 @@ impl Executioner {
             session,
             reservations,
             exposure,
+            requested: BTreeSet::new(),
             stats: ExecutionStats {
                 mode,
                 ..ExecutionStats::default()
@@ -81,14 +97,29 @@ impl Executioner {
         Ok((owner, recovery))
     }
 
-    pub(crate) const fn stats(&self) -> ExecutionStats {
-        self.stats
+    pub(crate) fn report(&self) -> ExecutionReport {
+        ExecutionReport {
+            stats: self.stats,
+            residual: self
+                .exposure
+                .borrow()
+                .residual
+                .iter()
+                .take(PUBLISHED_RESIDUAL)
+                .cloned()
+                .collect(),
+        }
     }
 
     async fn accept(&mut self, command: Command) {
         let outcome = match command {
             Command::Enter(order) => self.accept_entry(&order).await,
             Command::Exit(order) => self.accept_exit(&order).await,
+            Command::Unwind(order) => self.accept_unwind(&order).await,
+            Command::RequestUnwind(intent) => {
+                self.request_unwind(intent.as_ref());
+                Ok(())
+            }
         };
         if let Err(error) = outcome {
             self.stats.failures += 1;
@@ -135,6 +166,36 @@ impl Executioner {
         Ok(())
     }
 
+    async fn accept_unwind(&mut self, order: &UnwindOrder) -> Result<()> {
+        let known = self
+            .book
+            .get(order.intent.as_ref())
+            .is_some_and(|held| held.state.awaits_unwind());
+        if !known {
+            self.stats.unwinds_refused_unknown += 1;
+            return Ok(());
+        }
+        self.stats.unwinds_accepted += 1;
+        if unwind(&mut self.journal, &mut self.book, order).await? {
+            self.stats.unwinds_flattened += 1;
+            self.requested.remove(order.intent.as_ref());
+        }
+        Ok(())
+    }
+
+    fn request_unwind(&mut self, intent: &str) {
+        if self
+            .book
+            .get(intent)
+            .is_some_and(|held| held.state.awaits_unwind())
+        {
+            self.requested.insert(Arc::from(intent));
+            self.stats.unwinds_requested += 1;
+        } else {
+            self.stats.unwinds_refused_unknown += 1;
+        }
+    }
+
     async fn unfinished(&mut self, intent: &str) -> Result<()> {
         super::driver::commit(
             &mut self.journal,
@@ -165,8 +226,16 @@ impl Executioner {
         self.stats.unresolved_boxes = self.book.unresolved().count();
 
         let positions = self.book.open().filter_map(position_of).collect();
+        let residual: Vec<ResidualBox> = self
+            .book
+            .iter()
+            .filter(|held| held.state.awaits_unwind())
+            .map(|held| residual_of(held, self.requested.contains(held.intent())))
+            .collect();
+        self.stats.awaiting_unwind = residual.len();
         let exposure = Exposure {
             positions,
+            residual,
             live_keys: self.live_keys(),
         };
         self.reservations.send_replace(Arc::new(committed));
@@ -182,6 +251,16 @@ fn position_of(held: &BoxRecord) -> Option<HeldPosition> {
     })
 }
 
+fn residual_of(held: &BoxRecord, requested: bool) -> ResidualBox {
+    ResidualBox {
+        intent: Arc::from(held.intent()),
+        security_ids: std::array::from_fn(|at| held.legs[at].intent.security_id),
+        opened_sides: std::array::from_fn(|at| held.legs[at].intent.side),
+        residual_units: held.residual_units(),
+        requested,
+    }
+}
+
 fn highest_sequence(book: &Book) -> u64 {
     book.iter()
         .filter_map(|held| held.intent().rsplit_once('-'))
@@ -193,12 +272,12 @@ fn highest_sequence(book: &Book) -> u64 {
 pub(crate) async fn run(
     mut executioner: Executioner,
     mut commands: mpsc::Receiver<Command>,
-    mut report: impl FnMut(ExecutionStats),
+    mut publish: impl FnMut(&ExecutionReport),
 ) {
-    report(executioner.stats());
+    publish(&executioner.report());
     while let Some(command) = commands.recv().await {
         executioner.accept(command).await;
-        report(executioner.stats());
+        publish(&executioner.report());
     }
 }
 

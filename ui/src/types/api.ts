@@ -367,6 +367,12 @@ export interface HeldBoxView {
   requested_units: number;
 }
 
+export interface ResidualBoxView {
+  intent: string;
+  residual_units: number[];
+  requested: boolean;
+}
+
 export interface ExecutionView {
   recovered: boolean;
   recovery_failed: string | null;
@@ -385,11 +391,17 @@ export interface ExecutionView {
   exits_accepted: number;
   exits_settled: number;
   exits_refused_unknown: number;
+  unwinds_requested: number;
+  unwinds_accepted: number;
+  unwinds_flattened: number;
+  unwinds_refused_unknown: number;
   failures: number;
   open_boxes: number;
   unresolved_boxes: number;
+  awaiting_unwind: number;
   open: HeldBoxView[];
   unresolved: HeldBoxView[];
+  residual: ResidualBoxView[];
 }
 
 export interface Snapshot {

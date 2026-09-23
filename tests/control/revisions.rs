@@ -1,7 +1,7 @@
 use super::*;
 
 use crate::control::fixtures::sane;
-use crate::control::profiles::{Band, Duplication};
+use crate::control::profiles::Band;
 
 const NOW: i64 = 1_700_000_000_000;
 
@@ -83,7 +83,7 @@ fn applying_a_second_revision_must_name_the_one_it_replaces() {
     let mut profiles = Profiles::default();
     profiles.save("intraday", sane(), NOW).expect("saves");
     let mut changed = sane();
-    changed.watcher.duplication = Duplication::MultiplePerUnderlying;
+    changed.watcher.heartbeat_ms = 75;
     profiles.save("intraday", changed, NOW).expect("saves");
     profiles.apply("intraday", 1, None, NOW).expect("applies");
 
@@ -95,10 +95,7 @@ fn applying_a_second_revision_must_name_the_one_it_replaces() {
     let applied = profiles
         .apply("intraday", 2, Some(1), NOW)
         .expect("the correct expectation applies");
-    assert_eq!(
-        applied.watcher.duplication,
-        Duplication::MultiplePerUnderlying
-    );
+    assert_eq!(applied.watcher.heartbeat_ms, 75);
     assert_eq!(profiles.active_profile(), Some(applied));
 }
 

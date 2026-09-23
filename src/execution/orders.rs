@@ -9,6 +9,7 @@ use crate::strategy::box_math::{
     Role,
 };
 use crate::strategy::depth::Side;
+use crate::strategy::fees::RateCard;
 use crate::strategy::money::{Money, Price, Quantity};
 
 #[derive(Clone, Debug)]
@@ -91,7 +92,27 @@ pub(crate) struct EntryOrder {
     pub(crate) margin: MarginHold,
     pub(crate) budgets: EntryBudgets,
     pub(crate) execution: ExecutionSettings,
+    pub(crate) card: RateCard,
     pub(crate) profile_revision: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct UnwindLeg {
+    pub(crate) role: Role,
+    pub(crate) side: Side,
+    pub(crate) security_id: i32,
+    pub(crate) quantity_units: u32,
+    pub(crate) limit: Price,
+    pub(crate) reference_turnover: Money,
+    pub(crate) depth: Depth,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct UnwindOrder {
+    pub(crate) intent: Arc<str>,
+    pub(crate) legs: [UnwindLeg; BOX_LEGS],
+    pub(crate) reference_credit: Money,
+    pub(crate) card: RateCard,
 }
 
 #[derive(Clone, Debug)]
@@ -111,6 +132,8 @@ pub(crate) struct ExitOrder {
 pub(crate) enum Command {
     Enter(Box<EntryOrder>),
     Exit(Box<ExitOrder>),
+    Unwind(Box<UnwindOrder>),
+    RequestUnwind(Arc<str>),
 }
 
 impl Command {
@@ -118,6 +141,8 @@ impl Command {
         match self {
             Self::Enter(_) => "enter",
             Self::Exit(_) => "exit",
+            Self::Unwind(_) => "unwind",
+            Self::RequestUnwind(_) => "unwind request",
         }
     }
 
@@ -125,8 +150,19 @@ impl Command {
         match self {
             Self::Enter(order) => &order.proposal.identity.box_key,
             Self::Exit(order) => &order.intent,
+            Self::Unwind(order) => &order.intent,
+            Self::RequestUnwind(intent) => intent,
         }
     }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct ResidualBox {
+    pub(crate) intent: Arc<str>,
+    pub(crate) security_ids: [i32; BOX_LEGS],
+    pub(crate) opened_sides: [Side; BOX_LEGS],
+    pub(crate) residual_units: [u32; BOX_LEGS],
+    pub(crate) requested: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -139,6 +175,7 @@ pub(crate) struct HeldPosition {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Exposure {
     pub(crate) positions: Vec<HeldPosition>,
+    pub(crate) residual: Vec<ResidualBox>,
     pub(crate) live_keys: BTreeSet<Arc<str>>,
 }
 

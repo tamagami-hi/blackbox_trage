@@ -75,7 +75,8 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
             get(api_profile_latest).post(api_profile_save),
         )
         .route("/api/profiles/{name}/apply", post(api_profile_apply))
-        .route("/api/activity", get(api_activity));
+        .route("/api/activity", get(api_activity))
+        .route("/api/execution/{intent}/unwind", post(api_execution_unwind));
 
     match callback::callback_path() {
         Ok(path) => {
@@ -506,6 +507,22 @@ async fn api_profile_apply(
         Err(refused) => encoded(
             StatusCode::CONFLICT,
             &serde_json::json!({ "applied": false, "detail": refused.detail() }),
+        ),
+    }
+}
+
+async fn api_execution_unwind(
+    State(state): State<EngineState>,
+    axum::extract::Path(intent): axum::extract::Path<String>,
+) -> Response {
+    match state.request_unwind(&intent) {
+        Ok(()) => encoded(
+            StatusCode::ACCEPTED,
+            &serde_json::json!({ "requested": true, "intent": intent }),
+        ),
+        Err(reason) => encoded(
+            StatusCode::CONFLICT,
+            &serde_json::json!({ "requested": false, "detail": reason }),
         ),
     }
 }

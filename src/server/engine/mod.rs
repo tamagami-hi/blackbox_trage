@@ -229,11 +229,12 @@ async fn ensure_execution(
         Ok((executioner, recovery)) => {
             println!("{}", recovery.describe());
             engine.execution_recovered(&recovery);
+            engine.attach_execution_commands(commands.clone());
             let observer = engine.clone();
             drop(tokio::spawn(run_executioner(
                 executioner,
                 queue,
-                move |stats| observer.execution_progress(stats),
+                move |report| observer.execution_progress(report),
             )));
             let channels = ExecutionChannels {
                 commands,

@@ -6,7 +6,7 @@ use super::journal::{Damage, Journal, frame, journal_path, replay};
 use super::legs::LegRecord;
 use super::paper::FILL_MODEL;
 use super::synthetic::{DAY, format_units};
-use super::walkthrough::{abort, establish, session, settle};
+use super::walkthrough::{abort, establish, session, settle, unwind_the_residual};
 use crate::strategy::money::format_rupees;
 
 const CUT_BYTES: usize = 12;
@@ -33,7 +33,8 @@ pub(crate) async fn run() -> Result<()> {
     let mut session = session();
     let identifier = establish(&mut journal, &mut book, &mut session).await?;
     let settled = settle(&mut journal, &mut book, &identifier).await?;
-    abort(&mut journal, &mut book, &mut session).await?;
+    let aborted = abort(&mut journal, &mut book, &mut session).await?;
+    let flat = unwind_the_residual(&mut journal, &mut book, &aborted).await?;
 
     print_book(&book);
     replay_the_file(&path, &book).await?;
@@ -41,6 +42,9 @@ pub(crate) async fn run() -> Result<()> {
 
     if !settled {
         bail!("the walkthrough did not settle the box it established");
+    }
+    if !flat {
+        bail!("the unwind did not flatten the residual it was given");
     }
     Ok(())
 }

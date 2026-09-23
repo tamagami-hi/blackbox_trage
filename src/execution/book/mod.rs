@@ -10,6 +10,8 @@ use crate::margin::budget::Ledger;
 use crate::strategy::box_math::{BOX_LEGS, OpenBox, realised_net};
 use crate::strategy::money::{Money, Quantity};
 
+mod unwind;
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Book {
     boxes: BTreeMap<String, BoxRecord>,
@@ -106,6 +108,8 @@ impl Book {
             Event::Established(event) => self.establish(record.at_ms, event),
             Event::Aborted(event) => self.abort(record.at_ms, event),
             Event::Settled(event) => self.settle(record.at_ms, event),
+            Event::UnwindIntent(event) => self.begin_unwind(event),
+            Event::Unwound(event) => self.finish_unwind(record.at_ms, event),
             Event::Intervention(event) => {
                 let held = self.expect(&event.intent)?;
                 held.state = BoxState::NeedsIntervention;
@@ -197,6 +201,7 @@ impl Book {
             expected_net_at_entry: Money::from_units(event.expected_net_units),
             entry_charges_incurred: Money::from_units(event.entry_charges_units),
         });
+        held.charges_incurred = Money::from_units(event.entry_charges_units);
         held.state = BoxState::Open;
         held.resolved_at_ms = Some(at_ms);
         Ok(())
@@ -218,6 +223,7 @@ impl Book {
             });
         }
         held.detail = Some(event.detail.clone());
+        held.charges_incurred = Money::from_units(event.charges_units);
         held.resolved_at_ms = Some(at_ms);
         if confirmed.iter().all(|units| *units == 0) {
             held.state = BoxState::Aborted;
@@ -291,7 +297,7 @@ impl Book {
             .ok_or_else(|| Refusal::UnknownIntent(intent.to_owned()))?;
         match phase {
             BoxPhase::Entry => Ok(Money::from_units(held.entry.margin_units)),
-            BoxPhase::Exit => Ok(held.reserved),
+            BoxPhase::Exit | BoxPhase::Unwind => Ok(held.reserved),
         }
     }
 
@@ -303,7 +309,7 @@ impl Book {
         Ok(())
     }
 
-    fn expect(&mut self, intent: &str) -> Result<&mut BoxRecord, Refusal> {
+    pub(super) fn expect(&mut self, intent: &str) -> Result<&mut BoxRecord, Refusal> {
         self.boxes
             .get_mut(intent)
             .ok_or_else(|| Refusal::UnknownIntent(intent.to_owned()))
@@ -345,7 +351,7 @@ fn same_exit(one: Option<&ExitAttempt>, two: Option<&ExitAttempt>) -> bool {
     }
 }
 
-fn accumulate(ledger: Ledger, realised: Money) -> Option<Ledger> {
+pub(super) fn accumulate(ledger: Ledger, realised: Money) -> Option<Ledger> {
     if realised.is_positive() {
         Some(Ledger {
             realised_gains: ledger.realised_gains.add(realised)?,
@@ -360,5 +366,5 @@ fn accumulate(ledger: Ledger, realised: Money) -> Option<Ledger> {
 }
 
 #[cfg(test)]
-#[path = "../../tests/execution/book.rs"]
+#[path = "../../../tests/execution/book.rs"]
 mod tests;

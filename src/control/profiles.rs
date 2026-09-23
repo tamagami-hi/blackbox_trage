@@ -133,6 +133,7 @@ pub(crate) enum Invalid {
     CloseByOutsideSession,
     CloseByTooLate,
     ExpirySafetyOutOfRange,
+    DuplicationNotBuilt,
 }
 
 impl Invalid {
@@ -144,6 +145,12 @@ impl Invalid {
                 format!("heartbeat_ms must be between {MIN_HEARTBEAT_MS} and {MAX_HEARTBEAT_MS}")
             }
             Self::NegativeMoney(field) => format!("{field} cannot be negative"),
+            Self::DuplicationNotBuilt => {
+                "multiple_per_underlying is not built: the evaluator keeps one best box per \
+                 underlying and no document specifies the per-underlying cap the other mode \
+                 needs, so accepting it would be a control nothing honours"
+                    .to_owned()
+            }
             Self::NoDirectionEnabled => {
                 "at least one of long_boxes or short_boxes must be enabled".to_owned()
             }
@@ -205,6 +212,9 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
     }
     if !watcher.long_boxes && !watcher.short_boxes {
         return Err(Invalid::NoDirectionEnabled);
+    }
+    if watcher.duplication == Duplication::MultiplePerUnderlying {
+        return Err(Invalid::DuplicationNotBuilt);
     }
 
     let execution = &profile.execution;
