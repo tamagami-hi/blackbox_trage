@@ -17,6 +17,19 @@
   white-space: nowrap;
 }
 
+.trade-detail {
+  padding: var(--space-2) 0;
+}
+
+.trade-body {
+  margin: var(--space-2) 0 0;
+  max-height: 12rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-size: var(--fs-micro);
+}
+
 @media (max-width: 900px) {
   .trade-columns {
     grid-template-columns: minmax(0, 1fr);

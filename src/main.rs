@@ -1,3 +1,4 @@
+mod collector;
 mod config;
 mod control;
 mod dhan_api;

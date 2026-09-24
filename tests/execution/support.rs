@@ -1,10 +1,10 @@
 use crate::control::profiles::{ExecutionSettings, OrderType, ProductKind, Validity};
 use crate::dhan_api::feed_packets::{Depth, DepthLevel, DepthSide};
 use crate::execution::records::{
-    BoxPhase, Dispatched, EntryIntent, Event, Fill, JOURNAL_VERSION, LegIntent, MarginBasis, Mode,
-    Record,
+    Acknowledged, BoxPhase, Dispatched, EntryIntent, Established, Event, ExitIntent, Fill,
+    JOURNAL_VERSION, LegIntent, MarginBasis, Mode, Record,
 };
-use crate::strategy::box_math::{BOX_LEGS, Direction, Role};
+use crate::strategy::box_math::{BOX_LEGS, Direction, ExitReason, Role};
 use crate::strategy::depth::Side;
 
 pub(crate) const INTENT: &str = "2026-09-23-000001";
@@ -142,4 +142,80 @@ fn side_of(level: Option<(i64, u32)>) -> DepthSide {
             orders: 0,
         },
     }
+}
+
+pub(crate) fn entry_legs_filled() -> Vec<Record> {
+    let mut records = vec![record(1, Event::EntryIntent(entry(45_000)))];
+    let mut seq = 2;
+    for (leg, price) in [(0, 351), (1, 99), (2, 331), (3, 103)] {
+        records.push(record(seq, dispatched(leg, BoxPhase::Entry)));
+        seq += 1;
+        records.push(record(
+            seq,
+            Event::Acknowledged(Acknowledged {
+                intent: INTENT.to_owned(),
+                phase: BoxPhase::Entry,
+                leg,
+                broker_ref: format!("broker-{leg}"),
+            }),
+        ));
+        seq += 1;
+        records.push(record(seq, fill(leg, BoxPhase::Entry, 0, price, QUANTITY)));
+        seq += 1;
+    }
+    records
+}
+
+pub(crate) fn filled_debit_units() -> i128 {
+    let per_unit = 351 - 99 + 331 - 103;
+    i128::from(per_unit) * 100_000 * i128::from(QUANTITY)
+}
+
+pub(crate) fn established(seq: u64) -> Record {
+    record(
+        seq,
+        Event::Established(Established {
+            intent: INTENT.to_owned(),
+            filled_debit_units: filled_debit_units(),
+            entry_charges_units: 15_000_000,
+            gross_edge_units: 200_000_000,
+            expected_net_units: 125_000_000,
+        }),
+    )
+}
+
+pub(crate) fn exit_records(book_len: u64) -> Vec<Record> {
+    let closing = [
+        leg_intent(0, Side::Sell, 352, QUANTITY),
+        leg_intent(1, Side::Buy, 100, QUANTITY),
+        leg_intent(2, Side::Sell, 352, QUANTITY),
+        leg_intent(3, Side::Buy, 108, QUANTITY),
+    ];
+    let mut records = vec![record(
+        book_len + 1,
+        Event::ExitIntent(ExitIntent {
+            intent: INTENT.to_owned(),
+            attempt: 1,
+            reason: ExitReason::EdgeConverged,
+            order_type: OrderType::Limit,
+            legs: closing,
+            closing_credit_units: exit_credit_units(),
+            exit_charge_estimate_units: 20_000_000,
+            net_pnl_units: 0,
+            realisable_net_units: 0,
+        }),
+    )];
+    let mut seq = book_len + 2;
+    for (leg, price) in [(0, 352), (1, 100), (2, 352), (3, 108)] {
+        records.push(record(seq, dispatched(leg, BoxPhase::Exit)));
+        seq += 1;
+        records.push(record(seq, fill(leg, BoxPhase::Exit, 0, price, QUANTITY)));
+        seq += 1;
+    }
+    records
+}
+
+pub(crate) fn exit_credit_units() -> i128 {
+    let per_unit = 352 - 100 + 352 - 108;
+    i128::from(per_unit) * 100_000 * i128::from(QUANTITY)
 }

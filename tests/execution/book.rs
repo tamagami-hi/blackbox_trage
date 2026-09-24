@@ -4,94 +4,21 @@ use crate::execution::boxes::{BoxState, Refusal};
 use crate::execution::records::{
     Acknowledged, BoxPhase, Cancelled, ExitIntent, Intervention, Record,
 };
-use crate::execution::support::{INTENT, QUANTITY, dispatched, entry, fill, leg_intent, record};
+use crate::execution::support::{
+    INTENT, QUANTITY, dispatched, entry, entry_legs_filled, established, exit_credit_units,
+    exit_records, fill, filled_debit_units, leg_intent, record,
+};
 use crate::strategy::box_math::ExitReason;
 use crate::strategy::depth::Side;
 use crate::strategy::money::Money;
 
 const MARGIN: i128 = 4_500_000_000;
 
-fn entry_legs_filled() -> Vec<Record> {
-    let mut records = vec![record(1, Event::EntryIntent(entry(45_000)))];
-    let mut seq = 2;
-    for (leg, price) in [(0, 351), (1, 99), (2, 331), (3, 103)] {
-        records.push(record(seq, dispatched(leg, BoxPhase::Entry)));
-        seq += 1;
-        records.push(record(
-            seq,
-            Event::Acknowledged(Acknowledged {
-                intent: INTENT.to_owned(),
-                phase: BoxPhase::Entry,
-                leg,
-                broker_ref: format!("broker-{leg}"),
-            }),
-        ));
-        seq += 1;
-        records.push(record(seq, fill(leg, BoxPhase::Entry, 0, price, QUANTITY)));
-        seq += 1;
-    }
-    records
-}
-
-fn filled_debit_units() -> i128 {
-    let per_unit = 351 - 99 + 331 - 103;
-    i128::from(per_unit) * 100_000 * i128::from(QUANTITY)
-}
-
-fn established(seq: u64) -> Record {
-    record(
-        seq,
-        Event::Established(Established {
-            intent: INTENT.to_owned(),
-            filled_debit_units: filled_debit_units(),
-            entry_charges_units: 15_000_000,
-            gross_edge_units: 200_000_000,
-            expected_net_units: 125_000_000,
-        }),
-    )
-}
-
 fn opened() -> Book {
     let mut records = entry_legs_filled();
     let next = records.len() as u64 + 1;
     records.push(established(next));
     Book::replay(&records).expect("the entry replays")
-}
-
-fn exit_records(book_len: u64) -> Vec<Record> {
-    let closing = [
-        leg_intent(0, Side::Sell, 352, QUANTITY),
-        leg_intent(1, Side::Buy, 100, QUANTITY),
-        leg_intent(2, Side::Sell, 352, QUANTITY),
-        leg_intent(3, Side::Buy, 108, QUANTITY),
-    ];
-    let mut records = vec![record(
-        book_len + 1,
-        Event::ExitIntent(ExitIntent {
-            intent: INTENT.to_owned(),
-            attempt: 1,
-            reason: ExitReason::EdgeConverged,
-            order_type: OrderType::Limit,
-            legs: closing,
-            closing_credit_units: exit_credit_units(),
-            exit_charge_estimate_units: 20_000_000,
-            net_pnl_units: 0,
-            realisable_net_units: 0,
-        }),
-    )];
-    let mut seq = book_len + 2;
-    for (leg, price) in [(0, 352), (1, 100), (2, 352), (3, 108)] {
-        records.push(record(seq, dispatched(leg, BoxPhase::Exit)));
-        seq += 1;
-        records.push(record(seq, fill(leg, BoxPhase::Exit, 0, price, QUANTITY)));
-        seq += 1;
-    }
-    records
-}
-
-fn exit_credit_units() -> i128 {
-    let per_unit = 352 - 100 + 352 - 108;
-    i128::from(per_unit) * 100_000 * i128::from(QUANTITY)
 }
 
 fn closing() -> Book {

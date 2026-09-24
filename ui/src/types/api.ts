@@ -1,6 +1,7 @@
 export * from "./profile";
 export * from "./evaluation";
 export * from "./execution";
+export * from "./trades";
 import type { ProfilesView } from "./profile";
 import type { EvaluationView, WatcherView } from "./evaluation";
 import type { ExecutionView } from "./execution";

@@ -7,6 +7,7 @@ import type {
   Snapshot,
   SwitchKey,
   SwitchView,
+  TradeDay,
 } from "../types/api";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -78,6 +79,8 @@ export const api = {
       `/api/execution/${encodeURIComponent(intent)}/unwind`,
       { method: "POST" },
     ),
+  trades: (day?: string) =>
+    request<TradeDay>(day === undefined ? "/api/trades" : `/api/trades?day=${day}`),
   activity: (day?: string) =>
     request<ActivityDay>(day === undefined ? "/api/activity" : `/api/activity?day=${day}`),
 };

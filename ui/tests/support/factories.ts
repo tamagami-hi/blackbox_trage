@@ -20,6 +20,8 @@ import type {
   Readiness,
   Snapshot,
   StreamFrame,
+  TradeCycle,
+  TradeDay,
 } from "../../src/types/api";
 
 export function catalog(overrides: Partial<CatalogView> = {}): CatalogView {
@@ -482,6 +484,69 @@ export function readiness(overrides: Partial<Readiness> = {}): Readiness {
     instruments: 3171,
     feed_connected: true,
     feed_age_ms: 40,
+    ...overrides,
+  };
+}
+
+export function tradeCycle(overrides: Partial<TradeCycle> = {}): TradeCycle {
+  return {
+    intent: "2026-09-24-000001",
+    box_key: "NIFTY-2026-09-29-24500-24550-long",
+    mode: "paper",
+    symbol: "NIFTY",
+    expiry: "2026-09-29",
+    direction: "long",
+    lower_strike: "24500.00",
+    upper_strike: "24550.00",
+    quantity_units: 75,
+    state: "closed",
+    opened_at_ms: 1_790_000_000_000,
+    closed_at_ms: 1_790_000_060_000,
+    expected_net: "1288.50",
+    gross_edge: "2362.50",
+    margin: "45000.00",
+    margin_basis: "estimated",
+    rate_card_version: "tariff-ee140ecffdc648e4",
+    profile_revision: 2,
+    exit_reason: "EDGE_CONVERGED",
+    realised_net: "1676.01",
+    detail: null,
+    orders: [
+      {
+        phase: "entry",
+        role: "K1 CE",
+        side: "buy",
+        security_id: 90_001,
+        limit: "351.00",
+        quantity_units: 75,
+        correlation: "2026-09-24-000001-e0",
+        broker_ref: "paper-0",
+        dispatched_at_ms: 1_790_000_000_010,
+        acknowledged_at_ms: 1_790_000_000_020,
+        filled_units: 75,
+        average_price: "351.00",
+        fills: 1,
+        status: "filled",
+        rejection: null,
+      },
+    ],
+    steps: [
+      { seq: 1, at_ms: 1_790_000_000_000, kind: "entry_intent", detail: "long NIFTY entry" },
+      { seq: 2, at_ms: 1_790_000_060_000, kind: "settled", detail: "settled on EDGE_CONVERGED" },
+    ],
+    ...overrides,
+  };
+}
+
+export function tradeDay(overrides: Partial<TradeDay> = {}): TradeDay {
+  return {
+    day: "2026-09-24",
+    days: ["2026-09-24", "2026-09-23"],
+    journal_records: 2,
+    torn_tail: null,
+    damage: null,
+    cycles: [tradeCycle()],
+    postbacks: { total: 0, unreadable: 0, rows: [] },
     ...overrides,
   };
 }

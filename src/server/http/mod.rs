@@ -2,6 +2,7 @@ mod execution;
 mod login;
 mod profiles;
 mod stream;
+mod trades;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -25,6 +26,7 @@ use self::profiles::{
     api_control, api_profile_apply, api_profile_latest, api_profile_save, api_profiles,
 };
 use self::stream::{api_activity, api_state, api_stream, health, ready};
+use self::trades::api_trades;
 use crate::dhan_api::dhan_oauth::callback;
 use crate::execution::postback;
 use crate::server::state::{EngineState, PROFILE, Phase, Snapshot};
@@ -73,6 +75,7 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
         )
         .route("/api/profiles/{name}/apply", post(api_profile_apply))
         .route("/api/activity", get(api_activity))
+        .route("/api/trades", get(api_trades))
         .route("/api/execution/{intent}/unwind", post(api_execution_unwind));
 
     match callback::callback_path() {

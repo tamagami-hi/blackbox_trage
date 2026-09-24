@@ -91,3 +91,6 @@ export function formatDuration(seconds: number): string {
 export function formatClock(atMs: number): string {
   return new Date(atMs).toLocaleTimeString("en-GB", { hour12: false });
 }
+
+export const formatInstant = (atMs: number): string =>
+  `${formatClock(atMs)}.${String(atMs % 1_000).padStart(3, "0")}`;

@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import { LinkStatus } from "./components/LinkStatus";
 import { EngineMasterControl } from "./pages/EngineMasterControl";
 import { TradeControls } from "./pages/TradeControls";
+import { TradeTelemetry } from "./pages/TradeTelemetry";
 import { closeStream, useEngine } from "./stores/engine";
 
 const PAGES = [
   { key: "master", label: "Engine master control" },
   { key: "trade", label: "Trade controls" },
+  { key: "telemetry", label: "Trade telemetry" },
 ] as const;
 
 type PageKey = (typeof PAGES)[number]["key"];
@@ -43,7 +45,13 @@ export function App() {
         <LinkStatus />
       </header>
       <main style={{ display: "contents" }}>
-        {page === "master" ? <EngineMasterControl /> : <TradeControls />}
+        {page === "master" ? (
+          <EngineMasterControl />
+        ) : page === "trade" ? (
+          <TradeControls />
+        ) : (
+          <TradeTelemetry />
+        )}
       </main>
     </div>
   );

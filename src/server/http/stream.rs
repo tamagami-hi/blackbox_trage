@@ -14,7 +14,7 @@ use super::{HEARTBEAT, encoded, liveness, publish_interval, readiness};
 use crate::server::state::{EngineState, FEED_SILENCE_LIMIT_MS, Snapshot, now_millis};
 use crate::storage::activity;
 
-fn query_value(query: &str, key: &str) -> Option<String> {
+pub(super) fn query_value(query: &str, key: &str) -> Option<String> {
     query.split('&').find_map(|pair| {
         let (name, value) = pair.split_once('=')?;
         (name == key && !value.is_empty()).then(|| value.to_owned())
