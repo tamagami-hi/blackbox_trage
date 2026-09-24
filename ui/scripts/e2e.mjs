@@ -1,0 +1,267 @@
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+const UI = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const REPO = resolve(UI, "..");
+const BINARY = join(REPO, "target", "debug", "blackbox_trage");
+const PORT = 18_000 + Math.floor(Math.random() * 1_000);
+const ORIGIN = `http://127.0.0.1:${PORT}`;
+const SHOTS = process.argv[2] ?? null;
+const NAME = "e2e";
+
+const PROFILE = {
+  selector: { band: "two" },
+  margin: {
+    entered_budget_paise: 50_000_000,
+    authoritative_source: "entered_budget",
+    increase_with_realised_profit: false,
+    decrease_with_realised_loss: false,
+  },
+  watcher: {
+    heartbeat_ms: 50,
+    entry_gate_paise: 120_000,
+    safety_buffer_paise: 15_000,
+    entry_slippage_paise: 25_000,
+    exit_slippage_paise: 25_000,
+    long_boxes: true,
+    short_boxes: true,
+    duplication: "highest_expected_net",
+    quantity_aware: true,
+  },
+  execution: {
+    box_versus_broker_delta: false,
+    lot_multiplier: 1,
+    carry_overnight: false,
+    close_by_ist_minute: 915,
+    immediate_partial_unwind: true,
+    rest_confirmation_fallback: true,
+    postback_wait_ms: 2_000,
+    buy_first_dispatch: true,
+    order_type: "limit",
+    validity: "day",
+    product: "margin",
+  },
+  exits: {
+    convergence_floor_paise: 20_000,
+    convergence_percent: 20,
+    profit_capture_percent: 75,
+    minimum_capture_percent: 75,
+    minimum_exit_net_paise: 60_000,
+    floor: "realisable_net",
+    expiry_safety_minutes: 45,
+  },
+};
+
+const results = [];
+const check = (name, passed, detail = "") => {
+  results.push({ name, passed });
+  console.log(`${passed ? "PASS" : "FAIL"}  ${name}${detail === "" ? "" : `  (${detail})`}`);
+};
+
+function boot(home) {
+  const log = openSync(join(home, "engine.log"), "a");
+  const env = {
+    PATH: process.env.PATH ?? "",
+    HOME: process.env.HOME ?? "",
+    BLACKBOX_HOME: home,
+    BLACKBOX_HTTP_ADDR: `127.0.0.1:${PORT}`,
+  };
+  return spawn(BINARY, [], { env, stdio: ["ignore", log, log] });
+}
+
+async function until(probe, what, limitMs = 20_000) {
+  const started = Date.now();
+  while (Date.now() - started < limitMs) {
+    try {
+      if (await probe()) return;
+    } catch {
+      await new Promise((settle) => setTimeout(settle, 200));
+      continue;
+    }
+    await new Promise((settle) => setTimeout(settle, 200));
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+const healthy = () => until(async () => (await fetch(`${ORIGIN}/health`)).ok, "/health");
+const json = async (path, init) => (await fetch(`${ORIGIN}${path}`, init)).json();
+const post = (path, body) =>
+  fetch(`${ORIGIN}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+async function stop(engine) {
+  if (engine.exitCode !== null) return;
+  const exited = new Promise((settle) => engine.once("exit", settle));
+  engine.kill("SIGTERM");
+  await exited;
+}
+
+async function shot(page, name) {
+  if (SHOTS !== null) {
+    mkdirSync(SHOTS, { recursive: true });
+    await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
+  }
+}
+
+async function saveAndApply(page) {
+  await page.getByRole("button", { name: "Trade controls" }).click();
+  await page.locator("#profile-name").selectOption(NAME);
+  const gate = page.getByRole("textbox", { name: "entry gate", exact: true });
+  await gate.waitFor();
+  await gate.fill("1300");
+  await page.waitForTimeout(1_500);
+  check("a half-typed draft survives the stream", (await gate.inputValue()) === "1300");
+  await page.getByRole("button", { name: "save a revision" }).click();
+  await page.getByRole("button", { name: "apply r2" }).click();
+  await page.getByText("active r2").waitFor({ timeout: 5_000 });
+  check("Apply is reflected by the engine's own stream", true);
+  const active = await json(`/api/profiles/${NAME}`);
+  check(
+    "the applied revision carries the edit",
+    active.profile.watcher.entry_gate_paise === 130_000,
+    `entry_gate_paise=${active.profile.watcher.entry_gate_paise}`,
+  );
+  await shot(page, "trade-applied");
+}
+
+async function reconnect(page, engine, home) {
+  await stop(engine);
+  await page.getByText(/reconnecting|engine unavailable/).first().waitFor({ timeout: 10_000 });
+  check("a dead engine reads as disconnected, not live", true);
+  const restarted = boot(home);
+  await healthy();
+  const state = await json("/api/state");
+  check(
+    "the applied revision survives a restart",
+    state.profiles_view.active_revision === 2,
+    `active r${state.profiles_view.active_revision}`,
+  );
+  const next = { ...PROFILE, watcher: { ...PROFILE.watcher, heartbeat_ms: 60 } };
+  const third = await (await post(`/api/profiles/${NAME}`, next)).json();
+  await post(`/api/profiles/${NAME}/apply`, {
+    revision: third.revision,
+    expected_active_revision: 2,
+  });
+  await page.getByText(`active r${third.revision}`).waitFor({ timeout: 15_000 });
+  check("the console reconnects by itself and follows the new stream", true);
+  const gate = page.getByRole("textbox", { name: "entry gate", exact: true });
+  check("the stream never writes the draft", (await gate.inputValue()) === "1300");
+  const conflict = await post(`/api/profiles/${NAME}/apply`, {
+    revision: 1,
+    expected_active_revision: 2,
+  });
+  check("a stale expected revision is a conflict, not last-writer-wins", conflict.status === 409);
+  return restarted;
+}
+
+const measure = (page) =>
+  page.evaluate(() => {
+    const box = (title) =>
+      [...document.querySelectorAll(".panel h2")]
+        .find((node) => node.textContent === title)
+        ?.getBoundingClientRect() ?? null;
+    return {
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      run: box("Run"),
+      live: box("Live evaluation"),
+    };
+  });
+
+async function wide(page) {
+  const layout = await measure(page);
+  check(
+    "controls and live evaluation sit side by side on a desktop",
+    layout.run !== null && layout.live !== null && layout.live.left > layout.run.right,
+  );
+  check("no horizontal scroll at 1600px", layout.overflow <= 0, `overflow ${layout.overflow}px`);
+}
+
+async function narrow(page) {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.waitForTimeout(300);
+  const found = await measure(page);
+  const layout = { overflow: found.overflow, controls: found.run?.top ?? null, live: found.live?.top ?? null };
+  check("no horizontal scroll at 375px", layout.overflow <= 0, `overflow ${layout.overflow}px`);
+  check(
+    "controls stack above live evaluation",
+    layout.controls !== null && layout.live !== null && layout.controls < layout.live,
+  );
+  await shot(page, "trade-375");
+  await page.getByRole("button", { name: "Engine master control" }).click();
+  await page.waitForTimeout(300);
+  const master = await measure(page);
+  check("no horizontal scroll on the master page at 375px", master.overflow <= 0, `overflow ${master.overflow}px`);
+  await shot(page, "master-375");
+}
+
+async function reducedMotion(browser) {
+  const durations = async (reduce) => {
+    const page = await browser.newPage({ reducedMotion: reduce ? "reduce" : "no-preference" });
+    await page.goto(ORIGIN);
+    await page.getByRole("button", { name: "Trade controls" }).click();
+    await page.getByRole("button", { name: "explain engine run" }).first().click();
+    const seen = await page.evaluate(() =>
+      [...document.querySelectorAll("*")]
+        .map((node) => getComputedStyle(node))
+        .filter((style) => style.animationName !== "none")
+        .map((style) => parseFloat(style.animationDuration)),
+    );
+    await page.close();
+    return seen;
+  };
+  const moving = await durations(false);
+  const still = await durations(true);
+  check("something animates when motion is allowed", moving.some((seconds) => seconds > 0.01));
+  check(
+    "nothing animates under prefers-reduced-motion",
+    still.every((seconds) => seconds <= 0.001),
+    `${still.length} animated element(s)`,
+  );
+}
+
+async function main() {
+  if (!existsSync(BINARY) || !existsSync(join(UI, "dist", "index.html"))) {
+    throw new Error("build first: cargo build, then npm run build in ui/");
+  }
+  const home = mkdtempSync(join(tmpdir(), "blackbox-e2e-"));
+  mkdirSync(join(home, "ui"));
+  symlinkSync(join(UI, "dist"), join(home, "ui", "dist"));
+  let engine = boot(home);
+  const browser = await chromium.launch();
+  try {
+    await healthy();
+    const saved = await (await post(`/api/profiles/${NAME}`, PROFILE)).json();
+    check("a first revision saves without activating", saved.revision === 1 && saved.activated === false);
+    const applied = await post(`/api/profiles/${NAME}/apply`, {
+      revision: 1,
+      expected_active_revision: null,
+    });
+    check("revision 1 applies", applied.ok);
+    const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+    await page.goto(ORIGIN);
+    await saveAndApply(page);
+    engine = await reconnect(page, engine, home);
+    await wide(page);
+    await narrow(page);
+    await reducedMotion(browser);
+  } catch (error) {
+    check(String(error), false);
+    console.log(readFileSync(join(home, "engine.log"), "utf8").split("\n").slice(-20).join("\n"));
+  } finally {
+    await browser.close();
+    await stop(engine);
+    rmSync(home, { recursive: true, force: true });
+  }
+  const failed = results.filter((entry) => !entry.passed).length;
+  console.log(`\n${results.length - failed} passed, ${failed} failed`);
+  process.exit(failed === 0 ? 0 : 1);
+}
+
+await main();
