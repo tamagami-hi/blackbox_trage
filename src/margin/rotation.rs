@@ -1,0 +1,159 @@
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use reqwest::Client;
+use tokio::sync::watch;
+
+use super::provider::{MarginKey, fetch};
+use super::table::{Entry, MarginTable, WidthKey, key_space};
+use crate::control::profiles::ProductKind;
+use crate::dhan_api::instruments::segments::ExchangeSegment;
+use crate::dhan_api::pacing::{Bucket, Pacer, Priority};
+use crate::market::clock::{self, elapsed_us};
+use crate::market_data::snapshot::EvaluationSnapshot;
+use crate::server::state::now_millis;
+use crate::strategy::box_math::Direction;
+use crate::strategy::selector::{self, ScanBand};
+
+pub(crate) const FAILED_RETRY_MS: i64 = 60_000;
+const IDLE_WAIT: Duration = Duration::from_millis(500);
+
+pub(crate) struct Rotation {
+    pub(crate) client: Client,
+    pub(crate) client_id: String,
+    pub(crate) access_token: String,
+    pub(crate) segment: ExchangeSegment,
+    pub(crate) pacer: Pacer,
+    pub(crate) band: ScanBand,
+    pub(crate) directions: Vec<Direction>,
+    pub(crate) product: ProductKind,
+    pub(crate) refresh_ms: Option<i64>,
+}
+
+pub(crate) struct Observers<Measured, Swept, Failed> {
+    pub(crate) measured: Measured,
+    pub(crate) swept: Swept,
+    pub(crate) failed: Failed,
+}
+
+pub(crate) fn next(
+    keys: &[(WidthKey, Option<MarginKey>)],
+    table: &MarginTable,
+    now_ms: i64,
+    refresh_ms: Option<i64>,
+) -> Option<usize> {
+    let mut oldest: Option<(i64, usize)> = None;
+    for (at, (key, asked)) in keys.iter().enumerate() {
+        if asked.is_none() {
+            continue;
+        }
+        let Some(entry) = table.entry(key) else {
+            return Some(at);
+        };
+        let due = match entry {
+            Entry::Failed { attempted_at_ms } => {
+                now_ms.saturating_sub(*attempted_at_ms) >= FAILED_RETRY_MS
+            }
+            Entry::Measured { observed_at_ms, .. } => {
+                refresh_ms.is_some_and(|every| now_ms.saturating_sub(*observed_at_ms) >= every)
+            }
+        };
+        if due && oldest.is_none_or(|(at_ms, _)| entry.at_ms() < at_ms) {
+            oldest = Some((entry.at_ms(), at));
+        }
+    }
+    oldest.map(|(_, at)| at)
+}
+
+fn roll_day(table: &watch::Sender<Arc<MarginTable>>) -> bool {
+    let today = clock::ist_day_number(clock::now_seconds());
+    if table.borrow().day == today {
+        return false;
+    }
+    table.send_replace(Arc::new(MarginTable::for_day(today)));
+    true
+}
+
+pub(crate) async fn run<Measured, Swept, Failed>(
+    rotation: Rotation,
+    mut snapshots: watch::Receiver<Arc<EvaluationSnapshot>>,
+    table: Arc<watch::Sender<Arc<MarginTable>>>,
+    mut observers: Observers<Measured, Swept, Failed>,
+) where
+    Measured: FnMut(u64),
+    Swept: FnMut(u64),
+    Failed: FnMut(String),
+{
+    let mut sweep_began: Option<Instant> = None;
+    loop {
+        if snapshots.has_changed().is_err() {
+            return;
+        }
+        if roll_day(&table) {
+            sweep_began = None;
+        }
+        let snapshot = snapshots.borrow_and_update().clone();
+        let plan = selector::plan(&snapshot, rotation.band);
+        let keys = key_space(&snapshot, &plan, &rotation.directions, rotation.product);
+        if table.borrow().keys != keys.len() {
+            let sized = table.borrow().sized(keys.len());
+            table.send_replace(Arc::new(sized));
+        }
+
+        let current = Arc::clone(&table.borrow());
+        let Some(at) = next(&keys, &current, now_millis(), rotation.refresh_ms) else {
+            if let Some(began) = sweep_began.take() {
+                (observers.swept)(elapsed_us(began));
+            }
+            tokio::select! {
+                _ = snapshots.changed() => {}
+                () = tokio::time::sleep(IDLE_WAIT) => {}
+            }
+            continue;
+        };
+        let Some((key, Some(asked))) = keys.get(at).cloned() else {
+            continue;
+        };
+        sweep_began.get_or_insert_with(Instant::now);
+        if !rotation
+            .pacer
+            .permit(Bucket::of_margin_calculator(), Priority::Background)
+            .await
+        {
+            return;
+        }
+        let started = Instant::now();
+        let fetched = fetch(
+            &rotation.client,
+            &rotation.client_id,
+            &rotation.access_token,
+            &asked,
+            rotation.segment,
+        )
+        .await;
+        (observers.measured)(elapsed_us(started));
+        let entry = match fetched {
+            Ok(per_lot) => Entry::Measured {
+                per_lot,
+                observed_at_ms: now_millis(),
+            },
+            Err(detail) => {
+                (observers.failed)(format!(
+                    "{} width {} {}: {detail}",
+                    key.symbol,
+                    key.width,
+                    key.direction.label()
+                ));
+                Entry::Failed {
+                    attempted_at_ms: now_millis(),
+                }
+            }
+        };
+        let recorded = table.borrow().recorded(key, entry);
+        table.send_replace(Arc::new(recorded));
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/margin/rotation.rs"]
+mod tests;

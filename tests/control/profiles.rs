@@ -188,7 +188,7 @@ fn a_margin_refresh_longer_than_a_session_is_refused() {
     .expect("a profile saved before the field existed still reads");
     assert_eq!(
         saved.refresh_seconds, 0,
-        "and asks once per box per session, as it did"
+        "and measures each width once per session"
     );
 }
 
@@ -212,4 +212,30 @@ fn a_leg_gap_past_twenty_milliseconds_and_an_aggressive_limit_without_ticks_are_
     assert_eq!(validate(&profile), Err(Invalid::AggressiveTicksOutOfRange));
     profile.execution.aggressive_limit_ticks = 2;
     assert_eq!(validate(&profile), Ok(()));
+}
+
+#[test]
+fn a_profile_without_a_margin_pad_admits_nothing_and_says_so() {
+    let mut profile = sane();
+    profile.margin.pad_percent = None;
+    assert_eq!(validate(&profile), Err(Invalid::MarginPadUnset));
+
+    profile.margin.pad_percent = Some(MIN_MARGIN_PAD_PERCENT - 1);
+    assert_eq!(
+        validate(&profile),
+        Err(Invalid::MarginPadOutOfRange),
+        "a pad under 100% would shrink the estimate it exists to inflate"
+    );
+    profile.margin.pad_percent = Some(MAX_MARGIN_PAD_PERCENT);
+    assert_eq!(validate(&profile), Ok(()));
+
+    let written: MarginSettings = serde_json::from_str(
+        r#"{"entered_budget_paise":1,"authoritative_source":"entered_budget",
+            "increase_with_realised_profit":false,"decrease_with_realised_loss":false}"#,
+    )
+    .expect("a profile saved before the pad existed still reads");
+    assert_eq!(
+        written.pad_percent, None,
+        "and reads as unset, never as a guessed pad"
+    );
 }

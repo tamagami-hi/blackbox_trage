@@ -12,9 +12,3 @@
   padding-top: 0.375rem;
 }
 
-.measurements td.unbuilt {
-  text-align: left;
-  color: var(--blocked);
-  font-size: var(--fs-label);
-  white-space: normal;
-}

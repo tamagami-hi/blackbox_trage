@@ -36,14 +36,13 @@ describe("the latency universe", () => {
     expect(within(ends).getByText("tick to established")).toBeInTheDocument();
   });
 
-  it("says why the margin sweep is not built instead of showing an empty measurement", () => {
+  it("reads the margin sweep as a measurement like every other stage", () => {
     withLatency();
     render(<LatencyUniverse />);
 
     const row = screen.getByText("full sweep").closest("tr");
     expect(row).not.toBeNull();
-    expect(within(row as HTMLElement).getByText(/rotating margin table is not built/)).toBeInTheDocument();
-    expect(within(row as HTMLElement).queryByText("—")).not.toBeInTheDocument();
+    expect(within(row as HTMLElement).queryByText(/not built/)).not.toBeInTheDocument();
   });
 
   it("shows the engine's own selector and margin round-trip timings", () => {

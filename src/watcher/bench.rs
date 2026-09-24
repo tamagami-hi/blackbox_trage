@@ -9,9 +9,10 @@ use crate::control::profiles::{MarginSettings, MarginSource};
 use crate::dhan_api::feed_packets::{Depth, DepthLevel, DepthSide};
 use crate::dhan_api::instruments::master::OptionType;
 use crate::dhan_api::instruments::segments::ExchangeSegment;
+use crate::margin::admission::MarginRead;
 use crate::margin::admission::Reservations;
 use crate::margin::budget::{Ledger, effective};
-use crate::margin::cache::MarginCache;
+use crate::margin::table::{Entry, MarginTable, key_space};
 use crate::market::clock::elapsed_us;
 use crate::market_data::contract::ContractTerms;
 use crate::market_data::snapshot::{
@@ -29,6 +30,7 @@ const LOT_SIZE: u32 = 50;
 const LEVEL_QUANTITY: u32 = 40;
 const STRIKE_STEP_UNITS: i64 = 100 * 100_000;
 const PASSES: usize = 200;
+const BENCH_MARGIN_PER_LOT: Money = Money::from_rupees(40_000);
 
 pub(crate) fn run() -> Result<()> {
     let snapshot = synthetic_universe();
@@ -60,7 +62,17 @@ pub(crate) fn run() -> Result<()> {
 
     let mut scratch = Scratch::default();
     let nothing_live = crate::execution::orders::Exposure::default();
-    let mut margin = MarginCache::default();
+    let margin = key_space(&snapshot, plan, &config.directions(), config.product)
+        .into_iter()
+        .fold(MarginTable::default(), |table, (key, _)| {
+            table.recorded(
+                key,
+                Entry::Measured {
+                    per_lot: BENCH_MARGIN_PER_LOT,
+                    observed_at_ms: 0,
+                },
+            )
+        });
     let reservations = Reservations::default();
     let in_flight = crate::execution::line::InFlight::default();
     let budget = effective(&bench_margin_settings(), Ledger::default(), None);
@@ -70,7 +82,13 @@ pub(crate) fn run() -> Result<()> {
     for _ in 0..PASSES {
         let since = Instant::now();
         let mut admission = AdmissionState {
-            margin: &mut margin,
+            margin: MarginRead {
+                table: &margin,
+                now_ms: 0,
+                stale_ms: None,
+                lots: config.lot_multiplier,
+                pad_percent: bench_margin_settings().pad_percent,
+            },
             committed: &reservations,
             budget: &budget,
             in_flight: &in_flight,
@@ -157,6 +175,7 @@ fn bench_margin_settings() -> MarginSettings {
         increase_with_realised_profit: false,
         decrease_with_realised_loss: false,
         refresh_seconds: 0,
+        pad_percent: Some(100),
     }
 }
 

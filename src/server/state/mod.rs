@@ -54,6 +54,7 @@ pub(crate) struct EngineState {
     execution_commands: Arc<std::sync::Mutex<Option<CommandLine>>>,
     missed: Arc<std::sync::Mutex<missed::Seen>>,
     opportunities: Arc<std::sync::Mutex<opportunities::Ledger>>,
+    margin_table: Arc<watch::Sender<Arc<crate::margin::table::MarginTable>>>,
 }
 
 pub(crate) fn now_millis() -> i64 {
@@ -111,7 +112,14 @@ impl EngineState {
             execution_commands: Arc::new(std::sync::Mutex::new(None)),
             missed: Arc::new(std::sync::Mutex::new(missed::Seen::default())),
             opportunities: Arc::new(std::sync::Mutex::new(opportunities::Ledger::default())),
+            margin_table: Arc::new(watch::channel(Arc::default()).0),
         }
+    }
+
+    pub(crate) fn margin_table(
+        &self,
+    ) -> Arc<watch::Sender<Arc<crate::margin::table::MarginTable>>> {
+        Arc::clone(&self.margin_table)
     }
 
     pub(crate) fn database(&self) -> &Database {

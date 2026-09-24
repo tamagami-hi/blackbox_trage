@@ -12,14 +12,20 @@ use crate::control::profiles::MarginSettings;
 use crate::control::{Authority, RunState};
 use crate::execution::line::{CommandLine, InFlight};
 use crate::execution::orders::{Exposure, ResidualBox};
+use crate::margin::admission::MarginRead;
 use crate::margin::budget::{Budget, Ledger, effective};
-use crate::margin::cache::MarginCache;
-use crate::margin::sense::Channels;
+use crate::margin::table::MarginTable;
 use crate::market::clock::elapsed_us;
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::strategy::box_math::{BOX_LEGS, Forced};
 use crate::strategy::money::Money;
 use crate::strategy::selector::ScanPlan;
+
+pub(crate) const STALE_REFRESHES: i64 = 3;
+
+pub(crate) fn stale_after(refresh_seconds: u32) -> Option<i64> {
+    (refresh_seconds > 0).then(|| i64::from(refresh_seconds) * 1_000 * STALE_REFRESHES)
+}
 
 #[derive(Debug)]
 pub(crate) struct Watcher {
@@ -27,8 +33,7 @@ pub(crate) struct Watcher {
     scratch: Scratch,
     positions: Vec<MonitoredBox>,
     residual: Vec<(ResidualBox, [usize; BOX_LEGS])>,
-    margin: MarginCache,
-    margin_channels: Option<Channels>,
+    margin: watch::Receiver<Arc<MarginTable>>,
     authority: watch::Receiver<Authority>,
     exposure: watch::Receiver<Arc<Exposure>>,
     line: CommandLine,
@@ -42,7 +47,6 @@ pub(crate) struct Watcher {
     budget: Budget,
     stats: WatcherStats,
     evaluated_sequence: u64,
-    universe_version: u64,
 }
 
 impl Watcher {
@@ -66,8 +70,7 @@ impl Watcher {
             scratch: Scratch::default(),
             positions: Vec::new(),
             residual: Vec::new(),
-            margin: MarginCache::default(),
-            margin_channels: None,
+            margin: watch::channel(Arc::new(MarginTable::default())).1,
             authority,
             exposure,
             line,
@@ -76,7 +79,6 @@ impl Watcher {
             wall: crate::market::clock::now_seconds,
             committed_margin: None,
             evaluated_sequence: 0,
-            universe_version: 0,
         }
     }
 
@@ -111,48 +113,37 @@ impl Watcher {
     }
 
     #[cfg(test)]
-    pub(crate) fn prime_margin_for_test(&mut self, required: Money) {
-        use crate::margin::cache::{Estimate, Source};
+    pub(crate) fn prime_margin_for_test(
+        &mut self,
+        snapshot: &EvaluationSnapshot,
+        plan: &ScanPlan,
+        per_lot: Money,
+    ) {
+        use crate::margin::table::{Entry, key_space};
 
-        for hint in self.margin.take_hints() {
-            self.margin.record(
-                hint,
-                Estimate::Known {
-                    required,
-                    observed_at_ms: 1,
-                    source: Source::DhanMulti,
-                },
-            );
-        }
+        let keys = key_space(
+            snapshot,
+            plan,
+            &self.config.directions(),
+            self.config.product,
+        );
+        let table = keys
+            .into_iter()
+            .fold(MarginTable::default().sized(0), |table, (key, _)| {
+                table.recorded(
+                    key,
+                    Entry::Measured {
+                        per_lot,
+                        observed_at_ms: 1,
+                    },
+                )
+            });
+        self.margin = watch::channel(Arc::new(table)).1;
     }
 
-    pub(crate) fn attach_margin(&mut self, channels: Channels) {
-        self.margin_channels = Some(channels);
-    }
-
-    fn drain_estimates(&mut self) {
-        let Some(channels) = self.margin_channels.as_mut() else {
-            return;
-        };
-        while let Ok((key, estimate)) = channels.estimates.try_recv() {
-            self.margin.record(key, estimate);
-        }
-    }
-
-    fn request_estimates(&mut self) {
-        if self.margin_channels.is_none() {
-            return;
-        }
-        let hints = self.margin.take_hints();
-        let Some(channels) = self.margin_channels.as_ref() else {
-            return;
-        };
-        for (at, hint) in hints.iter().enumerate() {
-            if channels.hints.try_send(*hint).is_err() {
-                self.margin.unsent(&hints[at..]);
-                return;
-            }
-        }
+    pub(crate) fn with_margin(mut self, table: watch::Receiver<Arc<MarginTable>>) -> Self {
+        self.margin = table;
+        self
     }
 
     pub(crate) const fn stats(&self) -> WatcherStats {
@@ -168,15 +159,9 @@ impl Watcher {
     ) -> Evaluation {
         let started_us = elapsed_us(since);
         self.stats.run_state = state;
-        self.margin.set_clock(
-            (self.wall)().saturating_mul(1_000),
-            self.margin_settings.refresh_seconds,
-        );
-        self.drain_estimates();
-        if snapshot.universe_version != self.universe_version {
-            self.margin.invalidate_universe(snapshot.universe_version);
-            self.universe_version = snapshot.universe_version;
-        }
+        let now_ms = (self.wall)().saturating_mul(1_000);
+        let stale_ms = stale_after(self.margin_settings.refresh_seconds);
+        let table = Arc::clone(&self.margin.borrow());
         if snapshot.sequence > self.evaluated_sequence.saturating_add(1) {
             self.stats.coalesced += snapshot
                 .sequence
@@ -214,7 +199,13 @@ impl Watcher {
         let mut outcome = match plan {
             Some(plan) if state.admits_entries() && !past_close_by => {
                 let mut admission = AdmissionState {
-                    margin: &mut self.margin,
+                    margin: MarginRead {
+                        table: &table,
+                        now_ms,
+                        stale_ms,
+                        lots: self.config.lot_multiplier,
+                        pad_percent: self.margin_settings.pad_percent,
+                    },
                     committed: &committed,
                     budget: &self.budget,
                     in_flight: &self.in_flight,
@@ -275,7 +266,7 @@ impl Watcher {
         self.stats.monitor = exits.counts;
         self.stats.admission = outcome.admission;
         self.stats.duplication = outcome.duplication;
-        self.stats.margin = self.margin.stats();
+        self.stats.margin = table.coverage(now_ms, stale_ms);
         self.stats.committed_reservations = committed.len();
         self.stats.reserved_this_pass = outcome.reserved_this_pass;
         self.stats.in_flight_entries = self.in_flight.entries.len();
@@ -284,7 +275,6 @@ impl Watcher {
         self.stats.in_flight_margin = self.in_flight.margin;
         self.stats.exits_held = signalled - exits.signals.len();
         self.stats.commands_dropped = self.in_flight.dropped;
-        self.request_estimates();
         self.evaluated_sequence = snapshot.sequence;
 
         outcome.newest_update_age_us = self.stats.newest_update_age_us;

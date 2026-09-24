@@ -9,6 +9,8 @@ pub(crate) const MAX_HEARTBEAT_MS: u64 = 1_000;
 pub(crate) const MAX_LOT_MULTIPLIER: u32 = 100;
 pub(crate) const MAX_POSTBACK_WAIT_MS: u64 = 60_000;
 pub(crate) const MIN_ENTRY_STOP_LEAD_MINUTES: i64 = 5;
+pub(crate) const MIN_MARGIN_PAD_PERCENT: u32 = 100;
+pub(crate) const MAX_MARGIN_PAD_PERCENT: u32 = 500;
 pub(crate) const MAX_BROKERAGE_PAISE: i64 = 1_000_000;
 pub(crate) const MAX_MARGIN_REFRESH_SECONDS: u32 = 22_500;
 pub(crate) const MAX_LEG_GAP_MS: u64 = 20;
@@ -87,6 +89,8 @@ pub(crate) struct MarginSettings {
     pub(crate) decrease_with_realised_loss: bool,
     #[serde(default)]
     pub(crate) refresh_seconds: u32,
+    #[serde(default)]
+    pub(crate) pad_percent: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -164,6 +168,8 @@ pub(crate) enum Invalid {
     MarketEntryRefused,
     TariffOutOfRange(&'static str),
     MarginRefreshOutOfRange,
+    MarginPadUnset,
+    MarginPadOutOfRange,
     LegGapOutOfRange,
     AggressiveTicksOutOfRange,
 }
@@ -218,9 +224,17 @@ impl Invalid {
                  aggressive limit: 0 would be the walked limit itself, and the ceiling guards \
                  against a typo that would land outside the exchange's price band"
             ),
+            Self::MarginPadUnset => "the margin pad is not set; the rotating margin table \
+                 is a one-lot estimate, and the pad is the operator's allowance for how \
+                 wrong it may be, so nothing is admitted without it"
+                .to_owned(),
+            Self::MarginPadOutOfRange => format!(
+                "the margin pad must be between {MIN_MARGIN_PAD_PERCENT}% and \
+                 {MAX_MARGIN_PAD_PERCENT}% of the estimate"
+            ),
             Self::MarginRefreshOutOfRange => format!(
                 "refresh_seconds must be at most {MAX_MARGIN_REFRESH_SECONDS}, one trading session; \
-                 0 asks once per box per session"
+                 0 measures each width once per session"
             ),
             Self::TariffOutOfRange(field) => format!(
                 "{field} is outside what a statutory charge can be. Rates are micro-percent, \
@@ -268,6 +282,13 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
     }
     if profile.margin.refresh_seconds > MAX_MARGIN_REFRESH_SECONDS {
         return Err(Invalid::MarginRefreshOutOfRange);
+    }
+    match profile.margin.pad_percent {
+        None => return Err(Invalid::MarginPadUnset),
+        Some(pad) if !(MIN_MARGIN_PAD_PERCENT..=MAX_MARGIN_PAD_PERCENT).contains(&pad) => {
+            return Err(Invalid::MarginPadOutOfRange);
+        }
+        Some(_) => {}
     }
     if !watcher.long_boxes && !watcher.short_boxes {
         return Err(Invalid::NoDirectionEnabled);

@@ -3,6 +3,7 @@ import type { SavedProfile, Tariffs, TariffsView } from "../types/api";
 const CLOSE_BY_IST_MINUTE = 15 * 60;
 const HEARTBEAT_MS = 50;
 const POSTBACK_WAIT_MS = 2_000;
+const MIN_PAD_PERCENT = 100;
 
 const RATE_KEYS = [
   "sell_securities_transaction_tax",
@@ -34,6 +35,7 @@ export function starterProfile(tariffs: Tariffs): SavedProfile {
       increase_with_realised_profit: false,
       decrease_with_realised_loss: false,
       refresh_seconds: 0,
+      pad_percent: null,
     },
     watcher: {
       heartbeat_ms: HEARTBEAT_MS,
@@ -87,6 +89,9 @@ export function unset(draft: SavedProfile | null): string[] {
   }
   if ((draft.exits?.profit_capture_percent ?? 0) <= 0) {
     missing.push("profit capture");
+  }
+  if ((draft.margin?.pad_percent ?? 0) < MIN_PAD_PERCENT) {
+    missing.push("margin pad");
   }
   return missing;
 }

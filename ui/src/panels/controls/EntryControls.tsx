@@ -15,6 +15,8 @@ import type {
 const MIN_HEARTBEAT_MS = 5;
 const MAX_HEARTBEAT_MS = 1_000;
 const MAX_MARGIN_REFRESH_SECONDS = 22_500;
+const MIN_MARGIN_PAD_PERCENT = 100;
+const MAX_MARGIN_PAD_PERCENT = 500;
 
 export const EntryControls = memo(function EntryControls() {
   const draft = useProfile((store) => store.draft);
@@ -113,12 +115,21 @@ export const EntryControls = memo(function EntryControls() {
         />
         <NumberField
           label="margin sense refresh"
-          hint="How long a box's broker margin answer is trusted before Margin Sense asks again, with all four legs in one multi-order request. 0 asks once per box per session. The last answer stays in use while a refresh is out, and a failed ask is retried after the same interval."
+          hint="How long one width's measurement is trusted before the rotation measures it again. After three intervals it is stale and blocks entries on that width rather than reading as a number. 0 measures each width once per session. A failed call is retried after a minute."
           unit="s"
           value={margin.refresh_seconds ?? 0}
           min={0}
           max={MAX_MARGIN_REFRESH_SECONDS}
           onChange={(refresh_seconds) => setMargin({ refresh_seconds })}
+        />
+        <NumberField
+          label="margin pad"
+          hint="The rotating margin table measures one lot at one representative strike pair per width, from Dhan's documented request form, which is not yet confirmed against a live call. The pad inflates that estimate before it is compared with headroom, so its errors exclude affordable boxes rather than admit unaffordable ones. Nothing is admitted until it is set."
+          unit="%"
+          value={margin.pad_percent ?? 0}
+          min={MIN_MARGIN_PAD_PERCENT}
+          max={MAX_MARGIN_PAD_PERCENT}
+          onChange={(pad_percent) => setMargin({ pad_percent })}
         />
       </Group>
 

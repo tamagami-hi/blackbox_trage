@@ -434,23 +434,14 @@ fn a_box_too_big_for_the_budget_does_not_stop_smaller_ones_elsewhere() {
     let selector = planned(&snapshot, ScanBand::Two);
     let plan = selector.plan().expect("a plan");
     let settings = config(ScanBand::Two, true, -1_000_000);
-    let first: std::collections::BTreeSet<i32> = snapshot.underlyings[plan.windows[0].underlying]
-        .strikes
-        .iter()
-        .flat_map(|slot| [slot.call, slot.put])
-        .map(|at| snapshot.contracts[at].security_id)
-        .collect();
+    let first = Arc::clone(&snapshot.underlyings[plan.windows[0].underlying].symbol);
     let mut scratch = Scratch::default();
     let mut admission = crate::watcher::support::primed_admission_with(
         &snapshot,
         plan,
         &settings,
         |key| {
-            if first.contains(&key.contract_ids[0]) {
-                120_000
-            } else {
-                40_000
-            }
+            if key.symbol == first { 120_000 } else { 40_000 }
         },
         100_000,
     );

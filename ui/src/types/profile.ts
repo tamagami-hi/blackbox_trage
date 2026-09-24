@@ -54,6 +54,7 @@ export interface MarginSettings {
   increase_with_realised_profit: boolean;
   decrease_with_realised_loss: boolean;
   refresh_seconds: number;
+  pad_percent: number | null;
 }
 
 export interface WatcherSettings {

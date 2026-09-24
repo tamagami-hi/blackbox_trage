@@ -192,17 +192,22 @@ fn a_gap_longer_than_a_trading_session_is_recorded_whole() {
 }
 
 #[test]
-fn the_margin_sweep_says_it_is_not_built_and_why() {
-    let sweep = Latency::default().view().margin_sweep;
-    assert_eq!(sweep.last.capability, Capability::NotBuilt);
-    assert_eq!(sweep.p99.capability, Capability::NotBuilt);
-    assert_eq!(sweep.samples, 0);
-    assert!(
-        sweep
-            .note
-            .is_some_and(|note| note.contains("margin document")),
-        "an unbuilt row must say what it waits on, not read as an empty measurement"
+fn the_margin_sweep_is_measured_once_a_rotation_completes() {
+    let mut latency = Latency::default();
+    assert_eq!(
+        latency.view().margin_sweep.samples,
+        0,
+        "no sweep has completed yet"
     );
+    assert_eq!(
+        latency.view().margin_sweep.last.capability,
+        Capability::Built
+    );
+
+    latency.record_margin_sweep(43_000_000);
+    let sweep = latency.view().margin_sweep;
+    assert_eq!(sweep.last.value, Some(43_000_000));
+    assert_eq!(sweep.samples, 1);
 }
 
 #[test]

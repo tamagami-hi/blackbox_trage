@@ -53,9 +53,13 @@ export interface WatcherView {
   entries_drained: number;
   run_state: "running" | "draining" | "stopped";
   run_state_detail: string | null;
-  margin_known: number;
-  margin_unknown_cached: number;
-  margin_hints: number;
+  margin_keys: number;
+  margin_measured: number;
+  margin_stale: number;
+  margin_failed: number;
+  margin_unmeasured: number;
+  margin_oldest_ms: number | null;
+  margin_last_failure: string | null;
   committed_reservations: number;
   base_budget: string;
   effective_budget: string;

@@ -3,14 +3,23 @@ use std::time::Duration;
 use reqwest::Client;
 use serde::Serialize;
 
-use super::cache::MarginKey;
+use crate::control::profiles::ProductKind;
 use crate::dhan_api::dhan_rest_polls::API_BASE;
 use crate::dhan_api::instruments::segments::ExchangeSegment;
-use crate::strategy::box_math::Role;
+use crate::strategy::box_math::{BOX_LEGS, Direction, Role};
 use crate::strategy::depth::Side;
 use crate::strategy::money::{Money, PRICE_UNITS_PER_RUPEE};
 
 const HTTP_TIMEOUT_SECONDS: u64 = 10;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct MarginKey {
+    pub(crate) contract_ids: [i32; BOX_LEGS],
+    pub(crate) direction: Direction,
+    pub(crate) quantity: u32,
+    pub(crate) product: ProductKind,
+    pub(crate) limit_units: [i64; BOX_LEGS],
+}
 const MAX_RESPONSE_BYTES: usize = 256 * 1024;
 
 #[derive(Debug, Serialize)]

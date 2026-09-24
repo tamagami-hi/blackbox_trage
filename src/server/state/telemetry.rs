@@ -206,9 +206,13 @@ impl EngineState {
                     .admission
                     .entries_stopped
                     .then_some(Blocked::NoAuthoritativeBudget.label()),
-                margin_known: stats.margin.known,
-                margin_unknown_cached: stats.margin.unknown,
-                margin_hints: stats.margin.pending_hints,
+                margin_keys: stats.margin.keys,
+                margin_measured: stats.margin.measured,
+                margin_stale: stats.margin.stale,
+                margin_failed: stats.margin.failed,
+                margin_unmeasured: stats.margin.unmeasured(),
+                margin_oldest_ms: stats.margin.oldest_ms,
+                margin_last_failure: snapshot.watcher.margin_last_failure.clone(),
                 skipped_stopped: stats.skipped_stopped,
                 entries_drained: stats.entries_drained,
                 run_state: stats.run_state.label(),
@@ -245,6 +249,17 @@ impl EngineState {
 
     pub(crate) fn margin_call_measured(&self, micros: u64) {
         self.update(move |snapshot, _| snapshot.latency.record_margin_call(micros));
+    }
+
+    pub(crate) fn margin_failed(&self, detail: &str) {
+        let detail = super::truncate(detail);
+        self.update(move |snapshot, _| {
+            snapshot.watcher.margin_last_failure = Some(detail.clone());
+        });
+    }
+
+    pub(crate) fn margin_sweep_measured(&self, micros: u64) {
+        self.update(move |snapshot, _| snapshot.latency.record_margin_sweep(micros));
     }
 
     pub(crate) fn feed_subscribed(&self, instruments: usize, messages: usize, largest: usize) {

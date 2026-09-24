@@ -199,7 +199,6 @@ export interface Metric<T> {
 
 export interface Measurement {
   label: string;
-  note: string | null;
   last: Metric<number>;
   p50: Metric<number>;
   p95: Metric<number>;

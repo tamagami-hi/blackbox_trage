@@ -16,6 +16,7 @@ const PROFILE: SavedProfile = {
     increase_with_realised_profit: false,
     decrease_with_realised_loss: false,
     refresh_seconds: 0,
+    pad_percent: 120,
   },
   watcher: {
     heartbeat_ms: 50,
@@ -146,7 +147,7 @@ describe("the trade controls page", () => {
     expect(screen.getByLabelText("securities transaction tax percent")).toHaveValue("0.15");
     expect(screen.getByRole("button", { name: "save and apply" })).toBeDisabled();
     expect(
-      screen.getByText("Set entry gate, margin budget, profit capture before saving."),
+      screen.getByText("Set entry gate, margin budget, profit capture, margin pad before saving."),
     ).toBeInTheDocument();
   });
 

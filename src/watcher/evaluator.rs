@@ -6,9 +6,9 @@ use super::summaries::{Arm, StrikeSummary, summarise};
 use crate::control::profiles::Duplication;
 use crate::execution::line::InFlight;
 use crate::execution::orders::Exposure;
-use crate::margin::admission::{Blocked, Headroom, Reservations, admit};
+use crate::margin::admission::{Blocked, Headroom, MarginRead, Reservations, admit};
 use crate::margin::budget::Budget;
-use crate::margin::cache::{MarginCache, MarginKey};
+use crate::margin::table::width_key;
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::strategy::money::{Money, Quantity};
 use crate::strategy::selector::ScanPlan;
@@ -24,7 +24,7 @@ pub(crate) struct Scratch {
 
 #[derive(Debug)]
 pub(crate) struct AdmissionState<'state> {
-    pub(crate) margin: &'state mut MarginCache,
+    pub(crate) margin: MarginRead<'state>,
     pub(crate) committed: &'state Reservations,
     pub(crate) budget: &'state Budget,
     pub(crate) in_flight: &'state InFlight,
@@ -92,7 +92,7 @@ pub(crate) fn evaluate(
         ] {
             let mut position = 0;
             for (at, lower) in summaries.iter().enumerate() {
-                for upper in summaries.iter().skip(at + 1) {
+                for (offset, upper) in summaries.iter().skip(at + 1).enumerate() {
                     for direction in &directions {
                         let priced = price_pair(lower, upper, *direction, quantity, config);
                         let net = priced.map(|economics| economics.expected_net);
@@ -167,20 +167,14 @@ pub(crate) fn evaluate(
                         else {
                             continue;
                         };
-                        let key = MarginKey {
-                            contract_ids,
-                            direction: *direction,
-                            quantity: quantity.units(),
-                            product: config.product,
-                            limit_units: [
-                                legs[0].worst_price.units(),
-                                legs[1].worst_price.units(),
-                                legs[2].worst_price.units(),
-                                legs[3].worst_price.units(),
-                            ],
-                            universe_version: snapshot.universe_version,
-                        };
-                        let required = match admit(admission.margin, &headroom, key) {
+                        let key = width_key(
+                            &underlying.symbol,
+                            &underlying.expiry,
+                            offset + 1,
+                            *direction,
+                            config.product,
+                        );
+                        let required = match admit(&admission.margin, &headroom, &key) {
                             Ok(required) => required,
                             Err(blocked) => {
                                 outcome.admission.record(blocked);

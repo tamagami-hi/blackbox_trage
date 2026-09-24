@@ -167,7 +167,9 @@ async fn the_loop_ends_when_the_publisher_goes_away() {
 
 fn funded(watcher: &mut Watcher, snapshot: &EvaluationSnapshot, selector: &Selector) {
     watcher.evaluate_latest(snapshot, selector.plan(), Instant::now(), RunState::Running);
-    watcher.prime_margin_for_test(Money::from_rupees(40_000));
+    if let Some(plan) = selector.plan() {
+        watcher.prime_margin_for_test(snapshot, plan, Money::from_rupees(40_000));
+    }
 }
 
 #[test]

@@ -35,16 +35,6 @@ function stages(latency: LatencyView, frontend: Measurement): [string, Measureme
 }
 
 function Row({ row }: { row: Measurement }) {
-  if (row.last.capability === "not_built") {
-    return (
-      <tr>
-        <td>{row.label}</td>
-        <td className="unbuilt" colSpan={4}>
-          {row.note ?? "not built"}
-        </td>
-      </tr>
-    );
-  }
   return (
     <tr>
       <td>{row.label}</td>
@@ -87,7 +77,6 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
 
   const frontend: Measurement = {
     label: "frontend update",
-    note: null,
     last: measured(frontendLast),
     p50: measured(frontendP50),
     p95: NOT_BUILT,

@@ -2,7 +2,7 @@ use super::evaluator::{AdmissionCounts, ArmCounts, DuplicationCounts};
 use super::monitor::MonitorCounts;
 use crate::control::RunState;
 use crate::margin::budget::Ledger;
-use crate::margin::cache::CacheStats;
+use crate::margin::table::Coverage;
 use crate::strategy::money::Money;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -25,7 +25,7 @@ pub(crate) struct WatcherStats {
     pub(crate) monitor: MonitorCounts,
     pub(crate) admission: AdmissionCounts,
     pub(crate) duplication: DuplicationCounts,
-    pub(crate) margin: CacheStats,
+    pub(crate) margin: Coverage,
     pub(crate) committed_reservations: usize,
     pub(crate) reserved_this_pass: Money,
     pub(crate) in_flight_entries: usize,

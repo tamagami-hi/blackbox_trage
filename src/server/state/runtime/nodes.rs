@@ -93,7 +93,14 @@ pub(super) fn margin_sense(snapshot: &Snapshot) -> NodeView {
                 .clone()
                 .unwrap_or_else(|| "nothing held".to_owned()),
         ),
-        ("margin unknown", view.margin_unknown.to_string()),
+        (
+            "table",
+            format!(
+                "{} of {} measured, {} stale, {} failed",
+                view.margin_measured, view.margin_keys, view.margin_stale, view.margin_failed
+            ),
+        ),
+        ("basis", "one lot per width, unverified".to_owned()),
         (
             "insufficient headroom",
             view.insufficient_headroom.to_string(),
@@ -114,11 +121,19 @@ pub(super) fn margin_sense(snapshot: &Snapshot) -> NodeView {
             NodeState::Blocked,
             "committed margin leaves no headroom for another box".to_owned(),
         )
-    } else if view.margin_unknown > 0 {
+    } else if view.margin_keys > 0 && view.margin_measured < view.margin_keys {
+        (
+            NodeState::Recovering,
+            format!(
+                "the rotating table is warming: {} of {} widths measured; an unmeasured box \
+                 blocks rather than counts as zero",
+                view.margin_measured, view.margin_keys
+            ),
+        )
+    } else if let Some(failure) = &view.margin_last_failure {
         (
             NodeState::Degraded,
-            "some candidates have no margin estimate, which blocks rather than counts as zero"
-                .to_owned(),
+            format!("the last margin call failed: {failure}"),
         )
     } else {
         (NodeState::Ready, "headroom is available".to_owned())

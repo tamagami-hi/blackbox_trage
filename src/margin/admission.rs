@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::budget::Budget;
-use super::cache::{Lookup, MarginCache, MarginKey};
+use super::table::{Lookup, MarginTable, WidthKey, required};
 use crate::strategy::money::Money;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -93,22 +93,37 @@ impl Headroom {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MarginRead<'table> {
+    pub(crate) table: &'table MarginTable,
+    pub(crate) now_ms: i64,
+    pub(crate) stale_ms: Option<i64>,
+    pub(crate) lots: u32,
+    pub(crate) pad_percent: Option<u32>,
+}
+
 pub(crate) fn admit(
-    cache: &mut MarginCache,
+    margin: &MarginRead,
     headroom: &Headroom,
-    key: MarginKey,
+    key: &WidthKey,
 ) -> Result<Money, Blocked> {
     let Some(remaining) = headroom.remaining() else {
         return Err(Blocked::NoAuthoritativeBudget);
     };
-    match cache.lookup(key) {
+    let Some(pad_percent) = margin.pad_percent else {
+        return Err(Blocked::MarginUnknown);
+    };
+    match margin.table.lookup(key, margin.now_ms, margin.stale_ms) {
         Lookup::Unknown => Err(Blocked::MarginUnknown),
         Lookup::Pending => Err(Blocked::MarginPending),
-        Lookup::Known(required) => {
-            if required > remaining {
+        Lookup::Known(per_lot) => {
+            let Some(needed) = required(per_lot, margin.lots, pad_percent) else {
+                return Err(Blocked::MarginUnknown);
+            };
+            if needed > remaining {
                 Err(Blocked::InsufficientHeadroom)
             } else {
-                Ok(required)
+                Ok(needed)
             }
         }
     }

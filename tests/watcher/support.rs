@@ -5,9 +5,10 @@ use crate::control::profiles::MarginSource;
 use crate::dhan_api::feed_packets::{Depth, DepthLevel, DepthSide};
 use crate::dhan_api::instruments::master::OptionType;
 use crate::dhan_api::instruments::segments::ExchangeSegment;
+use crate::margin::admission::MarginRead;
 use crate::margin::admission::Reservations;
 use crate::margin::budget::{Budget, Ledger, effective};
-use crate::margin::cache::{Estimate, MarginCache, Source};
+use crate::margin::table::{Entry, MarginTable, WidthKey, key_space};
 use crate::market_data::contract::ContractTerms;
 use crate::market_data::snapshot::{
     CaptureStats, ContractQuote, EvaluationSnapshot, StrikeSlot, UnderlyingQuote,
@@ -17,7 +18,7 @@ use crate::strategy::fees::DHAN_NSE_OPTIONS;
 use crate::strategy::money::{Money, Rate};
 use crate::strategy::selector::{ScanBand, ScanPlan, Selector};
 use crate::watcher::config::WatcherConfig;
-use crate::watcher::evaluator::{AdmissionState, Scratch, evaluate};
+use crate::watcher::evaluator::AdmissionState;
 
 pub(crate) const STEP: i64 = 100 * 100_000;
 pub(crate) const LOT: u32 = 50;
@@ -217,7 +218,8 @@ pub(crate) fn planned(snapshot: &EvaluationSnapshot, band: ScanBand) -> Selector
 }
 
 pub(crate) struct Admission {
-    pub(crate) margin: MarginCache,
+    pub(crate) margin: MarginTable,
+    pub(crate) lots: u32,
     pub(crate) reservations: Reservations,
     pub(crate) budget: Budget,
     pub(crate) in_flight: crate::execution::line::InFlight,
@@ -231,6 +233,7 @@ pub(crate) fn generous_budget() -> Budget {
             increase_with_realised_profit: false,
             decrease_with_realised_loss: false,
             refresh_seconds: 0,
+            pad_percent: Some(100),
         },
         Ledger::default(),
         None,
@@ -240,7 +243,13 @@ pub(crate) fn generous_budget() -> Budget {
 impl Admission {
     pub(crate) fn state(&mut self) -> AdmissionState<'_> {
         AdmissionState {
-            margin: &mut self.margin,
+            margin: MarginRead {
+                table: &self.margin,
+                now_ms: 1,
+                stale_ms: None,
+                lots: self.lots,
+                pad_percent: Some(100),
+            },
             committed: &self.reservations,
             budget: &self.budget,
             in_flight: &self.in_flight,
@@ -250,7 +259,8 @@ impl Admission {
 
 pub(crate) fn empty_admission() -> Admission {
     Admission {
-        margin: MarginCache::default(),
+        margin: MarginTable::default(),
+        lots: 1,
         reservations: Reservations::default(),
         budget: generous_budget(),
         in_flight: crate::execution::line::InFlight::default(),
@@ -279,11 +289,24 @@ pub(crate) fn primed_admission_with(
     snapshot: &EvaluationSnapshot,
     plan: &ScanPlan,
     config: &WatcherConfig,
-    required_rupees: impl Fn(&crate::margin::cache::MarginKey) -> i64,
+    required_rupees: impl Fn(&WidthKey) -> i64,
     budget_rupees: i64,
 ) -> Admission {
-    let mut admission = Admission {
-        margin: MarginCache::default(),
+    let margin = key_space(snapshot, plan, &config.directions(), config.product)
+        .into_iter()
+        .fold(MarginTable::default(), |table, (key, _)| {
+            let per_lot = Money::from_rupees(required_rupees(&key));
+            table.recorded(
+                key,
+                Entry::Measured {
+                    per_lot,
+                    observed_at_ms: 1,
+                },
+            )
+        });
+    Admission {
+        margin,
+        lots: config.lot_multiplier,
         reservations: Reservations::default(),
         budget: effective(
             &MarginSettings {
@@ -292,35 +315,13 @@ pub(crate) fn primed_admission_with(
                 increase_with_realised_profit: false,
                 decrease_with_realised_loss: false,
                 refresh_seconds: 0,
+                pad_percent: Some(100),
             },
             Ledger::default(),
             None,
         ),
         in_flight: crate::execution::line::InFlight::default(),
-    };
-    let mut scratch = Scratch::default();
-    evaluate(
-        snapshot,
-        plan,
-        config,
-        &mut scratch,
-        &mut admission.state(),
-        &nothing_live(),
-        0,
-    );
-    for hint in admission.margin.take_hints() {
-        let required = required_rupees(&hint);
-        admission.margin.record(
-            hint,
-            Estimate::Known {
-                required: Money::from_rupees(required),
-                observed_at_ms: 1,
-                source: Source::DhanMulti,
-            },
-        );
     }
-    admission.reservations = Reservations::default();
-    admission
 }
 
 pub(crate) fn nothing_live() -> crate::execution::orders::Exposure {
@@ -374,6 +375,7 @@ pub(crate) fn generous_margin_settings() -> MarginSettings {
         increase_with_realised_profit: false,
         decrease_with_realised_loss: false,
         refresh_seconds: 0,
+        pad_percent: Some(100),
     }
 }
 

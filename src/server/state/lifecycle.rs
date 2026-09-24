@@ -151,6 +151,7 @@ impl EngineState {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clear();
+        self.margin_table.send_replace(std::sync::Arc::default());
         self.update(move |snapshot, now| {
             snapshot.phase = Phase::Reset;
             snapshot.detail =

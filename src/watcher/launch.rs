@@ -13,7 +13,7 @@ use crate::dhan_api::instruments::segments::ExchangeSegment;
 use crate::dhan_api::pacing::Pacer;
 use crate::execution::orders::Exposure;
 use crate::margin::budget::Ledger;
-use crate::margin::sense as margin_sense;
+use crate::margin::rotation::{self, Observers, Rotation};
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::server::engine::ExecutionChannels;
 use crate::server::state::{EngineState, EventKind};
@@ -83,29 +83,43 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<JoinHandle<()>> {
     let observer = state.clone();
     let arm = config.authorising_arm();
     let heartbeat = config.heartbeat;
-    let (sense, worker) = margin_sense::pair();
+    let table = state.margin_table();
     let measuring = state.clone();
-    drop(tokio::spawn(margin_sense::run(
-        reqwest::Client::new(),
-        parts.client_id.to_owned(),
-        parts.access_token.to_owned(),
-        ExchangeSegment::NseFno,
-        worker,
-        parts.pacer.clone(),
-        move |micros| measuring.margin_call_measured(micros),
+    let sweeping = state.clone();
+    let failing = state.clone();
+    drop(tokio::spawn(rotation::run(
+        Rotation {
+            client: reqwest::Client::new(),
+            client_id: parts.client_id.to_owned(),
+            access_token: parts.access_token.to_owned(),
+            segment: ExchangeSegment::NseFno,
+            pacer: parts.pacer.clone(),
+            band: config.band,
+            directions: config.directions(),
+            product: config.product,
+            refresh_ms: (profile.margin.refresh_seconds > 0)
+                .then(|| i64::from(profile.margin.refresh_seconds) * 1_000),
+        },
+        parts.snapshots.clone(),
+        Arc::clone(&table),
+        Observers {
+            measured: move |micros| measuring.margin_call_measured(micros),
+            swept: move |micros| sweeping.margin_sweep_measured(micros),
+            failed: move |detail: String| failing.margin_failed(&detail),
+        },
     )));
     let since_ms = state.budget_since_ms().await.unwrap_or(i64::MIN);
     let exposure: watch::Receiver<Arc<Exposure>> = parts.channels.exposure.clone();
-    let mut watcher = Watcher::new(
+    let watcher = Watcher::new(
         config,
         profile.margin,
         state.authority(),
         exposure,
         parts.channels.commands.clone(),
     )
+    .with_margin(table.subscribe())
     .accumulating(since_ms, realised_before_today(state, since_ms).await)
     .for_revision(revision);
-    watcher.attach_margin(sense);
     println!(
         "Box evaluation is on: r{} band {}, {} arm authorising",
         revision.map_or_else(|| "?".to_owned(), |value| value.to_string()),

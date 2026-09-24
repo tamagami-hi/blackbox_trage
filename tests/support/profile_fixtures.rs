@@ -13,6 +13,7 @@ pub(crate) fn sane() -> Profile {
             increase_with_realised_profit: false,
             decrease_with_realised_loss: false,
             refresh_seconds: 0,
+            pad_percent: Some(100),
         },
         watcher: WatcherSettings {
             heartbeat_ms: 50,
