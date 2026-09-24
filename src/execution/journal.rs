@@ -98,9 +98,7 @@ pub(crate) fn parse(line: &str) -> Result<Record, Damage> {
 }
 
 pub(crate) fn replay(bytes: &[u8]) -> Result<Replay, Damage> {
-    let text = std::str::from_utf8(bytes)
-        .map_err(|error| Damage::Malformed(format!("the journal is not text: {error}")))?;
-    let chunks: Vec<&str> = text.split('\n').collect();
+    let chunks: Vec<&[u8]> = bytes.split(|byte| *byte == b'\n').collect();
     let remainder = chunks.last().copied().unwrap_or_default();
     let complete = &chunks[..chunks.len().saturating_sub(1)];
 
@@ -108,7 +106,10 @@ pub(crate) fn replay(bytes: &[u8]) -> Result<Replay, Damage> {
     let mut expected = 1_u64;
     for (at, chunk) in complete.iter().enumerate() {
         let framed = chunk.len() as u64 + 1;
-        match parse(chunk) {
+        let parsed = std::str::from_utf8(chunk)
+            .map_err(|error| Damage::Malformed(format!("the record is not text: {error}")))
+            .and_then(parse);
+        match parsed {
             Ok(record) => {
                 if record.seq != expected {
                     return Err(Damage::SequenceGap {
@@ -143,6 +144,8 @@ pub(crate) struct Journal {
     path: PathBuf,
     file: tokio::fs::File,
     next: u64,
+    length: u64,
+    poisoned: bool,
 }
 
 impl Journal {
@@ -186,7 +189,17 @@ impl Journal {
         }
 
         let next = outcome.next_sequence();
-        Ok((Self { path, file, next }, outcome))
+        let length = outcome.accepted_bytes;
+        Ok((
+            Self {
+                path,
+                file,
+                next,
+                length,
+                poisoned: false,
+            },
+            outcome,
+        ))
     }
 
     pub(crate) fn path(&self) -> &Path {
@@ -198,6 +211,14 @@ impl Journal {
     }
 
     pub(crate) async fn append(&mut self, at_ms: i64, event: Event) -> Result<Record> {
+        if self.poisoned {
+            anyhow::bail!(
+                "{} refuses further records: an earlier append failed and could not be \
+                 undone, so the file ends in a partial record that only a restart's replay \
+                 may discard",
+                self.path.display()
+            );
+        }
         let record = Record {
             v: JOURNAL_VERSION,
             seq: self.next,
@@ -205,8 +226,18 @@ impl Journal {
             event,
         };
         let line = frame(&record)?;
+        if let Err(error) = self.write(line.as_bytes()).await {
+            self.restore().await;
+            return Err(error);
+        }
+        self.next += 1;
+        self.length += line.len() as u64;
+        Ok(record)
+    }
+
+    async fn write(&mut self, bytes: &[u8]) -> Result<()> {
         self.file
-            .write_all(line.as_bytes())
+            .write_all(bytes)
             .await
             .with_context(|| format!("cannot append to {}", self.path.display()))?;
         self.file
@@ -216,9 +247,24 @@ impl Journal {
         self.file
             .sync_all()
             .await
-            .context("cannot fsync the journal; the intent is not durable yet")?;
-        self.next += 1;
-        Ok(record)
+            .context("cannot fsync the journal; the intent is not durable yet")
+    }
+
+    async fn restore(&mut self) {
+        let restored = match self.file.set_len(self.length).await {
+            Ok(()) => self.file.sync_all().await,
+            Err(error) => Err(error),
+        };
+        if restored.is_err() {
+            self.poisoned = true;
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn fail_writes(&mut self) {
+        self.file = tokio::fs::File::open(&self.path)
+            .await
+            .expect("the journal reopens read-only");
     }
 }
 

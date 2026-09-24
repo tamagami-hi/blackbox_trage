@@ -151,3 +151,86 @@ async fn a_corrupt_journal_refuses_to_open_rather_than_dropping_records() {
         .expect_err("a sequence gap blocks the open");
     assert!(error.to_string().contains("corrupt"));
 }
+
+#[test]
+fn a_tail_torn_through_a_multibyte_character_is_a_torn_tail_not_a_corrupt_file() {
+    let second = frame(&record(
+        2,
+        Event::Intervention(crate::execution::records::Intervention {
+            intent: "0000-00-00-000001".to_owned(),
+            detail: "the broker refused a limit of ₹351".to_owned(),
+        }),
+    ))
+    .expect("the record encodes");
+    let cut = second.find('₹').expect("the rupee sign is in the body") + 1;
+    let mut bytes = framed(1).into_bytes();
+    bytes.extend_from_slice(&second.as_bytes()[..cut]);
+
+    let outcome = replay(&bytes).expect("a tear inside a character is still a tear");
+
+    assert_eq!(outcome.records.len(), 1);
+    assert_eq!(outcome.torn_tail, Some(Damage::Truncated));
+}
+
+#[tokio::test]
+async fn a_failed_append_is_cut_back_so_the_next_record_replays_cleanly() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let path = scratch.path().join("execution.jsonl");
+    let (mut journal, _) = Journal::open(path.clone()).await.expect("a new journal");
+    journal
+        .append(1, Event::EntryIntent(entry(45_000)))
+        .await
+        .expect("the first record is durable");
+    let mut bytes = tokio::fs::read(&path).await.expect("the file is readable");
+    bytes.extend_from_slice(b"deadbeef {\"v\":1,\"seq\":2");
+    tokio::fs::write(&path, &bytes)
+        .await
+        .expect("the partial write a full disk leaves");
+
+    journal.restore().await;
+    journal
+        .append(2, Event::EntryIntent(entry(46_000)))
+        .await
+        .expect("the next record appends");
+    journal
+        .append(3, Event::EntryIntent(entry(47_000)))
+        .await
+        .expect("and the one after");
+
+    let after = tokio::fs::read(&path).await.expect("the file is readable");
+    let outcome = replay(&after).expect("the journal replays");
+    assert_eq!(outcome.records.len(), 3);
+    assert!(outcome.torn_tail.is_none());
+}
+
+#[tokio::test]
+async fn a_write_that_cannot_be_undone_refuses_every_later_record() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let path = scratch.path().join("execution.jsonl");
+    let (mut journal, _) = Journal::open(path.clone()).await.expect("a new journal");
+    journal
+        .append(1, Event::EntryIntent(entry(45_000)))
+        .await
+        .expect("the first record is durable");
+    journal.fail_writes().await;
+
+    assert!(
+        journal
+            .append(2, Event::EntryIntent(entry(46_000)))
+            .await
+            .is_err()
+    );
+    let refused = journal
+        .append(3, Event::EntryIntent(entry(47_000)))
+        .await
+        .expect_err("nothing may land after an append that could not be undone");
+
+    assert!(
+        format!("{refused:#}").contains("refuses further records"),
+        "{refused:#}"
+    );
+    let (_, reopened) = Journal::open(path.clone())
+        .await
+        .expect("the journal reopens");
+    assert_eq!(reopened.records.len(), 1);
+}
