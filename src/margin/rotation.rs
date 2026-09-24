@@ -13,7 +13,7 @@ use crate::market::clock::{self, elapsed_us};
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::server::state::now_millis;
 use crate::strategy::box_math::Direction;
-use crate::strategy::selector::{self, ScanBand};
+use crate::strategy::selection::Selection;
 
 pub(crate) const FAILED_RETRY_MS: i64 = 60_000;
 const IDLE_WAIT: Duration = Duration::from_millis(500);
@@ -24,7 +24,6 @@ pub(crate) struct Rotation {
     pub(crate) access_token: String,
     pub(crate) segment: ExchangeSegment,
     pub(crate) pacer: Pacer,
-    pub(crate) band: ScanBand,
     pub(crate) directions: Vec<Direction>,
     pub(crate) product: ProductKind,
     pub(crate) refresh_ms: Option<i64>,
@@ -77,6 +76,7 @@ fn roll_day(table: &watch::Sender<Arc<MarginTable>>) -> bool {
 pub(crate) async fn run<Measured, Swept, Failed>(
     rotation: Rotation,
     mut snapshots: watch::Receiver<Arc<EvaluationSnapshot>>,
+    mut selections: watch::Receiver<Arc<Selection>>,
     table: Arc<watch::Sender<Arc<MarginTable>>>,
     mut observers: Observers<Measured, Swept, Failed>,
 ) where
@@ -93,8 +93,15 @@ pub(crate) async fn run<Measured, Swept, Failed>(
             sweep_began = None;
         }
         let snapshot = snapshots.borrow_and_update().clone();
-        let plan = selector::plan(&snapshot, rotation.band);
-        let keys = key_space(&snapshot, &plan, &rotation.directions, rotation.product);
+        let selection = Arc::clone(&selections.borrow_and_update());
+        let Some(plan) = selection.plan_for(&snapshot) else {
+            tokio::select! {
+                _ = selections.changed() => {}
+                () = tokio::time::sleep(IDLE_WAIT) => {}
+            }
+            continue;
+        };
+        let keys = key_space(&snapshot, plan, &rotation.directions, rotation.product);
         if table.borrow().keys != keys.len() {
             let sized = table.borrow().sized(keys.len());
             table.send_replace(Arc::new(sized));

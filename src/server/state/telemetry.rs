@@ -96,7 +96,6 @@ impl EngineState {
         &self,
         arm: Arm,
         stats: WatcherStats,
-        selector: SelectorSummary,
         outcome: &Evaluation,
         budget: Budget,
         committed: Option<Money>,
@@ -153,25 +152,12 @@ impl EngineState {
             if let Some(view) = &opportunities {
                 snapshot.opportunities = view.clone();
             }
-            if let Some(micros) = stats.selector_us {
-                snapshot.latency.record_selector_pass(micros);
-            }
             if let Some(micros) = stats.evaluation_us {
                 snapshot.latency.record_universe_scan(micros);
             }
             for micros in &signalled {
                 snapshot.latency.record_tick_to_signal(*micros);
             }
-            let view = &mut snapshot.evaluation;
-            view.band = selector.band;
-            view.selector_rebuilds = selector.rebuilds;
-            view.recentres = selector.recentres;
-            view.eligible_underlyings = selector.stats.eligible_underlyings;
-            view.incomplete_windows = selector.stats.incomplete_windows;
-            view.unpriced_underlyings = selector.stats.unpriced_underlyings;
-            view.pairs = selector.stats.pairs;
-            view.eligible_strikes = selector.stats.eligible_strikes;
-            view.excluded_strikes = selector.stats.excluded_strikes;
             snapshot.watcher = WatcherView {
                 configured: true,
                 unconfigured_reason: None,
@@ -255,6 +241,22 @@ impl EngineState {
         let detail = super::truncate(detail);
         self.update(move |snapshot, _| {
             snapshot.watcher.margin_last_failure = Some(detail.clone());
+        });
+    }
+
+    pub(crate) fn selector_ran(&self, selector: SelectorSummary, micros: u64) {
+        self.update(move |snapshot, _| {
+            snapshot.latency.record_selector_pass(micros);
+            let view = &mut snapshot.evaluation;
+            view.band = selector.band;
+            view.selector_rebuilds = selector.rebuilds;
+            view.recentres = selector.recentres;
+            view.eligible_underlyings = selector.stats.eligible_underlyings;
+            view.incomplete_windows = selector.stats.incomplete_windows;
+            view.unpriced_underlyings = selector.stats.unpriced_underlyings;
+            view.pairs = selector.stats.pairs;
+            view.eligible_strikes = selector.stats.eligible_strikes;
+            view.excluded_strikes = selector.stats.excluded_strikes;
         });
     }
 

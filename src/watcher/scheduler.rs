@@ -306,13 +306,8 @@ impl Watcher {
             .is_some_and(|clock| clock.minute >= self.config.close_by_minute)
     }
 
-    pub(crate) const fn note_selector(&mut self, micros: u64) {
-        self.stats.selector_us = Some(micros);
-    }
-
     pub(crate) fn note_stopped(&mut self, sequence: u64, state: RunState) {
         self.stats.skipped_stopped += 1;
-        self.stats.selector_us = None;
         self.stats.evaluation_us = None;
         self.stats.run_state = state;
         self.evaluated_sequence = sequence;

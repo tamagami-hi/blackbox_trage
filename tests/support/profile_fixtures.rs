@@ -8,6 +8,7 @@ pub(crate) fn sane() -> Profile {
     Profile {
         selector: SelectorSettings {
             band: Band::Two,
+            refresh_ms: Some(50),
             min_days_to_expiry: 1,
         },
         margin: MarginSettings {

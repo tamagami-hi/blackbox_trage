@@ -11,7 +11,7 @@ use crate::margin::budget::Budget;
 use crate::market::clock::elapsed_us;
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::strategy::money::Money;
-use crate::strategy::selector::{Selector, SelectorSummary};
+use crate::strategy::selection::Selection;
 
 pub(crate) fn latest(
     snapshots: &mut watch::Receiver<Arc<EvaluationSnapshot>>,
@@ -23,10 +23,10 @@ pub(crate) async fn run(
     mut snapshots: watch::Receiver<Arc<EvaluationSnapshot>>,
     heartbeat_ceiling: Duration,
     mut watcher: Watcher,
-    mut selector: Selector,
+    selections: watch::Receiver<Arc<Selection>>,
     since: Instant,
     dispatch: Dispatch,
-    mut publish: impl FnMut(&Evaluation, WatcherStats, SelectorSummary, Budget, Option<Money>),
+    mut publish: impl FnMut(&Evaluation, WatcherStats, Budget, Option<Money>),
 ) {
     let mut heartbeat = tokio::time::interval(heartbeat_ceiling);
     heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -53,17 +53,15 @@ pub(crate) async fn run(
             publish(
                 &Evaluation::default(),
                 watcher.stats(),
-                selector.summary(),
                 watcher.budget(),
                 watcher.committed_margin(),
             );
             continue;
         }
         watcher.read_clock();
-        let reconciling = Instant::now();
-        selector.reconcile(&snapshot);
-        watcher.note_selector(elapsed_us(reconciling));
-        let mut outcome = watcher.evaluate_latest(&snapshot, selector.plan(), since, state);
+        let selection = Arc::clone(&selections.borrow());
+        let mut outcome =
+            watcher.evaluate_latest(&snapshot, selection.plan_for(&snapshot), since, state);
         let tick_at = snapshot
             .newest_update_us
             .map(|at| since + Duration::from_micros(at));
@@ -87,12 +85,6 @@ pub(crate) async fn run(
         }
         let budget = watcher.budget();
         let committed = watcher.committed_margin();
-        publish(
-            &outcome,
-            watcher.stats(),
-            selector.summary(),
-            budget,
-            committed,
-        );
+        publish(&outcome, watcher.stats(), budget, committed);
     }
 }

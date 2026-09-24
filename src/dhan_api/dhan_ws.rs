@@ -132,9 +132,7 @@ pub(crate) async fn ws_dhan_connection(
                 break;
             }
             () = state.wait_for_profile_applied() => {
-                if let Some(running) = evaluation.take() {
-                    running.abort();
-                }
+                drop(evaluation.take());
                 println!("A profile revision was applied; the Watcher restarts on it");
                 evaluation = crate::watcher::launch::launch(&launch).await;
                 continue;

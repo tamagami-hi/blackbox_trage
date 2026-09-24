@@ -29,7 +29,11 @@ export function tariffsOf(card: TariffsView): Tariffs | null {
 
 export function starterProfile(tariffs: Tariffs): SavedProfile {
   return {
-    selector: { band: "one", min_days_to_expiry: DECIDED_MIN_DAYS_TO_EXPIRY },
+    selector: {
+      band: "one",
+      refresh_ms: null,
+      min_days_to_expiry: DECIDED_MIN_DAYS_TO_EXPIRY,
+    },
     margin: {
       entered_budget_paise: 0,
       authoritative_source: "entered_budget",
@@ -95,6 +99,9 @@ export function unset(draft: SavedProfile | null): string[] {
   }
   if ((draft.exits?.profit_capture_percent ?? 0) <= 0) {
     missing.push("profit capture");
+  }
+  if ((draft.selector?.refresh_ms ?? 0) <= 0) {
+    missing.push("selector refresh");
   }
   if ((draft.margin?.pad_percent ?? 0) < MIN_PAD_PERCENT) {
     missing.push("margin pad");

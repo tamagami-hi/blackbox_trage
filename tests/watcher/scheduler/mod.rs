@@ -10,7 +10,7 @@ use crate::strategy::selector::Selector;
 use crate::watcher::cycle::{latest, run};
 use crate::watcher::support::{
     LOT, box_ladder, config, generous_margin_settings, idle_dispatch, nothing_exposed, planned,
-    running, snapshot_with, stopped_or_running, trading_midday,
+    running, selected, snapshot_with, stopped_or_running, trading_midday,
 };
 use std::time::Duration;
 
@@ -151,10 +151,10 @@ async fn the_loop_ends_when_the_publisher_goes_away() {
         receiver,
         Duration::from_millis(50),
         watcher,
-        selector,
+        selected(&selector),
         Instant::now(),
         idle_dispatch(),
-        |_, _, _, _, _| {},
+        |_, _, _, _| {},
     ));
     drop(sender);
 
@@ -537,10 +537,10 @@ async fn the_loop_proposes_nothing_until_the_engine_switch_lets_it() {
         feed,
         std::time::Duration::from_millis(50),
         watcher,
-        selector,
+        selected(&selector),
         Instant::now(),
         dispatch,
-        move |_, stats, _, _, _| {
+        move |_, stats, _, _| {
             published.send_replace(stats);
         },
     ));
@@ -557,7 +557,6 @@ async fn the_loop_proposes_nothing_until_the_engine_switch_lets_it() {
         stopped.evaluation_us, None,
         "a stopped pass must not hand the latency rings a timing it did not take"
     );
-    assert_eq!(stopped.selector_us, None);
     assert!(
         queue.try_recv().is_err(),
         "a stopped engine must not put a command on the wire"
@@ -581,10 +580,6 @@ async fn the_loop_proposes_nothing_until_the_engine_switch_lets_it() {
     );
     assert_eq!(resumed.run_state, RunState::Running);
     assert!(resumed.evaluation_us.is_some());
-    assert!(
-        resumed.selector_us.is_some(),
-        "the loop times the selector's reconcile on every pass it evaluates"
-    );
     assert!(
         queue.try_recv().is_ok(),
         "the fixture proposes, so the running loop must dispatch"

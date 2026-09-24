@@ -9,7 +9,7 @@ import { profilesView, snapshot, tariffsView } from "../support/factories";
 import type { SavedProfile } from "../../src/types/api";
 
 const PROFILE: SavedProfile = {
-  selector: { band: "two", min_days_to_expiry: 1 },
+  selector: { band: "two", refresh_ms: 50, min_days_to_expiry: 1 },
   margin: {
     entered_budget_paise: 50_000_000,
     authoritative_source: "entered_budget",
@@ -152,7 +152,7 @@ describe("the trade controls page", () => {
     expect(screen.getByLabelText("securities transaction tax percent")).toHaveValue("0.15");
     expect(screen.getByRole("button", { name: "save and apply" })).toBeDisabled();
     expect(
-      screen.getByText("Set entry gate, margin budget, profit capture, margin pad before saving."),
+      screen.getByText("Set entry gate, margin budget, profit capture, selector refresh, margin pad before saving."),
     ).toBeInTheDocument();
   });
 

@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -9,6 +9,7 @@ use super::cycle::run;
 use super::dispatch::Dispatch;
 use super::scheduler::Watcher;
 use crate::collector::totals;
+use crate::control::profiles::MarginSettings;
 use crate::dhan_api::instruments::segments::ExchangeSegment;
 use crate::dhan_api::pacing::Pacer;
 use crate::execution::orders::Exposure;
@@ -17,7 +18,8 @@ use crate::margin::rotation::{self, Observers, Rotation};
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::server::engine::ExecutionChannels;
 use crate::server::state::{EngineState, EventKind};
-use crate::strategy::selector::Selector;
+use crate::strategy::selection::{self, Selection};
+use crate::strategy::selector::{ScanBand, Selector};
 use crate::telegram::{Notice, Topic};
 
 pub(crate) struct Launch<'parts> {
@@ -70,44 +72,88 @@ fn report(state: &EngineState, detail: String) {
     state.note(EventKind::Problem, detail);
 }
 
-pub(crate) async fn launch(parts: &Launch<'_>) -> Option<JoinHandle<()>> {
+pub(crate) struct Running {
+    tasks: Vec<JoinHandle<()>>,
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        for task in &self.tasks {
+            task.abort();
+        }
+    }
+}
+
+fn select_on_a_timer(
+    parts: &Launch<'_>,
+    band: ScanBand,
+    every: Duration,
+) -> (JoinHandle<()>, watch::Receiver<Arc<Selection>>) {
+    let (published, selections) = watch::channel(Arc::new(Selection::default()));
+    let observer = parts.state.clone();
+    let task = tokio::spawn(selection::run(
+        parts.snapshots.clone(),
+        Selector::new(Some(band)),
+        every,
+        published,
+        move |summary, micros| observer.selector_ran(summary, micros),
+    ));
+    (task, selections)
+}
+
+fn rotate_margin(
+    parts: &Launch<'_>,
+    config: &WatcherConfig,
+    margin: &MarginSettings,
+    selections: watch::Receiver<Arc<Selection>>,
+) -> JoinHandle<()> {
     let state = parts.state;
-    let Some(profile) = state.active_profile().await else {
-        state.watcher_unconfigured();
-        println!("Box evaluation is off: no profile revision is active");
-        return None;
-    };
-    let revision = state.active_revision().await;
-    let config = WatcherConfig::from_profile(&profile);
-    let selector = Selector::new(Some(config.band));
-    let observer = state.clone();
-    let arm = config.authorising_arm();
-    let heartbeat = config.heartbeat;
-    let table = state.margin_table();
     let measuring = state.clone();
     let sweeping = state.clone();
     let failing = state.clone();
-    drop(tokio::spawn(rotation::run(
+    tokio::spawn(rotation::run(
         Rotation {
             client: reqwest::Client::new(),
             client_id: parts.client_id.to_owned(),
             access_token: parts.access_token.to_owned(),
             segment: ExchangeSegment::NseFno,
             pacer: parts.pacer.clone(),
-            band: config.band,
             directions: config.directions(),
             product: config.product,
-            refresh_ms: (profile.margin.refresh_seconds > 0)
-                .then(|| i64::from(profile.margin.refresh_seconds) * 1_000),
+            refresh_ms: (margin.refresh_seconds > 0)
+                .then(|| i64::from(margin.refresh_seconds) * 1_000),
         },
         parts.snapshots.clone(),
-        Arc::clone(&table),
+        selections,
+        state.margin_table(),
         Observers {
             measured: move |micros| measuring.margin_call_measured(micros),
             swept: move |micros| sweeping.margin_sweep_measured(micros),
             failed: move |detail: String| failing.margin_failed(&detail),
         },
-    )));
+    ))
+}
+
+pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
+    let state = parts.state;
+    let Some(profile) = state.active_profile().await else {
+        state.watcher_unconfigured();
+        println!("Box evaluation is off: no profile revision is active");
+        return None;
+    };
+    let Some(refresh_ms) = profile.selector.refresh_ms else {
+        state.watcher_unconfigured();
+        println!("Box evaluation is off: the active profile sets no selector refresh");
+        return None;
+    };
+    let revision = state.active_revision().await;
+    let config = WatcherConfig::from_profile(&profile);
+    let observer = state.clone();
+    let arm = config.authorising_arm();
+    let heartbeat = config.heartbeat;
+    let (selecting, selections) =
+        select_on_a_timer(parts, config.band, Duration::from_millis(refresh_ms));
+    let rotating = rotate_margin(parts, &config, &profile.margin, selections.clone());
     let since_ms = state.budget_since_ms().await.unwrap_or(i64::MIN);
     let exposure: watch::Receiver<Arc<Exposure>> = parts.channels.exposure.clone();
     let watcher = Watcher::new(
@@ -117,11 +163,11 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<JoinHandle<()>> {
         exposure,
         parts.channels.commands.clone(),
     )
-    .with_margin(table.subscribe())
+    .with_margin(state.margin_table().subscribe())
     .accumulating(since_ms, realised_before_today(state, since_ms).await)
     .for_revision(revision);
     println!(
-        "Box evaluation is on: r{} band {}, {} arm authorising",
+        "Box evaluation is on: r{} band {}, selector every {refresh_ms} ms, {} arm authorising",
         revision.map_or_else(|| "?".to_owned(), |value| value.to_string()),
         config.band.label(),
         arm.label()
@@ -132,15 +178,22 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<JoinHandle<()>> {
         card: config.card,
         profile_revision: revision,
     };
-    Some(tokio::spawn(run(
+    let watching = tokio::spawn(run(
         parts.snapshots.clone(),
         heartbeat,
         watcher,
-        selector,
+        selections,
         parts.since,
         dispatch,
-        move |outcome, stats, selector, budget, committed| {
-            observer.watcher_evaluated(arm, stats, selector, outcome, budget, committed);
+        move |outcome, stats, budget, committed| {
+            observer.watcher_evaluated(arm, stats, outcome, budget, committed);
         },
-    )))
+    ));
+    Some(Running {
+        tasks: vec![selecting, rotating, watching],
+    })
 }
+
+#[cfg(test)]
+#[path = "../../tests/watcher/launch.rs"]
+mod tests;

@@ -1,8 +1,8 @@
 use super::profiles::{
     Duplication, MAX_AGGRESSIVE_LIMIT_TICKS, MAX_BROKERAGE_PAISE, MAX_HEARTBEAT_MS, MAX_LEG_GAP_MS,
     MAX_LOT_MULTIPLIER, MAX_MARGIN_PAD_PERCENT, MAX_MARGIN_REFRESH_SECONDS, MAX_MIN_DAYS_TO_EXPIRY,
-    MAX_NAME_BYTES, MAX_POSTBACK_WAIT_MS, MIN_ENTRY_STOP_LEAD_MINUTES, MIN_HEARTBEAT_MS,
-    MIN_MARGIN_PAD_PERCENT, OrderType, Profile,
+    MAX_NAME_BYTES, MAX_POSTBACK_WAIT_MS, MAX_SELECTOR_REFRESH_MS, MIN_ENTRY_STOP_LEAD_MINUTES,
+    MIN_HEARTBEAT_MS, MIN_MARGIN_PAD_PERCENT, MIN_SELECTOR_REFRESH_MS, OrderType, Profile,
 };
 use crate::market::session;
 use crate::strategy::fees::MAX_MICRO_PERCENT;
@@ -29,6 +29,8 @@ pub(crate) enum Invalid {
     LegGapOutOfRange,
     AggressiveTicksOutOfRange,
     MinDaysToExpiryOutOfRange,
+    SelectorRefreshUnset,
+    SelectorRefreshOutOfRange,
 }
 
 impl Invalid {
@@ -81,6 +83,14 @@ impl Invalid {
                  aggressive limit: 0 would be the walked limit itself, and the ceiling guards \
                  against a typo that would land outside the exchange's price band"
             ),
+            Self::SelectorRefreshUnset => "the selector refresh is not set; the selector \
+                 rebuilds its strike windows on its own timer, and nothing is evaluated until \
+                 that timer has a period"
+                .to_owned(),
+            Self::SelectorRefreshOutOfRange => format!(
+                "refresh_ms must be between {MIN_SELECTOR_REFRESH_MS} and \
+                 {MAX_SELECTOR_REFRESH_MS} milliseconds"
+            ),
             Self::MinDaysToExpiryOutOfRange => format!(
                 "min_days_to_expiry must be between 1 and {MAX_MIN_DAYS_TO_EXPIRY} trading days: \
                  0 would admit a chain expiring today, and most F&O underlyings are physically \
@@ -120,6 +130,13 @@ pub(crate) fn validate_name(name: &str) -> Result<(), Invalid> {
 }
 
 pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
+    match profile.selector.refresh_ms {
+        None => return Err(Invalid::SelectorRefreshUnset),
+        Some(every) if !(MIN_SELECTOR_REFRESH_MS..=MAX_SELECTOR_REFRESH_MS).contains(&every) => {
+            return Err(Invalid::SelectorRefreshOutOfRange);
+        }
+        Some(_) => {}
+    }
     if !(1..=MAX_MIN_DAYS_TO_EXPIRY).contains(&profile.selector.min_days_to_expiry) {
         return Err(Invalid::MinDaysToExpiryOutOfRange);
     }

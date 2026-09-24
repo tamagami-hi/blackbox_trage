@@ -16,7 +16,6 @@ pub(crate) struct WatcherStats {
     pub(crate) run_state: RunState,
     pub(crate) heartbeat_ms: u64,
     pub(crate) last_scan_us: u64,
-    pub(crate) selector_us: Option<u64>,
     pub(crate) evaluation_us: Option<u64>,
     pub(crate) newest_update_age_us: Option<u64>,
     pub(crate) proposals: usize,

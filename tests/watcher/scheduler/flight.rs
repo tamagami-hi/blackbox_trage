@@ -241,10 +241,10 @@ async fn the_loop_times_an_entry_from_its_tick_to_the_moment_it_is_queued() {
         feed,
         std::time::Duration::from_millis(20),
         watcher,
-        selector,
+        selected(&selector),
         since,
         dispatch,
-        move |outcome, _, _, _, _| {
+        move |outcome, _, _, _| {
             if !outcome.signalled_us.is_empty() {
                 published.send_replace(outcome.signalled_us.clone());
             }

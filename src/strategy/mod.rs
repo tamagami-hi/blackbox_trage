@@ -4,6 +4,7 @@ pub(crate) mod fees;
 pub(crate) mod money;
 pub(crate) mod oracle;
 pub(crate) mod report;
+pub(crate) mod selection;
 pub(crate) mod selector;
 pub(crate) mod thresholds;
 

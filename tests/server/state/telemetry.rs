@@ -21,7 +21,6 @@ fn report(engine: &EngineState, stats: WatcherStats) {
     engine.watcher_evaluated(
         Arm::DepthAware,
         stats,
-        SelectorSummary::default(),
         &Evaluation::default(),
         budget(),
         None,
@@ -34,13 +33,11 @@ fn a_pass_that_did_not_run_adds_no_latency_sample() {
     let ran = WatcherStats {
         last_scan_us: 700,
         evaluation_us: Some(700),
-        selector_us: Some(30),
         ..WatcherStats::default()
     };
     report(&engine, ran);
     let stopped = WatcherStats {
         evaluation_us: None,
-        selector_us: None,
         ..ran
     };
     for _ in 0..5 {
@@ -53,8 +50,30 @@ fn a_pass_that_did_not_run_adds_no_latency_sample() {
         "a stopped engine republishes its last pass; that is not five more passes"
     );
     assert_eq!(view.universe_scan.last.value, Some(700));
-    assert_eq!(view.selector_pass.samples, 1);
-    assert_eq!(view.selector_pass.last.value, Some(30));
+    assert_eq!(
+        view.selector_pass.samples, 0,
+        "the selector reports its own passes; a watcher pass carries none"
+    );
+}
+
+#[test]
+fn each_selector_pass_lands_in_its_own_row_and_refreshes_the_window_counts() {
+    let engine = EngineState::new();
+    let summary = SelectorSummary {
+        band: "±2",
+        rebuilds: 3,
+        ..SelectorSummary::default()
+    };
+
+    engine.selector_ran(summary, 30);
+    engine.selector_ran(summary, 40);
+
+    let snapshot = engine.snapshot();
+    let view = snapshot.latency.view();
+    assert_eq!(view.selector_pass.samples, 2);
+    assert_eq!(view.selector_pass.last.value, Some(40));
+    assert_eq!(snapshot.evaluation.band, "±2");
+    assert_eq!(snapshot.evaluation.selector_rebuilds, 3);
 }
 
 #[test]
@@ -83,7 +102,6 @@ fn the_missed_count_follows_the_day_and_forgets_at_the_reset() {
         engine.watcher_evaluated(
             Arm::DepthAware,
             WatcherStats::default(),
-            SelectorSummary::default(),
             &outcome,
             budget(),
             None,
@@ -98,7 +116,6 @@ fn the_missed_count_follows_the_day_and_forgets_at_the_reset() {
     engine.watcher_evaluated(
         Arm::DepthAware,
         WatcherStats::default(),
-        SelectorSummary::default(),
         &outcome,
         budget(),
         None,
@@ -120,7 +137,6 @@ fn both_end_to_end_rows_land_in_their_own_rings() {
     engine.watcher_evaluated(
         Arm::DepthAware,
         WatcherStats::default(),
-        SelectorSummary::default(),
         &outcome,
         budget(),
         None,

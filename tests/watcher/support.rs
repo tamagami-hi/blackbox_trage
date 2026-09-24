@@ -212,6 +212,15 @@ pub(crate) fn config(band: ScanBand, quantity_aware: bool, gate_rupees: i64) -> 
     }
 }
 
+pub(crate) fn selected(
+    selector: &Selector,
+) -> tokio::sync::watch::Receiver<std::sync::Arc<crate::strategy::selection::Selection>> {
+    let selection = crate::strategy::selection::Selection {
+        plan: selector.shared_plan(),
+    };
+    tokio::sync::watch::channel(std::sync::Arc::new(selection)).1
+}
+
 pub(crate) fn planned(snapshot: &EvaluationSnapshot, band: ScanBand) -> Selector {
     let mut selector = Selector::new(Some(band));
     selector.reconcile(snapshot);

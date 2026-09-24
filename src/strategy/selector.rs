@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::market_data::snapshot::{EvaluationSnapshot, StrikeSlot, UnderlyingQuote};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -49,6 +51,7 @@ pub(crate) struct SelectorStats {
 pub(crate) struct ScanPlan {
     pub(crate) universe_version: u64,
     pub(crate) generation: u32,
+    pub(crate) underlyings: usize,
     pub(crate) windows: Vec<ScanWindow>,
     pub(crate) stats: SelectorStats,
 }
@@ -116,6 +119,7 @@ pub(crate) fn plan(snapshot: &EvaluationSnapshot, band: ScanBand) -> ScanPlan {
     ScanPlan {
         universe_version: snapshot.universe_version,
         generation: snapshot.generation,
+        underlyings: snapshot.underlyings.len(),
         windows,
         stats,
     }
@@ -206,7 +210,7 @@ pub(crate) struct SelectorSummary {
 #[derive(Debug)]
 pub(crate) struct Selector {
     band: Option<ScanBand>,
-    plan: Option<ScanPlan>,
+    plan: Option<Arc<ScanPlan>>,
     recentres: u64,
     rebuilds: u64,
 }
@@ -232,7 +236,7 @@ impl Selector {
             self.recentres += 1;
         }
         self.rebuilds += 1;
-        self.plan = Some(plan(snapshot, band));
+        self.plan = Some(Arc::new(plan(snapshot, band)));
         true
     }
 
@@ -271,7 +275,11 @@ impl Selector {
     }
 
     pub(crate) fn plan(&self) -> Option<&ScanPlan> {
-        self.plan.as_ref()
+        self.plan.as_deref()
+    }
+
+    pub(crate) fn shared_plan(&self) -> Option<Arc<ScanPlan>> {
+        self.plan.clone()
     }
 
     pub(crate) fn band_label(&self) -> &'static str {

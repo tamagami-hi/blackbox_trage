@@ -17,6 +17,8 @@ pub(crate) const MAX_MARGIN_REFRESH_SECONDS: u32 = 22_500;
 pub(crate) const MAX_LEG_GAP_MS: u64 = 20;
 pub(crate) const MAX_AGGRESSIVE_LIMIT_TICKS: u32 = 100;
 pub(crate) const DECIDED_MIN_DAYS_TO_EXPIRY: u32 = 1;
+pub(crate) const MIN_SELECTOR_REFRESH_MS: u64 = 10;
+pub(crate) const MAX_SELECTOR_REFRESH_MS: u64 = 60_000;
 pub(crate) const MAX_MIN_DAYS_TO_EXPIRY: u32 = 30;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -82,6 +84,8 @@ pub(crate) enum ExitFloor {
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct SelectorSettings {
     pub(crate) band: Band,
+    #[serde(default)]
+    pub(crate) refresh_ms: Option<u64>,
     #[serde(default = "decided_min_days_to_expiry")]
     pub(crate) min_days_to_expiry: u32,
 }

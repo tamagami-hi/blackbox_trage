@@ -17,6 +17,8 @@ const MAX_HEARTBEAT_MS = 1_000;
 const MAX_MARGIN_REFRESH_SECONDS = 22_500;
 const MIN_MARGIN_PAD_PERCENT = 100;
 const MAX_MARGIN_PAD_PERCENT = 500;
+const MIN_SELECTOR_REFRESH_MS = 10;
+const MAX_SELECTOR_REFRESH_MS = 60_000;
 const MIN_DAYS_TO_EXPIRY = 1;
 const MAX_DAYS_TO_EXPIRY = 30;
 
@@ -71,6 +73,15 @@ export const EntryControls = memo(function EntryControls() {
             { value: "three", label: "±3" },
           ]}
           onChange={(band) => setSelector({ band })}
+        />
+        <NumberField
+          label="selector refresh"
+          hint="How often the selector re-centres each underlying's strike window on the money, on its own timer. It is not triggered by the watcher: the watcher prices whatever window was last published. A window built before a feed reconnect is never priced against the new feed. Nothing is evaluated until this is set."
+          unit="ms"
+          value={selector.refresh_ms ?? 0}
+          min={MIN_SELECTOR_REFRESH_MS}
+          max={MAX_SELECTOR_REFRESH_MS}
+          onChange={(refresh_ms) => setSelector({ refresh_ms })}
         />
         <NumberField
           label="min days to expiry"
