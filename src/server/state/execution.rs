@@ -209,6 +209,7 @@ impl EngineState {
             view.realised_gains = rupee_string(stats.realised.realised_gains.units());
             view.realised_losses = rupee_string(stats.realised.realised_losses.units());
         });
+        self.execution_signal.notify_one();
     }
 }
 

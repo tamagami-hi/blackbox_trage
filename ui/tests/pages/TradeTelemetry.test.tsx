@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { api } from "../../src/api/client";
 import { TradeTelemetry } from "../../src/pages/TradeTelemetry";
 import { resetEngine, useEngine } from "../../src/stores/engine";
-import { executionView, snapshot, tradeCycle, tradeDay } from "../support/factories";
+import { collectorView, executionView, snapshot, tradeCycle, tradeDay } from "../support/factories";
 
 function journalAt(records: number) {
   act(() => {
@@ -116,5 +116,25 @@ describe("the trade telemetry page", () => {
     expect(screen.getByText("TRADED")).toBeInTheDocument();
     expect(screen.getByText("unreadable")).toBeInTheDocument();
     expect(screen.getByText("2 received · 1 unreadable")).toBeInTheDocument();
+  });
+
+  it("says projected records wait during an outage rather than calling them lost", async () => {
+    vi.spyOn(api, "trades").mockResolvedValue(tradeDay());
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          collector: collectorView({
+            journal_records: 40,
+            projected_records: 25,
+            projection_error: "Postgres did not answer within five seconds",
+          }),
+        }),
+      });
+    });
+    render(<TradeTelemetry />);
+
+    expect(
+      await screen.findByText("15 records wait: Postgres did not answer within five seconds"),
+    ).toBeInTheDocument();
   });
 });

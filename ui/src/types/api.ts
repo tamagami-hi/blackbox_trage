@@ -5,7 +5,7 @@ export * from "./trades";
 export * from "./runtime";
 import type { ProfilesView } from "./profile";
 import type { EvaluationView, WatcherView } from "./evaluation";
-import type { ExecutionView } from "./execution";
+import type { CollectorView, ExecutionView } from "./execution";
 import type { RuntimeView } from "./runtime";
 
 export type Phase =
@@ -294,6 +294,7 @@ export interface Snapshot {
   evaluation: EvaluationView;
   watcher: WatcherView;
   execution: ExecutionView;
+  collector: CollectorView;
   profiles_view: ProfilesView;
   login: LoginView;
   market: MarketView | null;

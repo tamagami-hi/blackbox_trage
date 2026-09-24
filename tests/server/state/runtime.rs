@@ -1,7 +1,8 @@
 use super::*;
 
 use crate::market::calendar::Holidays;
-use crate::server::state::now_millis;
+use crate::market::session::MarketState;
+use crate::server::state::{FEED_SILENCE_LIMIT_MS, now_millis};
 
 fn derived() -> (Snapshot, i64) {
     let now = now_millis();
@@ -24,7 +25,7 @@ fn nothing_that_is_not_built_reads_as_ready() {
     let view = of(&snapshot, now);
 
     assert_eq!(state_of(&view, Node::Broker), NodeState::NotBuilt);
-    assert_eq!(state_of(&view, Node::Collector), NodeState::NotBuilt);
+    assert_eq!(state_of(&view, Node::Collector), NodeState::Waiting);
     let orders = view
         .edges
         .iter()
@@ -115,4 +116,24 @@ fn an_edge_counts_what_crossed_it_not_what_the_last_pass_saw() {
         .find(|edge| edge.from == Node::Executioner && edge.to == Node::Watcher)
         .expect("the acknowledgement path is drawn");
     assert_eq!(outcomes.count, Some(7));
+}
+
+#[test]
+fn a_database_outage_is_a_backlog_and_not_a_loss() {
+    let (mut snapshot, now) = derived();
+    snapshot.collector.runs = 3;
+    snapshot.collector.database_configured = true;
+    snapshot.collector.journal_records = 40;
+    snapshot.collector.projected_records = 25;
+    snapshot.collector.projection_error = Some("Postgres did not answer".to_owned());
+
+    let view = of(&snapshot, now);
+    let collector = view
+        .nodes
+        .iter()
+        .find(|entry| entry.node == Node::Collector)
+        .expect("the collector is drawn");
+
+    assert_eq!(collector.state, NodeState::Degraded);
+    assert!(collector.reason.starts_with("15 records wait"));
 }

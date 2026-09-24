@@ -9,8 +9,13 @@ use tokio_postgres::{Client, NoTls};
 const URL_VARIABLE: &str = "DATABASE_URL";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
-const MIGRATIONS: &[(&str, &str)] =
-    &[("0001_init", include_str!("../../migrations/0001_init.sql"))];
+const MIGRATIONS: &[(&str, &str)] = &[
+    ("0001_init", include_str!("../../migrations/0001_init.sql")),
+    (
+        "0002_execution",
+        include_str!("../../migrations/0002_execution.sql"),
+    ),
+];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]

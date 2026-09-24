@@ -234,7 +234,7 @@ fn describe_box(event: &Event) -> String {
     }
 }
 
-fn realised(steps: &[&Record]) -> Option<i128> {
+pub(super) fn realised(steps: &[&Record]) -> Option<i128> {
     steps.iter().rev().find_map(|record| match &record.event {
         Event::Settled(settled) => Some(settled.realised_net_units),
         Event::Unwound(unwound) => unwound.realised_net_units,

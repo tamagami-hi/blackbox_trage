@@ -76,7 +76,7 @@ pub(crate) async fn drain(
     })
 }
 
-fn parse_day(trading_day: &str) -> Result<time::Date> {
+pub(crate) fn parse_day(trading_day: &str) -> Result<time::Date> {
     let (year, month, day) = crate::market::clock::parse_iso_date(trading_day)?;
     let month = u8::try_from(month).context("month out of range")?;
     let month = time::Month::try_from(month).context("month out of range")?;

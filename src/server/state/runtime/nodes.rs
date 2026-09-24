@@ -1,94 +1,8 @@
-use serde::Serialize;
-
-use super::views::Phase;
-use super::{FEED_SILENCE_LIMIT_MS, Snapshot, environment};
+use super::super::views::Phase;
+use super::super::{FEED_SILENCE_LIMIT_MS, Snapshot, environment};
+use super::{Node, NodeState, NodeView, node};
 use crate::market::session::MarketState;
 use crate::storage::db::Health;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum NodeState {
-    Waiting,
-    Ready,
-    Active,
-    Blocked,
-    Degraded,
-    Recovering,
-    Halted,
-    NotBuilt,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum Node {
-    Feed,
-    Selector,
-    MarginSense,
-    Watcher,
-    Executioner,
-    Broker,
-    Collector,
-    Database,
-    Session,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub(crate) struct NodeView {
-    pub(crate) node: Node,
-    pub(crate) label: &'static str,
-    pub(crate) state: NodeState,
-    pub(crate) reason: String,
-    pub(crate) facts: Vec<(&'static str, String)>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub(crate) struct EdgeView {
-    pub(crate) from: Node,
-    pub(crate) to: Node,
-    pub(crate) carries: &'static str,
-    pub(crate) count: Option<u64>,
-}
-
-#[derive(Clone, Debug, Default, Serialize)]
-pub(crate) struct RuntimeView {
-    pub(crate) mode: &'static str,
-    pub(crate) nodes: Vec<NodeView>,
-    pub(crate) edges: Vec<EdgeView>,
-}
-
-fn node(
-    node: Node,
-    label: &'static str,
-    state: NodeState,
-    reason: impl Into<String>,
-    facts: Vec<(&'static str, String)>,
-) -> NodeView {
-    NodeView {
-        node,
-        label,
-        state,
-        reason: reason.into(),
-        facts,
-    }
-}
-
-pub(crate) fn of(snapshot: &Snapshot, now_ms: i64) -> RuntimeView {
-    RuntimeView {
-        mode: snapshot.execution.mode,
-        nodes: vec![
-            feed(snapshot, now_ms),
-            selector(snapshot),
-            margin_sense(snapshot),
-            watcher(snapshot),
-            executioner(snapshot),
-            broker(snapshot),
-            collector(),
-            database(snapshot),
-            session(snapshot),
-        ],
-        edges: edges(snapshot),
-    }
-}
 
 fn reported(value: &str) -> String {
     if value.is_empty() {
@@ -98,7 +12,7 @@ fn reported(value: &str) -> String {
     }
 }
 
-fn feed(snapshot: &Snapshot, now_ms: i64) -> NodeView {
+pub(super) fn feed(snapshot: &Snapshot, now_ms: i64) -> NodeView {
     let view = &snapshot.feed;
     let facts = vec![
         ("frames", view.frames.to_string()),
@@ -137,7 +51,7 @@ fn feed(snapshot: &Snapshot, now_ms: i64) -> NodeView {
     node(Node::Feed, "Feed", state, reason, facts)
 }
 
-fn selector(snapshot: &Snapshot) -> NodeView {
+pub(super) fn selector(snapshot: &Snapshot) -> NodeView {
     let view = &snapshot.evaluation;
     let facts = vec![
         ("eligible", view.eligible_underlyings.to_string()),
@@ -169,7 +83,7 @@ fn selector(snapshot: &Snapshot) -> NodeView {
     node(Node::Selector, "Selector", state, reason, facts)
 }
 
-fn margin_sense(snapshot: &Snapshot) -> NodeView {
+pub(super) fn margin_sense(snapshot: &Snapshot) -> NodeView {
     let view = &snapshot.watcher;
     let facts = vec![
         ("budget", reported(&view.effective_budget)),
@@ -212,7 +126,7 @@ fn margin_sense(snapshot: &Snapshot) -> NodeView {
     node(Node::MarginSense, "Margin Sense", state, reason, facts)
 }
 
-fn watcher(snapshot: &Snapshot) -> NodeView {
+pub(super) fn watcher(snapshot: &Snapshot) -> NodeView {
     let view = &snapshot.watcher;
     let facts = vec![
         ("passes", view.evaluations.to_string()),
@@ -250,7 +164,7 @@ fn watcher(snapshot: &Snapshot) -> NodeView {
     node(Node::Watcher, "Watcher", state, reason, facts)
 }
 
-fn executioner(snapshot: &Snapshot) -> NodeView {
+pub(super) fn executioner(snapshot: &Snapshot) -> NodeView {
     let view = &snapshot.execution;
     let facts = vec![
         ("open", view.open_boxes.to_string()),
@@ -296,7 +210,7 @@ fn executioner(snapshot: &Snapshot) -> NodeView {
     node(Node::Executioner, "Executioner", state, reason, facts)
 }
 
-fn broker(snapshot: &Snapshot) -> NodeView {
+pub(super) fn broker(snapshot: &Snapshot) -> NodeView {
     let market = snapshot
         .market
         .as_ref()
@@ -319,18 +233,49 @@ fn broker(snapshot: &Snapshot) -> NodeView {
     )
 }
 
-fn collector() -> NodeView {
-    node(
-        Node::Collector,
-        "Collector",
-        NodeState::NotBuilt,
-        "outcomes are journaled and readable on the telemetry page, but nothing projects them \
-         to PostgreSQL or Telegram yet",
-        Vec::new(),
-    )
+pub(super) fn collector(snapshot: &Snapshot) -> NodeView {
+    let view = &snapshot.collector;
+    let backlog = view.journal_records.saturating_sub(view.projected_records);
+    let facts = vec![
+        ("notified to", format!("seq {}", view.notified_seq)),
+        (
+            "projected",
+            format!("{} of {}", view.projected_records, view.journal_records),
+        ),
+        ("rows written", view.rows_written.to_string()),
+        ("notices sent", view.notices_sent.to_string()),
+    ];
+    let (state, reason) = if let Some(error) = &view.projection_error {
+        (
+            NodeState::Degraded,
+            format!("{backlog} records wait for PostgreSQL: {error}"),
+        )
+    } else if let Some(error) = &view.notice_error {
+        (
+            NodeState::Degraded,
+            format!("a notification is held for retry: {error}"),
+        )
+    } else if view.runs == 0 {
+        (
+            NodeState::Waiting,
+            "nothing has been journaled to collect yet".to_owned(),
+        )
+    } else if !view.database_configured {
+        (
+            NodeState::Ready,
+            "outcomes are announced; with no database the journal stays the only history"
+                .to_owned(),
+        )
+    } else {
+        (
+            NodeState::Ready,
+            "every journaled record is projected".to_owned(),
+        )
+    };
+    node(Node::Collector, "Collector", state, reason, facts)
 }
 
-fn database(snapshot: &Snapshot) -> NodeView {
+pub(super) fn database(snapshot: &Snapshot) -> NodeView {
     let health = snapshot.storage.database;
     let facts = vec![("health", health.label().to_owned())];
     let (state, reason) = match health {
@@ -341,7 +286,7 @@ fn database(snapshot: &Snapshot) -> NodeView {
     node(Node::Database, "PostgreSQL", state, reason, facts)
 }
 
-fn session(snapshot: &Snapshot) -> NodeView {
+pub(super) fn session(snapshot: &Snapshot) -> NodeView {
     let exposed = snapshot.execution.open_boxes + snapshot.execution.unresolved_boxes;
     let Some(market) = snapshot.market.as_ref() else {
         return node(Node::Session, "Session", NodeState::Waiting, "", Vec::new());
@@ -367,59 +312,3 @@ fn session(snapshot: &Snapshot) -> NodeView {
     };
     node(Node::Session, "Session", state, reason, facts)
 }
-
-fn edges(snapshot: &Snapshot) -> Vec<EdgeView> {
-    let execution = &snapshot.execution;
-    let commands = execution.entries_accepted
-        + execution.entries_refused_duplicate
-        + execution.entries_refused_draining
-        + execution.exits_accepted
-        + execution.exits_refused_unknown
-        + execution.commands_refused_stopped
-        + execution.commands_refused_live_off;
-    let outcomes = execution.entries_established
-        + execution.entries_aborted
-        + execution.exits_settled
-        + execution.unwinds_flattened;
-    let edge = |from, to, carries, count| EdgeView {
-        from,
-        to,
-        carries,
-        count,
-    };
-    vec![
-        edge(
-            Node::Feed,
-            Node::Selector,
-            "frames",
-            Some(snapshot.feed.frames),
-        ),
-        edge(
-            Node::Selector,
-            Node::Watcher,
-            "snapshots",
-            Some(snapshot.evaluation.captures),
-        ),
-        edge(Node::MarginSense, Node::Watcher, "headroom", None),
-        edge(
-            Node::Watcher,
-            Node::Selector,
-            "recentre",
-            Some(snapshot.evaluation.recentres),
-        ),
-        edge(
-            Node::Watcher,
-            Node::Executioner,
-            "proposals and exits",
-            Some(commands),
-        ),
-        edge(Node::Executioner, Node::Watcher, "outcomes", Some(outcomes)),
-        edge(Node::Executioner, Node::Broker, "orders", None),
-        edge(Node::Executioner, Node::Collector, "journal", None),
-        edge(Node::Collector, Node::Database, "projections", None),
-    ]
-}
-
-#[cfg(test)]
-#[path = "../../../tests/server/state/runtime.rs"]
-mod tests;

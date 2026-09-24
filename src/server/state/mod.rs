@@ -1,3 +1,4 @@
+pub(crate) mod collector;
 pub(crate) mod execution;
 pub(crate) mod lifecycle;
 pub(crate) mod profiles;
@@ -42,6 +43,7 @@ pub(crate) struct EngineState {
     login_request: Arc<AtomicU8>,
     login_signal: Arc<Notify>,
     control_signal: Arc<Notify>,
+    execution_signal: Arc<Notify>,
     holidays: Arc<Holidays>,
     journal: Arc<Journal>,
     database: Arc<Database>,
@@ -89,6 +91,7 @@ impl EngineState {
             login_request: Arc::new(AtomicU8::new(0)),
             login_signal: Arc::new(Notify::new()),
             control_signal: Arc::new(Notify::new()),
+            execution_signal: Arc::new(Notify::new()),
             holidays: Arc::new(holidays),
             journal: Arc::new(Journal::detached()),
             database: Arc::new(Database::from_env()),

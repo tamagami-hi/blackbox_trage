@@ -4,7 +4,7 @@ import { Facts, Panel } from "../components/Panel";
 import { Cycles } from "../panels/trades/Cycles";
 import { Postbacks } from "../panels/trades/Postbacks";
 import { useEngine } from "../stores/engine";
-import type { TradeDay } from "../types/api";
+import type { CollectorView, TradeDay } from "../types/api";
 
 const TODAY = "";
 
@@ -44,9 +44,32 @@ function count(read: TradeDay, state: string): number {
   return read.cycles.filter((cycle) => cycle.state === state).length;
 }
 
+function projection(collector: CollectorView | null): string {
+  if (collector === null || collector.runs === 0) {
+    return "nothing collected yet";
+  }
+  if (!collector.database_configured) {
+    return "no database is configured; the journal is the only history";
+  }
+  if (collector.projection_error !== null) {
+    return `${collector.journal_records - collector.projected_records} records wait: ${collector.projection_error}`;
+  }
+  return `${collector.projected_records} of ${collector.journal_records} records of ${collector.day ?? "today"}`;
+}
+
+function notices(collector: CollectorView | null): string {
+  if (collector === null || collector.runs === 0) {
+    return "nothing collected yet";
+  }
+  return collector.notice_error === null
+    ? `sent through record ${collector.notified_seq}`
+    : `held for retry: ${collector.notice_error}`;
+}
+
 export function TradeTelemetry() {
   const [day, setDay] = useState(TODAY);
   const { read, problem } = useTradeDay(day);
+  const collector = useEngine((store) => store.snapshot?.collector ?? null);
 
   return (
     <div className="grid">
@@ -73,6 +96,8 @@ export function TradeTelemetry() {
               tight
               rows={[
                 ["journal", `${read.day} · ${read.journal_records} records`],
+                ["projected to PostgreSQL", projection(collector)],
+                ["trade notifications", notices(collector)],
                 ["boxes", String(read.cycles.length)],
                 ["closed", String(count(read, "closed"))],
                 ["aborted", String(count(read, "aborted"))],

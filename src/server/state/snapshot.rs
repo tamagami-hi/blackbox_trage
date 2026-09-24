@@ -15,6 +15,7 @@ use crate::pipeline::Pipeline;
 use crate::storage::activity::Severity;
 use crate::storage::db::Health;
 
+use super::collector::CollectorView;
 use super::execution::ExecutionView;
 use super::runtime::RuntimeView;
 use super::views::{
@@ -40,6 +41,7 @@ pub(crate) struct Snapshot {
     pub(crate) evaluation: EvaluationView,
     pub(crate) watcher: WatcherView,
     pub(crate) execution: ExecutionView,
+    pub(crate) collector: CollectorView,
     pub(crate) profiles_view: ProfilesView,
     pub(crate) login: LoginView,
     pub(crate) market: Option<MarketView>,
@@ -79,6 +81,7 @@ impl Snapshot {
             evaluation: EvaluationView::default(),
             watcher: WatcherView::default(),
             execution: ExecutionView::default(),
+            collector: CollectorView::default(),
             profiles_view: ProfilesView::default(),
             market: None,
             metrics: None,

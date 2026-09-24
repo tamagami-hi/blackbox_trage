@@ -1,5 +1,6 @@
 import type {
   CatalogView,
+  CollectorView,
   EngineEvent,
   EvaluationView,
   ExecutionView,
@@ -485,6 +486,24 @@ export function runtimeView(overrides: Partial<RuntimeView> = {}): RuntimeView {
   };
 }
 
+export function collectorView(overrides: Partial<CollectorView> = {}): CollectorView {
+  return {
+    runs: 1,
+    day: "2026-09-17",
+    database_configured: true,
+    journal_records: 0,
+    projected_records: 0,
+    projections: 1,
+    rows_written: 0,
+    projected_at_ms: 1_700_000_000_000,
+    projection_error: null,
+    notified_seq: 0,
+    notices_sent: 0,
+    notice_error: null,
+    ...overrides,
+  };
+}
+
 export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
   return {
     version: "0.1.0",
@@ -502,6 +521,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     evaluation: evaluation(),
     watcher: watcherView(),
     execution: executionView(),
+    collector: collectorView(),
     profiles_view: profilesView(),
     login: login(),
     market: market(),

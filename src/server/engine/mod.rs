@@ -101,6 +101,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer) -> Result<()> {
                 println!("End-of-day reset for {label}; releasing the feed and the universe.");
                 schedule::report_unflat_reset(&engine, &label);
                 drain_day(&engine, &label).await;
+                crate::collector::task::collect(&engine, &label).await;
                 execution = None;
                 engine.session_reset(&label);
                 engine.journal_sweep();
