@@ -22,6 +22,10 @@ import type {
   StreamFrame,
   TradeCycle,
   TradeDay,
+  RuntimeEdgeView,
+  RuntimeNode,
+  RuntimeNodeView,
+  RuntimeView,
 } from "../../src/types/api";
 
 export function catalog(overrides: Partial<CatalogView> = {}): CatalogView {
@@ -428,6 +432,59 @@ export function executionView(overrides: Partial<ExecutionView> = {}): Execution
   };
 }
 
+const RUNTIME_LABELS: Record<RuntimeNode, string> = {
+  feed: "Feed",
+  selector: "Selector",
+  margin_sense: "Margin Sense",
+  watcher: "Watcher",
+  executioner: "Executioner",
+  broker: "Dhan Broker",
+  collector: "Collector",
+  database: "PostgreSQL",
+  session: "Session",
+};
+
+export function runtimeNode(
+  node: RuntimeNode,
+  overrides: Partial<RuntimeNodeView> = {},
+): RuntimeNodeView {
+  return {
+    node,
+    label: RUNTIME_LABELS[node],
+    state: node === "broker" || node === "collector" ? "not_built" : "active",
+    reason: `${RUNTIME_LABELS[node]} reason`,
+    facts: [["fact", `${node} value`]],
+    ...overrides,
+  };
+}
+
+export function runtimeEdge(
+  from: RuntimeNode,
+  to: RuntimeNode,
+  count: number | null,
+): RuntimeEdgeView {
+  return { from, to, carries: `${from} to ${to}`, count };
+}
+
+export function runtimeView(overrides: Partial<RuntimeView> = {}): RuntimeView {
+  return {
+    mode: "paper",
+    nodes: (Object.keys(RUNTIME_LABELS) as RuntimeNode[]).map((node) => runtimeNode(node)),
+    edges: [
+      runtimeEdge("feed", "selector", 10),
+      runtimeEdge("selector", "watcher", 5),
+      runtimeEdge("margin_sense", "watcher", null),
+      runtimeEdge("watcher", "selector", 0),
+      runtimeEdge("watcher", "executioner", 0),
+      runtimeEdge("executioner", "watcher", 0),
+      runtimeEdge("executioner", "broker", null),
+      runtimeEdge("executioner", "collector", null),
+      runtimeEdge("collector", "database", null),
+    ],
+    ...overrides,
+  };
+}
+
 export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
   return {
     version: "0.1.0",
@@ -455,6 +512,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
       database: "ready",
       database_label: "ready",
     },
+    runtime: runtimeView(),
     pipeline: pipeline(),
     events: [engineEvent()],
     ...overrides,

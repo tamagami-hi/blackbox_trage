@@ -2,9 +2,11 @@ export * from "./profile";
 export * from "./evaluation";
 export * from "./execution";
 export * from "./trades";
+export * from "./runtime";
 import type { ProfilesView } from "./profile";
 import type { EvaluationView, WatcherView } from "./evaluation";
 import type { ExecutionView } from "./execution";
+import type { RuntimeView } from "./runtime";
 
 export type Phase =
   | "starting"
@@ -298,6 +300,7 @@ export interface Snapshot {
   metrics: MetricsView | null;
   switches: SwitchView[];
   storage: StorageView;
+  runtime: RuntimeView;
   pipeline: Pipeline;
   events: EngineEvent[];
 }

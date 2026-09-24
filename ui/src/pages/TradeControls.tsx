@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Panel } from "../components/Panel";
+import { RuntimeFlow } from "../flowchart/RuntimeFlow";
 import { Pill } from "../components/Pill";
 import { EntryControls } from "../panels/controls/EntryControls";
 import { ExecutionBook } from "../panels/controls/ExecutionBook";
@@ -159,6 +160,7 @@ export function TradeControls() {
           )}
         </div>
         <div className="trade-column">
+          <RuntimeFlow />
           <LiveEvaluation />
           <ExecutionBook />
         </div>

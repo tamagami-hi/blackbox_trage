@@ -16,6 +16,7 @@ use crate::storage::activity::Severity;
 use crate::storage::db::Health;
 
 use super::execution::ExecutionView;
+use super::runtime::RuntimeView;
 use super::views::{
     CatalogView, EvaluationView, Event, EventKind, FeedView, LoginView, MAX_EVENTS, MarketView,
     Phase, ProfilesView, StorageView, WatcherView,
@@ -45,6 +46,7 @@ pub(crate) struct Snapshot {
     pub(crate) metrics: Option<MetricsView>,
     pub(crate) switches: Vec<SwitchView>,
     pub(crate) storage: StorageView,
+    pub(crate) runtime: RuntimeView,
     #[serde(skip)]
     pub(crate) settings: Settings,
     #[serde(skip)]
@@ -86,6 +88,7 @@ impl Snapshot {
                 database: Health::Disabled,
                 database_label: Health::Disabled.label(),
             },
+            runtime: RuntimeView::default(),
             settings: Settings::default(),
             profiles: Profiles::default(),
             latency: Latency::default(),

@@ -1,0 +1,180 @@
+.runtime-scroll {
+  overflow-x: auto;
+}
+
+.runtime-flow {
+  min-width: 520px;
+}
+
+.runtime-node {
+  cursor: pointer;
+}
+
+.runtime-flow .node-fact {
+  fill: var(--dim);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.runtime-node .dot,
+.runtime-list .dot {
+  fill: #3b414a;
+  background: #3b414a;
+}
+
+.runtime-node[data-state="active"] .node-box {
+  stroke: rgba(88, 166, 255, 0.55);
+  fill: rgba(88, 166, 255, 0.08);
+}
+
+.runtime-node[data-state="ready"] .node-box {
+  stroke: rgba(63, 185, 80, 0.45);
+  fill: rgba(63, 185, 80, 0.06);
+}
+
+.runtime-node[data-state="degraded"] .node-box,
+.runtime-node[data-state="recovering"] .node-box {
+  stroke: rgba(210, 153, 34, 0.55);
+  fill: rgba(210, 153, 34, 0.07);
+}
+
+.runtime-node[data-state="halted"] .node-box {
+  stroke: rgba(248, 81, 73, 0.5);
+  fill: rgba(248, 81, 73, 0.07);
+}
+
+.runtime-node[data-state="blocked"] .node-box {
+  stroke: #2a2f37;
+  fill: #14161b;
+}
+
+.runtime-node[data-state="not_built"] .node-box {
+  stroke: var(--faint);
+  stroke-dasharray: 4 4;
+  fill: transparent;
+}
+
+.runtime-node[data-state="blocked"] .node-label,
+.runtime-node[data-state="not_built"] .node-label {
+  fill: var(--blocked);
+}
+
+.runtime-node[data-state="active"] .dot,
+.runtime-list [data-state="active"] .dot {
+  fill: var(--running);
+  background: var(--running);
+}
+
+.runtime-node[data-state="ready"] .dot,
+.runtime-list [data-state="ready"] .dot {
+  fill: var(--done);
+  background: var(--done);
+}
+
+.runtime-node[data-state="degraded"] .dot,
+.runtime-node[data-state="recovering"] .dot,
+.runtime-list [data-state="degraded"] .dot,
+.runtime-list [data-state="recovering"] .dot {
+  fill: var(--warn);
+  background: var(--warn);
+}
+
+.runtime-node[data-state="halted"] .dot,
+.runtime-list [data-state="halted"] .dot {
+  fill: var(--failed);
+  background: var(--failed);
+}
+
+.runtime-node[data-state="blocked"] .dot,
+.runtime-list [data-state="blocked"] .dot {
+  fill: var(--blocked);
+  background: var(--blocked);
+}
+
+.runtime-node[data-state="active"] .dot,
+.runtime-node[data-state="recovering"] .dot {
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.runtime-edge line {
+  stroke: #2a2f37;
+  stroke-width: 1.25;
+}
+
+.runtime-edge[data-state="untracked"] line {
+  stroke-dasharray: 2 4;
+}
+
+.runtime-edge[data-state="flowing"] line {
+  stroke: var(--running);
+  stroke-dasharray: 5 4;
+  animation: flow 0.7s linear infinite;
+}
+
+.runtime-edge text {
+  fill: var(--blocked);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.runtime-arrow {
+  fill: #2a2f37;
+}
+
+.runtime-arrow.flowing {
+  fill: var(--running);
+}
+
+.runtime-scroll[data-frozen="true"] {
+  opacity: 0.55;
+}
+
+.runtime-scroll[data-frozen="true"] * {
+  animation: none !important;
+}
+
+.runtime-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: var(--space-3) 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.runtime-list button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--rule);
+  background: var(--nested);
+  color: var(--text);
+  font-size: var(--fs-micro);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.runtime-list button[aria-pressed="true"] {
+  border-color: var(--running);
+}
+
+.runtime-list .dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.runtime-detail p {
+  margin: 0 0 var(--space-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .runtime-edge[data-state="flowing"] line,
+  .runtime-node .dot {
+    animation: none;
+  }
+}

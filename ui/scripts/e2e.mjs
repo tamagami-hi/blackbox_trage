@@ -181,6 +181,14 @@ async function wide(page) {
     layout.run !== null && layout.live !== null && layout.live.left > layout.run.right,
   );
   check("no horizontal scroll at 1600px", layout.overflow <= 0, `overflow ${layout.overflow}px`);
+  const nodes = await page.locator(".runtime-node").evaluateAll((all) =>
+    all.map((node) => node.getAttribute("data-state")),
+  );
+  check(
+    "the engine flow draws all nine nodes with a state from the engine",
+    nodes.length === 9 && nodes.every((state) => state !== null && state !== ""),
+    nodes.join(" "),
+  );
 }
 
 async function narrow(page) {

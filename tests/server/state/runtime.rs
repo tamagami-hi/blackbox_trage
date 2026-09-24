@@ -1,0 +1,118 @@
+use super::*;
+
+use crate::market::calendar::Holidays;
+use crate::server::state::now_millis;
+
+fn derived() -> (Snapshot, i64) {
+    let now = now_millis();
+    let mut snapshot = Snapshot::new(now);
+    snapshot.derive(now, &Holidays::default());
+    (snapshot, now)
+}
+
+fn state_of(view: &RuntimeView, wanted: Node) -> NodeState {
+    view.nodes
+        .iter()
+        .find(|entry| entry.node == wanted)
+        .map(|entry| entry.state)
+        .expect("every node is published")
+}
+
+#[test]
+fn nothing_that_is_not_built_reads_as_ready() {
+    let (snapshot, now) = derived();
+    let view = of(&snapshot, now);
+
+    assert_eq!(state_of(&view, Node::Broker), NodeState::NotBuilt);
+    assert_eq!(state_of(&view, Node::Collector), NodeState::NotBuilt);
+    let orders = view
+        .edges
+        .iter()
+        .find(|edge| edge.to == Node::Broker)
+        .expect("the broker edge is drawn");
+    assert_eq!(
+        orders.count, None,
+        "paper must not carry a counter the console could animate on the broker path"
+    );
+}
+
+#[test]
+fn a_connected_feed_that_has_gone_silent_is_degraded_not_active() {
+    let (mut snapshot, now) = derived();
+    snapshot.feed.connected = true;
+    snapshot.feed.last_frame_at_ms = Some(now - FEED_SILENCE_LIMIT_MS as i64 - 1_000);
+
+    assert_eq!(
+        state_of(&of(&snapshot, now), Node::Feed),
+        NodeState::Degraded
+    );
+
+    snapshot.feed.last_frame_at_ms = Some(now - 100);
+    assert_eq!(state_of(&of(&snapshot, now), Node::Feed), NodeState::Active);
+}
+
+#[test]
+fn the_kill_switch_halts_every_node_it_governs() {
+    let (mut snapshot, now) = derived();
+    snapshot.feed.connected = true;
+    snapshot.feed.last_frame_at_ms = Some(now);
+    snapshot.watcher.configured = true;
+    snapshot.watcher.run_state = "running";
+    snapshot.settings.kill_switch = true;
+
+    let view = of(&snapshot, now);
+    for halted in [Node::Feed, Node::Watcher, Node::Session] {
+        assert_eq!(state_of(&view, halted), NodeState::Halted, "{halted:?}");
+    }
+}
+
+#[test]
+fn unresolved_exposure_outranks_an_open_book() {
+    let (mut snapshot, now) = derived();
+    snapshot.execution.recovered = true;
+    snapshot.execution.open_boxes = 2;
+    snapshot.execution.unresolved_boxes = 1;
+
+    assert_eq!(
+        state_of(&of(&snapshot, now), Node::Executioner),
+        NodeState::Recovering
+    );
+}
+
+#[test]
+fn a_box_open_after_the_close_is_degraded_rather_than_waiting() {
+    let (mut snapshot, now) = derived();
+    if let Some(market) = snapshot.market.as_mut() {
+        market.state = MarketState::PostClose;
+    }
+    snapshot.execution.open_boxes = 1;
+
+    assert_eq!(
+        state_of(&of(&snapshot, now), Node::Session),
+        NodeState::Degraded
+    );
+
+    snapshot.execution.open_boxes = 0;
+    assert_eq!(
+        state_of(&of(&snapshot, now), Node::Session),
+        NodeState::Waiting
+    );
+}
+
+#[test]
+fn an_edge_counts_what_crossed_it_not_what_the_last_pass_saw() {
+    let (mut snapshot, now) = derived();
+    snapshot.execution.entries_established = 3;
+    snapshot.execution.entries_aborted = 1;
+    snapshot.execution.exits_settled = 2;
+    snapshot.execution.unwinds_flattened = 1;
+    snapshot.watcher.proposals = 5;
+
+    let view = of(&snapshot, now);
+    let outcomes = view
+        .edges
+        .iter()
+        .find(|edge| edge.from == Node::Executioner && edge.to == Node::Watcher)
+        .expect("the acknowledgement path is drawn");
+    assert_eq!(outcomes.count, Some(7));
+}

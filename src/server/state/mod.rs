@@ -1,6 +1,7 @@
 pub(crate) mod execution;
 pub(crate) mod lifecycle;
 pub(crate) mod profiles;
+pub(crate) mod runtime;
 pub(crate) mod snapshot;
 pub(crate) mod telemetry;
 pub(crate) mod views;
@@ -151,14 +152,14 @@ impl EngineState {
 
     pub(crate) fn snapshot(&self) -> Snapshot {
         let mut snapshot = self.sender.borrow().clone();
-        snapshot.derive(now_millis(), &self.holidays);
-        snapshot.set_storage(self.journal.is_attached(), self.database.health());
+        self.derive_into(&mut snapshot, now_millis());
         snapshot
     }
 
     pub(crate) fn derive_into(&self, snapshot: &mut Snapshot, now_ms: i64) {
         snapshot.derive(now_ms, &self.holidays);
         snapshot.set_storage(self.journal.is_attached(), self.database.health());
+        snapshot.runtime = runtime::of(snapshot, now_ms);
     }
 
     fn update(&self, apply: impl FnOnce(&mut Snapshot, i64)) {
