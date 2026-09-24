@@ -98,17 +98,14 @@ cargo run -- --catalog     # build and write the subscription list, no login
 cargo run -- --dhan-login  # force a fresh login
 cargo run -- --totp        # print the current 2FA code and its remaining validity
 cargo run -- --box-math    # print the charge card and the box arithmetic, no login
-cargo run -- --box-scan    # benchmark a full band scan over a synthetic universe
+cargo run --release -- --box-scan  # benchmark a full band scan; target 5 ms on two cores
 cargo run -- --paper-box   # walk one paper box through the execution journal, no login
 cargo run -- --order-wire  # print the four POST /orders bodies for one box, no login
 cargo run -- --order-reads # read today's order and trade books, needs a cached session
 ```
 
-Configuration lives in `.env`. Paths resolve at runtime against `BLACKBOX_HOME`, which
-defaults to the current working directory — so `cargo run` from the repository root finds
-`.env`, `data/` and `ui/dist` as expected, and a container sets `BLACKBOX_HOME=/app`. A
-missing `.env` is not an error: environment variables injected directly take precedence
-anyway, which is how the container is configured.
+`--box-scan` only means something in a release build; a debug build's timings say
+nothing about the deployed binary.
 
 `--catalog` needs no credentials and no browser. The instrument master is a public
 download, so the subscription set can be inspected before anything connects.
@@ -116,8 +113,10 @@ download, so the subscription set can be inspected before anything connects.
 `--box-math` needs nothing at all. It prints the versioned charge card head by head, the
 entry and exit fixtures with their verdicts, and one depth-walked box priced both long and
 short, checking the fast five-level walk against a deliberately slow unit-by-unit oracle
-before it prints. The charge rates in it are **not** confirmed against a Dhan contract
-note, which is why the card version says so and why nothing may be priced from them yet.
+before it prints. The charge rates are the published statutory rates, held in the profile
+and **not** confirmed against a Dhan contract note, which is why the card prints that
+warning under its version and why nothing may be priced from them yet. The version is a
+fingerprint of the values, so two cards with the same version carry the same rates.
 
 `--paper-box` needs nothing either. It drives one paper box from durable intent through
 dispatch, paper fills, establishment, a converged exit and settlement, then a second box
@@ -144,6 +143,47 @@ and the per-order lookups actually returned, and measures the one thing that blo
 accounting: whether `exchangeTradeId` can deduplicate a fill. The vendor's own sample gives
 it the same value as `exchangeOrderId`, so on that evidence it cannot.
 
+### Toolchain and verification
+
+The engine builds with **Rust 1.98** (edition 2024), the same toolchain the image's
+`rust:1.98-slim-bookworm` stage uses; the console builds with Node 24. Use the same
+version locally: an older clippy fires lints this code does not trip on 1.98, and
+`-D warnings` turns them into failures. `.cargo/config.toml` compiles for
+`x86-64-v3`, so the binary needs a host with AVX2.
+
+Run the whole sweep at every boundary:
+
+```sh
+cargo fmt --check
+cargo test --offline
+cargo clippy --all-targets --offline -- -D warnings
+cd ui && npm run typecheck && npm test && npm run build
+```
+
+### Configuration
+
+Configuration lives in `.env`. Paths resolve at runtime against `BLACKBOX_HOME`, which
+defaults to the current working directory — so `cargo run` from the repository root finds
+`.env`, `data/` and `ui/dist` as expected, and a container sets `BLACKBOX_HOME=/app`. A
+missing `.env` is not an error: environment variables injected directly take precedence
+anyway, which is how the container is configured.
+
+`.env.example` lists every variable the engine reads, with the reasoning for each. Beyond
+the Dhan credentials under [Authentication](#authentication):
+
+| variable | purpose |
+| --- | --- |
+| `BLACKBOX_HTTP_PORT`, `BLACKBOX_HTTP_ADDR` | the one listener; keep the port line above the address line, because the dotenv reader expands `${…}` only from what it has already read |
+| `BLACKBOX_PUBLISH_INTERVAL_MS` | the stream's publish cap, default 250 |
+| `DATABASE_URL` | PostgreSQL for the Collector and the end-of-day drain; empty runs file-only and reports storage as degraded |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | the deployed stack's database container |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | outbound notices; both empty disables them |
+
+With no profile applied the engine connects, subscribes and captures, but evaluates
+nothing: every threshold is an operator decision and none has a default. Save one with
+`POST /api/profiles/{name}`, then activate it with `POST /api/profiles/{name}/apply`
+carrying `expected_active_revision`.
+
 ## Containers
 
 ```sh
@@ -165,22 +205,46 @@ The published port comes from `BLACKBOX_HTTP_PORT`, bound to `127.0.0.1` on the 
 container listens on `0.0.0.0` inside its own network namespace, so the one variable sets
 both sides and the port is never reachable from outside the box directly.
 
-State lives in the `engine-data` named volume mounted at `/app/data`, holding the dated
-instrument masters and the session file. Use a named volume rather than a bind mount:
-the container runs as uid 10001, and a host bind mount would carry the host's ownership
-and fail to write.
+State lives in the `engine-data` named volume mounted at `/app/data`: the dated instrument
+masters and subscription lists, the session file, the persisted switches, the holiday
+list, the activity journal, and the execution journals with the Collector's cursors. Use
+a named volume rather than a bind mount: the container runs as uid 10001, and a host bind
+mount would carry the host's ownership and fail to write.
+
+**Saved profiles are not in that volume.** `profiles.json` resolves to
+`BLACKBOX_HOME/profiles.json`, not under `data/`, so in a container it is written to
+`/app/profiles.json` in the container's own writable layer and does not survive the
+container being recreated.
+
+`compose.yaml` at the root runs the engine alone, for local use. The deployed stack,
+`release_manager/stacks/algo_engine/compose.algo_engine.yml`, runs four services: the
+engine, PostgreSQL on an internal network, the `login` browser sidecar, and Caddy.
 
 ## Deployment
 
 `release_manager/` holds the deployment pipeline. See `release_manager/README.md`.
 
+The same stack runs on two hosts against different broker accounts, and every command
+that touches a host needs a selector — there is no default host, and a command without
+one fails closed:
+
+| selector | instance | serves |
+| --- | --- | --- |
+| `--centrum` | `algo_centrum` | `algogon.xyz`, `www`, `console.algogon.xyz` |
+| `--centrum2` | `algo_centrum_2` | `console.gtsalgoresearch.online` only |
+| `--all` | both, in order | |
+
 ```sh
-./release_manager/provision.sh --engine   # once per host
-./release_manager/export.sh    --engine   # build + stage a bundle
-./release_manager/deploy.sh    --engine   # upload + deploy
-./release_manager/status.sh    --engine   # local vs live
-./release_manager/rollback.sh  --engine --list
+./release_manager/provision.sh --engine --centrum   # once per host
+./release_manager/export.sh    --engine --centrum   # build + stage a bundle for that host
+./release_manager/deploy.sh    --engine --centrum   # upload + deploy
+./release_manager/deploy.sh    --engine --all       # both hosts, in order
+./release_manager/status.sh    --engine --centrum   # local vs live, read-only
+./release_manager/rollback.sh  --engine --centrum --list
 ```
+
+A bundle is built for one host, because the edge configuration differs per box even
+though the engine image does not.
 
 Images are built here and shipped as tarballs; the VPS never compiles anything. Every
 remote path comes from `release_manager/stacks/algo_engine/paths.json`, which is the sole
@@ -208,9 +272,10 @@ the browser talks to a single origin and no CORS or second web server is involve
 | `/api/profiles/{name}` | GET the latest saved revision; POST saves a new one without activating it |
 | `/api/profiles/{name}/apply` | POST, activates an exact revision, carrying the revision it expects to replace |
 | `/api/activity` | GET, the day's activity journal |
+| `/api/trades?day=YYYY-MM-DD` | GET, one day's trade cycles read from the execution journal, today when `day` is absent; a journal that will not replay reports its damage rather than an empty day |
 | `/api/execution/{intent}/unwind` | POST, asks the Executioner to offset a box's residual legs; the SSE frame carries the result back |
 | `/dhan/callback` | the OAuth callback, at the path taken from `DHAN_REDIRECT_URL` |
-| `/dhan/order-updates` | POST, journals Dhan order postbacks verbatim |
+| `/dhan/order-updates` | POST, journals Dhan order postbacks verbatim, at the path taken from `DHAN_POSTBACK_URL` |
 | `/robots.txt` | disallows everything, naming the AI crawlers that ignore wildcards |
 | anything else | the built console from `ui/dist`, falling back to `index.html` |
 
@@ -243,12 +308,13 @@ The engine still processes every feed frame; only the wire is rate-limited. The 
 is chosen for the two-core deployment target rather than for a workstation.
 
 `/api/state` and `/api/stream` have **no authentication in the engine**. Access control
-lives at the edge: `console.algogon.xyz` sits behind Cloudflare Access with Google
-sign-in and a single-email Allow policy, and the container publishes its port on
-`127.0.0.1` only. Every response carries
-`X-Robots-Tag: noindex, nofollow, noarchive, nosnippet`, but that is hygiene rather than
-protection — a gate has to cover the static assets too, not only `/api`, because a
-downloadable bundle leaks the endpoint list even when the data behind it is protected.
+lives at the edge: `console.algogon.xyz` sits behind Cloudflare Access with Google sign-in
+and a single-email Allow policy, `console.gtsalgoresearch.online` behind Access with
+Google sign-in, and the container publishes its port on `127.0.0.1` only. Every response
+carries `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet`, but that is hygiene
+rather than protection — a gate has to cover the static assets too, not only `/api`,
+because a downloadable bundle leaks the endpoint list even when the data behind it is
+protected.
 
 Because Access is enforced at Cloudflare's edge rather than on the box, anyone who
 learned the origin IP could once bypass it. That is closed: the security group now
@@ -257,8 +323,12 @@ list. Port 22 stays open to any address deliberately, which is safe because
 `PasswordAuthentication` is off and login is key-only.
 
 `/dhan/callback` and `/dhan/order-updates` are the exception: Dhan's servers call them and
-cannot authenticate, so they must stay reachable. That is why the console belongs on a
-separate hostname rather than behind a path rule on the same one.
+cannot authenticate, so they must stay reachable. On `algo_centrum` they live on the
+public apex, which is why that console has its own hostname rather than a path rule on
+the same one. `algo_centrum_2` owns no apex, so its callbacks sit on the console hostname
+and the exception is a second Cloudflare Access application scoped to `/dhan` with a
+Bypass policy. Without it a consent flow on that host hangs rather than failing; see
+`Caddyfile.centrum2`.
 
 The engine also records a bounded ring of discrete events — phase changes, login attempts,
 disconnects, postbacks — on the snapshot. Coalescing skips intermediate states rather than
@@ -277,6 +347,19 @@ npm run typecheck
 npm run dev        # port 5179, proxying /api, /health and /ready to the engine
 ```
 
+The end-to-end check boots the real debug binary in a temporary `BLACKBOX_HOME` on a
+random port, with no credentials, and drives the console in Chromium:
+
+```sh
+cargo build && (cd ui && npm run build && npm run e2e)
+```
+
+It must never be pointed at a real `data/`. Playwright is a local install that is not
+declared in `package.json`, so `npm ci` removes it; reinstall it when it goes missing.
+
+The console has three pages, chosen by the top bar without a router: Engine Master
+Control, Trade Controls with the live engine flowchart, and Trade Telemetry.
+
 The engine serves `ui/dist` when it exists and says it is serving the API only when it
 does not, so the console is optional to the process rather than a startup dependency.
 
@@ -289,11 +372,12 @@ serves in production, application code never contains an absolute URL.
 
 ## Public site
 
-`https://algogon.xyz` is live, served by Caddy as a second service in the deployed
-stack with automatic Let's Encrypt TLS. Content lives in `web/` and is versioned with
-the release. It is static only — no account, position or strategy data is exposed, and
-nothing is proxied to the engine. `web/` is the public page; `ui/` is the operator
-console, which is not published there. See `release_manager/README.md`.
+`https://algogon.xyz` is live, served by the stack's Caddy service on `algo_centrum` with
+automatic Let's Encrypt TLS. `algo_centrum_2` serves no public page, and `web/` is not
+staged into its bundle. Content lives in `web/` and is versioned with the release. It is
+static only — no account, position or strategy data is exposed, and nothing is proxied to
+the engine. `web/` is the public page; `ui/` is the operator console, which is not
+published there. See `release_manager/README.md`.
 
 Deploy to AWS `ap-south-1` (Mumbai). Dhan's infrastructure is in Mumbai, and a US region
 adds roughly 200ms round trip, which is longer than the opportunities this strategy is
@@ -302,15 +386,25 @@ looking for.
 ## Authentication
 
 There is one authentication path: Dhan's OAuth consent flow. The only variable is who
-drives the browser — an automation normally, a human as a fallback — which is an actor, not
-a mode, so there is nothing to configure.
+drives the browser — the login sidecar, or a human opening the consent URL the console
+publishes. The sidecar drives it only when `DHAN_BROWSER_URL` is set **and** the
+`broker_automated_login` switch is on; otherwise the consent URL waits for a person and a
+manual login still works.
 
 | variable | purpose |
 | --- | --- |
 | `DHAN_CLIENT_ID`, `DHAN_API_KEY`, `DHAN_API_SECRET` | the app, from the Dhan dashboard |
 | `DHAN_REDIRECT_URL` | must match the Redirect URL registered against that key |
-| `DHAN_ACCOUNT_ID`, `DHAN_ACCOUNT_PIN` | filled into Dhan's login form by the automation |
+| `DHAN_POSTBACK_URL` | where Dhan sends order updates; its path is the postback route |
+| `DHAN_ACCOUNT_ID`, `DHAN_ACCOUNT_PIN` | handed to the sidecar, which fills Dhan's login form |
 | `DHAN_TOTP_SECRET` | the base32 authenticator seed |
+| `DHAN_BROWSER_URL` | the sidecar's address; empty disables automation |
+
+An unattended login runs only inside the 08:00–08:30 IST window, however long the engine
+has been without a token, because a retry loop that ignores the clock would log in against
+the broker all day. `POST /api/dhan/login/automated` drives the sidecar at any hour,
+outside the window, but the switch must still be on, and it is refused while live
+trading is on.
 
 A token lasts 24 hours and is saved under `data/sessions/`. Startup reuses a saved session
 when it is still valid, and only reuses it when its recorded client ID and API key match
@@ -333,16 +427,21 @@ seed once it is set.
 
 `POST /api/dhan/login` forces a fresh login on demand and interrupts the retry backoff.
 
-### Running the login in a container
+### The login sidecar
 
-The browser step cannot run inside the engine image: Chromium is 300–500 MB resident and
-the deployment target has 1 GB. It belongs in a separate container that lives for the
-length of one login and then exits, and the engine passes it the six TOTP digits so the
-seed never leaves the engine. That automation is not built yet.
+The browser step does not run inside the engine image. `sidecar/` is a small Node service
+that drives Dhan's consent page with Playwright; the deployed stack runs it as the `login`
+service on the pinned `mcr.microsoft.com/playwright` image, with a 512 MB memory limit
+against a measured peak of 167 MiB. The engine posts it the consent URL, the redirect URL,
+the account id, the PIN and the six TOTP digits it has just derived, so the seed never
+leaves the engine. The sidecar publishes no port: its endpoint is unauthenticated and is
+reachable only over the compose network. Its scripts are bind-mounted rather than baked
+in, so a selector broken by a change to Dhan's page is fixed with a restart, not a
+redeploy.
 
-Until it is, bootstrap by running `cargo run -- --dhan-login` where you can reach a browser
-and copying `data/sessions/dhan_oauth.json` into the volume. The container reuses it until
-it expires, which for a Dhan token means within 24 hours.
+Without the sidecar, bootstrap by running `cargo run -- --dhan-login` where you can reach a
+browser and copying `data/sessions/dhan_oauth.json` into the volume. The container reuses
+it until it expires, which for a Dhan token means within 24 hours.
 
 ## Instrument master
 
@@ -351,25 +450,34 @@ the IST trading day. If today's file is already there it is reused and no downlo
 happens, so repeated restarts cost nothing. The same date drives the option-chain expiry
 filter, so the file and the chains can never disagree about which day it is.
 
+A daily sweep keeps seven days of instrument masters and fourteen of subscription lists.
+Nothing under `data/execution/` is swept: a journal can still hold a box that carries into
+the next day.
+
 ## Layout
 
 ```
 src/
   config.rs       .env loading and BLACKBOX_HOME path resolution
-  control/        persisted switches, the profile schema, immutable revisions
+  collector/      journal to PostgreSQL projection, the Telegram outbox, the trade history read
+  control/        persisted switches, run-state authority, the profile schema, immutable revisions
   dhan_api/
-    dhan_oauth/   consent flow, the callback gate, the session file, TOTP
+    dhan_oauth/   consent flow, the callback gate, the session file, TOTP, the sidecar client
     instruments/  instrument master parsing, spot resolution, subscription pools
+    orders/       the /orders wire: typed requests, reply parsing, recovery reads; nothing sends them
     dhan_ws.rs    live feed socket, snapshot capture, watcher supervision
+    feed_packets.rs  binary feed packet decoding
+    dhan_rest_polls.rs  the spot quote poll
     instrument_dl.rs  instrument master download
-  execution/      the order side: the durable journal, its reducer, paper fills, the Executioner
+    pacing.rs     the single pacer every Dhan REST call asks first
+  execution/      the order side: the durable journal, its reducer, paper fills, the Executioner, day carry
   margin/         budget, estimate cache, admission, the Dhan provider, Margin Sense
   market/         clock, trading calendar, session windows
   market_data/    retained option state, routing, coverage, the published snapshot
   metrics/        latency rings and rate-limit consumption
   pipeline.rs     the ten startup stages and their statuses
   server/         HTTP, SSE, engine supervision, and the state every consumer reads
-  storage/        activity journal, end-of-day drain, PostgreSQL
+  storage/        activity journal, end-of-day drain, retention, PostgreSQL and its migrations
   strategy/       money, depth cost, charges, box entry and exit arithmetic, selector
   telegram/       outbound notification
   watcher/        snapshot evaluation, both measurement arms, scheduling, exit monitoring
@@ -377,15 +485,22 @@ data/
   instruments/    instrument master CSV per date (gitignored)
   subscriptions/  the subscription master list per date (gitignored)
   sessions/       saved tokens (gitignored, owner-only)
-  execution/      order postbacks and the execution journal, per day (gitignored)
-  settings.json   the five persisted control switches
-  profiles.json   saved profile revisions and which one is active
+  execution/      execution journals, order postbacks and the Collector's cursors, per day (gitignored)
+  activity/       the activity journal, per day
+  market/         holidays.txt, the trading calendar's holidays
+  settings.json   the seven persisted control switches
+profiles.json     saved profile revisions and which one is active, at BLACKBOX_HOME, not in data/
+migrations/       PostgreSQL schema, compiled into the binary
 tests/            mirrors src, for the sensitive areas only
 ui/src/           the operator console, served by the engine at its own origin
 ui/tests/         console tests mirroring ui/src
+ui/scripts/       e2e, screenshot and layout checks, driven by a local Playwright install
+sidecar/          the Playwright login service that drives Dhan's consent page
+release_manager/  build, ship and deploy for both hosts
+docs/plans/       the handoff and the plan; the source of truth for what is built
 web/              the public static page served by Caddy at algogon.xyz
 Dockerfile        console build, Rust release build, then a bare runtime layer
-compose.yaml      engine service, its data volume, and a loopback-only port
+compose.yaml      engine service, its data volume, and a loopback-only port, for local use
 ```
 
 ### Where tests live
