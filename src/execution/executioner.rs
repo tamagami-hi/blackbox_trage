@@ -241,7 +241,7 @@ impl Executioner {
         {
             self.stats.exits_settled += 1;
         } else {
-            self.unfinished(order.intent.as_ref()).await?;
+            self.unfinished(order).await?;
         }
         Ok(())
     }
@@ -276,13 +276,31 @@ impl Executioner {
         }
     }
 
-    async fn unfinished(&mut self, intent: &str) -> Result<()> {
+    async fn unfinished(&mut self, order: &ExitOrder) -> Result<()> {
+        let intent = order.intent.as_ref();
+        let charges = self
+            .book
+            .get(intent)
+            .and_then(|held| held.exit.as_ref())
+            .and_then(|attempt| {
+                super::driver::charges_of(
+                    &order.card,
+                    attempt
+                        .legs
+                        .iter()
+                        .map(|leg| (leg.intent.side, leg.turnover)),
+                )
+            })
+            .ok_or_else(|| {
+                anyhow::anyhow!("the charges on {intent}'s partial exit could not be priced")
+            })?;
         super::driver::commit(
             &mut self.journal,
             &mut self.book,
             Event::Intervention(Intervention {
                 intent: intent.to_owned(),
                 detail: "the closing book could not fill every leg at its limit".to_owned(),
+                exit_charges_units: charges.units(),
             }),
         )
         .await

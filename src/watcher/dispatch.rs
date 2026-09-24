@@ -76,7 +76,7 @@ impl Dispatch {
         })
     }
 
-    pub(super) fn exit(signal: &ExitSignal) -> ExitOrder {
+    pub(super) fn exit(&self, signal: &ExitSignal) -> ExitOrder {
         ExitOrder {
             intent: Arc::clone(&signal.intent),
             reason: signal.reason,
@@ -87,6 +87,7 @@ impl Dispatch {
             exit_charge_estimate: signal.exit_charge_estimate,
             net_pnl: signal.net_pnl,
             realisable_net: signal.realisable_net,
+            card: self.card,
         }
     }
 

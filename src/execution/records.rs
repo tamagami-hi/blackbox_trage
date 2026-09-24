@@ -203,6 +203,8 @@ pub(crate) struct Unwound {
 pub(crate) struct Intervention {
     pub(crate) intent: String,
     pub(crate) detail: String,
+    #[serde(default)]
+    pub(crate) exit_charges_units: i128,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

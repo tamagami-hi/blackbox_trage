@@ -151,6 +151,7 @@ fn closing_order(reason: ExitReason) -> ExitOrder {
         exit_charge_estimate: Money::from_rupees(200),
         net_pnl: Money::from_rupees(1_400),
         realisable_net: Money::from_rupees(1_200),
+        card: crate::strategy::fees::DHAN_NSE_OPTIONS,
     }
 }
 

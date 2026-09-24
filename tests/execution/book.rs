@@ -115,6 +115,7 @@ fn a_cancel_an_acknowledgement_and_an_intervention_all_leave_the_margin_held() {
         Event::Intervention(Intervention {
             intent: INTENT.to_owned(),
             detail: "the postback never arrived".to_owned(),
+            exit_charges_units: 0,
         }),
     ];
     for (at, event) in events.into_iter().enumerate() {
@@ -597,6 +598,17 @@ fn a_refused_record_leaves_the_book_exactly_as_it_found_it() {
             record(904, fill(0, BoxPhase::Entry, 9, 351, 999)),
         ),
         (base.clone(), record(905, dispatched(0, BoxPhase::Unwind))),
+        (
+            opened(),
+            record(
+                906,
+                Event::Intervention(Intervention {
+                    intent: INTENT.to_owned(),
+                    detail: "no exit is in progress".to_owned(),
+                    exit_charges_units: 900_000,
+                }),
+            ),
+        ),
     ];
 
     for (before, offending) in refusals {
@@ -630,4 +642,126 @@ fn exit_intent_at(attempt: u32, credit: i128) -> ExitIntent {
         net_pnl_units: 0,
         realisable_net_units: 0,
     }
+}
+
+const PARTIAL_EXIT_CHARGES: i128 = 900_000;
+
+fn partly_closed() -> Book {
+    let mut records = entry_legs_filled();
+    let next = records.len() as u64 + 1;
+    records.push(established(next));
+    let first = records.len() as u64 + 1;
+    for (seq, event) in (first..).zip([
+        Event::ExitIntent(exit_intent_at(1, exit_credit_units())),
+        dispatched(0, BoxPhase::Exit),
+        fill(0, BoxPhase::Exit, 0, 352, QUANTITY),
+        dispatched(1, BoxPhase::Exit),
+        fill(1, BoxPhase::Exit, 0, 100, 40),
+        Event::Intervention(Intervention {
+            intent: INTENT.to_owned(),
+            detail: "the closing book could not fill every leg at its limit".to_owned(),
+            exit_charges_units: PARTIAL_EXIT_CHARGES,
+        }),
+    ]) {
+        records.push(record(seq, event));
+    }
+    Book::replay(&records).expect("the partial exit replays")
+}
+
+fn partial_exit_credit() -> i128 {
+    i128::from(352 * 100_000) * i128::from(QUANTITY) - i128::from(100 * 100_000) * 40
+}
+
+#[test]
+fn a_partial_exit_offsets_the_legs_it_already_closed() {
+    let book = partly_closed();
+    let held = book.get(INTENT).expect("the box is on the book");
+
+    assert_eq!(held.state, BoxState::NeedsIntervention);
+    assert_eq!(
+        held.residual_units(),
+        [0, QUANTITY - 40, QUANTITY, QUANTITY]
+    );
+    assert_eq!(held.unwind_credit.units(), partial_exit_credit());
+    assert_eq!(held.unwind_charges.units(), PARTIAL_EXIT_CHARGES);
+    assert_eq!(held.reserved.units(), MARGIN);
+    assert_eq!(book.reservations().len(), 1);
+}
+
+#[test]
+fn an_unwind_after_a_partial_exit_cannot_close_a_leg_twice() {
+    let mut book = partly_closed();
+    let twice = record(
+        999,
+        Event::UnwindIntent(crate::execution::records::UnwindIntent {
+            intent: INTENT.to_owned(),
+            attempt: 1,
+            legs: unwind_legs([QUANTITY, QUANTITY - 40, QUANTITY, QUANTITY]),
+            reference_credit_units: 0,
+        }),
+    );
+
+    assert!(matches!(
+        book.apply(&twice),
+        Err(Refusal::Inconsistent { .. })
+    ));
+}
+
+#[test]
+fn an_unwind_to_flat_after_a_partial_exit_counts_the_exit_it_follows() {
+    let mut book = partly_closed();
+    let remaining = [0, QUANTITY - 40, QUANTITY, QUANTITY];
+    let mut seq = 500;
+    let mut apply = |book: &mut Book, event: Event| {
+        book.apply(&record(seq, event)).expect("the unwind lands");
+        seq += 1;
+    };
+    apply(
+        &mut book,
+        Event::UnwindIntent(crate::execution::records::UnwindIntent {
+            intent: INTENT.to_owned(),
+            attempt: 1,
+            legs: unwind_legs(remaining),
+            reference_credit_units: 0,
+        }),
+    );
+    for (leg, price) in [(1, 110), (2, 320), (3, 115)] {
+        apply(&mut book, dispatched(leg, BoxPhase::Unwind));
+        apply(
+            &mut book,
+            fill(leg, BoxPhase::Unwind, 0, price, remaining[leg]),
+        );
+    }
+
+    let unwind_credit = -i128::from(110 * 100_000) * i128::from(QUANTITY - 40)
+        + i128::from(320 * 100_000) * i128::from(QUANTITY)
+        - i128::from(115 * 100_000) * i128::from(QUANTITY);
+    let unwind_charges = 1_100_000;
+    let realised = partial_exit_credit() + unwind_credit
+        - filled_debit_units()
+        - 15_000_000
+        - PARTIAL_EXIT_CHARGES
+        - unwind_charges;
+    book.apply(&record(
+        seq,
+        Event::Unwound(crate::execution::records::Unwound {
+            intent: INTENT.to_owned(),
+            attempt: 1,
+            offset_units: remaining,
+            residual_units: [0; 4],
+            credit_units: unwind_credit,
+            charges_units: unwind_charges,
+            realised_net_units: Some(realised),
+        }),
+    ))
+    .expect("the box unwinds flat and the realised result counts the exit's credit and charges");
+
+    let held = book.get(INTENT).expect("the box is on the book");
+    assert_eq!(held.state, BoxState::Unwound);
+    assert_eq!(held.residual_units(), [0; 4]);
+    assert_eq!(book.reservations().len(), 0);
+    assert_eq!(
+        book.realised().realised_gains.units() - book.realised().realised_losses.units(),
+        realised
+    );
 }

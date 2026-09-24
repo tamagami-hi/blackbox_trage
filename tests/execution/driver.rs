@@ -174,6 +174,7 @@ async fn a_record_the_reducer_refuses_never_reaches_the_journal() {
         Event::Intervention(crate::execution::records::Intervention {
             intent: "never-opened".to_owned(),
             detail: "no such box".to_owned(),
+            exit_charges_units: 0,
         }),
     )
     .await;

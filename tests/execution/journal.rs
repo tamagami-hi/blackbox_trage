@@ -159,6 +159,7 @@ fn a_tail_torn_through_a_multibyte_character_is_a_torn_tail_not_a_corrupt_file()
         Event::Intervention(crate::execution::records::Intervention {
             intent: "0000-00-00-000001".to_owned(),
             detail: "the broker refused a limit of ₹351".to_owned(),
+            exit_charges_units: 0,
         }),
     ))
     .expect("the record encodes");

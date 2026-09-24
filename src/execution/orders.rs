@@ -126,6 +126,7 @@ pub(crate) struct ExitOrder {
     pub(crate) exit_charge_estimate: Money,
     pub(crate) net_pnl: Money,
     pub(crate) realisable_net: Money,
+    pub(crate) card: RateCard,
 }
 
 #[derive(Clone, Debug)]

@@ -342,7 +342,7 @@ pub(crate) async fn run(
             }
         }
         for signal in &outcome.exits {
-            dispatch.send(Command::Exit(Box::new(Dispatch::exit(signal))));
+            dispatch.send(Command::Exit(Box::new(dispatch.exit(signal))));
         }
         for (residual, legs) in &watcher.unwindable(&dispatch) {
             if let Some(order) = dispatch.unwind(&snapshot, residual, *legs) {

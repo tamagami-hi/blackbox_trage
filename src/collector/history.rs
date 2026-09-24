@@ -229,6 +229,11 @@ fn describe_box(event: &Event) -> String {
                 |net| format!("realised {}", rupees(net))
             )
         ),
+        Event::Intervention(record) if record.exit_charges_units > 0 => format!(
+            "needs intervention: {}; the exit legs that filled cost {} in charges",
+            record.detail,
+            rupees(record.exit_charges_units)
+        ),
         Event::Intervention(record) => format!("needs intervention: {}", record.detail),
         leg => describe_leg(leg).unwrap_or_default(),
     }

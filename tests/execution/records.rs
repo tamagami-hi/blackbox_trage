@@ -41,6 +41,7 @@ fn every_event_reports_the_intent_it_belongs_to() {
         Event::Intervention(Intervention {
             intent: INTENT.to_owned(),
             detail: "d".to_owned(),
+            exit_charges_units: 0,
         }),
     ];
     for event in events {
@@ -178,5 +179,6 @@ fn drain_order() -> crate::execution::orders::ExitOrder {
         exit_charge_estimate: Money::from_rupees(200),
         net_pnl: Money::from_rupees(0),
         realisable_net: Money::from_rupees(0),
+        card: crate::strategy::fees::DHAN_NSE_OPTIONS,
     }
 }

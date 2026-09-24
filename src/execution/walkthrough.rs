@@ -143,6 +143,7 @@ pub(super) async fn settle(
         exit_charge_estimate: economics.exit_charge_estimate,
         net_pnl: economics.net_pnl,
         realisable_net: economics.realisable_net,
+        card: DHAN_NSE_OPTIONS,
     };
     let settled = exit(journal, book, position.quantity, &order, session).await?;
 

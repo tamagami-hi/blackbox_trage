@@ -11,6 +11,7 @@ use crate::margin::budget::Ledger;
 use crate::strategy::box_math::{BOX_LEGS, OpenBox, realised_net};
 use crate::strategy::money::{Money, Quantity};
 
+mod intervention;
 mod unwind;
 
 #[derive(Clone, Debug, Default)]
@@ -118,12 +119,7 @@ impl Book {
             Event::Settled(event) => self.settle(record.at_ms, event),
             Event::UnwindIntent(event) => self.begin_unwind(event),
             Event::Unwound(event) => self.finish_unwind(record.at_ms, event),
-            Event::Intervention(event) => {
-                let held = self.expect(&event.intent)?;
-                held.state = BoxState::NeedsIntervention;
-                held.detail = Some(event.detail.clone());
-                Ok(())
-            }
+            Event::Intervention(event) => self.intervene(event),
         }
     }
 

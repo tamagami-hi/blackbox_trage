@@ -289,7 +289,7 @@ and whether it is handled.
 | E4 | Margin taken twice: a second box admitted before the first is journaled | Subtract in-flight margin from headroom | step 3 |
 | E5 | The feed reconnects with commands still queued | The command line outlives the Watcher, so they stay in flight | step 3 |
 | E6 | The queue is full | The command is dropped, not recorded as in flight, counted, and shown. The next pass re-derives it | step 3. Today it is only printed |
-| E7 | **An exit fills some legs and not others** | Mark the box for intervention, and offset the exit's filled units against the residual, with the exit's credit and charges counted towards the realised result. Today the unwind would sell again what the exit already sold, opening a new position in the opposite direction, and the realised figure ignores the exit's credit | step 2 |
+| E7 | **An exit fills some legs and not others** | Mark the box for intervention, and offset the exit's filled units against the residual, with the exit's credit and charges counted towards the realised result. Before step 2 the unwind sold again what the exit had already sold, opening a new position in the opposite direction, and the realised figure ignored the exit's credit | **fixed**, step 2 |
 | E8 | The same unwind sent on every pass while one is queued | Suppress it while in flight, as E2 | step 3 |
 | E9 | The kill switch or a drain while an entry is queued | Intake refuses the entry, the ticket is processed, and the box returns to evaluation. The drain then works exits only | handled (§5d of the handoff) |
 | E10 | An exit processed after the box already settled | Refused as unknown and counted (`exits_refused_unknown`) | handled |
@@ -366,7 +366,7 @@ without it.
 | Step | What | State |
 | --- | --- | --- |
 | 1 | This document; rows 19–21 in the plan's §0a | this commit |
-| 2 | A partial exit offsets the residual (E7) | planned |
+| 2 | A partial exit offsets the residual (E7) | landed |
 | 3 | Tickets, the day's command line, and the in-flight overlay (E2–E6, E8, E15) | planned |
 | 4 | A box that does not fit skips itself (§5.3); the realised ledger reaches the budget (§5.4) | planned |
 | 5 | The latency universe by stage (§7) | planned |
