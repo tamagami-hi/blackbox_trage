@@ -50,6 +50,10 @@ pub(crate) fn iso_date(day_number: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
+pub(crate) fn day_began_ms(day: &str) -> Result<i64> {
+    Ok((day_number_of(day)? * SECONDS_PER_DAY - IST_OFFSET_SECONDS) * 1_000)
+}
+
 pub(crate) fn ist_today() -> Result<String> {
     let unix_seconds = SystemTime::now()
         .duration_since(UNIX_EPOCH)

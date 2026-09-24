@@ -7,33 +7,11 @@ use crate::strategy::money::Money;
 pub(crate) const MAX_PENDING_HINTS: usize = 64;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub(crate) enum Product {
-    Margin,
-    Intraday,
-}
-
-impl Product {
-    pub(crate) const fn of(kind: ProductKind) -> Self {
-        match kind {
-            ProductKind::Margin => Self::Margin,
-            ProductKind::Intraday => Self::Intraday,
-        }
-    }
-
-    pub(crate) const fn label(self) -> &'static str {
-        match self {
-            Self::Margin => "MARGIN",
-            Self::Intraday => "INTRADAY",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(crate) struct MarginKey {
     pub(crate) contract_ids: [i32; BOX_LEGS],
     pub(crate) direction: Direction,
     pub(crate) quantity: u32,
-    pub(crate) product: Product,
+    pub(crate) product: ProductKind,
     pub(crate) limit_units: [i64; BOX_LEGS],
     pub(crate) universe_version: u64,
 }
@@ -68,7 +46,7 @@ pub(crate) struct MarginBox {
     contract_ids: [i32; BOX_LEGS],
     direction: Direction,
     quantity: u32,
-    product: Product,
+    product: ProductKind,
     universe_version: u64,
 }
 

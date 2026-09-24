@@ -189,8 +189,7 @@ fn order_rows(record: &BoxRecord) -> Result<Vec<OrderRow>> {
 }
 
 pub(super) fn day_start_ms(day: &str) -> Result<i64> {
-    let number = clock::day_number_of(day)?;
-    Ok((number * clock::SECONDS_PER_DAY - clock::IST_OFFSET_SECONDS) * 1_000)
+    clock::day_began_ms(day)
 }
 
 fn event_rows(journal_day: &str, journal: &[Record]) -> Result<(Vec<EventRow>, Vec<FillRow>)> {

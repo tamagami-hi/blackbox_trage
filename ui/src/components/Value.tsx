@@ -88,9 +88,19 @@ export function formatDuration(seconds: number): string {
   return `${minutes}m ${String(seconds % 60).padStart(2, "0")}s`;
 }
 
+const istClock = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
+  timeZone: "Asia/Kolkata",
+});
+
 export function formatClock(atMs: number): string {
-  return new Date(atMs).toLocaleTimeString("en-GB", { hour12: false });
+  return istClock.format(new Date(atMs));
 }
+
+export const NOT_BUILT: Metric<number> = { value: null, capability: "not_built" };
 
 export const formatInstant = (atMs: number): string =>
   `${formatClock(atMs)}.${String(atMs % 1_000).padStart(3, "0")}`;

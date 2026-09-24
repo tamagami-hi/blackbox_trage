@@ -65,3 +65,15 @@ fn a_tick_size_in_paise_becomes_price_units_and_an_absent_one_drops_the_contract
     );
     assert_eq!(master.report.skipped_bad_tick_size, 1);
 }
+
+#[test]
+fn a_security_id_is_one_canonical_positive_integer_everywhere_it_is_read() {
+    assert_eq!(security_id_of("52175"), Some(52_175));
+    for refused in ["", "0", "-5", "007", " 52175", "52175.0", "2147483648"] {
+        assert_eq!(
+            security_id_of(refused),
+            None,
+            "{refused:?} would be polled under one id and routed under another"
+        );
+    }
+}

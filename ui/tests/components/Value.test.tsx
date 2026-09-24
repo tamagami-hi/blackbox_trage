@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import {
   Value,
+  formatClock,
+  formatInstant,
   formatBytes,
   formatDuration,
   formatMetric,
@@ -93,5 +95,13 @@ describe("the no-placeholder contract", () => {
         `${micros} µs must keep its unit rather than collapse to 0 ms`,
       ).toBe(true);
     }
+  });
+});
+
+describe("the clock", () => {
+  it("reads in IST wherever the browser is, so every panel agrees with the timeline", () => {
+    expect(formatClock(0)).toBe("05:30:00");
+    expect(formatInstant(1_790_000_000_123)).toMatch(/^\d{2}:\d{2}:\d{2}\.123$/);
+    expect(formatClock(Date.UTC(2026, 8, 24, 9, 45, 7))).toBe("15:15:07");
   });
 });

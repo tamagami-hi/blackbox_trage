@@ -1,8 +1,9 @@
 use super::*;
 
+use crate::control::profiles::ProductKind;
 use crate::control::profiles::{MarginSettings, MarginSource};
 use crate::margin::budget::{Ledger, effective};
-use crate::margin::cache::{Estimate, MarginKey, Product, Source};
+use crate::margin::cache::{Estimate, MarginKey, Source};
 use crate::strategy::box_math::Direction;
 
 fn key(seed: i32) -> MarginKey {
@@ -10,7 +11,7 @@ fn key(seed: i32) -> MarginKey {
         contract_ids: [seed, seed + 1, seed + 2, seed + 3],
         direction: Direction::Long,
         quantity: 50,
-        product: Product::Margin,
+        product: ProductKind::Margin,
         limit_units: [100, 200, 300, 400],
         universe_version: 1,
     }

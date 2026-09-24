@@ -69,7 +69,7 @@ impl Executioner {
             timings: Vec::new(),
             backend: Vec::new(),
             established: Vec::new(),
-            orders: OrderMeter::resumed(&replayed.records, day_began_ms(day)?),
+            orders: OrderMeter::resumed(&replayed.records, clock::day_began_ms(day)?),
             order_seconds: Vec::new(),
         };
         let mut owner = Self {
@@ -390,11 +390,6 @@ pub(crate) async fn run(
         executioner.take(queued).await;
         publish(&executioner.report());
     }
-}
-
-fn day_began_ms(day: &str) -> Result<i64> {
-    let seconds = clock::day_number_of(day)? * clock::SECONDS_PER_DAY - clock::IST_OFFSET_SECONDS;
-    Ok(seconds * 1_000)
 }
 
 #[cfg(test)]

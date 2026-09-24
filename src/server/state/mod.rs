@@ -24,7 +24,6 @@ use crate::market::session::{self, MarketState};
 use crate::market::{calendar, clock};
 use crate::storage::activity::{self};
 use crate::storage::{Database, Journal};
-use crate::strategy::money::{Money, format_rupees};
 
 pub(crate) const PUBLISHED_PROPOSALS: usize = 8;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -59,9 +58,7 @@ pub(crate) fn now_millis() -> i64 {
         .map_or(0, |elapsed| elapsed.as_millis() as i64)
 }
 
-pub(super) fn rupee_string(units: i128) -> String {
-    format_rupees(Money::from_units(units))
-}
+pub(super) use crate::strategy::money::format_units as rupee_string;
 
 impl EngineState {
     pub(crate) fn new() -> Self {

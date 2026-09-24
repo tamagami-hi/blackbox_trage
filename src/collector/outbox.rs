@@ -5,7 +5,6 @@ use anyhow::{Context, Result};
 
 use crate::execution::book::Book;
 use crate::execution::records::{Event, Record};
-use crate::strategy::money::{Money, format_rupees};
 use crate::telegram::{Notice as Message, Topic, compose};
 
 const CURSOR_DIRECTORY: &str = "data/execution";
@@ -63,9 +62,7 @@ pub(crate) fn write_cursor(cursor: Cursor, day: &str, seq: u64) -> Result<()> {
         .with_context(|| format!("cannot move the cursor into {}", path.display()))
 }
 
-fn rupees(units: i128) -> String {
-    format_rupees(Money::from_units(units))
-}
+use crate::strategy::money::format_units as rupees;
 
 fn subject(book: &Book, intent: &str) -> String {
     book.get(intent).map_or_else(

@@ -3,7 +3,7 @@ use crate::control::profiles::{ExecutionSettings, OrderType, ProductKind, Validi
 use crate::dhan_api::feed_packets::{Depth, DepthLevel, DepthSide};
 use crate::market_data::ContractTerms;
 use crate::strategy::box_math::{BOX_LEGS, EntryBudgets, ExitPolicy, FloorBasis, LegQuote};
-use crate::strategy::money::{Money, Rate, format_rupees};
+use crate::strategy::money::{Money, Rate};
 
 pub(super) const LOWER_STRIKE: i64 = 24_000;
 pub(super) const UPPER_STRIKE: i64 = 24_500;
@@ -132,5 +132,5 @@ pub(super) const fn units(rupees: i64) -> i64 {
 }
 
 pub(super) fn format_units(value: i64) -> String {
-    format_rupees(Money::from_units(i128::from(value)))
+    crate::strategy::money::format_units(i128::from(value))
 }

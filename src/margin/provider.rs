@@ -46,7 +46,7 @@ pub(crate) fn build_request(
     key: &MarginKey,
     segment: ExchangeSegment,
 ) -> MultiMarginRequest {
-    let product_type = key.product.label();
+    let product_type = key.product.wire();
     let legs = Role::ORDER
         .into_iter()
         .enumerate()

@@ -186,6 +186,10 @@ fn divide_half_away_from_zero(numerator: i128, divisor: i128) -> Option<i128> {
     }
 }
 
+pub(crate) fn format_units(units: i128) -> String {
+    format_rupees(Money::from_units(units))
+}
+
 pub(crate) fn format_rupees(amount: Money) -> String {
     let units = amount.units();
     let paise = (units.unsigned_abs() + 500) / 1_000;

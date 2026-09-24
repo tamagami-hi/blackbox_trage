@@ -2,11 +2,10 @@ import { memo } from "react";
 import type { ReactNode } from "react";
 import { Facts, Group, Panel } from "../components/Panel";
 import { Pill } from "../components/Pill";
-import { Value } from "../components/Value";
+import { NOT_BUILT, Value } from "../components/Value";
 import { useEngine } from "../stores/engine";
 import type { StageView } from "../types/api";
 
-const NOT_BUILT = { value: null, capability: "not_built" } as const;
 
 export function armed(stages: StageView[]): boolean {
   if (stages.length === 0) {

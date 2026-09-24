@@ -44,11 +44,20 @@ pub(crate) enum OrderType {
     Market,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ProductKind {
     Margin,
     Intraday,
+}
+
+impl ProductKind {
+    pub(crate) const fn wire(self) -> &'static str {
+        match self {
+            Self::Margin => "MARGIN",
+            Self::Intraday => "INTRADAY",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

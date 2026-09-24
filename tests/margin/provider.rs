@@ -1,6 +1,7 @@
 use super::*;
 
-use crate::margin::cache::{MarginKey, Product};
+use crate::control::profiles::ProductKind;
+use crate::margin::cache::MarginKey;
 use crate::strategy::box_math::Direction;
 
 fn key(direction: Direction) -> MarginKey {
@@ -8,7 +9,7 @@ fn key(direction: Direction) -> MarginKey {
         contract_ids: [11, 22, 33, 44],
         direction,
         quantity: 50,
-        product: Product::Margin,
+        product: ProductKind::Margin,
         limit_units: [350 * 100_000, 100 * 100_000, 330 * 100_000, 105 * 100_000],
         universe_version: 1,
     }

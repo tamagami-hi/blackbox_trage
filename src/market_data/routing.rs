@@ -20,7 +20,4 @@ pub(super) enum Location {
     },
 }
 
-pub(super) fn wire_id(security_id: &str) -> Option<i32> {
-    let parsed = security_id.parse::<i32>().ok()?;
-    (parsed > 0 && parsed.to_string() == security_id).then_some(parsed)
-}
+pub(super) use crate::dhan_api::instruments::master::security_id_of as wire_id;

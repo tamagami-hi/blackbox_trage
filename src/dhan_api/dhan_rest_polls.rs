@@ -69,19 +69,14 @@ pub(crate) struct Prices {
     pub(crate) missing: Vec<Subscription>,
 }
 
-fn wire_id(instrument: &Subscription) -> Option<String> {
-    instrument
-        .security_id
-        .parse::<i64>()
-        .ok()
-        .filter(|id| *id > 0)
-        .map(|id| id.to_string())
+fn wire_id(instrument: &Subscription) -> Option<i32> {
+    crate::dhan_api::instruments::master::security_id_of(&instrument.security_id)
 }
 
 fn body(instruments: &[Subscription]) -> BTreeMap<&'static str, Vec<i64>> {
     let mut grouped: BTreeMap<&'static str, Vec<i64>> = BTreeMap::new();
     for instrument in instruments {
-        if let Some(id) = wire_id(instrument).and_then(|id| id.parse::<i64>().ok()) {
+        if let Some(id) = wire_id(instrument).map(i64::from) {
             grouped
                 .entry(instrument.segment.as_str())
                 .or_default()
@@ -153,7 +148,7 @@ fn collect(instruments: &[Subscription], envelope: &LtpEnvelope) -> Prices {
                 envelope
                     .data
                     .get(instrument.segment.as_str())
-                    .and_then(|segment| segment.get(&id))
+                    .and_then(|segment| segment.get(&id.to_string()))
             })
             .map(|row| row.last_price)
             .and_then(to_price_units);

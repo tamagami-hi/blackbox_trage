@@ -360,7 +360,7 @@ const fn price_units(rupees: i64) -> i64 {
 }
 
 fn format_units(units: i64) -> String {
-    format_rupees(Money::from_units(i128::from(units)))
+    super::money::format_units(i128::from(units))
 }
 
 pub(crate) fn example_legs() -> [LegQuote; BOX_LEGS] {

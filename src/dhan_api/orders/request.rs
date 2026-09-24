@@ -145,7 +145,7 @@ pub(crate) fn place(
         correlation_id: correlation.to_owned(),
         transaction_type: transaction_type(leg.side),
         exchange_segment,
-        product_type: product_type(envelope.product),
+        product_type: envelope.product.wire(),
         order_type: order_type(envelope.order_type),
         validity: validity(envelope.validity),
         security_id: leg.security_id.to_string(),
@@ -194,13 +194,6 @@ const fn transaction_type(side: Side) -> &'static str {
     match side {
         Side::Buy => "BUY",
         Side::Sell => "SELL",
-    }
-}
-
-const fn product_type(product: ProductKind) -> &'static str {
-    match product {
-        ProductKind::Margin => "MARGIN",
-        ProductKind::Intraday => "INTRADAY",
     }
 }
 

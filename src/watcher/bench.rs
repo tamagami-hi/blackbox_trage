@@ -144,7 +144,7 @@ fn bench_config() -> WatcherConfig {
         short_enabled: true,
         quantity_aware: true,
         duplication: crate::control::profiles::Duplication::HighestExpectedNet,
-        product: crate::margin::cache::Product::Margin,
+        product: crate::control::profiles::ProductKind::Margin,
         close_by_minute: crate::market::session::CLOSE_MINUTE - 10,
         expiry_safety_minutes: 0,
     }

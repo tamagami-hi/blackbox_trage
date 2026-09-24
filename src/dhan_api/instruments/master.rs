@@ -297,11 +297,13 @@ fn classify(instrument: &str) -> Option<Class> {
     }
 }
 
+pub(crate) fn security_id_of(value: &str) -> Option<i32> {
+    let parsed = value.parse::<i32>().ok()?;
+    (parsed > 0 && parsed.to_string() == value).then_some(parsed)
+}
+
 fn is_valid_security_id(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= 10
-        && value.bytes().all(|byte| byte.is_ascii_digit())
-        && value.parse::<i32>().is_ok_and(|id| id > 0)
+    security_id_of(value).is_some()
 }
 
 fn parse_strike(value: &str) -> Option<i64> {

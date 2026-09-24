@@ -204,7 +204,7 @@ pub(crate) fn config(band: ScanBand, quantity_aware: bool, gate_rupees: i64) -> 
         short_enabled: true,
         quantity_aware,
         duplication: crate::control::profiles::Duplication::HighestExpectedNet,
-        product: crate::margin::cache::Product::Margin,
+        product: crate::control::profiles::ProductKind::Margin,
         close_by_minute: 15 * 60 + 20,
         expiry_safety_minutes: 0,
     }

@@ -1,13 +1,7 @@
 import type { EngineEvent } from "../types/api";
 import { Panel } from "./Panel";
+import { formatClock } from "./Value";
 
-const clock = new Intl.DateTimeFormat("en-IN", {
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hour12: false,
-  timeZone: "Asia/Kolkata",
-});
 
 export function Timeline({ events }: { events: EngineEvent[] }) {
   const newestFirst = [...events].reverse();
@@ -21,7 +15,7 @@ export function Timeline({ events }: { events: EngineEvent[] }) {
           {newestFirst.map((event, index) => (
             <li key={`${event.at_ms}-${index}`} data-kind={event.kind}>
               <time dateTime={new Date(event.at_ms).toISOString()}>
-                {clock.format(new Date(event.at_ms))}
+                {formatClock(event.at_ms)}
               </time>
               <span className="kind">{event.kind}</span>
               <span>{event.text}</span>

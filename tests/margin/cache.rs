@@ -7,7 +7,7 @@ fn key(seed: i32, universe: u64) -> MarginKey {
         contract_ids: [seed, seed + 1, seed + 2, seed + 3],
         direction: Direction::Long,
         quantity: 50,
-        product: Product::Margin,
+        product: ProductKind::Margin,
         limit_units: [100, 200, 300, 400],
         universe_version: universe,
     }
@@ -86,7 +86,7 @@ fn a_different_quantity_or_direction_is_a_different_estimate() {
     assert_eq!(cache.lookup(other_quantity), Lookup::Pending);
 
     let mut other_product = key(1, 1);
-    other_product.product = Product::Intraday;
+    other_product.product = ProductKind::Intraday;
     assert_eq!(cache.lookup(other_product), Lookup::Pending);
 }
 

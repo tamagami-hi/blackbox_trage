@@ -65,9 +65,7 @@ pub(crate) struct Cycle {
     pub(crate) steps: Vec<Step>,
 }
 
-fn rupees(units: i128) -> String {
-    format_rupees(Money::from_units(units))
-}
+use crate::strategy::money::format_units as rupees;
 
 fn price(units: i64) -> String {
     rupees(i128::from(units))

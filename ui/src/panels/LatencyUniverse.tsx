@@ -1,11 +1,10 @@
 import { memo } from "react";
 import { Hint } from "../components/Hint";
 import { Panel } from "../components/Panel";
-import { Value, formatInteger, formatMicros } from "../components/Value";
+import { NOT_BUILT, Value, formatInteger, formatMicros } from "../components/Value";
 import { useEngine } from "../stores/engine";
 import type { LatencyView, Measurement, Metric } from "../types/api";
 
-const NOT_BUILT: Metric<number> = { value: null, capability: "not_built" };
 
 function measured(millis: number | null): Metric<number> {
   return {
