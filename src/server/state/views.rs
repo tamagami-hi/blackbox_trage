@@ -153,6 +153,7 @@ pub(crate) struct ProfilesView {
     pub(crate) saved_revision: Option<u64>,
     pub(crate) applied_at_ms: Option<i64>,
     pub(crate) tariffs: Option<TariffsView>,
+    pub(crate) active_profile: Option<crate::control::profiles::Profile>,
 }
 
 impl ProfilesView {
@@ -169,6 +170,7 @@ impl ProfilesView {
             tariffs: profiles
                 .active_profile()
                 .map(|profile| TariffsView::of(&profile.tariffs)),
+            active_profile: profiles.active_profile(),
         }
     }
 }

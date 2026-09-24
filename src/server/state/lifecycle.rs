@@ -141,27 +141,6 @@ impl EngineState {
         self.update(move |snapshot, _| snapshot.pipeline.hold(stage, detail.clone()));
     }
 
-    pub(crate) fn execution_blocked(&self, refusal: Option<&'static str>) {
-        let detail = refusal.map_or_else(
-            || Stage::TradingEngine.reserved_reason().unwrap_or_default(),
-            |refusal| refusal,
-        );
-        if self
-            .sender
-            .borrow()
-            .pipeline
-            .detail_of(Stage::TradingEngine)
-            == detail
-        {
-            return;
-        }
-        self.update(move |snapshot, _| {
-            snapshot
-                .pipeline
-                .block(Stage::TradingEngine, detail.to_owned());
-        });
-    }
-
     pub(crate) fn session_reset(&self, day: &str) {
         let day = day.to_owned();
         self.missed

@@ -120,6 +120,7 @@ export function profilesView(
     saved_revision: null,
     applied_at_ms: null,
     tariffs: null,
+    active_profile: null,
     ...overrides,
   };
 }
@@ -291,24 +292,16 @@ const STAGE_LABELS: Record<Stage, string> = {
   trading_engine: "trading engine",
 };
 
-const RESERVED: Stage[] = [
-  "spot_prices",
-  "atm_band",
-  "option_subscribe",
-  "trading_engine",
-];
-
 export function stage(id: Stage, overrides: Partial<StageView> = {}): StageView {
-  const blocked = RESERVED.includes(id);
   return {
     id,
     label: STAGE_LABELS[id],
-    status: blocked ? "blocked" : "idle",
+    status: "idle",
     started_at_ms: null,
     finished_at_ms: null,
     duration_ms: null,
     attempts: 0,
-    detail: blocked ? "not built" : "",
+    detail: "",
     ...overrides,
   };
 }

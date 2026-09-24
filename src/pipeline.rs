@@ -43,13 +43,6 @@ impl Stage {
             Self::TradingEngine => "trading engine",
         }
     }
-
-    pub(crate) const fn reserved_reason(self) -> Option<&'static str> {
-        match self {
-            Self::TradingEngine => Some("the strategy is not built"),
-            _ => None,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -77,19 +70,15 @@ pub(crate) struct StageView {
 
 impl StageView {
     fn new(id: Stage) -> Self {
-        let (status, detail) = match id.reserved_reason() {
-            Some(reason) => (Status::Blocked, reason.to_owned()),
-            None => (Status::Idle, String::new()),
-        };
         Self {
             id,
             label: id.label(),
-            status,
+            status: Status::Idle,
             started_at_ms: None,
             finished_at_ms: None,
             duration_ms: None,
             attempts: 0,
-            detail,
+            detail: String::new(),
         }
     }
 }
@@ -162,13 +151,8 @@ impl Pipeline {
 
     pub(crate) fn reset(&mut self) {
         for entry in &mut self.stages {
-            if let Some(reason) = entry.id.reserved_reason() {
-                entry.status = Status::Blocked;
-                entry.detail = reason.to_owned();
-            } else {
-                entry.status = Status::Reset;
-                entry.detail = String::new();
-            }
+            entry.status = Status::Reset;
+            entry.detail = String::new();
             entry.started_at_ms = None;
             entry.finished_at_ms = None;
             entry.duration_ms = None;
@@ -183,11 +167,12 @@ impl Pipeline {
             .map_or(Status::Idle, |index| self.stages[index].status)
     }
 
-    pub(crate) fn detail_of(&self, stage: Stage) -> &str {
-        ORDER
-            .iter()
-            .position(|candidate| *candidate == stage)
-            .map_or("", |index| self.stages[index].detail.as_str())
+    pub(crate) fn trading(&mut self, status: Status, detail: &str) {
+        let entry = self.entry(Stage::TradingEngine);
+        entry.status = status;
+        if entry.detail != detail {
+            detail.clone_into(&mut entry.detail);
+        }
     }
 }
 

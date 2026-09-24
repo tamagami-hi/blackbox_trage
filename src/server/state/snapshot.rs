@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 
 use serde::Serialize;
 
+use crate::control::Authority;
 use crate::control::Settings;
 use crate::control::revisions::Profiles;
 use crate::control::{self, SwitchView};
@@ -11,7 +12,7 @@ use crate::market::session::{self};
 use crate::metrics::MetricsView;
 use crate::metrics::latency::Latency;
 use crate::metrics::limits::Limits;
-use crate::pipeline::Pipeline;
+use crate::pipeline::{Pipeline, Status};
 use crate::storage::activity::Severity;
 use crate::storage::db::Health;
 
@@ -168,6 +169,8 @@ impl Snapshot {
         });
         self.feed.market_data.age(now_ms);
         self.switches = control::view(&self.settings, &environment());
+        let (status, detail) = trading_stage(self);
+        self.pipeline.trading(status, &detail);
     }
 
     pub(crate) fn set_storage(&mut self, attached: bool, database: Health) {
@@ -182,5 +185,30 @@ impl Snapshot {
         self.feed
             .last_frame_at_ms
             .map(|at| now.saturating_sub(at).max(0) as u64)
+    }
+}
+
+pub(crate) fn trading_stage(snapshot: &Snapshot) -> (Status, String) {
+    let watcher = &snapshot.watcher;
+    if snapshot.settings.kill_switch {
+        let detail = if watcher.run_state == "draining" {
+            Authority::DRAINING
+        } else {
+            Authority::KILLED
+        };
+        return (Status::Blocked, detail.to_owned());
+    }
+    let detail = watcher.run_state_detail.unwrap_or_default().to_owned();
+    match watcher.run_state {
+        "running" => (
+            Status::Running,
+            format!("trading in {}", super::runtime::trading_mode(snapshot)),
+        ),
+        "draining" => (Status::Running, detail),
+        "stopped" => (Status::Idle, detail),
+        _ => (
+            Status::Idle,
+            "waiting for every upstream stage to complete".to_owned(),
+        ),
     }
 }

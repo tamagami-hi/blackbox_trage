@@ -1,11 +1,23 @@
 import { memo } from "react";
-import type { ReactNode } from "react";
 import { Facts, Group, Panel } from "../components/Panel";
 import { Pill } from "../components/Pill";
-import { NOT_BUILT, Value } from "../components/Value";
+import type { Tone } from "../components/Pill";
+import { rupeesOf } from "../components/Field";
+import { formatInteger } from "../components/Value";
 import { useEngine } from "../stores/engine";
-import type { StageView } from "../types/api";
+import type { ExecutionView, MissedView, StageView, WatcherView } from "../types/api";
+import type { SavedProfile } from "../types/profile";
 
+type Row = [string, string];
+
+const BAND: Record<string, string> = { one: "±1 strike", two: "±2 strikes", three: "±3 strikes" };
+
+const DUPLICATION: Record<string, string> = {
+  highest_expected_net: "one per underlying, max profit",
+  multiple_per_underlying: "several per underlying",
+};
+
+const MODE_TONE: Record<string, Tone> = { paper: "good", live: "live", idle: "off" };
 
 export function armed(stages: StageView[]): boolean {
   if (stages.length === 0) {
@@ -16,38 +28,81 @@ export function armed(stages: StageView[]): boolean {
     .every((stage) => stage.status === "done");
 }
 
-const CONFIGURATION: string[] = [
-  "entry gate",
-  "safety buffer",
-  "box around ATM",
-  "authoritative margin",
-  "trades per day",
-  "profit target",
-];
+export function configuration(profile: SavedProfile | null): Row[] {
+  if (profile === null) {
+    return [["profile", "none applied, so nothing is evaluated"]];
+  }
+  const { watcher, selector, margin, exits } = profile;
+  return [
+    ["entry gate", watcher === undefined ? "—" : rupeesOf(watcher.entry_gate_paise)],
+    ["safety buffer", watcher === undefined ? "—" : rupeesOf(watcher.safety_buffer_paise)],
+    ["box around ATM", selector === undefined ? "—" : (BAND[selector.band] ?? selector.band)],
+    [
+      "margin budget",
+      margin === undefined
+        ? "—"
+        : `${rupeesOf(margin.entered_budget_paise)} · ${margin.authoritative_source.replace("_", " ")}`,
+    ],
+    [
+      "boxes per underlying",
+      watcher === undefined ? "—" : (DUPLICATION[watcher.duplication] ?? watcher.duplication),
+    ],
+    ["profit target", exits === undefined ? "—" : `${exits.profit_capture_percent}% of expected net`],
+    [
+      "priced on",
+      watcher === undefined ? "—" : watcher.quantity_aware ? "five-level depth" : "best quote",
+    ],
+  ];
+}
 
-const TELEMETRY: string[] = [
-  "watching",
-  "open",
-  "closed",
-  "attempted",
-  "aborted",
-  "partial",
-  "missed",
-  "success rate",
-  "box vs broker",
-];
+export function successRate(execution: ExecutionView): string {
+  if (execution.entries_accepted === 0) {
+    return "no entry yet";
+  }
+  const rate = (execution.entries_established / execution.entries_accepted) * 100;
+  return `${rate.toFixed(1)}%`;
+}
 
-const LEDGER: string[] = ["overall profit", "overall loss", "gain vs margin"];
+export function telemetry(
+  watcher: WatcherView,
+  execution: ExecutionView,
+  missed: MissedView,
+  mode: string,
+): Row[] {
+  const depth = watcher.authorising_arm === "depth_aware";
+  const evaluated = depth ? watcher.depth_evaluated : watcher.touch_evaluated;
+  const qualified = depth ? watcher.depth_qualified : watcher.touch_qualified;
+  return [
+    ["watching", `${formatInteger(evaluated)} boxes, ${formatInteger(qualified)} qualified`],
+    ["open", formatInteger(execution.open_boxes)],
+    ["closed", formatInteger(execution.exits_settled + execution.unwinds_flattened)],
+    ["attempted", formatInteger(execution.entries_accepted)],
+    ["aborted", formatInteger(execution.entries_aborted)],
+    ["partial", formatInteger(execution.unresolved_boxes + execution.awaiting_unwind)],
+    ["missed", formatInteger(missed.distinct)],
+    ["success rate", successRate(execution)],
+    ["box vs broker", mode === "live" ? "compared on each fill" : "paper: no broker to compare"],
+  ];
+}
 
-const notBuilt = (label: string): [string, ReactNode] => [
-  label,
-  <Value metric={NOT_BUILT} />,
-];
+export function gainVsMargin(execution: ExecutionView, budget: string): string {
+  const base = Number(budget);
+  if (!Number.isFinite(base) || base <= 0) {
+    return "no budget set";
+  }
+  const net = Number(execution.realised_gains) - Number(execution.realised_losses);
+  return `${((net / base) * 100).toFixed(2)}%`;
+}
 
 export const TradingEngine = memo(function TradingEngine() {
   const stages = useEngine((store) => store.snapshot?.pipeline.stages ?? null);
+  const profile = useEngine((store) => store.snapshot?.profiles_view.active_profile ?? null);
+  const watcher = useEngine((store) => store.snapshot?.watcher ?? null);
+  const execution = useEngine((store) => store.snapshot?.execution ?? null);
+  const missed = useEngine((store) => store.snapshot?.missed ?? null);
+  const mode = useEngine((store) => store.snapshot?.runtime.mode ?? "idle");
 
-  if (stages === null) {
+  if (stages === null || watcher === null || execution === null || missed === null) {
     return (
       <Panel title="Arbitrage engine" span={12} tone="ledger">
         <p className="muted">waiting for the engine</p>
@@ -69,7 +124,7 @@ export const TradingEngine = memo(function TradingEngine() {
       tone="ledger"
       aside={
         <>
-          <Pill tone="off">paper</Pill>
+          <Pill tone={MODE_TONE[mode] ?? "off"}>{mode === "" ? "idle" : mode}</Pill>
           <Pill tone={ready ? "good" : "off"}>{ready ? "armed" : "inert"}</Pill>
         </>
       }
@@ -78,22 +133,24 @@ export const TradingEngine = memo(function TradingEngine() {
       <div className="trio">
         <section>
           <Group label="Configurations">
-            <Facts tight rows={CONFIGURATION.map(notBuilt)} />
+            <Facts tight rows={configuration(profile)} />
           </Group>
         </section>
         <section>
           <Group label="Trade telemetry">
-            <Facts tight rows={TELEMETRY.map(notBuilt)} />
+            <Facts tight rows={telemetry(watcher, execution, missed, mode)} />
           </Group>
         </section>
         <section>
           <Group label="P&L statement">
-            {LEDGER.map((label) => (
+            {[
+              ["overall profit", execution.realised_gains],
+              ["overall loss", execution.realised_losses],
+              ["gain vs margin", gainVsMargin(execution, watcher.base_budget)],
+            ].map(([label, value]) => (
               <dl className="money" key={label}>
                 <dt>{label}</dt>
-                <dd className="lead">
-                  <Value metric={NOT_BUILT} />
-                </dd>
+                <dd className="lead">{value}</dd>
               </dl>
             ))}
           </Group>

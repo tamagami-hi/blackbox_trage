@@ -51,10 +51,9 @@ describe("the pipeline flowchart", () => {
     expect(armed([])).toBe(false);
   });
 
-  it("reports the reserved stages as blocked so they cannot look merely pending", () => {
+  it("starts every stage idle, because no stage is reserved as not built any more", () => {
     const stages = pipeline().stages;
-    expect(at(stages, "spot_prices").status).toBe("blocked");
-    expect(at(stages, "trading_engine").status).toBe("blocked");
+    expect(at(stages, "trading_engine").status).toBe("idle");
     expect(at(stages, "authenticate").status).toBe("idle");
   });
 });

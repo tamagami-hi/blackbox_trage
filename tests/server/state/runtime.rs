@@ -2,6 +2,7 @@ use super::*;
 
 use crate::market::calendar::Holidays;
 use crate::market::session::MarketState;
+use crate::pipeline::Status;
 use crate::server::state::{FEED_SILENCE_LIMIT_MS, now_millis};
 
 fn derived() -> (Snapshot, i64) {
@@ -212,4 +213,29 @@ fn the_trading_mode_reads_idle_unless_the_engine_is_working() {
         "idle",
         "no executioner yet means nothing is trading"
     );
+}
+
+#[test]
+fn the_trading_stage_follows_the_run_state_and_never_reads_not_built() {
+    let (mut snapshot, _) = derived();
+    snapshot.execution.mode = "paper";
+
+    snapshot.watcher.run_state = "running";
+    let (status, detail) = crate::server::state::snapshot::trading_stage(&snapshot);
+    assert_eq!(
+        (status, detail.as_str()),
+        (Status::Running, "trading in paper")
+    );
+
+    snapshot.watcher.run_state = "stopped";
+    snapshot.watcher.run_state_detail = Some("the engine is stopped");
+    assert_eq!(
+        crate::server::state::snapshot::trading_stage(&snapshot).0,
+        Status::Idle
+    );
+
+    snapshot.settings.kill_switch = true;
+    let (status, detail) = crate::server::state::snapshot::trading_stage(&snapshot);
+    assert_eq!(status, Status::Blocked);
+    assert!(!detail.contains("not built"), "{detail}");
 }

@@ -15,19 +15,11 @@ fn every_stage_appears_exactly_once_and_in_order() {
 }
 
 #[test]
-fn reserved_stages_start_blocked_and_buildable_stages_start_idle() {
+fn every_stage_starts_idle_because_every_stage_is_built() {
     let pipeline = fresh();
     for entry in &pipeline.stages {
-        match entry.id {
-            Stage::TradingEngine => {
-                assert_eq!(entry.status, Status::Blocked, "{:?}", entry.id);
-                assert!(!entry.detail.is_empty(), "{:?} must say why", entry.id);
-            }
-            _ => {
-                assert_eq!(entry.status, Status::Idle, "{:?}", entry.id);
-                assert!(entry.detail.is_empty(), "{:?}", entry.id);
-            }
-        }
+        assert_eq!(entry.status, Status::Idle, "{:?}", entry.id);
+        assert!(entry.detail.is_empty(), "{:?}", entry.id);
     }
 }
 
@@ -88,7 +80,7 @@ fn finishing_without_beginning_still_produces_a_usable_record() {
 }
 
 #[test]
-fn reset_clears_progress_but_reserved_stages_stay_blocked_with_their_reason() {
+fn reset_clears_progress_on_every_stage() {
     let mut pipeline = fresh();
     pipeline.begin(Stage::Authenticate, 0);
     pipeline.finish(Stage::Authenticate, "done".to_owned(), 100);
@@ -101,13 +93,7 @@ fn reset_clears_progress_but_reserved_stages_stay_blocked_with_their_reason() {
         assert_eq!(entry.finished_at_ms, None, "{:?}", entry.id);
         assert_eq!(entry.duration_ms, None, "{:?}", entry.id);
         assert_eq!(entry.attempts, 0, "{:?}", entry.id);
-        match entry.id {
-            Stage::TradingEngine => {
-                assert_eq!(entry.status, Status::Blocked, "{:?}", entry.id);
-                assert!(!entry.detail.is_empty(), "{:?}", entry.id);
-            }
-            _ => assert_eq!(entry.status, Status::Reset, "{:?}", entry.id),
-        }
+        assert_eq!(entry.status, Status::Reset, "{:?}", entry.id);
     }
 }
 
@@ -120,5 +106,22 @@ fn the_trading_engine_is_never_done_while_anything_upstream_is_not() {
         .take(ORDER.len() - 1)
         .all(|entry| entry.status == Status::Done);
     assert!(!upstream_all_done);
-    assert_eq!(pipeline.status_of(Stage::TradingEngine), Status::Blocked);
+    assert_ne!(pipeline.status_of(Stage::TradingEngine), Status::Done);
+}
+
+#[test]
+fn the_trading_stage_takes_the_status_and_reason_it_is_given() {
+    let mut pipeline = fresh();
+    pipeline.trading(Status::Running, "trading in paper");
+    assert_eq!(pipeline.status_of(Stage::TradingEngine), Status::Running);
+    pipeline.trading(Status::Idle, "the engine is stopped");
+    let entry = pipeline
+        .stages
+        .iter()
+        .find(|entry| entry.id == Stage::TradingEngine)
+        .expect("listed");
+    assert_eq!(
+        (entry.status, entry.detail.as_str()),
+        (Status::Idle, "the engine is stopped")
+    );
 }

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use tokio::sync::watch;
 
-use crate::control::{Authority, Switch};
+use crate::control::Switch;
 use crate::execution::orders::Exposure;
 use crate::server::state::EngineState;
 
@@ -18,7 +18,6 @@ pub(super) async fn until_halt(engine: &EngineState, mut exposure: watch::Receiv
         if killed && !draining {
             return;
         }
-        engine.execution_blocked(draining.then_some(Authority::DRAINING));
         tokio::select! {
             () = engine.wait_for_control_change() => {}
             changed = exposure.changed(), if executioner_publishing => {

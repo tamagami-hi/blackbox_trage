@@ -12,7 +12,7 @@ use tokio::sync::watch;
 
 use self::cycle::cycle;
 use self::maintenance::{drain_day, ensure_schema};
-use crate::control::{Authority, Switch};
+use crate::control::Switch;
 use crate::dhan_api::instruments::Catalog;
 use crate::dhan_api::pacing::Pacer;
 use crate::execution::carry;
@@ -45,7 +45,6 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer) -> Result<()> {
         let killed = engine.switch_value(Switch::Kill);
         let draining = killed && execution.as_ref().is_some_and(Execution::holds_live);
         if killed && !draining {
-            engine.execution_blocked(Some(Authority::KILLED));
             engine.halted("the kill switch is engaged; the engine will not cycle");
             loaded_for = None;
             market = None;
@@ -58,12 +57,6 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer) -> Result<()> {
                 }
             }
         }
-        if draining {
-            engine.execution_blocked(Some(Authority::DRAINING));
-        } else {
-            engine.execution_blocked(None);
-        }
-
         ensure_schema(&engine).await;
 
         let channels = match ensure_execution(&engine, &mut execution).await {

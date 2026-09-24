@@ -22,6 +22,7 @@ export interface ProfilesView {
   saved_revision: number | null;
   applied_at_ms: number | null;
   tariffs: TariffsView | null;
+  active_profile: SavedProfile | null;
 }
 
 export interface Tariffs {
