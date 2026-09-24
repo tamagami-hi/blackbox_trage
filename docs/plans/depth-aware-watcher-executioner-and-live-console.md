@@ -43,9 +43,9 @@ remains a separate explicit action, as §18 has always said.
 | 3 | Must `price` be zero on a `MARKET` order? | The journaled limit is sent, because the schema requires the field. One live drain settles it. |
 | 4 | The four margin questions in §9 of the margin document. | Nothing under `src/margin/` is rebuilt. |
 | 5 | The §3 assumption table rows still marked Proposed. | Each stays a visible profile choice, never a hidden default. |
-| 6 | Is the nine-node runtime graph of §13 superseded by live evaluation, or only deferred? `75495b4` put live evaluation in the right column as the answer to "engine flow beside the controls", and the handoff's Phase 7 list never included the graph. | Not built. The right column is live evaluation and the execution book. |
+| 6 | ~~Is the nine-node runtime graph of §13 superseded by live evaluation, or only deferred?~~ **Answered 2026-09-24: wanted.** | Built in `fd72213` at the top of the right column. |
 | 7 | Should the console be able to create a first profile? A fresh box has no `data/profiles.json`, and the Header only lists saved names. | The first revision is posted to `/api/profiles/{name}`; the console edits and applies from there. No default thresholds are invented for a blank form. |
-| 8 | The blueprint's About page and Spectator/Master mode are in no `.md` document. | Not built. The Trade Telemetry page, also absent from this plan, is being built next on the operator's instruction. |
+| 8 | The blueprint's About page and Spectator/Master mode are in no `.md` document. | Not built. The Trade Telemetry page, also absent from this plan, was built on the operator's instruction in `53ffed6`. |
 
 Decided and landed during the audit that produced `5f1b416`, **not present in this plan**:
 
@@ -1120,7 +1120,7 @@ master page, which is the §12a rule made structural rather than conventional.
 `npm run e2e` boots the real binary in a temp home with no credentials and drives Save to
 Apply in a browser, then kills and restarts the engine and requires the console to follow the
 new stream without a reload while a typed draft survives. It also measures both viewports and
-reduced motion. It found four defects no unit test could: execution lists frozen at recovery,
+reduced motion, and that the engine flow draws its nine nodes. It found four defects no unit test could: execution lists frozen at recovery,
 a top bar wider than a phone, an `@import` a browser would ignore, and live evaluation denying
 an active revision because the Watcher had never reported. The handoff's §6a lists what the
 run does not cover — chiefly a feed reconnect, which needs credentials.
@@ -1287,7 +1287,7 @@ tests. Do not create speculative empty modules or duplicate authoritative stores
 | 4. Profiles/Margin | Save/Reset/Apply revision semantics, local budget, asynchronous margin cache and eligibility. | No REST in Watcher; unknown margin blocks new admission; concurrent reservations consistent. |
 | 5. Durable paper execution | Intent journal/replay, reducer, duplicate/quantity ownership, realistic paper fills, all outcome accounting. | Crash and partial-fill scenarios replay; paper cannot call live placement. |
 | 6. Dhan adapter/recovery | Typed requests, rate scheduler, validated updates, unknown-order reconciliation, buy-first/validity policies, delta analysis. | Mocked full lifecycle including races passes; static-IP/product/tariff/API prerequisites verified. |
-| 7. Runtime console — **handoff items built (2026-09-24); gate is the operator's** | Two-column controls + graph, all dependencies, honest readiness, exact economics labels, detail panels. Done: the trade controls page, every profile group editable, draft/saved/active held apart, Save/Reset/Apply, statutory charges, live evaluation, the run switches on both pages, the execution book with unwind, and `npm run e2e` (17 checks). Not built: the runtime graph and its detail panels, held as §0a row 6. | Save→Apply and reconnect E2E; no fabricated live values; reduced-motion/responsive checks. |
+| 7. Runtime console — **handoff items built (2026-09-24); gate is the operator's** | Two-column controls + graph, all dependencies, honest readiness, exact economics labels, detail panels. Done: the trade controls page, every profile group editable, draft/saved/active held apart, Save/Reset/Apply, statutory charges, live evaluation, the run switches on both pages, the execution book with unwind, and `npm run e2e` (17 checks). Added on the operator's instruction: the live runtime flowchart with per-node detail (`fd72213`) and a Trade Telemetry page (`53ffed6`). | Save→Apply and reconnect E2E; no fabricated live values; reduced-motion/responsive checks. |
 | 8. Collector/session integration | PostgreSQL projections, Telegram outbox, kill/drain/session/reset ownership, recovery at boot. | Outages don't lose outcomes; no unfinished state deleted at feed close/reset. |
 | 9. End-to-end qualification | Load/replay on deployment-class CPU, final maths review, failure matrix and docs. | All acceptance checks pass; performance evidence attached; live enablement remains a separate explicit action. |
 

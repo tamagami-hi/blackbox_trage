@@ -4,9 +4,9 @@ Authorised scope: Phases 5 through 8 of
 [the watcher plan](depth-aware-watcher-executioner-and-live-console.md). Phase 9 and live
 enablement remain a separate explicit decision by the operator. Phases 1 to 5 are done and
 committed, Phase 6 is paused at placement, and **Phase 7's four handoff items are built as of
-2026-09-24** — its gate is the operator's to assess, §6a. **The Trade Telemetry page is next,
-then Phase 8**, in that order, on the operator's instruction; §0b. §2 below is what they left
-you.
+2026-09-24**, with the Trade Telemetry page and the live engine flowchart the operator added on
+top — its gate is the operator's to assess, §6a. **Phase 8 is next**; §0b. §2 below is what
+they left you.
 
 Where this file and the plan disagree, this file wins. Where the plan and the operator's
 drawing disagree, the plan wins.
@@ -125,8 +125,8 @@ the records landed, and finally cuts the tail to show torn-tail detection.
 
 ## 2. Where you are starting
 
-HEAD is `6b54e5c` plus the documentation commit that carries this text; the working tree is
-clean. **578 Rust tests, 141 console tests, 17 end-to-end checks, `cargo fmt --check` clean,
+HEAD is `fd72213` plus the documentation commit that carries this text; the working tree is
+clean. **594 Rust tests, 153 console tests, 18 end-to-end checks, `cargo fmt --check` clean,
 `cargo clippy --all-targets --offline -- -D warnings` clean, console typecheck, test and
 build clean.** Those are the numbers to beat, not regress.
 
@@ -134,6 +134,8 @@ build clean.** Those are the numbers to beat, not regress.
 changed things this file used to say:
 
 ```
+fd72213 feat(console): draw the engine's runtime flow beside the trade controls
+53ffed6 feat(console): add a trade telemetry page read from the execution journal
 6b54e5c fix(console): fit a phone, and stop claiming nothing is active when it is
 9a5986f test(console): drive Save to Apply and a reconnect against a real engine
 ddbcdce feat(console): put the run switches and the execution book on the trade page
@@ -182,6 +184,9 @@ they held is in the commits that added them.
 | `ui/src/components/Field.tsx` | the control primitives | `TypedInput` holds the typed text and commits the parsed value as it parses. Do not "simplify" it to a controlled input bound to the value — see §11 |
 | `ui/src/panels/SwitchList.tsx` | the one switch row, for both pages | §12a: the master panel and the trade page's Run panel render the same `snapshot.switches` entry and post to the same route. Never give a page its own boolean |
 | `ui/src/panels/controls/ExecutionBook.tsx` | the execution view and the unwind button | reads the engine's lists and never mutates them optimistically; a box the Executioner already holds a request for cannot be asked twice |
+| `src/collector/` | the trade history fold, the day reader, the postback reader | a box's state comes from `Book::replay`, the validated reducer, never from a second fold; a journal that will not replay or reduce reports its damage rather than an empty day; the day is parsed as a date before it names a file |
+| `src/server/state/runtime.rs` | the nine-node runtime view | every node state is derived from the snapshot on each derive, never from startup stages; an edge carries a cumulative counter or `None`, and the broker edge is `None` while only paper is built |
+| `ui/src/flowchart/RuntimeFlow.tsx` | the live engine flowchart | an edge moves only when its counter rises between two frames, never on the first frame, never while the stream is lost, never on the broker path in paper |
 | `ui/scripts/e2e.mjs` | the end-to-end run, `npm run e2e` | boots the real binary in a temp `BLACKBOX_HOME` with no credentials; it must never be pointed at the operator's `data/` |
 
 ### Facts about the running engine
@@ -274,7 +279,7 @@ deliver a phase as one commit if it can be split into steps that each compile an
 | 5 | Durable paper execution | Crash and partial-fill scenarios replay from the journal; paper cannot reach live placement; margin releases on a confirmed close and on nothing else | **Built; three gate criteria accepted by the operator.** §5a and §5b are what it left |
 | 6 | Dhan adapter and recovery | Mocked full lifecycle including races passes; **per-leg dispatch, ACK and fill timings instrumented before the adapter can place anything** | **Paused at the pure boundary on the operator's decision** — see §5c |
 | 7 | Runtime console | Save→Apply and reconnect verified end to end; no fabricated live values; reduced-motion and narrow-width checks pass | **The four handoff items are built (2026-09-24)**: the run switches on page two, the execution book, the E2E and the browser checks. `npm run e2e` passes 17 checks. The gate is the operator's to close; §6a says what the evidence does not cover |
-| 7b | Trade Telemetry page | not in the plan; operator's instruction, §0b | **Next** |
+| 7b | Trade Telemetry page and engine flowchart | not in the handoff; operator's instruction, §0b | **Built 2026-09-24** (`53ffed6`, `fd72213`) |
 | 8 | Collector and session integration | Outages lose no outcome; nothing unfinished is deleted at feed close or reset; recovery runs at boot | Not started. Recovery at boot already runs, from `Executioner::open` |
 
 **Phase 7 notes.** §4 of [phases-2-to-8-handoff.md](phases-2-to-8-handoff.md) is the console
@@ -758,10 +763,21 @@ plan is the design record; read it.** What matters for resuming:
   saved names, so the first revision must be posted to `/api/profiles/{name}`. Row 7 of §0a in
   the plan asks whether the console should create one; every threshold is the operator's and
   none has a default, so a form would start blank and refuse to save until filled.
-- **The runtime graph of §13 and §4.5 of the older handoff was not built.** `75495b4` put
-  live evaluation in the right column as the answer to §13's "engine flow beside the
-  controls", and this file's list of what remained never included the nine-node graph. Row 6
-  of §0a in the plan asks the operator to confirm it is superseded rather than deferred.
+- ~~**The runtime graph of §13 was not built.**~~ The operator answered row 6 of the plan's
+  §0a on 2026-09-24: deferred, not superseded, and wanted — a live flowchart showing each
+  component's state the way the master page shows each boot stage, at stream cadence. Built in
+  `fd72213` at the top of the right column; live evaluation and the execution book sit under
+  it.
+
+**The Trade Telemetry page, built 2026-09-24 (`53ffed6`).** Page three. `GET /api/trades?day=`
+replays that day's journal through `Book`, so a box's state cannot disagree with the
+Executioner's, and adds the timeline and every leg's correlation, broker reference, times,
+fills and average from the records. Postbacks are read as text. It refreshes when today's
+journal or postback count moves on the stream, and leaves a past day alone. Two readings it
+corrected: `Book` overwrites `resolved_at_ms` at establishment and again at close, so the page
+publishes `closed_at_ms` only once nothing is held; and leg timings need milliseconds, which
+`formatInstant` gives. Paper says there is no broker fill to compare rather than showing a
+delta. **Phase 8's projection is the same fold** — `src/collector/` is where it starts.
 
 `.claude/launch.json` starts the console dev server on 5179 for a visual check. It runs vite
 only; the engine is separate.
