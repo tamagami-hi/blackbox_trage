@@ -211,6 +211,10 @@ async fn a_full_loop_settles_and_releases_the_margin() {
     let after = bench.exposure.borrow_and_update().clone();
     assert!(after.positions.is_empty());
     assert!(after.live_keys.is_empty());
+    assert_eq!(
+        after.realised, stats.realised,
+        "the Watcher's budget reads the realised ledger from this frame"
+    );
     drop(bench.scratch);
 }
 

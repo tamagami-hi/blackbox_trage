@@ -328,7 +328,7 @@ fn exposed(
         positions,
         residual: Vec::new(),
         live_keys: live.iter().map(|key| Arc::from(*key)).collect(),
-        processed: 0,
+        ..crate::execution::orders::Exposure::default()
     };
     watch::channel(Arc::new(exposure))
 }
@@ -809,4 +809,47 @@ fn an_unwind_is_sent_once_while_its_command_is_queued() {
         1,
         "processed and still stranded means another attempt is due"
     );
+}
+
+#[test]
+fn realised_profit_and_loss_move_the_budget_only_as_the_profile_allows() {
+    use crate::control::profiles::{MarginSettings, MarginSource};
+    use crate::margin::budget::Ledger;
+
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    for (raise, lower, expected) in [
+        (false, false, 100_000),
+        (true, false, 150_000),
+        (false, true, 80_000),
+        (true, true, 130_000),
+    ] {
+        let (_published, exposure) = watch::channel(Arc::new(crate::execution::orders::Exposure {
+            realised: Ledger {
+                realised_gains: Money::from_rupees(50_000),
+                realised_losses: Money::from_rupees(20_000),
+            },
+            ..crate::execution::orders::Exposure::default()
+        }));
+        let mut watcher = Watcher::new(
+            config(ScanBand::Two, true, -1_000_000),
+            MarginSettings {
+                entered_budget_paise: 10_000_000,
+                authoritative_source: MarginSource::EnteredBudget,
+                increase_with_realised_profit: raise,
+                decrease_with_realised_loss: lower,
+            },
+            running(),
+            crate::margin::admission::detached(),
+            exposure,
+            crate::execution::line::detached(),
+        );
+        let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+        assert_eq!(
+            watcher.budget().effective,
+            Money::from_rupees(expected),
+            "raise on profit {raise}, lower on loss {lower}"
+        );
+        assert_eq!(watcher.budget().base, Money::from_rupees(100_000));
+    }
 }

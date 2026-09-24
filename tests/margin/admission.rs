@@ -89,17 +89,23 @@ fn a_known_estimate_inside_the_headroom_is_admitted() {
 }
 
 #[test]
-fn an_estimate_larger_than_the_headroom_stops_every_entry_not_just_this_one() {
+fn an_estimate_larger_than_the_headroom_blocks_that_box_and_only_that_box() {
     let mut cache = MarginCache::default();
     known(&mut cache, key(1), 140_000);
+    known(&mut cache, key(2), 40_000);
     let committed = Reservations::default();
     let headroom = Headroom::of(&budget_of(100_000), &committed);
 
     let refused = admit(&mut cache, &headroom, key(1)).expect_err("it does not fit");
     assert_eq!(refused, Blocked::InsufficientHeadroom);
     assert!(
-        refused.stops_all_entries(),
-        "margin blocks admission rather than ranking it, so no later candidate is tried"
+        !refused.stops_all_entries(),
+        "the operator reversed the plan's rule on 2026-09-24: a box that does not fit is skipped"
+    );
+    assert_eq!(
+        admit(&mut cache, &headroom, key(2)),
+        Ok(Money::from_rupees(40_000)),
+        "a smaller box after it still fits and is admitted"
     );
 }
 

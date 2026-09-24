@@ -332,7 +332,7 @@ fn an_unpriced_margin_blocks_a_candidate_without_stopping_the_pass() {
 }
 
 #[test]
-fn a_budget_that_fits_one_box_funds_one_underlying_and_stops_the_rest() {
+fn a_budget_that_fits_one_box_funds_one_underlying_and_skips_what_no_longer_fits() {
     let snapshot = crate::watcher::support::snapshot_of(3, 5, 500, &box_ladder);
     let selector = planned(&snapshot, ScanBand::Two);
     let plan = selector.plan().expect("a plan");
@@ -363,14 +363,63 @@ fn a_budget_that_fits_one_box_funds_one_underlying_and_stops_the_rest() {
     assert_eq!(outcome.proposals.len(), 1);
     assert!(outcome.admission.insufficient_headroom > 0);
     assert!(
-        outcome.admission.entries_stopped,
-        "once the pass has reserved what the budget allows, no further entry is tried"
+        !outcome.admission.entries_stopped,
+        "a box that does not fit is skipped; it is not a reason to stop every other entry"
     );
     assert_eq!(
         outcome.reserved_this_pass,
         Money::from_rupees(60_000),
         "only the emitted proposal reserves, not every candidate that was priced"
     );
+}
+
+#[test]
+fn a_box_too_big_for_the_budget_does_not_stop_smaller_ones_elsewhere() {
+    let snapshot = crate::watcher::support::snapshot_of(3, 5, 500, &box_ladder);
+    let selector = planned(&snapshot, ScanBand::Two);
+    let plan = selector.plan().expect("a plan");
+    let settings = config(ScanBand::Two, true, -1_000_000);
+    let first: std::collections::BTreeSet<i32> = snapshot.underlyings[plan.windows[0].underlying]
+        .strikes
+        .iter()
+        .flat_map(|slot| [slot.call, slot.put])
+        .map(|at| snapshot.contracts[at].security_id)
+        .collect();
+    let mut scratch = Scratch::default();
+    let mut admission = crate::watcher::support::primed_admission_with(
+        &snapshot,
+        plan,
+        &settings,
+        |key| {
+            if first.contains(&key.contract_ids[0]) {
+                120_000
+            } else {
+                40_000
+            }
+        },
+        100_000,
+    );
+
+    let outcome = evaluate(
+        &snapshot,
+        plan,
+        &settings,
+        &mut scratch,
+        &mut admission.state(),
+        &nothing_live(),
+        1_000,
+    );
+
+    assert!(
+        outcome.admission.insufficient_headroom > 0,
+        "the first underlying's boxes cost more than the whole budget"
+    );
+    assert_eq!(
+        outcome.admission.admitted, 2,
+        "the other two underlyings each fit, and together they fit too"
+    );
+    assert_eq!(outcome.reserved_this_pass, Money::from_rupees(80_000));
+    assert!(!outcome.admission.entries_stopped);
 }
 
 #[test]

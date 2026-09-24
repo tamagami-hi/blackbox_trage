@@ -41,13 +41,13 @@ adapted in §3.
 | Both arms, touch-only and depth-aware, over L1–L5 | **Built.** Both are priced every pass, and the quantity-awareness switch picks which may authorise (§5 of the handoff) |
 | Watcher has no API calls | **Built and enforced.** A test greps `evaluator.rs` for clients, clocks and `await` |
 | Signal the Executioner at once | **Built.** A 32-slot bounded channel, `try_send`, with no waiting |
-| A traded box is not re-evaluated for entry | **Half built.** It is excluded once the Executioner has journaled it, but **not while the command is still queued** (§4) |
-| Its margin is subtracted at once | **Not built.** Margin is subtracted only once the book records the first dispatch. A second box can be admitted against the same money meanwhile (§4, E4) |
+| A traded box is not re-evaluated for entry | **Built in step 3.** It was excluded once the Executioner had journaled it, but **not while the command was still queued** (§4) |
+| Its margin is subtracted at once | **Built in step 3.** Margin was subtracted only once the book recorded the first dispatch, so a second box could be admitted against the same money meanwhile (§4, E4) |
 | A failed entry returns to evaluation | **Built**, for an entry that fails flat. One that fails holding fills is not flat and stays out until it is unwound (§3.5) |
-| One box too big does not stop the others | **Not built.** `InsufficientHeadroom` stops every entry for the rest of the pass (§5.3) |
+| One box too big does not stop the others | **Built in step 4.** It used to stop every entry for the rest of the pass (§5.3) |
 | A partial entry is cancelled and the filled legs closed | **Built in paper.** Unfilled remainders are cancelled and the box aborts. The residual is unwound on request, or automatically with `immediate_partial_unwind` |
-| A partial **exit** closes what is left | **Wrong money.** The unwind re-closes the legs the exit already closed (§6, E7) |
-| The Executioner keeps the authoritative margin | **Half built.** It owns the reservations. The realised ledger it keeps is not fed back into the budget (§5.4) |
+| A partial **exit** closes what is left | **Fixed in step 2.** It was wrong money: the unwind re-closed the legs the exit had already closed (§6, E7) |
+| The Executioner keeps the authoritative margin | **Built in step 4.** It owns the reservations, and since step 4 its realised ledger reaches the budget (§5.4) |
 | Box-versus-broker drift | **Blocked on Phase 6.** Paper fills are the reference, so there is nothing to compare against. §10 of the plan owns it |
 | Collector logs every trade and postback | **Built** (Phase 8). The journal is the source of truth, PostgreSQL is a projection, and Telegram an outbox |
 | Latency per stage | **Partly built.** The watcher pass and the order stages are measured. The Selector and Margin Sense are not (§7) |
@@ -246,8 +246,8 @@ depth-aware versus touch-only comparison collects data whatever the margin table
 
 ### 5.3 A box that does not fit skips itself
 
-`InsufficientHeadroom` latches `entries_stopped` for the rest of the pass, so one wide box on
-one underlying stops every other underlying. After step 4, a box whose known requirement
+`InsufficientHeadroom` latched `entries_stopped` for the rest of the pass, so one wide box on
+one underlying stopped every other underlying. Since step 4, a box whose known requirement
 exceeds the remaining headroom is skipped and counted, and the evaluator moves on. Only
 `NoAuthoritativeBudget` stops every entry, because with no budget nothing can fit.
 
@@ -263,7 +263,7 @@ What stays true from §9 of the plan:
 `Watcher::new` passed `Ledger::default()` into `effective`. So
 `increase_with_realised_profit` and `decrease_with_realised_loss` changed nothing.
 
-After step 4, `Exposure` carries the ledger and the Watcher recomputes the budget from it every
+Since step 4, `Exposure` carries the ledger and the Watcher recomputes the budget from it every
 pass.
 Both profile switches still decide whether a gain raises the budget and whether a loss lowers
 it. With both off, which is the published default, nothing changes. The ledger is the trading
@@ -368,7 +368,7 @@ without it.
 | 1 | This document; rows 19–21 in the plan's §0a | this commit |
 | 2 | A partial exit offsets the residual (E7) | landed |
 | 3 | Tickets, the day's command line, and the in-flight overlay (E2–E6, E8, E15) | landed |
-| 4 | A box that does not fit skips itself (§5.3); the realised ledger reaches the budget (§5.4) | planned |
+| 4 | A box that does not fit skips itself (§5.3); the realised ledger reaches the budget (§5.4) | landed |
 | 5 | The latency universe by stage (§7) | planned |
 | 6 | The Trade Telemetry page as §9 lays it out, with all-time totals and missed-with-quantity-awareness | planned |
 

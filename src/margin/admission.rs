@@ -24,10 +24,7 @@ impl Blocked {
     }
 
     pub(crate) const fn stops_all_entries(self) -> bool {
-        matches!(
-            self,
-            Self::InsufficientHeadroom | Self::NoAuthoritativeBudget
-        )
+        matches!(self, Self::NoAuthoritativeBudget)
     }
 }
 

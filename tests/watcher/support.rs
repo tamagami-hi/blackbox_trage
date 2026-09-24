@@ -267,6 +267,16 @@ pub(crate) fn primed_admission_at(
     required_rupees: i64,
     budget_rupees: i64,
 ) -> Admission {
+    primed_admission_with(snapshot, plan, config, |_| required_rupees, budget_rupees)
+}
+
+pub(crate) fn primed_admission_with(
+    snapshot: &EvaluationSnapshot,
+    plan: &ScanPlan,
+    config: &WatcherConfig,
+    required_rupees: impl Fn(&crate::margin::cache::MarginKey) -> i64,
+    budget_rupees: i64,
+) -> Admission {
     let mut admission = Admission {
         margin: MarginCache::default(),
         reservations: Reservations::default(),
@@ -293,10 +303,11 @@ pub(crate) fn primed_admission_at(
         0,
     );
     for hint in admission.margin.take_hints() {
+        let required = required_rupees(&hint);
         admission.margin.record(
             hint,
             Estimate::Known {
-                required: Money::from_rupees(required_rupees),
+                required: Money::from_rupees(required),
                 observed_at_ms: 1,
                 source: Source::DhanMulti,
             },

@@ -66,6 +66,7 @@ pub(crate) struct Watcher {
     line: CommandLine,
     in_flight: InFlight,
     committed_margin: Option<Money>,
+    margin_settings: MarginSettings,
     budget: Budget,
     stats: WatcherStats,
     evaluated_sequence: u64,
@@ -87,6 +88,7 @@ impl Watcher {
                 ..WatcherStats::default()
             },
             budget: effective(&margin_settings, Ledger::default(), None),
+            margin_settings,
             config,
             scratch: Scratch::default(),
             positions: Vec::new(),
@@ -189,6 +191,7 @@ impl Watcher {
 
         let exposure = self.exposure.borrow().clone();
         let committed = self.committed.borrow().clone();
+        self.budget = effective(&self.margin_settings, exposure.realised, None);
         self.committed_margin = committed.committed_total();
         self.in_flight = self.line.in_flight(exposure.processed);
         self.resolve_positions(snapshot, &exposure);

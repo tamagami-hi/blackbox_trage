@@ -4,6 +4,7 @@ use std::sync::Arc;
 use super::records::MarginBasis;
 use crate::control::profiles::ExecutionSettings;
 use crate::dhan_api::feed_packets::Depth;
+use crate::margin::budget::Ledger;
 use crate::strategy::box_math::{
     BOX_LEGS, ClosingLeg, Direction, EntryBudgets, EntryEconomics, ExitReason, LegQuote, OpenBox,
     Role,
@@ -180,6 +181,7 @@ pub(crate) struct Exposure {
     pub(crate) live_keys: BTreeSet<Arc<str>>,
     pub(crate) live: bool,
     pub(crate) processed: u64,
+    pub(crate) realised: Ledger,
 }
 
 impl Exposure {

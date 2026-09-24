@@ -178,15 +178,10 @@ impl EngineState {
                 margin_pending: stats.admission.margin_pending,
                 insufficient_headroom: stats.admission.insufficient_headroom,
                 entries_stopped: stats.admission.entries_stopped,
-                entries_stopped_reason: if stats.admission.entries_stopped {
-                    Some(if stats.admission.no_authoritative_budget > 0 {
-                        Blocked::NoAuthoritativeBudget.label()
-                    } else {
-                        Blocked::InsufficientHeadroom.label()
-                    })
-                } else {
-                    None
-                },
+                entries_stopped_reason: stats
+                    .admission
+                    .entries_stopped
+                    .then_some(Blocked::NoAuthoritativeBudget.label()),
                 margin_known: stats.margin.known,
                 margin_unknown_cached: stats.margin.unknown,
                 margin_hints: stats.margin.pending_hints,
