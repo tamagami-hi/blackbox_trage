@@ -382,16 +382,17 @@ pub(crate) async fn commit(journal: &mut Journal, book: &mut Book, event: Event)
             refusal.describe()
         );
     }
-    let record = journal
-        .append(crate::server::state::now_millis(), event)
-        .await?;
-    match book.apply(&record) {
-        Ok(()) => Ok(record),
-        Err(refusal) => bail!(
-            "the reducer refused {label} for {intent}: {}",
+    let at_ms = crate::server::state::now_millis();
+    let mut reduced = book.clone();
+    if let Err(refusal) = reduced.apply(&journal.preview(at_ms, event.clone())) {
+        bail!(
+            "the reducer refused {label} for {intent}, so it was not journaled: {}",
             refusal.describe()
-        ),
+        );
     }
+    let record = journal.append(at_ms, event).await?;
+    *book = reduced;
+    Ok(record)
 }
 
 #[cfg(test)]

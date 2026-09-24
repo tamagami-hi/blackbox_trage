@@ -157,3 +157,33 @@ async fn a_correlation_id_the_broker_would_refuse_is_never_journalled() {
     assert_eq!(book.iter().count(), 0);
     drop(scratch);
 }
+
+#[tokio::test]
+async fn a_record_the_reducer_refuses_never_reaches_the_journal() {
+    let (mut journal, scratch) = journal().await;
+    let mut book = Book::default();
+    let placed = order(&entry_book()).expect("the fixture prices");
+    enter(&mut journal, &mut book, &mut session(), &placed)
+        .await
+        .expect("the entry walks");
+    let before = journal.written();
+
+    let refused = commit(
+        &mut journal,
+        &mut book,
+        Event::Intervention(crate::execution::records::Intervention {
+            intent: "never-opened".to_owned(),
+            detail: "no such box".to_owned(),
+        }),
+    )
+    .await;
+
+    assert!(refused.is_err());
+    assert_eq!(journal.written(), before);
+    let (_, replayed) = Journal::open(journal.path().to_path_buf())
+        .await
+        .expect("the journal reopens");
+    Book::replay(&replayed.records)
+        .expect("a refused record must not be durable, or the next restart refuses the day");
+    drop(scratch);
+}

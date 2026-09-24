@@ -219,12 +219,7 @@ impl Journal {
                 self.path.display()
             );
         }
-        let record = Record {
-            v: JOURNAL_VERSION,
-            seq: self.next,
-            at_ms,
-            event,
-        };
+        let record = self.preview(at_ms, event);
         let line = frame(&record)?;
         if let Err(error) = self.write(line.as_bytes()).await {
             self.restore().await;
@@ -233,6 +228,15 @@ impl Journal {
         self.next += 1;
         self.length += line.len() as u64;
         Ok(record)
+    }
+
+    pub(crate) const fn preview(&self, at_ms: i64, event: Event) -> Record {
+        Record {
+            v: JOURNAL_VERSION,
+            seq: self.next,
+            at_ms,
+            event,
+        }
     }
 
     async fn write(&mut self, bytes: &[u8]) -> Result<()> {
