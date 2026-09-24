@@ -243,3 +243,65 @@ fn nothing_is_carried_when_there_is_no_legacy_file() {
     );
     assert!(!current.exists());
 }
+
+fn stored_with_active_tariff(path: &std::path::Path, from: &str, to: &str) {
+    let mut profiles = Profiles::default();
+    profiles.save("intraday", sane(), NOW).expect("saves");
+    profiles.apply("intraday", 1, None, NOW).expect("applies");
+    store(path, &profiles).expect("writes");
+    let edited = std::fs::read_to_string(path)
+        .expect("reads")
+        .replace(from, to);
+    std::fs::write(path, edited).expect("writes");
+}
+
+#[test]
+fn an_active_profile_that_fails_validation_on_load_is_not_applied() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let path = directory.path().join("profiles.json");
+    stored_with_active_tariff(&path, "\"buy_stamp_duty\": 3000", "\"buy_stamp_duty\": -1");
+
+    let mut loaded = load(&path);
+    let refusal = loaded
+        .refuse_invalid_active()
+        .expect("a hand-edited negative rate must not be applied");
+
+    assert!(refusal.contains("buy_stamp_duty"), "{refusal}");
+    assert_eq!(loaded.active_profile(), None);
+    assert_eq!(loaded.active_revision(), None);
+    assert_eq!(
+        loaded.names(),
+        vec!["intraday".to_owned()],
+        "the saved revisions are kept for the operator to correct"
+    );
+    let view = crate::server::state::ProfilesView::of(&loaded);
+    assert!(view.tariffs.is_none());
+}
+
+#[test]
+fn a_valid_active_profile_is_left_applied_on_load() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let path = directory.path().join("profiles.json");
+    stored_with_active_tariff(&path, "unchanged", "unchanged");
+
+    let mut loaded = load(&path);
+
+    assert_eq!(loaded.refuse_invalid_active(), None);
+    assert_eq!(loaded.active_profile(), Some(sane()));
+}
+
+#[test]
+fn applying_a_stored_revision_that_fails_validation_is_refused_unchanged() {
+    let mut profiles = Profiles::default();
+    profiles.save("intraday", sane(), NOW).expect("saves");
+    profiles.saved.get_mut("intraday").expect("saved")[0]
+        .profile
+        .tariffs
+        .buy_stamp_duty = -1;
+
+    let refused = profiles.apply("intraday", 1, None, NOW);
+
+    assert!(matches!(refused, Err(Refused::Invalid(_))));
+    assert_eq!(profiles.active, None, "a refused apply must not activate");
+    assert_eq!(profiles.active_name, None);
+}

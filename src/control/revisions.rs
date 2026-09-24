@@ -108,6 +108,7 @@ impl Profiles {
                 name: name.trim().to_owned(),
                 revision,
             })?;
+        validate(&found.profile).map_err(Refused::Invalid)?;
 
         self.active_name = Some(name.trim().to_owned());
         self.active = Some(Active {
@@ -133,6 +134,25 @@ impl Profiles {
             .iter()
             .find(|candidate| candidate.revision == active.revision)
             .map(|found| found.profile)
+    }
+
+    pub(crate) fn refuse_invalid_active(&mut self) -> Option<String> {
+        let name = self.active_name.clone()?;
+        let active = self.active?;
+        let problem = match self.saved.get(&name).and_then(|history| {
+            history
+                .iter()
+                .find(|found| found.revision == active.revision)
+        }) {
+            None => "that revision is not among the saved ones".to_owned(),
+            Some(found) => validate(&found.profile).err()?.detail(),
+        };
+        self.active_name = None;
+        self.active = None;
+        Some(format!(
+            "the active profile {name} revision {} is not applied: {problem}",
+            active.revision
+        ))
     }
 
     pub(crate) fn names(&self) -> Vec<String> {

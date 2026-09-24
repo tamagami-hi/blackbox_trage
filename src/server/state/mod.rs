@@ -78,7 +78,10 @@ impl EngineState {
             if settings.engine_run { "on" } else { "off" },
             market.label()
         );
-        let profiles = revisions::load(&revisions::path());
+        let mut profiles = revisions::load(&revisions::path());
+        if let Some(refusal) = profiles.refuse_invalid_active() {
+            eprintln!("{refusal}; nothing is evaluated until a valid revision is applied.");
+        }
         let mut initial = Snapshot::new(now_millis());
         initial.profiles_view = ProfilesView::of(&profiles);
         initial.profiles = profiles;
