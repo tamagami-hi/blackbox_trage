@@ -8,7 +8,7 @@ use crate::execution::journal::Journal;
 use crate::execution::orders::UnwindOrder;
 use crate::execution::records::{BoxPhase, Event, LegIntent, UnwindIntent, Unwound};
 use crate::strategy::box_math::{BOX_LEGS, net_debit, realised_net};
-use crate::strategy::money::Money;
+use crate::strategy::money::{Money, Price};
 
 pub(crate) async fn unwind(
     journal: &mut Journal,
@@ -22,7 +22,7 @@ pub(crate) async fn unwind(
         role: order.legs[at].role,
         side: order.legs[at].side,
         security_id: order.legs[at].security_id,
-        limit_units: order.legs[at].limit.units(),
+        limit_units: order.legs[at].limit.map_or(0, Price::units),
         quantity_units: order.legs[at].quantity_units,
         reference_turnover_units: order.legs[at].reference_turnover.units(),
     });

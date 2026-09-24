@@ -102,7 +102,7 @@ pub(crate) struct UnwindLeg {
     pub(crate) side: Side,
     pub(crate) security_id: i32,
     pub(crate) quantity_units: u32,
-    pub(crate) limit: Price,
+    pub(crate) limit: Option<Price>,
     pub(crate) reference_turnover: Money,
     pub(crate) depth: Depth,
 }

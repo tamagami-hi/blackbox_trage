@@ -230,14 +230,11 @@ pub(super) async fn unwind_the_residual(
             Some(quantity) => {
                 let summary = walk(&quotes[at].depth, side, quantity)?;
                 (
-                    summary.limit_price(quotes[at].terms.tick_size_units)?,
+                    Some(summary.limit_price(quotes[at].terms.tick_size_units)?),
                     summary.turnover,
                 )
             }
-            None => (
-                crate::strategy::money::Price::from_units(units_of(&quotes[at], side)?)?,
-                Money::ZERO,
-            ),
+            None => (None, Money::ZERO),
         };
         Some(UnwindLeg {
             role: Role::ORDER[at],
@@ -277,12 +274,4 @@ pub(super) async fn unwind_the_residual(
         format_rupees(held.reserved)
     );
     Ok(flat)
-}
-
-fn units_of(quote: &LegQuote, side: crate::strategy::depth::Side) -> Option<i64> {
-    let resting = match side {
-        crate::strategy::depth::Side::Buy => quote.depth[0].ask,
-        crate::strategy::depth::Side::Sell => quote.depth[0].bid,
-    };
-    resting.price_units
 }

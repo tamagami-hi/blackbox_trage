@@ -158,6 +158,9 @@ pub(super) async fn work(
         order_type,
     } = working;
     for at in dispatch_order(legs, *buy_first) {
+        if legs[at].quantity_units == 0 {
+            continue;
+        }
         let tag = correlation(intent, *phase, *attempt, at);
         let leg_began = Instant::now();
         commit(

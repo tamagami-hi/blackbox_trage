@@ -361,16 +361,15 @@ fn unwind_for(residual: &crate::execution::orders::ResidualBox) -> Command {
                 let summary = crate::strategy::depth::walk(&quotes[at].depth, side, quantity)
                     .expect("the residual walks");
                 (
-                    summary
-                        .limit_price(quotes[at].terms.tick_size_units)
-                        .expect("a tick-rounded limit"),
+                    Some(
+                        summary
+                            .limit_price(quotes[at].terms.tick_size_units)
+                            .expect("a tick-rounded limit"),
+                    ),
                     summary.turnover,
                 )
             }
-            None => (
-                crate::strategy::money::Price::from_units(35_000_000).expect("a price"),
-                Money::ZERO,
-            ),
+            None => (None, Money::ZERO),
         };
         crate::execution::orders::UnwindLeg {
             role: crate::strategy::box_math::Role::ORDER[at],
@@ -777,4 +776,37 @@ async fn a_box_open_at_the_close_is_still_held_the_next_day_and_can_be_closed() 
         "a restart copies nothing twice"
     );
     drop(day_one.scratch);
+}
+
+#[tokio::test]
+async fn an_unwind_dispatches_only_the_legs_it_offsets() {
+    let mut bench = bench().await;
+    stranded(&mut bench).await;
+    let mut partial = bench.exposure.borrow_and_update().residual[0].clone();
+    partial.residual_units = [0, 30, 0, 0];
+
+    bench.executioner.accept(unwind_for(&partial)).await;
+
+    let bytes = tokio::fs::read(bench.executioner.journal.path())
+        .await
+        .expect("the journal is readable");
+    let replayed = crate::execution::journal::replay(&bytes).expect("the journal replays");
+    let dispatched: Vec<usize> = replayed
+        .records
+        .iter()
+        .filter_map(|record| match &record.event {
+            crate::execution::records::Event::Dispatched(event)
+                if event.phase == crate::execution::records::BoxPhase::Unwind =>
+            {
+                Some(event.leg)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        dispatched,
+        vec![1],
+        "a leg with nothing to offset is not an order, and the wire refuses zero units"
+    );
+    drop(bench.scratch);
 }

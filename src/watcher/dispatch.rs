@@ -10,11 +10,11 @@ use crate::execution::orders::{
     ResidualBox, UnwindLeg, UnwindOrder,
 };
 use crate::execution::records::MarginBasis;
-use crate::market_data::snapshot::{ContractQuote, EvaluationSnapshot};
+use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::strategy::box_math::{BOX_LEGS, EntryBudgets, Role, net_debit};
-use crate::strategy::depth::{Side, walk};
+use crate::strategy::depth::walk;
 use crate::strategy::fees::RateCard;
-use crate::strategy::money::{Money, Price, Quantity};
+use crate::strategy::money::{Money, Quantity};
 
 pub(crate) struct Dispatch {
     pub(crate) commands: mpsc::Sender<Command>,
@@ -128,11 +128,11 @@ impl Dispatch {
                 Some(quantity) => {
                     let summary = walk(&contract.depth, side, quantity)?;
                     (
-                        summary.limit_price(contract.terms.tick_size_units)?,
+                        Some(summary.limit_price(contract.terms.tick_size_units)?),
                         summary.turnover,
                     )
                 }
-                None => (touch_price(contract, side)?, Money::ZERO),
+                None => (None, Money::ZERO),
             };
             Some(UnwindLeg {
                 role: Role::ORDER[at],
@@ -160,10 +160,6 @@ impl Dispatch {
     }
 }
 
-fn touch_price(contract: &ContractQuote, side: Side) -> Option<Price> {
-    let resting = match side {
-        Side::Buy => contract.depth[0].ask,
-        Side::Sell => contract.depth[0].bid,
-    };
-    Price::from_units(resting.price_units?)
-}
+#[cfg(test)]
+#[path = "../../tests/watcher/dispatch.rs"]
+mod tests;
