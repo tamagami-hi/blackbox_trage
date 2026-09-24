@@ -10,6 +10,13 @@ const manual = () => screen.getByRole("button", { name: /Start a fresh login/ })
 const automated = () => screen.getByRole("button", { name: /Run automated login/ });
 const cachedButton = () => screen.getByRole("button", { name: /cached authentication/i });
 
+const automationOn = () =>
+  switches().map((entry) =>
+    entry.key === "broker_automated_login"
+      ? toggle("broker_automated_login", { value: true })
+      : entry,
+  );
+
 describe("the Dhan login panel", () => {
   beforeEach(resetEngine);
 
@@ -74,7 +81,7 @@ describe("the Dhan login panel", () => {
       .spyOn(api, "requestAutomatedLogin")
       .mockResolvedValue({ requested: true, detail: "started" });
     const plain = vi.spyOn(api, "requestLogin");
-    useEngine.setState({ snapshot: snapshot({ login: login() }) });
+    useEngine.setState({ snapshot: snapshot({ login: login(), switches: automationOn() }) });
 
     render(<LoginPanel />);
     await userEvent.click(automated());
@@ -106,9 +113,25 @@ describe("the Dhan login panel", () => {
     expect(screen.getByText(/live trading is on/)).toBeInTheDocument();
   });
 
+  it("will not force an automated login while its switch is off", () => {
+    useEngine.setState({ snapshot: snapshot({ login: login() }) });
+
+    render(<LoginPanel />);
+
+    expect(
+      automated(),
+      "the engine refuses every automated path while the switch is off, the forced one too",
+    ).toBeDisabled();
+    expect(manual()).toBeEnabled();
+    expect(screen.getByText(/automated login switch is off/)).toBeInTheDocument();
+  });
+
   it("will not offer a forced login with no sidecar configured", () => {
     useEngine.setState({
-      snapshot: snapshot({ login: login({ browser_configured: false }) }),
+      snapshot: snapshot({
+        login: login({ browser_configured: false }),
+        switches: automationOn(),
+      }),
     });
 
     render(<LoginPanel />);

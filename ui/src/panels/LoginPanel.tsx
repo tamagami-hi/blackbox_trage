@@ -13,6 +13,8 @@ export function LoginPanel() {
   const login = snapshot?.login ?? null;
   const liveTrading =
     snapshot?.switches.find((entry) => entry.key === "live_trading")?.value ?? false;
+  const automationPermitted =
+    snapshot?.switches.find((entry) => entry.key === "broker_automated_login")?.value ?? false;
 
   const start = async (action: Action) => {
     setRunning(action);
@@ -36,9 +38,11 @@ export function LoginPanel() {
   const cached = login?.cached_session ?? null;
   const automatedBlock = liveTrading
     ? "live trading is on; stop it with the kill switch first"
-    : login !== null && !login.browser_configured
-      ? "DHAN_BROWSER_URL is not set, so there is no sidecar to call"
-      : null;
+    : !automationPermitted
+      ? "the broker automated login switch is off; turn it on, or log in manually"
+      : login !== null && !login.browser_configured
+        ? "DHAN_BROWSER_URL is not set, so there is no sidecar to call"
+        : null;
   const cachedBlock =
     cached === null ? "no cached access token on disk, or it has expired" : null;
 
@@ -93,7 +97,7 @@ export function LoginPanel() {
           className="action primary"
           onClick={() => start("automated")}
           disabled={running !== null || pending || automatedBlock !== null}
-          title={automatedBlock ?? "Runs the sidecar now, ignoring the window and the switch"}
+          title={automatedBlock ?? "Runs the sidecar now, outside the login window if need be"}
         >
           <span className="action-label">
             {running === "automated" ? "starting…" : "Run automated login"}

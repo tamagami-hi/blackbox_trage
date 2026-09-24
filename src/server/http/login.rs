@@ -6,7 +6,7 @@ use super::encoded;
 use crate::control::Switch;
 use crate::dhan_api::dhan_oauth::callback::{self, Delivery};
 use crate::pipeline::Stage;
-use crate::server::state::{EngineState, EventKind, LoginDrive};
+use crate::server::state::{EngineState, EventKind, LoginDrive, Snapshot};
 
 fn browser_page(status: StatusCode, message: &'static str) -> Response {
     (
@@ -64,6 +64,27 @@ fn refused(state: &EngineState, detail: &str) -> Response {
     )
 }
 
+pub(super) fn automated_refusal(snapshot: &Snapshot) -> Option<&'static str> {
+    if snapshot.settings.value(Switch::LiveTrading) {
+        return Some(
+            "live trading is on; re-authenticating now could invalidate the token the live \
+             session is trading on. Use the kill switch first if this is deliberate.",
+        );
+    }
+    if !snapshot.settings.value(Switch::BrokerAutomatedLogin) {
+        return Some(
+            "the broker automated login switch is off, so a forced automated login is refused \
+             too; turn the switch on, or log in manually",
+        );
+    }
+    if !snapshot.login.browser_configured {
+        return Some(
+            "DHAN_BROWSER_URL is not set, so there is no sidecar to drive the consent page",
+        );
+    }
+    None
+}
+
 fn start_login(state: &EngineState, drive: LoginDrive) -> Response {
     let snapshot = state.snapshot();
     if snapshot.login.pending {
@@ -76,20 +97,10 @@ fn start_login(state: &EngineState, drive: LoginDrive) -> Response {
         );
     }
 
-    if drive == LoginDrive::Automated {
-        if state.switch_value(Switch::LiveTrading) {
-            return refused(
-                state,
-                "live trading is on; re-authenticating now could invalidate the token the live \
-                 session is trading on. Use the kill switch first if this is deliberate.",
-            );
-        }
-        if !snapshot.login.browser_configured {
-            return refused(
-                state,
-                "DHAN_BROWSER_URL is not set, so there is no sidecar to drive the consent page",
-            );
-        }
+    if drive == LoginDrive::Automated
+        && let Some(detail) = automated_refusal(&snapshot)
+    {
+        return refused(state, detail);
     }
 
     if drive == LoginDrive::Cached && snapshot.login.cached_session.is_none() {
@@ -106,8 +117,8 @@ fn start_login(state: &EngineState, drive: LoginDrive) -> Response {
             "requested": true,
             "detail": match drive {
                 LoginDrive::Automated =>
-                    "the sidecar will drive the consent page now, ignoring the login window and \
-                     the automated login switch; watch the pipeline for auto login",
+                    "the sidecar will drive the consent page now, outside the login window if \
+                     need be; watch the pipeline for auto login",
                 LoginDrive::Cached =>
                     "the engine will start the flow from the cached access token without a new \
                      login, so no consent is spent",
@@ -118,3 +129,7 @@ fn start_login(state: &EngineState, drive: LoginDrive) -> Response {
         }),
     )
 }
+
+#[cfg(test)]
+#[path = "../../../tests/server/http/login.rs"]
+mod tests;
