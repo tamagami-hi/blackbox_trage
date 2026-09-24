@@ -1,7 +1,7 @@
 use super::*;
 
 use crate::strategy::selector::ScanBand;
-use crate::watcher::support::{box_ladder, planned, snapshot_with};
+use crate::watcher::support::{STEP, box_ladder, planned, snapshot_with};
 
 fn key(width: usize) -> WidthKey {
     WidthKey {
@@ -14,22 +14,56 @@ fn key(width: usize) -> WidthKey {
 }
 
 #[test]
-fn a_representative_pair_straddles_the_centre_and_stays_inside_the_ladder() {
+fn a_width_is_counted_in_strike_steps_and_an_off_grid_span_has_none() {
+    assert_eq!(width_in_steps(0, 300, 100), Some(3));
+    assert_eq!(width_in_steps(0, 250, 100), None);
+    assert_eq!(width_in_steps(300, 0, 100), None);
+    assert_eq!(width_in_steps(0, 0, 100), None);
+    assert_eq!(width_in_steps(0, 300, 0), None);
+}
+
+#[test]
+fn a_representative_pair_sits_closest_to_the_centre_and_a_tie_goes_lower() {
     let snapshot = snapshot_with(7, 500, &box_ladder);
-    let strikes = &snapshot.underlyings[0].strikes;
-    assert_eq!(representative(strikes, 1), Some((3, 4)));
-    assert_eq!(representative(strikes, 2), Some((2, 4)));
+    let selector = planned(&snapshot, ScanBand::Three);
+    let window = &selector.plan().expect("a plan").windows[0];
+
+    let chosen = representatives(window, STEP);
+
+    assert_eq!(chosen.len(), 6, "one pair for each width from 1 to 6");
+    assert_eq!(chosen.get(&1), Some(&(2, 3)));
+    assert_eq!(chosen.get(&2), Some(&(2, 4)));
     assert_eq!(
-        representative(strikes, 6),
-        Some((0, 6)),
+        chosen.get(&6),
+        Some(&(0, 6)),
         "the widest box spans the ladder"
     );
+}
+
+#[test]
+fn a_strike_missing_from_the_window_does_not_shrink_the_width_of_the_boxes_around_it() {
+    let mut snapshot = snapshot_with(7, 500, &box_ladder);
+    let gap = snapshot.underlyings[0].strikes[4];
+    snapshot.contracts[gap.call].book_live = false;
+    let selector = planned(&snapshot, ScanBand::Three);
+    let window = &selector.plan().expect("a plan").windows[0];
+    assert_eq!(window.strikes.len(), 6);
+
+    let chosen = representatives(window, STEP);
+    let (lower, upper) = chosen[&2];
+
     assert_eq!(
-        representative(strikes, 7),
-        None,
-        "no pair is seven steps wide in seven strikes"
+        window.strikes[upper].strike_units - window.strikes[lower].strike_units,
+        2 * STEP,
+        "a width-2 key must be measured on a pair two strike steps apart"
     );
-    assert_eq!(representative(strikes, 0), None);
+    assert!(
+        chosen.iter().all(|(width, (lower, upper))| {
+            window.strikes[*upper].strike_units - window.strikes[*lower].strike_units
+                == STEP * *width as i64
+        }),
+        "no key may be measured on a pair whose real width differs from its own"
+    );
 }
 
 #[test]

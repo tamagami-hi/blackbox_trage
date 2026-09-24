@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::watcher::support::nothing_live;
+use crate::watcher::support::{nothing_live, primed_admission};
 
 #[test]
 fn the_synthetic_universe_matches_the_real_subscribed_shape() {
@@ -27,7 +27,7 @@ fn the_benchmark_scan_prices_both_arms_and_reports_rather_than_asserting_a_targe
     assert!(selector.reconcile(&snapshot));
     let plan = selector.plan().expect("a plan");
     let mut scratch = Scratch::default();
-    let mut admission = crate::watcher::support::empty_admission();
+    let mut admission = primed_admission(&snapshot, plan, &config);
 
     let outcome = evaluate(
         &snapshot,

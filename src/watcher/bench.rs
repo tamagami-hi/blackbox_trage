@@ -31,6 +31,7 @@ const LEVEL_QUANTITY: u32 = 40;
 const STRIKE_STEP_UNITS: i64 = 100 * 100_000;
 const PASSES: usize = 200;
 const BENCH_MARGIN_PER_LOT: Money = Money::from_rupees(40_000);
+const BENCH_BUDGET_PAISE: i64 = 100_000_000_000;
 
 pub(crate) fn run() -> Result<()> {
     let snapshot = synthetic_universe();
@@ -171,7 +172,7 @@ fn bench_config() -> WatcherConfig {
 
 fn bench_margin_settings() -> MarginSettings {
     MarginSettings {
-        entered_budget_paise: 0,
+        entered_budget_paise: BENCH_BUDGET_PAISE,
         authoritative_source: MarginSource::EnteredBudget,
         increase_with_realised_profit: false,
         decrease_with_realised_loss: false,

@@ -6,9 +6,10 @@ use super::summaries::{Arm, StrikeSummary, summarise};
 use crate::control::profiles::Duplication;
 use crate::execution::line::InFlight;
 use crate::execution::orders::Exposure;
-use crate::margin::admission::{Blocked, Headroom, MarginRead, Reservations, admit};
+use crate::margin::admission::{Blocked, Headroom, MarginRead, Reservations};
 use crate::margin::budget::Budget;
-use crate::margin::table::width_key;
+use crate::margin::filter::WindowGate;
+use crate::margin::table::width_in_steps;
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::strategy::money::{Money, Quantity};
 use crate::strategy::selector::ScanPlan;
@@ -66,6 +67,14 @@ pub(crate) fn evaluate(
         let Some(budgets) = config.budgets_at(quantity) else {
             continue;
         };
+        let gate = WindowGate::of(
+            window,
+            underlying,
+            &admission.margin,
+            &headroom,
+            &directions,
+            config.product,
+        );
 
         scratch.touch.clear();
         scratch.depth.clear();
@@ -95,8 +104,26 @@ pub(crate) fn evaluate(
         ] {
             let mut position = 0;
             for (at, lower) in summaries.iter().enumerate() {
-                for (offset, upper) in summaries.iter().skip(at + 1).enumerate() {
+                for upper in summaries.iter().skip(at + 1) {
+                    let width = width_in_steps(
+                        lower.strike_units,
+                        upper.strike_units,
+                        underlying.strike_step_units,
+                    );
                     for direction in &directions {
+                        let required = match gate.verdict(width, *direction) {
+                            Ok(required) => required,
+                            Err(blocked) => {
+                                if arm == authorising {
+                                    outcome.admission.record(blocked);
+                                }
+                                if arm == Arm::TouchOnly {
+                                    scratch.touch_qualified.push(None);
+                                }
+                                position += 1;
+                                continue;
+                            }
+                        };
                         let priced = price_pair(lower, upper, *direction, quantity, &budgets);
                         let net = priced.map(|economics| economics.expected_net);
                         counts.consider(net, budgets.entry_gate);
@@ -169,20 +196,6 @@ pub(crate) fn evaluate(
                             .map(|contract| contract.terms.tick_size_units)
                         else {
                             continue;
-                        };
-                        let key = width_key(
-                            &underlying.symbol,
-                            &underlying.expiry,
-                            offset + 1,
-                            *direction,
-                            config.product,
-                        );
-                        let required = match admit(&admission.margin, &headroom, &key) {
-                            Ok(required) => required,
-                            Err(blocked) => {
-                                outcome.admission.record(blocked);
-                                continue;
-                            }
                         };
                         let candidate = Candidate {
                             margin_required: required,

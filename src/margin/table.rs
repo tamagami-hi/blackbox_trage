@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use super::provider::MarginKey;
@@ -7,7 +7,7 @@ use crate::market_data::snapshot::{EvaluationSnapshot, StrikeSlot};
 use crate::strategy::box_math::{BOX_LEGS, Direction, Role};
 use crate::strategy::depth::Side;
 use crate::strategy::money::{Money, Rate, Rounding};
-use crate::strategy::selector::ScanPlan;
+use crate::strategy::selector::{ScanPlan, ScanWindow};
 
 pub(crate) const PERCENT: i128 = 100;
 
@@ -162,15 +162,40 @@ pub(crate) fn width_key(
     }
 }
 
-pub(crate) fn representative(strikes: &[StrikeSlot], width: usize) -> Option<(usize, usize)> {
-    if width == 0 || width >= strikes.len() {
+pub(crate) fn width_in_steps(lower_units: i64, upper_units: i64, step_units: i64) -> Option<usize> {
+    let span = upper_units.checked_sub(lower_units)?;
+    if step_units <= 0 || span <= 0 || span % step_units != 0 {
         return None;
     }
-    let centre = strikes.len() / 2;
-    let lower = centre
-        .saturating_sub(width / 2)
-        .min(strikes.len() - 1 - width);
-    Some((lower, lower + width))
+    usize::try_from(span / step_units).ok()
+}
+
+pub(crate) fn representatives(
+    window: &ScanWindow,
+    step_units: i64,
+) -> BTreeMap<usize, (usize, usize)> {
+    let mut chosen: BTreeMap<usize, (usize, usize, i128)> = BTreeMap::new();
+    for &(lower, upper) in &window.pairs {
+        let (Some(low), Some(high)) = (window.strikes.get(lower), window.strikes.get(upper)) else {
+            continue;
+        };
+        let Some(width) = width_in_steps(low.strike_units, high.strike_units, step_units) else {
+            continue;
+        };
+        let distance = (i128::from(low.strike_units) + i128::from(high.strike_units)
+            - 2 * i128::from(window.centre_units))
+        .abs();
+        if chosen
+            .get(&width)
+            .is_none_or(|(_, _, closest)| distance < *closest)
+        {
+            chosen.insert(width, (lower, upper, distance));
+        }
+    }
+    chosen
+        .into_iter()
+        .map(|(width, (lower, upper, _))| (width, (lower, upper)))
+        .collect()
 }
 
 fn leg_price(snapshot: &EvaluationSnapshot, at: usize, side: Side) -> Option<i64> {
@@ -216,10 +241,7 @@ pub(crate) fn key_space(
         let Some(underlying) = snapshot.underlyings.get(window.underlying) else {
             continue;
         };
-        for width in 1..window.strikes.len() {
-            let Some((lower, upper)) = representative(&window.strikes, width) else {
-                continue;
-            };
+        for (width, (lower, upper)) in representatives(window, underlying.strike_step_units) {
             for direction in directions {
                 let key = width_key(
                     &underlying.symbol,

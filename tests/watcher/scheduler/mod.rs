@@ -123,6 +123,11 @@ fn the_scan_duration_is_measured_on_every_evaluation() {
     );
     let base = snapshot_with(7, 500, &box_ladder);
     let selector = planned(&base, ScanBand::Three);
+    watcher.prime_margin_for_test(
+        &base,
+        selector.plan().expect("a plan"),
+        crate::strategy::money::Money::from_rupees(1),
+    );
 
     watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
 

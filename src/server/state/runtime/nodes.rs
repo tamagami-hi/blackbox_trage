@@ -102,10 +102,14 @@ pub(super) fn margin_sense(snapshot: &Snapshot) -> NodeView {
         ),
         ("basis", "one lot per width, unverified".to_owned()),
         (
-            "insufficient headroom",
-            view.insufficient_headroom.to_string(),
+            "filtered out",
+            format!(
+                "{} over headroom, {} pending, {} unknown",
+                view.insufficient_headroom, view.margin_pending, view.margin_unknown
+            ),
         ),
     ];
+    let passed = view.depth_evaluated + view.depth_unpriced + view.touch_evaluated;
     let (state, reason) = if !view.configured {
         (
             NodeState::Waiting,
@@ -116,10 +120,11 @@ pub(super) fn margin_sense(snapshot: &Snapshot) -> NodeView {
             NodeState::Blocked,
             "there is no authoritative budget".to_owned(),
         )
-    } else if view.insufficient_headroom > 0 {
+    } else if view.insufficient_headroom > 0 && passed == 0 {
         (
             NodeState::Blocked,
-            "committed margin leaves no headroom for another box".to_owned(),
+            "committed margin leaves no headroom for any box, so nothing reaches the watcher"
+                .to_owned(),
         )
     } else if view.margin_keys > 0 && view.margin_measured < view.margin_keys {
         (

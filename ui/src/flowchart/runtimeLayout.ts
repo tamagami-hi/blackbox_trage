@@ -9,10 +9,10 @@ const COLUMN = [20, 280, 540] as const;
 const ROW = [20, 150, 290, 430] as const;
 
 export const SLOTS: Record<RuntimeNode, { x: number; y: number }> = {
-  session: { x: COLUMN[0], y: ROW[0] },
+  feed: { x: COLUMN[0], y: ROW[0] },
+  selector: { x: COLUMN[1], y: ROW[0] },
   margin_sense: { x: COLUMN[2], y: ROW[0] },
-  feed: { x: COLUMN[0], y: ROW[1] },
-  selector: { x: COLUMN[1], y: ROW[1] },
+  session: { x: COLUMN[0], y: ROW[1] },
   watcher: { x: COLUMN[2], y: ROW[1] },
   broker: { x: COLUMN[1], y: ROW[2] },
   executioner: { x: COLUMN[2], y: ROW[2] },
@@ -32,10 +32,9 @@ export interface Line {
 }
 
 const LINES: Record<string, Line> = {
-  "feed>selector": { x1: 180, y1: 182, x2: 278, y2: 182, lx: 229, ly: 176, anchor: "middle" },
-  "selector>watcher": { x1: 440, y1: 172, x2: 538, y2: 172, lx: 489, ly: 166, anchor: "middle" },
-  "watcher>selector": { x1: 538, y1: 194, x2: 442, y2: 194, lx: 489, ly: 208, anchor: "middle" },
-  "margin_sense>watcher": { x1: 620, y1: 84, x2: 620, y2: 148, lx: 626, ly: 120, anchor: "start" },
+  "feed>selector": { x1: 180, y1: 52, x2: 278, y2: 52, lx: 229, ly: 46, anchor: "middle" },
+  "selector>margin_sense": { x1: 440, y1: 52, x2: 538, y2: 52, lx: 489, ly: 46, anchor: "middle" },
+  "margin_sense>watcher": { x1: 620, y1: 84, x2: 620, y2: 148, lx: 612, ly: 120, anchor: "end" },
   "watcher>executioner": { x1: 600, y1: 214, x2: 600, y2: 288, lx: 594, ly: 254, anchor: "end" },
   "executioner>watcher": { x1: 640, y1: 288, x2: 640, y2: 216, lx: 646, ly: 254, anchor: "start" },
   "executioner>broker": { x1: 538, y1: 322, x2: 442, y2: 322, lx: 489, ly: 316, anchor: "middle" },

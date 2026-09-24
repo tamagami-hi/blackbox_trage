@@ -133,16 +133,15 @@ fn edges(snapshot: &Snapshot) -> Vec<EdgeView> {
         ),
         edge(
             Node::Selector,
-            Node::Watcher,
-            "snapshots",
-            Some(snapshot.evaluation.captures),
+            Node::MarginSense,
+            "strike windows",
+            Some(snapshot.evaluation.selector_rebuilds),
         ),
-        edge(Node::MarginSense, Node::Watcher, "headroom", None),
         edge(
+            Node::MarginSense,
             Node::Watcher,
-            Node::Selector,
-            "recentre",
-            Some(snapshot.evaluation.recentres),
+            "affordable widths",
+            Some(snapshot.watcher.evaluations),
         ),
         edge(
             Node::Watcher,

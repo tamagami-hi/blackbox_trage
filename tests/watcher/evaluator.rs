@@ -4,7 +4,7 @@ use crate::strategy::box_math::{BOX_LEGS, BoxRequest, Direction, LegQuote, evalu
 use crate::strategy::oracle::evaluate_entry_slowly;
 use crate::strategy::selector::ScanBand;
 use crate::watcher::support::{
-    LOT, box_ladder, config, nothing_live, planned, primed_admission, snapshot_with,
+    LOT, STEP, box_ladder, config, nothing_live, planned, primed_admission, snapshot_with,
 };
 
 fn legs_for(
@@ -373,13 +373,20 @@ fn an_unpriced_margin_blocks_a_candidate_without_stopping_the_pass() {
         1_000,
     );
 
-    assert!(outcome.depth.qualified > 0, "the economics qualify");
+    assert_eq!(
+        outcome.depth.evaluated + outcome.depth.unpriced,
+        0,
+        "margin filters before the watcher prices, so an unmeasured width is never priced"
+    );
     assert!(
         outcome.proposals.is_empty(),
         "an estimate nobody has fetched must not authorise an entry"
     );
     assert_eq!(outcome.admission.admitted, 0);
-    assert!(outcome.admission.margin_pending > 0);
+    assert_eq!(
+        outcome.admission.margin_pending, 20,
+        "ten pairs in two directions, each filtered and counted once"
+    );
     assert!(
         !outcome.admission.entries_stopped,
         "a pending estimate is not a reason to stop the whole pass"
@@ -492,7 +499,11 @@ fn margin_already_in_flight_is_not_spent_a_second_time() {
         1_000,
     );
 
-    assert!(outcome.depth.qualified > 0, "the economics qualify");
+    assert_eq!(
+        outcome.depth.evaluated + outcome.depth.unpriced,
+        0,
+        "no width fits the forty thousand left, so nothing reaches the watcher"
+    );
     assert!(
         outcome.proposals.is_empty(),
         "sixty thousand already sent leaves forty, and no box here costs less than sixty"
@@ -573,7 +584,7 @@ fn a_box_the_touch_arm_qualifies_and_the_depth_arm_cannot_fill_is_named_as_misse
     let plan = selector.plan().expect("a plan");
     let depth_authorises = config(ScanBand::Two, true, -1_000_000);
     let mut scratch = Scratch::default();
-    let mut admission = crate::watcher::support::empty_admission();
+    let mut admission = primed_admission(&snapshot, plan, &depth_authorises);
 
     let outcome = evaluate(
         &snapshot,
@@ -614,7 +625,7 @@ fn a_book_deep_enough_for_both_arms_misses_nothing() {
     let plan = selector.plan().expect("a plan");
     let settings = config(ScanBand::Two, true, -1_000_000);
     let mut scratch = Scratch::default();
-    let mut admission = crate::watcher::support::empty_admission();
+    let mut admission = primed_admission(&snapshot, plan, &settings);
 
     let outcome = evaluate(
         &snapshot,
@@ -701,4 +712,47 @@ fn a_per_unit_gate_scaled_by_the_quantity_overrides_a_flat_gate_every_box_clears
     assert!(outcome.proposals.is_empty());
     assert_eq!(outcome.depth.qualified, 0);
     assert!(outcome.depth.evaluated > 0);
+}
+
+#[test]
+fn margin_filters_boxes_at_their_real_width_before_the_watcher_prices_them() {
+    let mut snapshot = snapshot_with(7, 500, &box_ladder);
+    let gap = snapshot.underlyings[0].strikes[4];
+    snapshot.contracts[gap.call].book_live = false;
+    let selector = planned(&snapshot, ScanBand::Three);
+    let plan = selector.plan().expect("a plan");
+    assert_eq!(plan.windows[0].strikes.len(), 6);
+    let mut scratch = Scratch::default();
+    let settings = config(ScanBand::Three, true, -1_000_000);
+    let mut admission = crate::watcher::support::primed_admission_with(
+        &snapshot,
+        plan,
+        &settings,
+        |key| if key.width == 1 { 1 } else { 1_000_000_000 },
+        100_000_000,
+    );
+
+    let outcome = evaluate(
+        &snapshot,
+        plan,
+        &settings,
+        &mut scratch,
+        &mut admission.state(),
+        &nothing_live(),
+        1_000,
+    );
+
+    assert_eq!(
+        outcome.depth.evaluated + outcome.depth.unpriced,
+        8,
+        "four pairs one strike step apart, in two directions; the pair either side of the \
+         missing strike is two steps wide and its margin does not fit"
+    );
+    assert_eq!(outcome.admission.insufficient_headroom, 22);
+    assert!(
+        outcome
+            .proposals
+            .iter()
+            .all(|proposal| { proposal.upper_strike_units - proposal.lower_strike_units == STEP })
+    );
 }
