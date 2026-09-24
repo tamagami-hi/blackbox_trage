@@ -108,6 +108,7 @@ pub(crate) async fn ws_dhan_connection(
             let arm = config.authorising_arm();
             let heartbeat = config.heartbeat;
             let (sense, worker) = margin_sense::pair();
+            let measuring = state.clone();
             drop(tokio::spawn(margin_sense::run(
                 reqwest::Client::new(),
                 client_id.to_owned(),
@@ -115,6 +116,7 @@ pub(crate) async fn ws_dhan_connection(
                 crate::dhan_api::instruments::segments::ExchangeSegment::NseFno,
                 worker,
                 pacer,
+                move |micros| measuring.margin_call_measured(micros),
             )));
             let mut watcher = Watcher::new(
                 config,

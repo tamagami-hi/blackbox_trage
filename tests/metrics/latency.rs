@@ -20,6 +20,8 @@ fn every_series_is_now_wired_so_an_empty_ring_reads_as_waiting_not_unbuilt() {
     let view = Latency::default().view();
     for measurement in [
         view.sweep_interval,
+        view.selector_pass,
+        view.margin_call,
         view.universe_scan,
         view.order_dispatch,
         view.order_acknowledged,
@@ -185,4 +187,36 @@ fn a_gap_longer_than_a_trading_session_is_recorded_whole() {
         SESSION_US > u64::from(u32::MAX),
         "the session is longer than a u32 of microseconds can hold, which is why this matters"
     );
+}
+
+#[test]
+fn the_margin_sweep_says_it_is_not_built_and_why() {
+    let sweep = Latency::default().view().margin_sweep;
+    assert_eq!(sweep.last.capability, Capability::NotBuilt);
+    assert_eq!(sweep.p99.capability, Capability::NotBuilt);
+    assert_eq!(sweep.samples, 0);
+    assert!(
+        sweep
+            .note
+            .is_some_and(|note| note.contains("margin document")),
+        "an unbuilt row must say what it waits on, not read as an empty measurement"
+    );
+}
+
+#[test]
+fn the_selector_and_margin_rows_keep_their_own_samples() {
+    let mut latency = Latency::default();
+    latency.record_selector_pass(40);
+    latency.record_selector_pass(900);
+    latency.record_margin_call(61_000);
+
+    let view = latency.view();
+    assert_eq!(view.selector_pass.samples, 2);
+    assert_eq!(view.selector_pass.max.value, Some(900));
+    assert_eq!(view.margin_call.last.value, Some(61_000));
+    assert_eq!(view.universe_scan.samples, 0);
+
+    latency.clear();
+    assert_eq!(latency.view().selector_pass.samples, 0);
+    assert_eq!(latency.view().margin_call.samples, 0);
 }

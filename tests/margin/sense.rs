@@ -75,6 +75,7 @@ async fn the_worker_stops_when_the_watcher_goes_away() {
             crate::dhan_api::instruments::segments::ExchangeSegment::NseFno,
             worker,
             crate::dhan_api::fixtures::idle(),
+            |_| {},
         ),
     )
     .await;

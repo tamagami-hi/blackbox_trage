@@ -34,6 +34,8 @@ pub(crate) struct WatcherStats {
     pub(crate) run_state: RunState,
     pub(crate) heartbeat_ms: u64,
     pub(crate) last_scan_us: u64,
+    pub(crate) selector_us: Option<u64>,
+    pub(crate) evaluation_us: Option<u64>,
     pub(crate) newest_update_age_us: Option<u64>,
     pub(crate) proposals: usize,
     pub(crate) touch: ArmCounts,
@@ -256,6 +258,7 @@ impl Watcher {
 
         self.stats.evaluations += 1;
         self.stats.last_scan_us = elapsed_us(since).saturating_sub(started_us);
+        self.stats.evaluation_us = Some(self.stats.last_scan_us);
         self.stats.newest_update_age_us = outcome.newest_update_age_us;
         self.stats.proposals = outcome.proposals.len();
         self.stats.touch = outcome.touch;
@@ -284,8 +287,14 @@ impl Watcher {
         self.stats.heartbeats += 1;
     }
 
+    pub(crate) const fn note_selector(&mut self, micros: u64) {
+        self.stats.selector_us = Some(micros);
+    }
+
     pub(crate) fn note_stopped(&mut self, sequence: u64, state: RunState) {
         self.stats.skipped_stopped += 1;
+        self.stats.selector_us = None;
+        self.stats.evaluation_us = None;
         self.stats.run_state = state;
         self.evaluated_sequence = sequence;
     }
@@ -363,7 +372,9 @@ pub(crate) async fn run(
             );
             continue;
         }
+        let reconciling = Instant::now();
         selector.reconcile(&snapshot);
+        watcher.note_selector(elapsed_us(reconciling));
         let outcome = watcher.evaluate_latest(&snapshot, selector.plan(), since, state);
         for candidate in &outcome.proposals {
             if let Some(order) = dispatch.entry(&snapshot, candidate) {

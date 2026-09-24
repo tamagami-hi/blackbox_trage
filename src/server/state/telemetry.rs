@@ -137,7 +137,12 @@ impl EngineState {
             })
             .collect();
         self.update(move |snapshot, _| {
-            snapshot.latency.record_universe_scan(stats.last_scan_us);
+            if let Some(micros) = stats.selector_us {
+                snapshot.latency.record_selector_pass(micros);
+            }
+            if let Some(micros) = stats.evaluation_us {
+                snapshot.latency.record_universe_scan(micros);
+            }
             let view = &mut snapshot.evaluation;
             view.band = selector.band;
             view.selector_rebuilds = selector.rebuilds;
@@ -206,6 +211,10 @@ impl EngineState {
                 exits_detail: exits_detail.clone(),
             };
         });
+    }
+
+    pub(crate) fn margin_call_measured(&self, micros: u64) {
+        self.update(move |snapshot, _| snapshot.latency.record_margin_call(micros));
     }
 
     pub(crate) fn feed_subscribed(&self, instruments: usize, messages: usize, largest: usize) {
@@ -277,3 +286,7 @@ impl EngineState {
         });
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/server/state/telemetry.rs"]
+mod tests;

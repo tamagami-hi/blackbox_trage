@@ -50,7 +50,7 @@ adapted in §3.
 | The Executioner keeps the authoritative margin | **Built in step 4.** It owns the reservations, and since step 4 its realised ledger reaches the budget (§5.4) |
 | Box-versus-broker drift | **Blocked on Phase 6.** Paper fills are the reference, so there is nothing to compare against. §10 of the plan owns it |
 | Collector logs every trade and postback | **Built** (Phase 8). The journal is the source of truth, PostgreSQL is a projection, and Telegram an outbox |
-| Latency per stage | **Partly built.** The watcher pass and the order stages are measured. The Selector and Margin Sense are not (§7) |
+| Latency per stage | **Built in step 5**, except Margin Sense's full sweep, which waits on the rotation. The watcher pass and the order stages were measured before; the Selector and Margin Sense's round trip were not (§7) |
 | A quiet security is not stale | **Built, and a hard rule.** Liveness is scoped to the connection generation, and ages are diagnostics only (§8) |
 
 ## 3. Where the model is adapted, and why
@@ -369,7 +369,7 @@ without it.
 | 2 | A partial exit offsets the residual (E7) | landed |
 | 3 | Tickets, the day's command line, and the in-flight overlay (E2–E6, E8, E15) | landed |
 | 4 | A box that does not fit skips itself (§5.3); the realised ledger reaches the budget (§5.4) | landed |
-| 5 | The latency universe by stage (§7) | planned |
+| 5 | The latency universe by stage (§7) | landed |
 | 6 | The Trade Telemetry page as §9 lays it out, with all-time totals and missed-with-quantity-awareness | planned |
 
 **Not in these steps, and why:**

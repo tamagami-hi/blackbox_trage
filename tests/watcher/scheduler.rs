@@ -553,6 +553,11 @@ async fn the_loop_proposes_nothing_until_the_engine_switch_lets_it() {
     assert_eq!(stopped.skipped_stopped, 1);
     assert_eq!(stopped.evaluations, evaluated);
     assert_eq!(stopped.run_state, RunState::Stopped);
+    assert_eq!(
+        stopped.evaluation_us, None,
+        "a stopped pass must not hand the latency rings a timing it did not take"
+    );
+    assert_eq!(stopped.selector_us, None);
     assert!(
         queue.try_recv().is_err(),
         "a stopped engine must not put a command on the wire"
@@ -575,6 +580,11 @@ async fn the_loop_proposes_nothing_until_the_engine_switch_lets_it() {
         "the switch going on is all it takes to resume"
     );
     assert_eq!(resumed.run_state, RunState::Running);
+    assert!(resumed.evaluation_us.is_some());
+    assert!(
+        resumed.selector_us.is_some(),
+        "the loop times the selector's reconcile on every pass it evaluates"
+    );
     assert!(
         queue.try_recv().is_ok(),
         "the fixture proposes, so the running loop must dispatch"

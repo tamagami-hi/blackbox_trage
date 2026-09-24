@@ -1,0 +1,20 @@
+.measurements tbody th[scope="rowgroup"] {
+  text-align: left;
+  padding: 0.625rem 0 0.25rem 0;
+  color: var(--text);
+  font-size: var(--fs-micro);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--rule);
+}
+
+.measurements tbody:first-of-type th[scope="rowgroup"] {
+  padding-top: 0.375rem;
+}
+
+.measurements td.unbuilt {
+  text-align: left;
+  color: var(--blocked);
+  font-size: var(--fs-label);
+  white-space: normal;
+}

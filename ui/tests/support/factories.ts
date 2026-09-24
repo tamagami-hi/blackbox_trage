@@ -316,6 +316,7 @@ export function pipeline(overrides: Partial<Pipeline> = {}): Pipeline {
 export function measurement(label: string, overrides: Partial<Measurement> = {}): Measurement {
   return {
     label,
+    note: null,
     last: { value: null, capability: "built" },
     p50: { value: null, capability: "built" },
     p95: { value: null, capability: "built" },
@@ -333,12 +334,22 @@ export function metrics(overrides: Partial<MetricsView> = {}): MetricsView {
     latency: {
       sweep_interval: measurement("every instrument updated once"),
       frame_interval: measurement("frame arrival interval"),
-      universe_scan: measurement("box scan"),
+      selector_pass: measurement("selector pass"),
+      margin_sweep: measurement("full sweep", {
+        note: "the rotating margin table is not built",
+        last: NOT_BUILT,
+        p50: NOT_BUILT,
+        p95: NOT_BUILT,
+        p99: NOT_BUILT,
+        max: NOT_BUILT,
+      }),
+      margin_call: measurement("one box round trip"),
+      universe_scan: measurement("evaluation pass"),
       order_dispatch: measurement("leg dispatch"),
       order_acknowledged: measurement("leg acknowledgement"),
       order_first_fill: measurement("leg first fill"),
       order_final_fill: measurement("leg final fill"),
-      backend: measurement("backend total"),
+      backend: measurement("command round trip"),
     },
     limits: {
       trading_day: "2026-09-21",

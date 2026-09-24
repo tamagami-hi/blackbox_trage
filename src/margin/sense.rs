@@ -5,6 +5,7 @@ use super::cache::{Estimate, MarginKey, Source};
 use super::provider::fetch;
 use crate::dhan_api::instruments::segments::ExchangeSegment;
 use crate::dhan_api::pacing::{Bucket, Pacer, Priority};
+use crate::market::clock::elapsed_us;
 use crate::server::state::now_millis;
 
 pub(crate) const HINT_CAPACITY: usize = 64;
@@ -44,6 +45,7 @@ pub(crate) async fn run(
     segment: ExchangeSegment,
     mut worker: Worker,
     pacer: Pacer,
+    mut measured: impl FnMut(u64),
 ) {
     while let Some(key) = worker.hints.recv().await {
         if !pacer
@@ -52,7 +54,10 @@ pub(crate) async fn run(
         {
             return;
         }
-        let estimate = match fetch(&client, &client_id, &access_token, &key, segment).await {
+        let asked = std::time::Instant::now();
+        let fetched = fetch(&client, &client_id, &access_token, &key, segment).await;
+        measured(elapsed_us(asked));
+        let estimate = match fetched {
             Ok(required) => Estimate::Known {
                 required,
                 observed_at_ms: now_millis(),

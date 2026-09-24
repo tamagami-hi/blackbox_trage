@@ -3,6 +3,7 @@ use serde::Serialize;
 use super::Metric;
 
 const CAPACITY: usize = 256;
+const MARGIN_SWEEP_NOT_BUILT: &str = "the rotating margin table is not built; it waits on the live answers in §9 of the margin document";
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Ring {
@@ -69,6 +70,7 @@ impl Ring {
 #[derive(Clone, Copy, Debug, Serialize)]
 pub(crate) struct Measurement {
     pub(crate) label: &'static str,
+    pub(crate) note: Option<&'static str>,
     pub(crate) last: Metric<u64>,
     pub(crate) p50: Metric<u64>,
     pub(crate) p95: Metric<u64>,
@@ -78,9 +80,23 @@ pub(crate) struct Measurement {
 }
 
 impl Measurement {
+    const fn not_built(label: &'static str, note: &'static str) -> Self {
+        Self {
+            label,
+            note: Some(note),
+            last: Metric::not_built(),
+            p50: Metric::not_built(),
+            p95: Metric::not_built(),
+            p99: Metric::not_built(),
+            max: Metric::not_built(),
+            samples: 0,
+        }
+    }
+
     fn from_ring(label: &'static str, ring: &Ring) -> Self {
         Self {
             label,
+            note: None,
             last: Metric::from_option(ring.last()),
             p50: Metric::from_option(ring.percentile(50)),
             p95: Metric::from_option(ring.percentile(95)),
@@ -95,6 +111,8 @@ impl Measurement {
 pub(crate) struct Latency {
     sweep_interval: Ring,
     frame_interval: Ring,
+    selector_pass: Ring,
+    margin_call: Ring,
     universe_scan: Ring,
     order_dispatch: Ring,
     order_acknowledged: Ring,
@@ -110,6 +128,14 @@ impl Latency {
 
     pub(crate) fn record_frame_interval(&mut self, micros: u64) {
         self.frame_interval.record(micros);
+    }
+
+    pub(crate) fn record_selector_pass(&mut self, micros: u64) {
+        self.selector_pass.record(micros);
+    }
+
+    pub(crate) fn record_margin_call(&mut self, micros: u64) {
+        self.margin_call.record(micros);
     }
 
     pub(crate) fn record_universe_scan(&mut self, micros: u64) {
@@ -136,6 +162,8 @@ impl Latency {
     pub(crate) fn clear(&mut self) {
         self.sweep_interval.clear();
         self.frame_interval.clear();
+        self.selector_pass.clear();
+        self.margin_call.clear();
         self.universe_scan.clear();
         self.order_dispatch.clear();
         self.order_acknowledged.clear();
@@ -151,7 +179,10 @@ impl Latency {
                 &self.sweep_interval,
             ),
             frame_interval: Measurement::from_ring("frame arrival interval", &self.frame_interval),
-            universe_scan: Measurement::from_ring("box scan", &self.universe_scan),
+            selector_pass: Measurement::from_ring("selector pass", &self.selector_pass),
+            margin_sweep: Measurement::not_built("full sweep", MARGIN_SWEEP_NOT_BUILT),
+            margin_call: Measurement::from_ring("one box round trip", &self.margin_call),
+            universe_scan: Measurement::from_ring("evaluation pass", &self.universe_scan),
             order_dispatch: Measurement::from_ring(
                 LegStage::Dispatch.label(),
                 &self.order_dispatch,
@@ -168,7 +199,7 @@ impl Latency {
                 LegStage::FinalFill.label(),
                 &self.order_final_fill,
             ),
-            backend: Measurement::from_ring("backend total", &self.backend),
+            backend: Measurement::from_ring("command round trip", &self.backend),
         }
     }
 }
@@ -177,6 +208,9 @@ impl Latency {
 pub(crate) struct LatencyView {
     pub(crate) sweep_interval: Measurement,
     pub(crate) frame_interval: Measurement,
+    pub(crate) selector_pass: Measurement,
+    pub(crate) margin_sweep: Measurement,
+    pub(crate) margin_call: Measurement,
     pub(crate) universe_scan: Measurement,
     pub(crate) order_dispatch: Measurement,
     pub(crate) order_acknowledged: Measurement,

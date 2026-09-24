@@ -199,6 +199,7 @@ export interface Metric<T> {
 
 export interface Measurement {
   label: string;
+  note: string | null;
   last: Metric<number>;
   p50: Metric<number>;
   p95: Metric<number>;
@@ -210,6 +211,9 @@ export interface Measurement {
 export interface LatencyView {
   sweep_interval: Measurement;
   frame_interval: Measurement;
+  selector_pass: Measurement;
+  margin_sweep: Measurement;
+  margin_call: Measurement;
   universe_scan: Measurement;
   order_dispatch: Measurement;
   order_acknowledged: Measurement;

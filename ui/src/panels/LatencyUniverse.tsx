@@ -3,7 +3,9 @@ import { Hint } from "../components/Hint";
 import { Panel } from "../components/Panel";
 import { Value, formatInteger, formatMicros } from "../components/Value";
 import { useEngine } from "../stores/engine";
-import type { Measurement, Metric } from "../types/api";
+import type { LatencyView, Measurement, Metric } from "../types/api";
+
+const NOT_BUILT: Metric<number> = { value: null, capability: "not_built" };
 
 function measured(millis: number | null): Metric<number> {
   return {
@@ -12,7 +14,48 @@ function measured(millis: number | null): Metric<number> {
   };
 }
 
+function stages(latency: LatencyView, frontend: Measurement): [string, Measurement[]][] {
+  const overall: Measurement = {
+    label: "overall total",
+    note: "not built; independent stages are never summed, because their p99s do not add",
+    last: NOT_BUILT,
+    p50: NOT_BUILT,
+    p95: NOT_BUILT,
+    p99: NOT_BUILT,
+    max: NOT_BUILT,
+    samples: 0,
+  };
+  return [
+    ["Feed", [latency.sweep_interval, latency.frame_interval]],
+    ["Selector", [latency.selector_pass]],
+    ["Margin Sense", [latency.margin_sweep, latency.margin_call]],
+    ["Watcher", [latency.universe_scan]],
+    [
+      "Executioner",
+      [
+        latency.backend,
+        latency.order_dispatch,
+        latency.order_acknowledged,
+        latency.order_first_fill,
+        latency.order_final_fill,
+      ],
+    ],
+    ["Console", [frontend]],
+    ["End to end", [overall]],
+  ];
+}
+
 function Row({ row }: { row: Measurement }) {
+  if (row.last.capability === "not_built") {
+    return (
+      <tr>
+        <td>{row.label}</td>
+        <td className="unbuilt" colSpan={4}>
+          {row.note ?? "not built"}
+        </td>
+      </tr>
+    );
+  }
   return (
     <tr>
       <td>{row.label}</td>
@@ -55,36 +98,14 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
 
   const frontend: Measurement = {
     label: "frontend update",
+    note: null,
     last: measured(frontendLast),
     p50: measured(frontendP50),
-    p95: { value: null, capability: "not_built" },
+    p95: NOT_BUILT,
     p99: measured(frontendP99),
-    max: { value: null, capability: "not_built" },
+    max: NOT_BUILT,
     samples: frontendSamples,
   };
-
-  const overall: Measurement = {
-    label: "overall total",
-    last: { value: null, capability: "not_built" },
-    p50: { value: null, capability: "not_built" },
-    p95: { value: null, capability: "not_built" },
-    p99: { value: null, capability: "not_built" },
-    max: { value: null, capability: "not_built" },
-    samples: 0,
-  };
-
-  const rows = [
-    latency.sweep_interval,
-    latency.frame_interval,
-    latency.universe_scan,
-    latency.order_dispatch,
-    latency.order_acknowledged,
-    latency.order_first_fill,
-    latency.order_final_fill,
-    frontend,
-    latency.backend,
-    overall,
-  ];
 
   return (
     <Panel
@@ -93,7 +114,7 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
       aside={
         <Hint
           label="p50 and p99"
-          text="Both are taken over the samples counted in the last column, not over a window of time. p99 is the boundary only one sample in a hundred is worse than, not the worst one seen."
+          text="Both are taken over the samples counted in the last column, not over a window of time. p99 is the boundary only one sample in a hundred is worse than, not the worst one seen. Each stage is measured on its own, in the order the stream flows through it."
           dwell={250}
         />
       }
@@ -108,11 +129,18 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
             <th>samples</th>
           </tr>
         </thead>
-        <tbody>
-          {rows.map((row) => (
-            <Row key={row.label} row={row} />
-          ))}
-        </tbody>
+        {stages(latency, frontend).map(([stage, rows]) => (
+          <tbody key={stage}>
+            <tr>
+              <th scope="rowgroup" colSpan={5}>
+                {stage}
+              </th>
+            </tr>
+            {rows.map((row) => (
+              <Row key={row.label} row={row} />
+            ))}
+          </tbody>
+        ))}
       </table>
     </Panel>
   );
