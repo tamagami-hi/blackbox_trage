@@ -944,8 +944,14 @@ blocked by its egress proxy. Each says what to look for.
 3. **The order limits.** Read Dhan's rate-limit page. If the minute and hour windows differ
    from 250 and 1,000, change `metrics::limits`, and the meter follows.
 4. **Market orders on stock options.** Place a one-lot MARKET order on an illiquid stock
-   option in a safe window. A refusal confirms the drain rule; acceptance means the rule
-   could be relaxed.
+   option in a safe window. Dhan documents no outright block (§8a of the order document);
+   its MPP converts a thin market order into a limit. Expect one of three outcomes and
+   record the raw reply and the order-book row:
+   - refused: record the message; the drain rule stands;
+   - converted to a pending LIMIT: record the price and its distance from the last price,
+     which is the stock-option MPP band; the drain rule stands;
+   - filled in full at market: the rule could be relaxed, but only if the fill was inside
+     the book the feed showed.
 5. **Price protection.** Place a LIMIT outside ±40% of the last price on a premium above
    ₹50 and expect LPP's refusal. That calibrates the ceiling on `aggressive_limit_ticks`.
 6. **Feed framing.** On a real session, `length_mismatch` in feed coverage must stay 0. A

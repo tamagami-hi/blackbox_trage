@@ -263,6 +263,20 @@ directly. Each item is to be confirmed where it can be.
 - **Market orders on stock options** are blocked for illiquidity at Zerodha, per its
   documentation. Nothing Dhan-specific was found. The conservative reading, now built, is
   that a drain on a stock option never sends a market order.
+- **Dhan's side, searched again the same day** (the support site, `knowledge.dhan.co` and
+  the MadeForTrade forum are all blocked, so again from summaries only):
+  - No Dhan page found says market orders are blocked on stock options. The one outright
+    market-order block Dhan documents is for newly listed stocks in the cash segment.
+  - Dhan's documented guard is MPP instead: in thin liquidity, or with no opposite side, a
+    market order is converted to a limit at the protected price and the unfilled part
+    rests as a pending order. The band is quoted inconsistently: ±5% in the page's worked
+    index-option example, 10% on a buy in the knowledge base, and 10% for index options
+    in the minutes after the open. No stock-option-specific band was found.
+  - Stop-loss-market orders are refused on every option, index or stock. Bracket and
+    cover orders are index-only. Neither is used here.
+  - So on Dhan a market drain on an illiquid stock option is expected to become a pending
+    limit at a band price the engine did not choose, rather than to be refused. The
+    limit drain stays the right call either way: it rests at a price the engine chose.
 - **"Aggressive limit"** is not a Dhan order type. It is a LIMIT priced to cross the
   spread. This engine's limits already cross: the Watcher prices each leg at the worst
   depth level its quantity needs, rounded outward to the tick. `aggressive_limit` adds an
