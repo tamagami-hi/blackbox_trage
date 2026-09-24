@@ -146,7 +146,8 @@ fn every_refusal_explains_itself_in_words() {
         Invalid::NegativeMoney("entry_gate_paise"),
         Invalid::NoDirectionEnabled,
         Invalid::LotMultiplierOutOfRange,
-        Invalid::PostbackWaitOutOfRange,
+        Invalid::UnconfirmedThresholdsUnset,
+        Invalid::UnconfirmedThresholdsOutOfOrder,
         Invalid::PercentOutOfRange("convergence_percent"),
         Invalid::CloseByOutsideSession,
         Invalid::CloseByTooLate,
@@ -268,4 +269,30 @@ fn a_profile_saved_before_the_horizon_existed_keeps_the_decided_one_day() {
         loaded.selector.min_days_to_expiry,
         DECIDED_MIN_DAYS_TO_EXPIRY
     );
+}
+
+#[test]
+fn the_unconfirmed_leg_thresholds_are_required_and_the_rewind_sits_below_the_poll() {
+    let mut profile = sane();
+    profile.execution.rewind_percent = None;
+    assert_eq!(validate(&profile), Err(Invalid::UnconfirmedThresholdsUnset));
+
+    profile.execution.confirmation_poll_percent = Some(80);
+    profile.execution.rewind_percent = Some(80);
+    assert_eq!(
+        validate(&profile),
+        Err(Invalid::UnconfirmedThresholdsOutOfOrder),
+        "a rewind at the poll level would rewind a box nobody checked"
+    );
+
+    profile.execution.confirmation_poll_percent = Some(101);
+    profile.execution.rewind_percent = Some(10);
+    assert_eq!(
+        validate(&profile),
+        Err(Invalid::UnconfirmedThresholdsOutOfOrder)
+    );
+
+    profile.execution.confirmation_poll_percent = Some(80);
+    profile.execution.rewind_percent = Some(10);
+    assert_eq!(validate(&profile), Ok(()));
 }

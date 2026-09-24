@@ -4,7 +4,6 @@ use std::time::Instant;
 use tokio::sync::watch;
 
 use super::config::{SessionClock, WatcherConfig};
-use super::dispatch::Dispatch;
 use super::evaluator::{AdmissionState, Evaluation, Scratch, evaluate};
 use super::monitor::{MonitoredBox, locate, monitor};
 pub(crate) use super::stats::WatcherStats;
@@ -313,10 +312,9 @@ impl Watcher {
         self.evaluated_sequence = sequence;
     }
 
-    pub(crate) fn unwindable(&self, dispatch: &Dispatch) -> Vec<(ResidualBox, [usize; BOX_LEGS])> {
+    pub(crate) fn unwindable(&self) -> Vec<(ResidualBox, [usize; BOX_LEGS])> {
         self.residual
             .iter()
-            .filter(|(residual, _)| residual.requested || dispatch.unwinds_without_asking())
             .filter(|(residual, _)| !self.in_flight.holds_unwind(&residual.intent))
             .cloned()
             .collect()

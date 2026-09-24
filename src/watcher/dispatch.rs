@@ -178,10 +178,6 @@ impl Dispatch {
             card: self.card,
         })
     }
-
-    pub(super) const fn unwinds_without_asking(&self) -> bool {
-        self.execution.immediate_partial_unwind
-    }
 }
 
 #[cfg(test)]

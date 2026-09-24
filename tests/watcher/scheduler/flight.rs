@@ -120,7 +120,7 @@ fn an_unwind_is_sent_once_while_its_command_is_queued() {
         security_ids: held.security_ids,
         opened_sides: [Side::Buy, Side::Sell, Side::Buy, Side::Sell],
         residual_units: [LOT, 0, 0, 0],
-        requested: true,
+        requested: false,
     };
     let stranded = |ticket: u64| {
         Arc::new(Exposure {
@@ -144,8 +144,12 @@ fn an_unwind_is_sent_once_while_its_command_is_queued() {
     };
 
     let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
-    let wanted = watcher.unwindable(&dispatch);
-    assert_eq!(wanted.len(), 1, "a requested residual is unwound");
+    let wanted = watcher.unwindable();
+    assert_eq!(
+        wanted.len(),
+        1,
+        "all or none: a stranded leg is unwound without anyone asking"
+    );
     let (stuck, legs) = &wanted[0];
     let order = dispatch
         .unwind(&base, stuck, *legs)
@@ -154,7 +158,7 @@ fn an_unwind_is_sent_once_while_its_command_is_queued() {
 
     let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
     assert!(
-        watcher.unwindable(&dispatch).is_empty(),
+        watcher.unwindable().is_empty(),
         "the same unwind must not be queued again behind itself"
     );
     assert_eq!(watcher.stats().in_flight_unwinds, 1);
@@ -162,7 +166,7 @@ fn an_unwind_is_sent_once_while_its_command_is_queued() {
     published.send_replace(stranded(1));
     let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
     assert_eq!(
-        watcher.unwindable(&dispatch).len(),
+        watcher.unwindable().len(),
         1,
         "processed and still stranded means another attempt is due"
     );

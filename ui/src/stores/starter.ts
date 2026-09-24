@@ -2,7 +2,6 @@ import type { SavedProfile, Tariffs, TariffsView } from "../types/api";
 
 const CLOSE_BY_IST_MINUTE = 15 * 60;
 const HEARTBEAT_MS = 50;
-const POSTBACK_WAIT_MS = 2_000;
 const MIN_PAD_PERCENT = 100;
 const STARTING_PAD_PERCENT = 120;
 const DECIDED_MIN_DAYS_TO_EXPIRY = 1;
@@ -63,9 +62,8 @@ export function starterProfile(tariffs: Tariffs): SavedProfile {
       lot_multiplier: 1,
       carry_overnight: false,
       close_by_ist_minute: CLOSE_BY_IST_MINUTE,
-      immediate_partial_unwind: true,
-      rest_confirmation_fallback: true,
-      postback_wait_ms: POSTBACK_WAIT_MS,
+      confirmation_poll_percent: null,
+      rewind_percent: null,
       buy_first_dispatch: true,
       leg_gap_ms: 0,
       order_type: "limit",
@@ -103,6 +101,11 @@ export function unset(draft: SavedProfile | null): string[] {
   }
   if ((draft.selector?.refresh_ms ?? 0) <= 0) {
     missing.push("selector refresh");
+  }
+  const poll = draft.execution?.confirmation_poll_percent ?? null;
+  const rewind = draft.execution?.rewind_percent ?? null;
+  if (poll === null || rewind === null || rewind >= poll) {
+    missing.push("unconfirmed-leg thresholds");
   }
   if ((draft.margin?.pad_percent ?? 0) < MIN_PAD_PERCENT) {
     missing.push("margin pad");

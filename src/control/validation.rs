@@ -1,7 +1,7 @@
 use super::profiles::{
     Duplication, MAX_AGGRESSIVE_LIMIT_TICKS, MAX_BROKERAGE_PAISE, MAX_HEARTBEAT_MS, MAX_LEG_GAP_MS,
     MAX_LOT_MULTIPLIER, MAX_MARGIN_PAD_PERCENT, MAX_MARGIN_REFRESH_SECONDS, MAX_MIN_DAYS_TO_EXPIRY,
-    MAX_NAME_BYTES, MAX_POSTBACK_WAIT_MS, MAX_SELECTOR_REFRESH_MS, MIN_ENTRY_STOP_LEAD_MINUTES,
+    MAX_NAME_BYTES, MAX_SELECTOR_REFRESH_MS, MAX_SHARE_PERCENT, MIN_ENTRY_STOP_LEAD_MINUTES,
     MIN_HEARTBEAT_MS, MIN_MARGIN_PAD_PERCENT, MIN_SELECTOR_REFRESH_MS, OrderType, Profile,
 };
 use crate::market::session;
@@ -15,7 +15,8 @@ pub(crate) enum Invalid {
     NegativeMoney(&'static str),
     NoDirectionEnabled,
     LotMultiplierOutOfRange,
-    PostbackWaitOutOfRange,
+    UnconfirmedThresholdsUnset,
+    UnconfirmedThresholdsOutOfOrder,
     PercentOutOfRange(&'static str),
     CloseByOutsideSession,
     CloseByTooLate,
@@ -61,9 +62,15 @@ impl Invalid {
             Self::LotMultiplierOutOfRange => {
                 format!("lot_multiplier must be between 1 and {MAX_LOT_MULTIPLIER}")
             }
-            Self::PostbackWaitOutOfRange => {
-                format!("postback_wait_ms must be at most {MAX_POSTBACK_WAIT_MS}")
-            }
+            Self::UnconfirmedThresholdsUnset => "the two thresholds for a box whose legs are not \
+                 all confirmed are not set; the first starts status reads and the second \
+                 rewinds the box, and no timer stands in for them"
+                .to_owned(),
+            Self::UnconfirmedThresholdsOutOfOrder => format!(
+                "confirmation_poll_percent must be 1 to {MAX_SHARE_PERCENT} and rewind_percent \
+                 below it: both are the share of the box's expected net still left, so the \
+                 box is checked before it is rewound"
+            ),
             Self::PercentOutOfRange(field) => format!("{field} must be between 0 and 100"),
             Self::CloseByOutsideSession => {
                 "close_by_ist_minute must fall inside the trading session".to_owned()
@@ -204,8 +211,13 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
     if execution.lot_multiplier == 0 || execution.lot_multiplier > MAX_LOT_MULTIPLIER {
         return Err(Invalid::LotMultiplierOutOfRange);
     }
-    if execution.postback_wait_ms > MAX_POSTBACK_WAIT_MS {
-        return Err(Invalid::PostbackWaitOutOfRange);
+    match (
+        execution.confirmation_poll_percent,
+        execution.rewind_percent,
+    ) {
+        (Some(poll), Some(rewind)) if (1..=MAX_SHARE_PERCENT).contains(&poll) && rewind < poll => {}
+        (Some(_), Some(_)) => return Err(Invalid::UnconfirmedThresholdsOutOfOrder),
+        _ => return Err(Invalid::UnconfirmedThresholdsUnset),
     }
     if execution.order_type == OrderType::Market {
         return Err(Invalid::MarketEntryRefused);

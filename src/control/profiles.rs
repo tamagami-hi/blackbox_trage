@@ -8,7 +8,7 @@ pub(crate) const MAX_NAME_BYTES: usize = 48;
 pub(crate) const MIN_HEARTBEAT_MS: u64 = 5;
 pub(crate) const MAX_HEARTBEAT_MS: u64 = 1_000;
 pub(crate) const MAX_LOT_MULTIPLIER: u32 = 100;
-pub(crate) const MAX_POSTBACK_WAIT_MS: u64 = 60_000;
+pub(crate) const MAX_SHARE_PERCENT: u32 = 100;
 pub(crate) const MIN_ENTRY_STOP_LEAD_MINUTES: i64 = 5;
 pub(crate) const MIN_MARGIN_PAD_PERCENT: u32 = 100;
 pub(crate) const MAX_MARGIN_PAD_PERCENT: u32 = 500;
@@ -133,9 +133,10 @@ pub(crate) struct ExecutionSettings {
     pub(crate) lot_multiplier: u32,
     pub(crate) carry_overnight: bool,
     pub(crate) close_by_ist_minute: i64,
-    pub(crate) immediate_partial_unwind: bool,
-    pub(crate) rest_confirmation_fallback: bool,
-    pub(crate) postback_wait_ms: u64,
+    #[serde(default)]
+    pub(crate) confirmation_poll_percent: Option<u32>,
+    #[serde(default)]
+    pub(crate) rewind_percent: Option<u32>,
     pub(crate) buy_first_dispatch: bool,
     #[serde(default)]
     pub(crate) leg_gap_ms: u64,

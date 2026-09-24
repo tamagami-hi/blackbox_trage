@@ -80,9 +80,8 @@ export interface ExecutionSettings {
   lot_multiplier: number;
   carry_overnight: boolean;
   close_by_ist_minute: number;
-  immediate_partial_unwind: boolean;
-  rest_confirmation_fallback: boolean;
-  postback_wait_ms: number;
+  confirmation_poll_percent: number | null;
+  rewind_percent: number | null;
   buy_first_dispatch: boolean;
   leg_gap_ms: number;
   order_type: OrderType;

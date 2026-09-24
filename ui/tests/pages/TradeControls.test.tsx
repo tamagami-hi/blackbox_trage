@@ -38,9 +38,8 @@ const PROFILE: SavedProfile = {
     lot_multiplier: 1,
     carry_overnight: false,
     close_by_ist_minute: 15 * 60 + 15,
-    immediate_partial_unwind: true,
-    rest_confirmation_fallback: true,
-    postback_wait_ms: 2_000,
+    confirmation_poll_percent: 80,
+    rewind_percent: 10,
     buy_first_dispatch: true,
     leg_gap_ms: 0,
     order_type: "limit",
@@ -152,7 +151,7 @@ describe("the trade controls page", () => {
     expect(screen.getByLabelText("securities transaction tax percent")).toHaveValue("0.15");
     expect(screen.getByRole("button", { name: "save and apply" })).toBeDisabled();
     expect(
-      screen.getByText("Set entry gate, margin budget, profit capture, selector refresh before saving."),
+      screen.getByText("Set entry gate, margin budget, profit capture, selector refresh, unconfirmed-leg thresholds before saving."),
     ).toBeInTheDocument();
   });
 
@@ -225,12 +224,13 @@ describe("the trade controls page", () => {
     expect(screen.getByText(/the 15:20 drain closes every box/)).toBeInTheDocument();
   });
 
-  it("disables the postback controls while only paper is built", async () => {
+  it("governs unconfirmed legs by two P&L thresholds and no timer", async () => {
     await openPage();
 
-    expect(screen.getByLabelText("REST confirmation fallback on")).toBeDisabled();
-    expect(screen.getByLabelText("postback wait")).toBeDisabled();
-    expect(screen.getByText(/paper fills in-process/)).toBeInTheDocument();
+    expect(screen.getByLabelText("confirmation poll")).toHaveValue("80");
+    expect(screen.getByLabelText("rewind")).toHaveValue("10");
+    expect(screen.queryByLabelText("postback wait")).toBeNull();
+    expect(screen.queryByLabelText(/immediate partial unwind/)).toBeNull();
   });
 
   it("starts clean, and an edit marks it unsaved", async () => {

@@ -10,14 +10,12 @@ import type {
   Validity,
 } from "../../types/api";
 
-const MAX_POSTBACK_WAIT_MS = 60_000;
+const MAX_SHARE_PERCENT = 100;
 const MAX_LEG_GAP_MS = 20;
 const MAX_AGGRESSIVE_LIMIT_TICKS = 100;
 const OPEN_MINUTE = 9 * 60 + 15;
 const CLOSE_MINUTE = 15 * 60 + 30;
 const MIN_ENTRY_STOP_LEAD_MINUTES = 5;
-const PAPER_HAS_NO_POSTBACK =
-  "paper fills in-process, so there is no postback to wait for; this applies once orders are live";
 
 export const ExecutionControls = memo(function ExecutionControls() {
   const draft = useProfile((store) => store.draft);
@@ -95,39 +93,24 @@ export const ExecutionControls = memo(function ExecutionControls() {
         </p>
       </Group>
 
-      <Group label="Partial handling">
-        <Toggle
-          label="immediate partial unwind"
-          hint="Unwind a partly filled entry at once rather than attempting bounded completion first."
-          value={execution.immediate_partial_unwind}
-          onChange={(immediate_partial_unwind) => set({ immediate_partial_unwind })}
-        />
-      </Group>
-
-      <Group label="Broker fallback">
-        <Toggle
-          label="REST confirmation fallback"
-          hint="Poll the order book when a postback does not arrive. Off, an unknown order must block and recover visibly — it may never be read as failed."
-          value={execution.rest_confirmation_fallback}
-          onChange={(rest_confirmation_fallback) => set({ rest_confirmation_fallback })}
-          disabled={!live}
-          reason={
-            !live
-              ? PAPER_HAS_NO_POSTBACK
-              : execution.rest_confirmation_fallback
-                ? undefined
-                : "an unknown order will block rather than be assumed failed"
-          }
+      <Group label="Unconfirmed legs">
+        <NumberField
+          label="confirmation poll"
+          hint="All or none: while any leg of a box has no broker update, the box's live P&L is compared with the expected net it was entered on. When it falls to this share of that net, the legs' status is read from the broker. With an expected net of ₹1,000, 80% reads at ₹800. No timer stands in for it."
+          unit="%"
+          value={execution.confirmation_poll_percent ?? 0}
+          min={1}
+          max={MAX_SHARE_PERCENT}
+          onChange={(confirmation_poll_percent) => set({ confirmation_poll_percent })}
         />
         <NumberField
-          label="postback wait"
-          hint="How long to wait for Dhan's postback before falling back."
-          unit="ms"
-          value={execution.postback_wait_ms}
+          label="rewind"
+          hint="When the live P&L of a box with an unconfirmed leg falls to this share of its expected net, every filled leg is reversed and every working order cancelled. It must sit below the confirmation poll: 10% rewinds at ₹100 of ₹1,000. A leg the broker rejects rewinds the box at once, with no threshold. Paper confirms every leg at once, so these act only on live legs."
+          unit="%"
+          value={execution.rewind_percent ?? 0}
           min={0}
-          max={MAX_POSTBACK_WAIT_MS}
-          onChange={(postback_wait_ms) => set({ postback_wait_ms })}
-          disabled={!live}
+          max={MAX_SHARE_PERCENT - 1}
+          onChange={(rewind_percent) => set({ rewind_percent })}
         />
       </Group>
 
