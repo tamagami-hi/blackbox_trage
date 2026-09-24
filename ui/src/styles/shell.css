@@ -1,0 +1,127 @@
+.shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--rule);
+  background: linear-gradient(180deg, rgba(232, 234, 237, 0.04), transparent);
+}
+
+.wordmark {
+  font-family: var(--display);
+  font-size: var(--fs-body);
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.nav {
+  display: flex;
+  gap: 0.375rem;
+  flex: 1;
+}
+
+.nav span,
+.nav button {
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--rule);
+  background: var(--nested);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.mode {
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.mode strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.link-status {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.link-status .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--blocked);
+}
+
+.link-status[data-state="live"] .dot {
+  background: var(--done);
+  animation: breathe 2.4s ease-in-out infinite;
+}
+
+.link-status[data-state="stale"] .dot {
+  background: var(--stale);
+}
+
+.link-status[data-state="down"] .dot {
+  background: var(--failed);
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 760px) {
+  .topbar {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
+
+  .wordmark {
+    letter-spacing: 0.12em;
+    white-space: normal;
+  }
+
+  .nav {
+    order: 3;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+  }
+
+  .panel-head {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+
+  .limits,
+  .tariffs,
+  .measurements {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}

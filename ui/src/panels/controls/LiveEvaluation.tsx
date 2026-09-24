@@ -155,6 +155,9 @@ function Exits({ rows }: { rows: ExitSignalView[] }) {
 
 export const LiveEvaluation = memo(function LiveEvaluation() {
   const watcher = useEngine((store) => store.snapshot?.watcher ?? null);
+  const activeRevision = useEngine(
+    (store) => store.snapshot?.profiles_view?.active_revision ?? null,
+  );
 
   if (watcher === null) {
     return (
@@ -169,7 +172,9 @@ export const LiveEvaluation = memo(function LiveEvaluation() {
       <Panel title="Live evaluation" span={6} tone="telemetry">
         <p className="muted">
           {watcher.unconfigured_reason ??
-            "no profile revision is active, so nothing is being evaluated"}
+            (activeRevision === null
+              ? "no profile revision is active, so nothing is being evaluated"
+              : `r${activeRevision} is active, and the watcher has not reported a pass yet; it starts with the market feed`)}
         </p>
       </Panel>
     );

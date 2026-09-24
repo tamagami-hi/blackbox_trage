@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import { LiveEvaluation } from "../../src/panels/controls/LiveEvaluation";
 import { resetEngine, useEngine } from "../../src/stores/engine";
-import { snapshot, watcherView } from "../support/factories";
+import { profilesView, snapshot, watcherView } from "../support/factories";
 import type { WatcherView } from "../../src/types/api";
 
 function withWatcher(overrides: Partial<WatcherView>) {
@@ -38,6 +38,21 @@ describe("live evaluation beside the controls", () => {
     render(<LiveEvaluation />);
 
     expect(screen.getByText("no profile revision is active")).toBeInTheDocument();
+  });
+
+  it("does not claim nothing is active when the watcher simply has not started", () => {
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          watcher: watcherView({ configured: false, unconfigured_reason: null }),
+          profiles_view: profilesView({ active_name: "e2e", active_revision: 2 }),
+        }),
+      });
+    });
+    render(<LiveEvaluation />);
+
+    expect(screen.getByText(/r2 is active, and the watcher has not reported a pass yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/no profile revision is active/)).not.toBeInTheDocument();
   });
 
   it("marks which arm is authorising without hiding the other", () => {
