@@ -1,5 +1,6 @@
 pub(crate) mod book;
 pub(crate) mod boxes;
+pub(crate) mod carry;
 pub(crate) mod driver;
 pub(crate) mod executioner;
 pub(crate) mod journal;

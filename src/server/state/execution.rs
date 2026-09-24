@@ -81,7 +81,8 @@ impl EngineState {
             ..ExecutionView::default()
         };
         let announcement = recovery.describe();
-        let carries_risk = !recovery.unresolved.is_empty() || recovery.torn_tail.is_some();
+        let carries_risk =
+            !recovery.unresolved.is_empty() || recovery.torn_tail.is_some() || recovery.carried > 0;
         self.update(move |snapshot, now| {
             snapshot.execution = view.clone();
             if carries_risk {

@@ -34,6 +34,7 @@ pub(crate) struct Recovery {
     pub(crate) open: Vec<HeldBox>,
     pub(crate) unresolved: Vec<HeldBox>,
     pub(crate) committed: Option<Money>,
+    pub(crate) carried: usize,
 }
 
 impl Recovery {
@@ -46,6 +47,7 @@ impl Recovery {
             open: book.open().map(HeldBox::of).collect(),
             unresolved: book.unresolved().map(HeldBox::of).collect(),
             committed: book.reservations().committed_total(),
+            carried: super::carry::boxes(&replayed.records, day),
         }
     }
 
@@ -53,9 +55,17 @@ impl Recovery {
         let held = self
             .committed
             .map_or_else(|| "an unreadable total".to_owned(), format_rupees);
+        let carried = if self.carried == 0 {
+            String::new()
+        } else {
+            format!(
+                "; {} box(es) were still open at the last close and are carried into {}",
+                self.carried, self.day
+            )
+        };
         format!(
             "{} execution record(s) replayed for {}: {} open, {} unresolved, {held} of margin \
-             still held",
+             still held{carried}",
             self.records,
             self.day,
             self.open.len(),

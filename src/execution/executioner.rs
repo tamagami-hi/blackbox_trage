@@ -6,12 +6,13 @@ use tokio::sync::{mpsc, watch};
 
 use super::book::Book;
 use super::boxes::{BoxRecord, BoxState};
+use super::carry;
 use super::driver::{EntryOutcome, Session, enter, exit, unwind};
-use super::journal::Journal;
+use super::journal::{Journal, Replay};
 use super::orders::{
     Command, EntryOrder, ExitOrder, Exposure, HeldPosition, ResidualBox, UnwindOrder,
 };
-use super::records::{Event, Intervention, Mode};
+use super::records::{Event, Intervention, Mode, Record};
 use super::recovery::{HeldBox, Recovery};
 use crate::control::{Authority, RunState};
 use crate::margin::admission::Reservations;
@@ -78,8 +79,17 @@ impl Executioner {
         authority: watch::Receiver<Authority>,
         reservations: watch::Sender<Arc<Reservations>>,
         exposure: watch::Sender<Arc<Exposure>>,
+        carried: Vec<Record>,
     ) -> Result<(Self, Recovery)> {
-        let (journal, replayed) = Journal::open(path).await?;
+        let (mut journal, replayed) = Journal::open(path).await?;
+        let mut records = replayed.records.clone();
+        for record in carry::missing(carried, &records) {
+            records.push(journal.append(record.at_ms, record.event).await?);
+        }
+        let replayed = Replay {
+            records,
+            ..replayed
+        };
         let book = Book::replay(&replayed.records).map_err(|refusal| {
             anyhow::anyhow!(
                 "the execution journal will not reduce: {}",
@@ -90,7 +100,7 @@ impl Executioner {
         let session = Session {
             day: day.to_owned(),
             mode,
-            sequence: highest_sequence(&book),
+            sequence: highest_sequence(&book, day),
             timings: Vec::new(),
             backend: Vec::new(),
         };
@@ -335,8 +345,9 @@ fn residual_of(held: &BoxRecord, requested: bool) -> ResidualBox {
     }
 }
 
-fn highest_sequence(book: &Book) -> u64 {
+fn highest_sequence(book: &Book, day: &str) -> u64 {
     book.iter()
+        .filter(|held| held.intent().starts_with(day))
         .filter_map(|held| held.intent().rsplit_once('-'))
         .filter_map(|(_, tail)| tail.parse::<u64>().ok())
         .max()

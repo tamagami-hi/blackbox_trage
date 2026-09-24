@@ -14,10 +14,11 @@ use self::maintenance::{drain_day, ensure_schema};
 use crate::control::{Authority, Switch};
 use crate::dhan_api::instruments::Catalog;
 use crate::dhan_api::pacing::Pacer;
+use crate::execution::carry;
 use crate::execution::executioner::{COMMAND_CAPACITY, Executioner, run as run_executioner};
 use crate::execution::journal::journal_path;
 use crate::execution::orders::{Command, Exposure};
-use crate::execution::records::Mode;
+use crate::execution::records::{Mode, Record};
 use crate::margin::admission::Reservations;
 use crate::market::clock;
 use crate::market::session;
@@ -214,6 +215,15 @@ impl Execution {
     }
 }
 
+async fn carried_into(day: &str) -> Result<Vec<Record>, String> {
+    let day = day.to_owned();
+    match tokio::task::spawn_blocking(move || carry::from_previous(&day)).await {
+        Ok(Ok(carried)) => Ok(carried),
+        Ok(Err(error)) => Err(format!("{error:#}")),
+        Err(error) => Err(format!("the carry read did not finish: {error}")),
+    }
+}
+
 async fn ensure_execution(
     engine: &EngineState,
     execution: &mut Option<Execution>,
@@ -231,6 +241,15 @@ async fn ensure_execution(
         return Some(running.channels.clone());
     }
 
+    let carried = match carried_into(&day).await {
+        Ok(carried) => carried,
+        Err(detail) => {
+            eprintln!("execution for {day} will not open: {detail}");
+            engine.execution_unrecoverable(&day, detail);
+            return None;
+        }
+    };
+
     let (reservations, committed) = watch::channel(Arc::new(Reservations::default()));
     let (published, exposure) = watch::channel(Arc::new(Exposure::default()));
     let (commands, queue) = mpsc::channel(COMMAND_CAPACITY);
@@ -242,11 +261,15 @@ async fn ensure_execution(
         engine.authority(),
         reservations,
         published,
+        carried,
     )
     .await
     {
         Ok((executioner, recovery)) => {
             println!("{}", recovery.describe());
+            if recovery.carried > 0 {
+                notify(Severity::Problem, recovery.describe());
+            }
             engine.execution_recovered(&recovery);
             engine.attach_execution_commands(commands.clone());
             let observer = engine.clone();

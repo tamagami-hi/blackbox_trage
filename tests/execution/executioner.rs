@@ -42,10 +42,17 @@ async fn bench_at(
     let (reservations, committed) = watch::channel(Arc::new(Reservations::default()));
     let (published, exposure) = watch::channel(Arc::new(Exposure::default()));
     let (authority, guard) = watch::channel(running());
-    let (executioner, recovery) =
-        Executioner::open(DAY, path.clone(), mode, guard, reservations, published)
-            .await
-            .expect("the executioner opens");
+    let (executioner, recovery) = Executioner::open(
+        DAY,
+        path.clone(),
+        mode,
+        guard,
+        reservations,
+        published,
+        Vec::new(),
+    )
+    .await
+    .expect("the executioner opens");
     (
         Bench {
             executioner,
@@ -313,9 +320,17 @@ async fn a_journal_that_will_not_reduce_refuses_to_open() {
     let (reservations, _committed) = watch::channel(Arc::new(Reservations::default()));
     let (published, _exposure) = watch::channel(Arc::new(Exposure::default()));
     let (_authority, guard) = watch::channel(Authority::default());
-    let error = Executioner::open(DAY, path, Mode::Paper, guard, reservations, published)
-        .await
-        .expect_err("a dispatch without an intent cannot reduce");
+    let error = Executioner::open(
+        DAY,
+        path,
+        Mode::Paper,
+        guard,
+        reservations,
+        published,
+        Vec::new(),
+    )
+    .await
+    .expect_err("a dispatch without an intent cannot reduce");
     assert!(error.to_string().contains("will not reduce"));
     drop(scratch);
 }
@@ -668,4 +683,98 @@ async fn a_live_entry_is_refused_until_live_trading_is_on() {
     assert_eq!(permitted.entries_accepted, 1);
     assert_eq!(permitted.mode, Mode::Live);
     drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn a_box_open_at_the_close_is_still_held_the_next_day_and_can_be_closed() {
+    const NEXT: &str = "2026-09-24";
+    let mut day_one = bench().await;
+    day_one.executioner.accept(entry(&entry_book())).await;
+    let held_margin = day_one.executioner.report().stats.committed;
+    let first = day_one
+        .scratch
+        .path()
+        .join(format!("execution-{DAY}.jsonl"));
+    let bytes = std::fs::read(&first).expect("the first journal reads");
+    let replayed = crate::execution::journal::replay(&bytes).expect("it replays");
+    let carried = crate::execution::carry::unfinished(&replayed.records).expect("it reduces");
+    assert!(!carried.is_empty());
+
+    let second = day_one
+        .scratch
+        .path()
+        .join(format!("execution-{NEXT}.jsonl"));
+    let (reservations, _committed) = watch::channel(Arc::new(Reservations::default()));
+    let (published, mut exposure) = watch::channel(Arc::new(Exposure::default()));
+    let (_authority, guard) = watch::channel(running());
+    let (mut day_two, recovery) = Executioner::open(
+        NEXT,
+        second.clone(),
+        Mode::Paper,
+        guard.clone(),
+        reservations,
+        published,
+        carried.clone(),
+    )
+    .await
+    .expect("the next day opens");
+    assert_eq!(recovery.carried, 1);
+    let report = day_two.report();
+    assert_eq!(
+        report.open.len(),
+        1,
+        "the carried box is on the new day's book"
+    );
+    assert!(report.open[0].intent.starts_with(DAY));
+    assert_eq!(
+        report.stats.committed, held_margin,
+        "and it still holds its margin"
+    );
+
+    day_two.accept(entry(&entry_book())).await;
+    assert_eq!(
+        day_two.report().stats.entries_refused_duplicate,
+        1,
+        "a carried box still owns its key"
+    );
+
+    let held = exposure.borrow_and_update().positions[0].clone();
+    day_two
+        .accept(closing_order(&held.intent, &held.position))
+        .await;
+    assert_eq!(day_two.report().stats.exits_settled, 1);
+    drop(day_two);
+    let written = std::fs::read_to_string(&second)
+        .expect("reads")
+        .lines()
+        .count();
+
+    let (reservations, _committed) = watch::channel(Arc::new(Reservations::default()));
+    let (published, _exposure) = watch::channel(Arc::new(Exposure::default()));
+    let (mut restarted, _) = Executioner::open(
+        NEXT,
+        second.clone(),
+        Mode::Paper,
+        guard,
+        reservations,
+        published,
+        carried,
+    )
+    .await
+    .expect("the next day reopens");
+    let replayed = restarted.report();
+    assert!(
+        replayed.open.is_empty(),
+        "the close replays from the new day's journal"
+    );
+    assert_eq!(replayed.stats.committed, Some(Money::ZERO));
+    assert_eq!(
+        std::fs::read_to_string(&second)
+            .expect("reads")
+            .lines()
+            .count(),
+        written,
+        "a restart copies nothing twice"
+    );
+    drop(day_one.scratch);
 }
