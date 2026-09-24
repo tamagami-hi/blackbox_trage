@@ -429,10 +429,7 @@ fn repeated_updates_replace_the_record_rather_than_accumulating_versions() {
         "five hundred updates describe one live contract, not five hundred"
     );
     let contract = built.state.underlyings[1].strikes[5].call;
-    assert_eq!(
-        contract.quote.last_price_units,
-        to_price_units(f64::from(300.0f32 + 499.0 * 0.05))
-    );
+    assert_eq!(contract.quote.last_price_units, Some(32_495_000));
 }
 
 #[test]
@@ -495,12 +492,12 @@ fn the_touch_reads_as_unavailable_when_a_side_has_no_quantity() {
         contract.depth[0],
         DepthLevel {
             bid: DepthSide {
-                price_units: to_price_units(f64::from(299.5f32)),
+                price_units: Some(29_950_000),
                 quantity: 0,
                 orders: 3,
             },
             ask: DepthSide {
-                price_units: to_price_units(f64::from(299.6f32)),
+                price_units: Some(29_960_000),
                 quantity: 5,
                 orders: 2,
             },

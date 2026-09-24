@@ -1,4 +1,4 @@
-use super::instruments::master::to_price_units;
+use super::instruments::master::to_quoted_price_units;
 use super::instruments::segments::ExchangeSegment;
 
 pub(crate) const HEADER_BYTES: usize = 8;
@@ -161,7 +161,8 @@ impl<'frame> Reader<'frame> {
     }
 
     fn price_units(&mut self) -> Option<Option<i64>> {
-        self.f32().map(|price| to_price_units(f64::from(price)))
+        self.f32()
+            .map(|price| to_quoted_price_units(f64::from(price)))
     }
 
     fn quantity32(&mut self) -> Option<u32> {

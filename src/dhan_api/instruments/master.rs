@@ -11,6 +11,7 @@ const MAX_PRICE: f64 = 100_000_000.0;
 const MAX_LOT_SIZE: f64 = 1_000_000.0;
 const MAX_FREEZE_QUANTITY: f64 = 1_000_000_000.0;
 const PAISE_TO_PRICE_UNITS: f64 = 1_000.0;
+const PAISE_PER_RUPEE: f64 = 100.0;
 const MIN_TICK_UNITS: i64 = 100;
 const MAX_TICK_UNITS: i64 = 1_000_000;
 
@@ -20,6 +21,11 @@ pub(crate) fn to_strike_units(price: f64) -> i64 {
 
 pub(crate) fn to_price_units(price: f64) -> Option<i64> {
     (price.is_finite() && price > 0.0 && price <= MAX_PRICE).then(|| to_strike_units(price))
+}
+
+pub(crate) fn to_quoted_price_units(price: f64) -> Option<i64> {
+    to_price_units(price)?;
+    Some(((price * PAISE_PER_RUPEE).round() * PAISE_TO_PRICE_UNITS) as i64)
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

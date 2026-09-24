@@ -1,4 +1,5 @@
 use super::*;
+use crate::dhan_api::instruments::master::to_price_units;
 
 const NIFTY_SPOT: i32 = 13;
 const OPTION_ID: i32 = 65_461;
@@ -133,7 +134,7 @@ fn a_ticker_packet_yields_a_price_and_its_trade_time() {
             last_price_units,
             last_trade_at,
         } => {
-            assert_eq!(*last_price_units, units(f64::from(24_812.35f32)));
+            assert_eq!(*last_price_units, Some(2_481_235_000));
             assert_eq!(*last_trade_at, 1_700_000_042);
         }
         other => panic!("expected a ticker payload, got {other:?}"),
@@ -455,4 +456,45 @@ fn an_empty_frame_decodes_to_nothing_without_reporting_a_fault() {
     assert!(frame.packets.is_empty());
     assert_eq!(frame.malformed, 0);
     assert_eq!(frame.unknown_segment, 0);
+}
+
+#[test]
+fn a_premium_the_wire_carries_as_f32_decodes_to_its_exact_paise() {
+    let prices = [
+        (351.05, 351.10),
+        (351.00, 351.15),
+        (350.95, 351.20),
+        (350.90, 351.25),
+        (350.85, 351.30),
+    ];
+    let frame = decode_frame(&full_with_depth(
+        OPTION_ID,
+        351.05,
+        &depth_bytes_priced(prices),
+    ));
+    let Some(Payload::Full(book)) = frame.packets.first().map(|packet| packet.payload.clone())
+    else {
+        panic!("the Full packet decodes");
+    };
+
+    let expected: [(i64, i64); DEPTH_LEVELS] = [
+        (35_105_000, 35_110_000),
+        (35_100_000, 35_115_000),
+        (35_095_000, 35_120_000),
+        (35_090_000, 35_125_000),
+        (35_085_000, 35_130_000),
+    ];
+    for (level, (bid, ask)) in expected.iter().enumerate() {
+        assert_eq!(
+            book.depth[level].bid.price_units,
+            Some(*bid),
+            "level {level} bid: an f32 cannot hold 351.05, so the decoder must round to paise"
+        );
+        assert_eq!(
+            book.depth[level].ask.price_units,
+            Some(*ask),
+            "level {level} ask"
+        );
+    }
+    assert_eq!(book.quote.last_price_units, Some(35_105_000));
 }
