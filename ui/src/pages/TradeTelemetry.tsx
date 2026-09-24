@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { Panel } from "../components/Panel";
 import { CompletedTrades, FailedTrades, OpenTrades } from "../panels/trades/Cycles";
+import { Opportunities } from "../panels/trades/Opportunities";
 import { Postbacks } from "../panels/trades/Postbacks";
 import { CountsAndRates, ProfitAndLoss } from "../panels/trades/Summary";
 import { useEngine } from "../stores/engine";
@@ -46,7 +47,7 @@ function projection(collector: CollectorView | null): string {
     return "nothing collected yet";
   }
   if (!collector.database_configured) {
-    return "no database is configured; the journal is the only history";
+    return "no database; the journal is the history";
   }
   if (collector.projection_error !== null) {
     return `${collector.journal_records - collector.projected_records} records wait: ${collector.projection_error}`;
@@ -68,6 +69,7 @@ export function TradeTelemetry() {
   const { read, problem } = useTradeDay(day);
   const collector = useEngine((store) => store.snapshot?.collector ?? null);
   const missed = useEngine((store) => store.snapshot?.missed ?? null);
+  const opportunities = useEngine((store) => store.snapshot?.opportunities ?? null);
 
   const chooser = (
     <span className="profile-head">
@@ -122,6 +124,10 @@ export function TradeTelemetry() {
         ]}
       />
       <ProfitAndLoss read={read} />
+      <Opportunities
+        view={opportunities ?? { underlyings: 0, rows: [] }}
+        today={day === TODAY}
+      />
       <OpenTrades cycles={read.cycles} />
       <CompletedTrades cycles={read.cycles} />
       <FailedTrades cycles={read.cycles} />

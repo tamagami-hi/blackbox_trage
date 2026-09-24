@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::strategy::box_math::{BoxRequest, LegQuote, evaluate_entry};
+use crate::strategy::box_math::{BOX_LEGS, BoxRequest, Direction, LegQuote, evaluate_entry};
 use crate::strategy::oracle::evaluate_entry_slowly;
 use crate::strategy::selector::ScanBand;
 use crate::watcher::support::{
@@ -637,4 +637,52 @@ fn a_book_deep_enough_for_both_arms_misses_nothing() {
 
     assert!(outcome.depth.qualified > 0);
     assert!(outcome.missed.is_empty());
+}
+
+#[test]
+fn a_detection_counts_every_qualifying_box_of_its_underlying_and_names_the_best() {
+    let snapshot = snapshot_with(7, 500, &box_ladder);
+    let selector = planned(&snapshot, ScanBand::Three);
+    let plan = selector.plan().expect("a plan");
+    let mut scratch = Scratch::default();
+    let settings = config(ScanBand::Three, true, -1_000_000);
+    let mut admission = primed_admission(&snapshot, plan, &settings);
+
+    let outcome = evaluate(
+        &snapshot,
+        plan,
+        &settings,
+        &mut scratch,
+        &mut admission.state(),
+        &nothing_live(),
+        1_000,
+    );
+
+    assert_eq!(
+        outcome.detected.len(),
+        1,
+        "one underlying detected once per pass"
+    );
+    let found = &outcome.detected[0];
+    assert_eq!(
+        found.qualified, outcome.depth.qualified,
+        "the count is the authorising arm's, not the sum of both arms"
+    );
+    assert_eq!(Some(found.best_net.units()), outcome.depth.best_net_units);
+
+    let unreachable = config(ScanBand::Three, true, 1_000_000_000);
+    let mut admission = primed_admission(&snapshot, plan, &unreachable);
+    let quiet = evaluate(
+        &snapshot,
+        plan,
+        &unreachable,
+        &mut scratch,
+        &mut admission.state(),
+        &nothing_live(),
+        1_000,
+    );
+    assert!(
+        quiet.detected.is_empty(),
+        "nothing cleared the gate, so nothing is detected"
+    );
 }

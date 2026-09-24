@@ -1,21 +1,9 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { Panel } from "../../components/Panel";
-import { Pill, type Tone } from "../../components/Pill";
 import { formatClock, formatMillis } from "../../components/Value";
 import type { TradeCycle } from "../../types/api";
 import { CycleDetail } from "./CycleDetail";
 import { failure, group, heldMs } from "./tally";
-
-const TONES: Record<string, Tone> = {
-  establishing: "busy",
-  open: "busy",
-  closing: "busy",
-  closed: "good",
-  aborted: "off",
-  unwinding: "warn",
-  unwound: "reset",
-  needs_intervention: "bad",
-};
 
 interface Column {
   heading: string;
@@ -24,14 +12,34 @@ interface Column {
 }
 
 function StatePill({ cycle }: { cycle: TradeCycle }) {
-  return <Pill tone={TONES[cycle.state] ?? "neutral"}>{cycle.state}</Pill>;
+  return (
+    <span className={`box-status box-status--${cycle.state}`}>
+      {cycle.state.replace(/_/g, " ")}
+    </span>
+  );
+}
+
+export function pnlClass(value: string | null): string {
+  if (value === null) {
+    return "";
+  }
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount === 0) {
+    return "";
+  }
+  return amount > 0 ? "pnl-pos" : "pnl-neg";
+}
+
+function Net({ value, empty }: { value: string | null; empty: string }) {
+  return <span className={`box-net ${pnlClass(value)}`}>{value ?? empty}</span>;
 }
 
 function Box({ cycle }: { cycle: TradeCycle }) {
   return (
     <>
-      {cycle.symbol} {cycle.lower_strike}/{cycle.upper_strike}
-      <div className="muted">
+      <span className="box-sym">{cycle.symbol}</span>
+      {cycle.lower_strike}/{cycle.upper_strike}
+      <div className="box-dim">
         {cycle.direction} · {cycle.expiry} · {cycle.quantity_units} units
       </div>
     </>
@@ -40,11 +48,19 @@ function Box({ cycle }: { cycle: TradeCycle }) {
 
 const clock = (atMs: number | null): string => (atMs === null ? "—" : formatClock(atMs));
 
-function Row({ cycle, columns }: { cycle: TradeCycle; columns: Column[] }) {
+function Row({
+  cycle,
+  columns,
+  marker,
+}: {
+  cycle: TradeCycle;
+  columns: Column[];
+  marker: string;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <Fragment>
-      <tr>
+      <tr className={marker}>
         <td>
           <button
             type="button"
@@ -56,7 +72,7 @@ function Row({ cycle, columns }: { cycle: TradeCycle; columns: Column[] }) {
           </button>
         </td>
         {columns.map((column) => (
-          <td key={column.heading} className={column.numeric ? "n" : undefined}>
+          <td key={column.heading} className={column.numeric ? "num" : undefined}>
             {column.cell(cycle)}
           </td>
         ))}
@@ -78,12 +94,14 @@ function CycleTable({
   empty,
   cycles,
   columns,
+  marker = "",
 }: {
   title: string;
   tone: "telemetry" | "ledger" | "control";
   empty: string;
   cycles: TradeCycle[];
   columns: Column[];
+  marker?: string;
 }) {
   return (
     <Panel
@@ -95,23 +113,25 @@ function CycleTable({
       {cycles.length === 0 ? (
         <p className="muted">{empty}</p>
       ) : (
-        <table className="limits">
-          <thead>
-            <tr>
-              <th />
-              {columns.map((column) => (
-                <th key={column.heading} className={column.numeric ? "n" : undefined}>
-                  {column.heading}
-                </th>
+        <div className="box-table-wrap">
+          <table className="box-table">
+            <thead>
+              <tr>
+                <th />
+                {columns.map((column) => (
+                  <th key={column.heading} className={column.numeric ? "num" : undefined}>
+                    {column.heading}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {cycles.map((cycle) => (
+                <Row key={cycle.intent} cycle={cycle} columns={columns} marker={marker} />
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {cycles.map((cycle) => (
-              <Row key={cycle.intent} cycle={cycle} columns={columns} />
-            ))}
-          </tbody>
-        </table>
+            </tbody>
+          </table>
+        </div>
       )}
     </Panel>
   );
@@ -123,7 +143,11 @@ const OPEN_COLUMNS: Column[] = [
   { heading: "state", cell: (cycle) => <StatePill cycle={cycle} /> },
   { heading: "margin", numeric: true, cell: (cycle) => cycle.margin },
   { heading: "gross edge", numeric: true, cell: (cycle) => cycle.gross_edge },
-  { heading: "expected net", numeric: true, cell: (cycle) => cycle.expected_net },
+  {
+    heading: "expected net",
+    numeric: true,
+    cell: (cycle) => <Net value={cycle.expected_net} empty="—" />,
+  },
   { heading: "established", cell: (cycle) => clock(cycle.established_at_ms) },
 ];
 
@@ -133,7 +157,11 @@ const COMPLETED_COLUMNS: Column[] = [
   { heading: "entry fees", numeric: true, cell: (cycle) => cycle.entry_charges ?? "—" },
   { heading: "exit fees", numeric: true, cell: (cycle) => cycle.exit_charges ?? "—" },
   { heading: "gross edge", numeric: true, cell: (cycle) => cycle.gross_edge },
-  { heading: "net profit", numeric: true, cell: (cycle) => cycle.realised_net ?? "not realised" },
+  {
+    heading: "net profit",
+    numeric: true,
+    cell: (cycle) => <Net value={cycle.realised_net} empty="not realised" />,
+  },
   {
     heading: "held",
     cell: (cycle) => {
@@ -152,7 +180,11 @@ const FAILED_COLUMNS: Column[] = [
   { heading: "state", cell: (cycle) => <StatePill cycle={cycle} /> },
   { heading: "entry fees", numeric: true, cell: (cycle) => cycle.entry_charges ?? "—" },
   { heading: "closing fees", numeric: true, cell: (cycle) => cycle.exit_charges ?? "—" },
-  { heading: "realised", numeric: true, cell: (cycle) => cycle.realised_net ?? "not realised" },
+  {
+    heading: "realised",
+    numeric: true,
+    cell: (cycle) => <Net value={cycle.realised_net} empty="not realised" />,
+  },
   { heading: "reason", cell: (cycle) => cycle.detail ?? "—" },
 ];
 
@@ -164,6 +196,7 @@ export function OpenTrades({ cycles }: { cycles: TradeCycle[] }) {
       empty="nothing is open"
       cycles={cycles.filter((cycle) => group(cycle) === "open")}
       columns={OPEN_COLUMNS}
+      marker="box-row--open"
     />
   );
 }
@@ -188,6 +221,7 @@ export function FailedTrades({ cycles }: { cycles: TradeCycle[] }) {
       empty="nothing failed, partly filled or was cancelled on this day"
       cycles={cycles.filter((cycle) => group(cycle) === "failed")}
       columns={FAILED_COLUMNS}
+      marker="box-row--failed"
     />
   );
 }

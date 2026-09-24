@@ -147,6 +147,10 @@ impl EngineState {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clear();
+        self.opportunities
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
         self.update(move |snapshot, now| {
             snapshot.phase = Phase::Reset;
             snapshot.detail =
@@ -156,6 +160,7 @@ impl EngineState {
             snapshot.feed = FeedView::default();
             snapshot.latency.clear();
             snapshot.missed = MissedView::default();
+            snapshot.opportunities = super::opportunities::OpportunitiesView::default();
             snapshot.limits.clear_universe();
             snapshot.pipeline.reset();
             snapshot.login.consent_url = None;

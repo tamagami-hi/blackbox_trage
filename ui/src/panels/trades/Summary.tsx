@@ -19,26 +19,28 @@ function Missed({ missed, today }: { missed: MissedView; today: boolean }) {
         rows={[["distinct boxes today", String(missed.distinct)]]}
       />
       {missed.recent.length === 0 ? null : (
-        <table className="limits">
-          <thead>
-            <tr>
-              <th>first seen</th>
-              <th>box</th>
-              <th className="n">touch net</th>
-              <th className="n">depth net</th>
-            </tr>
-          </thead>
-          <tbody>
-            {missed.recent.map((row) => (
-              <tr key={row.box_id}>
-                <td>{formatInstant(row.first_seen_ms)}</td>
-                <td>{row.box_id}</td>
-                <td className="n">{row.touch_net}</td>
-                <td className="n">{row.depth_net ?? "cannot fill"}</td>
+        <div className="box-table-wrap">
+          <table className="box-table">
+            <thead>
+              <tr>
+                <th>first seen</th>
+                <th>box</th>
+                <th className="num">touch net</th>
+                <th className="num">depth net</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {missed.recent.map((row) => (
+                <tr key={row.box_id}>
+                  <td>{formatInstant(row.first_seen_ms)}</td>
+                  <td>{row.box_id}</td>
+                  <td className="num">{row.touch_net}</td>
+                  <td className="num">{row.depth_net ?? "cannot fill"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </>
   );
@@ -80,24 +82,26 @@ export function CountsAndRates({
         {counts.underlyings.length === 0 ? (
           <p className="muted">no box reached the executioner on this day</p>
         ) : (
-          <table className="limits">
-            <thead>
-              <tr>
-                <th>underlying</th>
-                <th className="n">sent</th>
-                <th className="n">settled</th>
-              </tr>
-            </thead>
-            <tbody>
-              {counts.underlyings.map((row) => (
-                <tr key={row.symbol}>
-                  <td>{row.symbol}</td>
-                  <td className="n">{row.entries}</td>
-                  <td className="n">{row.settled}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="box-table-wrap">
+            <table className="box-table">
+                <thead>
+                  <tr>
+                    <th>underlying</th>
+                    <th className="num">sent</th>
+                    <th className="num">settled</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {counts.underlyings.map((row) => (
+                    <tr key={row.symbol}>
+                      <td>{row.symbol}</td>
+                      <td className="num">{row.entries}</td>
+                      <td className="num">{row.settled}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+          </div>
         )}
       </Group>
       <Group label="Missed with quantity awareness">
@@ -164,30 +168,32 @@ export function ProfitAndLoss({ read }: { read: TradeDay }) {
         {allTime.by_day.length === 0 ? (
           <p className="muted">no journal day yet</p>
         ) : (
-          <table className="limits">
-            <thead>
-              <tr>
-                <th>day</th>
-                <th className="n">settled</th>
-                <th className="n">failed</th>
-                <th className="n">gains</th>
-                <th className="n">losses</th>
-                <th className="n">net</th>
-              </tr>
-            </thead>
-            <tbody>
-              {allTime.by_day.map((row) => (
-                <tr key={row.day}>
-                  <td>{row.day}</td>
-                  <td className="n">{row.settled}</td>
-                  <td className="n">{row.aborted + row.unwound}</td>
-                  <td className="n">{row.realised.gains}</td>
-                  <td className="n">{row.realised.losses}</td>
-                  <td className="n">{row.realised.net}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="box-table-wrap">
+            <table className="box-table">
+                <thead>
+                  <tr>
+                    <th>day</th>
+                    <th className="num">settled</th>
+                    <th className="num">failed</th>
+                    <th className="num">gains</th>
+                    <th className="num">losses</th>
+                    <th className="num">net</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {allTime.by_day.map((row) => (
+                    <tr key={row.day}>
+                      <td>{row.day}</td>
+                      <td className="num">{row.settled}</td>
+                      <td className="num">{row.aborted + row.unwound}</td>
+                      <td className="num">{row.realised.gains}</td>
+                      <td className="num">{row.realised.losses}</td>
+                      <td className="num">{row.realised.net}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+          </div>
         )}
       </Group>
       <Group label="Box versus broker">

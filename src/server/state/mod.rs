@@ -2,6 +2,7 @@ pub(crate) mod collector;
 pub(crate) mod execution;
 pub(crate) mod lifecycle;
 pub(crate) mod missed;
+pub(crate) mod opportunities;
 pub(crate) mod profile_views;
 pub(crate) mod profiles;
 pub(crate) mod runtime;
@@ -52,6 +53,7 @@ pub(crate) struct EngineState {
     database: Arc<Database>,
     execution_commands: Arc<std::sync::Mutex<Option<CommandLine>>>,
     missed: Arc<std::sync::Mutex<missed::Seen>>,
+    opportunities: Arc<std::sync::Mutex<opportunities::Ledger>>,
 }
 
 pub(crate) fn now_millis() -> i64 {
@@ -108,6 +110,7 @@ impl EngineState {
             database: Arc::new(Database::from_env()),
             execution_commands: Arc::new(std::sync::Mutex::new(None)),
             missed: Arc::new(std::sync::Mutex::new(missed::Seen::default())),
+            opportunities: Arc::new(std::sync::Mutex::new(opportunities::Ledger::default())),
         }
     }
 

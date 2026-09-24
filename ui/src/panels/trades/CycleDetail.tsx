@@ -7,14 +7,15 @@ const clock = (atMs: number | null): string => (atMs === null ? "—" : formatIn
 function Orders({ rows }: { rows: TradeOrder[] }) {
   return (
     <Group label="Orders per leg">
-      <table className="limits">
+      <div className="box-table-wrap">
+        <table className="box-table">
         <thead>
           <tr>
             <th>phase · leg</th>
             <th>side</th>
-            <th className="n">limit</th>
-            <th className="n">filled</th>
-            <th className="n">average</th>
+            <th className="num">limit</th>
+            <th className="num">filled</th>
+            <th className="num">average</th>
             <th>status</th>
             <th>correlation · broker ref</th>
             <th>sent · acknowledged</th>
@@ -28,11 +29,11 @@ function Orders({ rows }: { rows: TradeOrder[] }) {
                 <div className="muted">security {row.security_id}</div>
               </td>
               <td>{row.side}</td>
-              <td className="n">{row.limit}</td>
-              <td className="n">
+              <td className="num">{row.limit}</td>
+              <td className="num">
                 {row.filled_units} of {row.quantity_units}
               </td>
-              <td className="n">{row.average_price ?? "—"}</td>
+              <td className="num">{row.average_price ?? "—"}</td>
               <td>
                 {row.status}
                 {row.rejection === null ? null : <div className="error">{row.rejection}</div>}
@@ -49,6 +50,7 @@ function Orders({ rows }: { rows: TradeOrder[] }) {
           ))}
         </tbody>
       </table>
+      </div>
     </Group>
   );
 }
@@ -79,17 +81,19 @@ export function CycleDetail({ cycle }: { cycle: TradeCycle }) {
       {cycle.detail === null ? null : <p className="muted">{cycle.detail}</p>}
       <Orders rows={cycle.orders} />
       <Group label="Timeline">
-        <table className="limits">
-          <tbody>
-            {cycle.steps.map((step) => (
-              <tr key={step.seq}>
-                <td>{formatInstant(step.at_ms)}</td>
-                <td>{step.kind}</td>
-                <td>{step.detail}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="box-table-wrap">
+          <table className="box-table">
+            <tbody>
+              {cycle.steps.map((step) => (
+                <tr key={step.seq}>
+                  <td>{formatInstant(step.at_ms)}</td>
+                  <td>{step.kind}</td>
+                  <td>{step.detail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Group>
     </div>
   );

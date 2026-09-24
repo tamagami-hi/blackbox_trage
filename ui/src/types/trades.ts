@@ -119,3 +119,21 @@ export interface MissedView {
   distinct: number;
   recent: MissedRow[];
 }
+
+export interface OpportunityRow {
+  symbol: string;
+  expiry: string;
+  detections: number;
+  qualified_last: number;
+  best_net: string;
+  last_net: string;
+  best_box: string;
+  first_seen_ms: number;
+  last_seen_ms: number;
+  in_latest_pass: boolean;
+}
+
+export interface OpportunitiesView {
+  underlyings: number;
+  rows: OpportunityRow[];
+}

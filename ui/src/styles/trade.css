@@ -151,3 +151,19 @@
     margin-left: 0;
   }
 }
+
+.profile-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.profile-head select {
+  padding: 0.1875rem 0.375rem;
+  border: 1px solid var(--rule);
+  background: var(--nested);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-body);
+}

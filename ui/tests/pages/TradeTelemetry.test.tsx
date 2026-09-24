@@ -66,7 +66,7 @@ describe("the trade telemetry page", () => {
     render(<TradeTelemetry />);
 
     const open = within(await panel("Open trades"));
-    expect(open.getByText("open", { selector: ".pill" })).toBeInTheDocument();
+    expect(open.getByText("open", { selector: ".box-status" })).toBeInTheDocument();
     expect(within(await panel("Completed trades")).getByText("no box settled on this day")).toBeInTheDocument();
   });
 
@@ -233,5 +233,58 @@ describe("the trade telemetry page", () => {
     expect(
       await screen.findByText("15 records wait: Postgres did not answer within five seconds"),
     ).toBeInTheDocument();
+  });
+  it("lists where opportunities are detected, above the open trades, and marks the current ones", async () => {
+    vi.spyOn(api, "trades").mockResolvedValue(tradeDay());
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          opportunities: {
+            underlyings: 2,
+            rows: [
+              {
+                symbol: "NIFTY",
+                expiry: "2026-09-29",
+                detections: 14,
+                qualified_last: 3,
+                best_net: "412.50",
+                last_net: "180.00",
+                best_box: "24500.00/24550.00 long",
+                first_seen_ms: 1_790_000_000_000,
+                last_seen_ms: 1_790_000_060_000,
+                in_latest_pass: true,
+              },
+              {
+                symbol: "RELIANCE",
+                expiry: "2026-09-29",
+                detections: 1,
+                qualified_last: 1,
+                best_net: "90.00",
+                last_net: "90.00",
+                best_box: "2800.00/2820.00 short",
+                first_seen_ms: 1_789_999_000_000,
+                last_seen_ms: 1_789_999_000_000,
+                in_latest_pass: false,
+              },
+            ],
+          },
+        }),
+      });
+    });
+    const { container } = render(<TradeTelemetry />);
+
+    const found = within(await panel("Opportunities by underlying"));
+    expect(found.getByText("1 qualifying now · 2 this session")).toBeInTheDocument();
+    expect(found.getByText("412.50")).toHaveClass("pnl-pos");
+    expect(found.getByText("NIFTY").closest("tr")).toHaveClass("box-row--eligible");
+    expect(found.getByText("RELIANCE").closest("tr")).not.toHaveClass("box-row--eligible");
+
+    const headings = [...container.querySelectorAll(".panel h2")].map((node) => node.textContent);
+    expect(headings.indexOf("Opportunities by underlying")).toBeLessThan(
+      headings.indexOf("Open trades"),
+    );
+
+    await userEvent.selectOptions(screen.getByLabelText("day"), "2026-09-23");
+    expect(await screen.findByText(/kept for the running session only/)).toBeInTheDocument();
   });
 });

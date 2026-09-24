@@ -142,8 +142,17 @@ impl EngineState {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .first_sightings(&outcome.missed, super::now_millis());
+        let opportunities = (!outcome.detected.is_empty()).then(|| {
+            self.opportunities
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .absorb(&outcome.detected, super::now_millis())
+        });
         self.update(move |snapshot, _| {
             snapshot.missed.absorb(first_seen.clone());
+            if let Some(view) = &opportunities {
+                snapshot.opportunities = view.clone();
+            }
             if let Some(micros) = stats.selector_us {
                 snapshot.latency.record_selector_pass(micros);
             }

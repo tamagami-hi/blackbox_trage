@@ -1,0 +1,140 @@
+.box-table-wrap {
+  overflow-x: auto;
+  max-height: 32rem;
+  overflow-y: auto;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--nested);
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+.box-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-body);
+  white-space: nowrap;
+}
+
+.box-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.5rem 0.75rem;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+  text-align: left;
+  background: var(--panel);
+  box-shadow: inset 0 -1px 0 var(--rule);
+}
+
+.box-table thead th.num {
+  text-align: right;
+}
+
+.box-table td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--rule);
+  color: var(--text);
+  vertical-align: top;
+}
+
+.box-table td.num {
+  text-align: right;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.box-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.box-table tbody tr:hover {
+  background: rgba(88, 166, 255, 0.05);
+}
+
+.box-table tbody tr.box-row--eligible {
+  background: rgba(63, 185, 80, 0.08);
+  box-shadow: inset 3px 0 0 var(--done);
+}
+
+.box-table tbody tr.box-row--open {
+  box-shadow: inset 3px 0 0 var(--running);
+}
+
+.box-table tbody tr.box-row--failed {
+  box-shadow: inset 3px 0 0 var(--failed);
+}
+
+.box-table td button {
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: var(--fs-micro);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.box-sym {
+  font-weight: 600;
+  margin-right: 0.25rem;
+}
+
+.box-dim {
+  color: var(--dim);
+}
+
+.box-net {
+  font-weight: 700;
+}
+
+.pnl-pos {
+  color: var(--done);
+}
+
+.pnl-neg {
+  color: var(--failed);
+}
+
+.box-status {
+  display: inline-block;
+  padding: 2px 0.5rem;
+  border-radius: 999px;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--dim);
+  background: rgba(136, 143, 153, 0.12);
+}
+
+.box-status--eligible,
+.box-status--closed {
+  color: #0b1a0e;
+  background: var(--done);
+}
+
+.box-status--open,
+.box-status--establishing,
+.box-status--closing {
+  color: var(--running);
+  background: rgba(88, 166, 255, 0.14);
+}
+
+.box-status--unwinding {
+  color: var(--warn);
+  background: rgba(210, 153, 34, 0.14);
+}
+
+.box-status--needs_intervention {
+  color: var(--failed);
+  background: rgba(248, 81, 73, 0.14);
+}

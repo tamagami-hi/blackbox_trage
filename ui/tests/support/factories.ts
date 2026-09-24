@@ -547,6 +547,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     evaluation: evaluation(),
     watcher: watcherView(),
     missed: { distinct: 0, recent: [] },
+    opportunities: { underlyings: 0, rows: [] },
     execution: executionView(),
     collector: collectorView(),
     profiles_view: profilesView(),
