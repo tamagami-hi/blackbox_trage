@@ -5,8 +5,10 @@ Authorised scope: Phases 5 through 8 of
 enablement remain a separate explicit decision by the operator. Phases 1 to 5 are done and
 committed, Phase 6 is paused at placement, and **Phase 7's four handoff items are built as of
 2026-09-24**, with the Trade Telemetry page and the live engine flowchart the operator added on
-top — its gate is the operator's to assess, §6a. **Phase 8 is next**; §0b. §2 below is what
-they left you.
+top — its gate is the operator's to assess, §6a. **Phase 8 is built as of 2026-09-24** — §6b —
+and its gate is likewise the operator's to close. **Nothing in Phases 5 to 8 is left to build
+without an operator decision or a live capture**; §10 is what remains. §2 below is what they
+left you.
 
 Where this file and the plan disagree, this file wins. Where the plan and the operator's
 drawing disagree, the plan wins.
@@ -125,8 +127,8 @@ the records landed, and finally cuts the tail to show torn-tail detection.
 
 ## 2. Where you are starting
 
-HEAD is `fd72213` plus the documentation commit that carries this text; the working tree is
-clean. **594 Rust tests, 153 console tests, 18 end-to-end checks, `cargo fmt --check` clean,
+HEAD is `a982bd0` plus the documentation commit that carries this text; the working tree is
+clean. **606 Rust tests, 154 console tests, 18 end-to-end checks, `cargo fmt --check` clean,
 `cargo clippy --all-targets --offline -- -D warnings` clean, console typecheck, test and
 build clean.** Those are the numbers to beat, not regress.
 
@@ -134,6 +136,8 @@ build clean.** Those are the numbers to beat, not regress.
 changed things this file used to say:
 
 ```
+a982bd0 feat(collector): project the journal to PostgreSQL and announce outcomes
+782a43b fix(execution): carry every box still open at the close into the next day
 fd72213 feat(console): draw the engine's runtime flow beside the trade controls
 53ffed6 feat(console): add a trade telemetry page read from the execution journal
 6b54e5c fix(console): fit a phone, and stop claiming nothing is active when it is
@@ -185,7 +189,9 @@ they held is in the commits that added them.
 | `ui/src/panels/SwitchList.tsx` | the one switch row, for both pages | §12a: the master panel and the trade page's Run panel render the same `snapshot.switches` entry and post to the same route. Never give a page its own boolean |
 | `ui/src/panels/controls/ExecutionBook.tsx` | the execution view and the unwind button | reads the engine's lists and never mutates them optimistically; a box the Executioner already holds a request for cannot be asked twice |
 | `src/collector/` | the trade history fold, the day reader, the postback reader | a box's state comes from `Book::replay`, the validated reducer, never from a second fold; a journal that will not replay or reduce reports its damage rather than an empty day; the day is parsed as a date before it names a file |
-| `src/server/state/runtime.rs` | the nine-node runtime view | every node state is derived from the snapshot on each derive, never from startup stages; an edge carries a cumulative counter or `None`, and the broker edge is `None` while only paper is built |
+| `src/execution/carry.rs` | what crosses a trading day | a box still holding exposure at the end of a journal day has every record copied, fsynced, into the next day's journal before any command; the copy dedupes per record, so a crash mid-copy resumes; a previous journal that will not replay or reduce stops the day from opening |
+| `src/collector/task.rs`, `projection.rs`, `store.rs`, `outbox.rs` | the Collector | the journal is the only source of truth; projections are idempotent and only move forward by journal day; a per-day durable cursor for projection and for notices, and every run sweeps recent days still behind; a notice advances its cursor only after a confirmed send |
+| `src/server/state/runtime/` | the nine-node runtime view | every node state is derived from the snapshot on each derive, never from startup stages; an edge carries a cumulative counter or `None`, and the broker edge is `None` while only paper is built |
 | `ui/src/flowchart/RuntimeFlow.tsx` | the live engine flowchart | an edge moves only when its counter rises between two frames, never on the first frame, never while the stream is lost, never on the broker path in paper |
 | `ui/scripts/e2e.mjs` | the end-to-end run, `npm run e2e` | boots the real binary in a temp `BLACKBOX_HOME` with no credentials; it must never be pointed at the operator's `data/` |
 
@@ -280,7 +286,7 @@ deliver a phase as one commit if it can be split into steps that each compile an
 | 6 | Dhan adapter and recovery | Mocked full lifecycle including races passes; **per-leg dispatch, ACK and fill timings instrumented before the adapter can place anything** | **Paused at the pure boundary on the operator's decision** — see §5c |
 | 7 | Runtime console | Save→Apply and reconnect verified end to end; no fabricated live values; reduced-motion and narrow-width checks pass | **The four handoff items are built (2026-09-24)**: the run switches on page two, the execution book, the E2E and the browser checks. `npm run e2e` passes 17 checks. The gate is the operator's to close; §6a says what the evidence does not cover |
 | 7b | Trade Telemetry page and engine flowchart | not in the handoff; operator's instruction, §0b | **Built 2026-09-24** (`53ffed6`, `fd72213`) |
-| 8 | Collector and session integration | Outages lose no outcome; nothing unfinished is deleted at feed close or reset; recovery runs at boot | Not started. Recovery at boot already runs, from `Executioner::open` |
+| 8 | Collector and session integration | Outages lose no outcome; nothing unfinished is deleted at feed close or reset; recovery runs at boot | **Built 2026-09-24** (`782a43b`, `a982bd0`). Verified against a real PostgreSQL container, including an outage. §6b says what that does not cover |
 
 **Phase 7 notes.** §4 of [phases-2-to-8-handoff.md](phases-2-to-8-handoff.md) is the console
 specification and it is detailed — read it rather than the drawing, and read **§12d of the
@@ -291,12 +297,12 @@ money crosses as decimal strings. `EngineMasterControl` is page one and survives
 `ExecutionView` is now read, by the execution book, and §12a's one-field-two-views rule holds:
 the Run panel renders the same `SwitchView` through the same `SwitchList` as the master page.
 
-**Phase 8 notes.** `migrations/0001_init.sql` declares `box_candidate`, `box_order`,
-`box_fill` and `pnl_day` and nothing writes them. Read them against
-`src/execution/records.rs` before designing the projection: there is no box identity column,
-no idempotency key on any of the three, `security_id` is `TEXT` where the feed carries `i32`,
-and `NUMERIC(14,4)` cannot hold the fifth decimal of a price unit. A `0002_` migration is
-needed; `src/storage/db.rs` compiles the files in, so the VPS never needs the repo.
+**Phase 8 notes.** `0002_execution` replaced the need for `0001_init`'s `box_candidate`,
+`box_order`, `box_fill` and `pnl_day`, which nothing writes and which could not have held the
+data: no box identity, no idempotency key, `security_id` as `TEXT`, and `NUMERIC(14,4)` short of
+the fifth decimal. They are left in place, empty, rather than dropped by a migration; row 10 of
+the plan's §0a asks. `src/storage/db.rs` compiles the files in, so the VPS never needs the
+repo.
 
 ## 5. Decisions that override the plan text
 
@@ -782,6 +788,65 @@ delta. **Phase 8's projection is the same fold** — `src/collector/` is where i
 `.claude/launch.json` starts the console dev server on 5179 for a visual check. It runs vite
 only; the engine is separate.
 
+## 6b. Phase 8: what is built, and what it found
+
+**The reset deleted unfinished boxes (`782a43b`).** The 15:45 reset dropped the day's execution
+channels, and the next day opened a fresh Executioner that replayed only its own journal. A box
+still open at the reset vanished — no margin held, no monitoring, no view — on underlyings that
+settle physically. The 15:45 alert said nothing could close those boxes afterwards; in fact
+nothing could see them. Now the engine reads the latest earlier journal when a day opens and
+copies every record of each box still holding exposure into the new journal, fsynced, before any
+command. The day's journal stays self-contained, so a restart replays one file; a box carried
+twice is copied twice. A previous journal that will not replay or reduce stops the day opening,
+because an unknown carry is not an empty one. Recovery reports what was carried as a problem
+and Telegram hears it.
+
+**The Collector (`a982bd0`).** Reads the journal after each execution change, every 30 s and at
+the reset; the journal is the only source of truth and PostgreSQL never decides whether an
+outcome exists.
+
+- *Projection.* `0002_execution` keys boxes by intent, orders by `(intent, phase, leg)`, fills
+  by fill id and events by `(journal_day, seq)`; prices are `BIGINT` units and anything that
+  does not fit is refused, never truncated. Whole days re-project idempotently; box and order
+  upserts only move forward by journal day; carried copies are skipped because their own day
+  projected them.
+- *Outages.* A durable `projected-<day>.txt` and `notified-<day>.txt` under `data/execution/`
+  say how far each day has gone, and every run sweeps the 30 most recent journal days that are
+  behind. **The first outage run found why:** without it, a day whose projection failed at boot
+  was never revisited.
+- *Telegram outbox.* Outcomes — settled, aborted, unwound flat, needs intervention — are
+  announced after they are journaled, and the cursor advances only on a confirmed send. A
+  failure holds the notice and touches nothing in execution. With Telegram unconfigured or
+  updates switched off, the cursor advances without sending: the operator chose silence.
+- *Status.* `CollectorView` feeds the flowchart's Collector node and the telemetry page:
+  degraded with the backlog named while PostgreSQL is away, ready once it catches up.
+
+**Verified against a real `postgres:17-alpine` container**, the operator's own image, on the
+debug binary with a fixture journal in a temp home: both migrations apply; the day projects 1
+box, 8 orders, 8 fills, 23 events; a restart writes nothing twice; with the database paused the
+node read "degraded — 23 records wait for PostgreSQL" and after it resumed every day caught up
+to the same counts. The same run exercised the carry: the fixture's open box was copied into
+today's journal and projected under its own intent.
+
+**What that does not cover — say so when the gate is assessed:**
+
+- *Telegram delivery is untested against the real bot.* The outbox logic is unit-tested and the
+  unconfigured path ran; no message has been sent. Delivery is at-least-once: a crash between a
+  send and its cursor write re-sends that notice. Row 11 of the plan's §0a asks.
+- *Carrying is paper-tested only.* No live box has crossed a day, and `Executioner::open` still
+  opens in `Mode::Paper` — §14's "restart reconciles live obligations even if the profile says
+  paper" belongs to the Phase 6 adapter.
+- *The feed-close edge deletes nothing*, by reading: 15:43 parks the socket and the reset
+  releases views; journals and cursors under `data/execution/` are outside every retention sweep.
+- *No production database has been connected.* `DATABASE_URL` is unset on this box.
+
+To repeat the database check:
+
+```sh
+docker run -d --rm --name bb-pg -e POSTGRES_PASSWORD=pw -p 127.0.0.1:55432:5432 postgres:17-alpine
+DATABASE_URL=postgres://postgres:pw@127.0.0.1:55432/postgres BLACKBOX_HOME=$(mktemp -d) ./target/debug/blackbox_trage
+```
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.
@@ -1015,6 +1080,13 @@ Nothing below has been closed. Do not treat any of it as settled.
 - **A view field with no reader can be wrong for months.** `ExecutionView.open` was filled at
   recovery and never again, and nothing noticed until a panel read it. When you add the first
   reader of a published field, check who writes it after boot, not only at boot.
+- **Re-projecting only today loses an outage.** The first Collector projected today on every
+  run and the previous day once at boot; a boot-time outage meant that day never reached the
+  database. Any projection that runs on a schedule needs a durable record of how far each unit
+  of work got, not an assumption that only the newest unit can be behind.
+- **A day-keyed file is not a day-keyed history.** Journals are per day and recovery replayed
+  one file, so the reset silently ended every open box's life. If you add another per-day store,
+  ask what happens to the rows still in flight at midnight.
 - **Playwright is not a declared dependency.** `ui/scripts/shot.mjs` and `e2e.mjs` import a
   local install that `npm ls` reports as extraneous; `npm ci` would remove it. That was chosen
   over a lockfile change for scripts the operator runs by hand — reinstall it if it vanishes.

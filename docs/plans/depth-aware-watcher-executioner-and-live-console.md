@@ -46,6 +46,9 @@ remains a separate explicit action, as §18 has always said.
 | 6 | ~~Is the nine-node runtime graph of §13 superseded by live evaluation, or only deferred?~~ **Answered 2026-09-24: wanted.** | Built in `fd72213` at the top of the right column. |
 | 7 | Should the console be able to create a first profile? A fresh box has no `data/profiles.json`, and the Header only lists saved names. | The first revision is posted to `/api/profiles/{name}`; the console edits and applies from there. No default thresholds are invented for a blank form. |
 | 8 | The blueprint's About page and Spectator/Master mode are in no `.md` document. | Not built. The Trade Telemetry page, also absent from this plan, was built on the operator's instruction in `53ffed6`. |
+| 9 | Should paper outcomes be announced on Telegram, or only live ones? | Both are announced, prefixed with the mode, so a paper session is visibly paper. |
+| 10 | `0001_init`'s `box_candidate`, `box_order`, `box_fill` and `pnl_day` are empty and superseded by `0002_execution`. Drop them? | Left in place; nothing writes them and nothing reads them. |
+| 11 | Is at-least-once acceptable for trade notifications? A crash between a send and its cursor write re-sends one notice. | At-least-once. Exactly-once would need Telegram to deduplicate, which it does not. |
 
 Decided and landed during the audit that produced `5f1b416`, **not present in this plan**:
 
@@ -1288,7 +1291,7 @@ tests. Do not create speculative empty modules or duplicate authoritative stores
 | 5. Durable paper execution | Intent journal/replay, reducer, duplicate/quantity ownership, realistic paper fills, all outcome accounting. | Crash and partial-fill scenarios replay; paper cannot call live placement. |
 | 6. Dhan adapter/recovery | Typed requests, rate scheduler, validated updates, unknown-order reconciliation, buy-first/validity policies, delta analysis. | Mocked full lifecycle including races passes; static-IP/product/tariff/API prerequisites verified. |
 | 7. Runtime console — **handoff items built (2026-09-24); gate is the operator's** | Two-column controls + graph, all dependencies, honest readiness, exact economics labels, detail panels. Done: the trade controls page, every profile group editable, draft/saved/active held apart, Save/Reset/Apply, statutory charges, live evaluation, the run switches on both pages, the execution book with unwind, and `npm run e2e` (17 checks). Added on the operator's instruction: the live runtime flowchart with per-node detail (`fd72213`) and a Trade Telemetry page (`53ffed6`). | Save→Apply and reconnect E2E; no fabricated live values; reduced-motion/responsive checks. |
-| 8. Collector/session integration | PostgreSQL projections, Telegram outbox, kill/drain/session/reset ownership, recovery at boot. | Outages don't lose outcomes; no unfinished state deleted at feed close/reset. |
+| 8. Collector/session integration — **built 2026-09-24; gate is the operator's** | PostgreSQL projections, Telegram outbox, kill/drain/session/reset ownership, recovery at boot. Done: `0002_execution` and an idempotent projection swept per day, a durable-cursor Telegram outbox, boxes carried across the reset instead of dropped (`782a43b`), and recovery plus a Collector sweep at boot. Verified against a real PostgreSQL through an outage. | Outages don't lose outcomes; no unfinished state deleted at feed close/reset. |
 | 9. End-to-end qualification | Load/replay on deployment-class CPU, final maths review, failure matrix and docs. | All acceptance checks pass; performance evidence attached; live enablement remains a separate explicit action. |
 
 Frontend shells can proceed alongside pure maths once contracts stabilize; live controls
