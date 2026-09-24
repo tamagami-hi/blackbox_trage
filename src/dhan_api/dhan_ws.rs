@@ -116,6 +116,7 @@ pub(crate) async fn ws_dhan_connection(
     keepalive.tick().await;
 
     loop {
+        let held_back = publisher.held_back_for(elapsed_us(since));
         let message = tokio::select! {
             biased;
             () = &mut closing => {
@@ -136,6 +137,12 @@ pub(crate) async fn ws_dhan_connection(
                 }
                 println!("A profile revision was applied; the Watcher restarts on it");
                 evaluation = crate::watcher::launch::launch(&launch).await;
+                continue;
+            }
+            () = tokio::time::sleep(held_back.unwrap_or_default()), if held_back.is_some() => {
+                if publisher.capture(market, since) {
+                    state.feed_snapshot(publisher.stats());
+                }
                 continue;
             }
             _ = keepalive.tick() => {

@@ -172,6 +172,7 @@ pub(crate) struct SnapshotPublisher {
     sender: watch::Sender<Arc<EvaluationSnapshot>>,
     floor_us: u64,
     last_capture_us: Option<u64>,
+    held_back: bool,
     captures: u64,
     deferred: u64,
     full_copies: u64,
@@ -188,6 +189,7 @@ impl SnapshotPublisher {
                 sender,
                 floor_us,
                 last_capture_us: None,
+                held_back: false,
                 captures: 0,
                 deferred: 0,
                 full_copies: 0,
@@ -206,8 +208,10 @@ impl SnapshotPublisher {
         let now_us = elapsed_us(since);
         if !self.due(now_us) {
             self.deferred += 1;
+            self.held_back = true;
             return false;
         }
+        self.held_back = false;
 
         let mut buffer = self.pool.take();
         market.capture_into(&mut buffer, now_us);
@@ -223,6 +227,16 @@ impl SnapshotPublisher {
         let previous = self.sender.send_replace(Arc::new(buffer));
         self.pool.reclaim(previous);
         true
+    }
+
+    pub(crate) fn held_back_for(&self, now_us: u64) -> Option<std::time::Duration> {
+        if !self.held_back {
+            return None;
+        }
+        let due_at = self.last_capture_us?.saturating_add(self.floor_us);
+        Some(std::time::Duration::from_micros(
+            due_at.saturating_sub(now_us),
+        ))
     }
 
     pub(crate) fn stats(&self) -> PublishStats {

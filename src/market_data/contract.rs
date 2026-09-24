@@ -235,12 +235,12 @@ impl ContractState {
                 ..self
             },
             Payload::Quote(quote) => Self {
-                quote: *quote,
+                quote: self.quote.carried_into(*quote),
                 quote_at: self.quote_at.mark(stamp),
                 ..self
             },
             Payload::Full(book) => Self {
-                quote: book.quote,
+                quote: self.quote.carried_into(book.quote),
                 open_interest: book.open_interest,
                 depth: book.depth,
                 book_revision: self.book_revision.wrapping_add(1),

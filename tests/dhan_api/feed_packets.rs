@@ -498,3 +498,29 @@ fn a_premium_the_wire_carries_as_f32_decodes_to_its_exact_paise() {
     }
     assert_eq!(book.quote.last_price_units, Some(35_105_000));
 }
+
+#[test]
+fn an_unusable_price_in_a_later_packet_does_not_erase_the_last_good_one() {
+    let known = Quote {
+        last_price_units: Some(35_100_000),
+        average_price_units: Some(35_000_000),
+        volume: 10,
+        ..Quote::default()
+    };
+    let blank = Quote {
+        last_price_units: None,
+        average_price_units: None,
+        volume: 12,
+        ..Quote::default()
+    };
+    let carried = known.carried_into(blank);
+    assert_eq!(carried.last_price_units, Some(35_100_000));
+    assert_eq!(carried.average_price_units, Some(35_000_000));
+    assert_eq!(carried.volume, 12, "everything else is the newer packet's");
+
+    let moved = Quote {
+        last_price_units: Some(35_200_000),
+        ..blank
+    };
+    assert_eq!(known.carried_into(moved).last_price_units, Some(35_200_000));
+}

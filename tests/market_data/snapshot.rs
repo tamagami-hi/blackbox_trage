@@ -69,3 +69,48 @@ fn a_recycled_buffer_keeps_its_capacity_so_capture_does_not_reallocate() {
         "reclaiming must not drop the allocation the pool exists to keep"
     );
 }
+
+#[test]
+fn a_capture_held_back_by_the_floor_is_owed_and_says_when_it_falls_due() {
+    use std::collections::BTreeMap;
+    use std::time::{Duration, Instant};
+
+    let (mut market, _) = crate::market_data::MarketState::build(
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        5,
+    );
+    let floor = Duration::from_millis(40);
+    let (mut publisher, _receiver) = SnapshotPublisher::new(floor.as_micros() as u64);
+    let since = Instant::now();
+
+    assert!(
+        publisher.capture(&mut market, since),
+        "the first capture is never held"
+    );
+    assert_eq!(
+        publisher.held_back_for(0),
+        None,
+        "nothing is owed after a capture"
+    );
+
+    assert!(
+        !publisher.capture(&mut market, since),
+        "a frame inside the floor is held back"
+    );
+    let owed = publisher
+        .held_back_for(crate::market::clock::elapsed_us(since))
+        .expect("the held-back frame is owed a capture, not forgotten until the next frame");
+    assert!(owed <= floor, "{owed:?}");
+
+    std::thread::sleep(owed);
+    assert!(
+        publisher.capture(&mut market, since),
+        "the owed capture goes out on time"
+    );
+    assert_eq!(
+        publisher.held_back_for(crate::market::clock::elapsed_us(since)),
+        None
+    );
+}

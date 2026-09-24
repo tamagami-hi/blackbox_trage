@@ -50,6 +50,16 @@ pub(crate) struct Quote {
     pub(crate) day: Day,
 }
 
+impl Quote {
+    pub(crate) fn carried_into(self, next: Self) -> Self {
+        Self {
+            last_price_units: next.last_price_units.or(self.last_price_units),
+            average_price_units: next.average_price_units.or(self.average_price_units),
+            ..next
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct OpenInterest {
     pub(crate) current: u32,
