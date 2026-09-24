@@ -12,6 +12,7 @@ handoff first, then the `git log` bodies, then the plan, then `README.md`.
 | [depth-aware-watcher-executioner-and-live-console.md](plans/depth-aware-watcher-executioner-and-live-console.md) | The master plan: the exact maths (§7), switch authority (§12a–§12d), phase gates (§18). §0a holds the questions for the operator. |
 | [phases-2-to-8-handoff.md](plans/phases-2-to-8-handoff.md) | Superseded, except §2 (decisions) and §4 (the console specification). |
 | [stage-flow-pools-and-latency-universe.md](plans/stage-flow-pools-and-latency-universe.md) | The operator's stage flow evaluated against the code: the evaluation, in-flight and tracking pools, the edge cases, the latency universe by stage, and the Trade Telemetry layout. Amends one sentence of the plan's §9. |
+| [telegram-notices.md](plans/telegram-notices.md) | Telegram's limits and where they are enforced, the pacer and batching, the message shape, and the catalogue of which events notify. |
 | [margin-sense-rotation-and-admission.md](plans/margin-sense-rotation-and-admission.md) | Supersedes §9 of the plan. Read its §4 before touching `src/margin/`. |
 | [dhan-order-execution-api.md](plans/dhan-order-execution-api.md) | The order API reference; §8 lists what only a live one-lot trial can settle. |
 | [websocket-market-data-and-option-state.md](plans/websocket-market-data-and-option-state.md) | The feed, the retained option state, and the verified protocol facts. |

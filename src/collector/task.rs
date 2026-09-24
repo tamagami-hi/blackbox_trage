@@ -86,11 +86,11 @@ async fn deliver(
     let mut cursor = after;
     let mut sent = 0;
     if let Some(channel) = Channel::from_env().filter(|_| outbound_enabled()) {
-        for notice in notices {
+        for (notice, count) in outbox::batches(notices) {
             if let Err(error) = channel.send(&notice.text).await {
                 return (cursor, sent, Some(format!("{error:#}")));
             }
-            sent += 1;
+            sent += count;
             match outbox::write_cursor(Cursor::Notified, day, notice.seq) {
                 Ok(()) => cursor = notice.seq,
                 Err(error) => return (cursor, sent, Some(format!("{error:#}"))),

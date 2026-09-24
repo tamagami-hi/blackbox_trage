@@ -3,10 +3,11 @@ use crate::control::revisions::{self, Profiles, Refused};
 use crate::control::{self, Settings, Switch, SwitchView};
 
 use crate::market::clock;
+use crate::telegram::{Notice, Topic};
 
-use super::now_millis;
 use super::views::{EventKind, ProfilesView};
 use super::{EngineState, environment};
+use super::{PROFILE, VERSION, now_millis};
 
 impl EngineState {
     pub(crate) async fn active_profile(&self) -> Option<Profile> {
@@ -43,6 +44,12 @@ impl EngineState {
         let applied = profiles.apply(&name, revision, expected_active, now_ms)?;
         self.persist_profiles(profiles).await?;
         self.profile_signal.notify_one();
+        Notice::info(
+            Topic::Control,
+            format!("profile {name} r{revision} is applied"),
+        )
+        .next("the Watcher restarts on it")
+        .send();
         Ok(applied)
     }
 
@@ -141,6 +148,33 @@ impl EngineState {
         }
     }
 
+    pub(crate) fn announce_start(&self) {
+        let (settings, active) = {
+            let held = self.sender.borrow();
+            let active = held
+                .profiles
+                .active_name
+                .clone()
+                .zip(held.profiles.active_revision());
+            (held.settings, active)
+        };
+        let switched = |on: bool| if on { "on" } else { "off" };
+        Notice::info(Topic::Engine, "the engine started")
+            .fact("version", format!("{VERSION} {PROFILE}"))
+            .fact("engine run", switched(settings.engine_run))
+            .fact("auto start", switched(settings.engine_auto_start))
+            .fact("kill switch", switched(settings.kill_switch))
+            .fact("live trading", switched(settings.live_trading))
+            .fact(
+                "profile",
+                active.map_or_else(
+                    || "none applied, so nothing is evaluated".to_owned(),
+                    |(name, revision)| format!("{name} r{revision}"),
+                ),
+            )
+            .send();
+    }
+
     pub(crate) async fn settle_carried_run(&self) {
         let settings = self.sender.borrow().settings;
         if let Some(day) = settings
@@ -174,6 +208,17 @@ impl EngineState {
             Err(error) => return Err(format!("the settings write task failed: {error}")),
         }
         crate::telegram::set_outbound_enabled(updated.telegram_updates);
+        let engaged = updated.kill_switch && !self.sender.borrow().settings.kill_switch;
+        if engaged {
+            Notice::problem(Topic::Control, announcement.clone())
+                .next(
+                    "every command is refused; live exposure is closed at market first, and the \
+                     engine halts once nothing live is open",
+                )
+                .send();
+        } else {
+            Notice::info(Topic::Control, announcement.clone()).send();
+        }
 
         self.update(move |snapshot, now| {
             snapshot.settings = updated;

@@ -15,7 +15,7 @@ use crate::market_data::snapshot::SnapshotPublisher;
 use crate::pipeline::Stage;
 use crate::server::engine::ExecutionChannels;
 use crate::server::state::{EngineState, EventKind, now_millis};
-use crate::telegram::{Severity, notify};
+use crate::telegram::{Notice, Topic};
 use crate::watcher::launch::Launch;
 
 const DHAN_WEBSOCKET_URL: &str = "wss://api-feed.dhan.co/";
@@ -177,10 +177,17 @@ pub(crate) async fn ws_dhan_connection(
                     );
                     state.stage_done(Stage::OptionSubscribe, detail.clone());
                     println!("Dhan feed delivering: {detail}");
-                    notify(
-                        Severity::Info,
-                        format!("the Dhan market feed is live and delivering: {detail}"),
-                    );
+                    Notice::info(Topic::Feed, "the Dhan market feed is live and delivering")
+                        .fact(
+                            "subscribed",
+                            format!(
+                                "{} instruments in {} messages",
+                                sent.instruments, sent.messages
+                            ),
+                        )
+                        .fact("first packet after", format!("{}ms", now_us / 1_000))
+                        .fact("generation", generation)
+                        .send();
                 }
 
                 if !reported_spot

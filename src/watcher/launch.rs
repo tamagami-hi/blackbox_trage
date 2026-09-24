@@ -18,6 +18,7 @@ use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::server::engine::ExecutionChannels;
 use crate::server::state::{EngineState, EventKind};
 use crate::strategy::selector::Selector;
+use crate::telegram::{Notice, Topic};
 
 pub(crate) struct Launch<'parts> {
     pub(crate) state: &'parts EngineState,
@@ -51,12 +52,22 @@ async fn realised_before_today(state: &EngineState, since_ms: i64) -> Option<Led
 }
 
 fn report(state: &EngineState, detail: String) {
+    Notice::problem(
+        Topic::Margin,
+        "profit and loss realised before today could not be read",
+    )
+    .error(detail.clone())
+    .next(
+        "a budget that follows realised profit or loss is unknown, so it admits no entry until \
+         the journals read; an entered budget with both switches off is unaffected",
+    )
+    .send();
     let detail = format!(
         "profit and loss realised before today could not be read, so a budget that follows \
          it is unknown and admits no entry: {detail}"
     );
     eprintln!("{detail}");
-    state.note(EventKind::Phase, detail);
+    state.note(EventKind::Problem, detail);
 }
 
 pub(crate) async fn launch(parts: &Launch<'_>) -> Option<JoinHandle<()>> {

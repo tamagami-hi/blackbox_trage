@@ -58,6 +58,7 @@ pub(crate) struct ExecutionReport {
     pub(crate) timings: Vec<(LegStage, u64)>,
     pub(crate) backend: Vec<u64>,
     pub(crate) established: Vec<u64>,
+    pub(crate) faults: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -70,6 +71,7 @@ pub(crate) struct Executioner {
     requested: BTreeSet<Arc<str>>,
     processed: u64,
     stats: ExecutionStats,
+    faults: Vec<String>,
 }
 
 impl Executioner {
@@ -117,6 +119,7 @@ impl Executioner {
                 mode,
                 ..ExecutionStats::default()
             },
+            faults: Vec::new(),
         };
         owner.publish();
         Ok((owner, recovery))
@@ -127,6 +130,7 @@ impl Executioner {
             timings: self.session.drain_timings(),
             backend: self.session.drain_backend(),
             established: self.session.drain_established(),
+            faults: std::mem::take(&mut self.faults),
             stats: self.stats,
             residual: self
                 .exposure
@@ -166,6 +170,7 @@ impl Executioner {
         if let Err(error) = outcome {
             self.stats.failures += 1;
             eprintln!("the executioner could not finish a command: {error:#}");
+            self.faults.push(format!("{error:#}"));
         }
         self.session.note_backend(began);
         self.publish();

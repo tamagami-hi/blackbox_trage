@@ -78,6 +78,17 @@ export const Limits = memo(function Limits() {
             </dd>
             <dt>trading day</dt>
             <dd>{limits.trading_day}</dd>
+            <dt>Telegram spacing</dt>
+            <dd>
+              {limits.telegram_gap_seconds}s apart; a burst is merged into fewer messages and
+              longer text is split, never cut
+            </dd>
+            {limits.telegram_failure === null ? null : (
+              <>
+                <dt>last Telegram failure</dt>
+                <dd className="error">{limits.telegram_failure}</dd>
+              </>
+            )}
           </dl>
         </>
       )}

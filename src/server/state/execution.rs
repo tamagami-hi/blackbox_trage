@@ -10,6 +10,7 @@ use crate::execution::executioner::ExecutionStats;
 use crate::execution::line::{CommandLine, Sent};
 use crate::execution::orders::{Command, ResidualBox};
 use crate::execution::recovery::{HeldBox, Recovery};
+use crate::telegram::{Notice, Topic};
 
 const PUBLISHED_HELD_BOXES: usize = 8;
 
@@ -94,6 +95,19 @@ impl EngineState {
     }
 
     pub(crate) fn execution_unrecoverable(&self, day: &str, detail: String) {
+        if self.sender.borrow().execution.recovery_failed.as_ref() != Some(&detail) {
+            Notice::problem(
+                Topic::Execution,
+                "the execution journal will not replay, so nothing can be traded today",
+            )
+            .fact("day", day)
+            .error(detail.clone())
+            .next(
+                "the engine retries with backoff and refuses to guess; open boxes in that journal \
+                 stay unknown until it replays",
+            )
+            .send();
+        }
         let day = day.to_owned();
         self.update(move |snapshot, now| {
             snapshot.execution = ExecutionView {
@@ -174,7 +188,27 @@ impl EngineState {
         let timings = report.timings.clone();
         let backend = report.backend.clone();
         let established = report.established.clone();
+        for fault in &report.faults {
+            Notice::problem(
+                Topic::Execution,
+                "the executioner could not finish a command",
+            )
+            .error(fault.clone())
+            .next(
+                "the box stays as its journal last recorded it and nothing is inferred; check \
+                     it on Trade Telemetry",
+            )
+            .send();
+        }
+        let faults = report.faults.clone();
         self.update(move |snapshot, now| {
+            for fault in &faults {
+                snapshot.record(
+                    EventKind::Problem,
+                    format!("the executioner could not finish a command: {fault}"),
+                    now,
+                );
+            }
             for (stage, micros) in &timings {
                 snapshot.latency.record_leg(*stage, *micros);
             }

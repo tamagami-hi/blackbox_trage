@@ -25,7 +25,7 @@ use crate::market::clock;
 use crate::market::session;
 use crate::market_data::MarketState;
 use crate::server::state::{EngineState, EventKind, Phase};
-use crate::telegram::{Severity, notify};
+use crate::telegram::{Notice, Topic};
 
 pub(crate) use self::universe::load_universe;
 
@@ -136,13 +136,16 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer) -> Result<()> {
         if snapshot.feed.disconnects == DISCONNECTS_BEFORE_ALERT
             && engine.market_state().is_tradeable()
         {
-            notify(
-                Severity::Problem,
-                format!(
-                    "the market feed has disconnected {} times; last reason: {}",
-                    snapshot.feed.disconnects, snapshot.detail
-                ),
-            );
+            Notice::problem(Topic::Feed, "the market feed keeps disconnecting")
+                .fact("disconnects today", snapshot.feed.disconnects)
+                .fact("open boxes", snapshot.execution.open_boxes)
+                .error(snapshot.detail.clone())
+                .next(format!(
+                    "the engine keeps reconnecting, backing off to {}s; an open box cannot be \
+                     priced for an exit while the feed is down",
+                    RETRY_MAX.as_secs()
+                ))
+                .send();
         }
 
         let now = clock::now_seconds();
@@ -268,7 +271,16 @@ async fn ensure_execution(
         Ok((executioner, recovery)) => {
             println!("{}", recovery.describe());
             if recovery.carried > 0 {
-                notify(Severity::Problem, recovery.describe());
+                Notice::problem(
+                    Topic::Execution,
+                    "boxes were carried into today with exposure",
+                )
+                .fact("carried records", recovery.carried)
+                .fact("open", recovery.open.len())
+                .fact("unresolved", recovery.unresolved.len())
+                .error(recovery.describe())
+                .next("the Watcher works them like any open box once the feed is live")
+                .send();
             }
             engine.execution_recovered(&recovery);
             engine.attach_execution_commands(commands.clone());

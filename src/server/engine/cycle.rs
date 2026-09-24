@@ -15,7 +15,7 @@ use crate::market_data::MarketState;
 use crate::pipeline::Stage;
 use crate::server::report::report_catalog;
 use crate::server::state::{EngineState, EventKind, Phase};
-use crate::telegram::{Severity, notify};
+use crate::telegram::{Notice, Topic};
 
 pub(super) async fn cycle(
     engine: &EngineState,
@@ -32,8 +32,20 @@ pub(super) async fn cycle(
         Ok(credentials) => credentials,
         Err(error) => {
             let detail = format!("{error:#}");
+            let before = engine.snapshot();
+            if before.phase != Phase::AuthFailed || before.detail != detail {
+                Notice::problem(
+                    Topic::Login,
+                    "the Dhan login failed, so the engine has no session",
+                )
+                .error(detail.clone())
+                .next(
+                    "the engine retries with a growing backoff; nothing is evaluated or \
+                         traded until a session exists. A login from the console retries now",
+                )
+                .send();
+            }
             engine.set_phase(Phase::AuthFailed, detail.clone());
-            notify(Severity::Problem, format!("Dhan login failed: {detail}"));
             anyhow::bail!(detail);
         }
     };

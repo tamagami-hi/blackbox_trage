@@ -96,6 +96,7 @@ pub(crate) async fn run() -> Result<()> {
     carry_saved_profiles();
     let engine = EngineState::new();
     engine.attach_journal();
+    engine.announce_start();
     match engine.database().ensure_schema().await {
         Ok(0) => println!("Postgres schema is up to date."),
         Ok(applied) => println!("Postgres schema updated, {applied} migration(s) applied."),

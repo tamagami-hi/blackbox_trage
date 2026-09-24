@@ -9,6 +9,8 @@ mod types;
 #[path = "../../../tests/dhan_api/dhan_oauth/flow_tests.rs"]
 mod flow_tests;
 
+use std::sync::atomic::{AtomicI64, Ordering};
+
 use anyhow::{Result, bail};
 use server_callbacks::{AUTH_BASE, exchange_token, generate_consent};
 use tokio::time::{Duration, Instant, timeout_at};
@@ -23,11 +25,14 @@ use crate::market::{clock, session as market};
 use crate::metrics::limits::{self, CONSENTS_PER_DAY};
 use crate::pipeline::Stage;
 use crate::server::state::{CachedSession, EngineState, EventKind, LoginDrive, Phase};
+use crate::telegram::{Notice, Topic};
 
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
 const AUTOMATED_TIMEOUT: Duration = Duration::from_secs(200);
 const RETRY_GAP: Duration = Duration::from_secs(20);
 const MAX_WINDOW_ATTEMPTS: u32 = 5;
+
+static CACHED_ANNOUNCED: AtomicI64 = AtomicI64::new(i64::MIN);
 
 async fn saved_credentials() -> Option<(DhanCredentials, i64, i64)> {
     let config = Config::from_env().ok()?;
@@ -81,10 +86,14 @@ pub(crate) async fn get_credentials(
         engine.stage_done(Stage::TokenCache, format!("valid for another {remaining}"));
         engine.note(EventKind::Login, detail.clone());
         println!("Starting from the cached Dhan session, {remaining} left.");
-        crate::telegram::notify(
-            crate::telegram::Severity::Info,
-            format!("Dhan flow started from cache without a new login: {detail}"),
-        );
+        if CACHED_ANNOUNCED.swap(clock::ist_day_number(now), Ordering::Relaxed)
+            != clock::ist_day_number(now)
+        {
+            Notice::info(Topic::Login, "started from the cached Dhan session")
+                .fact("minted", minted)
+                .fact("valid for", remaining)
+                .send();
+        }
         return Ok(existing);
     }
 
@@ -123,16 +132,11 @@ pub(crate) async fn login(
             engine.login_succeeded();
             let remaining = clock::describe(session.expires_at - clock::now_seconds());
             println!("Dhan login complete. The session has been saved.");
-            crate::telegram::notify(
-                crate::telegram::Severity::Info,
-                format!(
-                    "Dhan login complete at {}. Driven by the {} path, {} attempt(s) today. \
-                     The access token is good for another {remaining}.",
-                    market::LOGIN_LABEL,
-                    drive.label(),
-                    engine.snapshot().login.attempts
-                ),
-            );
+            Notice::info(Topic::Login, "the Dhan login is complete")
+                .fact("path", drive.label())
+                .fact("attempts today", engine.snapshot().login.attempts)
+                .fact("token valid for", remaining)
+                .send();
             Ok(session)
         }
         Err(error) => {
@@ -166,10 +170,16 @@ async fn scheduled_login(engine: &EngineState, pacer: &Pacer) -> Result<DhanSess
                 engine.set_phase(Phase::Authenticating, detail.clone());
                 engine.stage_blocked(Stage::AutoLogin, detail.clone());
                 engine.note(EventKind::Problem, detail.clone());
-                crate::telegram::notify(
-                    crate::telegram::Severity::Problem,
-                    format!("blackbox_trage needs you: {detail}"),
-                );
+                Notice::problem(
+                    Topic::Login,
+                    "no login ran today, so the engine has no token",
+                )
+                .fact("window", market::LOGIN_LABEL)
+                .next(
+                    "nothing downstream starts until you log in: use Run automated login or \
+                         Start a fresh login on the console",
+                )
+                .send();
             } else if !spent && !missed {
                 engine.set_phase(
                     Phase::Authenticating,
@@ -244,15 +254,17 @@ async fn scheduled_login(engine: &EngineState, pacer: &Pacer) -> Result<DhanSess
              next window in {next}. Last error: {last_error}"
         );
         engine.set_phase(Phase::AuthFailed, detail.clone());
-        crate::telegram::notify(
-            crate::telegram::Severity::Problem,
-            format!(
-                "Dhan login failed {attempt} times and the automatic budget for today is spent. \
-                 The engine has no access token and will not retry until the {} window in {next}. \
-                 Last error: {last_error}",
-                market::LOGIN_LABEL
-            ),
-        );
+        Notice::problem(
+            Topic::Login,
+            "every automatic login today failed, so the engine has no access token",
+        )
+        .fact("attempts", format!("{attempt} of {MAX_WINDOW_ATTEMPTS}"))
+        .error(last_error)
+        .next(format!(
+            "no automatic retry until the {} window in {next}; a login from the console retries now",
+            market::LOGIN_LABEL
+        ))
+        .send();
     }
 }
 

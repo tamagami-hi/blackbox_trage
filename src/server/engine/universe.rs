@@ -14,7 +14,7 @@ use crate::dhan_api::pacing::Pacer;
 use crate::market_data::MarketState;
 use crate::pipeline::Stage;
 use crate::server::state::{EngineState, EventKind};
-use crate::telegram::{Severity, notify};
+use crate::telegram::{Notice, Topic};
 
 pub(super) async fn build_option_universe(
     engine: &EngineState,
@@ -43,10 +43,14 @@ pub(super) async fn build_option_universe(
                 "no option universe was built, so there is nothing to subscribe",
             );
             eprintln!("Spot price poll failed: {detail}");
-            notify(
-                Severity::Problem,
-                format!("the spot price poll failed, so no option universe was built: {detail}"),
-            );
+            Notice::problem(
+                Topic::Universe,
+                "the spot price poll failed, so no option universe was built",
+            )
+            .fact("spots asked for", catalog.spot.instruments.len())
+            .error(detail)
+            .next("the engine retries the whole cycle with backoff; no chain is subscribed until a poll prices the spots")
+            .send();
             return None;
         }
     };
@@ -95,7 +99,11 @@ pub(super) async fn build_option_universe(
             Stage::OptionSubscribe,
             "the band produced no legs, so there is nothing to subscribe",
         );
-        notify(Severity::Problem, detail);
+        Notice::problem(Topic::Universe, detail)
+            .fact("chains", report.chains)
+            .fact("chains priced", report.priced)
+            .next("nothing is subscribed; check the spot prices and the ATM band on the console")
+            .send();
         return None;
     }
 
@@ -110,19 +118,18 @@ pub(super) async fn build_option_universe(
     engine.set_option_universe(legs, total, messages);
     println!("ATM +-5 band selected: {detail}");
     engine.note(EventKind::Catalog, detail);
-    notify(
-        Severity::Info,
-        format!(
-            "the trading universe is built: {} of {} spots priced in one REST poll, {} option \
-             legs across {} of {} chains, {total} instruments batched into {messages} subscribe \
-             messages",
-            prices.units.len(),
-            prices.requested,
-            report.legs,
-            report.priced,
-            report.chains
-        ),
-    );
+    Notice::info(Topic::Universe, "the trading universe is built")
+        .fact(
+            "spots priced",
+            format!("{} of {}", prices.units.len(), prices.requested),
+        )
+        .fact("option legs", report.legs)
+        .fact("chains", format!("{} of {}", report.priced, report.chains))
+        .fact(
+            "subscription",
+            format!("{total} instruments in {messages} messages"),
+        )
+        .send();
 
     if !report.unpriced.is_empty() {
         engine.note(
@@ -154,11 +161,30 @@ pub(super) async fn build_option_universe(
         engine.stage_blocked(Stage::OptionSubscribe, detail.clone());
         engine.note(EventKind::Problem, detail.clone());
         eprintln!("Subscription universe over capacity: {detail}");
-        notify(Severity::Problem, detail);
+        Notice::problem(
+            Topic::Universe,
+            "the universe is too large for one feed connection, so nothing is subscribed",
+        )
+        .fact("instruments", total)
+        .fact("per connection", MAX_PER_CONNECTION)
+        .error(detail)
+        .next("reduce the strikes per side or drop underlyings, then restart the cycle")
+        .send();
         return None;
     }
 
     Some(market)
+}
+
+fn unparsed(as_of: &str, detail: String) {
+    Notice::problem(
+        Topic::Universe,
+        "the instrument master could not be parsed, so no universe can be built",
+    )
+    .fact("trading day", as_of)
+    .error(detail)
+    .next("the engine retries the cycle with backoff; a master Dhan changed the shape of needs a code change")
+    .send();
 }
 
 pub(crate) async fn load_universe(
@@ -168,37 +194,22 @@ pub(crate) async fn load_universe(
 ) -> Result<Catalog> {
     engine.stage_begin(Stage::InstrumentDownload);
     engine.record_rest_call();
-    notify(
-        Severity::Info,
-        format!("fetching the Dhan instrument master for trading day {as_of}"),
-    );
     let instrument_master = match download_instrument_master(as_of, pacer).await {
         Ok(downloaded) => downloaded,
         Err(error) => {
             let detail = format!("{error:#}");
             engine.stage_failed(Stage::InstrumentDownload, detail.clone());
-            notify(
-                Severity::Problem,
-                format!(
-                    "the instrument master for {as_of} could not be fetched, so no universe can \
-                     be built today: {detail}"
-                ),
-            );
+            Notice::problem(
+                Topic::Universe,
+                "the instrument master could not be fetched, so no universe can be built",
+            )
+            .fact("trading day", as_of)
+            .error(detail)
+            .next("the engine retries the cycle with backoff; nothing trades until it loads")
+            .send();
             return Err(error);
         }
     };
-    notify(
-        Severity::Info,
-        format!(
-            "the instrument master for {as_of} is {} ({} bytes)",
-            if instrument_master.reused {
-                "already on disk and was reused"
-            } else {
-                "downloaded"
-            },
-            instrument_master.bytes
-        ),
-    );
     engine.stage_done(
         Stage::InstrumentDownload,
         format!("{}", instrument_master.path.display()),
@@ -210,12 +221,15 @@ pub(crate) async fn load_universe(
     let master = match parsed {
         Ok(Ok(master)) => master,
         Ok(Err(error)) => {
-            engine.stage_failed(Stage::InstrumentParse, format!("{error:#}"));
+            let detail = format!("{error:#}");
+            engine.stage_failed(Stage::InstrumentParse, detail.clone());
+            unparsed(as_of, detail);
             return Err(error);
         }
         Err(error) => {
             let detail = format!("the instrument parse task failed: {error}");
             engine.stage_failed(Stage::InstrumentParse, detail.clone());
+            unparsed(as_of, detail.clone());
             return Err(anyhow::anyhow!(detail));
         }
     };

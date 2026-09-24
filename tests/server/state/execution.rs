@@ -22,6 +22,7 @@ fn report(open: Vec<HeldBox>) -> ExecutionReport {
         timings: Vec::new(),
         backend: Vec::new(),
         established: Vec::new(),
+        faults: Vec::new(),
     }
 }
 

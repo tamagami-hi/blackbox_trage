@@ -2,6 +2,7 @@ use serde::Serialize;
 
 use super::EngineState;
 use super::views::EventKind;
+use crate::telegram::{Notice, Topic};
 
 #[derive(Clone, Debug, Default, Serialize)]
 pub(crate) struct CollectorView {
@@ -42,6 +43,24 @@ fn changed(before: Option<&String>, now: Option<&String>) -> bool {
 
 impl EngineState {
     pub(crate) fn collector_ran(&self, run: CollectorRun) {
+        if let Projected::Failed(detail) = &run.projected
+            && changed(
+                self.sender.borrow().collector.projection_error.as_ref(),
+                Some(detail),
+            )
+        {
+            Notice::problem(
+                Topic::Collector,
+                "the collector could not project a trading day into PostgreSQL",
+            )
+            .fact("day", &run.day)
+            .error(detail.clone())
+            .next(
+                "the journal stays the source of truth; the sweep retries every day still behind \
+                 and nothing is lost",
+            )
+            .send();
+        }
         self.update(move |snapshot, now| {
             let failure = match &run.projected {
                 Projected::Failed(detail) => Some(detail.clone()),

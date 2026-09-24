@@ -5,7 +5,7 @@ use axum::response::Response;
 use super::encoded;
 use crate::execution::postback;
 use crate::server::state::{EngineState, PostbackOutcome};
-use crate::telegram::{Severity, notify};
+use crate::telegram::{Notice, Topic};
 
 pub(super) async fn api_execution_unwind(
     State(state): State<EngineState>,
@@ -61,7 +61,13 @@ pub(super) async fn dhan_postback(
         Err(error) => {
             state.postback(PostbackOutcome::Unwritable, bytes);
             eprintln!("cannot store an order postback: {error:#}");
-            notify(Severity::Problem, "an order postback could not be stored");
+            Notice::problem(Topic::Execution, "an order postback could not be stored")
+                .error(format!("{error:#}"))
+                .next(
+                    "the reply to Dhan was HTTP 500; whether Dhan redelivers is not documented, so \
+                     treat that order's state as unknown until it is read back from Dhan",
+                )
+                .send();
             encoded(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 &serde_json::json!({ "stored": false, "detail": "cannot store the postback" }),

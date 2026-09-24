@@ -7,7 +7,7 @@ use crate::market::session::{
 };
 use crate::market::{calendar, clock, session};
 use crate::server::state::{EngineState, EventKind};
-use crate::telegram::{Severity, notify};
+use crate::telegram::{Notice, Topic};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Edge {
@@ -94,6 +94,17 @@ pub(crate) async fn run(engine: EngineState) {
                          flat before the {MARKET_CLOSE_LABEL} stop"
                     ),
                 );
+                if let Some(left) = outstanding(&engine) {
+                    Notice::info(
+                        Topic::Session,
+                        "entries are closed with exposure still open",
+                    )
+                    .fact("still open", left)
+                    .next(format!(
+                        "every open box is closed at market before the {MARKET_CLOSE_LABEL} stop"
+                    ))
+                    .send();
+                }
             }
             Edge::Close => {
                 engine
@@ -102,13 +113,17 @@ pub(crate) async fn run(engine: EngineState) {
                         &format!("by the {MARKET_CLOSE_LABEL} close, whoever started it"),
                     )
                     .await;
+                summarise(&engine);
                 if let Some(left) = outstanding(&engine) {
                     let detail = format!(
                         "the {MARKET_CLOSE_LABEL} drain did not finish: {left}. Exits keep being \
                          worked until {FEED_CLOSE_LABEL}"
                     );
-                    engine.note(EventKind::Problem, detail.clone());
-                    notify(Severity::Problem, detail);
+                    engine.note(EventKind::Problem, detail);
+                    Notice::problem(Topic::Session, "the close came before the book was flat")
+                        .fact("still open", left)
+                        .next(format!("exits keep being worked until {FEED_CLOSE_LABEL}"))
+                        .send();
                 }
             }
             Edge::FeedClose => {
@@ -119,7 +134,14 @@ pub(crate) async fn run(engine: EngineState) {
                          settled underlying it is a delivery obligation forming"
                     );
                     engine.note(EventKind::Problem, detail.clone());
-                    notify(Severity::Problem, detail);
+                    Notice::problem(Topic::Session, "exposure is being carried past the session")
+                        .fact("still open", left)
+                        .error(detail)
+                        .next(
+                            "there is no feed left to price a close; carry and settlement are \
+                             yours to handle with the broker",
+                        )
+                        .send();
                 } else {
                     engine.note(
                         EventKind::Phase,
@@ -139,8 +161,29 @@ pub(crate) fn report_unflat_reset(engine: &EngineState, day: &str) {
         "the {RESET_LABEL} reset for {day} is releasing execution while {left}. Nothing after \
          this point can close them from inside this process"
     );
-    engine.note(EventKind::Problem, detail.clone());
-    notify(Severity::Problem, detail);
+    engine.note(EventKind::Problem, detail);
+    Notice::problem(
+        Topic::Session,
+        "the end-of-day reset released execution with exposure open",
+    )
+    .fact("day", day)
+    .fact("still open", left)
+    .next("nothing inside this process can close them now; tomorrow's journal carries them")
+    .send();
+}
+
+fn summarise(engine: &EngineState) {
+    let view = engine.snapshot().execution;
+    Notice::info(Topic::Session, format!("the {MARKET_CLOSE_LABEL} close"))
+        .fact("mode", view.mode)
+        .fact("boxes established", view.entries_established)
+        .fact("closed", view.exits_settled)
+        .fact("aborted", view.entries_aborted)
+        .fact("unwound flat", view.unwinds_flattened)
+        .fact("realised gains", view.realised_gains)
+        .fact("realised losses", view.realised_losses)
+        .fact("command failures", view.failures)
+        .send();
 }
 
 #[cfg(test)]

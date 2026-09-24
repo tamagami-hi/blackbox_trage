@@ -6,6 +6,7 @@ use anyhow::{Context, Result};
 use crate::execution::book::Book;
 use crate::execution::records::{Event, Record};
 use crate::strategy::money::{Money, format_rupees};
+use crate::telegram::{Notice as Message, Topic, compose};
 
 const CURSOR_DIRECTORY: &str = "data/execution";
 
@@ -84,28 +85,66 @@ fn subject(book: &Book, intent: &str) -> String {
     )
 }
 
-fn outcome(event: &Event) -> Option<String> {
-    let described = match event {
-        Event::Settled(record) => format!(
-            "closed on {}: realised {}, charges {}",
-            record.reason.label(),
-            rupees(record.realised_net_units),
-            rupees(record.charges_incurred_units)
-        ),
-        Event::Aborted(record) => format!(
-            "aborted: {}; residual {:?} per leg",
-            record.detail, record.residual_units
-        ),
-        Event::Unwound(record) => {
-            format!(
-                "unwound flat: realised {}",
-                rupees(record.realised_net_units?)
-            )
+fn outcome(subject: &str, event: &Event) -> Option<Message> {
+    let message = match event {
+        Event::Established(record) => Message::info(Topic::Trade, format!("{subject} opened"))
+            .fact("filled debit", rupees(record.filled_debit_units))
+            .fact("entry charges", rupees(record.entry_charges_units))
+            .fact("gross edge", rupees(record.gross_edge_units))
+            .fact("expected net", rupees(record.expected_net_units)),
+        Event::Settled(record) => Message::info(
+            Topic::Trade,
+            format!("{subject} closed on {}", record.reason.label()),
+        )
+        .fact("exit credit", rupees(record.exit_credit_units))
+        .fact("charges", rupees(record.charges_incurred_units))
+        .fact("realised net", rupees(record.realised_net_units)),
+        Event::Aborted(record) => {
+            let flat = record.residual_units.iter().all(|units| *units == 0);
+            let message = if flat {
+                Message::info(Topic::Trade, format!("{subject} aborted flat"))
+            } else {
+                Message::problem(
+                    Topic::Trade,
+                    format!("{subject} aborted holding a partial residual"),
+                )
+                .next("the residual is unwound, or waits for an unwind request on Trade Telemetry")
+            };
+            message
+                .fact("residual per leg", format!("{:?}", record.residual_units))
+                .fact("charges", rupees(record.charges_units))
+                .error(record.detail.clone())
         }
-        Event::Intervention(record) => format!("needs intervention: {}", record.detail),
+        Event::Unwound(record) => Message::info(Topic::Trade, format!("{subject} unwound flat"))
+            .fact("attempt", record.attempt)
+            .fact("charges", rupees(record.charges_units))
+            .fact("realised net", rupees(record.realised_net_units?)),
+        Event::Intervention(record) => {
+            Message::problem(Topic::Trade, format!("{subject} needs intervention"))
+                .error(record.detail.clone())
+                .next(
+                    "nothing is inferred about this box; resolve it on Trade Telemetry once the \
+                     broker's state is known",
+                )
+        }
         _ => return None,
     };
-    Some(described)
+    Some(message)
+}
+
+pub(crate) fn batches(notices: Vec<Notice>) -> Vec<(Notice, u64)> {
+    let mut batched: Vec<(Notice, u64)> = Vec::new();
+    for notice in notices {
+        match batched.last_mut() {
+            Some((batch, count)) if compose::fits_with(&batch.text, &notice.text) => {
+                compose::join(&mut batch.text, &notice.text);
+                batch.seq = notice.seq;
+                *count += 1;
+            }
+            _ => batched.push((notice, 1)),
+        }
+    }
+    batched
 }
 
 pub(crate) fn pending(records: &[Record], book: &Book, after: u64, opened_ms: i64) -> Vec<Notice> {
@@ -113,9 +152,9 @@ pub(crate) fn pending(records: &[Record], book: &Book, after: u64, opened_ms: i6
         .iter()
         .filter(|record| record.seq > after && record.at_ms >= opened_ms)
         .filter_map(|record| {
-            outcome(&record.event).map(|described| Notice {
+            outcome(&subject(book, record.event.intent()), &record.event).map(|message| Notice {
                 seq: record.seq,
-                text: format!("{} {described}", subject(book, record.event.intent())),
+                text: message.render(record.at_ms.div_euclid(1_000)),
             })
         })
         .collect()

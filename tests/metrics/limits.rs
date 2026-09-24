@@ -201,3 +201,24 @@ fn the_documented_dhan_caps_are_the_ones_the_docs_state() {
     assert_eq!(INSTRUMENTS_PER_CONNECTION, 5_000);
     assert_eq!(INSTRUMENTS_PER_MESSAGE, 100);
 }
+
+#[test]
+fn telegrams_caps_sit_beside_the_brokers() {
+    let view = Limits::default().view(0).with_telegram(Usage {
+        in_last_minute: 7,
+        longest_message: Some(812),
+        failure: Some("Telegram returned HTTP 429: Too Many Requests".to_owned()),
+    });
+    let row = |key: &str| {
+        view.rows
+            .iter()
+            .find(|row| row.key == key)
+            .unwrap_or_else(|| panic!("{key} is listed"))
+    };
+    let minute = row("telegram_per_minute");
+    assert_eq!((minute.used.value, minute.cap), (Some(7), 20));
+    let longest = row("telegram_message_chars");
+    assert_eq!((longest.used.value, longest.cap), (Some(812), 4096));
+    assert_eq!(view.telegram_gap_seconds, 1);
+    assert!(view.telegram_failure.is_some());
+}

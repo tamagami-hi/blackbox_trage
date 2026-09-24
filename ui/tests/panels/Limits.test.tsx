@@ -78,4 +78,32 @@ describe("the limits panel", () => {
     ).toBeNull();
     expect(line.getAttribute("data-full")).toBe("false");
   });
+  it("says why Telegram last failed, and says nothing when it has not", () => {
+    const base = metrics();
+    act(() => {
+      useEngine.setState({ snapshot: snapshot({ metrics: base }) });
+    });
+    const { unmount } = render(<Limits />);
+    expect(screen.queryByText("last Telegram failure")).not.toBeInTheDocument();
+    unmount();
+
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          metrics: {
+            ...base,
+            limits: {
+              ...base.limits,
+              telegram_failure: "Telegram returned HTTP 429: Too Many Requests",
+            },
+          },
+        }),
+      });
+    });
+    render(<Limits />);
+    expect(screen.getByText("last Telegram failure")).toBeInTheDocument();
+    expect(
+      screen.getByText("Telegram returned HTTP 429: Too Many Requests"),
+    ).toBeInTheDocument();
+  });
 });

@@ -156,7 +156,10 @@ impl Snapshot {
         });
         self.metrics = Some(MetricsView {
             latency: self.latency.view(),
-            limits: self.limits.view(now),
+            limits: self
+                .limits
+                .view(now)
+                .with_telegram(crate::telegram::pacing::usage()),
         });
         self.feed.market_data.age(now_ms);
         self.switches = control::view(&self.settings, &environment(state));

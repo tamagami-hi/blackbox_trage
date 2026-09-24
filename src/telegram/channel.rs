@@ -3,15 +3,17 @@ use std::time::Duration;
 use anyhow::{Result, bail};
 use serde::Deserialize;
 
+use super::{compose, pacing};
+
 const TOKEN_VARIABLE: &str = "TELEGRAM_BOT_TOKEN";
 const CHAT_VARIABLE: &str = "TELEGRAM_CHAT_ID";
-pub(crate) const MAX_MESSAGE_CHARS: usize = 4096;
 const HTTP_TIMEOUT: Duration = Duration::from_secs(15);
-const MAX_SENDS: u32 = 3;
-const MAX_RETRY_AFTER_SECONDS: u64 = 60;
+pub(crate) const MAX_SENDS: u32 = 3;
+pub(crate) const MAX_RETRY_AFTER_SECONDS: u64 = 60;
 
 #[derive(Deserialize)]
 struct SendError {
+    description: Option<String>,
     parameters: Option<RetryParameters>,
 }
 
@@ -23,6 +25,24 @@ struct RetryParameters {
 pub(crate) struct Channel {
     token: String,
     chat_id: String,
+}
+
+pub(crate) fn refusal(status: u16, description: Option<&str>) -> String {
+    match description {
+        Some(description) => format!("Telegram returned HTTP {status}: {description}"),
+        None => format!("Telegram returned HTTP {status} with no description"),
+    }
+}
+
+fn unreachable(error: &reqwest::Error) -> String {
+    let kind = if error.is_timeout() {
+        "timed out"
+    } else if error.is_connect() {
+        "could not connect"
+    } else {
+        "failed before a reply"
+    };
+    format!("the Telegram request {kind}")
 }
 
 impl Channel {
@@ -44,14 +64,33 @@ impl Channel {
             .timeout(HTTP_TIMEOUT)
             .build()
             .map_err(|_| anyhow::anyhow!("cannot build the Telegram client"))?;
-        let url = format!("https://api.telegram.org/bot{}/sendMessage", self.token);
+        let parts = compose::parts(text);
+        let total = parts.len();
+        for (at, part) in parts.iter().enumerate() {
+            if let Err(detail) = self.send_one(&client, part).await {
+                let detail = if total > 1 {
+                    format!("{detail} (part {} of {total})", at + 1)
+                } else {
+                    detail
+                };
+                pacing::failed(detail.clone());
+                bail!(detail);
+            }
+            pacing::delivered(compose::length(part) as u64);
+        }
+        Ok(())
+    }
 
+    async fn send_one(&self, client: &reqwest::Client, text: &str) -> Result<(), String> {
+        let url = format!("https://api.telegram.org/bot{}/sendMessage", self.token);
+        let mut last = String::new();
         for attempt in 1..=MAX_SENDS {
+            pacing::permit().await;
             let response = client
                 .post(&url)
                 .json(&serde_json::json!({
                     "chat_id": self.chat_id,
-                    "text": clamp(text),
+                    "text": text,
                     "disable_web_page_preview": true,
                 }))
                 .send()
@@ -59,39 +98,35 @@ impl Channel {
 
             let response = match response {
                 Ok(response) => response,
-                Err(_) if attempt < MAX_SENDS => continue,
-                Err(_) => bail!("Telegram request failed"),
+                Err(error) => {
+                    last = unreachable(&error);
+                    continue;
+                }
             };
 
             if response.status().is_success() {
                 return Ok(());
             }
-            let status = response.status();
-            let wait = response
-                .json::<SendError>()
-                .await
-                .ok()
-                .and_then(|body| body.parameters)
+            let status = response.status().as_u16();
+            let body = response.json::<SendError>().await.ok();
+            let wait = body
+                .as_ref()
+                .and_then(|body| body.parameters.as_ref())
                 .and_then(|parameters| parameters.retry_after);
-
+            last = refusal(
+                status,
+                body.as_ref().and_then(|body| body.description.as_deref()),
+            );
             match wait {
                 Some(seconds) if attempt < MAX_SENDS => {
                     tokio::time::sleep(Duration::from_secs(seconds.min(MAX_RETRY_AFTER_SECONDS)))
                         .await;
                 }
-                _ => bail!("Telegram returned HTTP {}", status.as_u16()),
+                _ => return Err(last),
             }
         }
-        bail!("Telegram rejected the message after {MAX_SENDS} attempts")
+        Err(format!("{last}, after {MAX_SENDS} attempts"))
     }
-}
-
-pub(crate) fn clamp(text: &str) -> String {
-    if text.chars().count() <= MAX_MESSAGE_CHARS {
-        return text.to_owned();
-    }
-    let kept: String = text.chars().take(MAX_MESSAGE_CHARS - 3).collect();
-    format!("{kept}...")
 }
 
 #[cfg(test)]

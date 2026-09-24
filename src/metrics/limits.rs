@@ -2,6 +2,8 @@ use serde::Serialize;
 
 use super::Metric;
 use crate::market::clock;
+use crate::telegram::compose::MAX_MESSAGE_CHARS;
+use crate::telegram::pacing::{MESSAGE_GAP, MESSAGES_PER_MINUTE, Usage};
 
 pub(crate) const CONSENTS_PER_DAY: u64 = 25;
 pub(crate) const ORDERS_PER_SECOND: u64 = 10;
@@ -39,6 +41,34 @@ pub(crate) struct LimitsView {
     pub(crate) rows: Vec<LimitRow>,
     pub(crate) order_polls: Metric<u64>,
     pub(crate) total_polls: Metric<u64>,
+    pub(crate) telegram_gap_seconds: u64,
+    pub(crate) telegram_failure: Option<String>,
+}
+
+impl LimitsView {
+    pub(crate) fn with_telegram(mut self, usage: Usage) -> Self {
+        self.rows.push(LimitRow {
+            key: "telegram_per_minute",
+            label: "Telegram messages to the group",
+            used: Metric::measured(usage.in_last_minute),
+            cap: MESSAGES_PER_MINUTE,
+            window: "per minute",
+            source: Source::Documented,
+            depletes: true,
+        });
+        self.rows.push(LimitRow {
+            key: "telegram_message_chars",
+            label: "longest Telegram message",
+            used: Metric::from_option(usage.longest_message),
+            cap: MAX_MESSAGE_CHARS as u64,
+            window: "per message",
+            source: Source::Documented,
+            depletes: false,
+        });
+        self.telegram_gap_seconds = MESSAGE_GAP.as_secs();
+        self.telegram_failure = usage.failure;
+        self
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -194,6 +224,8 @@ impl Limits {
             rows,
             order_polls: Metric::not_built(),
             total_polls: Metric::measured(rest_calls),
+            telegram_gap_seconds: 0,
+            telegram_failure: None,
         }
     }
 }
