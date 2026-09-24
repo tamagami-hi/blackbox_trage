@@ -355,6 +355,7 @@ impl Watcher {
                     legs,
                     security_ids: held.security_ids,
                     expiring,
+                    stock_option: held.stock_option,
                 });
             }
         }

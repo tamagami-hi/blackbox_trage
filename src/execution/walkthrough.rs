@@ -148,6 +148,7 @@ pub(super) async fn settle(
         net_pnl: economics.net_pnl,
         realisable_net: economics.realisable_net,
         card: DHAN_NSE_OPTIONS,
+        order_type: crate::control::profiles::OrderType::Limit,
     };
     let settled = exit(journal, book, position.quantity, &order, session).await?;
 

@@ -56,7 +56,7 @@ impl Liquidity {
             let Some(price_units) = resting.price_units else {
                 continue;
             };
-            if order_type == OrderType::Limit
+            if order_type != OrderType::Market
                 && !within_limit(leg.side, price_units, leg.limit_units)
             {
                 break;

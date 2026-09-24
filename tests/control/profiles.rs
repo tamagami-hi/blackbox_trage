@@ -191,3 +191,25 @@ fn a_margin_refresh_longer_than_a_session_is_refused() {
         "and asks once per box per session, as it did"
     );
 }
+
+#[test]
+fn a_leg_gap_past_twenty_milliseconds_and_an_aggressive_limit_without_ticks_are_refused() {
+    let mut profile = sane();
+    profile.execution.leg_gap_ms = MAX_LEG_GAP_MS;
+    assert_eq!(validate(&profile), Ok(()));
+    profile.execution.leg_gap_ms = MAX_LEG_GAP_MS + 1;
+    assert_eq!(validate(&profile), Err(Invalid::LegGapOutOfRange));
+
+    let mut profile = sane();
+    profile.execution.order_type = OrderType::AggressiveLimit;
+    profile.execution.aggressive_limit_ticks = 0;
+    assert_eq!(
+        validate(&profile),
+        Err(Invalid::AggressiveTicksOutOfRange),
+        "no allowance would be a plain limit wearing another name"
+    );
+    profile.execution.aggressive_limit_ticks = MAX_AGGRESSIVE_LIMIT_TICKS + 1;
+    assert_eq!(validate(&profile), Err(Invalid::AggressiveTicksOutOfRange));
+    profile.execution.aggressive_limit_ticks = 2;
+    assert_eq!(validate(&profile), Ok(()));
+}

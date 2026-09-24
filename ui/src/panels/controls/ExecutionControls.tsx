@@ -12,6 +12,8 @@ import type {
 
 const MAX_LOT_MULTIPLIER = 100;
 const MAX_POSTBACK_WAIT_MS = 60_000;
+const MAX_LEG_GAP_MS = 20;
+const MAX_AGGRESSIVE_LIMIT_TICKS = 100;
 const OPEN_MINUTE = 9 * 60 + 15;
 const CLOSE_MINUTE = 15 * 60 + 30;
 const MIN_ENTRY_STOP_LEAD_MINUTES = 5;
@@ -142,16 +144,26 @@ export const ExecutionControls = memo(function ExecutionControls() {
       <Group label="Order">
         <Toggle
           label="buy first"
-          hint="All four legs dispatched concurrently with the buys sent first. Not confirmed fills, not sequential acknowledgements."
+          hint="A box's legs go one at a time, each journaled before the next, with both buys sent before either sell. Buying first means the broker sees the hedge before the short legs. It orders dispatch; it does not wait for the buys to fill."
           value={execution.buy_first_dispatch}
           onChange={(buy_first_dispatch) => set({ buy_first_dispatch })}
         />
+        <NumberField
+          label="buy to sell gap"
+          hint="A pause after the last buy and before the first sell, so the buys reach the exchange first. 0 sends the sells straight after. Paper prices the fills from the book the box was priced on, so the gap delays dispatch without changing a paper fill."
+          unit="ms"
+          value={execution.leg_gap_ms ?? 0}
+          min={0}
+          max={MAX_LEG_GAP_MS}
+          onChange={(leg_gap_ms) => set({ leg_gap_ms })}
+        />
         <Choice<OrderType>
           label="order type"
-          hint="Entries are limit only: a box earns the spread it walked, and a market fill surrenders exactly that. A drain exit uses a market order, chosen by the engine rather than here."
+          hint="Every limit here is marketable: it is priced at the worst depth level the quantity needs, so a buy crosses to the ask and a sell to the bid. An aggressive limit adds a few ticks of room past that, trading a little edge for a better chance of filling if the book moves before the order arrives. A drain exit on an index option uses a market order, which Dhan converts to a protected limit; on a stock option it uses the limit set here."
           value={execution.order_type}
           options={[
             { value: "limit", label: "LIMIT" },
+            { value: "aggressive_limit", label: "AGGRESSIVE LIMIT" },
             {
               value: "market",
               label: "MARKET",
@@ -161,6 +173,17 @@ export const ExecutionControls = memo(function ExecutionControls() {
           ]}
           onChange={(order_type) => set({ order_type })}
         />
+        {execution.order_type === "aggressive_limit" ? (
+          <NumberField
+            label="aggressive allowance"
+            hint="Ticks past the walked price: above it for a buy, below it for a sell, never below one tick. The entry gate still prices the walked limit, so every tick used is edge given up."
+            unit="ticks"
+            value={execution.aggressive_limit_ticks ?? 0}
+            min={1}
+            max={MAX_AGGRESSIVE_LIMIT_TICKS}
+            onChange={(aggressive_limit_ticks) => set({ aggressive_limit_ticks })}
+          />
+        ) : null}
         <Choice<Validity>
           label="validity"
           hint="Neither choice guarantees all four legs execute. IOC cancels the unfilled remainder rather than resting it. Paper cancels any unfilled remainder at once, so the two behave alike until orders are live; the choice is journaled on every intent."

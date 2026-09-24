@@ -48,6 +48,7 @@ pub(crate) struct UnderlyingQuote {
     pub(crate) subscribed_atm_units: Option<i64>,
     pub(crate) spot_units: Option<i64>,
     pub(crate) spot_live: bool,
+    pub(crate) stock_option: bool,
     pub(crate) strikes: Vec<StrikeSlot>,
 }
 

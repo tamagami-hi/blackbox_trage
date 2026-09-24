@@ -308,6 +308,7 @@ impl MarketState {
                 subscribed_atm_units: underlying.subscribed_atm_units,
                 spot_units: underlying.spot.last_price_units,
                 spot_live: underlying.spot.quote_at.is_live(self.generation),
+                stock_option: matches!(underlying.kind, ChainKind::Stock),
                 strikes: slots,
             });
         }

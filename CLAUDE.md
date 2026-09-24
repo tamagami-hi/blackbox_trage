@@ -204,8 +204,9 @@ file sizes and test counts rather than quoting them from memory.
   version is a fingerprint of the values.
 - **`Event` is externally tagged** because serde's internally tagged enums and `flatten`
   cannot carry `i128`.
-- **Buy-first means dispatch order, not confirmed fills.** All four legs go concurrently,
-  buys written first.
+- **Buy-first means dispatch order, not confirmed fills.** Since 2026-09-24, on the
+  operator's instruction, a box's legs go one at a time. Both buys are sent before either
+  sell, with an operator-set gap of 0 to 20 ms between them. Nothing waits for a fill.
 - **Margin releases only on an Executioner-confirmed close.** §5a of the handoff covers the
   one zero-residual exception.
 

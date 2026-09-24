@@ -11,6 +11,8 @@ pub(crate) const MAX_POSTBACK_WAIT_MS: u64 = 60_000;
 pub(crate) const MIN_ENTRY_STOP_LEAD_MINUTES: i64 = 5;
 pub(crate) const MAX_BROKERAGE_PAISE: i64 = 1_000_000;
 pub(crate) const MAX_MARGIN_REFRESH_SECONDS: u32 = 22_500;
+pub(crate) const MAX_LEG_GAP_MS: u64 = 20;
+pub(crate) const MAX_AGGRESSIVE_LIMIT_TICKS: u32 = 100;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -38,6 +40,7 @@ pub(crate) enum Duplication {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum OrderType {
     Limit,
+    AggressiveLimit,
     Market,
 }
 
@@ -100,7 +103,11 @@ pub(crate) struct ExecutionSettings {
     pub(crate) rest_confirmation_fallback: bool,
     pub(crate) postback_wait_ms: u64,
     pub(crate) buy_first_dispatch: bool,
+    #[serde(default)]
+    pub(crate) leg_gap_ms: u64,
     pub(crate) order_type: OrderType,
+    #[serde(default)]
+    pub(crate) aggressive_limit_ticks: u32,
     pub(crate) validity: Validity,
     pub(crate) product: ProductKind,
 }
@@ -148,6 +155,8 @@ pub(crate) enum Invalid {
     MarketEntryRefused,
     TariffOutOfRange(&'static str),
     MarginRefreshOutOfRange,
+    LegGapOutOfRange,
+    AggressiveTicksOutOfRange,
 }
 
 impl Invalid {
@@ -192,6 +201,14 @@ impl Invalid {
             Self::ExpirySafetyOutOfRange => {
                 "expiry_safety_minutes must be between 0 and 360".to_owned()
             }
+            Self::LegGapOutOfRange => {
+                format!("leg_gap_ms must be between 0 and {MAX_LEG_GAP_MS}")
+            }
+            Self::AggressiveTicksOutOfRange => format!(
+                "aggressive_limit_ticks must be between 1 and {MAX_AGGRESSIVE_LIMIT_TICKS} for an \
+                 aggressive limit: 0 would be the walked limit itself, and the ceiling guards \
+                 against a typo that would land outside the exchange's price band"
+            ),
             Self::MarginRefreshOutOfRange => format!(
                 "refresh_seconds must be at most {MAX_MARGIN_REFRESH_SECONDS}, one trading session; \
                  0 asks once per box per session"
@@ -259,6 +276,14 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
     }
     if execution.order_type == OrderType::Market {
         return Err(Invalid::MarketEntryRefused);
+    }
+    if execution.leg_gap_ms > MAX_LEG_GAP_MS {
+        return Err(Invalid::LegGapOutOfRange);
+    }
+    if execution.order_type == OrderType::AggressiveLimit
+        && !(1..=MAX_AGGRESSIVE_LIMIT_TICKS).contains(&execution.aggressive_limit_ticks)
+    {
+        return Err(Invalid::AggressiveTicksOutOfRange);
     }
 
     let exits = &profile.exits;

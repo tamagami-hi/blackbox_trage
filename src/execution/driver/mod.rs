@@ -1,18 +1,13 @@
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
 
 use super::book::Book;
 use super::journal::Journal;
 use super::orders::{EntryOrder, ExitOrder};
-use super::paper::Liquidity;
-use super::plan::{dispatch_order, entry_intent, exit_intent};
-use super::records::{
-    Aborted, Acknowledged, BoxPhase, Cancelled, Dispatched, Established, Event, Fill, LegIntent,
-    Mode, Record, Settled, correlation, fill_id, intent_id,
-};
+use super::plan::{entry_intent, exit_intent};
+use super::records::{Aborted, BoxPhase, Established, Event, Mode, Record, Settled, intent_id};
 use super::throttle::OrderMeter;
-use crate::control::profiles::OrderType;
 use crate::dhan_api::feed_packets::Depth;
 use crate::dhan_api::orders::request::check_correlation;
 use crate::market::clock::elapsed_us;
@@ -23,8 +18,10 @@ use crate::strategy::box_math::{
 use crate::strategy::fees::{LegCharges, RateCard};
 use crate::strategy::money::{Money, Quantity, sum};
 
+mod dispatch;
 mod unwind;
 
+use dispatch::{Working, work};
 pub(crate) use unwind::unwind;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -91,6 +88,7 @@ pub(crate) async fn enter(
     let legs = intent.legs;
     let buy_first = intent.buy_first;
     let order_type = intent.order_type;
+    let leg_gap = Duration::from_millis(intent.leg_gap_ms);
     commit(journal, book, Event::EntryIntent(intent)).await?;
 
     let quotes: [Depth; BOX_LEGS] = std::array::from_fn(|at| order.proposal.legs[at].depth);
@@ -104,6 +102,7 @@ pub(crate) async fn enter(
             legs,
             buy_first,
             order_type,
+            leg_gap,
         },
         &quotes,
         session,
@@ -126,9 +125,7 @@ pub(crate) async fn exit(
     let intent = exit_intent(identifier.clone(), attempt, quantity, order);
     let legs = intent.legs;
     let order_type = intent.order_type;
-    let buy_first = book
-        .get(&identifier)
-        .is_some_and(|held| held.entry.buy_first);
+    let (buy_first, leg_gap) = entered_with(book, &identifier);
     commit(journal, book, Event::ExitIntent(intent)).await?;
 
     work(
@@ -141,6 +138,7 @@ pub(crate) async fn exit(
             legs,
             buy_first,
             order_type,
+            leg_gap,
         },
         &order.quotes,
         session,
@@ -150,104 +148,14 @@ pub(crate) async fn exit(
     finish_exit(journal, book, &identifier, order).await
 }
 
-pub(super) struct Working {
-    pub(super) intent: String,
-    pub(super) phase: BoxPhase,
-    pub(super) attempt: u32,
-    pub(super) legs: [LegIntent; BOX_LEGS],
-    pub(super) buy_first: bool,
-    pub(super) order_type: OrderType,
-}
-
-pub(super) async fn work(
-    journal: &mut Journal,
-    book: &mut Book,
-    working: &Working,
-    quotes: &[Depth; BOX_LEGS],
-    session: &mut Session,
-) -> Result<()> {
-    let mut liquidity = Liquidity::default();
-    let Working {
-        intent,
-        phase,
-        attempt,
-        legs,
-        buy_first,
-        order_type,
-    } = working;
-    for at in dispatch_order(legs, *buy_first) {
-        if legs[at].quantity_units == 0 {
-            continue;
-        }
-        session.orders.pace().await?;
-        session
-            .order_seconds
-            .push(crate::server::state::now_millis().div_euclid(1_000));
-        let tag = correlation(intent, *phase, *attempt, at);
-        let leg_began = Instant::now();
-        commit(
-            journal,
-            book,
-            Event::Dispatched(Dispatched {
-                intent: intent.clone(),
-                phase: *phase,
-                leg: at,
-                correlation: tag.clone(),
-            }),
-        )
-        .await?;
-        session.note(LegStage::Dispatch, leg_began);
-        commit(
-            journal,
-            book,
-            Event::Acknowledged(Acknowledged {
-                intent: intent.clone(),
-                phase: *phase,
-                leg: at,
-                broker_ref: format!("paper-{tag}"),
-            }),
-        )
-        .await?;
-        session.note(LegStage::Acknowledged, leg_began);
-
-        let outcome = liquidity.take(&quotes[at], &legs[at], *order_type);
-        let mut first_fill = true;
-        for (level, fill) in outcome.fills().enumerate() {
-            commit(
-                journal,
-                book,
-                Event::Fill(Fill {
-                    intent: intent.clone(),
-                    phase: *phase,
-                    leg: at,
-                    fill_id: fill_id(intent, *phase, *attempt, at, level),
-                    price_units: fill.price_units,
-                    quantity_units: fill.quantity_units,
-                }),
+fn entered_with(book: &Book, identifier: &str) -> (bool, Duration) {
+    book.get(identifier)
+        .map_or((false, Duration::ZERO), |held| {
+            (
+                held.entry.buy_first,
+                Duration::from_millis(held.entry.leg_gap_ms),
             )
-            .await?;
-            if first_fill {
-                session.note(LegStage::FirstFill, leg_began);
-                first_fill = false;
-            }
-        }
-        if outcome.filled_units > 0 {
-            session.note(LegStage::FinalFill, leg_began);
-        }
-        if outcome.filled_units < legs[at].quantity_units {
-            commit(
-                journal,
-                book,
-                Event::Cancelled(Cancelled {
-                    intent: intent.clone(),
-                    phase: *phase,
-                    leg: at,
-                }),
-            )
-            .await?;
-        }
-    }
-    Ok(())
+        })
 }
 
 async fn finish_entry(

@@ -320,30 +320,59 @@ fn the_kind_and_the_order_type_an_exit_reason_produces_are_always_placeable() {
         ExitReason::ExpirySafety,
         ExitReason::Drain,
     ] {
-        let paired = Envelope {
-            order_type: exit_order_type(reason),
-            ..envelope
-        };
-        assert!(
-            place("DHANCLIENTID", &paired, Kind::for_exit(reason), &leg, "x-1").is_ok(),
-            "{} is journaled as an order type its own kind refuses",
-            reason.label()
-        );
+        for (configured, stock_option) in [
+            (OrderType::Limit, false),
+            (OrderType::Limit, true),
+            (OrderType::AggressiveLimit, false),
+            (OrderType::AggressiveLimit, true),
+        ] {
+            let paired = Envelope {
+                order_type: exit_order_type(reason, configured, stock_option),
+                ..envelope
+            };
+            assert!(
+                place("DHANCLIENTID", &paired, Kind::for_exit(reason), &leg, "x-1").is_ok(),
+                "{} is journaled as an order type its own kind refuses",
+                reason.label()
+            );
+        }
     }
 }
 
 #[test]
-fn only_a_drain_reaches_the_market() {
+fn only_a_drain_on_an_index_option_reaches_the_market() {
     use crate::execution::plan::exit_order_type;
 
-    assert_eq!(exit_order_type(ExitReason::Drain), OrderType::Market);
+    assert_eq!(
+        exit_order_type(ExitReason::Drain, OrderType::Limit, false),
+        OrderType::Market
+    );
+    assert_eq!(
+        exit_order_type(ExitReason::Drain, OrderType::Limit, true),
+        OrderType::Limit,
+        "a stock option drains at a limit, because a market order there may be refused"
+    );
+    assert_eq!(
+        exit_order_type(ExitReason::Drain, OrderType::AggressiveLimit, true),
+        OrderType::AggressiveLimit
+    );
     assert_eq!(Kind::for_exit(ExitReason::Drain), Kind::Drain);
     for reason in [
         ExitReason::EdgeConverged,
         ExitReason::ProfitCapture,
         ExitReason::ExpirySafety,
     ] {
-        assert_eq!(exit_order_type(reason), OrderType::Limit);
+        for stock_option in [false, true] {
+            assert_eq!(
+                exit_order_type(reason, OrderType::Limit, stock_option),
+                OrderType::Limit
+            );
+            assert_eq!(
+                exit_order_type(reason, OrderType::AggressiveLimit, stock_option),
+                OrderType::AggressiveLimit,
+                "an economic exit prices the way the operator configured entries"
+            );
+        }
         assert_eq!(Kind::for_exit(reason), Kind::Exit);
     }
 }

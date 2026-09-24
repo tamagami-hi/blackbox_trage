@@ -152,6 +152,7 @@ pub(crate) fn snapshot_of(
             subscribed_atm_units: Some(centre),
             spot_units: Some(centre),
             spot_live: true,
+            stock_option: false,
             strikes: slots,
         });
     }

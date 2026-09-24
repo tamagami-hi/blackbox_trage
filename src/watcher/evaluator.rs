@@ -64,6 +64,7 @@ pub(crate) struct Candidate {
     pub(crate) contract_ids: [i32; BOX_LEGS],
     pub(crate) legs_at: [usize; BOX_LEGS],
     pub(crate) tick_size_units: i64,
+    pub(crate) stock_option: bool,
     pub(crate) rate_card_version: RateCardVersion,
 }
 
@@ -311,6 +312,7 @@ pub(crate) fn evaluate(
                             contract_ids,
                             legs_at,
                             tick_size_units,
+                            stock_option: underlying.stock_option,
                             rate_card_version: config.card.version,
                         };
                         if best

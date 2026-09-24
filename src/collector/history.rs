@@ -79,7 +79,7 @@ fn legs(units: &[u32; BOX_LEGS]) -> String {
 
 const fn order_type(kind: OrderType) -> &'static str {
     match kind {
-        OrderType::Limit => "LIMIT",
+        OrderType::Limit | OrderType::AggressiveLimit => "LIMIT",
         OrderType::Market => "MARKET",
     }
 }

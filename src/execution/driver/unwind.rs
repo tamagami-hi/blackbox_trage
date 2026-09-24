@@ -1,6 +1,6 @@
 use anyhow::Result;
 
-use super::{Session, Working, charges_of, commit, work};
+use super::{Session, Working, charges_of, commit, entered_with, work};
 use crate::control::profiles::OrderType;
 use crate::dhan_api::feed_packets::Depth;
 use crate::execution::book::Book;
@@ -26,9 +26,7 @@ pub(crate) async fn unwind(
         quantity_units: order.legs[at].quantity_units,
         reference_turnover_units: order.legs[at].reference_turnover.units(),
     });
-    let buy_first = book
-        .get(&identifier)
-        .is_some_and(|held| held.entry.buy_first);
+    let (buy_first, leg_gap) = entered_with(book, &identifier);
     commit(
         journal,
         book,
@@ -52,6 +50,7 @@ pub(crate) async fn unwind(
             legs,
             buy_first,
             order_type: OrderType::Limit,
+            leg_gap,
         },
         &quotes,
         session,

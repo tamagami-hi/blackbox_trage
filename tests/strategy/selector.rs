@@ -91,6 +91,7 @@ fn build_snapshot(
             subscribed_atm_units: spot_units,
             spot_units,
             spot_live: spot_units.is_some(),
+            stock_option: false,
             strikes: slots,
         }],
         contracts,

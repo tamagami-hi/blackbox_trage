@@ -180,5 +180,36 @@ fn drain_order() -> crate::execution::orders::ExitOrder {
         net_pnl: Money::from_rupees(0),
         realisable_net: Money::from_rupees(0),
         card: crate::strategy::fees::DHAN_NSE_OPTIONS,
+        order_type: crate::execution::plan::exit_order_type(
+            crate::strategy::box_math::ExitReason::Drain,
+            OrderType::Limit,
+            false,
+        ),
     }
+}
+
+#[test]
+fn an_entry_written_before_the_gap_and_the_chain_kind_replays_as_it_ran() {
+    let written = Record {
+        v: 1,
+        seq: 1,
+        at_ms: 1_758_600_000_000,
+        event: Event::EntryIntent(crate::execution::support::entry(45_000)),
+    };
+    let mut encoded: serde_json::Value = serde_json::to_value(&written).expect("encodes");
+    let intent = encoded["event"]["entry_intent"]
+        .as_object_mut()
+        .expect("the entry intent is an object");
+    intent.remove("leg_gap_ms");
+    intent.remove("stock_option");
+
+    let decoded: Record = serde_json::from_value(encoded).expect("an older entry still decodes");
+    let Event::EntryIntent(entry) = decoded.event else {
+        panic!("the fixture is an entry intent");
+    };
+    assert_eq!(entry.leg_gap_ms, 0, "it was sent with no gap");
+    assert!(
+        !entry.stock_option,
+        "before the field existed every drain went to market, so it reads the way it ran"
+    );
 }

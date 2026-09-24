@@ -27,6 +27,7 @@ pub(super) fn identity() -> BoxIdentity {
         lower_strike_units: units(LOWER_STRIKE),
         upper_strike_units: units(UPPER_STRIKE),
         security_ids: SECURITY_IDS,
+        stock_option: false,
     }
 }
 
@@ -61,7 +62,9 @@ pub(super) fn execution() -> ExecutionSettings {
         rest_confirmation_fallback: true,
         postback_wait_ms: 2_000,
         buy_first_dispatch: true,
+        leg_gap_ms: 0,
         order_type: OrderType::Limit,
+        aggressive_limit_ticks: 0,
         validity: Validity::Day,
         product: ProductKind::Margin,
     }

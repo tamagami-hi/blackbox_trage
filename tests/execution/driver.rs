@@ -1,6 +1,7 @@
 use super::*;
 use crate::dhan_api::feed_packets::Depth;
 use crate::execution::boxes::BoxState;
+use crate::execution::records::Dispatched;
 use crate::execution::synthetic::{entry_book, thin_book};
 use crate::execution::walkthrough::order;
 use crate::strategy::box_math::signed_payoff;
@@ -248,6 +249,50 @@ async fn an_establishment_states_the_edge_and_charges_its_fills_gave_not_the_pro
     assert_eq!(
         position.expected_net_at_entry,
         expected_net_after_fill(gross, charged, exit_estimate, &placed.budgets).expect("fits")
+    );
+    drop(scratch);
+}
+
+#[tokio::test]
+async fn the_sells_wait_the_configured_gap_after_the_buys() {
+    let (mut journal, scratch) = journal().await;
+    let mut book = Book::default();
+    let mut placed = order(&entry_book()).expect("the fixture prices");
+    placed.execution.buy_first_dispatch = true;
+    placed.execution.leg_gap_ms = 20;
+    let sides: [crate::strategy::depth::Side; BOX_LEGS] =
+        std::array::from_fn(|at| placed.proposal.legs[at].side);
+
+    enter(&mut journal, &mut book, &mut session(), &placed)
+        .await
+        .expect("the entry walks");
+    drop(journal);
+
+    let (_, replayed) = Journal::open(scratch.path().join("execution.jsonl"))
+        .await
+        .expect("the journal reopens");
+    let dispatched: Vec<(crate::strategy::depth::Side, i64)> = replayed
+        .records
+        .iter()
+        .filter_map(|record| match &record.event {
+            Event::Dispatched(leg) => Some((sides[leg.leg], record.at_ms)),
+            _ => None,
+        })
+        .collect();
+    let order: Vec<crate::strategy::depth::Side> =
+        dispatched.iter().map(|(side, _)| *side).collect();
+    use crate::strategy::depth::Side::{Buy, Sell};
+    assert_eq!(
+        order,
+        vec![Buy, Buy, Sell, Sell],
+        "both buys are sent before either sell"
+    );
+    let last_buy = dispatched[1].1;
+    let first_sell = dispatched[2].1;
+    assert!(
+        first_sell - last_buy >= 20,
+        "the first sell went {}ms after the last buy",
+        first_sell - last_buy
     );
     drop(scratch);
 }

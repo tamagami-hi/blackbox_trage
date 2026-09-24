@@ -206,7 +206,7 @@ const fn product_type(product: ProductKind) -> &'static str {
 
 const fn order_type(order_type: OrderType) -> &'static str {
     match order_type {
-        OrderType::Limit => "LIMIT",
+        OrderType::Limit | OrderType::AggressiveLimit => "LIMIT",
         OrderType::Market => "MARKET",
     }
 }

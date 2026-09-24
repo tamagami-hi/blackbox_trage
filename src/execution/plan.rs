@@ -3,7 +3,7 @@ use super::records::{EntryIntent, ExitIntent, LegIntent, Mode};
 use crate::control::profiles::OrderType;
 use crate::strategy::box_math::{BOX_LEGS, ExitReason, Role};
 use crate::strategy::depth::Side;
-use crate::strategy::money::Quantity;
+use crate::strategy::money::{Price, Quantity};
 
 pub(crate) fn entry_intent(intent: String, mode: Mode, order: &EntryOrder) -> EntryIntent {
     let proposal = &order.proposal;
@@ -34,6 +34,8 @@ pub(crate) fn entry_intent(intent: String, mode: Mode, order: &EntryOrder) -> En
         validity: order.execution.validity,
         product: order.execution.product,
         buy_first: order.execution.buy_first_dispatch,
+        leg_gap_ms: order.execution.leg_gap_ms,
+        stock_option: proposal.identity.stock_option,
         margin_units: order.margin.amount.units(),
         margin_basis: order.margin.basis,
         debit_units: proposal.debit.units(),
@@ -64,7 +66,7 @@ pub(crate) fn exit_intent(
         intent,
         attempt,
         reason: order.reason,
-        order_type: exit_order_type(order.reason),
+        order_type: order.order_type,
         legs,
         closing_credit_units: order.closing_credit.units(),
         exit_charge_estimate_units: order.exit_charge_estimate.units(),
@@ -73,12 +75,15 @@ pub(crate) fn exit_intent(
     }
 }
 
-pub(crate) const fn exit_order_type(reason: ExitReason) -> OrderType {
-    match reason {
-        ExitReason::Drain => OrderType::Market,
-        ExitReason::EdgeConverged | ExitReason::ProfitCapture | ExitReason::ExpirySafety => {
-            OrderType::Limit
-        }
+pub(crate) const fn exit_order_type(
+    reason: ExitReason,
+    configured: OrderType,
+    stock_option: bool,
+) -> OrderType {
+    match (reason, configured) {
+        (ExitReason::Drain, _) if !stock_option => OrderType::Market,
+        (_, OrderType::AggressiveLimit) => OrderType::AggressiveLimit,
+        (_, OrderType::Limit | OrderType::Market) => OrderType::Limit,
     }
 }
 
@@ -91,6 +96,26 @@ pub(crate) fn dispatch_order(legs: &[LegIntent; BOX_LEGS], buy_first: bool) -> [
         });
     }
     order
+}
+
+pub(crate) fn priced_limit(
+    walked: Price,
+    side: Side,
+    order_type: OrderType,
+    allowance_ticks: u32,
+    tick_units: i64,
+) -> Option<Price> {
+    if order_type != OrderType::AggressiveLimit {
+        return Some(walked);
+    }
+    if tick_units <= 0 {
+        return None;
+    }
+    let room = i64::from(allowance_ticks).checked_mul(tick_units)?;
+    match side {
+        Side::Buy => Price::from_units(walked.units().checked_add(room)?),
+        Side::Sell => Price::from_units(walked.units().checked_sub(room)?.max(tick_units)),
+    }
 }
 
 #[cfg(test)]

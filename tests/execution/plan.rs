@@ -19,6 +19,7 @@ fn identity() -> BoxIdentity {
         lower_strike_units: units(24_000),
         upper_strike_units: units(24_500),
         security_ids: SECURITY_IDS,
+        stock_option: false,
     }
 }
 
@@ -153,6 +154,7 @@ fn closing_order(reason: ExitReason) -> ExitOrder {
         net_pnl: Money::from_rupees(1_400),
         realisable_net: Money::from_rupees(1_200),
         card: crate::strategy::fees::DHAN_NSE_OPTIONS,
+        order_type: crate::execution::plan::exit_order_type(reason, OrderType::Limit, false),
     }
 }
 
@@ -202,4 +204,34 @@ fn a_drain_still_journals_the_limit_it_was_worth_when_the_decision_was_taken() {
     for (at, leg) in intent.legs.iter().enumerate() {
         assert_eq!(leg.limit_units, order.closing[at].limit_price.units());
     }
+}
+
+#[test]
+fn an_aggressive_limit_gives_the_walked_price_room_and_a_plain_limit_does_not() {
+    let walked = Price::from_units(units(100)).expect("a price");
+    let tick = 5_000;
+    assert_eq!(
+        priced_limit(walked, Side::Buy, OrderType::Limit, 3, tick),
+        Some(walked)
+    );
+    assert_eq!(
+        priced_limit(walked, Side::Buy, OrderType::AggressiveLimit, 3, tick).map(Price::units),
+        Some(units(100) + 15_000),
+        "a buy pays up to three ticks more"
+    );
+    assert_eq!(
+        priced_limit(walked, Side::Sell, OrderType::AggressiveLimit, 3, tick).map(Price::units),
+        Some(units(100) - 15_000),
+        "a sell accepts up to three ticks less"
+    );
+    let cheap = Price::from_units(10_000).expect("a price");
+    assert_eq!(
+        priced_limit(cheap, Side::Sell, OrderType::AggressiveLimit, 5, tick).map(Price::units),
+        Some(tick),
+        "a sell is never priced below one tick"
+    );
+    assert_eq!(
+        priced_limit(walked, Side::Buy, OrderType::AggressiveLimit, 3, 0),
+        None
+    );
 }

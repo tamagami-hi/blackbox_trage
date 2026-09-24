@@ -28,6 +28,7 @@ fn held(
         },
         legs: [lower.call, upper.call, upper.put, lower.put],
         expiring: false,
+        stock_option: false,
     }
 }
 
@@ -128,6 +129,7 @@ fn a_box_inside_its_expiry_window_closes_even_at_a_loss() {
     let settings = config(ScanBand::Two, true, 1_200);
     let expiring = MonitoredBox {
         expiring: true,
+        stock_option: false,
         ..held(&snapshot, 100_000)
     };
 
@@ -171,6 +173,7 @@ fn a_reason_that_fired_on_its_merits_outranks_the_expiry_window() {
         &snapshot,
         &[MonitoredBox {
             expiring: true,
+            stock_option: false,
             ..profitable
         }],
         &settings.exit,

@@ -84,6 +84,10 @@ pub(crate) struct EntryIntent {
     pub(crate) validity: Validity,
     pub(crate) product: ProductKind,
     pub(crate) buy_first: bool,
+    #[serde(default)]
+    pub(crate) leg_gap_ms: u64,
+    #[serde(default)]
+    pub(crate) stock_option: bool,
     pub(crate) margin_units: i128,
     pub(crate) margin_basis: MarginBasis,
     pub(crate) debit_units: i128,

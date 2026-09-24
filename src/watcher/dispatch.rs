@@ -8,9 +8,10 @@ use crate::execution::orders::{
     BoxIdentity, Command, EntryOrder, EntryProposal, ExitOrder, MarginHold, ProposedLeg,
     ResidualBox, UnwindLeg, UnwindOrder,
 };
+use crate::execution::plan::{exit_order_type, priced_limit};
 use crate::execution::records::MarginBasis;
 use crate::market_data::snapshot::EvaluationSnapshot;
-use crate::strategy::box_math::{BOX_LEGS, EntryBudgets, Role, net_debit};
+use crate::strategy::box_math::{BOX_LEGS, ClosingLeg, EntryBudgets, Role, net_debit};
 use crate::strategy::depth::walk;
 use crate::strategy::fees::RateCard;
 use crate::strategy::money::{Money, Quantity};
@@ -35,7 +36,13 @@ impl Dispatch {
                 role: Role::ORDER[at],
                 side: summary.side,
                 security_id: candidate.contract_ids[at],
-                limit: summary.limit_price(candidate.tick_size_units)?,
+                limit: priced_limit(
+                    summary.limit_price(candidate.tick_size_units)?,
+                    summary.side,
+                    self.execution.order_type,
+                    self.execution.aggressive_limit_ticks,
+                    candidate.tick_size_units,
+                )?,
                 reference_turnover: summary.turnover,
                 depth: snapshot.contract(candidate.legs_at[at])?.depth,
             })
@@ -50,6 +57,7 @@ impl Dispatch {
                     lower_strike_units: candidate.lower_strike_units,
                     upper_strike_units: candidate.upper_strike_units,
                     security_ids: candidate.contract_ids,
+                    stock_option: candidate.stock_option,
                 },
                 direction: candidate.direction,
                 quantity: candidate.quantity,
@@ -77,10 +85,29 @@ impl Dispatch {
     }
 
     pub(super) fn exit(&self, signal: &ExitSignal) -> ExitOrder {
+        let order_type = exit_order_type(
+            signal.reason,
+            self.execution.order_type,
+            signal.stock_option,
+        );
+        let closing = std::array::from_fn(|at| {
+            let leg = signal.closing[at];
+            ClosingLeg {
+                limit_price: priced_limit(
+                    leg.limit_price,
+                    leg.side,
+                    order_type,
+                    self.execution.aggressive_limit_ticks,
+                    signal.tick_units[at],
+                )
+                .unwrap_or(leg.limit_price),
+                ..leg
+            }
+        });
         ExitOrder {
             intent: Arc::clone(&signal.intent),
             reason: signal.reason,
-            closing: signal.closing,
+            closing,
             security_ids: signal.security_ids,
             quotes: signal.quotes,
             closing_credit: signal.closing_credit,
@@ -88,6 +115,7 @@ impl Dispatch {
             net_pnl: signal.net_pnl,
             realisable_net: signal.realisable_net,
             card: self.card,
+            order_type,
         }
     }
 

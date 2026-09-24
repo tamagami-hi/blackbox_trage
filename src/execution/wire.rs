@@ -197,7 +197,7 @@ fn print_refusals(envelope: &Envelope) {
         ExitReason::Drain,
     ] {
         let exiting = Envelope {
-            order_type: exit_order_type(reason),
+            order_type: exit_order_type(reason, crate::control::profiles::OrderType::Limit, false),
             ..*envelope
         };
         let sent = place(CLIENT_ID, &exiting, Kind::for_exit(reason), &sound, TAG)

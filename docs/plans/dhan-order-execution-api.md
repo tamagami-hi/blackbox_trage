@@ -241,6 +241,37 @@ None of these can be settled from the documentation:
    which HTTP status accompanies it. `--order-wire` prints what this build would make of
    each shape; only a capture settles which shape arrives.
 
+## 8a. Rate limits, order types and price protection: research of 2026-09-24
+
+Found by web search. `dhanhq.co`, `docs.dhanhq.co` and `dhan.co` are blocked by the build
+container's egress proxy, so what follows comes from search summaries, not pages read
+directly. Each item is to be confirmed where it can be.
+
+- **Order APIs:** 10 requests a second and 7,000 orders a day, per Dhan's support pages
+  and release notes; each leg is one order. The pacer's minute and hour windows (250 and
+  1,000) are from the repository's earlier reading. `execution::throttle` enforces all
+  four per leg.
+- **Other categories:** Data APIs are 5 a second and 100,000 a day, Quote APIs 1 a second,
+  and Non-Trading APIs 20 a second. The margin calculator is listed among the Non-Trading
+  APIs and is now paced there.
+- **Market price protection (MPP):** Dhan converts a market order into a limit at a band
+  around the last traded price (±5% generally, and 10% for index options in the first
+  minutes after the open, per the summaries). Whatever doesn't fill inside the band rests
+  as a limit. A market order is therefore not a guaranteed fill on Dhan.
+- **Limit price protection (LPP):** a limit outside roughly ±40% of the last price is
+  rejected when the premium is above ₹50, or outside ±₹20 below that.
+- **Market orders on stock options** are blocked for illiquidity at Zerodha, per its
+  documentation. Nothing Dhan-specific was found. The conservative reading, now built, is
+  that a drain on a stock option never sends a market order.
+- **"Aggressive limit"** is not a Dhan order type. It is a LIMIT priced to cross the
+  spread. This engine's limits already cross: the Watcher prices each leg at the worst
+  depth level its quantity needs, rounded outward to the tick. `aggressive_limit` adds an
+  operator-set number of ticks of room past that. On the wire it is still `LIMIT`.
+- **The margin calculator's multi request,** per the funds page summary, takes
+  `dhanClientId`, `includePosition`, `includeOrder` and a `scripList` of
+  `exchangeSegment`, `transactionType`, `quantity`, `productType`, `securityId`, `price`
+  and `triggerPrice`. Margin Sense now sends that form, without `orderType`.
+
 ## 9. Sources
 
 - [Orders](https://dhanhq.co/docs/v2/orders/)

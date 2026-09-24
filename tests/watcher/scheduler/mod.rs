@@ -358,6 +358,7 @@ fn held_at(
             snapshot.contracts[slot.put].security_id,
         ],
         expiry_day: None,
+        stock_option: false,
     }
 }
 

@@ -35,6 +35,7 @@ fn exit(intent: &str) -> Command {
         net_pnl: Money::ZERO,
         realisable_net: Money::ZERO,
         card: DHAN_NSE_OPTIONS,
+        order_type: crate::control::profiles::OrderType::Limit,
     }))
 }
 

@@ -37,7 +37,7 @@ export interface Tariffs {
 export type Band = "one" | "two" | "three";
 export type MarginSource = "entered_budget" | "account_margin";
 export type Duplication = "multiple_per_underlying" | "highest_expected_net";
-export type OrderType = "limit" | "market";
+export type OrderType = "limit" | "aggressive_limit" | "market";
 export type ProductKind = "margin" | "intraday";
 export type Validity = "day" | "ioc";
 export type ExitFloor = "realisable_net" | "net";
@@ -75,7 +75,9 @@ export interface ExecutionSettings {
   rest_confirmation_fallback: boolean;
   postback_wait_ms: number;
   buy_first_dispatch: boolean;
+  leg_gap_ms: number;
   order_type: OrderType;
+  aggressive_limit_ticks: number;
   validity: Validity;
   product: ProductKind;
 }

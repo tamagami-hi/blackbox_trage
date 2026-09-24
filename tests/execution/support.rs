@@ -45,7 +45,9 @@ pub(crate) fn settings() -> ExecutionSettings {
         rest_confirmation_fallback: true,
         postback_wait_ms: 2_000,
         buy_first_dispatch: true,
+        leg_gap_ms: 0,
         order_type: OrderType::Limit,
+        aggressive_limit_ticks: 0,
         validity: Validity::Day,
         product: ProductKind::Margin,
     }
@@ -69,6 +71,8 @@ pub(crate) fn entry(margin_rupees: i64) -> EntryIntent {
         validity: execution.validity,
         product: execution.product,
         buy_first: execution.buy_first_dispatch,
+        leg_gap_ms: 0,
+        stock_option: false,
         margin_units: i128::from(units(margin_rupees)),
         margin_basis: MarginBasis::Estimated,
         debit_units: i128::from(units(48_000)),

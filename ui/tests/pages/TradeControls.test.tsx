@@ -37,7 +37,9 @@ const PROFILE: SavedProfile = {
     rest_confirmation_fallback: true,
     postback_wait_ms: 2_000,
     buy_first_dispatch: true,
+    leg_gap_ms: 0,
     order_type: "limit",
+    aggressive_limit_ticks: 0,
     validity: "day",
     product: "margin",
   },
@@ -129,6 +131,18 @@ describe("the trade controls page", () => {
       "title",
       expect.stringContaining("surrenders the only thing the strategy earns"),
     );
+  });
+
+  it("asks for an allowance only once an aggressive limit is chosen", async () => {
+    await openPage();
+
+    expect(screen.queryByLabelText("aggressive allowance")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("buy to sell gap")).toHaveValue("0");
+
+    await act(async () => {
+      screen.getByLabelText("order type AGGRESSIVE LIMIT").click();
+    });
+    expect(screen.getByLabelText("aggressive allowance")).toBeInTheDocument();
   });
 
   it("disables the duplication mode that is not built and says so", async () => {

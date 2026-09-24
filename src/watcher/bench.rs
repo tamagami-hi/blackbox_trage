@@ -236,6 +236,7 @@ fn synthetic_universe() -> EvaluationSnapshot {
             subscribed_atm_units: Some(centre),
             spot_units: Some(centre),
             spot_live: true,
+            stock_option: false,
             strikes: slots,
         });
     }

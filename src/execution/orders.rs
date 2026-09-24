@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use super::records::MarginBasis;
-use crate::control::profiles::ExecutionSettings;
+use crate::control::profiles::{ExecutionSettings, OrderType};
 use crate::dhan_api::feed_packets::Depth;
 use crate::margin::admission::Reservations;
 use crate::strategy::box_math::{
@@ -21,6 +21,7 @@ pub(crate) struct BoxIdentity {
     pub(crate) lower_strike_units: i64,
     pub(crate) upper_strike_units: i64,
     pub(crate) security_ids: [i32; BOX_LEGS],
+    pub(crate) stock_option: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -129,6 +130,7 @@ pub(crate) struct ExitOrder {
     pub(crate) net_pnl: Money,
     pub(crate) realisable_net: Money,
     pub(crate) card: RateCard,
+    pub(crate) order_type: OrderType,
 }
 
 #[derive(Clone, Debug)]
@@ -174,6 +176,7 @@ pub(crate) struct HeldPosition {
     pub(crate) position: OpenBox,
     pub(crate) security_ids: [i32; BOX_LEGS],
     pub(crate) expiry_day: Option<i64>,
+    pub(crate) stock_option: bool,
 }
 
 #[derive(Clone, Debug, Default)]

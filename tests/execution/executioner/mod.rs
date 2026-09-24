@@ -82,6 +82,7 @@ fn closing_order(intent: &str, position: &crate::strategy::box_math::OpenBox) ->
         net_pnl: economics.net_pnl,
         realisable_net: economics.realisable_net,
         card: DHAN_NSE_OPTIONS,
+        order_type: crate::control::profiles::OrderType::Limit,
     }))
 }
 
