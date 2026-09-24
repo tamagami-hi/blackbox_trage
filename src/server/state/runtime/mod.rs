@@ -99,6 +99,8 @@ fn edges(snapshot: &Snapshot) -> Vec<EdgeView> {
         + execution.entries_refused_draining
         + execution.exits_accepted
         + execution.exits_refused_unknown
+        + execution.unwinds_accepted
+        + execution.unwinds_refused_unknown
         + execution.commands_refused_stopped
         + execution.commands_refused_live_off;
     let outcomes = execution.entries_established
@@ -143,7 +145,7 @@ fn edges(snapshot: &Snapshot) -> Vec<EdgeView> {
             Node::Executioner,
             Node::Collector,
             "journal",
-            Some(snapshot.collector.runs),
+            Some(snapshot.collector.journal_records as u64),
         ),
         edge(
             Node::Collector,

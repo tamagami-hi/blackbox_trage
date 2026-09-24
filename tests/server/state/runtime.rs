@@ -137,3 +137,45 @@ fn a_database_outage_is_a_backlog_and_not_a_loss() {
     assert_eq!(collector.state, NodeState::Degraded);
     assert!(collector.reason.starts_with("15 records wait"));
 }
+
+fn edge_count(view: &RuntimeView, from: Node, to: Node) -> Option<u64> {
+    view.edges
+        .iter()
+        .find(|edge| edge.from == from && edge.to == to)
+        .expect("the edge is drawn")
+        .count
+}
+
+#[test]
+fn an_idle_collector_sweep_does_not_move_the_journal_edge() {
+    let (mut snapshot, now) = derived();
+    snapshot.collector.journal_records = 23;
+    let before = edge_count(&of(&snapshot, now), Node::Executioner, Node::Collector);
+
+    snapshot.collector.runs += 1;
+
+    assert_eq!(
+        edge_count(&of(&snapshot, now), Node::Executioner, Node::Collector),
+        before,
+        "the collector sweeps every 30 s whether or not anything was written, and a sweep \
+         that read nothing new is not journal traffic"
+    );
+
+    snapshot.collector.journal_records += 4;
+    assert!(edge_count(&of(&snapshot, now), Node::Executioner, Node::Collector) > before);
+}
+
+#[test]
+fn an_unwind_the_watcher_sends_moves_the_command_edge() {
+    let (mut snapshot, now) = derived();
+    let before = edge_count(&of(&snapshot, now), Node::Watcher, Node::Executioner);
+
+    snapshot.execution.unwinds_accepted += 1;
+    snapshot.execution.unwinds_refused_unknown += 1;
+
+    assert_eq!(
+        edge_count(&of(&snapshot, now), Node::Watcher, Node::Executioner),
+        before.map(|count| count + 2),
+        "an unwind crosses the same channel as an entry or an exit"
+    );
+}
