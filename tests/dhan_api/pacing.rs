@@ -135,11 +135,15 @@ async fn the_minute_window_binds_once_the_second_window_no_longer_does() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_bucket_margin_calls_are_paced_in_is_recorded_as_unverified() {
-    assert_eq!(Bucket::of_margin_calculator(), Bucket::Order);
+async fn margin_calls_spend_the_non_trading_budget_and_never_the_order_day() {
+    assert_eq!(
+        Bucket::of_margin_calculator(),
+        Bucket::NonTrading,
+        "a margin sweep metered as orders would spend the 7,000 orders a day the executioner needs"
+    );
     assert!(
         Bucket::margin_bucket_evidence().ends_with("-unverified"),
-        "the bucket margincalculator occupies is not documented, so the label must say so"
+        "the category comes from Dhan's support summary, not a page read here, so the label must say so"
     );
 }
 

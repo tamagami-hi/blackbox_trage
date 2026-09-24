@@ -11,7 +11,7 @@ use crate::metrics::limits::{
 
 pub(crate) const TICKET_CAPACITY: usize = 64;
 
-const MARGIN_BUCKET_EVIDENCE: &str = "margincalculator-as-order-bucket-unverified";
+const MARGIN_BUCKET_EVIDENCE: &str = "margincalculator-as-non-trading-per-dhan-support-unverified";
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -26,7 +26,7 @@ impl Bucket {
     pub(crate) const ALL: [Self; 4] = [Self::Order, Self::Data, Self::Quote, Self::NonTrading];
 
     pub(crate) const fn of_margin_calculator() -> Self {
-        Self::Order
+        Self::NonTrading
     }
 
     pub(crate) const fn margin_bucket_evidence() -> &'static str {

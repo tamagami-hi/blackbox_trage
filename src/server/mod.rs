@@ -114,8 +114,8 @@ pub(crate) async fn run() -> Result<()> {
 
     let pacer = paced()?;
     println!(
-        "One scheduler paces every Dhan REST call this process makes. The bucket \
-         margincalculator occupies is not documented, so it is metered as {}",
+        "One scheduler paces every Dhan REST call this process makes. margincalculator is \
+         metered as {}, not read from Dhan's page here",
         Bucket::margin_bucket_evidence()
     );
 

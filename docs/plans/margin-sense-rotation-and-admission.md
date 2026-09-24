@@ -100,8 +100,13 @@ silently. The opposite mistake fails loudly: a file carrying `0.05` yields 50 un
 below `MIN_TICK_UNITS`, and the contract is dropped and counted. That asymmetry is luck
 rather than design and should not be relied on a second time.
 
-**Still open, and still needing a live token:** which rate-limit bucket `margincalculator`
-occupies, whether `totalMargin` includes premium payable, which of the contradictory
+**Rate-limit bucket, decided 2026-09-24 by the operator:** `margincalculator` is paced as a
+Non-Trading API (20 a second, no daily cap, Margin Sense at background priority with 8 of
+them). Dhan's support summary puts it there. The documentation page itself was unreachable
+from the build container, so the startup label still ends `-unverified`. It was metered in
+the Order bucket before, where a sweep spent the 7,000 orders a day that execution needs.
+
+**Still open, and still needing a live token:** whether `totalMargin` includes premium payable, which of the contradictory
 request field names Dhan accepts, and whether margin is linear in strike width.
 
 The docs carry one constraint that shapes the whole design:
