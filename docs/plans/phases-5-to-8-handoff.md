@@ -908,6 +908,55 @@ hold what needs a decision instead.
 - `60b4f6f`: the console turns stale when the stream falls silent, and not between idle
   heartbeats.
 
+## 6d. The operator's requests of 2026-09-24, second half
+
+Each commit body gives the reasoning and the evidence. This is the map.
+
+| commit | what changed |
+| --- | --- |
+| `a67a59b` | **Switches.** A switch change no longer tears down the feed; only the kill switch releases it, and a killed live drain halts when flat. Engine run is dated and never carried into the next session. An unavailable switch left on can be turned off. |
+| `c14db76` | **Telegram.** One pacer: 20 a minute, one a second. Bursts merge; long text is split, never cut. Notices carry topic, facts, `error:` and `next:`. The catalogue is in [telegram-notices.md](telegram-notices.md). |
+| `f2be828`, `c959190` | **Rate limits.** Margin calls are paced as Non-Trading. Every order leg is metered at 10/s, 250/min, 1,000/hr and 7,000/day. An entry needs room for its own exit; a restart resumes today's count from the journal. |
+| `0a8588f` | **Margin Sense.** Per box, as it always was, with the request now in the documented `includePosition`/`includeOrder` form. It is cached per box, not per price, and refreshed on `margin.refresh_seconds`. |
+| `7125cfc` | **Limits panel.** Each cap counts within its own window. |
+| `201238a` | **Dispatch.** Buys, then a 0 to 20 ms gap, then sells. `aggressive_limit` adds ticks of room. A drain goes to market only on index options. |
+| `d10ca5d`, `ee622b0` | **Tracking.** Correlation ids must be the derived ones. A broker order id belongs to one leg. Every exit and unwind leg names the contract its entry holds, on the reversed side. |
+| `f0fa988` | **Duplication.** One box per underlying, the max-profit one, live or in flight. |
+| `95910a7` | **Touch.** The touch is the best *available* level, not a cleared one. |
+| `f73359c`, `e98527e` | **Consolidation.** One security-id parser, `ProductKind` in place of a mirror enum, one money formatter, one IST clock in the console, and one clamp for every signed wait. |
+| `4ea9540` | **Feed.** A capture held back by the 2 ms floor is flushed on its deadline. An unusable price no longer erases the last good one. |
+
+### Live checks for the operator's local agent
+
+None of these can run in the build container: no credentials, and the vendors' pages are
+blocked by its egress proxy. Each says what to look for.
+
+1. **Telegram.** Work through §5 of [telegram-notices.md](telegram-notices.md): the group
+   cap, 4,096 against 4,097 characters, 2,048 emoji, and a bad chat id surfacing Telegram's
+   own description.
+2. **The margin calculator.**
+   - One `/margincalculator/multi` call for a real four-leg box. Record the raw response in
+     §2 of the margin document.
+   - Confirm it accepts `includePosition`/`includeOrder` without `orderType`.
+   - Confirm `hedge_benefit` is nonzero.
+   - Watch that the calls do not reduce the order-API allowance, which confirms the
+     Non-Trading category.
+3. **The order limits.** Read Dhan's rate-limit page. If the minute and hour windows differ
+   from 250 and 1,000, change `metrics::limits`, and the meter follows.
+4. **Market orders on stock options.** Place a one-lot MARKET order on an illiquid stock
+   option in a safe window. A refusal confirms the drain rule; acceptance means the rule
+   could be relaxed.
+5. **Price protection.** Place a LIMIT outside ±40% of the last price on a premium above
+   ₹50 and expect LPP's refusal. That calibrates the ceiling on `aggressive_limit_ticks`.
+6. **Feed framing.** On a real session, `length_mismatch` in feed coverage must stay 0. A
+   nonzero count means Dhan changed a packet size, and trading should stop until it is
+   explained.
+7. **The feed flush.** Near the close, confirm that the last book changes before a quiet
+   spell appear on the console within milliseconds, not at the next frame.
+8. **Postbacks,** when Phase 6 is built: match by correlation id or broker order id, and
+   refuse a postback whose `securityId` does not equal the leg's contract (§8b of the order
+   document).
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.

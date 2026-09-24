@@ -45,6 +45,9 @@ how to read them from git history. Do not recreate them.
   - nothing sends them.
 - Phase 7 (console), 7b (Trade Telemetry page and live engine flowchart) and 8 (collector,
   carry across days) are built. **Their gates are the operator's to close.**
+- The operator's requests of 2026-09-24 (switches, Telegram, rate limits, dispatch order,
+  tracking, duplication) are mapped in §6d of the handoff. That section also lists the
+  live checks only the operator's local agent can run.
 - What remains is in §10 of the handoff and §0a of the plan. Most of it needs:
   - a live capture: `--order-reads`, a one-lot live order, a contract note, margin calls;
   - or an operator decision.
