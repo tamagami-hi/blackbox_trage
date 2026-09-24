@@ -33,9 +33,16 @@ describe("the control switches", () => {
 
     expect(screen.getByLabelText("live trading off")).toBeDisabled();
     expect(
-      screen.getByText("no order execution path exists yet"),
-      "an unavailable control must say why, not just refuse",
-    ).toBeInTheDocument();
+      screen.queryByText(/no order execution path exists yet/),
+      "no text is printed under a switch",
+    ).toBeNull();
+    act(() => {
+      screen.getByLabelText("explain live trading").focus();
+    });
+    expect(
+      screen.getByRole("tooltip").textContent,
+      "an unavailable control must still say why, in its hint",
+    ).toContain("no order execution path exists yet");
   });
 
   it("lets an unavailable switch that was left on be turned off", async () => {
@@ -65,23 +72,20 @@ describe("the control switches", () => {
     expect(setSwitch).toHaveBeenCalledWith("live_trading", false);
   });
 
-  it("disables a locked switch even though it is available", () => {
+  it("never disables an available switch, whatever it holds", () => {
     act(() => {
       useEngine.setState({
         snapshot: snapshot({
           switches: [
-            toggle("live_trading", {
-              value: true,
-              available: true,
-              locked: true,
-              reason: "a live session is in progress; use the kill switch",
-            }),
+            toggle("engine_run", { value: true, available: true }),
+            toggle("kill_switch", { value: false, available: true }),
           ],
         }),
       });
     });
     render(<ControlSwitches />);
-    expect(screen.getByLabelText("live trading on")).toBeDisabled();
+    expect(screen.getByLabelText("engine run on")).toBeEnabled();
+    expect(screen.getByLabelText("kill switch off")).toBeEnabled();
   });
 
   it("sends the opposite of the current value when clicked", async () => {

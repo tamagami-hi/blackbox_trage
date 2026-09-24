@@ -83,7 +83,7 @@ pub(crate) async fn run(engine: EngineState) {
                     .await;
             }
             Edge::Open => engine.publish_authority(),
-            Edge::EntriesClose => {
+            Edge::EntriesClose if engine.switch_value(Switch::EngineAutoStart) => {
                 engine.publish_authority();
                 engine.note(
                     EventKind::Phase,
@@ -104,13 +104,18 @@ pub(crate) async fn run(engine: EngineState) {
                     .send();
                 }
             }
+            Edge::EntriesClose => engine.publish_authority(),
             Edge::Close => {
-                engine
-                    .engine_run_set(
-                        false,
-                        &format!("by the {MARKET_CLOSE_LABEL} close, whoever started it"),
-                    )
-                    .await;
+                if engine.switch_value(Switch::EngineAutoStart) {
+                    engine
+                        .engine_run_set(
+                            false,
+                            &format!("by auto start at the {MARKET_CLOSE_LABEL} close"),
+                        )
+                        .await;
+                } else {
+                    engine.publish_authority();
+                }
                 summarise(&engine);
                 if let Some(left) = outstanding(&engine) {
                     let detail = format!(

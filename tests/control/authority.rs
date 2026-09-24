@@ -180,3 +180,31 @@ fn a_run_carried_from_an_earlier_session_does_not_project_as_running() {
     let current = Settings::default().switched(Switch::EngineRun, true, today);
     assert!(Authority::of(&current, MarketState::Open, midday()).running);
 }
+
+#[test]
+fn without_auto_start_the_clock_closes_no_entries_before_the_market_does() {
+    let mut settings = Settings::default();
+    settings.set(Switch::EngineRun, true);
+    settings.set(Switch::EngineAutoStart, false);
+    let late = at_ist(15 * 3600 + 25 * 60);
+
+    let manual = Authority::of(&settings, MarketState::Open, late);
+    assert!(
+        manual.entries_open,
+        "15:20 belongs to auto start; with it off only the operator or the close stops entries"
+    );
+    assert_eq!(manual.state(true, false), RunState::Running);
+
+    settings.set(Switch::EngineAutoStart, true);
+    assert!(
+        !Authority::of(&settings, MarketState::Open, late).entries_open,
+        "with auto start on, entries still close at 15:20"
+    );
+
+    settings.set(Switch::EngineAutoStart, false);
+    let closed = Authority::of(&settings, MarketState::PostClose, at_ist(16 * 3600));
+    assert!(
+        !closed.running,
+        "the switch stays on after the close, but nothing trades with no market"
+    );
+}

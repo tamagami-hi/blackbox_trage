@@ -107,10 +107,9 @@ impl EngineState {
         switch: Switch,
         value: bool,
     ) -> Result<SwitchView, String> {
-        let market = self.market_state();
-        let environment = environment(market);
+        let environment = environment();
         let settings = self.sender.borrow().settings;
-        if let Some(reason) = control::refusal(switch, &settings, &environment, value) {
+        if let Some(reason) = control::refusal(switch, &environment, value) {
             return Err(reason);
         }
 

@@ -385,7 +385,6 @@ export function metrics(overrides: Partial<MetricsView> = {}): MetricsView {
       order_polls: NOT_BUILT,
       total_polls: { value: 0, capability: "built" },
       orders_busiest_second: 0,
-      telegram_gap_seconds: 1,
       telegram_failure: null,
     },
     ...overrides,
@@ -416,7 +415,6 @@ export function toggle(key: SwitchKey, overrides: Partial<SwitchView> = {}): Swi
     description: `what ${SWITCH_LABELS[key]} does`,
     value: false,
     available: AVAILABLE.has(key),
-    locked: false,
     reason: "",
     ...overrides,
   };

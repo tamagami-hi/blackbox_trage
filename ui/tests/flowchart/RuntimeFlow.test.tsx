@@ -101,3 +101,13 @@ describe("the runtime flow", () => {
     expect(detail.getByText("3 of 42")).toBeInTheDocument();
   });
 });
+
+describe("the engine flow's pills", () => {
+  it("never calls a fresh stream 'live', and names an idle engine", () => {
+    publish(withCounts(1, null, "idle"));
+    render(<RuntimeFlow />);
+    expect(screen.queryByText("live"), "live means live trading, not a fresh stream").toBeNull();
+    expect(screen.getByText("streaming")).toBeInTheDocument();
+    expect(screen.getByText("idle")).toBeInTheDocument();
+  });
+});

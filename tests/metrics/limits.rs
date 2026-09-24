@@ -73,16 +73,32 @@ fn exhausted_is_inclusive_so_the_cap_itself_blocks() {
 }
 
 #[test]
-fn unmeasured_limits_are_marked_not_built_rather_than_zero() {
+fn data_calls_and_order_polls_read_what_the_pacer_granted() {
     let now = noon_on("2026-09-21");
-    let view = Limits::default().view(now);
-
+    let bare = Limits::default().view(now);
     for key in ["data_per_second", "data_per_day"] {
-        let row = view.rows.iter().find(|row| row.key == key).unwrap();
-        assert_eq!(row.used.capability, Capability::NotBuilt, "{key}");
-        assert_eq!(row.used.value, None, "{key}");
+        let row = bare.rows.iter().find(|row| row.key == key).unwrap();
+        assert_eq!(
+            row.used.value, None,
+            "{key} is unknown until the pacer is read"
+        );
     }
-    assert_eq!(view.order_polls.capability, Capability::NotBuilt);
+
+    let view = bare.with_api(crate::dhan_api::usage::Usage {
+        data_this_second: 2,
+        data_today: 40,
+        order_polls_today: 7,
+    });
+    let used = |key: &str| {
+        view.rows
+            .iter()
+            .find(|row| row.key == key)
+            .and_then(|row| row.used.value)
+    };
+    assert_eq!(used("data_per_second"), Some(2));
+    assert_eq!(used("data_per_day"), Some(40));
+    assert_eq!(view.order_polls.value, Some(7));
+    assert_eq!(view.order_polls.capability, Capability::Built);
 }
 
 #[test]
@@ -214,7 +230,6 @@ fn telegrams_caps_sit_beside_the_brokers() {
     assert_eq!((minute.used.value, minute.cap), (Some(7), 20));
     let longest = row("telegram_message_chars");
     assert_eq!((longest.used.value, longest.cap), (Some(812), 4096));
-    assert_eq!(view.telegram_gap_seconds, 1);
     assert!(view.telegram_failure.is_some());
 }
 
@@ -229,11 +244,6 @@ fn the_order_rows_read_what_the_executioner_sent() {
     };
     assert_eq!(used("orders_per_day"), Some(412));
     assert_eq!(view.orders_busiest_second, 9);
-    assert_eq!(
-        used("data_per_day"),
-        None,
-        "a row nothing measures stays not built"
-    );
 }
 
 #[test]

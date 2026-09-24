@@ -179,3 +179,37 @@ fn an_unwind_the_watcher_sends_moves_the_command_edge() {
         "an unwind crosses the same channel as an entry or an exit"
     );
 }
+
+#[test]
+fn the_trading_mode_reads_idle_unless_the_engine_is_working() {
+    let (mut snapshot, _) = derived();
+    snapshot.execution.mode = "paper";
+
+    snapshot.watcher.run_state = "stopped";
+    assert_eq!(
+        trading_mode(&snapshot),
+        "idle",
+        "a stopped engine trades nothing"
+    );
+
+    snapshot.watcher.run_state = "running";
+    assert_eq!(trading_mode(&snapshot), "paper");
+
+    snapshot.watcher.run_state = "draining";
+    assert_eq!(
+        trading_mode(&snapshot),
+        "paper",
+        "a drain still works the book"
+    );
+
+    snapshot.settings.kill_switch = true;
+    assert_eq!(trading_mode(&snapshot), "idle");
+
+    snapshot.settings.kill_switch = false;
+    snapshot.execution.mode = "";
+    assert_eq!(
+        trading_mode(&snapshot),
+        "idle",
+        "no executioner yet means nothing is trading"
+    );
+}

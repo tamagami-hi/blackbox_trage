@@ -1,9 +1,10 @@
 use serde::Serialize;
 
 use super::Metric;
+use crate::dhan_api::usage::Usage as ApiUsage;
 use crate::market::clock;
 use crate::telegram::compose::MAX_MESSAGE_CHARS;
-use crate::telegram::pacing::{MESSAGE_GAP, MESSAGES_PER_MINUTE, Usage};
+use crate::telegram::pacing::{MESSAGES_PER_MINUTE, Usage};
 
 pub(crate) const CONSENTS_PER_DAY: u64 = 25;
 pub(crate) const ORDERS_PER_SECOND: u64 = 10;
@@ -42,7 +43,6 @@ pub(crate) struct LimitsView {
     pub(crate) order_polls: Metric<u64>,
     pub(crate) total_polls: Metric<u64>,
     pub(crate) orders_busiest_second: u64,
-    pub(crate) telegram_gap_seconds: u64,
     pub(crate) telegram_failure: Option<String>,
 }
 
@@ -76,8 +76,19 @@ impl LimitsView {
             source: Source::Documented,
             depletes: false,
         });
-        self.telegram_gap_seconds = MESSAGE_GAP.as_secs();
         self.telegram_failure = usage.failure;
+        self
+    }
+
+    pub(crate) fn with_api(mut self, usage: ApiUsage) -> Self {
+        for row in &mut self.rows {
+            match row.key {
+                "data_per_second" => row.used = Metric::measured(usage.data_this_second),
+                "data_per_day" => row.used = Metric::measured(usage.data_today),
+                _ => {}
+            }
+        }
+        self.order_polls = Metric::measured(usage.order_polls_today);
         self
     }
 }
@@ -262,7 +273,6 @@ impl Limits {
             order_polls: Metric::not_built(),
             total_polls: Metric::measured(rest_calls),
             orders_busiest_second: 0,
-            telegram_gap_seconds: 0,
             telegram_failure: None,
         }
     }

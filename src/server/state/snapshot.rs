@@ -163,10 +163,11 @@ impl Snapshot {
                     self.execution.orders_today,
                     self.execution.orders_busiest_second,
                 )
-                .with_telegram(crate::telegram::pacing::usage()),
+                .with_telegram(crate::telegram::pacing::usage())
+                .with_api(crate::dhan_api::usage::usage(now)),
         });
         self.feed.market_data.age(now_ms);
-        self.switches = control::view(&self.settings, &environment(state));
+        self.switches = control::view(&self.settings, &environment());
     }
 
     pub(crate) fn set_storage(&mut self, attached: bool, database: Health) {

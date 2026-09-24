@@ -60,7 +60,7 @@ describe("the run switches on the trade page", () => {
         snapshot: snapshot({
           switches: switches().map((entry) =>
             entry.key === "engine_run"
-              ? { ...entry, value: true, locked: true, reason: "the market is shut" }
+              ? { ...entry, value: false, available: false, reason: "the sidecar is missing" }
               : entry,
           ),
         }),
@@ -69,8 +69,8 @@ describe("the run switches on the trade page", () => {
 
     for (const page of ["master", "trade"]) {
       const scope = within(container.querySelector(`[data-page="${page}"]`) as HTMLElement);
-      expect(scope.getByLabelText("engine run on")).toBeDisabled();
-      expect(scope.getByText("the market is shut")).toBeInTheDocument();
+      expect(scope.getByLabelText("engine run off")).toBeDisabled();
+      expect(scope.queryByText(/the sidecar is missing/)).toBeNull();
     }
   });
 });

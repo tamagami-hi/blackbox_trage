@@ -74,16 +74,24 @@ pub(super) fn node(
     }
 }
 
+pub(crate) fn trading_mode(snapshot: &Snapshot) -> &'static str {
+    let running = matches!(snapshot.watcher.run_state, "running" | "draining");
+    if !running || snapshot.settings.kill_switch || snapshot.execution.mode.is_empty() {
+        return "idle";
+    }
+    snapshot.execution.mode
+}
+
 pub(crate) fn of(snapshot: &Snapshot, now_ms: i64) -> RuntimeView {
     RuntimeView {
-        mode: snapshot.execution.mode,
+        mode: trading_mode(snapshot),
         nodes: vec![
             feed(snapshot, now_ms),
             selector(snapshot),
             margin_sense(snapshot),
             watcher(snapshot),
             executioner(snapshot),
-            broker(snapshot),
+            broker(),
             collector(snapshot),
             database(snapshot),
             session(snapshot),

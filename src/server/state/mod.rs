@@ -230,12 +230,11 @@ impl EngineState {
     }
 }
 
-pub(super) fn environment(market: MarketState) -> Environment {
+pub(super) fn environment() -> Environment {
     Environment {
         browser_configured: crate::dhan_api::dhan_oauth::browser_configured(),
         telegram_configured: crate::telegram::Channel::is_configured(),
         live_execution_built: false,
-        market,
     }
 }
 

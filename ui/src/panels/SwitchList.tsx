@@ -6,6 +6,12 @@ import type { SwitchKey, SwitchView } from "../types/api";
 
 const DANGEROUS = new Set<SwitchKey>(["live_trading", "kill_switch"]);
 
+export function helpOf(entry: SwitchView): string {
+  return entry.reason === ""
+    ? entry.description
+    : `${entry.description} Unavailable: ${entry.reason}.`;
+}
+
 function Row({
   entry,
   busy,
@@ -15,13 +21,13 @@ function Row({
   busy: boolean;
   onToggle: (entry: SwitchView) => void;
 }) {
-  const disabled = busy || entry.locked || (!entry.available && !entry.value);
+  const disabled = busy || (!entry.available && !entry.value);
   return (
     <div className="switch">
       <span className="switch-name">
         <span>{entry.label}</span>
       </span>
-      <Hint label={entry.label} text={entry.description} />
+      <Hint label={entry.label} text={helpOf(entry)} />
       <button
         type="button"
         className="toggle"
@@ -33,9 +39,6 @@ function Row({
       >
         {entry.value ? "on" : "off"}
       </button>
-      {entry.reason === "" ? null : (
-        <span className="switch-reason">{entry.reason}</span>
-      )}
     </div>
   );
 }

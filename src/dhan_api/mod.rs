@@ -6,6 +6,7 @@ pub(crate) mod instrument_dl;
 pub(crate) mod instruments;
 pub(crate) mod orders;
 pub(crate) mod pacing;
+pub(crate) mod usage;
 
 #[cfg(test)]
 #[path = "../../tests/support/pacing_fixtures.rs"]

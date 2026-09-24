@@ -300,6 +300,7 @@ pub(crate) async fn run(scheduler: Scheduler) {
             if ticket.reply.send(()).is_err() {
                 continue;
             }
+            super::usage::note_grant(ticket.bucket);
             if let Some((_, meter)) = meters
                 .iter_mut()
                 .find(|(bucket, _)| *bucket == ticket.bucket)

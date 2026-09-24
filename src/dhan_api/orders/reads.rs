@@ -286,6 +286,7 @@ impl Reader {
         if !pacer.permit(Bucket::Order, Priority::Critical).await {
             return Err("the rate pacer is gone, so no order read may be made".to_owned());
         }
+        crate::dhan_api::usage::note_order_poll();
         let response = self
             .client
             .get(format!("{}{path}", self.base))

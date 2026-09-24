@@ -33,9 +33,10 @@ impl RunState {
                 "the kill switch is engaged with live exposure open, so the book is being \
                  closed at whatever the market gives before the engine halts",
             ),
-            Self::Draining(Drain::EntriesClosed) => {
-                Some("entries closed at 15:20; open boxes are being closed before the 15:30 stop")
-            }
+            Self::Draining(Drain::EntriesClosed) => Some(
+                "auto start closed entries at 15:20; open boxes are being closed before its \
+                 15:30 stop",
+            ),
             Self::Draining(Drain::Halting) => {
                 Some("the engine is stopping, so open boxes are being closed before it halts")
             }
@@ -79,10 +80,11 @@ impl Authority {
             && !settings.run_carried(clock::ist_day_number(unix_seconds))
             && market.is_tradeable()
             && !settings.kill_switch;
+        let entries_clock = !settings.engine_auto_start || session::entries_open(unix_seconds);
         Self {
             killed: settings.kill_switch,
             running,
-            entries_open: running && session::entries_open(unix_seconds),
+            entries_open: running && entries_clock,
             live_permitted: settings.live_trading,
         }
     }

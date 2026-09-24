@@ -313,13 +313,6 @@
   flex: none;
 }
 
-.switch-reason {
-  grid-column: 1 / -1;
-  color: var(--blocked);
-  font-size: var(--fs-micro);
-  letter-spacing: 0.04em;
-}
-
 .toggle {
   --knob: #6e7681;
   position: relative;

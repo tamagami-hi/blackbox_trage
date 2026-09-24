@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { Facts, Panel } from "../components/Panel";
 import { Pill } from "../components/Pill";
+import type { Tone } from "../components/Pill";
 import { useEngine, useStale } from "../stores/engine";
 import type { NodeState, RuntimeEdgeView, RuntimeNode, RuntimeNodeView } from "../types/api";
 import {
@@ -17,6 +18,8 @@ import {
 } from "./runtimeLayout";
 
 const HOLD_MS = 1_200;
+
+const MODE_TONE: Record<string, Tone> = { paper: "good", live: "live", idle: "off" };
 
 const STATE_WORD: Record<NodeState, string> = {
   waiting: "waiting",
@@ -132,10 +135,10 @@ export const RuntimeFlow = memo(function RuntimeFlow() {
       tone="telemetry"
       aside={
         <>
-          <Pill tone={runtime.mode === "live" ? "live" : "neutral"}>
-            {runtime.mode === "" ? "no mode yet" : runtime.mode}
+          <Pill tone={MODE_TONE[runtime.mode] ?? "off"}>
+            {runtime.mode === "" ? "idle" : runtime.mode}
           </Pill>
-          <Pill tone={live ? "good" : "warn"}>{live ? "live" : "frozen"}</Pill>
+          <Pill tone={live ? "neutral" : "warn"}>{live ? "streaming" : "frozen"}</Pill>
         </>
       }
     >

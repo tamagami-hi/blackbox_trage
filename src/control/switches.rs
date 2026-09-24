@@ -4,8 +4,6 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::market::session::MarketState;
-
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Switch {
@@ -56,19 +54,18 @@ impl Switch {
     pub(crate) const fn description(self) -> &'static str {
         match self {
             Self::EngineRun => {
-                "Whether the engine is running. This is the run state itself, not a request \
-                 beside it, so the console reads one value. Turning it off does not stop dead: \
-                 it stops opening and keeps closing, working every open box until the book is \
-                 flat, and only then halts. The feed stays up throughout, because exiting needs \
-                 prices. Automatic mode stops entries at 15:20 and halts at 15:30, making those \
-                 ten minutes the budget for getting flat. To abandon positions rather than close \
-                 them, use the kill switch — that difference is why both exist."
+                "Whether the engine is running. It can be switched at any time; outside market \
+                 hours it stays on and acts when the market opens. Turning it off does not stop \
+                 dead: it stops opening and keeps closing, working every open box until the book \
+                 is flat, and only then halts. The feed stays up throughout, because exiting \
+                 needs prices. To abandon positions rather than close them, use the kill switch \
+                 — that difference is why both exist."
             }
             Self::EngineAutoStart => {
-                "Turns the engine switch on at 09:15 on a trading day, stops new entries at \
-                 15:20, and halts at 15:30. It fires on those edges only; an engine stopped by \
-                 hand at 11:00 stays stopped for the day. The 15:30 stop happens whether this is \
-                 on or off, because the engine switch is never carried into the next session."
+                "The only switch that acts on the clock. While it is on, it turns the engine on \
+                 at 09:15 on a trading day, stops new entries at 15:20, and turns the engine off \
+                 at 15:30. It fires on those edges only; an engine stopped by hand at 11:00 stays \
+                 stopped for the day. While it is off, nothing moves the engine switch but you."
             }
             Self::BrokerAutomatedLogin => {
                 "Drives the Dhan consent page with the Playwright sidecar, using the account id \
@@ -88,8 +85,9 @@ impl Switch {
                  otherwise reach the twenty-per-minute group ceiling."
             }
             Self::LiveTrading => {
-                "Places real orders instead of paper ones. This cannot be switched off while a \
-                 session is live, deliberately: use the kill switch to stop trading mid-session."
+                "Places real orders instead of paper ones. It can be switched either way at any \
+                 time; turning it off stops new live entries, and boxes already open are still \
+                 closed on the broker."
             }
             Self::Kill => {
                 "Halts the engine and releases the feed. With no live position open that is \
@@ -183,7 +181,9 @@ impl Settings {
     }
 
     pub(crate) fn run_carried(&self, today: i64) -> bool {
-        self.engine_run && self.engine_run_day.is_some_and(|day| day != today)
+        self.engine_auto_start
+            && self.engine_run
+            && self.engine_run_day.is_some_and(|day| day != today)
     }
 }
 
@@ -192,7 +192,6 @@ pub(crate) struct Environment {
     pub(crate) browser_configured: bool,
     pub(crate) telegram_configured: bool,
     pub(crate) live_execution_built: bool,
-    pub(crate) market: MarketState,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -202,7 +201,6 @@ pub(crate) struct SwitchView {
     pub(crate) description: &'static str,
     pub(crate) value: bool,
     pub(crate) available: bool,
-    pub(crate) locked: bool,
     pub(crate) reason: String,
 }
 
@@ -229,28 +227,9 @@ pub(crate) fn availability(switch: Switch, environment: &Environment) -> (bool, 
     }
 }
 
-pub(crate) fn refusal(
-    switch: Switch,
-    settings: &Settings,
-    environment: &Environment,
-    wanted: bool,
-) -> Option<String> {
+pub(crate) fn refusal(switch: Switch, environment: &Environment, wanted: bool) -> Option<String> {
     let (available, reason) = availability(switch, environment);
-    if !available {
-        return wanted.then_some(reason);
-    }
-    match switch {
-        Switch::EngineRun if !environment.market.is_tradeable() => Some(format!(
-            "the engine only runs inside {}, and the market is {}; a switch settable to a state \
-             it cannot act on would lie",
-            crate::market::session::MARKET_LABEL,
-            environment.market.label()
-        )),
-        Switch::LiveTrading if settings.live_trading && environment.market.is_tradeable() => {
-            (!wanted).then(|| "a live session is in progress; use the kill switch".to_owned())
-        }
-        _ => None,
-    }
+    (!available && wanted).then_some(reason)
 }
 
 pub(crate) fn view(settings: &Settings, environment: &Environment) -> Vec<SwitchView> {
@@ -259,16 +238,13 @@ pub(crate) fn view(settings: &Settings, environment: &Environment) -> Vec<Switch
         .copied()
         .map(|switch| {
             let (available, reason) = availability(switch, environment);
-            let held = settings.value(switch);
-            let refused = refusal(switch, settings, environment, !held);
             SwitchView {
                 key: switch.key(),
                 label: switch.label(),
                 description: switch.description(),
-                value: held,
+                value: settings.value(switch),
                 available,
-                locked: available && refused.is_some(),
-                reason: refused.unwrap_or(reason),
+                reason,
             }
         })
         .collect()

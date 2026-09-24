@@ -210,12 +210,8 @@ pub(super) fn executioner(snapshot: &Snapshot) -> NodeView {
     node(Node::Executioner, "Executioner", state, reason, facts)
 }
 
-pub(super) fn broker(snapshot: &Snapshot) -> NodeView {
-    let market = snapshot
-        .market
-        .as_ref()
-        .map_or(MarketState::Reset, |view| view.state);
-    if !environment(market).live_execution_built {
+pub(super) fn broker() -> NodeView {
+    if !environment().live_execution_built {
         return node(
             Node::Broker,
             "Dhan Broker",

@@ -187,7 +187,6 @@ export interface SwitchView {
   description: string;
   value: boolean;
   available: boolean;
-  locked: boolean;
   reason: string;
 }
 
@@ -243,7 +242,6 @@ export interface LimitsView {
   order_polls: Metric<number>;
   total_polls: Metric<number>;
   orders_busiest_second: number;
-  telegram_gap_seconds: number;
   telegram_failure: string | null;
 }
 

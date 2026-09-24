@@ -5,7 +5,6 @@ fn everything_available() -> Environment {
         browser_configured: true,
         telegram_configured: true,
         live_execution_built: true,
-        market: MarketState::PreOpen,
     }
 }
 
@@ -14,7 +13,6 @@ fn nothing_available() -> Environment {
         browser_configured: false,
         telegram_configured: false,
         live_execution_built: false,
-        market: MarketState::ClosedWeekend,
     }
 }
 
@@ -110,63 +108,19 @@ fn the_kill_switch_is_always_available() {
 }
 
 #[test]
-fn live_trading_locks_only_while_it_is_on_and_the_market_is_open() {
-    let mut settings = Settings::default();
-    let mut environment = everything_available();
-
-    environment.market = MarketState::Open;
-    assert!(refusal(Switch::LiveTrading, &settings, &environment, true).is_none());
-
-    settings.set(Switch::LiveTrading, true);
-    assert!(
-        refusal(Switch::LiveTrading, &settings, &environment, false).is_some(),
-        "it cannot be turned off mid-session"
-    );
-    assert!(
-        refusal(Switch::LiveTrading, &settings, &environment, true).is_none(),
-        "setting it to the value it already holds is not a change to refuse"
-    );
-
-    environment.market = MarketState::PostClose;
-    assert!(refusal(Switch::LiveTrading, &settings, &environment, false).is_none());
-
-    environment.market = MarketState::Open;
-    assert!(
-        refusal(Switch::Kill, &settings, &environment, true).is_none(),
-        "the kill switch must stay usable during a live session"
-    );
-}
-
-#[test]
-fn the_engine_switch_cannot_be_set_while_the_market_is_shut() {
-    let settings = Settings::default();
-    let mut environment = everything_available();
-
-    environment.market = MarketState::Open;
-    for wanted in [false, true] {
-        assert!(
-            refusal(Switch::EngineRun, &settings, &environment, wanted).is_none(),
-            "it is settable in both directions while the market is open"
-        );
-    }
-
-    for shut in [
-        MarketState::PreOpen,
-        MarketState::PostClose,
-        MarketState::ClosedWeekend,
-        MarketState::ClosedHoliday,
-        MarketState::Reset,
-    ] {
-        environment.market = shut;
-        for wanted in [false, true] {
-            let reason = refusal(Switch::EngineRun, &settings, &environment, wanted)
-                .unwrap_or_else(|| panic!("{shut:?} must refuse a set to {wanted}"));
-            assert!(reason.contains("09:15-15:30 IST"), "{reason}");
+fn every_available_switch_is_settable_either_way_at_any_hour() {
+    let environment = everything_available();
+    for switch in ORDER {
+        if !availability(switch, &environment).0 {
+            continue;
         }
-        assert!(
-            refusal(Switch::EngineAutoStart, &settings, &environment, true).is_none(),
-            "auto start is a policy for tomorrow, so it is settable any time"
-        );
+        for wanted in [false, true] {
+            assert!(
+                refusal(switch, &environment, wanted).is_none(),
+                "{} must be settable to {wanted} whatever the clock says",
+                switch.label()
+            );
+        }
     }
 }
 
@@ -258,6 +212,12 @@ fn a_run_switched_on_in_an_earlier_session_is_carried_no_further() {
         "another switch must not re-date the run"
     );
 
+    let manual = on.switched(Switch::EngineAutoStart, false, today - 1);
+    assert!(
+        !manual.run_carried(today),
+        "without auto start nothing but the operator moves the engine switch"
+    );
+
     let written: Settings =
         serde_json::from_str(r#"{"engine_run": true}"#).expect("a file from before the stamp");
     assert!(
@@ -271,22 +231,21 @@ fn an_unavailable_switch_left_on_can_still_be_turned_off() {
     let mut settings = Settings::default();
     settings.set(Switch::LiveTrading, true);
     settings.set(Switch::BrokerAutomatedLogin, true);
-    let mut environment = nothing_available();
-    environment.market = MarketState::Open;
+    let environment = nothing_available();
 
     for switch in [Switch::LiveTrading, Switch::BrokerAutomatedLogin] {
         assert!(
-            refusal(switch, &settings, &environment, false).is_none(),
+            refusal(switch, &environment, false).is_none(),
             "{} would be stuck on with nothing able to act on it",
             switch.label()
         );
-        assert!(refusal(switch, &settings, &environment, true).is_some());
+        assert!(refusal(switch, &environment, true).is_some());
     }
 
     let live = view(&settings, &environment)
         .into_iter()
         .find(|entry| entry.key == Switch::LiveTrading.key())
         .expect("live trading is listed");
-    assert!(!live.available && !live.locked && live.value);
+    assert!(!live.available && live.value);
     assert!(live.reason.contains("paper execution"), "{}", live.reason);
 }
