@@ -104,7 +104,7 @@ async fn a_box_still_establishing_is_held_from_entry_and_never_monitored_for_exi
         exposure.residual.is_empty(),
         "nor is it a residual to unwind"
     );
-    assert_eq!(bench.committed.borrow().len(), 1);
+    assert_eq!(bench.committed().len(), 1);
 
     let position = crate::strategy::box_math::OpenBox {
         direction: crate::strategy::box_math::Direction::Long,
@@ -144,7 +144,6 @@ async fn the_watcher_budget_follows_an_entry_and_its_close_as_the_profile_says()
                 decrease_with_realised_loss: true,
             },
             bench.authority.subscribe(),
-            bench.committed.clone(),
             bench.exposure.clone(),
             crate::execution::line::detached(),
         )
@@ -245,6 +244,83 @@ async fn an_established_box_reports_how_long_after_its_tick_it_was_established()
     assert!(
         bench.executioner.report().established.is_empty(),
         "an entry that did not establish is not a trade executed"
+    );
+    drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn one_box_is_held_against_the_budget_exactly_once_at_every_stage() {
+    use crate::control::profiles::{MarginSettings, MarginSource};
+    use crate::execution::line::CommandLine;
+    use crate::strategy::selector::ScanBand;
+    use crate::watcher::scheduler::Watcher;
+    use crate::watcher::support::{box_ladder, config, snapshot_with};
+
+    let mut bench = bench().await;
+    let (line, mut queue) = CommandLine::new(8);
+    let mut watcher = Watcher::new(
+        config(ScanBand::Two, true, 1_200),
+        MarginSettings {
+            entered_budget_paise: 10_000_000,
+            authoritative_source: MarginSource::EnteredBudget,
+            increase_with_realised_profit: true,
+            decrease_with_realised_loss: true,
+        },
+        bench.authority.subscribe(),
+        bench.exposure.clone(),
+        line.clone(),
+    );
+    let snapshot = snapshot_with(3, 200, &box_ladder);
+    let held = |watcher: &mut Watcher| {
+        let _ = watcher.evaluate_latest(
+            &snapshot,
+            None,
+            std::time::Instant::now(),
+            RunState::Running,
+        );
+        let committed = watcher.committed_margin().expect("the table reads");
+        let in_flight = watcher.stats().in_flight_margin.expect("the flight reads");
+        (committed, in_flight)
+    };
+    let margin = Money::from_rupees(MARGIN_RUPEES);
+
+    assert_eq!(held(&mut watcher), (Money::ZERO, Money::ZERO));
+
+    line.send(entry(&entry_book()));
+    assert_eq!(
+        held(&mut watcher),
+        (Money::ZERO, margin),
+        "queued: the Watcher holds it in flight and the book holds nothing"
+    );
+
+    bench
+        .executioner
+        .take(queue.try_recv().expect("the entry is queued"))
+        .await;
+    assert_eq!(
+        held(&mut watcher),
+        (margin, Money::ZERO),
+        "placed: the book holds it and the flight lets it go in the same frame"
+    );
+
+    let position = bench.exposure.borrow().positions[0].clone();
+    line.send(closing_order(&position.intent, &position.position));
+    assert_eq!(
+        held(&mut watcher),
+        (margin, Money::ZERO),
+        "an exit in flight adds nothing: the margin is still blocked until it settles"
+    );
+
+    bench
+        .executioner
+        .take(queue.try_recv().expect("the exit is queued"))
+        .await;
+    assert_eq!(held(&mut watcher), (Money::ZERO, Money::ZERO));
+    let realised = bench.executioner.report().stats.realised.realised_gains;
+    assert_eq!(
+        watcher.budget().effective,
+        Money::from_rupees(100_000).add(realised).expect("fits"),
+        "closed: released once, and the profit returns to the budget once"
     );
     drop(bench.scratch);
 }

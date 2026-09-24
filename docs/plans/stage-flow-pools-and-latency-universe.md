@@ -215,9 +215,14 @@ neither puts the box on the book. So every command carries a **ticket**:
 - The queue is FIFO, so every ticket at or below `processed` is done. Its outcome is already
   on the book that same `Exposure` describes.
 
-The Watcher reads `Exposure` **before** `Reservations`. The Executioner publishes
-`Reservations` first, so a pass either sees both updates or only `Reservations`. The only race
-left counts an entry's margin twice for one pass, which is the safe direction.
+The reservations travel **inside the same `Exposure` frame** as `processed`. The first
+version read two channels, `Exposure` then `Reservations`, and a publish landing between the
+reads could count one entry's margin twice for a pass. That was the safe direction, but still
+a double subtraction, and the operator asked that a trade never be subtracted twice. So there
+is now one frame per moment: a box's margin is in flight until the frame that marks its
+ticket done, and in the book's reservations from that same frame on. A test follows one box
+through queued, placed, exit queued and closed, and finds its margin held exactly once at
+each stage.
 
 The command line lives with the day's execution channels, not with the Watcher. A feed
 reconnect rebuilds the Watcher, but the commands still queued from before stay in flight.

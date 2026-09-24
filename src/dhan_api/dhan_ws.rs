@@ -122,7 +122,6 @@ pub(crate) async fn ws_dhan_connection(
                 config,
                 profile.margin,
                 state.authority(),
-                channels.committed,
                 channels.exposure,
                 channels.commands.clone(),
             );

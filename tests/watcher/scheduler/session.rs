@@ -12,7 +12,6 @@ fn entries_stop_at_the_profiles_close_by_and_exits_carry_on() {
         settings,
         generous_margin_settings(),
         running(),
-        crate::margin::admission::detached(),
         exposure,
         crate::execution::line::detached(),
     );
@@ -58,7 +57,6 @@ fn a_held_box_inside_its_expiry_window_is_closed_even_when_it_would_hold() {
         settings,
         generous_margin_settings(),
         running(),
-        crate::margin::admission::detached(),
         exposure,
         crate::execution::line::detached(),
     );

@@ -22,7 +22,6 @@ fn a_queued_entry_is_not_proposed_again_and_its_margin_stays_held() {
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
         running(),
-        crate::margin::admission::detached(),
         exposure,
         line.clone(),
     );
@@ -70,7 +69,6 @@ fn an_exit_is_signalled_once_while_its_command_is_queued() {
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
         running(),
-        crate::margin::admission::detached(),
         exposure,
         line.clone(),
     );
@@ -136,7 +134,6 @@ fn an_unwind_is_sent_once_while_its_command_is_queued() {
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
         running(),
-        crate::margin::admission::detached(),
         exposure,
         line.clone(),
     );
@@ -199,7 +196,6 @@ fn realised_profit_and_loss_move_the_budget_only_as_the_profile_allows() {
                 decrease_with_realised_loss: lower,
             },
             running(),
-            crate::margin::admission::detached(),
             exposure,
             crate::execution::line::detached(),
         );
@@ -222,7 +218,6 @@ async fn the_loop_times_an_entry_from_its_tick_to_the_moment_it_is_queued() {
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
         running(),
-        crate::margin::admission::detached(),
         nothing_exposed(),
         line.clone(),
     );

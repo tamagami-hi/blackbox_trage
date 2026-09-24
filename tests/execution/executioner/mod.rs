@@ -4,6 +4,7 @@ use crate::execution::synthetic::{
     MARGIN_RUPEES, closing_book, entry_book, exit_policy, identity, thin_book,
 };
 use crate::execution::walkthrough::order;
+use crate::margin::admission::Reservations;
 use crate::strategy::box_math::{BOX_LEGS, Forced, LegQuote, evaluate_exit, plan_exit};
 use crate::strategy::fees::DHAN_NSE_OPTIONS;
 use crate::strategy::money::{Money, format_rupees};
@@ -19,10 +20,15 @@ fn running() -> Authority {
     }
 }
 
+impl Bench {
+    fn committed(&self) -> Arc<Reservations> {
+        Arc::clone(&self.exposure.borrow().reservations)
+    }
+}
+
 struct Bench {
     executioner: Executioner,
     authority: watch::Sender<Authority>,
-    committed: watch::Receiver<Arc<Reservations>>,
     exposure: watch::Receiver<Arc<Exposure>>,
     scratch: tempfile::TempDir,
 }
@@ -39,25 +45,16 @@ async fn bench_at(
     scratch: tempfile::TempDir,
     mode: Mode,
 ) -> (Bench, Recovery) {
-    let (reservations, committed) = watch::channel(Arc::new(Reservations::default()));
     let (published, exposure) = watch::channel(Arc::new(Exposure::default()));
     let (authority, guard) = watch::channel(running());
-    let (executioner, recovery) = Executioner::open(
-        DAY,
-        path.clone(),
-        mode,
-        guard,
-        reservations,
-        published,
-        Vec::new(),
-    )
-    .await
-    .expect("the executioner opens");
+    let (executioner, recovery) =
+        Executioner::open(DAY, path.clone(), mode, guard, published, Vec::new())
+            .await
+            .expect("the executioner opens");
     (
         Bench {
             executioner,
             authority,
-            committed,
             exposure,
             scratch,
         },
@@ -104,7 +101,7 @@ async fn an_entry_establishes_a_box_and_publishes_its_margin_and_position() {
         Some("45000.00")
     );
 
-    let committed = bench.committed.borrow_and_update().clone();
+    let committed = bench.committed();
     assert_eq!(committed.len(), 1);
     assert_eq!(
         committed.committed_total(),
@@ -206,7 +203,7 @@ async fn a_full_loop_settles_and_releases_the_margin() {
     assert_eq!(stats.committed, Some(Money::ZERO));
     assert_eq!(format_rupees(stats.realised.realised_gains), "1676.01");
 
-    let committed = bench.committed.borrow_and_update().clone();
+    let committed = bench.committed();
     assert_eq!(committed.len(), 0);
     let after = bench.exposure.borrow_and_update().clone();
     assert!(after.positions.is_empty());
@@ -261,7 +258,7 @@ async fn reopening_the_journal_recovers_the_margin_and_the_next_intent() {
         Some("45000.00")
     );
     assert_eq!(
-        second.committed.borrow().committed_total(),
+        second.committed().committed_total(),
         Some(Money::from_rupees(MARGIN_RUPEES)),
         "the recovered table must be published before anything evaluates"
     );
@@ -322,20 +319,11 @@ async fn a_journal_that_will_not_reduce_refuses_to_open() {
     .await
     .expect("the journal lands");
 
-    let (reservations, _committed) = watch::channel(Arc::new(Reservations::default()));
     let (published, _exposure) = watch::channel(Arc::new(Exposure::default()));
     let (_authority, guard) = watch::channel(Authority::default());
-    let error = Executioner::open(
-        DAY,
-        path,
-        Mode::Paper,
-        guard,
-        reservations,
-        published,
-        Vec::new(),
-    )
-    .await
-    .expect_err("a dispatch without an intent cannot reduce");
+    let error = Executioner::open(DAY, path, Mode::Paper, guard, published, Vec::new())
+        .await
+        .expect_err("a dispatch without an intent cannot reduce");
     assert!(error.to_string().contains("will not reduce"));
     drop(scratch);
 }
@@ -447,7 +435,7 @@ async fn an_operator_request_marks_the_box_and_survives_until_it_is_flat() {
         after.live_keys.is_empty(),
         "a flattened box must release its key so the underlying can be traded again"
     );
-    assert_eq!(bench.committed.borrow_and_update().len(), 0);
+    assert_eq!(bench.committed().len(), 0);
     drop(bench.scratch);
 }
 
@@ -708,7 +696,6 @@ async fn a_box_open_at_the_close_is_still_held_the_next_day_and_can_be_closed() 
         .scratch
         .path()
         .join(format!("execution-{NEXT}.jsonl"));
-    let (reservations, _committed) = watch::channel(Arc::new(Reservations::default()));
     let (published, mut exposure) = watch::channel(Arc::new(Exposure::default()));
     let (_authority, guard) = watch::channel(running());
     let (mut day_two, recovery) = Executioner::open(
@@ -716,7 +703,6 @@ async fn a_box_open_at_the_close_is_still_held_the_next_day_and_can_be_closed() 
         second.clone(),
         Mode::Paper,
         guard.clone(),
-        reservations,
         published,
         carried.clone(),
     )
@@ -753,19 +739,11 @@ async fn a_box_open_at_the_close_is_still_held_the_next_day_and_can_be_closed() 
         .lines()
         .count();
 
-    let (reservations, _committed) = watch::channel(Arc::new(Reservations::default()));
     let (published, _exposure) = watch::channel(Arc::new(Exposure::default()));
-    let (mut restarted, _) = Executioner::open(
-        NEXT,
-        second.clone(),
-        Mode::Paper,
-        guard,
-        reservations,
-        published,
-        carried,
-    )
-    .await
-    .expect("the next day reopens");
+    let (mut restarted, _) =
+        Executioner::open(NEXT, second.clone(), Mode::Paper, guard, published, carried)
+            .await
+            .expect("the next day reopens");
     let replayed = restarted.report();
     assert!(
         replayed.open.is_empty(),

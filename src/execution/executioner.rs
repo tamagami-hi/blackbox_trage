@@ -16,7 +16,6 @@ use super::orders::{
 use super::records::{Event, Intervention, Mode, Record};
 use super::recovery::{HeldBox, Recovery};
 use crate::control::{Authority, RunState};
-use crate::margin::admission::Reservations;
 use crate::margin::budget::Ledger;
 use crate::metrics::latency::LegStage;
 use crate::strategy::money::Money;
@@ -67,7 +66,6 @@ pub(crate) struct Executioner {
     book: Book,
     session: Session,
     authority: watch::Receiver<Authority>,
-    reservations: watch::Sender<Arc<Reservations>>,
     exposure: watch::Sender<Arc<Exposure>>,
     requested: BTreeSet<Arc<str>>,
     processed: u64,
@@ -80,7 +78,6 @@ impl Executioner {
         path: std::path::PathBuf,
         mode: Mode,
         authority: watch::Receiver<Authority>,
-        reservations: watch::Sender<Arc<Reservations>>,
         exposure: watch::Sender<Arc<Exposure>>,
         carried: Vec<Record>,
     ) -> Result<(Self, Recovery)> {
@@ -113,7 +110,6 @@ impl Executioner {
             book,
             session,
             authority,
-            reservations,
             exposure,
             requested: BTreeSet::new(),
             processed: 0,
@@ -357,8 +353,8 @@ impl Executioner {
                 .book
                 .iter()
                 .any(|held| held.state.holds_exposure() && held.entry.mode == Mode::Live),
+            reservations: Arc::new(committed),
         };
-        self.reservations.send_replace(Arc::new(committed));
         self.exposure.send_replace(Arc::new(exposure));
     }
 }

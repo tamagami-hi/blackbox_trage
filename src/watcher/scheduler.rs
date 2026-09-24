@@ -12,7 +12,6 @@ use crate::control::profiles::MarginSettings;
 use crate::control::{Authority, RunState};
 use crate::execution::line::{CommandLine, InFlight};
 use crate::execution::orders::{Command, Exposure, ResidualBox};
-use crate::margin::admission::Reservations;
 use crate::margin::budget::{Budget, Ledger, effective};
 use crate::margin::cache::MarginCache;
 use crate::margin::sense::Channels;
@@ -31,7 +30,6 @@ pub(crate) struct Watcher {
     margin: MarginCache,
     margin_channels: Option<Channels>,
     authority: watch::Receiver<Authority>,
-    committed: watch::Receiver<Arc<Reservations>>,
     exposure: watch::Receiver<Arc<Exposure>>,
     line: CommandLine,
     in_flight: InFlight,
@@ -49,7 +47,6 @@ impl Watcher {
         config: WatcherConfig,
         margin_settings: MarginSettings,
         authority: watch::Receiver<Authority>,
-        committed: watch::Receiver<Arc<Reservations>>,
         exposure: watch::Receiver<Arc<Exposure>>,
         line: CommandLine,
     ) -> Self {
@@ -67,7 +64,6 @@ impl Watcher {
             margin: MarginCache::default(),
             margin_channels: None,
             authority,
-            committed,
             exposure,
             line,
             in_flight: InFlight::default(),
@@ -162,7 +158,7 @@ impl Watcher {
         }
 
         let exposure = self.exposure.borrow().clone();
-        let committed = self.committed.borrow().clone();
+        let committed = Arc::clone(&exposure.reservations);
         self.budget = effective(&self.margin_settings, exposure.realised, None);
         self.committed_margin = committed.committed_total();
         self.in_flight = self.line.in_flight(exposure.processed);

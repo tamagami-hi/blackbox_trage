@@ -20,7 +20,6 @@ use crate::execution::journal::journal_path;
 use crate::execution::line::CommandLine;
 use crate::execution::orders::Exposure;
 use crate::execution::records::{Mode, Record};
-use crate::margin::admission::Reservations;
 use crate::market::clock;
 use crate::market::session;
 use crate::market_data::MarketState;
@@ -201,7 +200,6 @@ async fn wait_for_reset(already_reset: Option<i64>) -> i64 {
 #[derive(Clone)]
 pub(crate) struct ExecutionChannels {
     pub(crate) commands: CommandLine,
-    pub(crate) committed: watch::Receiver<Arc<Reservations>>,
     pub(crate) exposure: watch::Receiver<Arc<Exposure>>,
 }
 
@@ -252,7 +250,6 @@ async fn ensure_execution(
         }
     };
 
-    let (reservations, committed) = watch::channel(Arc::new(Reservations::default()));
     let (published, exposure) = watch::channel(Arc::new(Exposure::default()));
     let (commands, queue) = CommandLine::new(COMMAND_CAPACITY);
 
@@ -261,7 +258,6 @@ async fn ensure_execution(
         journal_path(&day),
         Mode::Paper,
         engine.authority(),
-        reservations,
         published,
         carried,
     )
@@ -280,11 +276,7 @@ async fn ensure_execution(
                 queue,
                 move |report| observer.execution_progress(report),
             )));
-            let channels = ExecutionChannels {
-                commands,
-                committed,
-                exposure,
-            };
+            let channels = ExecutionChannels { commands, exposure };
             *execution = Some(Execution {
                 day,
                 channels: channels.clone(),
