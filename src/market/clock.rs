@@ -54,6 +54,10 @@ pub(crate) fn day_began_ms(day: &str) -> Result<i64> {
     Ok((day_number_of(day)? * SECONDS_PER_DAY - IST_OFFSET_SECONDS) * 1_000)
 }
 
+pub(crate) fn wait_of(seconds: i64) -> std::time::Duration {
+    std::time::Duration::from_secs(u64::try_from(seconds).unwrap_or(0))
+}
+
 pub(crate) fn ist_today() -> Result<String> {
     let unix_seconds = SystemTime::now()
         .duration_since(UNIX_EPOCH)

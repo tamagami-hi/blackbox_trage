@@ -191,7 +191,7 @@ async fn scheduled_login(engine: &EngineState, pacer: &Pacer) -> Result<DhanSess
                 );
             }
             engine.login_window_wait(Some(remaining));
-            let requested = wait_or_request(engine, Duration::from_secs(wait as u64)).await;
+            let requested = wait_or_request(engine, crate::market::clock::wait_of(wait)).await;
             engine.login_window_wait(None);
             if let Some(drive) = requested {
                 return login(engine, drive, pacer).await;
@@ -213,7 +213,7 @@ async fn scheduled_login(engine: &EngineState, pacer: &Pacer) -> Result<DhanSess
             engine.set_phase(Phase::Authenticating, detail.clone());
             engine.stage_hold(Stage::AutoLogin, detail);
             engine.login_window_wait(Some(remaining));
-            let requested = wait_or_request(engine, Duration::from_secs(scheduled as u64)).await;
+            let requested = wait_or_request(engine, crate::market::clock::wait_of(scheduled)).await;
             engine.login_window_wait(None);
             if let Some(drive) = requested {
                 return login(engine, drive, pacer).await;
@@ -241,7 +241,7 @@ async fn scheduled_login(engine: &EngineState, pacer: &Pacer) -> Result<DhanSess
                 ),
             );
             if let Some(drive) =
-                wait_or_request(engine, RETRY_GAP.min(Duration::from_secs(left as u64))).await
+                wait_or_request(engine, RETRY_GAP.min(crate::market::clock::wait_of(left))).await
             {
                 return login(engine, drive, pacer).await;
             }

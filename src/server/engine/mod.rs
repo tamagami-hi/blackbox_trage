@@ -161,7 +161,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer) -> Result<()> {
             );
             println!("{detail}");
             engine.note(EventKind::Feed, detail);
-            Duration::from_secs(remaining as u64)
+            crate::market::clock::wait_of(remaining)
         } else {
             println!("retrying in {}s", backoff.as_secs());
             backoff
@@ -198,8 +198,8 @@ async fn wait_for_reset(already_reset: Option<i64>) -> i64 {
         if session::reset_due(now) && already_reset != Some(day) {
             return day;
         }
-        let wait = session::seconds_until_reset(now).max(1) as u64;
-        tokio::time::sleep(Duration::from_secs(wait)).await;
+        let wait = clock::wait_of(session::seconds_until_reset(now).max(1));
+        tokio::time::sleep(wait).await;
     }
 }
 

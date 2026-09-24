@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use crate::control::Switch;
 use crate::market::calendar::Holidays;
 use crate::market::session::{
@@ -71,7 +69,7 @@ pub(crate) async fn run(engine: EngineState) {
             edge.label(),
             clock::describe(wait)
         );
-        tokio::time::sleep(Duration::from_secs(wait as u64)).await;
+        tokio::time::sleep(crate::market::clock::wait_of(wait)).await;
         engine.settle_carried_run().await;
 
         let (pending, _) = next_edge(clock::now_seconds(), engine.holidays());

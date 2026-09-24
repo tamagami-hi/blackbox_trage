@@ -72,3 +72,16 @@ fn describe_scales_from_seconds_to_days() {
     assert_eq!(describe(SECONDS_PER_DAY + 3600), "1d 1h 00m");
     assert_eq!(describe(-5), "0m 00s");
 }
+
+#[test]
+fn a_wait_already_past_is_no_wait_rather_than_five_hundred_billion_years() {
+    assert_eq!(wait_of(-1), std::time::Duration::ZERO);
+    assert_eq!(wait_of(i64::MIN), std::time::Duration::ZERO);
+    assert_eq!(wait_of(0), std::time::Duration::ZERO);
+    assert_eq!(wait_of(90), std::time::Duration::from_secs(90));
+    assert_eq!(
+        std::time::Duration::from_secs((-1_i64).cast_unsigned()),
+        std::time::Duration::from_secs(u64::MAX),
+        "the cast this replaces turns a second too late into forever"
+    );
+}

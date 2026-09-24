@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use anyhow::Result;
 
 use super::ExecutionChannels;
@@ -139,7 +137,7 @@ async fn hold_until(engine: &EngineState, seconds: i64, stage: Stage, label: &st
     engine.set_phase(Phase::LoadingInstruments, detail.clone());
     engine.stage_hold(stage, detail.clone());
     engine.note(EventKind::Phase, detail);
-    tokio::time::sleep(Duration::from_secs(seconds as u64)).await;
+    tokio::time::sleep(crate::market::clock::wait_of(seconds)).await;
 }
 
 async fn park_until_tomorrow(engine: &EngineState) {
@@ -155,5 +153,5 @@ async fn park_until_tomorrow(engine: &EngineState) {
     engine.set_phase(Phase::FeedDisconnected, detail.clone());
     engine.stage_hold(Stage::OptionSubscribe, detail.clone());
     engine.note(EventKind::Feed, detail);
-    tokio::time::sleep(Duration::from_secs(seconds as u64)).await;
+    tokio::time::sleep(crate::market::clock::wait_of(seconds)).await;
 }

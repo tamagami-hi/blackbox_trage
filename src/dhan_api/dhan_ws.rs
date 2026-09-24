@@ -55,9 +55,9 @@ pub(crate) async fn ws_dhan_connection(
     let generation = market.begin_generation();
     let since = Instant::now();
     let origin_ms = now_millis();
-    let closing = tokio::time::sleep(Duration::from_secs(
-        session::seconds_until_feed_close(clock::now_seconds()).max(0) as u64,
-    ));
+    let closing = tokio::time::sleep(clock::wait_of(session::seconds_until_feed_close(
+        clock::now_seconds(),
+    )));
     tokio::pin!(closing);
     state.feed_generation(generation, market.coverage(), origin_ms);
     let spots = market.spot_subscriptions();
