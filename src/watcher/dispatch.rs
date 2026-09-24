@@ -72,6 +72,7 @@ impl Dispatch {
             execution: self.execution,
             card: self.card,
             profile_revision: self.profile_revision,
+            tick_at: None,
         })
     }
 

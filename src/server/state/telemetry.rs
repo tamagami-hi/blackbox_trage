@@ -136,6 +136,7 @@ impl EngineState {
                 remaining_edge: format_rupees(signal.remaining_edge),
             })
             .collect();
+        let signalled = outcome.signalled_us.clone();
         let first_seen = self
             .missed
             .lock()
@@ -148,6 +149,9 @@ impl EngineState {
             }
             if let Some(micros) = stats.evaluation_us {
                 snapshot.latency.record_universe_scan(micros);
+            }
+            for micros in &signalled {
+                snapshot.latency.record_tick_to_signal(*micros);
             }
             let view = &mut snapshot.evaluation;
             view.band = selector.band;

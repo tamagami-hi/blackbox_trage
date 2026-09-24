@@ -15,16 +15,6 @@ function measured(millis: number | null): Metric<number> {
 }
 
 function stages(latency: LatencyView, frontend: Measurement): [string, Measurement[]][] {
-  const overall: Measurement = {
-    label: "overall total",
-    note: "not built; independent stages are never summed, because their p99s do not add",
-    last: NOT_BUILT,
-    p50: NOT_BUILT,
-    p95: NOT_BUILT,
-    p99: NOT_BUILT,
-    max: NOT_BUILT,
-    samples: 0,
-  };
   return [
     ["Feed", [latency.sweep_interval, latency.frame_interval]],
     ["Selector", [latency.selector_pass]],
@@ -41,7 +31,7 @@ function stages(latency: LatencyView, frontend: Measurement): [string, Measureme
       ],
     ],
     ["Console", [frontend]],
-    ["End to end", [overall]],
+    ["End to end", [latency.tick_to_signal, latency.tick_to_established]],
   ];
 }
 
@@ -114,7 +104,7 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
       aside={
         <Hint
           label="p50 and p99"
-          text="Both are taken over the samples counted in the last column, not over a window of time. p99 is the boundary only one sample in a hundred is worse than, not the worst one seen. Each stage is measured on its own, in the order the stream flows through it."
+          text="Both are taken over the samples counted in the last column, not over a window of time. p99 is the boundary only one sample in a hundred is worse than, not the worst one seen. Each stage is measured on its own, in the order the stream flows through it. The two end-to-end rows run from the newest websocket frame in the snapshot the Watcher priced, to the entry being queued for the Executioner and to the box being established; they are measured, never summed from the stages."
           dwell={250}
         />
       }

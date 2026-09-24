@@ -366,10 +366,18 @@ pub(crate) async fn run(
         let reconciling = Instant::now();
         selector.reconcile(&snapshot);
         watcher.note_selector(elapsed_us(reconciling));
-        let outcome = watcher.evaluate_latest(&snapshot, selector.plan(), since, state);
+        let mut outcome = watcher.evaluate_latest(&snapshot, selector.plan(), since, state);
+        let tick_at = snapshot
+            .newest_update_us
+            .map(|at| since + Duration::from_micros(at));
         for candidate in &outcome.proposals {
-            if let Some(order) = dispatch.entry(&snapshot, candidate) {
-                dispatch.send(Command::Enter(Box::new(order)));
+            if let Some(mut order) = dispatch.entry(&snapshot, candidate) {
+                order.tick_at = tick_at;
+                if dispatch.send(Command::Enter(Box::new(order)))
+                    && let Some(tick_at) = tick_at
+                {
+                    outcome.signalled_us.push(elapsed_us(tick_at));
+                }
             }
         }
         for signal in &outcome.exits {

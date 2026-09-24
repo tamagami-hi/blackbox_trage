@@ -28,6 +28,8 @@ fn every_series_is_now_wired_so_an_empty_ring_reads_as_waiting_not_unbuilt() {
         view.order_first_fill,
         view.order_final_fill,
         view.backend,
+        view.tick_to_signal,
+        view.tick_to_established,
     ] {
         assert_eq!(
             measurement.last.capability,
@@ -216,7 +218,14 @@ fn the_selector_and_margin_rows_keep_their_own_samples() {
     assert_eq!(view.margin_call.last.value, Some(61_000));
     assert_eq!(view.universe_scan.samples, 0);
 
+    latency.record_tick_to_signal(900);
+    latency.record_tick_to_established(40_000);
+    assert_eq!(latency.view().tick_to_signal.samples, 1);
+    assert_eq!(latency.view().tick_to_established.last.value, Some(40_000));
+
     latency.clear();
+    assert_eq!(latency.view().tick_to_signal.samples, 0);
+    assert_eq!(latency.view().tick_to_established.samples, 0);
     assert_eq!(latency.view().selector_pass.samples, 0);
     assert_eq!(latency.view().margin_call.samples, 0);
 }

@@ -212,3 +212,68 @@ fn realised_profit_and_loss_move_the_budget_only_as_the_profile_allows() {
         assert_eq!(watcher.budget().base, Money::from_rupees(100_000));
     }
 }
+
+#[tokio::test]
+async fn the_loop_times_an_entry_from_its_tick_to_the_moment_it_is_queued() {
+    let mut base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    let (line, mut queue) = crate::execution::line::CommandLine::new(8);
+    let mut watcher = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        generous_margin_settings(),
+        running(),
+        crate::margin::admission::detached(),
+        nothing_exposed(),
+        line.clone(),
+    );
+    funded(&mut watcher, &base, &selector);
+    let since = Instant::now()
+        .checked_sub(std::time::Duration::from_millis(3))
+        .expect("the clock is past three milliseconds");
+    base.newest_update_us = Some(0);
+    base.sequence = 6;
+    let (snapshots, feed) = watch::channel(Arc::new(base));
+    let dispatch = crate::watcher::dispatch::Dispatch {
+        commands: line,
+        ..idle_dispatch()
+    };
+    let (published, mut reports) = watch::channel(Vec::<u64>::new());
+
+    let loop_task = tokio::spawn(run(
+        feed,
+        std::time::Duration::from_millis(20),
+        watcher,
+        selector,
+        since,
+        dispatch,
+        move |outcome, _, _, _, _| {
+            if !outcome.signalled_us.is_empty() {
+                published.send_replace(outcome.signalled_us.clone());
+            }
+        },
+    ));
+
+    tokio::time::timeout(std::time::Duration::from_secs(2), reports.changed())
+        .await
+        .expect("a pass signals within two seconds")
+        .expect("the loop publishes");
+    let samples = reports.borrow_and_update().clone();
+    assert_eq!(samples.len(), 1, "one entry was queued, so one sample");
+    assert!(
+        samples[0] >= 3_000,
+        "the sample runs from the tick three milliseconds back: {} µs",
+        samples[0]
+    );
+    let queued = queue.try_recv().expect("the entry is on the queue");
+    let Command::Enter(order) = queued.command else {
+        panic!("the queued command is the entry");
+    };
+    assert_eq!(
+        order.tick_at,
+        Some(since),
+        "the order carries its tick so the executioner can time the establishment"
+    );
+
+    drop(snapshots);
+    loop_task.await.expect("the loop ends when the feed does");
+}

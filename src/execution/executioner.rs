@@ -58,6 +58,7 @@ pub(crate) struct ExecutionReport {
     pub(crate) unresolved: Vec<HeldBox>,
     pub(crate) timings: Vec<(LegStage, u64)>,
     pub(crate) backend: Vec<u64>,
+    pub(crate) established: Vec<u64>,
 }
 
 #[derive(Debug)]
@@ -105,6 +106,7 @@ impl Executioner {
             sequence: highest_sequence(&book, day),
             timings: Vec::new(),
             backend: Vec::new(),
+            established: Vec::new(),
         };
         let mut owner = Self {
             journal,
@@ -128,6 +130,7 @@ impl Executioner {
         ExecutionReport {
             timings: self.session.drain_timings(),
             backend: self.session.drain_backend(),
+            established: self.session.drain_established(),
             stats: self.stats,
             residual: self
                 .exposure
@@ -220,7 +223,12 @@ impl Executioner {
         let (_, outcome) =
             enter(&mut self.journal, &mut self.book, &mut self.session, order).await?;
         match outcome {
-            EntryOutcome::Established => self.stats.entries_established += 1,
+            EntryOutcome::Established => {
+                self.stats.entries_established += 1;
+                if let Some(tick_at) = order.tick_at {
+                    self.session.note_established(tick_at);
+                }
+            }
             EntryOutcome::Aborted { .. } => self.stats.entries_aborted += 1,
         }
         Ok(())

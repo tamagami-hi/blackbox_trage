@@ -107,3 +107,30 @@ fn the_missed_count_follows_the_day_and_forgets_at_the_reset() {
         "a new day counts the same box again"
     );
 }
+
+#[test]
+fn both_end_to_end_rows_land_in_their_own_rings() {
+    let engine = EngineState::new();
+    let outcome = Evaluation {
+        signalled_us: vec![830, 910],
+        ..Evaluation::default()
+    };
+    engine.watcher_evaluated(
+        Arm::DepthAware,
+        WatcherStats::default(),
+        SelectorSummary::default(),
+        &outcome,
+        budget(),
+        None,
+    );
+    engine.execution_progress(&crate::execution::executioner::ExecutionReport {
+        established: vec![41_000],
+        ..crate::execution::executioner::ExecutionReport::default()
+    });
+
+    let view = engine.snapshot().latency.view();
+    assert_eq!(view.tick_to_signal.samples, 2);
+    assert_eq!(view.tick_to_signal.last.value, Some(910));
+    assert_eq!(view.tick_to_established.last.value, Some(41_000));
+    assert_eq!(view.backend.samples, 0);
+}

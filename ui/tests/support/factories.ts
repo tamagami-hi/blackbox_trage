@@ -352,6 +352,8 @@ export function metrics(overrides: Partial<MetricsView> = {}): MetricsView {
       order_first_fill: measurement("leg first fill"),
       order_final_fill: measurement("leg final fill"),
       backend: measurement("command round trip"),
+      tick_to_signal: measurement("tick to signal"),
+      tick_to_established: measurement("tick to established"),
     },
     limits: {
       trading_day: "2026-09-21",

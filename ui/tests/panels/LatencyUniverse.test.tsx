@@ -31,6 +31,9 @@ describe("the latency universe", () => {
       "Console",
       "End to end",
     ]);
+    const ends = screen.getByText("End to end").closest("tbody") as HTMLElement;
+    expect(within(ends).getByText("tick to signal")).toBeInTheDocument();
+    expect(within(ends).getByText("tick to established")).toBeInTheDocument();
   });
 
   it("says why the margin sweep is not built instead of showing an empty measurement", () => {

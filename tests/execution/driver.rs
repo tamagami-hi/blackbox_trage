@@ -15,6 +15,7 @@ fn session() -> Session {
         sequence: 0,
         timings: Vec::new(),
         backend: Vec::new(),
+        established: Vec::new(),
     }
 }
 

@@ -21,6 +21,7 @@ fn report(open: Vec<HeldBox>) -> ExecutionReport {
         unresolved: Vec::new(),
         timings: Vec::new(),
         backend: Vec::new(),
+        established: Vec::new(),
     }
 }
 

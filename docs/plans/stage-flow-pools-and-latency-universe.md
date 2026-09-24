@@ -316,6 +316,8 @@ point. Rows are never summed, because independent p99s do not add up (§16 of th
 | Executioner | **command round trip** | the command is taken off the queue | its outcome is journaled and published | our own fsyncs. There is no broker in paper. Live, this is placement to confirmation |
 | Executioner | leg dispatch, acknowledgement, first fill, final fill | the leg's dispatch begins | each boundary | cumulative, not disjoint (§5c of the handoff). Kept because Phase 6's gate needs them |
 | Console | frontend update | a frame is published | the console renders it | across two clocks, so an estimate |
+| End to end | **tick to signal** | the newest websocket frame in the snapshot the Watcher priced | the entry command is queued for the Executioner | one sample per entry queued; it spans the capture floor, the Watcher's scheduling, the Selector, the evaluation and dispatch |
+| End to end | **tick to established** | the same frame, carried on the entry order | the Executioner journals the box established | one sample per box established, none for an abort; in paper it adds our fsyncs, live it adds the broker |
 
 The panel groups rows under their stage, so the page reads in the order the stream flows.
 

@@ -137,6 +137,7 @@ pub(crate) struct Evaluation {
     pub(crate) reserved_this_pass: Money,
     pub(crate) exits: Vec<ExitSignal>,
     pub(crate) missed: Vec<MissedBox>,
+    pub(crate) signalled_us: Vec<u64>,
     pub(crate) newest_update_age_us: Option<u64>,
 }
 

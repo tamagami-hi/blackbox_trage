@@ -221,6 +221,8 @@ export interface LatencyView {
   order_first_fill: Measurement;
   order_final_fill: Measurement;
   backend: Measurement;
+  tick_to_signal: Measurement;
+  tick_to_established: Measurement;
 }
 
 export type LimitSource = "documented" | "observed";

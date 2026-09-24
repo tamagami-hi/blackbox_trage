@@ -52,6 +52,7 @@ fn order(direction: Direction) -> EntryOrder {
         execution: settings(),
         card: DHAN_NSE_OPTIONS,
         profile_revision: Some(3),
+        tick_at: None,
     }
 }
 

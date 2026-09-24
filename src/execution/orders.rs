@@ -95,6 +95,7 @@ pub(crate) struct EntryOrder {
     pub(crate) execution: ExecutionSettings,
     pub(crate) card: RateCard,
     pub(crate) profile_revision: Option<u64>,
+    pub(crate) tick_at: Option<std::time::Instant>,
 }
 
 #[derive(Clone, Copy, Debug)]

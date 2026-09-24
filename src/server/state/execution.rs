@@ -173,12 +173,16 @@ impl EngineState {
         let unresolved = held(&report.unresolved);
         let timings = report.timings.clone();
         let backend = report.backend.clone();
+        let established = report.established.clone();
         self.update(move |snapshot, now| {
             for (stage, micros) in &timings {
                 snapshot.latency.record_leg(*stage, *micros);
             }
             for micros in &backend {
                 snapshot.latency.record_backend(*micros);
+            }
+            for micros in &established {
+                snapshot.latency.record_tick_to_established(*micros);
             }
             announce(snapshot, &stats, now);
             let view = &mut snapshot.execution;

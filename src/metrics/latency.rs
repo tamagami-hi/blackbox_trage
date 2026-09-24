@@ -119,6 +119,8 @@ pub(crate) struct Latency {
     order_first_fill: Ring,
     order_final_fill: Ring,
     backend: Ring,
+    tick_to_signal: Ring,
+    tick_to_established: Ring,
 }
 
 impl Latency {
@@ -155,6 +157,14 @@ impl Latency {
         self.backend.record(micros);
     }
 
+    pub(crate) fn record_tick_to_signal(&mut self, micros: u64) {
+        self.tick_to_signal.record(micros);
+    }
+
+    pub(crate) fn record_tick_to_established(&mut self, micros: u64) {
+        self.tick_to_established.record(micros);
+    }
+
     pub(crate) fn frame_interval_p50(&self) -> Option<u64> {
         self.frame_interval.percentile(50)
     }
@@ -170,6 +180,8 @@ impl Latency {
         self.order_first_fill.clear();
         self.order_final_fill.clear();
         self.backend.clear();
+        self.tick_to_signal.clear();
+        self.tick_to_established.clear();
     }
 
     pub(crate) fn view(&self) -> LatencyView {
@@ -200,6 +212,11 @@ impl Latency {
                 &self.order_final_fill,
             ),
             backend: Measurement::from_ring("command round trip", &self.backend),
+            tick_to_signal: Measurement::from_ring("tick to signal", &self.tick_to_signal),
+            tick_to_established: Measurement::from_ring(
+                "tick to established",
+                &self.tick_to_established,
+            ),
         }
     }
 }
@@ -217,6 +234,8 @@ pub(crate) struct LatencyView {
     pub(crate) order_first_fill: Measurement,
     pub(crate) order_final_fill: Measurement,
     pub(crate) backend: Measurement,
+    pub(crate) tick_to_signal: Measurement,
+    pub(crate) tick_to_established: Measurement,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

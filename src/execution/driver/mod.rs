@@ -39,6 +39,7 @@ pub(crate) struct Session {
     pub(crate) sequence: u64,
     pub(crate) timings: Vec<(LegStage, u64)>,
     pub(crate) backend: Vec<u64>,
+    pub(crate) established: Vec<u64>,
 }
 
 impl Session {
@@ -61,6 +62,14 @@ impl Session {
 
     pub(crate) fn drain_backend(&mut self) -> Vec<u64> {
         std::mem::take(&mut self.backend)
+    }
+
+    pub(crate) fn note_established(&mut self, tick_at: Instant) {
+        self.established.push(elapsed_us(tick_at));
+    }
+
+    pub(crate) fn drain_established(&mut self) -> Vec<u64> {
+        std::mem::take(&mut self.established)
     }
 }
 

@@ -199,3 +199,52 @@ async fn the_watcher_budget_follows_an_entry_and_its_close_as_the_profile_says()
     );
     drop(bench.scratch);
 }
+
+#[tokio::test]
+async fn an_established_box_reports_how_long_after_its_tick_it_was_established() {
+    let mut bench = bench().await;
+    let mut placed = order(&entry_book()).expect("the fixture prices");
+    let tick_at = std::time::Instant::now()
+        .checked_sub(std::time::Duration::from_millis(5))
+        .expect("the clock is past five milliseconds");
+    placed.tick_at = Some(tick_at);
+    bench
+        .executioner
+        .take(Ticketed {
+            ticket: 1,
+            command: Command::Enter(Box::new(placed)),
+        })
+        .await;
+
+    let report = bench.executioner.report();
+    assert_eq!(report.stats.entries_established, 1);
+    assert_eq!(report.established.len(), 1);
+    assert!(
+        report.established[0] >= 5_000,
+        "the sample runs from the tick, not from the command: {} µs",
+        report.established[0]
+    );
+    assert!(
+        bench.executioner.report().established.is_empty(),
+        "a sample is handed over once"
+    );
+
+    let mut aborted = order(&entry_book()).expect("the fixture prices");
+    let thin = thin_book();
+    aborted.proposal.legs = std::array::from_fn(|at| {
+        let mut leg = aborted.proposal.legs[at];
+        leg.depth = thin[at].depth;
+        leg
+    });
+    aborted.proposal.identity.box_key = "THIN|2026-10-29|1|2|long".to_owned();
+    aborted.tick_at = Some(tick_at);
+    bench
+        .executioner
+        .accept(Command::Enter(Box::new(aborted)))
+        .await;
+    assert!(
+        bench.executioner.report().established.is_empty(),
+        "an entry that did not establish is not a trade executed"
+    );
+    drop(bench.scratch);
+}

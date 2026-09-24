@@ -27,6 +27,7 @@ pub(super) fn session() -> Session {
         sequence: 0,
         timings: Vec::new(),
         backend: Vec::new(),
+        established: Vec::new(),
     }
 }
 
@@ -53,6 +54,7 @@ pub(super) fn order(quotes: &[LegQuote; BOX_LEGS]) -> Result<EntryOrder> {
         execution: execution(),
         card: DHAN_NSE_OPTIONS,
         profile_revision: None,
+        tick_at: None,
     })
 }
 
