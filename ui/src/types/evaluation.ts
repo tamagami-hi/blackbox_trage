@@ -62,6 +62,13 @@ export interface WatcherView {
   authoritative_budget: string | null;
   committed_margin: string | null;
   reserved_this_pass: string;
+  in_flight_entries: number;
+  in_flight_exits: number;
+  in_flight_unwinds: number;
+  in_flight_margin: string | null;
+  duplicate_in_flight: number;
+  exits_held: number;
+  commands_dropped: number;
   proposals_detail: ProposalView[];
   exits_detail: ExitSignalView[];
 }

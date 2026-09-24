@@ -55,6 +55,29 @@ describe("live evaluation beside the controls", () => {
     expect(screen.queryByText(/no profile revision is active/)).not.toBeInTheDocument();
   });
 
+  it("shows what is in flight between the watcher and the executioner", () => {
+    withWatcher({
+      in_flight_entries: 2,
+      in_flight_margin: "90000.00",
+      in_flight_exits: 1,
+      exits_held: 1,
+      commands_dropped: 3,
+    });
+    render(<LiveEvaluation />);
+
+    expect(screen.getByText("entries sent, not yet processed").nextSibling).toHaveTextContent("2");
+    expect(screen.getByText("margin they hold").nextSibling).toHaveTextContent("90000.00");
+    expect(screen.getByText("exit signals held back as already sent").nextSibling).toHaveTextContent("1");
+    expect(screen.getByText("commands dropped on a full queue").nextSibling).toHaveTextContent("3");
+  });
+
+  it("refuses to read an unreadable in-flight margin as zero", () => {
+    withWatcher({ in_flight_margin: null });
+    render(<LiveEvaluation />);
+
+    expect(screen.getByText("unreadable, so no entry is admitted")).toBeInTheDocument();
+  });
+
   it("marks which arm is authorising without hiding the other", () => {
     withWatcher({
       authorising_arm: "depth_aware",

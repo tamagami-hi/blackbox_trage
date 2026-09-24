@@ -374,6 +374,39 @@ fn a_budget_that_fits_one_box_funds_one_underlying_and_stops_the_rest() {
 }
 
 #[test]
+fn margin_already_in_flight_is_not_spent_a_second_time() {
+    let snapshot = crate::watcher::support::snapshot_of(3, 5, 500, &box_ladder);
+    let selector = planned(&snapshot, ScanBand::Two);
+    let plan = selector.plan().expect("a plan");
+    let settings = config(ScanBand::Two, true, -1_000_000);
+    let mut scratch = Scratch::default();
+    let mut admission =
+        crate::watcher::support::primed_admission_at(&snapshot, plan, &settings, 60_000, 100_000);
+    admission.in_flight = crate::execution::line::InFlight {
+        margin: Some(Money::from_rupees(60_000)),
+        ..crate::execution::line::InFlight::default()
+    };
+
+    let outcome = evaluate(
+        &snapshot,
+        plan,
+        &settings,
+        &mut scratch,
+        &mut admission.state(),
+        &nothing_live(),
+        1_000,
+    );
+
+    assert!(outcome.depth.qualified > 0, "the economics qualify");
+    assert!(
+        outcome.proposals.is_empty(),
+        "sixty thousand already sent leaves forty, and no box here costs less than sixty"
+    );
+    assert_eq!(outcome.admission.admitted, 0);
+    assert!(outcome.admission.insufficient_headroom > 0);
+}
+
+#[test]
 fn only_the_emitted_proposal_reserves_not_every_candidate_that_passed_admission() {
     let snapshot = snapshot_with(5, 500, &box_ladder);
     let selector = planned(&snapshot, ScanBand::Two);
@@ -412,8 +445,15 @@ fn only_the_emitted_proposal_reserves_not_every_candidate_that_passed_admission(
 
 #[test]
 fn the_evaluator_reaches_no_broker_and_no_clock_of_its_own() {
-    let source = include_str!("../../src/watcher/evaluator.rs");
+    for source in [
+        include_str!("../../src/watcher/evaluator.rs"),
+        include_str!("../../src/watcher/pairs.rs"),
+    ] {
+        pure(source);
+    }
+}
 
+fn pure(source: &str) {
     for forbidden in [
         "await",
         "reqwest",

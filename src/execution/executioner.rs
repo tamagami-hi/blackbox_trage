@@ -9,6 +9,7 @@ use super::boxes::{BoxRecord, BoxState};
 use super::carry;
 use super::driver::{EntryOutcome, Session, enter, exit, unwind};
 use super::journal::{Journal, Replay};
+use super::line::Ticketed;
 use super::orders::{
     Command, EntryOrder, ExitOrder, Exposure, HeldPosition, ResidualBox, UnwindOrder,
 };
@@ -68,6 +69,7 @@ pub(crate) struct Executioner {
     reservations: watch::Sender<Arc<Reservations>>,
     exposure: watch::Sender<Arc<Exposure>>,
     requested: BTreeSet<Arc<str>>,
+    processed: u64,
     stats: ExecutionStats,
 }
 
@@ -112,6 +114,7 @@ impl Executioner {
             reservations,
             exposure,
             requested: BTreeSet::new(),
+            processed: 0,
             stats: ExecutionStats {
                 mode,
                 ..ExecutionStats::default()
@@ -137,6 +140,11 @@ impl Executioner {
             open: self.book.open().map(HeldBox::of).collect(),
             unresolved: self.book.unresolved().map(HeldBox::of).collect(),
         }
+    }
+
+    async fn take(&mut self, queued: Ticketed) {
+        self.processed = queued.ticket;
+        self.accept(queued.command).await;
     }
 
     async fn accept(&mut self, command: Command) {
@@ -335,6 +343,7 @@ impl Executioner {
             positions,
             residual,
             live_keys: self.live_keys(),
+            processed: self.processed,
             live: self
                 .book
                 .iter()
@@ -374,16 +383,16 @@ fn highest_sequence(book: &Book, day: &str) -> u64 {
 
 pub(crate) async fn run(
     mut executioner: Executioner,
-    mut commands: mpsc::Receiver<Command>,
+    mut commands: mpsc::Receiver<Ticketed>,
     mut publish: impl FnMut(&ExecutionReport),
 ) {
     publish(&executioner.report());
-    while let Some(command) = commands.recv().await {
-        executioner.accept(command).await;
+    while let Some(queued) = commands.recv().await {
+        executioner.take(queued).await;
         publish(&executioner.report());
     }
 }
 
 #[cfg(test)]
-#[path = "../../tests/execution/executioner.rs"]
+#[path = "../../tests/execution/executioner/mod.rs"]
 mod tests;

@@ -62,6 +62,7 @@ pub(crate) fn run() -> Result<()> {
     let nothing_live = crate::execution::orders::Exposure::default();
     let mut margin = MarginCache::default();
     let reservations = Reservations::default();
+    let in_flight = crate::execution::line::InFlight::default();
     let budget = effective(&bench_margin_settings(), Ledger::default(), None);
     let mut ring = Ring::default();
     let mut last = None;
@@ -72,6 +73,7 @@ pub(crate) fn run() -> Result<()> {
             margin: &mut margin,
             committed: &reservations,
             budget: &budget,
+            in_flight: &in_flight,
         };
         let outcome = evaluate(
             &snapshot,

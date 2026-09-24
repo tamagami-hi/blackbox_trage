@@ -3,6 +3,7 @@ use super::*;
 use tokio::sync::watch;
 
 use crate::control::authority::Drain;
+use crate::execution::orders::Command;
 use crate::strategy::selector::ScanBand;
 use crate::watcher::support::{
     LOT, box_ladder, config, generous_margin_settings, idle_dispatch, nothing_exposed, planned,
@@ -17,6 +18,7 @@ fn five_snapshots_published_before_one_evaluation_leave_no_backlog() {
         running(),
         crate::margin::admission::detached(),
         nothing_exposed(),
+        crate::execution::line::detached(),
     );
     let base = snapshot_with(5, 500, &box_ladder);
     let selector = planned(&base, ScanBand::Two);
@@ -54,6 +56,7 @@ fn consecutive_snapshots_coalesce_nothing() {
         running(),
         crate::margin::admission::detached(),
         nothing_exposed(),
+        crate::execution::line::detached(),
     );
     let base = snapshot_with(5, 500, &box_ladder);
     let selector = planned(&base, ScanBand::Two);
@@ -77,6 +80,7 @@ fn an_unconfigured_selector_still_evaluates_the_heartbeat_and_counts_the_skip() 
         running(),
         crate::margin::admission::detached(),
         nothing_exposed(),
+        crate::execution::line::detached(),
     );
     let base = snapshot_with(5, 500, &box_ladder);
     let since = Instant::now();
@@ -100,6 +104,7 @@ fn a_heartbeat_is_counted_apart_from_an_update_driven_evaluation() {
         running(),
         crate::margin::admission::detached(),
         nothing_exposed(),
+        crate::execution::line::detached(),
     );
     watcher.note_heartbeat();
     watcher.note_heartbeat();
@@ -115,6 +120,7 @@ fn the_scan_duration_is_measured_on_every_evaluation() {
         running(),
         crate::margin::admission::detached(),
         nothing_exposed(),
+        crate::execution::line::detached(),
     );
     let base = snapshot_with(7, 500, &box_ladder);
     let selector = planned(&base, ScanBand::Three);
@@ -138,6 +144,7 @@ async fn the_loop_ends_when_the_publisher_goes_away() {
         running(),
         crate::margin::admission::detached(),
         nothing_exposed(),
+        crate::execution::line::detached(),
     );
     let selector = planned(&base, ScanBand::Two);
 
@@ -174,6 +181,7 @@ fn a_second_evaluation_over_the_same_snapshot_is_not_starved_by_the_first() {
         running(),
         crate::margin::admission::detached(),
         nothing_exposed(),
+        crate::execution::line::detached(),
     );
 
     funded(&mut watcher, &base, &selector);
@@ -217,6 +225,7 @@ fn twenty_evaluations_leave_the_committed_ledger_untouched() {
         running(),
         crate::margin::admission::detached(),
         nothing_exposed(),
+        crate::execution::line::detached(),
     );
     funded(&mut watcher, &base, &selector);
 
@@ -249,6 +258,7 @@ fn a_reconnect_cannot_free_margin_the_journal_still_holds() {
         running(),
         committed.clone(),
         nothing_exposed(),
+        crate::execution::line::detached(),
     );
     funded(&mut before, &base, &selector);
     let _ = before.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
@@ -263,6 +273,7 @@ fn a_reconnect_cannot_free_margin_the_journal_still_holds() {
         running(),
         committed,
         nothing_exposed(),
+        crate::execution::line::detached(),
     );
     funded(&mut after, &base, &selector);
     let _ = after.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
@@ -289,6 +300,7 @@ fn a_margin_release_reaches_the_watcher_without_rebuilding_it() {
         running(),
         committed,
         nothing_exposed(),
+        crate::execution::line::detached(),
     );
     funded(&mut watcher, &base, &selector);
     let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
@@ -316,6 +328,7 @@ fn exposed(
         positions,
         residual: Vec::new(),
         live_keys: live.iter().map(|key| Arc::from(*key)).collect(),
+        processed: 0,
     };
     watch::channel(Arc::new(exposure))
 }
@@ -358,6 +371,7 @@ fn a_published_position_is_monitored_once_its_contracts_are_found() {
         running(),
         crate::margin::admission::detached(),
         exposure,
+        crate::execution::line::detached(),
     );
     funded(&mut watcher, &base, &selector);
     let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
@@ -384,6 +398,7 @@ fn a_position_whose_contracts_left_the_universe_is_not_monitored_against_the_wro
         running(),
         crate::margin::admission::detached(),
         exposure,
+        crate::execution::line::detached(),
     );
     funded(&mut watcher, &base, &selector);
     let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
@@ -406,6 +421,7 @@ fn a_box_that_is_already_live_is_not_proposed_again() {
         running(),
         crate::margin::admission::detached(),
         nothing_exposed(),
+        crate::execution::line::detached(),
     );
     funded(&mut watcher, &base, &selector);
     let first = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
@@ -418,6 +434,7 @@ fn a_box_that_is_already_live_is_not_proposed_again() {
         running(),
         crate::margin::admission::detached(),
         exposure,
+        crate::execution::line::detached(),
     );
     funded(&mut aware, &base, &selector);
     let second = aware.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
@@ -444,6 +461,7 @@ fn a_stopped_engine_evaluates_nothing_and_leaves_no_backlog_behind_it() {
         guard,
         crate::margin::admission::detached(),
         nothing_exposed(),
+        crate::execution::line::detached(),
     );
     let base = snapshot_with(5, 500, &box_ladder);
     let selector = planned(&base, ScanBand::Two);
@@ -500,6 +518,7 @@ async fn the_loop_proposes_nothing_until_the_engine_switch_lets_it() {
         guard,
         crate::margin::admission::detached(),
         nothing_exposed(),
+        crate::execution::line::detached(),
     );
     let base = snapshot_with(5, 500, &box_ladder);
     let selector = planned(&base, ScanBand::Two);
@@ -507,7 +526,7 @@ async fn the_loop_proposes_nothing_until_the_engine_switch_lets_it() {
     let evaluated = watcher.stats().evaluations;
 
     let (snapshots, feed) = watch::channel(Arc::new(base.clone()));
-    let (commands, mut queue) = tokio::sync::mpsc::channel(8);
+    let (commands, mut queue) = crate::execution::line::CommandLine::new(8);
     let dispatch = crate::watcher::dispatch::Dispatch {
         commands,
         ..idle_dispatch()
@@ -576,6 +595,7 @@ fn a_draining_engine_proposes_nothing_and_keeps_signalling_exits() {
         running(),
         crate::margin::admission::detached(),
         exposure,
+        crate::execution::line::detached(),
     );
     funded(&mut watcher, &base, &selector);
 
@@ -618,5 +638,175 @@ fn a_draining_engine_proposes_nothing_and_keeps_signalling_exits() {
         watcher.stats().skipped_unconfigured,
         0,
         "a drain is not the same fact as an unconfigured profile"
+    );
+}
+
+fn processed(
+    published: &watch::Sender<Arc<crate::execution::orders::Exposure>>,
+    positions: Vec<crate::execution::orders::HeldPosition>,
+    ticket: u64,
+) {
+    published.send_replace(Arc::new(crate::execution::orders::Exposure {
+        positions,
+        processed: ticket,
+        ..crate::execution::orders::Exposure::default()
+    }));
+}
+
+#[test]
+fn a_queued_entry_is_not_proposed_again_and_its_margin_stays_held() {
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    let (published, exposure) = exposed(Vec::new(), &[]);
+    let (line, _queue) = crate::execution::line::CommandLine::new(8);
+    let mut watcher = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        generous_margin_settings(),
+        running(),
+        crate::margin::admission::detached(),
+        exposure,
+        line.clone(),
+    );
+    funded(&mut watcher, &base, &selector);
+    let dispatch = crate::watcher::dispatch::Dispatch {
+        commands: line,
+        ..idle_dispatch()
+    };
+
+    let first = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+    assert_eq!(first.proposals.len(), 1);
+    let order = dispatch
+        .entry(&base, &first.proposals[0])
+        .expect("the proposal prices");
+    let margin = order.margin.amount;
+    assert!(dispatch.send(Command::Enter(Box::new(order))));
+
+    let second = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+    assert!(
+        second.proposals.is_empty(),
+        "a box whose entry is still queued must not be sent a second time"
+    );
+    assert_eq!(second.duplication.in_flight, 1);
+    assert_eq!(watcher.stats().in_flight_entries, 1);
+    assert_eq!(watcher.stats().in_flight_margin, Some(margin));
+
+    processed(&published, Vec::new(), 1);
+    let third = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+    assert_eq!(
+        third.proposals.len(),
+        1,
+        "processed and not on the book means it failed flat, so it is evaluated again"
+    );
+    assert_eq!(watcher.stats().in_flight_entries, 0);
+    assert_eq!(watcher.stats().in_flight_margin, Some(Money::ZERO));
+}
+
+#[test]
+fn an_exit_is_signalled_once_while_its_command_is_queued() {
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    let (published, exposure) = exposed(vec![held_at(&base, 0)], &[]);
+    let (line, _queue) = crate::execution::line::CommandLine::new(8);
+    let mut watcher = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        generous_margin_settings(),
+        running(),
+        crate::margin::admission::detached(),
+        exposure,
+        line.clone(),
+    );
+    let dispatch = crate::watcher::dispatch::Dispatch {
+        commands: line,
+        ..idle_dispatch()
+    };
+
+    let first = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+    assert_eq!(
+        first.exits.len(),
+        1,
+        "the held box meets its exit on this book"
+    );
+    assert!(dispatch.send(Command::Exit(Box::new(dispatch.exit(&first.exits[0])))));
+
+    for _ in 0..3 {
+        let queued =
+            watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+        assert!(
+            queued.exits.is_empty(),
+            "every pass while the exit is queued used to send it again"
+        );
+        assert_eq!(watcher.stats().exits_held, 1);
+        assert_eq!(watcher.stats().in_flight_exits, 1);
+    }
+
+    processed(&published, vec![held_at(&base, 0)], 1);
+    let after = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+    assert_eq!(
+        after.exits.len(),
+        1,
+        "processed and still open means the exit did not take, so it is signalled afresh"
+    );
+    assert_eq!(watcher.stats().exits_held, 0);
+}
+
+#[test]
+fn an_unwind_is_sent_once_while_its_command_is_queued() {
+    use crate::execution::orders::{Exposure, ResidualBox};
+    use crate::strategy::depth::Side;
+
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    let held = held_at(&base, 0);
+    let residual = ResidualBox {
+        intent: Arc::clone(&held.intent),
+        security_ids: held.security_ids,
+        opened_sides: [Side::Buy, Side::Sell, Side::Buy, Side::Sell],
+        residual_units: [LOT, 0, 0, 0],
+        requested: true,
+    };
+    let stranded = |ticket: u64| {
+        Arc::new(Exposure {
+            residual: vec![residual.clone()],
+            processed: ticket,
+            ..Exposure::default()
+        })
+    };
+    let (published, exposure) = watch::channel(stranded(0));
+    let (line, _queue) = crate::execution::line::CommandLine::new(8);
+    let mut watcher = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        generous_margin_settings(),
+        running(),
+        crate::margin::admission::detached(),
+        exposure,
+        line.clone(),
+    );
+    let dispatch = crate::watcher::dispatch::Dispatch {
+        commands: line,
+        ..idle_dispatch()
+    };
+
+    let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+    let wanted = watcher.unwindable(&dispatch);
+    assert_eq!(wanted.len(), 1, "a requested residual is unwound");
+    let (stuck, legs) = &wanted[0];
+    let order = dispatch
+        .unwind(&base, stuck, *legs)
+        .expect("the residual prices");
+    assert!(dispatch.send(Command::Unwind(Box::new(order))));
+
+    let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+    assert!(
+        watcher.unwindable(&dispatch).is_empty(),
+        "the same unwind must not be queued again behind itself"
+    );
+    assert_eq!(watcher.stats().in_flight_unwinds, 1);
+
+    published.send_replace(stranded(1));
+    let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+    assert_eq!(
+        watcher.unwindable(&dispatch).len(),
+        1,
+        "processed and still stranded means another attempt is due"
     );
 }

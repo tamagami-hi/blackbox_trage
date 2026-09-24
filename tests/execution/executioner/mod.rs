@@ -812,48 +812,4 @@ async fn an_unwind_dispatches_only_the_legs_it_offsets() {
     drop(bench.scratch);
 }
 
-#[tokio::test]
-async fn an_exit_that_fills_some_legs_offsets_them_and_prices_what_they_cost() {
-    let mut bench = bench().await;
-    bench.executioner.accept(entry(&entry_book())).await;
-    let held = bench.exposure.borrow_and_update().positions[0].clone();
-    let Command::Exit(mut order) = closing_order(&held.intent, &held.position) else {
-        panic!("the fixture builds an exit");
-    };
-    order.quotes[2] = crate::dhan_api::feed_packets::Depth::default();
-    bench.executioner.accept(Command::Exit(order)).await;
-
-    let stats = bench.executioner.report().stats;
-    assert_eq!(stats.exits_accepted, 1);
-    assert_eq!(stats.exits_settled, 0);
-    assert_eq!(stats.failures, 0);
-    assert_eq!(stats.unresolved_boxes, 1);
-
-    let quantity = held.position.quantity.units();
-    let record = bench
-        .executioner
-        .book
-        .get(&held.intent)
-        .expect("the box is on the book");
-    assert_eq!(
-        record.state,
-        crate::execution::boxes::BoxState::NeedsIntervention
-    );
-    assert_eq!(record.residual_units(), [0, 0, quantity, 0]);
-    let closed = record.exit.as_ref().expect("the exit attempt is kept");
-    let priced = crate::execution::driver::charges_of(
-        &DHAN_NSE_OPTIONS,
-        closed
-            .legs
-            .iter()
-            .map(|leg| (leg.intent.side, leg.turnover)),
-    )
-    .expect("the filled legs price");
-    assert!(priced > Money::ZERO);
-    assert_eq!(record.unwind_charges, priced);
-
-    let exposure = bench.exposure.borrow_and_update().clone();
-    assert_eq!(exposure.residual.len(), 1);
-    assert_eq!(exposure.residual[0].residual_units, [0, 0, quantity, 0]);
-    drop(bench.scratch);
-}
+mod flight;

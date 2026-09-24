@@ -17,7 +17,7 @@ use tokio::sync::{Notify, watch};
 
 use crate::control::revisions::{self};
 use crate::control::{self, Authority, Environment, Switch};
-use crate::execution::orders::Command;
+use crate::execution::line::CommandLine;
 use crate::market::calendar::Holidays;
 use crate::market::session::{self, MarketState};
 use crate::market::{calendar, clock};
@@ -47,7 +47,7 @@ pub(crate) struct EngineState {
     holidays: Arc<Holidays>,
     journal: Arc<Journal>,
     database: Arc<Database>,
-    execution_commands: Arc<std::sync::Mutex<Option<tokio::sync::mpsc::Sender<Command>>>>,
+    execution_commands: Arc<std::sync::Mutex<Option<CommandLine>>>,
 }
 
 pub(crate) fn now_millis() -> i64 {

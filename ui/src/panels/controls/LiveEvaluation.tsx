@@ -75,6 +75,29 @@ function Admission({ watcher }: { watcher: WatcherView }) {
   );
 }
 
+function InFlight({ watcher }: { watcher: WatcherView }) {
+  return (
+    <Group label="In flight">
+      <Facts
+        tight
+        rows={[
+          ["entries sent, not yet processed", String(watcher.in_flight_entries)],
+          ["margin they hold", watcher.in_flight_margin ?? "unreadable, so no entry is admitted"],
+          ["exits queued", String(watcher.in_flight_exits)],
+          ["unwinds queued", String(watcher.in_flight_unwinds)],
+          ["proposals held back as already sent", String(watcher.duplicate_in_flight)],
+          ["exit signals held back as already sent", String(watcher.exits_held)],
+          ["commands dropped on a full queue", String(watcher.commands_dropped)],
+        ]}
+      />
+      <p className="muted">
+        A box stays out of evaluation, and its margin stays spent, from the moment
+        its command is sent until the executioner has processed it.
+      </p>
+    </Group>
+  );
+}
+
 function Proposals({ rows }: { rows: ProposalView[] }) {
   if (rows.length === 0) {
     return (
@@ -205,6 +228,7 @@ export const LiveEvaluation = memo(function LiveEvaluation() {
       ) : null}
       <Counts watcher={watcher} />
       <Admission watcher={watcher} />
+      <InFlight watcher={watcher} />
       <Proposals rows={watcher.proposals_detail} />
       <Exits rows={watcher.exits_detail} />
     </Panel>

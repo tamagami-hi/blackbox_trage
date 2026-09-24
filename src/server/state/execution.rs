@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
 use serde::Serialize;
-use tokio::sync::mpsc;
 
 use super::views::EventKind;
 use super::{EngineState, rupee_string};
 use crate::control::Authority;
 use crate::execution::executioner::ExecutionReport;
 use crate::execution::executioner::ExecutionStats;
+use crate::execution::line::{CommandLine, Sent};
 use crate::execution::orders::{Command, ResidualBox};
 use crate::execution::recovery::{HeldBox, Recovery};
 
@@ -214,7 +214,7 @@ impl EngineState {
 }
 
 impl EngineState {
-    pub(crate) fn attach_execution_commands(&self, commands: mpsc::Sender<Command>) {
+    pub(crate) fn attach_execution_commands(&self, commands: CommandLine) {
         if let Ok(mut held) = self.execution_commands.lock() {
             *held = Some(commands);
         }
@@ -231,9 +231,11 @@ impl EngineState {
             .ok()
             .and_then(|held| held.clone())
             .ok_or_else(|| "no execution owner is running yet".to_owned())?;
-        sender
-            .try_send(Command::RequestUnwind(Arc::from(intent)))
-            .map_err(|error| format!("the executioner would not take the request: {error}"))
+        match sender.send(Command::RequestUnwind(Arc::from(intent))) {
+            Sent::Queued(_) => Ok(()),
+            Sent::Full => Err("the executioner's queue is full; ask again in a moment".to_owned()),
+            Sent::Closed => Err("the executioner has stopped taking commands".to_owned()),
+        }
     }
 }
 

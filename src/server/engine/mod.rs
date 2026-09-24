@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::watch;
 
 use self::cycle::cycle;
 use self::maintenance::{drain_day, ensure_schema};
@@ -17,7 +17,8 @@ use crate::dhan_api::pacing::Pacer;
 use crate::execution::carry;
 use crate::execution::executioner::{COMMAND_CAPACITY, Executioner, run as run_executioner};
 use crate::execution::journal::journal_path;
-use crate::execution::orders::{Command, Exposure};
+use crate::execution::line::CommandLine;
+use crate::execution::orders::Exposure;
 use crate::execution::records::{Mode, Record};
 use crate::margin::admission::Reservations;
 use crate::market::clock;
@@ -199,7 +200,7 @@ async fn wait_for_reset(already_reset: Option<i64>) -> i64 {
 
 #[derive(Clone)]
 pub(crate) struct ExecutionChannels {
-    pub(crate) commands: mpsc::Sender<Command>,
+    pub(crate) commands: CommandLine,
     pub(crate) committed: watch::Receiver<Arc<Reservations>>,
     pub(crate) exposure: watch::Receiver<Arc<Exposure>>,
 }
@@ -253,7 +254,7 @@ async fn ensure_execution(
 
     let (reservations, committed) = watch::channel(Arc::new(Reservations::default()));
     let (published, exposure) = watch::channel(Arc::new(Exposure::default()));
-    let (commands, queue) = mpsc::channel(COMMAND_CAPACITY);
+    let (commands, queue) = CommandLine::new(COMMAND_CAPACITY);
 
     match Executioner::open(
         &day,

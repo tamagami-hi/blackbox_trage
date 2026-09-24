@@ -3,6 +3,7 @@ pub(crate) mod config;
 pub(crate) mod dispatch;
 pub(crate) mod evaluator;
 pub(crate) mod monitor;
+pub(crate) mod pairs;
 pub(crate) mod scheduler;
 pub(crate) mod summaries;
 

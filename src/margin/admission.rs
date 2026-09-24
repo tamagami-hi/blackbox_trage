@@ -56,6 +56,7 @@ impl Reservations {
 pub(crate) struct Headroom {
     authoritative: Option<Money>,
     committed: Option<Money>,
+    in_flight: Option<Money>,
     reserved_this_pass: Money,
 }
 
@@ -64,13 +65,19 @@ impl Headroom {
         Self {
             authoritative: budget.authoritative(),
             committed: committed.committed_total(),
+            in_flight: Some(Money::ZERO),
             reserved_this_pass: Money::ZERO,
         }
+    }
+
+    pub(crate) const fn less_in_flight(self, in_flight: Option<Money>) -> Self {
+        Self { in_flight, ..self }
     }
 
     pub(crate) fn remaining(&self) -> Option<Money> {
         self.authoritative?
             .sub(self.committed?)?
+            .sub(self.in_flight?)?
             .sub(self.reserved_this_pass)
     }
 

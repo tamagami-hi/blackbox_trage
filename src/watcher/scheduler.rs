@@ -8,9 +8,10 @@ use super::dispatch::Dispatch;
 use super::evaluator::{
     AdmissionCounts, AdmissionState, ArmCounts, DuplicationCounts, Evaluation, Scratch, evaluate,
 };
-use super::monitor::{MonitorCounts, MonitoredBox, monitor};
+use super::monitor::{MonitorCounts, MonitoredBox, locate, monitor};
 use crate::control::profiles::MarginSettings;
 use crate::control::{Authority, RunState};
+use crate::execution::line::{CommandLine, InFlight};
 use crate::execution::orders::{Command, Exposure, ResidualBox};
 use crate::margin::admission::Reservations;
 use crate::margin::budget::{Budget, Ledger, effective};
@@ -43,6 +44,12 @@ pub(crate) struct WatcherStats {
     pub(crate) margin: CacheStats,
     pub(crate) committed_reservations: usize,
     pub(crate) reserved_this_pass: Money,
+    pub(crate) in_flight_entries: usize,
+    pub(crate) in_flight_exits: usize,
+    pub(crate) in_flight_unwinds: usize,
+    pub(crate) in_flight_margin: Option<Money>,
+    pub(crate) exits_held: usize,
+    pub(crate) commands_dropped: u64,
 }
 
 #[derive(Debug)]
@@ -56,6 +63,8 @@ pub(crate) struct Watcher {
     authority: watch::Receiver<Authority>,
     committed: watch::Receiver<Arc<Reservations>>,
     exposure: watch::Receiver<Arc<Exposure>>,
+    line: CommandLine,
+    in_flight: InFlight,
     committed_margin: Option<Money>,
     budget: Budget,
     stats: WatcherStats,
@@ -70,6 +79,7 @@ impl Watcher {
         authority: watch::Receiver<Authority>,
         committed: watch::Receiver<Arc<Reservations>>,
         exposure: watch::Receiver<Arc<Exposure>>,
+        line: CommandLine,
     ) -> Self {
         Self {
             stats: WatcherStats {
@@ -86,6 +96,8 @@ impl Watcher {
             authority,
             committed,
             exposure,
+            line,
+            in_flight: InFlight::default(),
             committed_margin: None,
             evaluated_sequence: 0,
             universe_version: 0,
@@ -175,9 +187,10 @@ impl Watcher {
                 .saturating_sub(1);
         }
 
+        let exposure = self.exposure.borrow().clone();
         let committed = self.committed.borrow().clone();
         self.committed_margin = committed.committed_total();
-        let exposure = self.exposure.borrow().clone();
+        self.in_flight = self.line.in_flight(exposure.processed);
         self.resolve_positions(snapshot, &exposure);
         self.residual.clear();
         for residual in &exposure.residual {
@@ -192,6 +205,7 @@ impl Watcher {
                     margin: &mut self.margin,
                     committed: &committed,
                     budget: &self.budget,
+                    in_flight: &self.in_flight,
                 };
                 evaluate(
                     snapshot,
@@ -220,7 +234,7 @@ impl Watcher {
             }
         };
 
-        let exits = monitor(
+        let mut exits = monitor(
             snapshot,
             &self.positions,
             &self.config.exit,
@@ -231,6 +245,11 @@ impl Watcher {
                 Forced::No
             },
         );
+
+        let signalled = exits.signals.len();
+        exits
+            .signals
+            .retain(|signal| !self.in_flight.holds_exit(&signal.intent));
 
         self.stats.evaluations += 1;
         self.stats.last_scan_us = elapsed_us(since).saturating_sub(started_us);
@@ -244,6 +263,12 @@ impl Watcher {
         self.stats.margin = self.margin.stats();
         self.stats.committed_reservations = committed.len();
         self.stats.reserved_this_pass = outcome.reserved_this_pass;
+        self.stats.in_flight_entries = self.in_flight.entries.len();
+        self.stats.in_flight_exits = self.in_flight.exits.len();
+        self.stats.in_flight_unwinds = self.in_flight.unwinds.len();
+        self.stats.in_flight_margin = self.in_flight.margin;
+        self.stats.exits_held = signalled - exits.signals.len();
+        self.stats.commands_dropped = self.in_flight.dropped;
         self.request_estimates();
         self.evaluated_sequence = snapshot.sequence;
 
@@ -266,6 +291,7 @@ impl Watcher {
         self.residual
             .iter()
             .filter(|(residual, _)| residual.requested || dispatch.unwinds_without_asking())
+            .filter(|(residual, _)| !self.in_flight.holds_unwind(&residual.intent))
             .cloned()
             .collect()
     }
@@ -364,18 +390,3 @@ pub(crate) async fn run(
 #[cfg(test)]
 #[path = "../../tests/watcher/scheduler.rs"]
 mod tests;
-
-fn locate(snapshot: &EvaluationSnapshot, wanted: [i32; BOX_LEGS]) -> Option<[usize; BOX_LEGS]> {
-    let mut found = [usize::MAX; BOX_LEGS];
-    for (at, contract) in snapshot.contracts.iter().enumerate() {
-        for (leg, id) in wanted.iter().enumerate() {
-            if contract.security_id == *id {
-                found[leg] = at;
-            }
-        }
-    }
-    if found.contains(&usize::MAX) {
-        return None;
-    }
-    Some(found)
-}

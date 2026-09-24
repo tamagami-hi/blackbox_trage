@@ -5,6 +5,7 @@ pub(crate) mod driver;
 pub(crate) mod executioner;
 pub(crate) mod journal;
 pub(crate) mod legs;
+pub(crate) mod line;
 pub(crate) mod orders;
 pub(crate) mod paper;
 pub(crate) mod plan;

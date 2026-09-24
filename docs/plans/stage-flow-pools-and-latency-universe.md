@@ -284,20 +284,20 @@ and whether it is handled.
 | # | Case | What must happen | State |
 | --- | --- | --- | --- |
 | E1 | **An exit condition while the entry is still in flight or establishing** | Nothing. The Watcher monitors only **established** boxes, so no exit can be signalled for a box whose entry is unresolved. Once it establishes, the next pass evaluates the exit against the book at that moment, and no signal carries over from before. If the entry completes partially, the box goes to recovery, where an unwind, not an exit, offsets what filled. Live, this holds only if the adapter keeps `Establishing` until every leg is resolved. It must never publish a half-filled box as open | handled by construction. Pinned by a test |
-| E2 | The same exit signalled on every pass while its command is queued | Send once. Suppress the intent while its ticket is in flight. Today a box meeting its exit condition sends a new exit every few milliseconds, and those fill the 32-slot queue that entries also use | step 3 |
-| E3 | The same entry proposed again while its command is queued | Exclude in-flight box keys from proposals | step 3 |
-| E4 | Margin taken twice: a second box admitted before the first is journaled | Subtract in-flight margin from headroom | step 3 |
-| E5 | The feed reconnects with commands still queued | The command line outlives the Watcher, so they stay in flight | step 3 |
-| E6 | The queue is full | The command is dropped, not recorded as in flight, counted, and shown. The next pass re-derives it | step 3. Today it is only printed |
+| E2 | The same exit signalled on every pass while its command is queued | Send once. Suppress the intent while its ticket is in flight. Before step 3 a box meeting its exit condition sent a new exit every few milliseconds, and those filled the 32-slot queue that entries also use | **fixed**, step 3 |
+| E3 | The same entry proposed again while its command is queued | Exclude in-flight box keys from proposals | **fixed**, step 3 |
+| E4 | Margin taken twice: a second box admitted before the first is journaled | Subtract in-flight margin from headroom | **fixed**, step 3 |
+| E5 | The feed reconnects with commands still queued | The command line outlives the Watcher, so they stay in flight | **fixed**, step 3 |
+| E6 | The queue is full | The command is dropped, not recorded as in flight, counted, and shown. The next pass re-derives it | **fixed**, step 3. The count is on the Live evaluation panel |
 | E7 | **An exit fills some legs and not others** | Mark the box for intervention, and offset the exit's filled units against the residual, with the exit's credit and charges counted towards the realised result. Before step 2 the unwind sold again what the exit had already sold, opening a new position in the opposite direction, and the realised figure ignored the exit's credit | **fixed**, step 2 |
-| E8 | The same unwind sent on every pass while one is queued | Suppress it while in flight, as E2 | step 3 |
+| E8 | The same unwind sent on every pass while one is queued | Suppress it while in flight, as E2 | **fixed**, step 3 |
 | E9 | The kill switch or a drain while an entry is queued | Intake refuses the entry, the ticket is processed, and the box returns to evaluation. The drain then works exits only | handled (§5d of the handoff) |
 | E10 | An exit processed after the box already settled | Refused as unknown and counted (`exits_refused_unknown`) | handled |
 | E11 | The operator's unwind button pressed while an automatic unwind is queued | The second request finds the box flat or still in recovery. The request only marks it, so nothing is doubled | handled |
 | E12 | A fill arriving after a flat abort (live only) | The box must move to recovery, not stay flat. Row 15 of §0a | open. Phase 6 |
 | E13 | A held box whose legs leave the subscription band | It must stay subscribed. Meanwhile it is silently unmonitored. Row 16 of §0a | open |
 | E14 | A stubborn residual: every unwind attempt fills nothing | Each pass after the previous attempt is processed sends another attempt against fresh depth. That is bounded by E8 to one at a time, but it is not paced, and each attempt journals its records. A retry interval is a policy choice. Row 21 of §0a | open |
-| E15 | A profile apply while commands are in flight | The command line is day-scoped, so in-flight state survives the rebuilt Watcher | step 3 |
+| E15 | A profile apply while commands are in flight | The command line is day-scoped, so in-flight state survives the rebuilt Watcher | **fixed**, step 3 |
 | E16 | The Executioner task dies | `processed` stops advancing, so in-flight entries keep their margin held and their keys excluded. That is fail-closed. Nothing would process an exit anyway, and the 15:30 alert reports it | handled by construction |
 
 ## 7. The latency universe
@@ -367,7 +367,7 @@ without it.
 | --- | --- | --- |
 | 1 | This document; rows 19–21 in the plan's §0a | this commit |
 | 2 | A partial exit offsets the residual (E7) | landed |
-| 3 | Tickets, the day's command line, and the in-flight overlay (E2–E6, E8, E15) | planned |
+| 3 | Tickets, the day's command line, and the in-flight overlay (E2–E6, E8, E15) | landed |
 | 4 | A box that does not fit skips itself (§5.3); the realised ledger reaches the budget (§5.4) | planned |
 | 5 | The latency universe by stage (§7) | planned |
 | 6 | The Trade Telemetry page as §9 lays it out, with all-time totals and missed-with-quantity-awareness | planned |

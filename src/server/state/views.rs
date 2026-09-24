@@ -322,6 +322,13 @@ pub(crate) struct WatcherView {
     pub(crate) authoritative_budget: Option<String>,
     pub(crate) committed_margin: Option<String>,
     pub(crate) reserved_this_pass: String,
+    pub(crate) in_flight_entries: usize,
+    pub(crate) in_flight_exits: usize,
+    pub(crate) in_flight_unwinds: usize,
+    pub(crate) in_flight_margin: Option<String>,
+    pub(crate) duplicate_in_flight: usize,
+    pub(crate) exits_held: usize,
+    pub(crate) commands_dropped: u64,
     pub(crate) proposals_detail: Vec<ProposalView>,
     pub(crate) exits_detail: Vec<ExitSignalView>,
 }

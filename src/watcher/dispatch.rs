@@ -1,10 +1,9 @@
 use std::sync::Arc;
 
-use tokio::sync::mpsc;
-
 use super::evaluator::Candidate;
 use super::monitor::ExitSignal;
 use crate::control::profiles::ExecutionSettings;
+use crate::execution::line::{CommandLine, Sent};
 use crate::execution::orders::{
     BoxIdentity, Command, EntryOrder, EntryProposal, ExitOrder, MarginHold, ProposedLeg,
     ResidualBox, UnwindLeg, UnwindOrder,
@@ -17,7 +16,7 @@ use crate::strategy::fees::RateCard;
 use crate::strategy::money::{Money, Quantity};
 
 pub(crate) struct Dispatch {
-    pub(crate) commands: mpsc::Sender<Command>,
+    pub(crate) commands: CommandLine,
     pub(crate) execution: ExecutionSettings,
     pub(crate) budgets: EntryBudgets,
     pub(crate) card: RateCard,
@@ -92,22 +91,18 @@ impl Dispatch {
     }
 
     pub(super) fn send(&self, command: Command) -> bool {
-        match self.commands.try_send(command) {
-            Ok(()) => true,
-            Err(mpsc::error::TrySendError::Full(refused)) => {
+        let label = command.label();
+        let key = command.key().to_owned();
+        match self.commands.send(command) {
+            Sent::Queued(_) => true,
+            Sent::Full => {
                 eprintln!(
-                    "the executioner queue is full, so a {} command for {} was dropped",
-                    refused.label(),
-                    refused.key()
+                    "the executioner queue is full, so a {label} command for {key} was dropped"
                 );
                 false
             }
-            Err(mpsc::error::TrySendError::Closed(refused)) => {
-                eprintln!(
-                    "the executioner is gone, so a {} command for {} was dropped",
-                    refused.label(),
-                    refused.key()
-                );
+            Sent::Closed => {
+                eprintln!("the executioner is gone, so a {label} command for {key} was dropped");
                 false
             }
         }

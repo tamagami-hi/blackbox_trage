@@ -116,6 +116,24 @@ fn leg_quotes(
     ])
 }
 
+pub(crate) fn locate(
+    snapshot: &EvaluationSnapshot,
+    wanted: [i32; BOX_LEGS],
+) -> Option<[usize; BOX_LEGS]> {
+    let mut found = [usize::MAX; BOX_LEGS];
+    for (at, contract) in snapshot.contracts.iter().enumerate() {
+        for (leg, id) in wanted.iter().enumerate() {
+            if contract.security_id == *id {
+                found[leg] = at;
+            }
+        }
+    }
+    if found.contains(&usize::MAX) {
+        return None;
+    }
+    Some(found)
+}
+
 #[cfg(test)]
 #[path = "../../tests/watcher/monitor.rs"]
 mod tests;

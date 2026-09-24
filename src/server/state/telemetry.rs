@@ -200,6 +200,13 @@ impl EngineState {
                 authoritative_budget: budget.authoritative().map(format_rupees),
                 committed_margin: committed.map(format_rupees),
                 reserved_this_pass: format_rupees(stats.reserved_this_pass),
+                in_flight_entries: stats.in_flight_entries,
+                in_flight_exits: stats.in_flight_exits,
+                in_flight_unwinds: stats.in_flight_unwinds,
+                in_flight_margin: stats.in_flight_margin.map(format_rupees),
+                duplicate_in_flight: stats.duplication.in_flight,
+                exits_held: stats.exits_held,
+                commands_dropped: stats.commands_dropped,
                 proposals_detail: proposals_detail.clone(),
                 exits_detail: exits_detail.clone(),
             };

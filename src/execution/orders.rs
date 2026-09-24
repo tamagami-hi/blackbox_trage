@@ -179,6 +179,7 @@ pub(crate) struct Exposure {
     pub(crate) residual: Vec<ResidualBox>,
     pub(crate) live_keys: BTreeSet<Arc<str>>,
     pub(crate) live: bool,
+    pub(crate) processed: u64,
 }
 
 impl Exposure {

@@ -216,6 +216,7 @@ pub(crate) struct Admission {
     pub(crate) margin: MarginCache,
     pub(crate) reservations: Reservations,
     pub(crate) budget: Budget,
+    pub(crate) in_flight: crate::execution::line::InFlight,
 }
 
 pub(crate) fn generous_budget() -> Budget {
@@ -237,6 +238,7 @@ impl Admission {
             margin: &mut self.margin,
             committed: &self.reservations,
             budget: &self.budget,
+            in_flight: &self.in_flight,
         }
     }
 }
@@ -246,6 +248,7 @@ pub(crate) fn empty_admission() -> Admission {
         margin: MarginCache::default(),
         reservations: Reservations::default(),
         budget: generous_budget(),
+        in_flight: crate::execution::line::InFlight::default(),
     }
 }
 
@@ -277,6 +280,7 @@ pub(crate) fn primed_admission_at(
             Ledger::default(),
             None,
         ),
+        in_flight: crate::execution::line::InFlight::default(),
     };
     let mut scratch = Scratch::default();
     evaluate(
@@ -307,10 +311,8 @@ pub(crate) fn nothing_live() -> crate::execution::orders::Exposure {
 }
 
 pub(crate) fn idle_dispatch() -> crate::watcher::dispatch::Dispatch {
-    let (commands, queue) = tokio::sync::mpsc::channel(1);
-    drop(queue);
     crate::watcher::dispatch::Dispatch {
-        commands,
+        commands: crate::execution::line::detached(),
         execution: crate::control::fixtures::sane().execution,
         budgets: crate::strategy::box_math::EntryBudgets {
             entry_slippage: Money::ZERO,
