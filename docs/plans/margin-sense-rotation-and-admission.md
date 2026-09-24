@@ -203,6 +203,13 @@ linear in width it collapses again to two measured points per underlying and dir
 | per (underlying, width, direction) | 2,580 | 2.2 min | 37% |
 | two widths, four interpolated | **860** | **43 s** | 12% |
 
+**Superseded 2026-09-25 by the operator: no margin linearity, ever.** Margin is non-linear and
+state-dependent — hedge offsets, premium, SPAN and exposure, existing positions and the market
+all move it — so the engine may never infer one width's margin from another by scaling or
+interpolation, however proportional nearby widths look. Every width is measured and cached on
+its own; the first two rows are the only admissible keyings, and the code has always measured
+every width. The rest of this paragraph is the original argument, kept for its arithmetic.
+
 The last row is the target. It matters beyond elegance: until §9's bucket question is
 answered, `margincalculator` is metered as the order bucket at 7,000/day, and under that
 assumption the per-box keying **cannot complete a single pass in a trading day**. Width
@@ -339,7 +346,7 @@ answered by reading.
 | Question | How | Consequence if it goes the other way |
 | --- | --- | --- |
 | Which rate-limit bucket does `margincalculator` occupy? | Ask Dhan support | Order-API metering caps the day at 7,000, below one full pass; §4's width-collapsed key becomes mandatory |
-| Is box margin linear in strike width? | Price widths 1, 3 and 6 on one underlying at one lot | Non-linear means 2,580 keys rather than 860, and a 2.2-minute pass rather than 43 seconds |
+| ~~Is box margin linear in strike width?~~ **Decided 2026-09-25: never assumed, whatever a measurement shows.** | — | Every width is measured on its own: 2,580 keys, a 2.2-minute pass at 20 a second |
 | Does `totalMargin` include premium payable? | One live call, long box, compare against known premium | Premium moves with price, so the one-lot measurement needs a materially wider pad |
 | `scripList` or `scripts`? `includePosition` or `includePositions`? Is `includeOrders` accepted? Is `orderType` tolerated? | One live call per variant against a real token | A wrong key may return a margin for an empty list rather than an error, which would look like a working integration |
 | Are the multi response fields genuinely strings? | The same live call | Determines whether the parser needs string coercion or the docs are stale |

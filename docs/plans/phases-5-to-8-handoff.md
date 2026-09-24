@@ -396,9 +396,9 @@ record is what lets the two be told apart after the fact.
   reversed side, journals `UnwindIntent`/`Unwound`, and releases the margin only when the
   residual reaches zero. A partial unwind keeps the margin and may not state a realised
   figure; the realised result is computed once, on the flat transition, from the accumulated
-  unwind credit against the partial entry debit. The operator triggers it with
-  `POST /api/execution/{intent}/unwind`, or `execution.immediate_partial_unwind` does it
-  without asking. The live equivalent needs the adapter and belongs to Phase 6.
+  unwind credit against the partial entry debit. Since 2026-09-25 (all or none) every
+  residual is unwound without asking; `POST /api/execution/{intent}/unwind` still works and is
+  redundant. The live equivalent needs the adapter and belongs to Phase 6.
 - **`watcher.duplication` refuses `multiple_per_underlying`.** The evaluator keeps one best
   box per underlying, and no document specifies the per-underlying cap the other mode would
   need, so validation rejects it rather than accepting a control nothing honours. The operator
@@ -1202,6 +1202,13 @@ from broker-confirmed fills.
 tracked order is in flight. When the last one is terminal a configurable tail starts; a relevant
 late update resets it; the socket closes only when the tail expires with nothing active. Another
 box in flight keeps the same socket.
+
+**Phase 2 of the live build, landed:** `49850f2` all or none, with the two P&L thresholds
+replacing `immediate_partial_unwind`, `postback_wait_ms` and `rest_confirmation_fallback` (the
+thresholds are validated and shown now, enforced once Phase 4 gives a leg an unconfirmed
+state); `d264650` carry overnight, never over expiry; `9a9fff2` a leg the broker settled at
+expiry is told apart from one the master lost. **Margin is never linear:** the operator ruled
+out scaling or interpolating one width's margin from another, permanently.
 
 **Position policy.** A box passes overnight, never over expiry: at 15:30 the active profile's
 carry-overnight setting decides between holding and draining, and a box expiring that day is

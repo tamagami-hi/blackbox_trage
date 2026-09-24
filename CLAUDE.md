@@ -191,12 +191,17 @@ file sizes and test counts rather than quoting them from memory.
   - Only engine auto start acts on the clock: with it on, entries close at 15:20 and the
     engine switches off at 15:30. With it off, only the operator moves the engine switch.
     No switch is ever refused by the clock (§6e of the handoff).
-  - A drain exits at market.
+  - A drain exits at market. When the session ends and the profile carries overnight, only
+    boxes expiring today are drained; a kill or a manual stop drains everything, and no box
+    is ever carried past its expiry.
+  - All or none: a stranded residual is unwound without asking. A leg with no broker update
+    is governed by two shares of its expected net (poll, then rewind), never by a timer.
   - Read §5d of the handoff before touching any of this.
 - **Margin:** every Dhan REST call goes through one pacer, `dhan_api/pacing.rs`, with four
   windows. Margin Sense is a rotating one-lot table keyed by strike width, published on a
   `watch` channel and padded by the profile's required `margin.pad_percent`; an unmeasured
-  width still blocks. Read §6, §6e and §6f of the handoff before touching `src/margin/`.
+  width still blocks. Margin is never linear in width: every width is measured on its own.
+  Read §6, §6e, §6f and §6g of the handoff before touching `src/margin/`.
 - **Console:** three pages, selected in `App.tsx` without a router:
   - Engine Master Control;
   - Trade Controls, with the runtime flowchart in `ui/src/flowchart/`;
