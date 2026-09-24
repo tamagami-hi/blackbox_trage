@@ -3,8 +3,10 @@
 Authorised scope: Phases 5 through 8 of
 [the watcher plan](depth-aware-watcher-executioner-and-live-console.md). Phase 9 and live
 enablement remain a separate explicit decision by the operator. Phases 1 to 5 are done and
-committed, Phase 6 is paused at placement, and **Phase 7 is part-built**; §2 below is what
-they left you.
+committed, Phase 6 is paused at placement, and **Phase 7's four handoff items are built as of
+2026-09-24** — its gate is the operator's to assess, §6a. **The Trade Telemetry page is next,
+then Phase 8**, in that order, on the operator's instruction; §0b. §2 below is what they left
+you.
 
 Where this file and the plan disagree, this file wins. Where the plan and the operator's
 drawing disagree, the plan wins.
@@ -23,6 +25,28 @@ separate explicit action.
 
 §0a of [the plan](depth-aware-watcher-executioner-and-live-console.md) holds the current
 list and the conservative behaviour taken for each.
+
+## 0b. What leads, set 2026-09-24
+
+The operator settled the order of authority, because the documents had started to disagree:
+
+1. **This file is the source of truth.** It was updated after the latest work.
+2. **The commit bodies are the log.** Read the last twenty or thirty before building; a body
+   that reverses an earlier one wins, and the later of two bodies is the current decision.
+3. **[The plan](depth-aware-watcher-executioner-and-live-console.md) is the master guide.** It
+   was derived from the operator's blueprint by the operator and several agents working
+   through the facts, and it is what this file refines.
+4. **The blueprint image is a skeleton**, not a specification. Many things have changed since
+   it was drawn. The complete one is [assets/Pasted image.png](assets/Pasted%20image.png); its
+   PNG, SVG and Excalidraw sources live outside the repository in
+   `/home/nethunter07/Learning/1. RUST/Raw`. Build from the `.md` files, never from the drawing.
+
+The blueprint shows four pages — Engine Master Control, Trade Control, **Trade Telemetry** and
+About — plus a Spectator/Master mode. Only the first two are in the plan. **The operator has
+asked for the Trade Telemetry page next**, after the trade controls and before the rest of
+Phase 8: per-underlying trade cycles from execution to close, time-stamped, with the
+box-versus-broker delta when live, and the order ids and postbacks per leg. The About page and
+Spectator/Master mode are not scheduled; row 8 of §0a in the plan holds them.
 
 ## 1. What to read, and what to disbelieve
 
@@ -101,22 +125,29 @@ the records landed, and finally cuts the tail to show torn-tail detection.
 
 ## 2. Where you are starting
 
-HEAD is `9bdb814`; the working tree is clean.
-**577 Rust tests, 131 console tests, `cargo fmt --check` clean,
+HEAD is `6b54e5c` plus the documentation commit that carries this text; the working tree is
+clean. **578 Rust tests, 141 console tests, 17 end-to-end checks, `cargo fmt --check` clean,
 `cargo clippy --all-targets --offline -- -D warnings` clean, console typecheck, test and
 build clean.** Those are the numbers to beat, not regress.
 
-**Read the last five commits before anything else.** They are the current design record and
-they changed things this file used to say:
+**Read the last commits before anything else.** They are the current design record and they
+changed things this file used to say:
 
 ```
-9bdb814 chore(console): add a launch config for the dev server
+6b54e5c fix(console): fit a phone, and stop claiming nothing is active when it is
+9a5986f test(console): drive Save to Apply and a reconnect against a real engine
+ddbcdce feat(console): put the run switches and the execution book on the trade page
+91b5235 fix(execution): publish the boxes held now, not the ones recovery found
+b0852e4 refactor(console): split the wire types by concern
+706c773 chore: strip the comments that crept into src, ui/src and tests
 75495b4 feat(console): put live evaluation beside the trade controls
 25b2726 feat(console): build the trade controls page and the profile draft
 a470d4f feat(fees): put the statutory rates in the profile, and correct STT to 0.15%
-7e8a005 feat(execution): send a drain exit to market, and record which type an exit was
-93504e7 revert(dhan): drop the static IP whitelist assertion
 ```
+
+`706c773` matters for the next reader: three commits had added 230 lines of comments to
+`src/`, `ui/src/` and `tests/`, against the first convention. They are gone, and the reasoning
+they held is in the commits that added them.
 
 ### Built, and the invariant each carries
 
@@ -149,6 +180,9 @@ a470d4f feat(fees): put the statutory rates in the profile, and correct STT to 0
 | `src/control/` | switches, profile schema, revisions | Save never activates; Apply is a compare-and-swap on the expected revision; validation refuses, never clamps. `Profile` now carries a `tariffs` group, `#[serde(default)]` so a profile saved before it existed loads as the published rates — which is what it was priced with |
 | `ui/src/stores/profile.ts` | the console's profile draft | draft, saved and active are three different things and stay apart. A dirty draft cannot be applied; nothing subscribing to the stream may write the draft; a save sends the whole profile back so a group this build does not know about survives the round trip |
 | `ui/src/components/Field.tsx` | the control primitives | `TypedInput` holds the typed text and commits the parsed value as it parses. Do not "simplify" it to a controlled input bound to the value — see §11 |
+| `ui/src/panels/SwitchList.tsx` | the one switch row, for both pages | §12a: the master panel and the trade page's Run panel render the same `snapshot.switches` entry and post to the same route. Never give a page its own boolean |
+| `ui/src/panels/controls/ExecutionBook.tsx` | the execution view and the unwind button | reads the engine's lists and never mutates them optimistically; a box the Executioner already holds a request for cannot be asked twice |
+| `ui/scripts/e2e.mjs` | the end-to-end run, `npm run e2e` | boots the real binary in a temp `BLACKBOX_HOME` with no credentials; it must never be pointed at the operator's `data/` |
 
 ### Facts about the running engine
 
@@ -167,8 +201,10 @@ a470d4f feat(fees): put the statutory rates in the profile, and correct STT to 0
   feed connection and used to lose every committed rupee with it. Recovery replays the day's
   journal **before authentication** and publishes the table, so nothing evaluates against a
   budget that reads free.
-- **The console can edit and apply a profile.** `ui/src/pages/TradeControls.tsx` is page two
-  and every profile group is editable there. Save persists an immutable revision and
+- **The console can edit and apply a profile, run the engine from either page, and unwind a
+  residual box.** `ui/src/pages/TradeControls.tsx` is page two, in two columns: the Run
+  switches and every profile group on the left, live evaluation and the execution book on the
+  right, stacked at 900px. Every profile group is editable there. Save persists an immutable revision and
   activates nothing; Apply is a separate action carrying the expected active revision and is
   refused while the draft is dirty. **Note the consequence for a fresh box:** there is no
   `data/profiles.json` until one is saved, so the trade page correctly shows its empty state
@@ -237,7 +273,8 @@ deliver a phase as one commit if it can be split into steps that each compile an
 | --- | --- | --- | --- |
 | 5 | Durable paper execution | Crash and partial-fill scenarios replay from the journal; paper cannot reach live placement; margin releases on a confirmed close and on nothing else | **Built; three gate criteria accepted by the operator.** §5a and §5b are what it left |
 | 6 | Dhan adapter and recovery | Mocked full lifecycle including races passes; **per-leg dispatch, ACK and fill timings instrumented before the adapter can place anything** | **Paused at the pure boundary on the operator's decision** — see §5c |
-| 7 | Runtime console | Save→Apply and reconnect verified end to end; no fabricated live values; reduced-motion and narrow-width checks pass | **Part-built.** The trade controls page, the profile draft, every group editable, Save/Reset/Apply, statutory charges, and live evaluation beside the controls. What remains is the E2E — see §6a |
+| 7 | Runtime console | Save→Apply and reconnect verified end to end; no fabricated live values; reduced-motion and narrow-width checks pass | **The four handoff items are built (2026-09-24)**: the run switches on page two, the execution book, the E2E and the browser checks. `npm run e2e` passes 17 checks. The gate is the operator's to close; §6a says what the evidence does not cover |
+| 7b | Trade Telemetry page | not in the plan; operator's instruction, §0b | **Next** |
 | 8 | Collector and session integration | Outages lose no outcome; nothing unfinished is deleted at feed close or reset; recovery runs at boot | Not started. Recovery at boot already runs, from `Executioner::open` |
 
 **Phase 7 notes.** §4 of [phases-2-to-8-handoff.md](phases-2-to-8-handoff.md) is the console
@@ -246,10 +283,8 @@ plan** for what building the page actually settled. The wire carries `WatcherVie
 `EvaluationView`, `ProfilesView`, `ProposalView`, `ExitSignalView` and `ExecutionView`;
 money crosses as decimal strings. `EngineMasterControl` is page one and survives unchanged;
 `TradeControls` is page two, selected by a two-entry nav in `App.tsx` rather than a router.
-**Still unread by any component:** `ExecutionView` and the residual boxes awaiting an unwind.
-**§12a of the plan binds page two:** `EngineRun`, `EngineAutoStart` and `LiveTrading` must
-appear on both pages as the same `SwitchView` posting to the same route, not as a second
-boolean — **and that is not done**; page two carries no switches yet.
+`ExecutionView` is now read, by the execution book, and §12a's one-field-two-views rule holds:
+the Run panel renders the same `SwitchView` through the same `SwitchList` as the master page.
 
 **Phase 8 notes.** `migrations/0001_init.sql` declares `box_candidate`, `box_order`,
 `box_fill` and `pnl_day` and nothing writes them. Read them against
@@ -689,19 +724,44 @@ plan is the design record; read it.** What matters for resuming:
   call, reference equality reads it as a change, and the component re-renders without end.
   Select the field, default outside the selector.
 
-**What remains in Phase 7:**
+**What the last four items cost, built 2026-09-24:**
 
-1. **The E2E.** Save through Apply against a running engine, plus the reconnect leg. The unit
-   tests cover every refusal; only a running engine covers the round trip. It needs the engine
-   up *and* a saved profile — there is no `data/profiles.json` on a fresh box.
-2. **The switches on page two.** §12a requires `EngineRun`, `EngineAutoStart` and
-   `LiveTrading` to be the same `SwitchView` on both pages. Page two has none yet.
-3. **`ExecutionView` and the residual boxes.** The types are in `ui/src/types/api.ts` and no
-   component reads them. A residual box awaiting an unwind has no console surface at all,
-   though `POST /api/execution/{intent}/unwind` exists.
-4. **Reduced-motion and narrow-width verification.** The CSS carries a
-   `prefers-reduced-motion` block and a 900px collapse; neither has been checked in a browser
-   against a populated page.
+1. **The switches on page two** (`ddbcdce`). `SwitchList` is the one row both pages render;
+   a test changes the snapshot once and asserts both pages show the new value, the lock and the
+   engine's reason.
+2. **The execution book** (`ddbcdce`). Writing its first reader exposed a real defect, fixed in
+   `91b5235`: `ExecutionView.open` and `.unresolved` were written once, at recovery, and never
+   again, so a box that settled after a restart stayed listed as open while the count read
+   zero. The report now carries the book's current boxes and the state layer replaces both
+   lists on every change.
+3. **The E2E** (`9a5986f`). `npm run e2e` boots the debug binary in a temp `BLACKBOX_HOME`
+   with no credentials, serves the built console from it, and drives Chromium: save and apply
+   over the API, edit in the browser while frames arrive, save r2, apply it, see the engine's
+   stream report it; kill the engine and require the console to read disconnected; restart,
+   check r2 survived on disk, apply r3 through the API and require the console to follow
+   without a reload while the typed draft stays put; a stale expected revision returns 409.
+4. **Reduced motion and narrow width**, in the same run. It found what jsdom could not
+   (`6b54e5c`): the top bar was 629px wide at 375px on both pages, a table and a panel head
+   overflowed the master page, `styles.css` imported `trade.css` after rules where a browser
+   ignores `@import`, and live evaluation said "no profile revision is active" beside an
+   `active r2` pill because the Watcher, built per feed connection, had never reported.
+
+**What the evidence does not cover — say so when reporting the gate:**
+
+- **The feed-reconnect leg.** The run has no credentials, so "reconnect" is the engine
+  restarting and the console's stream reconnecting by itself. A feed dropping and resuming
+  under a populated page has never been watched in a browser.
+- **A populated live evaluation.** With no feed the Watcher never reports, so the right column
+  has only ever rendered its unconfigured state in a real browser; jsdom covers the populated
+  one.
+- **A fresh box cannot create its first profile from the console.** The Header only lists
+  saved names, so the first revision must be posted to `/api/profiles/{name}`. Row 7 of §0a in
+  the plan asks whether the console should create one; every threshold is the operator's and
+  none has a default, so a form would start blank and refuse to save until filled.
+- **The runtime graph of §13 and §4.5 of the older handoff was not built.** `75495b4` put
+  live evaluation in the right column as the answer to §13's "engine flow beside the
+  controls", and this file's list of what remained never included the nine-node graph. Row 6
+  of §0a in the plan asks the operator to confirm it is superseded rather than deferred.
 
 `.claude/launch.json` starts the console dev server on 5179 for a visual check. It runs vite
 only; the engine is separate.
@@ -724,12 +784,14 @@ only; the engine is separate.
    that forced the change, what was verified with real numbers, tradeoffs, and corrections.
    Do not restate the diff.
 5. **Files 200–400 lines normally, 800 maximum.** Split a file when your change touches it,
-   not later. Over 400 as of `9bdb814`: `market_data/state.rs` 609,
-   **`server/state/views.rs` 581**, **`ui/src/types/api.ts` 574**,
+   not later. Over 400 as of `6b54e5c`: `market_data/state.rs` 609,
+   **`server/state/views.rs` 565** (next extraction due),
    `strategy/box_math.rs` 497, `dhan_api/instruments/master.rs` 411,
    `watcher/evaluator.rs` 409, `dhan_api/dhan_oauth/mod.rs` 402,
-   `strategy/report.rs` 401, `execution/driver/mod.rs` 401. The two in bold grew with the
-   tariff views and are the next extractions due — re-count rather than quoting this. Test files have been allowed past
+   `strategy/report.rs` 401. `ui/src/types/api.ts` was split in `b0852e4` and is 333.
+   **`ui/src/styles/console.css` is 961**, past the 800 maximum; `6b54e5c` moved the top bar
+   out and new rules go in their own file (`shell.css`, `trade.css`) rather than growing it.
+   Re-count rather than quoting this. Test files have been allowed past
    it by long precedent — `tests/market_data/state.rs` is 1,157 — but do not add to that.
    Four extractions are in the log as the pattern to follow: `3900182`, `207272e`, `e049301`,
    `c1a376f`.
@@ -752,6 +814,15 @@ same order: `cargo run -- --box-math`, `cargo run -- --paper-box`,
 `cargo run -- --order-wire`, `cargo run --release -- --box-scan`.
 `cargo run -- --order-reads` needs a cached session, so it is the operator's to run, not part
 of the standing sweep.
+
+**At a console boundary, also run the end-to-end check** — it needs both builds first:
+
+```sh
+cargo build && (cd ui && npm run build && npm run e2e)
+```
+
+It boots its own engine in a temp directory on a random port and cleans up after itself. Pass
+a directory as its argument to keep full-page screenshots of each step.
 
 There is **no coverage tooling configured**. Report test counts and the §19 matrix rows you
 closed by name; do not assert a percentage, and do not install a coverage tool to produce
@@ -858,10 +929,10 @@ Nothing below has been closed. Do not treat any of it as settled.
   settles it.
 - ~~**Static-IP prerequisites are unverified.**~~ Removed on the operator's instruction. See
   §5e; do not reinstate without being asked.
-- **The console has never rendered a populated trade page in a browser.** The jsdom tests
-  cover every state, and `npm run dev` was opened to confirm the nav and the empty state, but
-  there is no `data/profiles.json` on this box so the populated layout, the reduced-motion
-  block and the 900px collapse are unverified visually.
+- ~~**The console has never rendered a populated trade page in a browser.**~~ Closed
+  2026-09-24 by `npm run e2e`, which saves a profile into a temp home and renders it at 1600px
+  and 375px. What remains unwatched is a populated *live evaluation* — with no feed the
+  Watcher never reports — and a feed reconnect under a loaded page. §6a.
 - **A drain has never been exercised with a box open in a real session.** Everything in §5d is
   tested against fixtures. The 15:20 edge, the three alerts and the kill drain have never run
   against a live clock with exposure on the book.
@@ -921,6 +992,16 @@ Nothing below has been closed. Do not treat any of it as settled.
 - **`git rm` is not implied by deleting a file in a script.** Retiring
   `ui/src/panels/Tariffs.tsx` needed `git add -A` to stage the deletion; a plain `git add` of
   the new path leaves the old file tracked.
+- **A browser ignores an `@import` that follows any rule.** `styles.css` carried the
+  link-status rules above its imports, so an appended `@import "./styles/trade.css"` depended
+  on the bundler forgiving it. `styles.css` is imports only; put rules in a file under
+  `styles/`.
+- **A view field with no reader can be wrong for months.** `ExecutionView.open` was filled at
+  recovery and never again, and nothing noticed until a panel read it. When you add the first
+  reader of a published field, check who writes it after boot, not only at boot.
+- **Playwright is not a declared dependency.** `ui/scripts/shot.mjs` and `e2e.mjs` import a
+  local install that `npm ls` reports as extraneous; `npm ci` would remove it. That was chosen
+  over a lockfile change for scripts the operator runs by hand — reinstall it if it vanishes.
 - **Raw control characters inside a JSON string are not valid JSON.** A fixture built with
   `format!` and a literal `\n` inside quotes tests the not-JSON branch, not the branch you
   meant. Build such bodies with `serde_json::json!` so they are escaped.

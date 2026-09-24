@@ -164,6 +164,12 @@ capture ratio, minimum exit net, realisable-versus-net floor choice, expiry safe
 
 ### 4.5 The runtime graph
 
+> **Status, 2026-09-24: not built.** `75495b4` put live evaluation in the right column as the
+> answer to "engine flow beside the controls", and
+> [phases-5-to-8-handoff.md](phases-5-to-8-handoff.md) — the source of truth — never listed
+> the graph as remaining. Row 6 of §0a in the plan asks whether it is superseded or deferred.
+> The rest of this section is kept as the specification if the answer is deferred.
+
 A fixed graph. Use SVG and the existing React and Zustand facilities — **no new graph
 library**.
 
