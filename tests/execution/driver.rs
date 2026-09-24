@@ -3,6 +3,7 @@ use crate::dhan_api::feed_packets::Depth;
 use crate::execution::boxes::BoxState;
 use crate::execution::synthetic::{entry_book, thin_book};
 use crate::execution::walkthrough::order;
+use crate::strategy::box_math::signed_payoff;
 use crate::strategy::money::{Money, format_rupees};
 
 const DAY: &str = "2026-09-23";
@@ -186,5 +187,64 @@ async fn a_record_the_reducer_refuses_never_reaches_the_journal() {
         .expect("the journal reopens");
     Book::replay(&replayed.records)
         .expect("a refused record must not be durable, or the next restart refuses the day");
+    drop(scratch);
+}
+
+#[tokio::test]
+async fn an_establishment_states_the_edge_and_charges_its_fills_gave_not_the_proposal() {
+    let (mut journal, scratch) = journal().await;
+    let mut book = Book::default();
+    let improved: [Depth; BOX_LEGS] = std::array::from_fn(|at| {
+        let mut depth = entry_book()[at].depth;
+        for level in &mut depth {
+            level.bid.price_units = level.bid.price_units.map(|price| price + 100_000);
+            level.ask.price_units = level.ask.price_units.map(|price| price - 100_000);
+        }
+        depth
+    });
+    let placed = with_depth(improved);
+
+    let (intent, outcome) = enter(&mut journal, &mut book, &mut session(), &placed)
+        .await
+        .expect("the entry walks");
+    assert_eq!(outcome, EntryOutcome::Established);
+
+    let held = book.get(&intent).expect("the box is on the book");
+    let position = held.position.expect("established");
+    let quantity = i128::from(placed.proposal.quantity.units());
+    let improvement = Money::from_units(4 * 100_000 * quantity);
+    assert_eq!(
+        position.filled_debit,
+        placed.proposal.debit.sub(improvement).expect("fits"),
+        "every leg filled a rupee better than it was priced"
+    );
+    let gross = signed_payoff(
+        placed.proposal.direction,
+        placed.proposal.width_units,
+        placed.proposal.quantity,
+    )
+    .and_then(|payoff| payoff.sub(position.filled_debit))
+    .expect("fits");
+    assert_eq!(
+        position.gross_edge_at_entry, gross,
+        "G_entry is the payoff less the filled debit, not the proposal's gross"
+    );
+    let charged = super::charges_of(
+        &placed.card,
+        held.legs.iter().map(|leg| (leg.intent.side, leg.turnover)),
+    )
+    .expect("the fills price");
+    assert_eq!(position.entry_charges_incurred, charged);
+    let exit_estimate = super::charges_of(
+        &placed.card,
+        held.legs
+            .iter()
+            .map(|leg| (leg.intent.side.reversed(), leg.turnover)),
+    )
+    .expect("the reversed fills price");
+    assert_eq!(
+        position.expected_net_at_entry,
+        expected_net_after_fill(gross, charged, exit_estimate, &placed.budgets).expect("fits")
+    );
     drop(scratch);
 }

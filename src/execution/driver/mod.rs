@@ -16,7 +16,9 @@ use crate::dhan_api::feed_packets::Depth;
 use crate::dhan_api::orders::request::check_correlation;
 use crate::market::clock::elapsed_us;
 use crate::metrics::latency::LegStage;
-use crate::strategy::box_math::{BOX_LEGS, expected_net_after_fill, net_debit, realised_net};
+use crate::strategy::box_math::{
+    BOX_LEGS, expected_net_after_fill, net_debit, realised_net, signed_payoff,
+};
 use crate::strategy::fees::{LegCharges, RateCard};
 use crate::strategy::money::{Money, Quantity, sum};
 
@@ -262,10 +264,19 @@ async fn finish_entry(
     }
 
     let filled = filled_debit(book, identifier)?;
+    let gross_edge = signed_payoff(
+        order.proposal.direction,
+        order.proposal.width_units,
+        order.proposal.quantity,
+    )
+    .and_then(|payoff| payoff.sub(filled))
+    .ok_or_else(|| anyhow::anyhow!("the gross edge the fills give overflowed"))?;
+    let entry_charges = entry_charges_of(book, identifier, &order.card)?;
+    let exit_charge_estimate = exit_estimate_of(book, identifier, &order.card)?;
     let expected_net = expected_net_after_fill(
-        order.proposal.gross_edge,
-        order.proposal.entry_charges,
-        order.proposal.exit_charge_estimate,
+        gross_edge,
+        entry_charges,
+        exit_charge_estimate,
         &order.budgets,
     )
     .ok_or_else(|| anyhow::anyhow!("the entry net after the fill overflowed"))?;
@@ -275,8 +286,8 @@ async fn finish_entry(
         Event::Established(Established {
             intent: identifier.to_owned(),
             filled_debit_units: filled.units(),
-            entry_charges_units: order.proposal.entry_charges.units(),
-            gross_edge_units: order.proposal.gross_edge.units(),
+            entry_charges_units: entry_charges.units(),
+            gross_edge_units: gross_edge.units(),
             expected_net_units: expected_net.units(),
         }),
     )
@@ -346,6 +357,19 @@ fn entry_charges_of(book: &Book, identifier: &str, card: &RateCard) -> Result<Mo
         held.legs.iter().map(|leg| (leg.intent.side, leg.turnover)),
     )
     .ok_or_else(|| anyhow::anyhow!("the incurred entry charges could not be priced"))
+}
+
+fn exit_estimate_of(book: &Book, identifier: &str, card: &RateCard) -> Result<Money> {
+    let held = book
+        .get(identifier)
+        .ok_or_else(|| anyhow::anyhow!("{identifier} is not on the book"))?;
+    charges_of(
+        card,
+        held.legs
+            .iter()
+            .map(|leg| (leg.intent.side.reversed(), leg.turnover)),
+    )
+    .ok_or_else(|| anyhow::anyhow!("the exit estimate on the fills could not be priced"))
 }
 
 pub(super) fn charges_of(
