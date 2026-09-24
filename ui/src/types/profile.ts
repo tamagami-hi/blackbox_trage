@@ -51,6 +51,7 @@ export interface MarginSettings {
   authoritative_source: MarginSource;
   increase_with_realised_profit: boolean;
   decrease_with_realised_loss: boolean;
+  refresh_seconds: number;
 }
 
 export interface WatcherSettings {

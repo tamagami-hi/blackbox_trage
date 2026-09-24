@@ -8,6 +8,7 @@ fn settings(increase: bool, decrease: bool) -> MarginSettings {
         authoritative_source: MarginSource::EnteredBudget,
         increase_with_realised_profit: increase,
         decrease_with_realised_loss: decrease,
+        refresh_seconds: 0,
     }
 }
 

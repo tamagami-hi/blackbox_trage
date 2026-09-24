@@ -21,8 +21,8 @@ fn a_long_box_asks_the_broker_for_the_sides_it_would_actually_send() {
     assert_eq!(request.scrip_list.len(), 4);
     assert_eq!(request.dhan_client_id, "CLIENT1");
     assert!(
-        !request.include_positions,
-        "the basket is estimated on its own, so the flag travels explicitly"
+        !request.include_position && !request.include_order,
+        "the basket is estimated on its own, so both flags travel explicitly"
     );
 
     let sides: Vec<&str> = request
@@ -144,4 +144,38 @@ fn a_zero_or_negative_total_is_unknown_and_never_a_free_box() {
 fn a_malformed_body_is_refused_rather_than_guessed() {
     assert!(read_total("not json").is_err());
     assert!(read_total(r#"{"totalMargin": "many"}"#).is_err());
+}
+
+#[test]
+fn the_body_carries_the_documented_field_names_and_nothing_undocumented() {
+    let request = build_request("CLIENT1", &key(Direction::Long), ExchangeSegment::NseFno);
+    let body = serde_json::to_value(&request).expect("the request encodes");
+
+    for field in [
+        "dhanClientId",
+        "includePosition",
+        "includeOrder",
+        "scripList",
+    ] {
+        assert!(body.get(field).is_some(), "{field} is missing");
+    }
+    assert!(
+        body.get("includePositions").is_none(),
+        "the plural matches neither of Dhan's samples"
+    );
+    let leg = &body["scripList"][0];
+    for field in [
+        "exchangeSegment",
+        "transactionType",
+        "quantity",
+        "productType",
+        "securityId",
+        "price",
+    ] {
+        assert!(leg.get(field).is_some(), "{field} is missing from a leg");
+    }
+    assert!(
+        leg.get("orderType").is_none(),
+        "orderType is not a documented margin-calculator field"
+    );
 }

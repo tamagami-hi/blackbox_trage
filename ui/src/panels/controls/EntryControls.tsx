@@ -14,6 +14,7 @@ import type {
 
 const MIN_HEARTBEAT_MS = 5;
 const MAX_HEARTBEAT_MS = 1_000;
+const MAX_MARGIN_REFRESH_SECONDS = 22_500;
 
 export const EntryControls = memo(function EntryControls() {
   const draft = useProfile((store) => store.draft);
@@ -109,6 +110,15 @@ export const EntryControls = memo(function EntryControls() {
           onChange={(decrease_with_realised_loss) =>
             setMargin({ decrease_with_realised_loss })
           }
+        />
+        <NumberField
+          label="margin sense refresh"
+          hint="How long a box's broker margin answer is trusted before Margin Sense asks again, with all four legs in one multi-order request. 0 asks once per box per session. The last answer stays in use while a refresh is out, and a failed ask is retried after the same interval."
+          unit="s"
+          value={margin.refresh_seconds ?? 0}
+          min={0}
+          max={MAX_MARGIN_REFRESH_SECONDS}
+          onChange={(refresh_seconds) => setMargin({ refresh_seconds })}
         />
       </Group>
 

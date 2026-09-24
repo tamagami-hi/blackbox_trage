@@ -147,8 +147,9 @@ impl Watcher {
         let Some(channels) = self.margin_channels.as_ref() else {
             return;
         };
-        for hint in hints {
-            if channels.hints.try_send(hint).is_err() {
+        for (at, hint) in hints.iter().enumerate() {
+            if channels.hints.try_send(*hint).is_err() {
+                self.margin.unsent(&hints[at..]);
                 return;
             }
         }
@@ -167,6 +168,10 @@ impl Watcher {
     ) -> Evaluation {
         let started_us = elapsed_us(since);
         self.stats.run_state = state;
+        self.margin.set_clock(
+            (self.wall)().saturating_mul(1_000),
+            self.margin_settings.refresh_seconds,
+        );
         self.drain_estimates();
         if snapshot.universe_version != self.universe_version {
             self.margin.invalidate_universe(snapshot.universe_version);

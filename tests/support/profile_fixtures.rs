@@ -12,6 +12,7 @@ pub(crate) fn sane() -> Profile {
             authoritative_source: MarginSource::EnteredBudget,
             increase_with_realised_profit: false,
             decrease_with_realised_loss: false,
+            refresh_seconds: 0,
         },
         watcher: WatcherSettings {
             heartbeat_ms: 50,

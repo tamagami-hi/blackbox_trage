@@ -9,6 +9,7 @@ fn budget() -> Budget {
             authoritative_source: MarginSource::EnteredBudget,
             increase_with_realised_profit: false,
             decrease_with_realised_loss: false,
+            refresh_seconds: 0,
         },
         Ledger::default(),
         None,

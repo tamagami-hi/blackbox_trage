@@ -23,6 +23,7 @@ fn budget_of(rupees: i64) -> Budget {
             authoritative_source: MarginSource::EnteredBudget,
             increase_with_realised_profit: false,
             decrease_with_realised_loss: false,
+            refresh_seconds: 0,
         },
         Ledger::default(),
         None,
@@ -204,6 +205,7 @@ fn an_unknown_account_figure_leaves_no_authoritative_budget_and_stops_entries() 
         authoritative_source: MarginSource::AccountMargin,
         increase_with_realised_profit: false,
         decrease_with_realised_loss: false,
+        refresh_seconds: 0,
     };
     let budget = effective(&settings, Ledger::default(), None);
     let committed = Reservations::default();

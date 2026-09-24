@@ -10,6 +10,7 @@ pub(crate) const MAX_LOT_MULTIPLIER: u32 = 100;
 pub(crate) const MAX_POSTBACK_WAIT_MS: u64 = 60_000;
 pub(crate) const MIN_ENTRY_STOP_LEAD_MINUTES: i64 = 5;
 pub(crate) const MAX_BROKERAGE_PAISE: i64 = 1_000_000;
+pub(crate) const MAX_MARGIN_REFRESH_SECONDS: u32 = 22_500;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -72,6 +73,8 @@ pub(crate) struct MarginSettings {
     pub(crate) authoritative_source: MarginSource,
     pub(crate) increase_with_realised_profit: bool,
     pub(crate) decrease_with_realised_loss: bool,
+    #[serde(default)]
+    pub(crate) refresh_seconds: u32,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -144,6 +147,7 @@ pub(crate) enum Invalid {
     DuplicationNotBuilt,
     MarketEntryRefused,
     TariffOutOfRange(&'static str),
+    MarginRefreshOutOfRange,
 }
 
 impl Invalid {
@@ -188,6 +192,10 @@ impl Invalid {
             Self::ExpirySafetyOutOfRange => {
                 "expiry_safety_minutes must be between 0 and 360".to_owned()
             }
+            Self::MarginRefreshOutOfRange => format!(
+                "refresh_seconds must be at most {MAX_MARGIN_REFRESH_SECONDS}, one trading session; \
+                 0 asks once per box per session"
+            ),
             Self::TariffOutOfRange(field) => format!(
                 "{field} is outside what a statutory charge can be. Rates are micro-percent, \
                  so 0.15% is 150000 and 18% is 18000000; a value entered as a fraction rather \
@@ -231,6 +239,9 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
         if value < 0 {
             return Err(Invalid::NegativeMoney(field));
         }
+    }
+    if profile.margin.refresh_seconds > MAX_MARGIN_REFRESH_SECONDS {
+        return Err(Invalid::MarginRefreshOutOfRange);
     }
     if !watcher.long_boxes && !watcher.short_boxes {
         return Err(Invalid::NoDirectionEnabled);

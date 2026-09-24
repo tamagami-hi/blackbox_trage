@@ -127,3 +127,108 @@ fn an_unknown_estimate_is_counted_apart_from_a_miss() {
     assert_eq!(cache.stats().unknowns, 1);
     assert_eq!(cache.stats().misses, 0);
 }
+
+fn known(rupees: i64, at_ms: i64) -> Estimate {
+    Estimate::Known {
+        required: Money::from_rupees(rupees),
+        observed_at_ms: at_ms,
+        source: Source::DhanMulti,
+    }
+}
+
+fn repriced(seed: i32) -> MarginKey {
+    let mut moved = key(seed, 1);
+    moved.limit_units = [105, 195, 310, 390];
+    moved
+}
+
+#[test]
+fn a_box_is_asked_once_while_its_question_is_in_flight_however_its_prices_move() {
+    let mut cache = MarginCache::default();
+    assert_eq!(cache.lookup(key(1, 1)), Lookup::Pending);
+    assert_eq!(cache.take_hints().len(), 1);
+
+    assert_eq!(cache.lookup(repriced(1)), Lookup::Pending);
+    assert_eq!(cache.lookup(key(1, 1)), Lookup::Pending);
+    assert!(
+        cache.take_hints().is_empty(),
+        "a moving book must not turn one box into a request per tick"
+    );
+
+    cache.record(key(1, 1), known(40_000, 0));
+    assert_eq!(
+        cache.lookup(repriced(1)),
+        Lookup::Known(Money::from_rupees(40_000)),
+        "the answer belongs to the box, not to the prices it was asked at"
+    );
+}
+
+#[test]
+fn a_box_is_asked_again_only_when_its_refresh_interval_has_passed() {
+    let mut cache = MarginCache::default();
+    cache.record(key(1, 1), known(40_000, 0));
+
+    cache.set_clock(29_999, 30);
+    assert_eq!(
+        cache.lookup(key(1, 1)),
+        Lookup::Known(Money::from_rupees(40_000))
+    );
+    assert!(cache.take_hints().is_empty());
+
+    cache.set_clock(30_000, 30);
+    assert_eq!(
+        cache.lookup(repriced(1)),
+        Lookup::Known(Money::from_rupees(40_000)),
+        "the last answer stays usable while the refresh is out"
+    );
+    let asked = cache.take_hints();
+    assert_eq!(
+        asked,
+        vec![repriced(1)],
+        "the refresh asks at today's prices"
+    );
+
+    cache.set_clock(31_000, 30);
+    cache.lookup(key(1, 1));
+    assert!(cache.take_hints().is_empty(), "one refresh at a time");
+
+    cache.record(repriced(1), known(41_000, 31_000));
+    assert_eq!(
+        cache.lookup(key(1, 1)),
+        Lookup::Known(Money::from_rupees(41_000))
+    );
+    assert_eq!(cache.stats().refreshes, 1);
+
+    cache.set_clock(10_000_000, 0);
+    cache.lookup(key(1, 1));
+    assert!(
+        cache.take_hints().is_empty(),
+        "0 asks once per box per session"
+    );
+}
+
+#[test]
+fn an_unknown_answer_is_asked_again_after_the_interval_instead_of_never() {
+    let mut cache = MarginCache::default();
+    cache.record(
+        key(1, 1),
+        Estimate::Unknown {
+            attempted_at_ms: 0,
+            detail: "the broker timed out".to_owned(),
+        },
+    );
+    cache.set_clock(60_000, 60);
+    assert_eq!(cache.lookup(key(1, 1)), Lookup::Unknown);
+    assert_eq!(cache.take_hints().len(), 1);
+}
+
+#[test]
+fn a_hint_the_channel_could_not_take_is_asked_again() {
+    let mut cache = MarginCache::default();
+    cache.lookup(key(1, 1));
+    let taken = cache.take_hints();
+    cache.unsent(&taken);
+
+    cache.lookup(key(1, 1));
+    assert_eq!(cache.take_hints(), taken);
+}

@@ -106,6 +106,24 @@ them). Dhan's support summary puts it there. The documentation page itself was u
 from the build container, so the startup label still ends `-unverified`. It was metered in
 the Order bucket before, where a sweep spent the 7,000 orders a day that execution needs.
 
+**Per box, and on a configurable interval, decided 2026-09-24 by the operator:**
+
+- **Per box, still.** Margin Sense always asked per box: one `/margincalculator/multi`
+  carrying all four legs, so Dhan can net the hedge. Asking per leg would price four naked
+  legs.
+- **The writer now matches the funds page's documented form:** `includePosition` and
+  `includeOrder`, both false, and no `orderType` on a leg. Before this it sent
+  `includePositions`, which matched neither of Dhan's samples, as handoff §6 recorded.
+- **The cache is keyed by the box, not by its prices:** contracts, direction, quantity,
+  product and universe. A moving book no longer turns one box into a request per tick. A box
+  is asked once, and asked again only after `margin.refresh_seconds`, set on Trade Controls.
+  `0` means once per session, which was the behaviour before.
+- **While a refresh is out,** the last answer stays in use and no second question is sent.
+- **A failed ask is retried after the interval** rather than never.
+
+This is an interim step, not §4's design. The width-keyed rotating table and the exact call
+before dispatch remain the plan.
+
 **Still open, and still needing a live token:** whether `totalMargin` includes premium payable, which of the contradictory
 request field names Dhan accepts, and whether margin is linear in strike width.
 

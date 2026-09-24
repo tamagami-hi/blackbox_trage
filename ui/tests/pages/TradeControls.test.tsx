@@ -15,6 +15,7 @@ const PROFILE: SavedProfile = {
     authoritative_source: "entered_budget",
     increase_with_realised_profit: false,
     decrease_with_realised_loss: false,
+    refresh_seconds: 0,
   },
   watcher: {
     heartbeat_ms: 50,

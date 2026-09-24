@@ -21,8 +21,6 @@ pub(crate) struct LegRequest {
     pub(crate) transaction_type: &'static str,
     #[serde(rename = "productType")]
     pub(crate) product_type: &'static str,
-    #[serde(rename = "orderType")]
-    pub(crate) order_type: &'static str,
     #[serde(rename = "securityId")]
     pub(crate) security_id: String,
     pub(crate) quantity: u32,
@@ -33,8 +31,10 @@ pub(crate) struct LegRequest {
 pub(crate) struct MultiMarginRequest {
     #[serde(rename = "dhanClientId")]
     pub(crate) dhan_client_id: String,
-    #[serde(rename = "includePositions")]
-    pub(crate) include_positions: bool,
+    #[serde(rename = "includePosition")]
+    pub(crate) include_position: bool,
+    #[serde(rename = "includeOrder")]
+    pub(crate) include_order: bool,
     #[serde(rename = "scripList")]
     pub(crate) scrip_list: Vec<LegRequest>,
 }
@@ -57,7 +57,6 @@ pub(crate) fn build_request(
                 Side::Sell => "SELL",
             },
             product_type,
-            order_type: "LIMIT",
             security_id: key.contract_ids[at].to_string(),
             price: rupees(key.limit_units[at]),
             quantity: key.quantity,
@@ -66,7 +65,8 @@ pub(crate) fn build_request(
 
     MultiMarginRequest {
         dhan_client_id: client_id.to_owned(),
-        include_positions: false,
+        include_position: false,
+        include_order: false,
         scrip_list: legs,
     }
 }

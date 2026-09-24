@@ -172,3 +172,22 @@ fn a_market_order_type_is_refused_on_the_profile_that_prices_entries() {
     profile.execution.order_type = OrderType::Limit;
     assert_eq!(validate(&profile), Ok(()));
 }
+
+#[test]
+fn a_margin_refresh_longer_than_a_session_is_refused() {
+    let mut profile = sane();
+    profile.margin.refresh_seconds = MAX_MARGIN_REFRESH_SECONDS;
+    assert_eq!(validate(&profile), Ok(()));
+    profile.margin.refresh_seconds = MAX_MARGIN_REFRESH_SECONDS + 1;
+    assert_eq!(validate(&profile), Err(Invalid::MarginRefreshOutOfRange));
+
+    let saved: MarginSettings = serde_json::from_str(
+        r#"{"entered_budget_paise": 100, "authoritative_source": "entered_budget",
+            "increase_with_realised_profit": false, "decrease_with_realised_loss": false}"#,
+    )
+    .expect("a profile saved before the field existed still reads");
+    assert_eq!(
+        saved.refresh_seconds, 0,
+        "and asks once per box per session, as it did"
+    );
+}
