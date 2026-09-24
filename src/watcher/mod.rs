@@ -1,7 +1,9 @@
 pub(crate) mod bench;
 pub(crate) mod config;
+pub(crate) mod cycle;
 pub(crate) mod dispatch;
 pub(crate) mod evaluator;
+pub(crate) mod launch;
 pub(crate) mod monitor;
 pub(crate) mod pairs;
 pub(crate) mod scheduler;

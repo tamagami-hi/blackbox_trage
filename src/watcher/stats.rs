@@ -1,6 +1,7 @@
 use super::evaluator::{AdmissionCounts, ArmCounts, DuplicationCounts};
 use super::monitor::MonitorCounts;
 use crate::control::RunState;
+use crate::margin::budget::Ledger;
 use crate::margin::cache::CacheStats;
 use crate::strategy::money::Money;
 
@@ -35,4 +36,7 @@ pub(crate) struct WatcherStats {
     pub(crate) commands_dropped: u64,
     pub(crate) past_close_by: bool,
     pub(crate) entries_after_close_by: u64,
+    pub(crate) budget_since_ms: Option<i64>,
+    pub(crate) budget_realised: Option<Ledger>,
+    pub(crate) revision: Option<u64>,
 }

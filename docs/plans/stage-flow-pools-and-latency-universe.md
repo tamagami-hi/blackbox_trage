@@ -262,17 +262,46 @@ What stays true from §9 of the plan:
 - every admitted box fits in what remains;
 - release happens only on an Executioner-confirmed close.
 
-### 5.4 The realised ledger reaches the budget
+### 5.4 The realised ledger reaches the budget, and accumulates
 
-`Book::realised()` has summed settlements and flat unwinds since Phase 5, but
-`Watcher::new` passed `Ledger::default()` into `effective`. So
-`increase_with_realised_profit` and `decrease_with_realised_loss` changed nothing.
+`Book::realised()` summed settlements and flat unwinds since Phase 5, but `Watcher::new` passed
+`Ledger::default()` into `effective`, so the profile's two switches changed nothing. Step 4
+connected it; the operator then asked that it **accumulate**, and that one trade never be
+subtracted twice. As built:
 
-Since step 4, `Exposure` carries the ledger and the Watcher recomputes the budget from it every
-pass.
-Both profile switches still decide whether a gain raises the budget and whether a loss lowers
-it. With both off, which is the published default, nothing changes. The ledger is the trading
-day's, because the book is.
+- **The baseline** is the moment the entered budget was last set. An apply that keeps the
+  entered budget and its source keeps the baseline, so tuning an entry gate does not forget
+  last week's profit; entering a new figure starts the count again. `Active.budget_since_ms`
+  holds it; a file written before it existed counts from its apply.
+- **The count** is every result realised at or after the baseline, across trading days. The
+  book logs each settlement and flat unwind with its time. Today's come from the Executioner
+  on every `Exposure` frame; earlier days' are read once from the journals when the Watcher
+  starts. A carried box realises once, on the day it settles.
+- **Unknown is never zero.** If an earlier journal will not replay and either switch follows
+  the ledger, the budget is unknown and no entry is admitted. Exits carry on. With both
+  switches off the ledger is irrelevant and nothing stops.
+- **Paper and live alike.** The ledger reads the journal's confirmed fills. In paper those are
+  the fill model's, and live they will be the broker's.
+- **One subtraction per trade.** A queued entry's margin counts in flight. From the frame that
+  marks its ticket processed, it counts as the book's reservation instead, released on the
+  confirmed close. When the close lands, its result enters the ledger in that same frame.
+
+**When the authority becomes the broker's figure.** `AccountMargin` will read `/fundlimit`,
+which already reflects the margin the broker has blocked and every realised result. So two
+rules hold for it, and must when `/fundlimit` is built:
+
+- The ledger must not be applied to it. `effective` already applies the ledger only to the
+  entered budget.
+- Reservations for boxes the broker already reflects must not be subtracted again. Only
+  commitments newer than the observation may be, which needs the observation's timestamp.
+
+Until then the source is refused at the console and yields no budget.
+
+**Applying a revision now restarts the Watcher.** It used to be built once per feed
+connection, so an applied revision was shown as active and not enforced until the next day's
+reconnect. The socket task now relaunches the Watcher on the same snapshot stream when a
+revision is applied. The command line keeps everything in flight, and the Live evaluation
+panel says which revision the Watcher is evaluating.
 
 ### 5.5 What stays gated
 

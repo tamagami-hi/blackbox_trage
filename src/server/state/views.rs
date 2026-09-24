@@ -331,6 +331,10 @@ pub(crate) struct WatcherView {
     pub(crate) commands_dropped: u64,
     pub(crate) past_close_by: bool,
     pub(crate) entries_after_close_by: u64,
+    pub(crate) revision: Option<u64>,
+    pub(crate) budget_since_ms: Option<i64>,
+    pub(crate) budget_realised_gains: Option<String>,
+    pub(crate) budget_realised_losses: Option<String>,
     pub(crate) proposals_detail: Vec<ProposalView>,
     pub(crate) exits_detail: Vec<ExitSignalView>,
 }

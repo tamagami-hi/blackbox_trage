@@ -160,6 +160,36 @@ export function ProfitAndLoss({ read }: { read: TradeDay }) {
           counts once, on the day it settled.
         </p>
       </Group>
+      <Group label="Realised, per day">
+        {allTime.by_day.length === 0 ? (
+          <p className="muted">no journal day yet</p>
+        ) : (
+          <table className="limits">
+            <thead>
+              <tr>
+                <th>day</th>
+                <th className="n">settled</th>
+                <th className="n">failed</th>
+                <th className="n">gains</th>
+                <th className="n">losses</th>
+                <th className="n">net</th>
+              </tr>
+            </thead>
+            <tbody>
+              {allTime.by_day.map((row) => (
+                <tr key={row.day}>
+                  <td>{row.day}</td>
+                  <td className="n">{row.settled}</td>
+                  <td className="n">{row.aborted + row.unwound}</td>
+                  <td className="n">{row.realised.gains}</td>
+                  <td className="n">{row.realised.losses}</td>
+                  <td className="n">{row.realised.net}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Group>
       <Group label="Box versus broker">
         <p className="muted">
           {live

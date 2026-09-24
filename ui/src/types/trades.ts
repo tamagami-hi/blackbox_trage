@@ -75,6 +75,14 @@ export interface Realised {
   net: string;
 }
 
+export interface DayLedger {
+  day: string;
+  settled: number;
+  aborted: number;
+  unwound: number;
+  realised: Realised;
+}
+
 export interface AllTime {
   days: number;
   first_day: string | null;
@@ -84,6 +92,7 @@ export interface AllTime {
   aborted: number;
   unwound: number;
   realised: Realised | null;
+  by_day: DayLedger[];
   unreadable: string[];
 }
 

@@ -96,7 +96,7 @@ export const EntryControls = memo(function EntryControls() {
         />
         <Toggle
           label="increase with realised profit"
-          hint="Raise the effective budget as realised gains accumulate against the recorded baseline."
+          hint="Raise the effective budget by every gain realised since the entered budget was last changed, across trading days. The executioner's closed boxes feed it; paper and live alike."
           value={margin.increase_with_realised_profit}
           onChange={(increase_with_realised_profit) =>
             setMargin({ increase_with_realised_profit })
@@ -104,7 +104,7 @@ export const EntryControls = memo(function EntryControls() {
         />
         <Toggle
           label="decrease with realised loss"
-          hint="Lower the effective budget as realised losses accumulate. Independent of the increase above."
+          hint="Lower the effective budget by every loss realised since the entered budget was last changed, across trading days. Independent of the increase above. If an earlier day's journal cannot be read, a budget that follows it is unknown and no entry is admitted."
           value={margin.decrease_with_realised_loss}
           onChange={(decrease_with_realised_loss) =>
             setMargin({ decrease_with_realised_loss })

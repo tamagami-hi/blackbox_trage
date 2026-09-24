@@ -49,6 +49,10 @@ impl Book {
             .filter(|held| held.state != BoxState::Open && held.state.holds_exposure())
     }
 
+    pub(crate) fn realised_log(&self) -> Vec<(i64, Money)> {
+        self.iter().filter_map(|held| held.realised).collect()
+    }
+
     pub(crate) const fn realised(&self) -> Ledger {
         self.realised
     }
@@ -291,6 +295,7 @@ impl Book {
         let held = self.expect(&event.intent)?;
         held.state = BoxState::Closed;
         held.settled = Some(event.clone());
+        held.realised = Some((at_ms, realised));
         held.reserved = Money::ZERO;
         held.resolved_at_ms = Some(at_ms);
         self.realised = ledger;
@@ -369,17 +374,7 @@ fn same_exit(one: Option<&ExitAttempt>, two: Option<&ExitAttempt>) -> bool {
 }
 
 pub(super) fn accumulate(ledger: Ledger, realised: Money) -> Option<Ledger> {
-    if realised.is_positive() {
-        Some(Ledger {
-            realised_gains: ledger.realised_gains.add(realised)?,
-            ..ledger
-        })
-    } else {
-        Some(Ledger {
-            realised_losses: ledger.realised_losses.add(realised.magnitude()?)?,
-            ..ledger
-        })
-    }
+    ledger.with(realised)
 }
 
 #[cfg(test)]

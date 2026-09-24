@@ -6,10 +6,13 @@ use crate::control::authority::Drain;
 use crate::execution::orders::Command;
 use crate::margin::admission::Reservations;
 use crate::strategy::selector::ScanBand;
+use crate::strategy::selector::Selector;
+use crate::watcher::cycle::{latest, run};
 use crate::watcher::support::{
     LOT, box_ladder, config, generous_margin_settings, idle_dispatch, nothing_exposed, planned,
     running, snapshot_with, stopped_or_running,
 };
+use std::time::Duration;
 
 #[test]
 fn five_snapshots_published_before_one_evaluation_leave_no_backlog() {

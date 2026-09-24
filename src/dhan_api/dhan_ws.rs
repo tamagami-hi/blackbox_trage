@@ -8,7 +8,6 @@ use tokio_tungstenite::{connect_async, tungstenite::Message};
 use super::feed_packets::decode_frame;
 use super::instruments::subscription::{MAX_PER_MESSAGE, Subscription};
 use super::pacing::Pacer;
-use crate::margin::sense as margin_sense;
 use crate::market::clock::elapsed_us;
 use crate::market::{clock, session};
 use crate::market_data::MarketState;
@@ -16,11 +15,8 @@ use crate::market_data::snapshot::SnapshotPublisher;
 use crate::pipeline::Stage;
 use crate::server::engine::ExecutionChannels;
 use crate::server::state::{EngineState, EventKind, now_millis};
-use crate::strategy::selector::Selector;
 use crate::telegram::{Severity, notify};
-use crate::watcher::config::WatcherConfig;
-use crate::watcher::dispatch::Dispatch;
-use crate::watcher::scheduler::{Watcher, run as run_watcher};
+use crate::watcher::launch::Launch;
 
 const DHAN_WEBSOCKET_URL: &str = "wss://api-feed.dhan.co/";
 
@@ -100,61 +96,16 @@ pub(crate) async fn ws_dhan_connection(
     state.note(EventKind::Feed, detail);
 
     let (mut publisher, snapshots) = SnapshotPublisher::new(CAPTURE_FLOOR_US);
-    match state.active_profile().await {
-        Some(profile) => {
-            let config = WatcherConfig::from_profile(&profile);
-            let selector = Selector::new(Some(config.band));
-            let observer = state.clone();
-            let arm = config.authorising_arm();
-            let heartbeat = config.heartbeat;
-            let (sense, worker) = margin_sense::pair();
-            let measuring = state.clone();
-            drop(tokio::spawn(margin_sense::run(
-                reqwest::Client::new(),
-                client_id.to_owned(),
-                access_token.to_owned(),
-                crate::dhan_api::instruments::segments::ExchangeSegment::NseFno,
-                worker,
-                pacer,
-                move |micros| measuring.margin_call_measured(micros),
-            )));
-            let mut watcher = Watcher::new(
-                config,
-                profile.margin,
-                state.authority(),
-                channels.exposure,
-                channels.commands.clone(),
-            );
-            watcher.attach_margin(sense);
-            println!(
-                "Box evaluation is on: band {}, {} arm authorising",
-                config.band.label(),
-                arm.label()
-            );
-            let dispatch = Dispatch {
-                commands: channels.commands,
-                execution: profile.execution,
-                budgets: config.budgets,
-                card: config.card,
-                profile_revision: state.active_revision().await,
-            };
-            drop(tokio::spawn(run_watcher(
-                snapshots.clone(),
-                heartbeat,
-                watcher,
-                selector,
-                since,
-                dispatch,
-                move |outcome, stats, selector, budget, committed| {
-                    observer.watcher_evaluated(arm, stats, selector, outcome, budget, committed);
-                },
-            )));
-        }
-        None => {
-            state.watcher_unconfigured();
-            println!("Box evaluation is off: no profile revision is active");
-        }
-    }
+    let launch = Launch {
+        state,
+        client_id,
+        access_token,
+        pacer: &pacer,
+        channels: &channels,
+        snapshots: &snapshots,
+        since,
+    };
+    let mut evaluation = crate::watcher::launch::launch(&launch).await;
     let mut sweeps: Vec<u64> = Vec::with_capacity(8);
     let mut previous_frame_us: Option<u64> = None;
     let mut reported_spot = false;
@@ -178,6 +129,14 @@ pub(crate) async fn ws_dhan_connection(
                     eprintln!("the Dhan socket would not close cleanly: {error}");
                 }
                 break;
+            }
+            () = state.wait_for_profile_applied() => {
+                if let Some(running) = evaluation.take() {
+                    running.abort();
+                }
+                println!("A profile revision was applied; the Watcher restarts on it");
+                evaluation = crate::watcher::launch::launch(&launch).await;
+                continue;
             }
             _ = keepalive.tick() => {
                 ws_stream

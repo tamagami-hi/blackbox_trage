@@ -219,6 +219,14 @@ impl EngineState {
                 commands_dropped: stats.commands_dropped,
                 past_close_by: stats.past_close_by,
                 entries_after_close_by: stats.entries_after_close_by,
+                revision: stats.revision,
+                budget_since_ms: stats.budget_since_ms.filter(|since| *since != i64::MIN),
+                budget_realised_gains: stats
+                    .budget_realised
+                    .map(|ledger| format_rupees(ledger.realised_gains)),
+                budget_realised_losses: stats
+                    .budget_realised
+                    .map(|ledger| format_rupees(ledger.realised_losses)),
                 proposals_detail: proposals_detail.clone(),
                 exits_detail: exits_detail.clone(),
             };

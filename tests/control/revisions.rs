@@ -305,3 +305,44 @@ fn applying_a_stored_revision_that_fails_validation_is_refused_unchanged() {
     assert_eq!(profiles.active, None, "a refused apply must not activate");
     assert_eq!(profiles.active_name, None);
 }
+
+#[test]
+fn the_budget_baseline_survives_an_apply_that_keeps_the_entered_budget() {
+    let mut profiles = Profiles::default();
+    profiles.save("intraday", sane(), NOW).expect("saves");
+    let mut gate = sane();
+    gate.watcher.entry_gate_paise += 10_000;
+    profiles.save("intraday", gate, NOW).expect("saves");
+    let mut budget = sane();
+    budget.margin.entered_budget_paise += 5_000_000;
+    profiles.save("intraday", budget, NOW).expect("saves");
+
+    profiles.apply("intraday", 1, None, NOW).expect("applies");
+    assert_eq!(profiles.budget_since_ms(), Some(NOW));
+
+    profiles
+        .apply("intraday", 2, Some(1), NOW + 60_000)
+        .expect("applies");
+    assert_eq!(
+        profiles.budget_since_ms(),
+        Some(NOW),
+        "a new entry gate is not a new budget, so profit realised since keeps counting"
+    );
+
+    profiles
+        .apply("intraday", 3, Some(2), NOW + 120_000)
+        .expect("applies");
+    assert_eq!(
+        profiles.budget_since_ms(),
+        Some(NOW + 120_000),
+        "entering a new budget starts the count again"
+    );
+}
+
+#[test]
+fn a_file_written_before_the_baseline_existed_counts_from_its_apply() {
+    let stored =
+        r#"{"saved":{},"active_name":null,"active":{"revision":4,"applied_at_ms":1700000000000}}"#;
+    let profiles: Profiles = serde_json::from_str(stored).expect("an older file reads");
+    assert_eq!(profiles.budget_since_ms(), Some(1_700_000_000_000));
+}

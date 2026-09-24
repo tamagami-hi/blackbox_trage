@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use tokio::sync::watch;
 
@@ -11,7 +11,7 @@ pub(crate) use super::stats::WatcherStats;
 use crate::control::profiles::MarginSettings;
 use crate::control::{Authority, RunState};
 use crate::execution::line::{CommandLine, InFlight};
-use crate::execution::orders::{Command, Exposure, ResidualBox};
+use crate::execution::orders::{Exposure, ResidualBox};
 use crate::margin::budget::{Budget, Ledger, effective};
 use crate::margin::cache::MarginCache;
 use crate::margin::sense::Channels;
@@ -19,7 +19,7 @@ use crate::market::clock::elapsed_us;
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::strategy::box_math::{BOX_LEGS, Forced};
 use crate::strategy::money::Money;
-use crate::strategy::selector::{ScanPlan, Selector, SelectorSummary};
+use crate::strategy::selector::ScanPlan;
 
 #[derive(Debug)]
 pub(crate) struct Watcher {
@@ -36,6 +36,8 @@ pub(crate) struct Watcher {
     clock: Option<SessionClock>,
     committed_margin: Option<Money>,
     margin_settings: MarginSettings,
+    budget_since_ms: i64,
+    realised_before_today: Option<Ledger>,
     budget: Budget,
     stats: WatcherStats,
     evaluated_sequence: u64,
@@ -57,6 +59,8 @@ impl Watcher {
             },
             budget: effective(&margin_settings, Ledger::default(), None),
             margin_settings,
+            budget_since_ms: i64::MIN,
+            realised_before_today: Some(Ledger::default()),
             config,
             scratch: Scratch::default(),
             positions: Vec::new(),
@@ -72,6 +76,22 @@ impl Watcher {
             evaluated_sequence: 0,
             universe_version: 0,
         }
+    }
+
+    pub(crate) const fn accumulating(
+        mut self,
+        since_ms: i64,
+        before_today: Option<Ledger>,
+    ) -> Self {
+        self.budget_since_ms = since_ms;
+        self.realised_before_today = before_today;
+        self.stats.budget_since_ms = Some(since_ms);
+        self
+    }
+
+    pub(crate) const fn for_revision(mut self, revision: Option<u64>) -> Self {
+        self.stats.revision = revision;
+        self
     }
 
     pub(crate) fn stance(&mut self) -> RunState {
@@ -159,7 +179,19 @@ impl Watcher {
 
         let exposure = self.exposure.borrow().clone();
         let committed = Arc::clone(&exposure.reservations);
-        self.budget = effective(&self.margin_settings, exposure.realised, None);
+        let counted = Ledger::of_since(&exposure.realised_log, self.budget_since_ms)
+            .zip(self.realised_before_today)
+            .and_then(|(today, before)| today.plus(before));
+        let uses_ledger = self.margin_settings.increase_with_realised_profit
+            || self.margin_settings.decrease_with_realised_loss;
+        self.stats.budget_realised = counted;
+        self.budget = match counted {
+            Some(counted) => effective(&self.margin_settings, counted, None),
+            None if uses_ledger => {
+                effective(&self.margin_settings, Ledger::default(), None).without_known_ledger()
+            }
+            None => effective(&self.margin_settings, Ledger::default(), None),
+        };
         self.committed_margin = committed.committed_total();
         self.in_flight = self.line.in_flight(exposure.processed);
         self.resolve_positions(snapshot, &exposure);
@@ -309,90 +341,6 @@ impl Watcher {
                 });
             }
         }
-    }
-}
-
-pub(crate) fn latest(
-    snapshots: &mut watch::Receiver<Arc<EvaluationSnapshot>>,
-) -> Arc<EvaluationSnapshot> {
-    snapshots.borrow_and_update().clone()
-}
-
-pub(crate) async fn run(
-    mut snapshots: watch::Receiver<Arc<EvaluationSnapshot>>,
-    heartbeat_ceiling: Duration,
-    mut watcher: Watcher,
-    mut selector: Selector,
-    since: Instant,
-    dispatch: Dispatch,
-    mut publish: impl FnMut(&Evaluation, WatcherStats, SelectorSummary, Budget, Option<Money>),
-) {
-    let mut heartbeat = tokio::time::interval(heartbeat_ceiling);
-    heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-
-    loop {
-        tokio::select! {
-            changed = snapshots.changed() => {
-                if changed.is_err() {
-                    return;
-                }
-            }
-            _ = heartbeat.tick() => {
-                if snapshots.has_changed().is_err() {
-                    return;
-                }
-                watcher.note_heartbeat();
-            }
-        }
-
-        let snapshot = latest(&mut snapshots);
-        let state = watcher.stance();
-        if !state.admits_exits() {
-            watcher.note_stopped(snapshot.sequence, state);
-            publish(
-                &Evaluation::default(),
-                watcher.stats(),
-                selector.summary(),
-                watcher.budget(),
-                watcher.committed_margin(),
-            );
-            continue;
-        }
-        watcher.note_clock(SessionClock::at(crate::market::clock::now_seconds()));
-        let reconciling = Instant::now();
-        selector.reconcile(&snapshot);
-        watcher.note_selector(elapsed_us(reconciling));
-        let mut outcome = watcher.evaluate_latest(&snapshot, selector.plan(), since, state);
-        let tick_at = snapshot
-            .newest_update_us
-            .map(|at| since + Duration::from_micros(at));
-        for candidate in &outcome.proposals {
-            if let Some(mut order) = dispatch.entry(&snapshot, candidate) {
-                order.tick_at = tick_at;
-                if dispatch.send(Command::Enter(Box::new(order)))
-                    && let Some(tick_at) = tick_at
-                {
-                    outcome.signalled_us.push(elapsed_us(tick_at));
-                }
-            }
-        }
-        for signal in &outcome.exits {
-            dispatch.send(Command::Exit(Box::new(dispatch.exit(signal))));
-        }
-        for (residual, legs) in &watcher.unwindable(&dispatch) {
-            if let Some(order) = dispatch.unwind(&snapshot, residual, *legs) {
-                dispatch.send(Command::Unwind(Box::new(order)));
-            }
-        }
-        let budget = watcher.budget();
-        let committed = watcher.committed_margin();
-        publish(
-            &outcome,
-            watcher.stats(),
-            selector.summary(),
-            budget,
-            committed,
-        );
     }
 }
 

@@ -765,3 +765,42 @@ fn an_unwind_to_flat_after_a_partial_exit_counts_the_exit_it_follows() {
         realised
     );
 }
+
+#[test]
+fn every_realised_result_is_logged_with_the_moment_it_became_final() {
+    let mut records = entry_legs_filled();
+    let next = records.len() as u64 + 1;
+    records.push(established(next));
+    let length = records.len() as u64;
+    records.extend(exit_records(length));
+    let seq = records.len() as u64 + 1;
+    let settle = record(
+        seq,
+        Event::Settled(Settled {
+            intent: INTENT.to_owned(),
+            reason: ExitReason::EdgeConverged,
+            exit_credit_units: exit_credit_units(),
+            charges_incurred_units: 35_000_000,
+            realised_net_units: exit_credit_units() - filled_debit_units() - 35_000_000,
+        }),
+    );
+    let settled_at = settle.at_ms;
+    records.push(settle);
+    let book = Book::replay(&records).expect("the round trip replays");
+
+    assert_eq!(
+        book.realised_log(),
+        vec![(
+            settled_at,
+            Money::from_units(exit_credit_units() - filled_debit_units() - 35_000_000)
+        )]
+    );
+    assert!(
+        opened().realised_log().is_empty(),
+        "an open box has realised nothing"
+    );
+    assert!(
+        partly_closed().realised_log().is_empty(),
+        "nor has one that still holds a residual"
+    );
+}

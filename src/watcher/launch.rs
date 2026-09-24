@@ -1,0 +1,122 @@
+use std::sync::Arc;
+use std::time::Instant;
+
+use tokio::sync::watch;
+use tokio::task::JoinHandle;
+
+use super::config::WatcherConfig;
+use super::cycle::run;
+use super::dispatch::Dispatch;
+use super::scheduler::Watcher;
+use crate::collector::totals;
+use crate::dhan_api::instruments::segments::ExchangeSegment;
+use crate::dhan_api::pacing::Pacer;
+use crate::execution::orders::Exposure;
+use crate::margin::budget::Ledger;
+use crate::margin::sense as margin_sense;
+use crate::market_data::snapshot::EvaluationSnapshot;
+use crate::server::engine::ExecutionChannels;
+use crate::server::state::{EngineState, EventKind};
+use crate::strategy::selector::Selector;
+
+pub(crate) struct Launch<'parts> {
+    pub(crate) state: &'parts EngineState,
+    pub(crate) client_id: &'parts str,
+    pub(crate) access_token: &'parts str,
+    pub(crate) pacer: &'parts Pacer,
+    pub(crate) channels: &'parts ExecutionChannels,
+    pub(crate) snapshots: &'parts watch::Receiver<Arc<EvaluationSnapshot>>,
+    pub(crate) since: Instant,
+}
+
+async fn realised_before_today(state: &EngineState, since_ms: i64) -> Option<Ledger> {
+    let today = match crate::market::ist_today() {
+        Ok(today) => today,
+        Err(error) => {
+            report(state, format!("today's date is unreadable: {error:#}"));
+            return None;
+        }
+    };
+    let read = tokio::task::spawn_blocking(move || totals::realised_before_today(&today, since_ms))
+        .await
+        .map_err(|error| format!("the read did not finish: {error}"))
+        .and_then(|read| read);
+    match read {
+        Ok(ledger) => Some(ledger),
+        Err(detail) => {
+            report(state, detail);
+            None
+        }
+    }
+}
+
+fn report(state: &EngineState, detail: String) {
+    let detail = format!(
+        "profit and loss realised before today could not be read, so a budget that follows \
+         it is unknown and admits no entry: {detail}"
+    );
+    eprintln!("{detail}");
+    state.note(EventKind::Phase, detail);
+}
+
+pub(crate) async fn launch(parts: &Launch<'_>) -> Option<JoinHandle<()>> {
+    let state = parts.state;
+    let Some(profile) = state.active_profile().await else {
+        state.watcher_unconfigured();
+        println!("Box evaluation is off: no profile revision is active");
+        return None;
+    };
+    let revision = state.active_revision().await;
+    let config = WatcherConfig::from_profile(&profile);
+    let selector = Selector::new(Some(config.band));
+    let observer = state.clone();
+    let arm = config.authorising_arm();
+    let heartbeat = config.heartbeat;
+    let (sense, worker) = margin_sense::pair();
+    let measuring = state.clone();
+    drop(tokio::spawn(margin_sense::run(
+        reqwest::Client::new(),
+        parts.client_id.to_owned(),
+        parts.access_token.to_owned(),
+        ExchangeSegment::NseFno,
+        worker,
+        parts.pacer.clone(),
+        move |micros| measuring.margin_call_measured(micros),
+    )));
+    let since_ms = state.budget_since_ms().await.unwrap_or(i64::MIN);
+    let exposure: watch::Receiver<Arc<Exposure>> = parts.channels.exposure.clone();
+    let mut watcher = Watcher::new(
+        config,
+        profile.margin,
+        state.authority(),
+        exposure,
+        parts.channels.commands.clone(),
+    )
+    .accumulating(since_ms, realised_before_today(state, since_ms).await)
+    .for_revision(revision);
+    watcher.attach_margin(sense);
+    println!(
+        "Box evaluation is on: r{} band {}, {} arm authorising",
+        revision.map_or_else(|| "?".to_owned(), |value| value.to_string()),
+        config.band.label(),
+        arm.label()
+    );
+    let dispatch = Dispatch {
+        commands: parts.channels.commands.clone(),
+        execution: profile.execution,
+        budgets: config.budgets,
+        card: config.card,
+        profile_revision: revision,
+    };
+    Some(tokio::spawn(run(
+        parts.snapshots.clone(),
+        heartbeat,
+        watcher,
+        selector,
+        parts.since,
+        dispatch,
+        move |outcome, stats, selector, budget, committed| {
+            observer.watcher_evaluated(arm, stats, selector, outcome, budget, committed);
+        },
+    )))
+}

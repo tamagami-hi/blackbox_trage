@@ -7,19 +7,58 @@ pub(crate) struct Ledger {
     pub(crate) realised_losses: Money,
 }
 
+impl Ledger {
+    pub(crate) fn with(self, realised: Money) -> Option<Self> {
+        if realised.is_positive() {
+            Some(Self {
+                realised_gains: self.realised_gains.add(realised)?,
+                ..self
+            })
+        } else {
+            Some(Self {
+                realised_losses: self.realised_losses.add(realised.magnitude()?)?,
+                ..self
+            })
+        }
+    }
+
+    pub(crate) fn plus(self, other: Self) -> Option<Self> {
+        Some(Self {
+            realised_gains: self.realised_gains.add(other.realised_gains)?,
+            realised_losses: self.realised_losses.add(other.realised_losses)?,
+        })
+    }
+
+    pub(crate) fn of_since(log: &[(i64, Money)], since_ms: i64) -> Option<Self> {
+        log.iter()
+            .filter(|(at_ms, _)| *at_ms >= since_ms)
+            .try_fold(Self::default(), |ledger, (_, realised)| {
+                ledger.with(*realised)
+            })
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Budget {
     pub(crate) base: Money,
     pub(crate) effective: Money,
     pub(crate) source: MarginSource,
     pub(crate) account_available: Option<Money>,
+    pub(crate) ledger_known: bool,
 }
 
 impl Budget {
     pub(crate) fn authoritative(&self) -> Option<Money> {
         match self.source {
-            MarginSource::EnteredBudget => Some(self.effective),
+            MarginSource::EnteredBudget => self.ledger_known.then_some(self.effective),
             MarginSource::AccountMargin => self.account_available,
+        }
+    }
+
+    pub(crate) const fn without_known_ledger(self) -> Self {
+        Self {
+            ledger_known: false,
+            ..self
         }
     }
 }
@@ -54,6 +93,7 @@ pub(crate) fn effective(
         },
         source: settings.authoritative_source,
         account_available,
+        ledger_known: true,
     }
 }
 

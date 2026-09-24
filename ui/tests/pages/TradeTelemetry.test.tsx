@@ -114,6 +114,9 @@ describe("the trade telemetry page", () => {
     expect(ledger.getByText("2 journal days since 2026-09-23")).toBeInTheDocument();
     expect(ledger.getByText(/not counted: 2026-09-20/)).toBeInTheDocument();
     expect(ledger.getByText("paper: there are no broker fills to compare against")).toBeInTheDocument();
+    const yesterday = ledger.getByText("2026-09-23", { selector: "td" }).closest("tr") as HTMLElement;
+    expect(within(yesterday).getByText("850.00")).toBeInTheDocument();
+    expect(within(yesterday).getByText("450.00")).toBeInTheDocument();
   });
 
   it("names today's boxes missed with quantity awareness and none for a past day", async () => {

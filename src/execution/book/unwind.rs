@@ -169,6 +169,7 @@ impl Book {
         if flat {
             held.state = BoxState::Unwound;
             held.reserved = Money::ZERO;
+            held.realised = realised.map(|realised| (at_ms, realised));
         } else {
             held.state = BoxState::NeedsIntervention;
         }

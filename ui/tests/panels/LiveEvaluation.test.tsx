@@ -85,6 +85,17 @@ describe("live evaluation beside the controls", () => {
     expect(screen.getByText(/the profile's close-by has passed/)).toBeInTheDocument();
   });
 
+  it("says what realised profit and loss the budget counts, or that it cannot know", () => {
+    withWatcher({ budget_realised_gains: "1676.01", budget_realised_losses: "450.00" });
+    const { unmount } = render(<LiveEvaluation />);
+    expect(screen.getByText("realised counted").nextSibling).toHaveTextContent("+1676.01 / -450.00");
+    unmount();
+
+    withWatcher({ budget_realised_gains: null, budget_realised_losses: null });
+    render(<LiveEvaluation />);
+    expect(screen.getByText(/earlier journal days could not be read/)).toBeInTheDocument();
+  });
+
   it("marks which arm is authorising without hiding the other", () => {
     withWatcher({
       authorising_arm: "depth_aware",

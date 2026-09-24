@@ -18,6 +18,14 @@ pub(crate) struct Revision {
 pub(crate) struct Active {
     pub(crate) revision: u64,
     pub(crate) applied_at_ms: i64,
+    #[serde(default)]
+    pub(crate) budget_since_ms: Option<i64>,
+}
+
+impl Active {
+    pub(crate) fn budget_since(self) -> i64 {
+        self.budget_since_ms.unwrap_or(self.applied_at_ms)
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -109,17 +117,33 @@ impl Profiles {
                 revision,
             })?;
         validate(&found.profile).map_err(Refused::Invalid)?;
+        let profile = found.profile;
+        let budget_since_ms = match (self.active_profile(), self.active) {
+            (Some(before), Some(active))
+                if before.margin.entered_budget_paise == profile.margin.entered_budget_paise
+                    && before.margin.authoritative_source
+                        == profile.margin.authoritative_source =>
+            {
+                active.budget_since()
+            }
+            _ => now_ms,
+        };
 
         self.active_name = Some(name.trim().to_owned());
         self.active = Some(Active {
             revision,
             applied_at_ms: now_ms,
+            budget_since_ms: Some(budget_since_ms),
         });
-        Ok(found.profile)
+        Ok(profile)
     }
 
     pub(crate) fn latest(&self, name: &str) -> Option<&Revision> {
         self.saved.get(name.trim())?.last()
+    }
+
+    pub(crate) fn budget_since_ms(&self) -> Option<i64> {
+        self.active.map(Active::budget_since)
     }
 
     pub(crate) fn active_revision(&self) -> Option<u64> {

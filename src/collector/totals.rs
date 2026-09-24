@@ -13,6 +13,7 @@ use crate::strategy::money::{Money, format_rupees};
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DayTotals {
     realised: Ledger,
+    realised_log: Vec<(i64, Money)>,
     boxes: Vec<(String, BoxState, bool)>,
 }
 
@@ -37,6 +38,15 @@ impl Realised {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
+pub(crate) struct DayLedger {
+    pub(crate) day: String,
+    pub(crate) settled: usize,
+    pub(crate) aborted: usize,
+    pub(crate) unwound: usize,
+    pub(crate) realised: Realised,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
 pub(crate) struct AllTime {
     pub(crate) days: usize,
     pub(crate) first_day: Option<String>,
@@ -46,6 +56,7 @@ pub(crate) struct AllTime {
     pub(crate) aborted: usize,
     pub(crate) unwound: usize,
     pub(crate) realised: Option<Realised>,
+    pub(crate) by_day: Vec<DayLedger>,
     pub(crate) unreadable: Vec<String>,
 }
 
@@ -54,6 +65,7 @@ pub(crate) fn of_day(bytes: &[u8]) -> Result<DayTotals, String> {
     let book = Book::replay(&replayed.records).map_err(|refusal| refusal.describe())?;
     Ok(DayTotals {
         realised: book.realised(),
+        realised_log: book.realised_log(),
         boxes: book
             .iter()
             .map(|held| {
@@ -86,6 +98,20 @@ pub(crate) fn fold<'day>(
                 continue;
             }
         };
+        let ended = |wanted: BoxState| {
+            totals
+                .boxes
+                .iter()
+                .filter(|(_, state, _)| *state == wanted)
+                .count()
+        };
+        outcome.by_day.push(DayLedger {
+            day: day.to_owned(),
+            settled: ended(BoxState::Closed),
+            aborted: ended(BoxState::Aborted),
+            unwound: ended(BoxState::Unwound),
+            realised: Realised::of(totals.realised),
+        });
         gains = gains.and_then(|sum| sum.add(totals.realised.realised_gains));
         losses = losses.and_then(|sum| sum.add(totals.realised.realised_losses));
         for (intent, state, established) in &totals.boxes {
@@ -93,6 +119,7 @@ pub(crate) fn fold<'day>(
             *seen = (*state, seen.1 || *established);
         }
     }
+    outcome.by_day.reverse();
     outcome.boxes = latest.len();
     for (state, established) in latest.values() {
         outcome.established += usize::from(*established);
@@ -116,8 +143,7 @@ type Memo = BTreeMap<PathBuf, (u64, Result<DayTotals, String>)>;
 
 static MEMO: Mutex<Memo> = Mutex::new(BTreeMap::new());
 
-pub(crate) fn all_time(days: &[String]) -> AllTime {
-    let mut memo = MEMO.lock().unwrap_or_else(PoisonError::into_inner);
+fn refreshed<'days>(memo: &mut Memo, days: &'days [String]) -> Vec<(&'days str, PathBuf)> {
     let mut ascending: Vec<(&str, PathBuf)> = days
         .iter()
         .map(|day| (day.as_str(), journal::journal_path(day)))
@@ -135,10 +161,58 @@ pub(crate) fn all_time(days: &[String]) -> AllTime {
             .and_then(|bytes| of_day(&bytes));
         memo.insert(path.clone(), (length, totals));
     }
+    ascending
+}
+
+pub(crate) fn all_time(days: &[String]) -> AllTime {
+    let mut memo = MEMO.lock().unwrap_or_else(PoisonError::into_inner);
+    let ascending = refreshed(&mut memo, days);
     fold(
         ascending
             .iter()
             .filter_map(|(day, path)| memo.get(path).map(|(_, totals)| (*day, totals))),
+    )
+}
+
+pub(crate) fn realised_since<'day>(
+    days: impl IntoIterator<Item = &'day Result<DayTotals, String>>,
+    since_ms: i64,
+) -> Result<Ledger, String> {
+    days.into_iter()
+        .try_fold(Ledger::default(), |ledger, totals| {
+            let totals = totals.as_ref().map_err(Clone::clone)?;
+            Ledger::of_since(&totals.realised_log, since_ms)
+                .and_then(|day| ledger.plus(day))
+                .ok_or_else(|| "the realised ledger overflowed".to_owned())
+        })
+}
+
+pub(crate) fn realised_before_today(today: &str, since_ms: i64) -> Result<Ledger, String> {
+    let path = journal::journal_path(today);
+    let root = path
+        .parent()
+        .ok_or_else(|| "the journal path has no directory".to_owned())?;
+    let days = crate::storage::retention::stamped_days(root, "execution-", ".jsonl");
+    realised_before(&days, today, since_ms)
+}
+
+pub(crate) fn realised_before(
+    days: &[String],
+    today: &str,
+    since_ms: i64,
+) -> Result<Ledger, String> {
+    let earlier: Vec<String> = days
+        .iter()
+        .filter(|day| day.as_str() < today)
+        .cloned()
+        .collect();
+    let mut memo = MEMO.lock().unwrap_or_else(PoisonError::into_inner);
+    let ascending = refreshed(&mut memo, &earlier);
+    realised_since(
+        ascending
+            .iter()
+            .filter_map(|(_, path)| memo.get(path).map(|(_, totals)| totals)),
+        since_ms,
     )
 }
 

@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { Facts, Group, Panel } from "../../components/Panel";
 import { Pill } from "../../components/Pill";
+import { formatInstant } from "../../components/Value";
 import { useEngine } from "../../stores/engine";
 import type { ExitSignalView, ProposalView, WatcherView } from "../../types/api";
 
@@ -61,6 +62,16 @@ function Admission({ watcher }: { watcher: WatcherView }) {
           ["insufficient headroom", String(watcher.insufficient_headroom)],
           ["base budget", watcher.base_budget],
           ["effective budget", watcher.effective_budget],
+          [
+            "realised counted",
+            watcher.budget_realised_gains === null || watcher.budget_realised_losses === null
+              ? "unknown: earlier journal days could not be read"
+              : `+${watcher.budget_realised_gains} / -${watcher.budget_realised_losses}${
+                  watcher.budget_since_ms === null
+                    ? ""
+                    : ` since ${formatInstant(watcher.budget_since_ms)}`
+                }`,
+          ],
           ["authoritative budget", watcher.authoritative_budget ?? "none"],
           ["committed margin", watcher.committed_margin ?? "nothing held"],
           ["reserved this pass", watcher.reserved_this_pass],
@@ -212,6 +223,11 @@ export const LiveEvaluation = memo(function LiveEvaluation() {
         <>
           <Pill tone={RUN_TONE[watcher.run_state]}>{watcher.run_state}</Pill>
           <Pill tone="neutral">{watcher.authorising_arm}</Pill>
+          {watcher.revision === null ? null : (
+            <Pill tone={watcher.revision === activeRevision ? "neutral" : "warn"}>
+              {`evaluating r${watcher.revision}`}
+            </Pill>
+          )}
         </>
       }
     >

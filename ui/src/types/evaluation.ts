@@ -71,6 +71,10 @@ export interface WatcherView {
   commands_dropped: number;
   past_close_by: boolean;
   entries_after_close_by: number;
+  revision: number | null;
+  budget_since_ms: number | null;
+  budget_realised_gains: string | null;
+  budget_realised_losses: string | null;
   proposals_detail: ProposalView[];
   exits_detail: ExitSignalView[];
 }

@@ -348,7 +348,7 @@ impl Executioner {
             residual,
             live_keys: self.live_keys(),
             processed: self.processed,
-            realised: self.book.realised(),
+            realised_log: self.book.realised_log(),
             live: self
                 .book
                 .iter()

@@ -11,6 +11,10 @@ impl EngineState {
         self.sender.borrow().profiles.active_profile()
     }
 
+    pub(crate) async fn budget_since_ms(&self) -> Option<i64> {
+        self.sender.borrow().profiles.budget_since_ms()
+    }
+
     pub(crate) async fn active_revision(&self) -> Option<u64> {
         self.sender.borrow().profiles.active_revision()
     }
@@ -35,7 +39,9 @@ impl EngineState {
         let mut profiles = self.sender.borrow().profiles.clone();
         let now_ms = now_millis();
         let applied = profiles.apply(&name, revision, expected_active, now_ms)?;
-        self.persist_profiles(profiles).await.map(|()| applied)
+        self.persist_profiles(profiles).await?;
+        self.profile_signal.notify_one();
+        Ok(applied)
     }
 
     pub(crate) fn profile_catalogue(&self) -> Vec<serde_json::Value> {
@@ -152,6 +158,10 @@ impl EngineState {
         self.publish_authority();
         self.control_signal.notify_one();
         Ok(())
+    }
+
+    pub(crate) async fn wait_for_profile_applied(&self) {
+        self.profile_signal.notified().await;
     }
 
     pub(crate) async fn wait_for_control_change(&self) {

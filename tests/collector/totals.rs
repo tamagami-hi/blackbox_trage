@@ -100,3 +100,60 @@ fn no_journal_at_all_realises_zero_rather_than_nothing_known() {
         Some("0.00".to_owned())
     );
 }
+
+#[test]
+fn realised_since_a_baseline_counts_only_what_became_final_after_it() {
+    let settled = settled_box();
+    let settled_at = settled.last().expect("the settlement is last").at_ms;
+    let day = of_day(&framed(&settled));
+    let net = Money::from_units(exit_credit_units() - filled_debit_units() - CHARGES);
+
+    let counted = realised_since([&day], settled_at).expect("it reads");
+    assert_eq!(counted.realised_gains, net);
+    let after = realised_since([&day], settled_at + 1).expect("it reads");
+    assert_eq!(
+        after.realised_gains,
+        Money::ZERO,
+        "a budget entered after the settlement does not count it"
+    );
+}
+
+#[test]
+fn an_unreadable_day_makes_the_count_unknown_rather_than_zero() {
+    let gapped = [
+        record(
+            1,
+            Event::EntryIntent(crate::execution::support::entry(45_000)),
+        ),
+        record(
+            3,
+            Event::EntryIntent(crate::execution::support::entry(45_000)),
+        ),
+    ];
+    let damaged = of_day(&framed(&gapped));
+    let good = of_day(&framed(&settled_box()));
+
+    assert!(realised_since([&good, &damaged], i64::MIN).is_err());
+}
+
+#[test]
+fn each_day_keeps_its_own_ledger_newest_first() {
+    let first = of_day(&framed(&open_box()));
+    let second = of_day(&framed(&settled_box()));
+
+    let all = fold([("2026-09-23", &first), ("2026-09-24", &second)]);
+
+    let days: Vec<(&str, usize, &str)> = all
+        .by_day
+        .iter()
+        .map(|row| (row.day.as_str(), row.settled, row.realised.net.as_str()))
+        .collect();
+    let net = format_rupees(Money::from_units(
+        exit_credit_units() - filled_debit_units() - CHARGES,
+    ));
+    assert_eq!(
+        days,
+        vec![("2026-09-24", 1, net.as_str()), ("2026-09-23", 0, "0.00")],
+        "the carried box settles on the second day and only there"
+    );
+}

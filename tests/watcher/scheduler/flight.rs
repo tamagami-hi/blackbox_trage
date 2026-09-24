@@ -170,7 +170,6 @@ fn an_unwind_is_sent_once_while_its_command_is_queued() {
 #[test]
 fn realised_profit_and_loss_move_the_budget_only_as_the_profile_allows() {
     use crate::control::profiles::{MarginSettings, MarginSource};
-    use crate::margin::budget::Ledger;
 
     let base = snapshot_with(5, 500, &box_ladder);
     let selector = planned(&base, ScanBand::Two);
@@ -181,10 +180,10 @@ fn realised_profit_and_loss_move_the_budget_only_as_the_profile_allows() {
         (true, true, 130_000),
     ] {
         let (_published, exposure) = watch::channel(Arc::new(crate::execution::orders::Exposure {
-            realised: Ledger {
-                realised_gains: Money::from_rupees(50_000),
-                realised_losses: Money::from_rupees(20_000),
-            },
+            realised_log: vec![
+                (1, Money::from_rupees(50_000)),
+                (2, Money::from_rupees(-20_000)),
+            ],
             ..crate::execution::orders::Exposure::default()
         }));
         let mut watcher = Watcher::new(
@@ -271,4 +270,77 @@ async fn the_loop_times_an_entry_from_its_tick_to_the_moment_it_is_queued() {
 
     drop(snapshots);
     loop_task.await.expect("the loop ends when the feed does");
+}
+
+#[test]
+fn the_budget_counts_earlier_days_and_only_what_was_realised_since_the_baseline() {
+    use crate::control::profiles::{MarginSettings, MarginSource};
+    use crate::margin::budget::Ledger;
+
+    let base = snapshot_with(5, 500, &box_ladder);
+    let (_published, exposure) = watch::channel(Arc::new(crate::execution::orders::Exposure {
+        realised_log: vec![
+            (100, Money::from_rupees(10_000)),
+            (300, Money::from_rupees(-4_000)),
+        ],
+        ..crate::execution::orders::Exposure::default()
+    }));
+    let mut watcher = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        MarginSettings {
+            entered_budget_paise: 10_000_000,
+            authoritative_source: MarginSource::EnteredBudget,
+            increase_with_realised_profit: true,
+            decrease_with_realised_loss: true,
+        },
+        running(),
+        exposure,
+        crate::execution::line::detached(),
+    )
+    .accumulating(
+        200,
+        Some(Ledger {
+            realised_gains: Money::from_rupees(7_000),
+            realised_losses: Money::ZERO,
+        }),
+    );
+
+    let _ = watcher.evaluate_latest(&base, None, Instant::now(), RunState::Running);
+    assert_eq!(
+        watcher.budget().effective,
+        Money::from_rupees(103_000),
+        "7,000 from earlier days, less today's 4,000 loss; today's 10,000 came before the baseline"
+    );
+}
+
+#[test]
+fn an_unreadable_history_stops_entries_only_when_the_budget_follows_it() {
+    use crate::control::profiles::MarginSettings;
+
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    for (follows, proposes) in [(true, false), (false, true)] {
+        let mut watcher = Watcher::new(
+            config(ScanBand::Two, true, -1_000_000),
+            MarginSettings {
+                increase_with_realised_profit: follows,
+                ..generous_margin_settings()
+            },
+            running(),
+            nothing_exposed(),
+            crate::execution::line::detached(),
+        )
+        .accumulating(0, None);
+        funded(&mut watcher, &base, &selector);
+
+        let outcome =
+            watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+        assert_eq!(
+            !outcome.proposals.is_empty(),
+            proposes,
+            "follows realised profit: {follows}"
+        );
+        assert_eq!(outcome.admission.entries_stopped, follows);
+        assert_eq!(watcher.budget().authoritative().is_some(), !follows);
+    }
 }
