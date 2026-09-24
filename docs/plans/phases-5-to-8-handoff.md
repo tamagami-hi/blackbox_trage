@@ -138,8 +138,8 @@ the records landed, and finally cuts the tail to show torn-tail detection.
 ## 2. Where you are starting
 
 HEAD is `a982bd0` plus the documentation commit that carried this text, then the two code
-fixes, the README corrections and the docs clean-up recorded in §6c. **612 Rust tests, 155 console tests,
-18 end-to-end checks as last run, `cargo fmt --check` clean,
+fixes, the README corrections, the docs clean-up and the bug hunt recorded in §6c. **624 Rust
+tests, 157 console tests, 18 end-to-end checks as last run, `cargo fmt --check` clean,
 `cargo clippy --all-targets --offline -- -D warnings` clean, console typecheck, test and
 build clean.** Those are the numbers to beat, not regress.
 
@@ -878,6 +878,29 @@ DATABASE_URL=postgres://postgres:pw@127.0.0.1:55432/postgres BLACKBOX_HOME=$(mkt
   tree; 1.98.0, which the image and the operator use, is clean.
 - **`docs/` now holds only the authoritative plans and the cited reference**; §1 lists what
   went and where what was still true now lives.
+
+### The bug hunt of 2026-09-24
+
+A module-by-module read of `src/` and `ui/src/`. Each fix below was proven by a test that
+failed first and was seen to fail again with the fix removed. Rows 12 to 18 of the plan's §0a
+hold what needs a decision instead.
+
+- `360e3cb`: a profile that fails validation is never applied. A negative tariff in a
+  hand-edited `profiles.json` used to panic `EngineState::new()` before the server started.
+- `a0aa4f2`: the selector re-admits a strike whose book arrives after the plan is built.
+  After every connect, the first plan froze with almost every strike excluded.
+- `6504dcf`: a failed journal append is cut back, or the journal refuses further appends.
+  A full disk used to leave damage mid-file that no restart could open.
+- `ebe2de6`: a record is reduced before it is journaled, so a refusal never becomes
+  durable and never locks the next day's replay.
+- `869693c`: an unwind offsets only legs holding a residual. It used to need a quote on
+  every leg, and it dispatched zero-unit orders the wire refuses.
+- `eb4411f`: a recycled snapshot buffer copies everything it missed. Alternating buffers
+  used to publish books two captures stale as live.
+- `7233498`: wire prices decode to whole paise. The `f32`'s noise used to push sell limits a
+  tick down.
+- `60b4f6f`: the console turns stale when the stream falls silent, and not between idle
+  heartbeats.
 
 ## 7. Conventions
 
