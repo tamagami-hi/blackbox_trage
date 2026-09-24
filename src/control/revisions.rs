@@ -143,8 +143,54 @@ impl Profiles {
     }
 }
 
+const PROFILES_FILE: &str = "data/profiles.json";
+const LEGACY_PROFILES_FILE: &str = "profiles.json";
+const CARRY_SUFFIX: &str = "carry";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Carried {
+    Nothing,
+    Moved,
+    LeftBeside,
+}
+
 pub(crate) fn path() -> PathBuf {
-    crate::config::data_path("profiles.json")
+    crate::config::data_path(PROFILES_FILE)
+}
+
+pub(crate) fn legacy_path() -> PathBuf {
+    crate::config::data_path(LEGACY_PROFILES_FILE)
+}
+
+pub(crate) fn carry_legacy(legacy: &Path, current: &Path) -> Result<Carried> {
+    if !legacy.exists() {
+        return Ok(Carried::Nothing);
+    }
+    if current.exists() {
+        return Ok(Carried::LeftBeside);
+    }
+    if let Some(parent) = current.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("Failed to create {}", parent.display()))?;
+    }
+    let staged = current.with_extension(CARRY_SUFFIX);
+    std::fs::copy(legacy, &staged).with_context(|| {
+        format!(
+            "Failed to copy {} to {}",
+            legacy.display(),
+            staged.display()
+        )
+    })?;
+    std::fs::rename(&staged, current).with_context(|| {
+        format!(
+            "Failed to move {} to {}",
+            staged.display(),
+            current.display()
+        )
+    })?;
+    std::fs::remove_file(legacy)
+        .with_context(|| format!("Failed to remove {}", legacy.display()))?;
+    Ok(Carried::Moved)
 }
 
 pub(crate) fn load(path: &Path) -> Profiles {

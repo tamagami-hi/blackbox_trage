@@ -5,6 +5,7 @@ pub(crate) mod state;
 
 use anyhow::{Context, Result};
 
+use crate::control::revisions::{self, Carried};
 use crate::dhan_api::pacing::{self, Bucket, Ceilings, Pacer};
 
 pub(crate) use state::EngineState;
@@ -69,7 +70,30 @@ pub(crate) async fn login_only() -> Result<()> {
     })
 }
 
+fn carry_saved_profiles() {
+    let legacy = revisions::legacy_path();
+    let current = revisions::path();
+    match revisions::carry_legacy(&legacy, &current) {
+        Ok(Carried::Nothing) => {}
+        Ok(Carried::Moved) => println!(
+            "Saved profiles moved from {} to {}, inside the data directory.",
+            legacy.display(),
+            current.display()
+        ),
+        Ok(Carried::LeftBeside) => println!(
+            "{} is ignored: the saved profiles are read from {}.",
+            legacy.display(),
+            current.display()
+        ),
+        Err(error) => eprintln!(
+            "The saved profiles at {} could not be moved, so none are loaded this run: {error:#}",
+            legacy.display()
+        ),
+    }
+}
+
 pub(crate) async fn run() -> Result<()> {
+    carry_saved_profiles();
     let engine = EngineState::new();
     engine.attach_journal();
     match engine.database().ensure_schema().await {

@@ -206,15 +206,15 @@ container listens on `0.0.0.0` inside its own network namespace, so the one vari
 both sides and the port is never reachable from outside the box directly.
 
 State lives in the `engine-data` named volume mounted at `/app/data`: the dated instrument
-masters and subscription lists, the session file, the persisted switches, the holiday
-list, the activity journal, and the execution journals with the Collector's cursors. Use
-a named volume rather than a bind mount: the container runs as uid 10001, and a host bind
-mount would carry the host's ownership and fail to write.
+masters and subscription lists, the session file, the persisted switches, the saved
+profiles, the holiday list, the activity journal, and the execution journals with the
+Collector's cursors. Use a named volume rather than a bind mount: the container runs as
+uid 10001, and a host bind mount would carry the host's ownership and fail to write.
 
-**Saved profiles are not in that volume.** `profiles.json` resolves to
-`BLACKBOX_HOME/profiles.json`, not under `data/`, so in a container it is written to
-`/app/profiles.json` in the container's own writable layer and does not survive the
-container being recreated.
+Saved profiles were once written to `BLACKBOX_HOME/profiles.json`, beside the volume
+rather than in it, so a recreated container lost them. The engine now keeps them in
+`data/profiles.json`, and at startup moves a file left at the old place into `data/` when
+`data/` holds none. When both exist it reads `data/` and says the old file is ignored.
 
 `compose.yaml` at the root runs the engine alone, for local use. The deployed stack,
 `release_manager/stacks/algo_engine/compose.algo_engine.yml`, runs four services: the
@@ -489,7 +489,7 @@ data/
   activity/       the activity journal, per day
   market/         holidays.txt, the trading calendar's holidays
   settings.json   the seven persisted control switches
-profiles.json     saved profile revisions and which one is active, at BLACKBOX_HOME, not in data/
+  profiles.json   saved profile revisions and which one is active
 migrations/       PostgreSQL schema, compiled into the binary
 tests/            mirrors src, for the sensitive areas only
 ui/src/           the operator console, served by the engine at its own origin

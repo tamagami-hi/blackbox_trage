@@ -171,3 +171,76 @@ fn an_absent_or_corrupt_file_loads_as_empty_rather_than_failing_startup() {
     std::fs::write(&corrupt, "{ not json").expect("writes");
     assert!(load(&corrupt).saved.is_empty());
 }
+
+#[test]
+fn saved_profiles_live_inside_the_data_directory_the_container_keeps() {
+    let relative = path()
+        .strip_prefix(crate::config::data_path(""))
+        .expect("the path resolves against BLACKBOX_HOME")
+        .to_path_buf();
+
+    assert_eq!(
+        relative,
+        std::path::PathBuf::from("data/profiles.json"),
+        "only data/ is a volume; a file beside it is lost when the container is recreated"
+    );
+}
+
+#[test]
+fn a_legacy_file_is_carried_into_data_whole_and_removed() {
+    let home = tempfile::tempdir().expect("a temporary directory");
+    let legacy = home.path().join("profiles.json");
+    let current = home.path().join("data").join("profiles.json");
+    let mut profiles = Profiles::default();
+    profiles.save("intraday", sane(), NOW).expect("saves");
+    profiles.apply("intraday", 1, None, NOW).expect("applies");
+    store(&legacy, &profiles).expect("writes");
+
+    assert_eq!(
+        carry_legacy(&legacy, &current).expect("moves"),
+        Carried::Moved
+    );
+
+    assert!(!legacy.exists(), "a carried file must not be read twice");
+    assert!(!current.with_extension("carry").exists());
+    let reloaded = load(&current);
+    assert_eq!(reloaded.active.map(|active| active.revision), Some(1));
+    assert_eq!(reloaded.active_profile(), Some(sane()));
+}
+
+#[test]
+fn a_legacy_file_never_overwrites_the_profiles_already_in_data() {
+    let home = tempfile::tempdir().expect("a temporary directory");
+    let legacy = home.path().join("profiles.json");
+    let current = home.path().join("data").join("profiles.json");
+    let mut older = Profiles::default();
+    older.save("stale", sane(), NOW).expect("saves");
+    store(&legacy, &older).expect("writes");
+    let mut newer = Profiles::default();
+    newer.save("intraday", sane(), NOW).expect("saves");
+    store(&current, &newer).expect("writes");
+
+    assert_eq!(
+        carry_legacy(&legacy, &current).expect("decides"),
+        Carried::LeftBeside
+    );
+
+    assert_eq!(load(&current).names(), vec!["intraday".to_owned()]);
+    assert!(
+        legacy.exists(),
+        "the operator decides what to do with the old file"
+    );
+}
+
+#[test]
+fn nothing_is_carried_when_there_is_no_legacy_file() {
+    let home = tempfile::tempdir().expect("a temporary directory");
+    let legacy = home.path().join("profiles.json");
+    let current = home.path().join("data").join("profiles.json");
+
+    assert_eq!(
+        carry_legacy(&legacy, &current).expect("decides"),
+        Carried::Nothing
+    );
+    assert!(!current.exists());
+}
