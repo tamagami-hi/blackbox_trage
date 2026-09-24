@@ -152,7 +152,7 @@ describe("the trade controls page", () => {
     expect(screen.getByLabelText("securities transaction tax percent")).toHaveValue("0.15");
     expect(screen.getByRole("button", { name: "save and apply" })).toBeDisabled();
     expect(
-      screen.getByText("Set entry gate, margin budget, profit capture, selector refresh, margin pad before saving."),
+      screen.getByText("Set entry gate, margin budget, profit capture, selector refresh before saving."),
     ).toBeInTheDocument();
   });
 

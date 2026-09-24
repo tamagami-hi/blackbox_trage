@@ -10,6 +10,7 @@ pub(crate) const MAX_CORRELATION_CHARS: usize = 30;
 
 const MAX_PRICE_PAISE: i128 = 100_000_000;
 const PAISE_PER_RUPEE: f64 = 100.0;
+const MARKET_PRICE: f64 = 0.0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Kind {
@@ -150,7 +151,10 @@ pub(crate) fn place(
         validity: validity(envelope.validity),
         security_id: leg.security_id.to_string(),
         quantity: leg.quantity_units,
-        price: rupees(leg.limit_units)?,
+        price: match envelope.order_type {
+            OrderType::Market => MARKET_PRICE,
+            OrderType::Limit | OrderType::AggressiveLimit => rupees(leg.limit_units)?,
+        },
     })
 }
 

@@ -376,3 +376,42 @@ fn only_a_drain_on_an_index_option_reaches_the_market() {
         assert_eq!(Kind::for_exit(reason), Kind::Exit);
     }
 }
+
+#[test]
+fn a_market_drain_sends_a_zero_price_never_the_limit_it_journaled() {
+    let market = Envelope {
+        order_type: OrderType::Market,
+        ..envelope()
+    };
+
+    let placed = place(
+        "1000000009",
+        &market,
+        Kind::Drain,
+        &leg(),
+        "2026-09-23-000001-x0",
+    )
+    .expect("a drain may take a market order");
+    let wire = serde_json::to_value(&placed).expect("it serialises");
+    let limited = place(
+        "1000000009",
+        &envelope(),
+        Kind::Drain,
+        &leg(),
+        "2026-09-23-000001-x0",
+    )
+    .expect("a limit drain is allowed");
+    let limit_wire = serde_json::to_value(&limited).expect("it serialises");
+
+    assert_eq!(wire["orderType"], "MARKET");
+    assert_eq!(wire["price"], serde_json::json!(0.0));
+    assert!(
+        wire["quantity"].is_u64(),
+        "quantity is a JSON number, not a string"
+    );
+    assert!(
+        limit_wire["price"]
+            .as_f64()
+            .is_some_and(|price| price > 0.0)
+    );
+}

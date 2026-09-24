@@ -32,8 +32,12 @@ export function configuration(profile: SavedProfile | null): Row[] {
   if (profile === null) {
     return [["profile", "none applied"]];
   }
-  const { watcher, selector, margin, exits } = profile;
+  const { watcher, selector, margin, exits, execution } = profile;
   return [
+    [
+      "lots per box",
+      execution === undefined ? "—" : `${execution.lot_multiplier} × each underlying's lot size`,
+    ],
     ["entry gate", watcher === undefined ? "—" : rupeesOf(watcher.entry_gate_paise)],
     ["safety buffer", watcher === undefined ? "—" : rupeesOf(watcher.safety_buffer_paise)],
     ["box around ATM", selector === undefined ? "—" : (BAND[selector.band] ?? selector.band)],

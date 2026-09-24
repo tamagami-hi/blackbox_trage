@@ -6,6 +6,7 @@ import { useProfile } from "../../stores/profile";
 import type {
   Band,
   Duplication,
+  ExecutionSettings,
   MarginSource,
   MarginSettings,
   SelectorSettings,
@@ -17,6 +18,7 @@ const MAX_HEARTBEAT_MS = 1_000;
 const MAX_MARGIN_REFRESH_SECONDS = 22_500;
 const MIN_MARGIN_PAD_PERCENT = 100;
 const MAX_MARGIN_PAD_PERCENT = 500;
+const MAX_LOTS_PER_BOX = 100;
 const MIN_SELECTOR_REFRESH_MS = 10;
 const MAX_SELECTOR_REFRESH_MS = 60_000;
 const MIN_DAYS_TO_EXPIRY = 1;
@@ -40,7 +42,13 @@ export const EntryControls = memo(function EntryControls() {
   const selector = draft.selector as SelectorSettings | undefined;
   const margin = draft.margin as MarginSettings | undefined;
   const watcher = draft.watcher as WatcherSettings | undefined;
-  if (selector === undefined || margin === undefined || watcher === undefined) {
+  const execution = draft.execution as ExecutionSettings | undefined;
+  if (
+    selector === undefined ||
+    margin === undefined ||
+    watcher === undefined ||
+    execution === undefined
+  ) {
     return (
       <Panel title="Entry" span={6} tone="control">
         <p className="error">
@@ -57,11 +65,25 @@ export const EntryControls = memo(function EntryControls() {
     edit((held) => ({ ...held, margin: { ...margin, ...change } }));
   const setWatcher = (change: Partial<WatcherSettings>) =>
     edit((held) => ({ ...held, watcher: { ...watcher, ...change } }));
+  const setExecution = (change: Partial<ExecutionSettings>) =>
+    edit((held) => ({ ...held, execution: { ...execution, ...change } }));
 
   const noDirection = !watcher.long_boxes && !watcher.short_boxes;
 
   return (
     <Panel title="Entry" span={6} tone="control">
+      <Group label="Box size">
+        <NumberField
+          label="lots per box"
+          hint="Every leg trades this many lots. One lot is the underlying's own lot size, which differs from one underlying to the next, so a one-lot box is a different quantity on each. Edge, charges, the per-unit thresholds and margin are all computed on lot size times lots."
+          unit="lots"
+          value={execution.lot_multiplier}
+          min={1}
+          max={MAX_LOTS_PER_BOX}
+          onChange={(lot_multiplier) => setExecution({ lot_multiplier })}
+        />
+      </Group>
+
       <Group label="Selector">
         <Choice<Band>
           label="box around ATM"

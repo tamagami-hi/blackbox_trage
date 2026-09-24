@@ -10,7 +10,6 @@ import type {
   Validity,
 } from "../../types/api";
 
-const MAX_LOT_MULTIPLIER = 100;
 const MAX_POSTBACK_WAIT_MS = 60_000;
 const MAX_LEG_GAP_MS = 20;
 const MAX_AGGRESSIVE_LIMIT_TICKS = 100;
@@ -54,15 +53,6 @@ export const ExecutionControls = memo(function ExecutionControls() {
   return (
     <Panel title="Execution" span={6} tone="control">
       <Group label="Executioner">
-        <NumberField
-          label="lot multiplier"
-          hint="Quantity is lot size times this. Dhan may or may not publish a separate contract multiplier; anything but 1 there would be silently wrong."
-          unit="lots"
-          value={execution.lot_multiplier}
-          min={1}
-          max={MAX_LOT_MULTIPLIER}
-          onChange={(lot_multiplier) => set({ lot_multiplier })}
-        />
         <Toggle
           label="box versus broker delta"
           hint="Reconcile this engine's view of a box against the broker's positions. Only meaningful once orders are live."
