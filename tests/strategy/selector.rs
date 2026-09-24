@@ -252,3 +252,33 @@ fn a_new_generation_rebuilds_the_plan_even_when_the_centre_has_not_moved() {
     );
     assert_eq!(selector.plan().expect("a plan").generation, 2);
 }
+
+#[test]
+fn a_strike_whose_book_arrives_after_the_plan_is_admitted_on_the_next_pass() {
+    let mut connecting = build_snapshot(7, Some(4 * STEP), None);
+    for contract in &mut connecting.contracts {
+        contract.book_live = false;
+    }
+    let mut selector = Selector::new(Some(ScanBand::Two));
+    assert!(selector.reconcile(&connecting));
+    assert!(
+        selector.plan().expect("a plan").windows[0]
+            .strikes
+            .is_empty()
+    );
+
+    let filled = build_snapshot(7, Some(4 * STEP), None);
+
+    assert!(
+        selector.reconcile(&filled),
+        "books arriving after the first pass of a connection must reach the window"
+    );
+    let plan = selector.plan().expect("a plan");
+    assert_eq!(plan.windows[0].strikes.len(), 5);
+    assert_eq!(plan.stats.pairs, 10);
+    assert_eq!(
+        selector.summary().recentres,
+        0,
+        "the centre did not move, so this is not a recentre"
+    );
+}

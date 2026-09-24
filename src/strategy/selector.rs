@@ -29,6 +29,7 @@ impl ScanBand {
 pub(crate) struct ScanWindow {
     pub(crate) underlying: usize,
     pub(crate) centre_units: i64,
+    pub(crate) ladder: (usize, usize),
     pub(crate) strikes: Vec<StrikeSlot>,
     pub(crate) pairs: Vec<(usize, usize)>,
     pub(crate) complete: bool,
@@ -137,12 +138,7 @@ fn build_window(
 
     let mut strikes = Vec::with_capacity(required);
     for slot in &underlying.strikes[first..=last] {
-        let both_sided = [slot.call, slot.put].into_iter().all(|index| {
-            snapshot
-                .contract(index)
-                .is_some_and(|quote| quote.book_live && quote.has_two_sided_touch())
-        });
-        if both_sided {
+        if eligible(snapshot, *slot) {
             stats.eligible_strikes += 1;
             strikes.push(*slot);
         } else {
@@ -160,10 +156,43 @@ fn build_window(
     Some(ScanWindow {
         underlying: at,
         centre_units: underlying.strikes.get(centre)?.strike_units,
+        ladder: (first, last),
         complete: last - first + 1 == required && strikes.len() == required,
         strikes,
         pairs,
     })
+}
+
+fn eligible(snapshot: &EvaluationSnapshot, slot: StrikeSlot) -> bool {
+    [slot.call, slot.put].into_iter().all(|index| {
+        snapshot
+            .contract(index)
+            .is_some_and(|quote| quote.book_live && quote.has_two_sided_touch())
+    })
+}
+
+fn eligibility_changed(snapshot: &EvaluationSnapshot, window: &ScanWindow) -> bool {
+    let Some(underlying) = snapshot.underlyings.get(window.underlying) else {
+        return true;
+    };
+    let (first, last) = window.ladder;
+    let Some(ladder) = underlying.strikes.get(first..=last) else {
+        return true;
+    };
+    let mut kept = window.strikes.iter();
+    for slot in ladder {
+        if eligible(snapshot, *slot) && kept.next() != Some(slot) {
+            return true;
+        }
+    }
+    kept.next().is_some()
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Rebuild {
+    Fresh,
+    Recentre,
+    Eligibility,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -196,10 +225,10 @@ impl Selector {
         let Some(band) = self.band else {
             return false;
         };
-        if !self.needs_rebuild(snapshot) {
+        let Some(reason) = self.rebuild_reason(snapshot) else {
             return false;
-        }
-        if self.plan.is_some() {
+        };
+        if reason == Rebuild::Recentre {
             self.recentres += 1;
         }
         self.rebuilds += 1;
@@ -207,17 +236,17 @@ impl Selector {
         true
     }
 
-    fn needs_rebuild(&self, snapshot: &EvaluationSnapshot) -> bool {
+    fn rebuild_reason(&self, snapshot: &EvaluationSnapshot) -> Option<Rebuild> {
         let Some(current) = &self.plan else {
-            return true;
+            return Some(Rebuild::Fresh);
         };
         if current.generation != snapshot.generation
             || current.universe_version != snapshot.universe_version
             || current.windows.len() != snapshot.underlyings.len()
         {
-            return true;
+            return Some(Rebuild::Fresh);
         }
-        current.windows.iter().any(|window| {
+        let drifted = current.windows.iter().any(|window| {
             snapshot
                 .underlyings
                 .get(window.underlying)
@@ -230,7 +259,15 @@ impl Selector {
                     ))
                 })
                 .unwrap_or(false)
-        })
+        });
+        if drifted {
+            return Some(Rebuild::Recentre);
+        }
+        current
+            .windows
+            .iter()
+            .any(|window| eligibility_changed(snapshot, window))
+            .then_some(Rebuild::Eligibility)
     }
 
     pub(crate) fn plan(&self) -> Option<&ScanPlan> {
