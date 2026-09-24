@@ -46,6 +46,7 @@ export type ExitFloor = "realisable_net" | "net";
 
 export interface SelectorSettings {
   band: Band;
+  min_days_to_expiry: number;
 }
 
 export interface MarginSettings {

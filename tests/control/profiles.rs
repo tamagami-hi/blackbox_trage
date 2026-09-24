@@ -1,4 +1,5 @@
 use super::*;
+use crate::market::session;
 
 use crate::control::fixtures::sane;
 
@@ -237,5 +238,34 @@ fn a_profile_without_a_margin_pad_admits_nothing_and_says_so() {
     assert_eq!(
         written.pad_percent, None,
         "and reads as unset, never as a guessed pad"
+    );
+}
+
+#[test]
+fn a_same_day_expiry_horizon_is_refused_and_one_trading_day_is_the_floor() {
+    let mut profile = sane();
+    profile.selector.min_days_to_expiry = 0;
+    assert_eq!(validate(&profile), Err(Invalid::MinDaysToExpiryOutOfRange));
+
+    profile.selector.min_days_to_expiry = 1;
+    assert_eq!(validate(&profile), Ok(()));
+
+    profile.selector.min_days_to_expiry = MAX_MIN_DAYS_TO_EXPIRY + 1;
+    assert_eq!(validate(&profile), Err(Invalid::MinDaysToExpiryOutOfRange));
+}
+
+#[test]
+fn a_profile_saved_before_the_horizon_existed_keeps_the_decided_one_day() {
+    let mut stored = serde_json::to_value(sane()).unwrap();
+    stored["selector"]
+        .as_object_mut()
+        .unwrap()
+        .remove("min_days_to_expiry");
+
+    let loaded: Profile = serde_json::from_value(stored).unwrap();
+
+    assert_eq!(
+        loaded.selector.min_days_to_expiry,
+        DECIDED_MIN_DAYS_TO_EXPIRY
     );
 }

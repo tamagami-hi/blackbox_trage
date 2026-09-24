@@ -111,7 +111,7 @@ fn messages_never_exceed_the_hundred_instrument_limit_and_lose_nothing() {
         ));
     }
 
-    let catalog = build_catalog(&master(options, spots), AS_OF).unwrap();
+    let catalog = build_catalog(&master(options, spots), AS_OF, 1, &Holidays::none()).unwrap();
 
     assert_eq!(catalog.spot.len(), 250);
     assert_eq!(catalog.spot.message_count(), 3);
@@ -192,7 +192,7 @@ fn the_earliest_admissible_expiry_is_taken_while_a_stock_spot_is_still_taken() {
         ),
     ];
 
-    let catalog = build_catalog(&master(options, spots), AS_OF).unwrap();
+    let catalog = build_catalog(&master(options, spots), AS_OF, 1, &Holidays::none()).unwrap();
 
     assert_eq!(
         ladder_expiries(&catalog),
@@ -258,7 +258,13 @@ fn a_chain_expiring_on_the_trading_day_is_skipped_for_the_next_one() {
         ),
     ];
 
-    let catalog = build_catalog(&master(options, vec![nifty_spot()]), AS_OF).unwrap();
+    let catalog = build_catalog(
+        &master(options, vec![nifty_spot()]),
+        AS_OF,
+        1,
+        &Holidays::none(),
+    )
+    .unwrap();
 
     assert_eq!(
         ladder_expiries(&catalog),
@@ -331,7 +337,7 @@ fn only_the_front_expiry_is_subscribed_per_underlying() {
         ),
     ];
 
-    let catalog = build_catalog(&master(options, spots), AS_OF).unwrap();
+    let catalog = build_catalog(&master(options, spots), AS_OF, 1, &Holidays::none()).unwrap();
 
     assert_eq!(
         ladder_expiries(&catalog),
@@ -417,7 +423,7 @@ fn only_nse_is_subscribed_so_bse_and_mcx_never_appear() {
         ),
     ];
 
-    let catalog = build_catalog(&master(options, spots), AS_OF).unwrap();
+    let catalog = build_catalog(&master(options, spots), AS_OF, 1, &Holidays::none()).unwrap();
 
     assert_eq!(ladder_ids(&catalog), vec!["nse-keep-ce", "nse-keep-pe"]);
     assert_eq!(
@@ -483,7 +489,7 @@ fn spot_is_never_subscribed_for_an_underlying_with_no_option_chain() {
         ),
     ];
 
-    let catalog = build_catalog(&master(options, spots), AS_OF).unwrap();
+    let catalog = build_catalog(&master(options, spots), AS_OF, 1, &Holidays::none()).unwrap();
     let subscribed = ids(&catalog.spot);
 
     assert_eq!(
@@ -544,7 +550,13 @@ fn a_chain_with_no_spot_instrument_is_dropped_entirely() {
         ),
     ];
 
-    let catalog = build_catalog(&master(options, vec![nifty_spot()]), AS_OF).unwrap();
+    let catalog = build_catalog(
+        &master(options, vec![nifty_spot()]),
+        AS_OF,
+        1,
+        &Holidays::none(),
+    )
+    .unwrap();
 
     assert_eq!(
         ladder_ids(&catalog),
@@ -628,6 +640,8 @@ fn the_underlying_security_id_on_the_option_row_picks_the_spot() {
             ],
         ),
         AS_OF,
+        1,
+        &Holidays::none(),
     )
     .unwrap();
 
@@ -659,6 +673,8 @@ fn a_debt_series_twin_never_wins_when_the_underlying_id_is_absent() {
             ],
         ),
         AS_OF,
+        1,
+        &Holidays::none(),
     )
     .unwrap();
 
@@ -695,7 +711,13 @@ fn an_excluded_underlying_never_enters_the_universe_nor_the_dropped_list() {
         nifty_option("80002", OptionType::Put),
     ];
 
-    let catalog = build_catalog(&master(options, vec![nifty_spot()]), AS_OF).unwrap();
+    let catalog = build_catalog(
+        &master(options, vec![nifty_spot()]),
+        AS_OF,
+        1,
+        &Holidays::none(),
+    )
+    .unwrap();
 
     assert!(
         !ladder_ids(&catalog).contains(&"excluded-ce"),
@@ -706,4 +728,59 @@ fn an_excluded_underlying_never_enters_the_universe_nor_the_dropped_list() {
         "an exclusion is a decision, not a resolution failure, so it must not be reported as one"
     );
     assert!(!catalog.ladders.keys().any(|key| key.symbol == "NIFTYFPI"));
+}
+
+#[test]
+fn the_expiry_horizon_counts_trading_days_and_skips_weekends_and_holidays() {
+    let none = Holidays::none();
+    let friday = "2026-09-18";
+    let monday = clock::day_number_of("2026-09-21").unwrap();
+    let holidays = Holidays::from_day_numbers([monday]);
+
+    assert_eq!(earliest_expiry(AS_OF, 1, &none).unwrap(), NEXT_DAY);
+    assert_eq!(earliest_expiry(friday, 1, &none).unwrap(), "2026-09-21");
+    assert_eq!(earliest_expiry(friday, 2, &none).unwrap(), "2026-09-22");
+    assert_eq!(earliest_expiry(friday, 1, &holidays).unwrap(), "2026-09-22");
+    assert_eq!(earliest_expiry(friday, 2, &holidays).unwrap(), "2026-09-23");
+}
+
+#[test]
+fn a_front_expiry_inside_the_horizon_gives_way_to_the_next_series() {
+    let leg = |expiry: &str, option_type, id: &str| {
+        option(
+            ExchangeSegment::NseFno,
+            "NIFTY",
+            expiry,
+            2_400_000_000,
+            option_type,
+            ChainKind::Index,
+            id,
+        )
+    };
+    let options = vec![
+        leg(NEXT_DAY, OptionType::Call, "36070"),
+        leg(NEXT_DAY, OptionType::Put, "36071"),
+        leg("2026-09-22", OptionType::Call, "36170"),
+        leg("2026-09-22", OptionType::Put, "36171"),
+    ];
+
+    let one_day = build_catalog(
+        &master(options.clone(), vec![nifty_spot()]),
+        AS_OF,
+        1,
+        &Holidays::none(),
+    )
+    .unwrap();
+    let two_days = build_catalog(
+        &master(options, vec![nifty_spot()]),
+        AS_OF,
+        2,
+        &Holidays::none(),
+    )
+    .unwrap();
+
+    assert_eq!(ladder_expiries(&one_day), vec![("NIFTY", NEXT_DAY)]);
+    assert_eq!(ladder_expiries(&two_days), vec![("NIFTY", "2026-09-22")]);
+    assert_eq!(two_days.report.earliest_expiry, "2026-09-17");
+    assert_eq!(two_days.report.min_days_to_expiry, 2);
 }

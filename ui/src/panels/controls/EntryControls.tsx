@@ -17,6 +17,8 @@ const MAX_HEARTBEAT_MS = 1_000;
 const MAX_MARGIN_REFRESH_SECONDS = 22_500;
 const MIN_MARGIN_PAD_PERCENT = 100;
 const MAX_MARGIN_PAD_PERCENT = 500;
+const MIN_DAYS_TO_EXPIRY = 1;
+const MAX_DAYS_TO_EXPIRY = 30;
 
 export const EntryControls = memo(function EntryControls() {
   const draft = useProfile((store) => store.draft);
@@ -69,6 +71,15 @@ export const EntryControls = memo(function EntryControls() {
             { value: "three", label: "±3" },
           ]}
           onChange={(band) => setSelector({ band })}
+        />
+        <NumberField
+          label="min days to expiry"
+          hint="The front series must be at least this many trading days away, counting weekends and listed holidays out. A nearer series is skipped for the next one. 1 keeps today's expiry out, which matters because most F&O underlyings are physically settled stock options. Takes effect when the universe is next built, each trading morning or on an engine restart; the running feed is not resubscribed."
+          unit="days"
+          value={selector.min_days_to_expiry ?? MIN_DAYS_TO_EXPIRY}
+          min={MIN_DAYS_TO_EXPIRY}
+          max={MAX_DAYS_TO_EXPIRY}
+          onChange={(min_days_to_expiry) => setSelector({ min_days_to_expiry })}
         />
         {eligible === null ? null : (
           <p className="muted">{eligible} strikes eligible in the live universe</p>

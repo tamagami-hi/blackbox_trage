@@ -9,7 +9,7 @@ import { profilesView, snapshot, tariffsView } from "../support/factories";
 import type { SavedProfile } from "../../src/types/api";
 
 const PROFILE: SavedProfile = {
-  selector: { band: "two" },
+  selector: { band: "two", min_days_to_expiry: 1 },
   margin: {
     entered_budget_paise: 50_000_000,
     authoritative_source: "entered_budget",

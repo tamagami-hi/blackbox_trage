@@ -6,7 +6,10 @@ use crate::strategy::fees::PUBLISHED_TARIFFS;
 
 pub(crate) fn sane() -> Profile {
     Profile {
-        selector: SelectorSettings { band: Band::Two },
+        selector: SelectorSettings {
+            band: Band::Two,
+            min_days_to_expiry: 1,
+        },
         margin: MarginSettings {
             entered_budget_paise: 50_000_000,
             authoritative_source: MarginSource::EnteredBudget,

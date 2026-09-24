@@ -14,7 +14,7 @@ const SHOTS = process.argv[2] ?? null;
 const NAME = "e2e";
 
 const PROFILE = {
-  selector: { band: "two" },
+  selector: { band: "two", min_days_to_expiry: 1 },
   margin: {
     entered_budget_paise: 50_000_000,
     authoritative_source: "entered_budget",

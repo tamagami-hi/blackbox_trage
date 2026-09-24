@@ -4,6 +4,7 @@ const CLOSE_BY_IST_MINUTE = 15 * 60;
 const HEARTBEAT_MS = 50;
 const POSTBACK_WAIT_MS = 2_000;
 const MIN_PAD_PERCENT = 100;
+const DECIDED_MIN_DAYS_TO_EXPIRY = 1;
 
 const RATE_KEYS = [
   "sell_securities_transaction_tax",
@@ -28,7 +29,7 @@ export function tariffsOf(card: TariffsView): Tariffs | null {
 
 export function starterProfile(tariffs: Tariffs): SavedProfile {
   return {
-    selector: { band: "one" },
+    selector: { band: "one", min_days_to_expiry: DECIDED_MIN_DAYS_TO_EXPIRY },
     margin: {
       entered_budget_paise: 0,
       authoritative_source: "entered_budget",

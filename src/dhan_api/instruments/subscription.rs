@@ -6,8 +6,9 @@ use super::band;
 use super::master::{ChainKind, InstrumentMaster, SpotKind, UnderlyingKey};
 use super::segments::ExchangeSegment;
 use super::spot::{SpotInstrument, resolve_spots};
+use crate::market::calendar::{self, Holidays};
+use crate::market::clock;
 
-pub(crate) const MIN_DAYS_TO_EXPIRY: i64 = 1;
 pub(crate) const MAX_PER_MESSAGE: usize = 100;
 pub(crate) const MAX_PER_CONNECTION: usize = 5_000;
 pub(crate) const MAX_CONNECTIONS: usize = 5;
@@ -62,6 +63,7 @@ pub(crate) struct CatalogReport {
     pub(crate) band_legs: usize,
     pub(crate) inconsistent_ladders: usize,
     pub(crate) earliest_expiry: String,
+    pub(crate) min_days_to_expiry: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -86,13 +88,23 @@ impl Catalog {
     }
 }
 
-pub(crate) fn earliest_expiry(as_of: &str) -> Result<String> {
-    let day = crate::market::clock::day_number_of(as_of)?;
-    Ok(crate::market::clock::iso_date(day + MIN_DAYS_TO_EXPIRY))
+pub(crate) fn earliest_expiry(
+    as_of: &str,
+    trading_days: u32,
+    holidays: &Holidays,
+) -> Result<String> {
+    let today = clock::day_number_of(as_of)?;
+    let day = (0..trading_days).fold(today, |day, _| calendar::next_trading_day(day, holidays));
+    Ok(clock::iso_date(day))
 }
 
-pub(crate) fn build_catalog(master: &InstrumentMaster, as_of: &str) -> Result<Catalog> {
-    let earliest = earliest_expiry(as_of)?;
+pub(crate) fn build_catalog(
+    master: &InstrumentMaster,
+    as_of: &str,
+    trading_days: u32,
+    holidays: &Holidays,
+) -> Result<Catalog> {
+    let earliest = earliest_expiry(as_of, trading_days, holidays)?;
     let kinds = live_underlyings(master, &earliest);
     if kinds.is_empty() {
         bail!(
@@ -158,6 +170,7 @@ pub(crate) fn build_catalog(master: &InstrumentMaster, as_of: &str) -> Result<Ca
             band_legs,
             inconsistent_ladders,
             earliest_expiry: earliest,
+            min_days_to_expiry: trading_days,
         },
     };
 

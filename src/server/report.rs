@@ -4,8 +4,13 @@ pub(crate) fn report_catalog(catalog: &Catalog) {
     let report = &catalog.report;
 
     println!(
-        "Front-expiry universe as of {}: {} indices, {} F&O stocks, nothing expiring before {}",
-        report.as_of, report.index_underlyings, report.stock_underlyings, report.earliest_expiry
+        "Front-expiry universe as of {}: {} indices, {} F&O stocks, nothing expiring before {} \
+         ({} trading days out)",
+        report.as_of,
+        report.index_underlyings,
+        report.stock_underlyings,
+        report.earliest_expiry,
+        report.min_days_to_expiry
     );
 
     println!(

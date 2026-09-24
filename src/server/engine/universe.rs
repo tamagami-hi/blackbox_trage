@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use anyhow::Result;
 
+use crate::control::profiles::DECIDED_MIN_DAYS_TO_EXPIRY;
 use crate::dhan_api::dhan_oauth::DhanCredentials;
 use crate::dhan_api::dhan_rest_polls;
 use crate::dhan_api::instrument_dl::download_instrument_master;
@@ -246,7 +247,13 @@ pub(crate) async fn load_universe(
     );
 
     engine.stage_begin(Stage::SpotMasterList);
-    match build_catalog(&master, as_of) {
+    let trading_days = engine
+        .active_profile()
+        .await
+        .map_or(DECIDED_MIN_DAYS_TO_EXPIRY, |profile| {
+            profile.selector.min_days_to_expiry
+        });
+    match build_catalog(&master, as_of, trading_days, engine.holidays()) {
         Ok(catalog) => {
             engine.stage_done(
                 Stage::SpotMasterList,
