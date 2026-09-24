@@ -199,7 +199,7 @@ they held is in the commits that added them.
 | `src/margin/` | budget, cache, admission, provider, Margin Sense | unknown is never zero; margin blocks rather than ranks; nothing reserves at scan time. **Read §6 — this module is known not to work end to end** |
 | `src/control/authority.rs` | `Authority`, `RunState`, `Drain` | `Authority` is **projected** from `Settings` by a `const fn`, never stored beside it, and `RunState` is derived from it plus what is open — there is no third persisted value to fall out of step |
 | `src/control/switches.rs` | the seven switches and how they persist | `refusal(switch, settings, environment, wanted)` is the one rule the console and the setter both ask, so a lock cannot be enforced in one place and explained in another |
-| `src/server/engine/schedule.rs` | the four session edges | `next_edge` is pure over `(now, holidays)`; the 09:15 edge is gated by auto start and 15:20, 15:30 and 15:43 are not, so an engine switch never survives a session and a drain that misses its window always alerts |
+| `src/server/engine/schedule.rs` | the four session edges | `next_edge` is pure over `(now, holidays)`; since `dc51935` the 09:15, 15:20 and 15:30 edges act only while auto start is on, so with it off only the operator moves the engine switch (§6e); 15:43 always alerts on a drain that missed its window |
 | `src/control/` | switches, profile schema, revisions | Save never activates; Apply is a compare-and-swap on the expected revision; validation refuses, never clamps. `Profile` now carries a `tariffs` group, `#[serde(default)]` so a profile saved before it existed loads as the published rates — which is what it was priced with |
 | `ui/src/stores/profile.ts` | the console's profile draft | draft, saved and active are three different things and stay apart. A dirty draft cannot be applied; nothing subscribing to the stream may write the draft; a save sends the whole profile back so a group this build does not know about survives the round trip |
 | `ui/src/components/Field.tsx` | the control primitives | `TypedInput` holds the typed text and commits the parsed value as it parses. Do not "simplify" it to a controlled input bound to the value — see §11 |
@@ -245,8 +245,9 @@ they held is in the commits that added them.
 - **Stopping the engine drains the book; it does not strand it.** A `RunState` derived from
   the switches, the clock and what is open decides whether entries are priced at all and
   whether an exit is forced regardless of §7.3. `Kill` over live exposure closes the book
-  before it halts; `Kill` over paper halts at once. Entries close at 15:20, the engine stops at
-  15:30, and a drain that has not finished by then alerts three times. Every refusal is counted
+  before it halts; `Kill` over paper halts at once. With engine auto start on, entries close at
+  15:20 and the engine stops at 15:30; with it off the switch stays where the operator put it and
+  the close alone ends trading (§6e). A drain that has not finished by then alerts three times. Every refusal is counted
   and reaches the console. **§5d is the section to read before touching any of this**, because
   §12b of the plan still contains the instruction the operator reversed.
 - **A drain exit goes to market.** `ExitReason::Drain` maps to `OrderType::Market` and every
@@ -708,10 +709,10 @@ linear in strike width. `build_request` is still wrong — it sends `includePosi
 matches neither vendor sample, and an `orderType` that is not a documented parameter of
 either margin endpoint.
 
-**Do not start rebuilding it.** The document says plainly that none of it is worth
-implementing until those are answered, and the answers are to be recorded in its §2 with the
-raw response, dated. **Margin Sense comes after the Phase 6 adapter**, on the operator's
-explicit sequencing.
+~~**Do not start rebuilding it.**~~ **Rebuilt on the operator's instruction of 2026-09-24
+evening** (`51fd6e3`, §6e): the rotating table replaces the cache and the hint channel, on the
+documented answers, labelled unverified. The Phase 0 answers are still owed and still belong
+in §2 of the margin document with the raw response, dated.
 
 ## 6a. Phase 7: what is built, and the two defects it found
 
@@ -1040,6 +1041,73 @@ above first.
 8. **Postbacks,** when Phase 6 is built: match by correlation id or broker order id, and
    refuse a postback whose `securityId` does not equal the leg's contract (§8b of the order
    document).
+
+## 6e. The operator's sixteen console and engine items, 2026-09-24 evening
+
+The operator sent sixteen items in one list. Three needed a decision because they touched
+money or reversed an earlier ruling, and were asked in one pass: **live orders — build, keep
+locked; margin table — build on the documented answers, labelled unverified; time gates —
+every switch clickable at any hour, only auto start acts on the clock.** A later instruction
+added that enabling edits must never pause trading, and that a save re-enforces decisions.
+
+| commit | items | what changed |
+| --- | --- | --- |
+| `dc51935` | 1, 2, 3, 7, 12, 13 | No switch is refused by the clock. The 15:20 entry stop, the 15:30 switch-off and the carried-run reset belong to **engine auto start** alone; with it off only the operator moves the engine switch, and an engine left on outside hours acts at the open, because `Authority` still needs a tradeable market. Data API calls and order polls are counted where calls are granted and read a true zero. Telegram spacing left the Limits panel. Switch reasons moved into the hover hint. The flow's "live" pill, which meant a fresh stream, reads **streaming**, beside a paper / live / idle mode |
+| `108dffd` | 4 | The arbitrage engine panel reads the active profile (now on the snapshot), the book, the missed count and the realised ledger. The **trading engine stage** carried a reserved reason, "the strategy is not built", false since Phase 5, and was only ever written as blocked; it is now derived each frame from the run state. There is no trades-per-day cap in the profile, so that label is gone rather than invented |
+| `0f5e221` | 6 | The activity panel is two halves: today's live ring left, the retained journal days right. `.claude/launch.json` gains a **sandbox** preview — the debug engine in a temp `BLACKBOX_HOME` on 18181 with an empty environment |
+| `66f6091` | 5, 11, 14, 15 | The trade page: profile picker, a **new-profile** form and an **enable edits** switch share a row with compact run switches; controls left, the flow right with an **engine report** below it. Controls sit in a fieldset disabled until edits are enabled; **save and apply** is one step and locks them again. A new profile starts from a template whose thresholds are zero and whose tariffs are the engine's published card (now on the snapshot); saving is refused until the entry gate, budget, profit capture and margin pad are set. The flow is redrawn in reading order with a **Telegram** node fed by the Collector |
+| `73ac740` | 16 | The evaluator records, per underlying, how many boxes cleared the gate on the authorising arm and which was best, at no cost unless one qualifies. A session ledger publishes the newest fifty as **opportunities by underlying**, above open trades. Every telemetry table uses a `box-table` style taken from the Cal_Spread box page. `watcher/outcome.rs` took the evaluator's types |
+| `51fd6e3` | 9 | **The rotating margin table** — see below |
+
+**What changed about margin, and what did not.** The per-box cache and the hint channel from
+the Watcher are deleted, as §6 below said they would be. `margin::rotation` owns its own
+sweep over `[underlying, expiry, width, direction, product]` at one lot, one representative
+pair per width straddling ATM, never-measured first then oldest due, through the pacer, with a
+one-minute backoff per failed key. It publishes an immutable `MarginTable` on a process-lifetime
+`watch` channel the Watcher reads with no await; a new day and the 15:45 reset clear it. The
+Watcher scales the one-lot figure by lots and **`margin.pad_percent`, a new profile field with
+no default** — a profile without it is refused (`MarginPadUnset`), 100–500%. **Deliberately not
+done:** §8.1 of the margin document lets an unmeasured key pass the filter. That is only safe
+once the exact pre-dispatch call exists, and it does not, so an unmeasured key still blocks as
+`margin_pending`. Every Phase 0 question in §9 of the margin document is still open; the table
+runs on the documented request form and the console labels it unverified. Linearity in width is
+not assumed — every width is measured.
+
+**Item 8, live trading execution, reported rather than changed.** "Not built" is true: no
+code sends an order to Dhan. `Environment.live_execution_built` is `false`, so the live
+trading switch is unavailable, so `Mode::Live` is never selected. The typed placement
+(`dhan_api/orders/request.rs`), the reply reader (`reply.rs`) and the reconciliation reads
+(`reads.rs`) exist; the placement seam and the consumer do not.
+
+**Item 10 is designed here and not built, and why.** The paper driver resolves each leg
+inside one command: dispatch, acknowledgement, fills and a cancel of the remainder, then
+`finish_entry` decides establishment. Live cannot: a placement returns an order id and fills
+arrive later. Building the placement client alone fails clippy (no caller) or ships a path
+that places four real orders and cannot account for them, which §5c forbids. The build, in
+order, as one change:
+
+1. `dhan_api/orders/client.rs` — place and cancel through the pacer at `Critical`, replies read
+   by `read_placement`; tested against a local axum mock of Dhan.
+2. `dhan_api/orders/update.rs` — a typed order-update reader, which also replaces the ad-hoc
+   field extraction in `collector/postbacks.rs`.
+3. **Fill identity from cumulative quantity** — a fill is an increase in an order's cumulative
+   traded quantity, identified as `order_id:cumulative`, priced from the change in average
+   price. This avoids `exchangeTradeId` (§5e) but derives a price that must be proved against a
+   contract note; it is the money question of the phase.
+4. A `Placer::{Paper, Live}` seam in `execution/driver`; the live arm journals `Dispatched`,
+   places, journals `Acknowledged` with the real reference or leaves the leg unknown, and returns
+   without deciding the box.
+5. A `Command::BrokerUpdate` fed by `/dhan/order-updates` and by a reconciliation timer at
+   `postback_wait_ms` that reads unknown legs with `reads.rs`; resolution reuses the
+   establishment and abort arithmetic of `finish_entry` and `finish_exit`, cancelling working
+   legs on an abort.
+6. `live_execution_built` stays `false` until the operator's one-lot capture confirms steps 2
+   and 3.
+
+**Verified at `51fd6e3`:** 726 Rust and 184 console tests, clippy and typecheck clean, e2e 21
+of 21, scan p99 1537µs (1519µs before the table). Every commit body was held to the README's
+150–200 words and a subject under 70 characters; `dc51935`'s first draft missed both and was
+amended before the next commit.
 
 ## 7. Conventions
 

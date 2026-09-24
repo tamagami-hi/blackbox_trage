@@ -183,12 +183,15 @@ file sizes and test counts rather than quoting them from memory.
   - Durable `projected-<day>` and `notified-<day>` cursors advance only on success.
   - A sweep retries the 30 most recent days that are still behind.
 - **Run state:** `RunState` is derived from the switches, the clock and what is open.
-  - Entries close at 15:20 and the engine stops at 15:30.
+  - Only engine auto start acts on the clock: with it on, entries close at 15:20 and the
+    engine switches off at 15:30. With it off, only the operator moves the engine switch.
+    No switch is ever refused by the clock (§6e of the handoff).
   - A drain exits at market.
   - Read §5d of the handoff before touching any of this.
 - **Margin:** every Dhan REST call goes through one pacer, `dhan_api/pacing.rs`, with four
-  windows. Margin Sense's multi-margin calls still fail to parse; see §6 of the handoff before
-  touching `src/margin/`.
+  windows. Margin Sense is a rotating one-lot table keyed by strike width, published on a
+  `watch` channel and padded by the profile's required `margin.pad_percent`; an unmeasured
+  width still blocks. Read §6 and §6e of the handoff before touching `src/margin/`.
 - **Console:** three pages, selected in `App.tsx` without a router:
   - Engine Master Control;
   - Trade Controls, with the runtime flowchart in `ui/src/flowchart/`;

@@ -1,7 +1,11 @@
 # Margin Sense: rotation, approximation, and where authority lives
 
 Date: 2026-09-23. Repository baseline: `085a912`.
-Status: implementation plan. Not implemented behavior, and not authorization to place live orders.
+Status: **the rotation, the width key, the published table and the pad are built** (`51fd6e3`,
+2026-09-24, on the operator's instruction, on the documented answers and labelled unverified).
+§8.1's pass-when-unmeasured and §8.4's exact pre-dispatch call are not: an unmeasured key still
+blocks until the exact call exists. §9's Phase 0 questions are all still open. Not authorization
+to place live orders.
 
 **This document supersedes §9 of `depth-aware-watcher-executioner-and-live-console.md`**
 wherever the two disagree. §9 remains correct that margin is a capital requirement rather
