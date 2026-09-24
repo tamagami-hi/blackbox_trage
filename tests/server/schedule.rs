@@ -7,10 +7,12 @@ const OPEN: i64 = 9 * 3600 + 15 * 60;
 const ENTRIES_CLOSE: i64 = 15 * 3600 + 20 * 60;
 const CLOSE: i64 = 15 * 3600 + 30 * 60;
 
+const WEDNESDAY: usize = 3;
+
 fn wednesday() -> i64 {
     let day = clock::ist_day_number(clock::now_seconds());
     let mut candidate = day;
-    while clock::is_weekend(candidate) {
+    while clock::weekday(candidate) != WEDNESDAY {
         candidate += 1;
     }
     candidate
