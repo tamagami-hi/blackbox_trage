@@ -17,6 +17,7 @@ export type RuntimeNode =
   | "broker"
   | "collector"
   | "database"
+  | "telegram"
   | "session";
 
 export interface RuntimeNodeView {

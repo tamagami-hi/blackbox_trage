@@ -79,13 +79,16 @@ function engineWithProfile() {
   });
 }
 
-async function openPage() {
+async function openPage({ editing = true }: { editing?: boolean } = {}) {
   vi.spyOn(api, "profile").mockResolvedValue({ name: "default", profile: PROFILE });
   engineWithProfile();
   render(<TradeControls />);
   await waitFor(() =>
     expect(screen.getByLabelText("entry gate")).toBeInTheDocument(),
   );
+  if (editing) {
+    await userEvent.click(screen.getByLabelText("enable edits off"));
+  }
 }
 
 describe("the trade controls page", () => {
@@ -104,8 +107,60 @@ describe("the trade controls page", () => {
     render(<TradeControls />);
 
     expect(
-      screen.getByText("no profile is active, so there is nothing to edit yet"),
+      screen.getByText("no profile is saved yet; name one under new profile to start"),
     ).toBeInTheDocument();
+  });
+
+  it("creates a first profile from the engine's card and refuses to save its zeros", async () => {
+    const rate = (key: string, label: string, micro_percent: number) => ({
+      key,
+      label,
+      micro_percent,
+      percent: String(micro_percent / 1_000_000),
+      basis: "",
+      source: "",
+    });
+    const card = tariffsView({
+      rows: [
+        rate("sell_securities_transaction_tax", "securities transaction tax", 150_000),
+        rate("exchange_transaction", "exchange transaction", 35_030),
+        rate("investor_protection_fund", "investor protection fund", 500),
+        rate("securities_board", "SEBI fee", 100),
+        rate("buy_stamp_duty", "stamp duty", 3_000),
+        rate("goods_and_services_tax", "GST", 18_000_000),
+      ],
+    });
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          profiles_view: profilesView({ active_name: null, published_card: card }),
+        }),
+      });
+    });
+    render(<TradeControls />);
+
+    await userEvent.type(screen.getByLabelText("new profile"), "first");
+    await userEvent.click(screen.getByRole("button", { name: "create" }));
+
+    expect(screen.getByLabelText("entry gate")).toBeEnabled();
+    expect(screen.getByLabelText("securities transaction tax percent")).toHaveValue("0.15");
+    expect(screen.getByRole("button", { name: "save and apply" })).toBeDisabled();
+    expect(
+      screen.getByText("Set entry gate, margin budget, profit capture before saving."),
+    ).toBeInTheDocument();
+  });
+
+  it("locks every control until edits are enabled, and enabling them pauses nothing", async () => {
+    const setSwitch = vi.spyOn(api, "setSwitch");
+    await openPage({ editing: false });
+
+    expect(screen.getByLabelText("entry gate")).toBeDisabled();
+    expect(screen.getByLabelText("box around ATM ±3")).toBeDisabled();
+
+    await userEvent.click(screen.getByLabelText("enable edits off"));
+
+    expect(screen.getByLabelText("entry gate")).toBeEnabled();
+    expect(setSwitch, "editing must not touch a run switch").not.toHaveBeenCalled();
   });
 
   it("loads the active profile and shows money in rupees", async () => {
@@ -181,27 +236,14 @@ describe("the trade controls page", () => {
     expect(screen.getByText("unsaved")).toBeInTheDocument();
   });
 
-  it("holds Apply back while the draft is dirty and explains it", async () => {
-    await openPage();
-    await userEvent.click(screen.getByLabelText("box around ATM ±3"));
-
-    expect(screen.getByRole("button", { name: "apply" })).toBeDisabled();
-    expect(
-      screen.getByText(/activates a saved revision, not what is on screen/),
-    ).toBeInTheDocument();
-  });
-
   it("blocks a profile switch while edits are unsaved rather than losing them", async () => {
     await openPage();
     await userEvent.click(screen.getByLabelText("box around ATM ±3"));
 
     expect(screen.getByLabelText("profile")).toBeDisabled();
-    expect(
-      screen.getByText(/switching profiles is blocked while edits are unsaved/),
-    ).toBeInTheDocument();
   });
 
-  it("saves a revision, activates nothing, and offers the apply separately", async () => {
+  it("saves and applies in one step, then locks the controls again", async () => {
     await openPage();
     const saved = vi
       .spyOn(api, "saveProfile")
@@ -211,18 +253,14 @@ describe("the trade controls page", () => {
       .mockResolvedValue({ applied: true, revision: 12 });
 
     await userEvent.click(screen.getByLabelText("box around ATM ±3"));
-    await userEvent.click(screen.getByRole("button", { name: "save a revision" }));
+    await userEvent.click(screen.getByRole("button", { name: "save and apply" }));
 
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "apply r12" })).toBeEnabled(),
-    );
-    expect(applied).not.toHaveBeenCalled();
+    await waitFor(() => expect(applied).toHaveBeenCalledWith("default", 12, 11));
     const body = saved.mock.calls[0]?.[1];
     expect((body?.selector as { band: string }).band).toBe("three");
     expect(body?.some_future_group).toEqual({ kept: true });
-
-    await userEvent.click(screen.getByRole("button", { name: "apply r12" }));
-    await waitFor(() => expect(applied).toHaveBeenCalledWith("default", 12, 11));
+    await waitFor(() => expect(screen.getByLabelText("enable edits off")).toBeInTheDocument());
+    expect(screen.getByLabelText("entry gate")).toBeDisabled();
   });
 
   it("resets a dirty draft back to the saved revision", async () => {
@@ -282,10 +320,11 @@ describe("the trade controls page", () => {
     vi.spyOn(api, "saveProfile").mockRejectedValue(new Error("a validation refusal"));
 
     await userEvent.click(screen.getByLabelText("box around ATM ±3"));
-    await userEvent.click(screen.getByRole("button", { name: "save a revision" }));
+    await userEvent.click(screen.getByRole("button", { name: "save and apply" }));
 
     await waitFor(() =>
       expect(screen.getByText(/a validation refusal/)).toBeInTheDocument(),
     );
+    expect(screen.getByLabelText("enable edits on"), "a failed save keeps edits open").toBeInTheDocument();
   });
 });

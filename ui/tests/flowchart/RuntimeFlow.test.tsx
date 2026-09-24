@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { RuntimeFlow } from "../../src/flowchart/RuntimeFlow";
+import { NodeReport } from "../../src/panels/controls/NodeReport";
 import { advanced, counts } from "../../src/flowchart/runtimeLayout";
 import { resetEngine, useEngine } from "../../src/stores/engine";
 import { runtimeEdge, runtimeNode, runtimeView, snapshot } from "../support/factories";
-import type { RuntimeView } from "../../src/types/api";
+import type { RuntimeNode, RuntimeView } from "../../src/types/api";
 
 function publish(runtime: RuntimeView, link: "open" | "reconnecting" = "open") {
   act(() => {
@@ -92,13 +94,28 @@ describe("the runtime flow", () => {
         ],
       }),
     );
-    const { container } = render(<RuntimeFlow />);
+    function Page() {
+      const [selected, setSelected] = useState<RuntimeNode | null>(null);
+      return (
+        <>
+          <RuntimeFlow selected={selected} onSelect={setSelected} />
+          <NodeReport selected={selected} onSelect={setSelected} />
+        </>
+      );
+    }
+    const { container } = render(<Page />);
 
     await userEvent.click(screen.getByRole("button", { name: "Watcher · blocked" }));
 
-    const detail = within(container.querySelector(".runtime-detail") as HTMLElement);
+    const card = container.querySelector('.node-card[data-selected="true"]') as HTMLElement;
+    expect(card, "selecting a node in the flow selects its report card").not.toBeNull();
+    const detail = within(card);
     expect(detail.getByText(/entries closed at 15:20/)).toBeInTheDocument();
     expect(detail.getByText("3 of 42")).toBeInTheDocument();
+    expect(
+      container.querySelector('.runtime-node[data-selected="true"]'),
+      "and the node is marked in the flow",
+    ).not.toBeNull();
   });
 });
 
@@ -107,7 +124,7 @@ describe("the engine flow's pills", () => {
     publish(withCounts(1, null, "idle"));
     render(<RuntimeFlow />);
     expect(screen.queryByText("live"), "live means live trading, not a fresh stream").toBeNull();
-    expect(screen.getByText("streaming")).toBeInTheDocument();
+    expect(screen.getByText(/^streaming/)).toBeInTheDocument();
     expect(screen.getByText("idle")).toBeInTheDocument();
   });
 });

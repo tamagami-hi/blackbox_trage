@@ -121,6 +121,7 @@ export function profilesView(
     applied_at_ms: null,
     tariffs: null,
     active_profile: null,
+    published_card: tariffsView(),
     ...overrides,
   };
 }
@@ -466,6 +467,7 @@ const RUNTIME_LABELS: Record<RuntimeNode, string> = {
   broker: "Dhan Broker",
   collector: "Collector",
   database: "PostgreSQL",
+  telegram: "Telegram",
   session: "Session",
 };
 

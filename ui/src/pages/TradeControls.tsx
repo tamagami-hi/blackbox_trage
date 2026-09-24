@@ -1,34 +1,94 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Panel } from "../components/Panel";
-import { RuntimeFlow } from "../flowchart/RuntimeFlow";
 import { Pill } from "../components/Pill";
+import { RuntimeFlow } from "../flowchart/RuntimeFlow";
 import { EntryControls } from "../panels/controls/EntryControls";
 import { ExecutionBook } from "../panels/controls/ExecutionBook";
 import { ExecutionControls } from "../panels/controls/ExecutionControls";
 import { ExitControls } from "../panels/controls/ExitControls";
 import { LiveEvaluation } from "../panels/controls/LiveEvaluation";
+import { NodeReport } from "../panels/controls/NodeReport";
 import { RunSwitches } from "../panels/controls/RunSwitches";
 import { TariffControls } from "../panels/controls/TariffControls";
 import { useEngine } from "../stores/engine";
 import { isDirty, useProfile } from "../stores/profile";
+import { starterProfile, tariffsOf, unset } from "../stores/starter";
+import type { RuntimeNode } from "../types/api";
 
-function Header() {
-  const activeName = useEngine(
-    (store) => store.snapshot?.profiles_view?.active_name ?? null,
+function EditSwitch() {
+  const editing = useProfile((store) => store.editing);
+  const setEditing = useProfile((store) => store.setEditing);
+  const draft = useProfile((store) => store.draft);
+  return (
+    <div className="switch edit-switch">
+      <span className="switch-name">
+        <span>enable edits</span>
+      </span>
+      <button
+        type="button"
+        className="toggle"
+        data-on={editing}
+        disabled={draft === null}
+        aria-label={`enable edits ${editing ? "on" : "off"}`}
+        onClick={() => setEditing(!editing)}
+      >
+        {editing ? "on" : "off"}
+      </button>
+    </div>
   );
+}
+
+function NewProfile() {
+  const card = useEngine((store) => store.snapshot?.profiles_view.published_card ?? null);
+  const tariffs = card === null ? null : tariffsOf(card);
+  const create = useProfile((store) => store.create);
+  const dirty = useProfile((store) => isDirty(store));
+  const [name, setName] = useState("");
+  return (
+    <form
+      className="profile-new"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (tariffs !== null && create(name, starterProfile(tariffs))) {
+          setName("");
+        }
+      }}
+    >
+      <label className="field-label" htmlFor="profile-new-name">
+        new profile
+      </label>
+      <input
+        id="profile-new-name"
+        value={name}
+        maxLength={64}
+        placeholder="name"
+        disabled={dirty}
+        onChange={(event) => setName(event.target.value)}
+      />
+      <button type="submit" disabled={dirty || tariffs === null || name.trim() === ""}>
+        create
+      </button>
+    </form>
+  );
+}
+
+function ProfileBar() {
+  const activeName = useEngine((store) => store.snapshot?.profiles_view?.active_name ?? null);
   const activeRevision = useEngine(
     (store) => store.snapshot?.profiles_view?.active_revision ?? null,
   );
   const names = useEngine((store) => store.snapshot?.profiles_view?.names);
   const name = useProfile((store) => store.name);
-  const savedRevision = useProfile((store) => store.savedRevision);
+  const saved = useProfile((store) => store.saved);
   const load = useProfile((store) => store.load);
   const dirty = useProfile((store) => isDirty(store));
+  const known = names ?? [];
+  const unsaved = name !== null && saved === null;
 
   return (
     <Panel
       title="Profile"
-      span={12}
+      span={6}
       tone="control"
       aside={
         <>
@@ -39,34 +99,30 @@ function Header() {
         </>
       }
     >
-      <div className="profile-head">
-        <label className="field-label" htmlFor="profile-name">
-          profile
-        </label>
-        <select
-          id="profile-name"
-          value={name ?? ""}
-          disabled={dirty}
-          onChange={(event) => void load(event.target.value)}
-        >
-          {name === null ? <option value="">select a profile</option> : null}
-          {(names ?? []).map((entry) => (
-            <option key={entry} value={entry}>
-              {entry}
-              {entry === activeName ? " · active" : ""}
-            </option>
-          ))}
-        </select>
-        <span className="muted">
-          {savedRevision === null
-            ? "no revision saved this session"
-            : `last saved r${savedRevision}`}
-        </span>
-        {dirty ? (
-          <span className="muted">
-            switching profiles is blocked while edits are unsaved; save or reset first
-          </span>
-        ) : null}
+      <div className="profile-bar">
+        <div className="profile-pick">
+          <label className="field-label" htmlFor="profile-name">
+            profile
+          </label>
+          <select
+            id="profile-name"
+            value={name ?? ""}
+            disabled={dirty || known.length === 0}
+            onChange={(event) => void load(event.target.value)}
+          >
+            {name === null || unsaved ? (
+              <option value={name ?? ""}>{name ?? "select a profile"}</option>
+            ) : null}
+            {known.map((entry) => (
+              <option key={entry} value={entry}>
+                {entry}
+                {entry === activeName ? " · active" : ""}
+              </option>
+            ))}
+          </select>
+        </div>
+        <NewProfile />
+        <EditSwitch />
       </div>
     </Panel>
   );
@@ -77,55 +133,79 @@ function Actions() {
     (store) => store.snapshot?.profiles_view?.active_revision ?? null,
   );
   const draft = useProfile((store) => store.draft);
+  const saved = useProfile((store) => store.saved);
   const busy = useProfile((store) => store.busy);
   const problem = useProfile((store) => store.problem);
-  const pending = useProfile((store) => store.pendingRevision);
-  const save = useProfile((store) => store.save);
-  const apply = useProfile((store) => store.apply);
+  const saveAndApply = useProfile((store) => store.saveAndApply);
   const reset = useProfile((store) => store.reset);
   const dirty = useProfile((store) => isDirty(store));
+  const missing = unset(draft);
 
   return (
     <Panel title="Actions" span={12} tone="control">
       <div className="actions">
-        <button type="button" disabled={busy || draft === null || !dirty} onClick={() => void save()}>
-          save a revision
-        </button>
-        <button type="button" disabled={busy || !dirty} onClick={reset}>
-          reset to saved
-        </button>
         <button
           type="button"
-          disabled={busy || pending === null || dirty}
-          onClick={() => {
-            if (pending !== null) {
-              void apply(pending, activeRevision);
-            }
-          }}
+          disabled={busy || draft === null || !dirty || missing.length > 0}
+          onClick={() => void saveAndApply(activeRevision)}
         >
-          {pending === null ? "apply" : `apply r${pending}`}
+          save and apply
+        </button>
+        <button type="button" disabled={busy || !dirty || saved === null} onClick={reset}>
+          reset to saved
         </button>
       </div>
       <p className="muted">
-        {dirty
-          ? "Apply is held back while edits are unsaved: it activates a saved revision, not what is on screen."
-          : pending === null
-            ? "Saving persists an immutable revision and activates nothing."
-            : `r${pending} is saved and not in force; applying it takes effect at the next evaluation boundary.`}
+        {missing.length > 0
+          ? `Set ${missing.join(", ")} before saving.`
+          : dirty
+            ? "Saving writes a new revision and puts it in force at the next evaluation; trading keeps running."
+            : "Nothing to save."}
       </p>
       {problem === null ? null : <p className="error">{problem}</p>}
     </Panel>
   );
 }
 
-export function TradeControls() {
-  const activeName = useEngine(
-    (store) => store.snapshot?.profiles_view?.active_name ?? null,
-  );
-  const name = useProfile((store) => store.name);
+function Controls() {
+  const activeName = useEngine((store) => store.snapshot?.profiles_view?.active_name ?? null);
   const loading = useProfile((store) => store.loading);
   const draft = useProfile((store) => store.draft);
+  const editing = useProfile((store) => store.editing);
+
+  if (draft === null) {
+    return (
+      <Panel title="Controls" span={6} tone="control">
+        <p className="muted">
+          {loading
+            ? "reading the saved profile"
+            : activeName === null
+              ? "no profile is saved yet; name one under new profile to start"
+              : "waiting for the engine"}
+        </p>
+      </Panel>
+    );
+  }
+
+  return (
+    <>
+      <fieldset className="trade-controls" disabled={!editing} data-locked={!editing}>
+        <legend className="visually-hidden">profile controls</legend>
+        <EntryControls />
+        <ExecutionControls />
+        <ExitControls />
+        <TariffControls />
+      </fieldset>
+      <Actions />
+    </>
+  );
+}
+
+export function TradeControls() {
+  const activeName = useEngine((store) => store.snapshot?.profiles_view?.active_name ?? null);
+  const name = useProfile((store) => store.name);
   const load = useProfile((store) => store.load);
+  const [selected, setSelected] = useState<RuntimeNode | null>(null);
 
   useEffect(() => {
     if (name === null && activeName !== null) {
@@ -135,35 +215,22 @@ export function TradeControls() {
 
   return (
     <div className="grid">
-      <Header />
+      <div className="trade-top">
+        <ProfileBar />
+        <RunSwitches />
+      </div>
       <div className="trade-columns">
         <div className="trade-column">
-          <RunSwitches />
-          {draft === null ? (
-            <Panel title="Controls" span={6} tone="control">
-              <p className="muted">
-                {loading
-                  ? "reading the saved profile"
-                  : activeName === null
-                    ? "no profile is active, so there is nothing to edit yet"
-                    : "waiting for the engine"}
-              </p>
-            </Panel>
-          ) : (
-            <>
-              <EntryControls />
-              <ExecutionControls />
-              <ExitControls />
-              <TariffControls />
-              <Actions />
-            </>
-          )}
+          <Controls />
         </div>
         <div className="trade-column">
-          <RuntimeFlow />
-          <LiveEvaluation />
-          <ExecutionBook />
+          <RuntimeFlow selected={selected} onSelect={setSelected} />
+          <NodeReport selected={selected} onSelect={setSelected} />
         </div>
+      </div>
+      <div className="trade-wide">
+        <LiveEvaluation />
+        <ExecutionBook />
       </div>
     </div>
   );

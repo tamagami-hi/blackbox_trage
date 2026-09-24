@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { api } from "../api/client";
 import type { SavedProfile } from "../types/api";
+import { unset } from "./starter";
 
 export interface ProfileStore {
   name: string | null;
@@ -11,8 +12,12 @@ export interface ProfileStore {
   busy: boolean;
   problem: string | null;
   pendingRevision: number | null;
+  editing: boolean;
 
   load: (name: string) => Promise<void>;
+  create: (name: string, profile: SavedProfile) => boolean;
+  setEditing: (editing: boolean) => void;
+  saveAndApply: (expectedActive: number | null) => Promise<boolean>;
   edit: (change: (draft: SavedProfile) => SavedProfile) => void;
   reset: () => void;
   save: () => Promise<number | null>;
@@ -66,6 +71,7 @@ const initial = {
   busy: false,
   problem: null,
   pendingRevision: null,
+  editing: false,
 };
 
 export const useProfile = create<ProfileStore>((set, get) => ({
@@ -85,6 +91,43 @@ export const useProfile = create<ProfileStore>((set, get) => ({
     } catch (cause) {
       set({ loading: false, problem: String(cause) });
     }
+  },
+
+  create: (name, profile) => {
+    const trimmed = name.trim();
+    if (trimmed === "") {
+      set({ problem: "a new profile needs a name" });
+      return false;
+    }
+    set({
+      name: trimmed,
+      saved: null,
+      savedRevision: null,
+      draft: structuredClone(profile),
+      pendingRevision: null,
+      problem: null,
+      editing: true,
+    });
+    return true;
+  },
+
+  setEditing: (editing) => set({ editing }),
+
+  saveAndApply: async (expectedActive) => {
+    const missing = unset(get().draft);
+    if (missing.length > 0) {
+      set({ problem: `set ${missing.join(", ")} before saving; zero would trade on nothing` });
+      return false;
+    }
+    const revision = await get().save();
+    if (revision === null) {
+      return false;
+    }
+    const applied = await get().apply(revision, expectedActive);
+    if (applied) {
+      set({ editing: false });
+    }
+    return applied;
   },
 
   edit: (change) => {

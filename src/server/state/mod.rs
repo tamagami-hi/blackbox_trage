@@ -2,12 +2,14 @@ pub(crate) mod collector;
 pub(crate) mod execution;
 pub(crate) mod lifecycle;
 pub(crate) mod missed;
+pub(crate) mod profile_views;
 pub(crate) mod profiles;
 pub(crate) mod runtime;
 pub(crate) mod snapshot;
 pub(crate) mod telemetry;
 pub(crate) mod views;
 
+pub(crate) use profile_views::*;
 pub(crate) use snapshot::Snapshot;
 pub(crate) use views::*;
 

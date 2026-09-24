@@ -19,10 +19,11 @@ use crate::storage::db::Health;
 use super::collector::CollectorView;
 use super::execution::ExecutionView;
 use super::missed::MissedView;
+use super::profile_views::ProfilesView;
 use super::runtime::RuntimeView;
 use super::views::{
     CatalogView, EvaluationView, Event, EventKind, FeedView, LoginView, MAX_EVENTS, MarketView,
-    Phase, ProfilesView, StorageView, WatcherView,
+    Phase, StorageView, WatcherView,
 };
 use super::{PROFILE, VERSION, environment};
 

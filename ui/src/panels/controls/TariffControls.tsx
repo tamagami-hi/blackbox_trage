@@ -52,7 +52,8 @@ export const TariffControls = memo(function TariffControls() {
   const draft = useProfile((store) => store.draft);
   const edit = useProfile((store) => store.edit);
   const active = useEngine(
-    (store) => store.snapshot?.profiles_view?.tariffs ?? null,
+    (store) =>
+      store.snapshot?.profiles_view?.tariffs ?? store.snapshot?.profiles_view?.published_card ?? null,
   );
 
   if (draft === null) {

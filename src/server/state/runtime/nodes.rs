@@ -282,6 +282,33 @@ pub(super) fn database(snapshot: &Snapshot) -> NodeView {
     node(Node::Database, "PostgreSQL", state, reason, facts)
 }
 
+pub(super) fn telegram(snapshot: &Snapshot) -> NodeView {
+    let view = &snapshot.collector;
+    let facts = vec![
+        ("notices sent", view.notices_sent.to_string()),
+        ("notified to", format!("seq {}", view.notified_seq)),
+    ];
+    let (state, reason) = if !environment().telegram_configured {
+        (
+            NodeState::Waiting,
+            "TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are not both set".to_owned(),
+        )
+    } else if !snapshot.settings.telegram_updates {
+        (
+            NodeState::Waiting,
+            "message updates are switched off, so outcomes are journaled but not sent".to_owned(),
+        )
+    } else if let Some(error) = &view.notice_error {
+        (
+            NodeState::Degraded,
+            format!("a notice is held for retry: {error}"),
+        )
+    } else {
+        (NodeState::Ready, "outcomes reach the group".to_owned())
+    };
+    node(Node::Telegram, "Telegram", state, reason, facts)
+}
+
 pub(super) fn session(snapshot: &Snapshot) -> NodeView {
     let exposed = snapshot.execution.open_boxes + snapshot.execution.unresolved_boxes;
     let Some(market) = snapshot.market.as_ref() else {

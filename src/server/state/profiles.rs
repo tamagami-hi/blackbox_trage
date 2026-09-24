@@ -5,7 +5,8 @@ use crate::control::{self, Settings, Switch, SwitchView};
 use crate::market::clock;
 use crate::telegram::{Notice, Topic};
 
-use super::views::{EventKind, ProfilesView};
+use super::profile_views::ProfilesView;
+use super::views::EventKind;
 use super::{EngineState, environment};
 use super::{PROFILE, VERSION, now_millis};
 

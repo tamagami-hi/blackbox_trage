@@ -1,9 +1,8 @@
 import { memo, useEffect, useRef, useState } from "react";
-import { Facts, Panel } from "../components/Panel";
+import { Panel } from "../components/Panel";
 import { Pill } from "../components/Pill";
-import type { Tone } from "../components/Pill";
 import { useEngine, useStale } from "../stores/engine";
-import type { NodeState, RuntimeEdgeView, RuntimeNode, RuntimeNodeView } from "../types/api";
+import type { RuntimeEdgeView, RuntimeNode, RuntimeNodeView } from "../types/api";
 import {
   NODE_H,
   NODE_W,
@@ -13,24 +12,11 @@ import {
   advanced,
   counts,
   edgeKey,
-  labelAt,
   lineOf,
 } from "./runtimeLayout";
+import { MODE_TONE, STATE_WORD } from "./states";
 
 const HOLD_MS = 1_200;
-
-const MODE_TONE: Record<string, Tone> = { paper: "good", live: "live", idle: "off" };
-
-const STATE_WORD: Record<NodeState, string> = {
-  waiting: "waiting",
-  ready: "ready",
-  active: "active",
-  blocked: "blocked",
-  degraded: "degraded",
-  recovering: "recovering",
-  halted: "halted",
-  not_built: "not built",
-};
 
 function useFlowing(edges: RuntimeEdgeView[], mode: string, live: boolean) {
   const previous = useRef<Map<string, number>>(new Map());
@@ -52,11 +38,34 @@ function useFlowing(edges: RuntimeEdgeView[], mode: string, live: boolean) {
     live && (until[edgeKey(edge)] ?? 0) > Date.now();
 }
 
-function NodeBox({ view, onSelect }: { view: RuntimeNodeView; onSelect: () => void }) {
+function NodeBox({
+  view,
+  selected,
+  onSelect,
+}: {
+  view: RuntimeNodeView;
+  selected: boolean;
+  onSelect: () => void;
+}) {
   const { x, y } = SLOTS[view.node];
   const headline = view.facts[0];
   return (
-    <g data-state={view.state} className="runtime-node" onClick={onSelect}>
+    <g
+      data-state={view.state}
+      data-selected={selected}
+      className="runtime-node"
+      role="button"
+      tabIndex={0}
+      aria-label={`${view.label} · ${STATE_WORD[view.state]}`}
+      aria-pressed={selected}
+      onClick={onSelect}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onSelect();
+        }
+      }}
+    >
       <title>{`${view.label}: ${STATE_WORD[view.state]}. ${view.reason}`}</title>
       <rect className="node-box" x={x} y={y} width={NODE_W} height={NODE_H} />
       <text className="node-label" x={x + 10} y={y + 20}>
@@ -80,7 +89,6 @@ function Edge({ edge, flowing }: { edge: RuntimeEdgeView; flowing: boolean }) {
   if (line === undefined) {
     return null;
   }
-  const label = labelAt(line);
   const state = edge.count === null ? "untracked" : flowing ? "flowing" : "idle";
   return (
     <g className="runtime-edge" data-state={state}>
@@ -91,32 +99,23 @@ function Edge({ edge, flowing }: { edge: RuntimeEdgeView; flowing: boolean }) {
         y2={line.y2}
         markerEnd={`url(#runtime-arrow-${state})`}
       />
-      <text x={label.x} y={label.y} textAnchor={line.anchor}>
+      <text x={line.lx} y={line.ly} textAnchor={line.anchor}>
         {edge.carries}
       </text>
     </g>
   );
 }
 
-function Detail({ view }: { view: RuntimeNodeView | undefined }) {
-  if (view === undefined) {
-    return <p className="muted">Select a node for what the engine reports about it.</p>;
-  }
-  return (
-    <div className="runtime-detail" aria-live="polite">
-      <p>
-        <strong>{view.label}</strong> · {STATE_WORD[view.state]}
-        {view.reason === "" ? "" : ` — ${view.reason}`}
-      </p>
-      {view.facts.length === 0 ? null : <Facts tight rows={view.facts} />}
-    </div>
-  );
-}
-
-export const RuntimeFlow = memo(function RuntimeFlow() {
+export const RuntimeFlow = memo(function RuntimeFlow({
+  selected = null,
+  onSelect = () => undefined,
+}: {
+  selected?: RuntimeNode | null;
+  onSelect?: (node: RuntimeNode | null) => void;
+}) {
   const runtime = useEngine((store) => store.snapshot?.runtime ?? null);
+  const interval = useEngine((store) => store.publishIntervalMs);
   const live = !useStale();
-  const [selected, setSelected] = useState<RuntimeNode | null>(null);
   const edges = runtime?.edges ?? [];
   const isFlowing = useFlowing(edges, runtime?.mode ?? "", live);
 
@@ -128,6 +127,8 @@ export const RuntimeFlow = memo(function RuntimeFlow() {
     );
   }
 
+  const mode = runtime.mode === "" ? "idle" : runtime.mode;
+
   return (
     <Panel
       title="Engine flow"
@@ -135,10 +136,10 @@ export const RuntimeFlow = memo(function RuntimeFlow() {
       tone="telemetry"
       aside={
         <>
-          <Pill tone={MODE_TONE[runtime.mode] ?? "off"}>
-            {runtime.mode === "" ? "idle" : runtime.mode}
+          <Pill tone={MODE_TONE[mode] ?? "off"}>{mode}</Pill>
+          <Pill tone={live ? "neutral" : "warn"}>
+            {live ? `streaming · ${interval ?? 250} ms` : "frozen"}
           </Pill>
-          <Pill tone={live ? "neutral" : "warn"}>{live ? "streaming" : "frozen"}</Pill>
         </>
       }
     >
@@ -152,8 +153,8 @@ export const RuntimeFlow = memo(function RuntimeFlow() {
         <svg
           className="flow runtime-flow"
           viewBox={`0 0 ${RUNTIME_W} ${RUNTIME_H}`}
-          role="img"
-          aria-label="The engine's runtime flow; the list below carries the same states as text"
+          role="group"
+          aria-label="The engine's runtime flow; the node report below carries the same states as text"
         >
           <defs>
             {["idle", "flowing", "untracked"].map((state) => (
@@ -175,25 +176,15 @@ export const RuntimeFlow = memo(function RuntimeFlow() {
             <Edge key={edgeKey(edge)} edge={edge} flowing={isFlowing(edge)} />
           ))}
           {runtime.nodes.map((view) => (
-            <NodeBox key={view.node} view={view} onSelect={() => setSelected(view.node)} />
+            <NodeBox
+              key={view.node}
+              view={view}
+              selected={selected === view.node}
+              onSelect={() => onSelect(selected === view.node ? null : view.node)}
+            />
           ))}
         </svg>
       </div>
-      <ul className="runtime-list">
-        {runtime.nodes.map((view) => (
-          <li key={view.node} data-state={view.state}>
-            <button
-              type="button"
-              aria-pressed={selected === view.node}
-              onClick={() => setSelected(selected === view.node ? null : view.node)}
-            >
-              <span className="dot" aria-hidden="true" />
-              {view.label} · {STATE_WORD[view.state]}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <Detail view={runtime.nodes.find((view) => view.node === selected)} />
     </Panel>
   );
 });

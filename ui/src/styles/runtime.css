@@ -17,7 +17,7 @@
 }
 
 .runtime-node .dot,
-.runtime-list .dot {
+.node-card .dot {
   fill: #3b414a;
   background: #3b414a;
 }
@@ -60,33 +60,33 @@
 }
 
 .runtime-node[data-state="active"] .dot,
-.runtime-list [data-state="active"] .dot {
+.node-card[data-state="active"] .dot {
   fill: var(--running);
   background: var(--running);
 }
 
 .runtime-node[data-state="ready"] .dot,
-.runtime-list [data-state="ready"] .dot {
+.node-card[data-state="ready"] .dot {
   fill: var(--done);
   background: var(--done);
 }
 
 .runtime-node[data-state="degraded"] .dot,
 .runtime-node[data-state="recovering"] .dot,
-.runtime-list [data-state="degraded"] .dot,
-.runtime-list [data-state="recovering"] .dot {
+.node-card[data-state="degraded"] .dot,
+.node-card[data-state="recovering"] .dot {
   fill: var(--warn);
   background: var(--warn);
 }
 
 .runtime-node[data-state="halted"] .dot,
-.runtime-list [data-state="halted"] .dot {
+.node-card[data-state="halted"] .dot {
   fill: var(--failed);
   background: var(--failed);
 }
 
 .runtime-node[data-state="blocked"] .dot,
-.runtime-list [data-state="blocked"] .dot {
+.node-card[data-state="blocked"] .dot {
   fill: var(--blocked);
   background: var(--blocked);
 }
@@ -135,41 +135,18 @@
   animation: none !important;
 }
 
-.runtime-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin: var(--space-3) 0 var(--space-2);
-  padding: 0;
-  list-style: none;
+.runtime-node[data-selected="true"] .node-box {
+  stroke: var(--running);
+  stroke-width: 2;
 }
 
-.runtime-list button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.125rem 0.5rem;
-  border: 1px solid var(--rule);
-  background: var(--nested);
-  color: var(--text);
-  font-size: var(--fs-micro);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.runtime-node:focus-visible {
+  outline: none;
 }
 
-.runtime-list button[aria-pressed="true"] {
-  border-color: var(--running);
-}
-
-.runtime-list .dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-}
-
-.runtime-detail p {
-  margin: 0 0 var(--space-2);
+.runtime-node:focus-visible .node-box {
+  stroke: var(--running);
+  stroke-dasharray: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

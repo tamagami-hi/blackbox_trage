@@ -3,7 +3,8 @@ mod nodes;
 use serde::Serialize;
 
 use self::nodes::{
-    broker, collector, database, executioner, feed, margin_sense, selector, session, watcher,
+    broker, collector, database, executioner, feed, margin_sense, selector, session, telegram,
+    watcher,
 };
 use super::Snapshot;
 
@@ -31,6 +32,7 @@ pub(crate) enum Node {
     Broker,
     Collector,
     Database,
+    Telegram,
     Session,
 }
 
@@ -94,6 +96,7 @@ pub(crate) fn of(snapshot: &Snapshot, now_ms: i64) -> RuntimeView {
             broker(),
             collector(snapshot),
             database(snapshot),
+            telegram(snapshot),
             session(snapshot),
         ],
         edges: edges(snapshot),
@@ -160,6 +163,12 @@ fn edges(snapshot: &Snapshot) -> Vec<EdgeView> {
             Node::Database,
             "projections",
             Some(snapshot.collector.rows_written),
+        ),
+        edge(
+            Node::Collector,
+            Node::Telegram,
+            "notices",
+            Some(snapshot.collector.notices_sent),
         ),
     ]
 }

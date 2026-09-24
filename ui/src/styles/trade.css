@@ -30,8 +30,124 @@
   font-size: var(--fs-micro);
 }
 
+.trade-top,
+.trade-wide {
+  grid-column: span 12;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+  align-items: stretch;
+}
+
+.trade-top > .panel,
+.trade-wide > .panel {
+  grid-column: auto;
+}
+
+.profile-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+
+.profile-pick,
+.profile-new {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.profile-new {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.375rem;
+}
+
+.profile-new .field-label {
+  flex-basis: 100%;
+}
+
+.profile-bar select,
+.profile-bar input {
+  padding: 0.1875rem 0.375rem;
+  border: 1px solid var(--rule);
+  background: var(--nested);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-body);
+  min-width: 9rem;
+}
+
+.profile-bar select:disabled,
+.profile-bar input:disabled {
+  color: var(--blocked);
+  cursor: not-allowed;
+}
+
+.profile-bar button:not(.toggle) {
+  padding: 0.1875rem 0.625rem;
+  border: 1px solid var(--rule);
+  background: var(--nested);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-label);
+  cursor: pointer;
+}
+
+.profile-bar button:not(.toggle):disabled {
+  color: var(--blocked);
+  cursor: not-allowed;
+}
+
+.edit-switch {
+  grid-template-columns: auto auto;
+  margin-left: auto;
+  border: 1px solid var(--rule);
+}
+
+.trade-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.trade-controls[data-locked="true"] {
+  opacity: 0.72;
+}
+
+.switches[data-compact="true"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+}
+
+.switches[data-compact="true"] .switch {
+  padding: 0.3125rem 0.5rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 @media (max-width: 900px) {
-  .trade-columns {
+  .trade-columns,
+  .trade-top,
+  .trade-wide {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .edit-switch {
+    margin-left: 0;
   }
 }

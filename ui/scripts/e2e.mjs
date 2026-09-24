@@ -118,13 +118,16 @@ async function saveAndApply(page) {
   await page.locator("#profile-name").selectOption(NAME);
   const gate = page.getByRole("textbox", { name: "entry gate", exact: true });
   await gate.waitFor();
+  check("controls are locked until edits are enabled", await gate.isDisabled());
+  await page.getByRole("button", { name: "enable edits off" }).click();
   await gate.fill("1300");
   await page.waitForTimeout(1_500);
   check("a half-typed draft survives the stream", (await gate.inputValue()) === "1300");
-  await page.getByRole("button", { name: "save a revision" }).click();
-  await page.getByRole("button", { name: "apply r2" }).click();
+  await page.getByRole("button", { name: "save and apply" }).click();
   await page.getByText("active r2").waitFor({ timeout: 5_000 });
-  check("Apply is reflected by the engine's own stream", true);
+  check("one save puts the revision in force, read back from the engine's stream", true);
+  await page.getByRole("button", { name: "enable edits off" }).waitFor({ timeout: 5_000 });
+  check("saving locks the controls again", await gate.isDisabled());
   const active = await json(`/api/profiles/${NAME}`);
   check(
     "the applied revision carries the edit",
@@ -172,24 +175,31 @@ const measure = (page) =>
         ?.getBoundingClientRect() ?? null;
     return {
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      entry: box("Entry"),
+      flow: box("Engine flow"),
+      profile: box("Profile"),
       run: box("Run"),
-      live: box("Live evaluation"),
     };
   });
 
 async function wide(page) {
   const layout = await measure(page);
   check(
-    "controls and live evaluation sit side by side on a desktop",
-    layout.run !== null && layout.live !== null && layout.live.left > layout.run.right,
+    "controls on the left, the engine flow on the right",
+    layout.entry !== null && layout.flow !== null && layout.flow.left > layout.entry.right,
+  );
+  check(
+    "the profile and the run switches share a row",
+    layout.profile !== null && layout.run !== null && layout.run.left > layout.profile.right &&
+      Math.abs(layout.run.top - layout.profile.top) < 2,
   );
   check("no horizontal scroll at 1600px", layout.overflow <= 0, `overflow ${layout.overflow}px`);
   const nodes = await page.locator(".runtime-node").evaluateAll((all) =>
     all.map((node) => node.getAttribute("data-state")),
   );
   check(
-    "the engine flow draws all nine nodes with a state from the engine",
-    nodes.length === 9 && nodes.every((state) => state !== null && state !== ""),
+    "the engine flow draws all ten nodes with a state from the engine",
+    nodes.length === 10 && nodes.every((state) => state !== null && state !== ""),
     nodes.join(" "),
   );
 }
@@ -198,10 +208,10 @@ async function narrow(page) {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.waitForTimeout(300);
   const found = await measure(page);
-  const layout = { overflow: found.overflow, controls: found.run?.top ?? null, live: found.live?.top ?? null };
+  const layout = { overflow: found.overflow, controls: found.entry?.top ?? null, live: found.flow?.top ?? null };
   check("no horizontal scroll at 375px", layout.overflow <= 0, `overflow ${layout.overflow}px`);
   check(
-    "controls stack above live evaluation",
+    "controls stack above the engine flow",
     layout.controls !== null && layout.live !== null && layout.controls < layout.live,
   );
   await shot(page, "trade-375");

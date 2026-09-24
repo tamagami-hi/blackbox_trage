@@ -43,7 +43,13 @@ function Row({
   );
 }
 
-export function SwitchList({ only }: { only?: readonly SwitchKey[] }) {
+export function SwitchList({
+  only,
+  compact = false,
+}: {
+  only?: readonly SwitchKey[];
+  compact?: boolean;
+}) {
   const switches = useEngine((store) => store.snapshot?.switches);
   const [busy, setBusy] = useState<SwitchKey | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -71,7 +77,7 @@ export function SwitchList({ only }: { only?: readonly SwitchKey[] }) {
 
   return (
     <>
-      <div className="switches">
+      <div className="switches" data-compact={compact}>
         {shown.map((entry) => (
           <Row
             key={entry.key}
