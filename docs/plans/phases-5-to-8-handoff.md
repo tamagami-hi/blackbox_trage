@@ -1158,6 +1158,65 @@ delivery.
 before admitting and so priced the same boxes). Every guard added today was reinstated as its
 bug and failed its test first.
 
+## 6g. The operator's answers to the twenty build questions, 2026-09-25
+
+The operator answered with links to Dhan's v2 pages and its official Python client. **Settled**
+means build on it; **live** means only a capture on the operator's account settles it, and live
+trading stays locked until it does; **manual** is an account-side check.
+
+| # | Question | Answer | Status |
+| --- | --- | --- | --- |
+| 1 | Fill identity | `order_id:cumulative_filled_qty`; a fill is only a monotonic rise; its price is `(new_avg × new_qty − old_avg × old_qty) / (new_qty − old_qty)`. A quantity that moves backwards or conflicts stops derivation and reconciles with `GET /orders/{id}`. `exchangeTradeId` is not depended on | settled |
+| 2 | Update source | Live Order Update WebSocket and postback race; the first valid newer state wins, later ones are deduplicated by cumulative state; REST reads are the fallback | settled |
+| 3 | Update fields | WS: `OrderNo`, `CorrelationId`, `Status`, `ExchOrderNo` strings; `Quantity`, `RemainingQuantity`, `TradedQty` integers; `Price`, `TradedPrice`, `AvgTradedPrice` floats. Postback: `orderId`, `correlationId`, `orderStatus`, `filled_qty`, no average price. GET: `filledQty`, `remainingQuantity`, `averageTradedPrice` read as a decimal whatever the table says | settled |
+| 4 | Number or string | JSON numbers, as the client sends; the string examples are stale | settled, already so |
+| 5 | Cancel | `DELETE /orders/{id}` → 202 `{orderId, orderStatus: "CANCELLED"}`; it cancels the remainder only, so filled quantity is reversed separately | settled |
+| 6 | Market price | `0.0`; Dhan's market price protection may still turn it into a bounded limit | settled, `2f32733` |
+| 7 | Partial entry | Two live-P&L thresholds, no timer: the first starts REST verification, the second rewinds. A leg the broker fails while the others are placed rewinds. `immediate_partial_unwind` and the time-gated settings go | settled; the base of the percentage is open (§0a) |
+| 8 | Status reads | REST reads are reconciliation, triggered by the first threshold rather than a wait | settled by 7 |
+| 9 | Exact pre-trade margin | A stage between the Watcher and the Executioner, never inside it, with `includePosition` and `includeOrder` true | settled |
+| 10 | `exchangeTradeId` distinct per fill | `--order-reads` | live |
+| 11 | One one-lot order | Placement status matters (`TRANSIT` has not reached the exchange); rejection shape, WS/postback order, average versus contract note, tariffs | live |
+| 12 | Order limits | 10/s, 250/min, 1,000/h, 7,000/day; a slicing call is metered as one request and each child against daily capacity | settled, already so |
+| 13 | MARKET/IOC on thin strikes | API-permitted, acceptance unproven; entries stay marketable limits | live, only if enabled |
+| 14 | Static IP | Confirm the whitelisted IPv4 is the trading box's egress | manual |
+| 15 | Live unlock | 10, 11, 17 once live, the three-way race and the WS tail, a forced rewind that returns flat, 14, and one paper session through the live state machine; 13 only if MARKET/IOC entry is enabled | gate |
+| 16 | Margin bucket | Non-Trading, 20/s, still labelled an inferred classification | settled, already so |
+| 17 | Multi-margin keys | `scripList`, `includePosition`, `includeOrder`, no `orderType`, per the official client | settled, already so; one live call confirms |
+| 18 | Premium in `totalMargin` | Unknown; Dhan says premium is considered after execution | live |
+| 19 | Linear in width | Not assumed | live |
+| 20 | Pad | Start at 120%, tune from observed error | settled, `2f32733` |
+
+**Margin truth comes from funds, never from order updates.** Neither the order WebSocket nor
+postbacks carry any margin field, so no "actual margin used" can be read from them, and the
+formula `authoritative += cached − actual` has no documented input. The Executioner reserves the
+cached (or exact pre-trade) margin at the signal; once every leg of a box is terminal it reads
+`GET /v2/fundlimit` and rebases the authoritative available margin to `availabelBalance`
+(Dhan's spelling), keeping `utilizedAmount` beside it. Per box it keeps cached, exact and
+reserved; per account it keeps broker available, broker utilised and the last reconciliation.
+**The broker wins where they disagree.** A before-and-after delta may later be recorded as an
+*observed* account delta, never as a per-box margin Dhan supplied. Realised P&L stays per box,
+from broker-confirmed fills.
+
+**The order WebSocket's lifetime.** It opens with an execution cycle and stays open while any
+tracked order is in flight. When the last one is terminal a configurable tail starts; a relevant
+late update resets it; the socket closes only when the tail expires with nothing active. Another
+box in flight keeps the same socket.
+
+**Position policy.** A box passes overnight, never over expiry: at 15:30 the active profile's
+carry-overnight setting decides between holding and draining, and a box expiring that day is
+always closed. Dhan squares off expiring positions itself, and a held contract's security id
+changes only at expiry. The operator trades **one lot**, whose size differs by underlying; a
+per-unit threshold multiplies that lot size.
+
+**The operator's architecture note, where it adds to the above.** The Selector narrows the ±5
+feed band to ±1–3 and hands boxes to Margin Sense; Margin Sense passes what fits; the Watcher
+reserves cached margin at the signal, moves the box to a tracker that evaluates only its exit,
+and streams its live P&L. The Executioner fires legs in sequence with the configured gap and
+never blocks on confirmation. Only the Executioner releases margin and applies realised P&L to
+the authoritative margin, after broker reconciliation. Its idea of reading actual margin from
+the postback is superseded by the funds rebase above, for the reason given.
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.

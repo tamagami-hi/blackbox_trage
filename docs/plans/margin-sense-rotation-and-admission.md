@@ -347,6 +347,12 @@ answered by reading.
 Record the answers in this document's §2 as verified, dated, with the raw response, in the
 same way the tariff evidence is to be recorded for §7.4 of the main plan.
 
+**2026-09-25 (handoff §6g):** the keys are `scripList`, `includePosition` and `includeOrder`,
+with no `orderType`, per Dhan's official client; one live call still confirms. The bucket stays
+Non-Trading, labelled inferred. Premium and linearity still need live calls. After execution,
+margin is reconciled from `GET /v2/fundlimit`, never from order updates, which carry no margin
+field.
+
 ## 10. Acceptance gates
 
 - A full rotation completes within the pre-open window and the table reports ≥ 99% coverage

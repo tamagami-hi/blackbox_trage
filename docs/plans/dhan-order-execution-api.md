@@ -219,7 +219,13 @@ a real four-leg box response.
 
 ## 8. Open questions that need a live one-lot trial
 
-None of these can be settled from the documentation:
+**2026-09-25:** the operator answered from Dhan's pages and its official Python client (handoff
+§6g). Items 3 and 7 are settled: a market order sends `price` `0.0`, and `quantity` and
+`price` are JSON numbers. Item 6 is settled for the windows (10/s, 250/min, 1,000/h,
+7,000/day); how slicing is metered stays conservative. Items 1, 4, 5 and 8 still need the
+capture.
+
+None of these could be settled from the documentation when written:
 
 1. Whether `MARKET` and `IOC` are accepted on illiquid far-OTM option strikes. Broker and
    exchange rejections are not expressed in the `orderType` enum.
