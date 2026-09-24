@@ -1,0 +1,100 @@
+export interface TariffRowView {
+  key: string;
+  label: string;
+  micro_percent: number;
+  percent: string;
+  basis: string;
+  source: string;
+}
+
+export interface TariffsView {
+  version: string;
+  brokerage_per_order: string;
+  brokerage_per_order_paise: number;
+  rows: TariffRowView[];
+  contract_note_verified: boolean;
+}
+
+export interface ProfilesView {
+  names: string[];
+  active_name: string | null;
+  active_revision: number | null;
+  saved_revision: number | null;
+  applied_at_ms: number | null;
+  tariffs: TariffsView | null;
+}
+
+export interface Tariffs {
+  brokerage_per_order_paise: number;
+  sell_securities_transaction_tax: number;
+  exchange_transaction: number;
+  investor_protection_fund: number;
+  securities_board: number;
+  buy_stamp_duty: number;
+  goods_and_services_tax: number;
+}
+
+export type Band = "one" | "two" | "three";
+export type MarginSource = "entered_budget" | "account_margin";
+export type Duplication = "multiple_per_underlying" | "highest_expected_net";
+export type OrderType = "limit" | "market";
+export type ProductKind = "margin" | "intraday";
+export type Validity = "day" | "ioc";
+export type ExitFloor = "realisable_net" | "net";
+
+export interface SelectorSettings {
+  band: Band;
+}
+
+export interface MarginSettings {
+  entered_budget_paise: number;
+  authoritative_source: MarginSource;
+  increase_with_realised_profit: boolean;
+  decrease_with_realised_loss: boolean;
+}
+
+export interface WatcherSettings {
+  heartbeat_ms: number;
+  entry_gate_paise: number;
+  safety_buffer_paise: number;
+  entry_slippage_paise: number;
+  exit_slippage_paise: number;
+  long_boxes: boolean;
+  short_boxes: boolean;
+  duplication: Duplication;
+  quantity_aware: boolean;
+}
+
+export interface ExecutionSettings {
+  box_versus_broker_delta: boolean;
+  lot_multiplier: number;
+  carry_overnight: boolean;
+  close_by_ist_minute: number;
+  immediate_partial_unwind: boolean;
+  rest_confirmation_fallback: boolean;
+  postback_wait_ms: number;
+  buy_first_dispatch: boolean;
+  order_type: OrderType;
+  validity: Validity;
+  product: ProductKind;
+}
+
+export interface ExitSettings {
+  convergence_floor_paise: number;
+  convergence_percent: number;
+  profit_capture_percent: number;
+  minimum_capture_percent: number;
+  minimum_exit_net_paise: number;
+  floor: ExitFloor;
+  expiry_safety_minutes: number;
+}
+
+export interface SavedProfile {
+  selector?: SelectorSettings;
+  margin?: MarginSettings;
+  watcher?: WatcherSettings;
+  execution?: ExecutionSettings;
+  exits?: ExitSettings;
+  tariffs?: Tariffs;
+  [group: string]: unknown;
+}
