@@ -65,7 +65,7 @@ pub(super) async fn cycle(
         .await;
 
         engine.set_phase(Phase::LoadingInstruments, format!("trading day {as_of}"));
-        let held = channels.exposure.borrow().held_security_ids.clone();
+        let held = channels.exposure.borrow().held_legs.clone();
         match load_universe(engine, &as_of, pacer, &held).await {
             Ok(built) => {
                 report_catalog(&built);

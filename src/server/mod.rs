@@ -26,7 +26,7 @@ pub(crate) async fn catalog_only() -> Result<()> {
         &engine,
         &as_of,
         &paced()?,
-        &std::collections::BTreeSet::new(),
+        &std::collections::BTreeMap::new(),
     )
     .await?;
     report::report_catalog(&catalog);

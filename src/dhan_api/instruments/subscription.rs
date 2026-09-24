@@ -67,6 +67,7 @@ pub(crate) struct CatalogReport {
     pub(crate) earliest_expiry: String,
     pub(crate) min_days_to_expiry: u32,
     pub(crate) held_missing: Vec<i32>,
+    pub(crate) held_expired: Vec<i32>,
 }
 
 #[derive(Clone, Debug)]
@@ -79,25 +80,35 @@ pub(crate) struct Catalog {
 }
 
 impl Catalog {
-    pub(crate) fn retaining(mut self, master: &InstrumentMaster, held: &BTreeSet<i32>) -> Self {
+    pub(crate) fn retaining(
+        mut self,
+        master: &InstrumentMaster,
+        held: &BTreeMap<i32, String>,
+    ) -> Self {
         self.held = master
             .options
             .iter()
             .filter(|contract| is_subscribed_segment(contract.segment))
             .filter(|contract| {
-                security_id_of(&contract.security_id).is_some_and(|id| held.contains(&id))
+                security_id_of(&contract.security_id).is_some_and(|id| held.contains_key(&id))
             })
             .cloned()
             .collect();
-        self.report.held_missing = held
+        let found: BTreeSet<i32> = self
+            .held
             .iter()
-            .copied()
-            .filter(|id| {
-                !self
-                    .held
-                    .iter()
-                    .any(|contract| security_id_of(&contract.security_id) == Some(*id))
-            })
+            .filter_map(|contract| security_id_of(&contract.security_id))
+            .collect();
+        let as_of = self.report.as_of.clone();
+        let unfound = held.iter().filter(|(id, _)| !found.contains(*id));
+        self.report.held_expired = unfound
+            .clone()
+            .filter(|(_, expiry)| expiry.as_str() < as_of.as_str())
+            .map(|(id, _)| *id)
+            .collect();
+        self.report.held_missing = unfound
+            .filter(|(_, expiry)| expiry.as_str() >= as_of.as_str())
+            .map(|(id, _)| *id)
             .collect();
         self
     }
@@ -200,6 +211,7 @@ pub(crate) fn build_catalog(
             earliest_expiry: earliest,
             min_days_to_expiry: trading_days,
             held_missing: Vec::new(),
+            held_expired: Vec::new(),
         },
     };
 

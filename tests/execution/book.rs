@@ -780,12 +780,22 @@ fn every_realised_result_is_logged_with_the_moment_it_became_final() {
 
 #[test]
 fn every_leg_of_a_box_still_holding_exposure_is_held_and_a_closed_box_holds_none() {
-    let every_leg = std::collections::BTreeSet::from(crate::execution::support::SECURITY_IDS);
-    assert_eq!(opened().held_security_ids(), every_leg);
+    let expiry = opened()
+        .get(INTENT)
+        .expect("the box is on the book")
+        .entry
+        .expiry
+        .clone();
+    let every_leg: std::collections::BTreeMap<i32, String> =
+        crate::execution::support::SECURITY_IDS
+            .into_iter()
+            .map(|id| (id, expiry.clone()))
+            .collect();
+    assert_eq!(opened().held_legs(), every_leg);
 
     let mut book = closing();
     assert_eq!(
-        book.held_security_ids(),
+        book.held_legs(),
         every_leg,
         "a box between its exit fills and its settlement still needs a price"
     );
@@ -802,5 +812,5 @@ fn every_leg_of_a_box_still_holding_exposure_is_held_and_a_closed_box_holds_none
     );
     book.apply(&settle).expect("the settlement lands");
 
-    assert!(book.held_security_ids().is_empty());
+    assert!(book.held_legs().is_empty());
 }

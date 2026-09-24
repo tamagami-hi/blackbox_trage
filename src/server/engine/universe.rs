@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use anyhow::Result;
 
@@ -179,6 +179,21 @@ pub(super) async fn build_option_universe(
     Some(market)
 }
 
+fn settled_by_the_broker(engine: &EngineState, expired: &[i32]) {
+    let detail = format!(
+        "{} leg(s) of boxes still on the book expired before today; Dhan squares off expiring \
+         positions itself, so they are closed at the broker while the book still holds them: \
+         {expired:?}",
+        expired.len()
+    );
+    println!("{detail}");
+    engine.note(EventKind::Catalog, detail.clone());
+    Notice::info(Topic::Universe, "a box on the book outlived its expiry")
+        .error(detail)
+        .next("reconcile those boxes against the Dhan positions and contract note; the engine does not mark them flat by itself")
+        .send();
+}
+
 fn unpriceable(engine: &EngineState, missing: &[i32]) {
     let detail = format!(
         "{} contract(s) of boxes still held are not in today's instrument master, so the feed \
@@ -211,7 +226,7 @@ pub(crate) async fn load_universe(
     engine: &EngineState,
     as_of: &str,
     pacer: &Pacer,
-    held: &BTreeSet<i32>,
+    held: &BTreeMap<i32, String>,
 ) -> Result<Catalog> {
     engine.stage_begin(Stage::InstrumentDownload);
     engine.record_rest_call();
@@ -277,6 +292,9 @@ pub(crate) async fn load_universe(
         .map(|catalog| catalog.retaining(&master, held))
     {
         Ok(catalog) => {
+            if !catalog.report.held_expired.is_empty() {
+                settled_by_the_broker(engine, &catalog.report.held_expired);
+            }
             if !catalog.report.held_missing.is_empty() {
                 unpriceable(engine, &catalog.report.held_missing);
             }

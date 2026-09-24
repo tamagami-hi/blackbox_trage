@@ -805,7 +805,11 @@ fn a_held_contract_outside_the_horizon_is_retained_and_a_vanished_one_is_named()
         leg(NEXT_DAY, OptionType::Put, "36071"),
     ];
     let master = master(options, vec![nifty_spot()]);
-    let held = BTreeSet::from([36_060, 999_999]);
+    let held = BTreeMap::from([
+        (36_060, AS_OF.to_owned()),
+        (999_999, NEXT_DAY.to_owned()),
+        (888_888, "2026-09-14".to_owned()),
+    ]);
 
     let catalog = build_catalog(&master, AS_OF, 1, &Holidays::none())
         .unwrap()
@@ -825,4 +829,10 @@ fn a_held_contract_outside_the_horizon_is_retained_and_a_vanished_one_is_named()
         vec!["36060"]
     );
     assert_eq!(catalog.report.held_missing, vec![999_999]);
+    assert_eq!(
+        catalog.report.held_expired,
+        vec![888_888],
+        "a leg past its expiry was squared off by the broker; it is a book to reconcile, \
+         not a contract the master lost"
+    );
 }

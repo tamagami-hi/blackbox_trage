@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::records::MarginBasis;
@@ -184,7 +184,7 @@ pub(crate) struct Exposure {
     pub(crate) positions: Vec<HeldPosition>,
     pub(crate) residual: Vec<ResidualBox>,
     pub(crate) live_keys: BTreeSet<Arc<str>>,
-    pub(crate) held_security_ids: BTreeSet<i32>,
+    pub(crate) held_legs: BTreeMap<i32, String>,
     pub(crate) live: bool,
     pub(crate) processed: u64,
     pub(crate) realised_log: Vec<(i64, Money)>,
