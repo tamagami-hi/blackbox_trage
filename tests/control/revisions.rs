@@ -202,7 +202,6 @@ fn a_legacy_file_is_carried_into_data_whole_and_removed() {
     );
 
     assert!(!legacy.exists(), "a carried file must not be read twice");
-    assert!(!current.with_extension("carry").exists());
     let reloaded = load(&current);
     assert_eq!(reloaded.active.map(|active| active.revision), Some(1));
     assert_eq!(reloaded.active_profile(), Some(sane()));

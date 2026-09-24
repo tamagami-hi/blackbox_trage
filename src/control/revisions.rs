@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -145,7 +146,6 @@ impl Profiles {
 
 const PROFILES_FILE: &str = "data/profiles.json";
 const LEGACY_PROFILES_FILE: &str = "profiles.json";
-const CARRY_SUFFIX: &str = "carry";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Carried {
@@ -169,25 +169,9 @@ pub(crate) fn carry_legacy(legacy: &Path, current: &Path) -> Result<Carried> {
     if current.exists() {
         return Ok(Carried::LeftBeside);
     }
-    if let Some(parent) = current.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("Failed to create {}", parent.display()))?;
-    }
-    let staged = current.with_extension(CARRY_SUFFIX);
-    std::fs::copy(legacy, &staged).with_context(|| {
-        format!(
-            "Failed to copy {} to {}",
-            legacy.display(),
-            staged.display()
-        )
-    })?;
-    std::fs::rename(&staged, current).with_context(|| {
-        format!(
-            "Failed to move {} to {}",
-            staged.display(),
-            current.display()
-        )
-    })?;
+    let bytes =
+        std::fs::read(legacy).with_context(|| format!("Failed to read {}", legacy.display()))?;
+    write_atomically(current, &bytes)?;
     std::fs::remove_file(legacy)
         .with_context(|| format!("Failed to remove {}", legacy.display()))?;
     Ok(Carried::Moved)
@@ -201,13 +185,30 @@ pub(crate) fn load(path: &Path) -> Profiles {
 }
 
 pub(crate) fn store(path: &Path, profiles: &Profiles) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("Failed to create {}", parent.display()))?;
-    }
-    let text =
-        serde_json::to_string_pretty(profiles).context("Failed to serialise the saved profiles")?;
-    std::fs::write(path, text).with_context(|| format!("Failed to write {}", path.display()))
+    let bytes =
+        serde_json::to_vec_pretty(profiles).context("Failed to serialise the saved profiles")?;
+    write_atomically(path, &bytes)
+}
+
+fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
+    let parent = path
+        .parent()
+        .context("the profiles path has no directory")?;
+    std::fs::create_dir_all(parent)
+        .with_context(|| format!("Failed to create {}", parent.display()))?;
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)
+        .with_context(|| format!("Failed to create a temporary file in {}", parent.display()))?;
+    temporary
+        .write_all(bytes)
+        .context("Failed to write the saved profiles")?;
+    temporary
+        .as_file()
+        .sync_all()
+        .context("Failed to flush the saved profiles")?;
+    temporary.persist(path).map_err(|_| {
+        anyhow::anyhow!("Failed to move the saved profiles into {}", path.display())
+    })?;
+    Ok(())
 }
 
 #[cfg(test)]

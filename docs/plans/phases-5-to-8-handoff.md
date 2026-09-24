@@ -865,7 +865,9 @@ DATABASE_URL=postgres://postgres:pw@127.0.0.1:55432/postgres BLACKBOX_HOME=$(mkt
   writable layer beside the volume. It is now `data/profiles.json`, which is what this file
   and the plan had always said. The run path moves a file left at the old place into `data/`
   once, and never overwrites one already there. Nothing else resolves outside `data/` except
-  `ui/dist` and `.env`, both read-only.
+  `ui/dist` and `.env`, both read-only. The store is now also written atomically, as the
+  settings, session and master-list files already were: `load` reads a corrupt file as no
+  profiles, so a torn write followed by a Save used to replace every saved revision.
 - **The forced automated login contradicted its switch (`336de56`).** `bf0d551` gated every
   automated path on `broker_automated_login`, but the route still answered 202, "ignoring
   … the automated login switch", and the Login panel kept the button live. Both now refuse
