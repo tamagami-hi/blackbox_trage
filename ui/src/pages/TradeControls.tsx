@@ -189,13 +189,15 @@ function Controls() {
 
   return (
     <>
-      <fieldset className="trade-controls" disabled={!editing} data-locked={!editing}>
-        <legend className="visually-hidden">profile controls</legend>
-        <EntryControls />
-        <ExecutionControls />
-        <ExitControls />
-        <TariffControls />
-      </fieldset>
+      <div className="trade-scroll">
+        <fieldset className="trade-controls" disabled={!editing} data-locked={!editing}>
+          <legend className="visually-hidden">profile controls</legend>
+          <EntryControls />
+          <ExecutionControls />
+          <ExitControls />
+          <TariffControls />
+        </fieldset>
+      </div>
       <Actions />
     </>
   );
@@ -220,8 +222,10 @@ export function TradeControls() {
         <RunSwitches />
       </div>
       <div className="trade-columns">
-        <div className="trade-column">
-          <Controls />
+        <div className="trade-column trade-column-scroll">
+          <div className="trade-scroll-frame">
+            <Controls />
+          </div>
         </div>
         <div className="trade-column">
           <RuntimeFlow selected={selected} onSelect={setSelected} />
