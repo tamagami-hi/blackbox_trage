@@ -189,7 +189,9 @@ impl Invalid {
                 "expiry_safety_minutes must be between 0 and 360".to_owned()
             }
             Self::TariffOutOfRange(field) => format!(
-                "{field} is outside what a statutory charge can be. Rates are micro-percent,                  so 0.15% is 150000 and 18% is 18000000; a value entered as a fraction rather                  than a percentage prices every box wrongly and quietly"
+                "{field} is outside what a statutory charge can be. Rates are micro-percent, \
+                 so 0.15% is 150000 and 18% is 18000000; a value entered as a fraction rather \
+                 than a percentage prices every box wrongly and quietly"
             ),
         }
     }
