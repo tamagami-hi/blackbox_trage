@@ -6,7 +6,7 @@ use crate::execution::records::{
 };
 use crate::execution::support::{
     INTENT, QUANTITY, dispatched, entry, entry_legs_filled, established, exit_credit_units,
-    exit_records, fill, filled_debit_units, leg_intent, record,
+    exit_records, fill, filled_debit_units, leg_intent, record, stranded, unwind_legs,
 };
 use crate::strategy::box_math::ExitReason;
 use crate::strategy::depth::Side;
@@ -330,33 +330,6 @@ fn a_replay_rebuilds_the_same_reservations_and_ledger() {
         first.get(INTENT).map(|held| held.state),
         Some(BoxState::Closed)
     );
-}
-
-fn unwind_legs(units: [u32; 4]) -> [crate::execution::records::LegIntent; 4] {
-    [
-        leg_intent(0, Side::Sell, 340, units[0]),
-        leg_intent(1, Side::Buy, 110, units[1]),
-        leg_intent(2, Side::Sell, 320, units[2]),
-        leg_intent(3, Side::Buy, 115, units[3]),
-    ]
-}
-
-fn stranded() -> Book {
-    let records = vec![
-        record(1, Event::EntryIntent(entry(45_000))),
-        record(2, dispatched(0, BoxPhase::Entry)),
-        record(3, fill(0, BoxPhase::Entry, 0, 351, 40)),
-        record(
-            4,
-            Event::Aborted(Aborted {
-                intent: INTENT.to_owned(),
-                detail: "one leg filled".to_owned(),
-                residual_units: [40, 0, 0, 0],
-                charges_units: 2_000_000,
-            }),
-        ),
-    ];
-    Book::replay(&records).expect("the abort replays")
 }
 
 #[test]

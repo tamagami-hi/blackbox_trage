@@ -1,6 +1,57 @@
 use super::super::boxes::Refusal;
-use super::super::records::{Acknowledged, BoxPhase, Dispatched, correlation};
+use super::super::legs::LegRecord;
+use super::super::records::{Acknowledged, BoxPhase, Dispatched, LegIntent, correlation};
 use super::Book;
+use crate::strategy::box_math::BOX_LEGS;
+
+pub(super) fn check_distinct_contracts(
+    intent: &str,
+    legs: &[LegIntent; BOX_LEGS],
+) -> Result<(), Refusal> {
+    for (at, leg) in legs.iter().enumerate() {
+        if let Some(earlier) = legs[..at]
+            .iter()
+            .position(|other| other.security_id == leg.security_id)
+        {
+            return Err(Refusal::Inconsistent {
+                intent: intent.to_owned(),
+                detail: format!(
+                    "legs {earlier} and {at} both name contract {}, but a box holds four \
+                     different contracts",
+                    leg.security_id
+                ),
+            });
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn check_closes(
+    intent: &str,
+    opened: &[LegRecord; BOX_LEGS],
+    closing: &[LegIntent; BOX_LEGS],
+) -> Result<(), Refusal> {
+    for (at, (open, close)) in opened.iter().zip(closing).enumerate() {
+        let detail = if close.security_id != open.intent.security_id {
+            format!(
+                "leg {at} would trade contract {}, but the box holds {} there, so the order \
+                 would open a new position instead of closing this one",
+                close.security_id, open.intent.security_id
+            )
+        } else if close.role != open.intent.role {
+            format!("leg {at} closes a different role from the one it opened")
+        } else if close.side == open.intent.side {
+            format!("leg {at} closes on the side it was opened on")
+        } else {
+            continue;
+        };
+        return Err(Refusal::Inconsistent {
+            intent: intent.to_owned(),
+            detail,
+        });
+    }
+    Ok(())
+}
 
 impl Book {
     fn attempt_of(&self, intent: &str, phase: BoxPhase) -> Result<u32, Refusal> {

@@ -135,6 +135,7 @@ impl Book {
             return Err(Refusal::DuplicateIntent(entry.intent.clone()));
         }
         check_legs(&entry.intent, &entry.legs, entry.quantity_units)?;
+        tracking::check_distinct_contracts(&entry.intent, &entry.legs)?;
         self.sequence.push(entry.intent.clone());
         self.boxes
             .insert(entry.intent.clone(), BoxRecord::opened(at_ms, entry));
@@ -151,6 +152,7 @@ impl Book {
             });
         }
         check_legs(&exit.intent, &exit.legs, held.entry.quantity_units)?;
+        tracking::check_closes(&exit.intent, &held.legs, &exit.legs)?;
         if let Some(previous) = &held.exit
             && previous.intent.attempt >= exit.attempt
         {

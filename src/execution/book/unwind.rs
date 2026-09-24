@@ -21,6 +21,7 @@ impl Book {
                 detail: format!("unwind attempt {} does not advance", unwind.attempt),
             });
         }
+        super::tracking::check_closes(&unwind.intent, &held.legs, &unwind.legs)?;
         let residual = held.residual_units();
         for (at, leg) in unwind.legs.iter().enumerate() {
             if leg.quantity_units > residual[at] {

@@ -272,6 +272,28 @@ directly. Each item is to be confirmed where it can be.
   `exchangeSegment`, `transactionType`, `quantity`, `productType`, `securityId`, `price`
   and `triggerPrice`. Margin Sense now sends that form, without `orderType`.
 
+## 8b. How an order is tracked, and what a security id can and cannot do
+
+Three identities, each enforced by the reducer before anything is journaled:
+
+- **The contract: its security id.** A box names four different contracts. Every exit and
+  unwind leg must name the contract its entry leg holds, in the same role, on the reversed
+  side. A security id cannot identify an *order*. Adjacent boxes share strikes
+  (25,000/25,100 and 25,100/25,200 both trade the 25,100 call and put), and every exit or
+  unwind attempt re-trades the same four contracts. So it binds each order to its contract,
+  and does not replace the order's id.
+- **The order: the correlation id.** It is derived from the intent, phase, attempt and leg
+  (`{day}-{seq}-e{leg}`, `-x{attempt}{leg}`, `-u{attempt}{leg}`), always under 30
+  characters. The reducer refuses a dispatch whose id is not the one derived for its leg.
+  That keeps `GET /orders/external/{correlation-id}` able to find a leg whose broker order
+  id was lost.
+- **The broker's order id**, from the acknowledgement. One order id may belong to one leg
+  only; the same id heard again for the same leg is a duplicate.
+
+**Phase 6 must keep one more rule,** because only a live postback carries it: a postback or
+order read is matched by correlation id or broker order id, and its `securityId` must equal
+the leg's contract. A mismatch is refused, never folded.
+
 ## 9. Sources
 
 - [Orders](https://dhanhq.co/docs/v2/orders/)

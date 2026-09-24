@@ -69,3 +69,98 @@ fn one_broker_order_cannot_be_acknowledged_for_two_legs() {
             .is_none()
     );
 }
+
+fn established_book() -> Book {
+    let mut records = crate::execution::support::entry_legs_filled();
+    let next = records.len() as u64 + 1;
+    records.push(crate::execution::support::established(next));
+    Book::replay(&records).expect("the box establishes")
+}
+
+fn exit_with(legs: [LegIntent; BOX_LEGS]) -> Event {
+    Event::ExitIntent(crate::execution::records::ExitIntent {
+        intent: INTENT.to_owned(),
+        attempt: 1,
+        reason: crate::strategy::box_math::ExitReason::EdgeConverged,
+        order_type: crate::control::profiles::OrderType::Limit,
+        legs,
+        closing_credit_units: 0,
+        exit_charge_estimate_units: 0,
+        net_pnl_units: 0,
+        realisable_net_units: 0,
+    })
+}
+
+fn closing_legs() -> [LegIntent; BOX_LEGS] {
+    use crate::execution::support::{QUANTITY, leg_intent};
+    use crate::strategy::depth::Side;
+    [
+        leg_intent(0, Side::Sell, 352, QUANTITY),
+        leg_intent(1, Side::Buy, 100, QUANTITY),
+        leg_intent(2, Side::Sell, 352, QUANTITY),
+        leg_intent(3, Side::Buy, 108, QUANTITY),
+    ]
+}
+
+#[test]
+fn an_exit_must_close_the_contracts_the_box_holds_on_the_reversed_side() {
+    let book = established_book();
+    let seq = 100;
+
+    let mut elsewhere = closing_legs();
+    elsewhere[2].security_id = 99_999;
+    let mut trial = book.clone();
+    assert!(
+        matches!(
+            trial.apply(&record(seq, exit_with(elsewhere))),
+            Err(Refusal::Inconsistent { .. })
+        ),
+        "closing a contract the box never bought would open a new position"
+    );
+    assert_eq!(
+        trial.get(INTENT).expect("the box").state,
+        crate::execution::boxes::BoxState::Open,
+        "a refused exit leaves the box open"
+    );
+
+    let mut same_side = closing_legs();
+    same_side[1].side = crate::strategy::depth::Side::Sell;
+    assert!(matches!(
+        book.clone().apply(&record(seq, exit_with(same_side))),
+        Err(Refusal::Inconsistent { .. })
+    ));
+
+    book.clone()
+        .apply(&record(seq, exit_with(closing_legs())))
+        .expect("the held contracts, reversed, close the box");
+}
+
+#[test]
+fn an_unwind_must_name_the_contract_it_offsets() {
+    let mut legs = crate::execution::support::unwind_legs([40, 0, 0, 0]);
+    legs[0].security_id = 99_999;
+    let refused = crate::execution::support::stranded().apply(&record(
+        5,
+        Event::UnwindIntent(crate::execution::records::UnwindIntent {
+            intent: INTENT.to_owned(),
+            attempt: 1,
+            legs,
+            reference_credit_units: 0,
+        }),
+    ));
+    assert!(
+        matches!(refused, Err(Refusal::Inconsistent { .. })),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn a_box_must_hold_four_different_contracts() {
+    let mut twice = entry(45_000);
+    twice.legs[3].security_id = twice.legs[0].security_id;
+    let refused = Book::default().apply(&record(1, Event::EntryIntent(twice)));
+    assert!(
+        matches!(refused, Err(Refusal::Inconsistent { .. })),
+        "{refused:?}"
+    );
+}
