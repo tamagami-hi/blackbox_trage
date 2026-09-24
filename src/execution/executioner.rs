@@ -12,7 +12,7 @@ use super::orders::{
     Command, EntryOrder, ExitOrder, Exposure, HeldPosition, ResidualBox, UnwindOrder,
 };
 use super::records::{Event, Intervention, Mode};
-use super::recovery::Recovery;
+use super::recovery::{HeldBox, Recovery};
 use crate::control::{Authority, RunState};
 use crate::margin::admission::Reservations;
 use crate::margin::budget::Ledger;
@@ -52,6 +52,8 @@ pub(crate) struct ExecutionStats {
 pub(crate) struct ExecutionReport {
     pub(crate) stats: ExecutionStats,
     pub(crate) residual: Vec<ResidualBox>,
+    pub(crate) open: Vec<HeldBox>,
+    pub(crate) unresolved: Vec<HeldBox>,
     pub(crate) timings: Vec<(LegStage, u64)>,
     pub(crate) backend: Vec<u64>,
 }
@@ -122,6 +124,8 @@ impl Executioner {
                 .take(PUBLISHED_RESIDUAL)
                 .cloned()
                 .collect(),
+            open: self.book.open().map(HeldBox::of).collect(),
+            unresolved: self.book.unresolved().map(HeldBox::of).collect(),
         }
     }
 

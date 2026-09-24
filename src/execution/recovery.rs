@@ -14,7 +14,7 @@ pub(crate) struct HeldBox {
 }
 
 impl HeldBox {
-    fn of(record: &BoxRecord) -> Self {
+    pub(super) fn of(record: &BoxRecord) -> Self {
         Self {
             intent: record.intent().to_owned(),
             state: record.state.label(),

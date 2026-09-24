@@ -168,6 +168,8 @@ impl EngineState {
     pub(crate) fn execution_progress(&self, report: &ExecutionReport) {
         let stats = report.stats;
         let residual = residual_rows(&report.residual);
+        let open = held(&report.open);
+        let unresolved = held(&report.unresolved);
         let timings = report.timings.clone();
         let backend = report.backend.clone();
         self.update(move |snapshot, now| {
@@ -181,6 +183,8 @@ impl EngineState {
             let view = &mut snapshot.execution;
             view.mode = stats.mode.label();
             view.residual = residual.clone();
+            view.open = open.clone();
+            view.unresolved = unresolved.clone();
             view.awaiting_unwind = stats.awaiting_unwind;
             view.unwinds_requested = stats.unwinds_requested;
             view.unwinds_accepted = stats.unwinds_accepted;
@@ -230,3 +234,7 @@ impl EngineState {
             .map_err(|error| format!("the executioner would not take the request: {error}"))
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/server/state/execution.rs"]
+mod tests;

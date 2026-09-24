@@ -176,13 +176,21 @@ async fn a_full_loop_settles_and_releases_the_margin() {
     bench.executioner.accept(entry(&entry_book())).await;
     let exposure = bench.exposure.borrow_and_update().clone();
     let held = &exposure.positions[0];
+    let established = bench.executioner.report();
+    assert_eq!(established.open.len(), 1);
+    assert_eq!(established.open[0].intent, held.intent.as_ref());
 
     bench
         .executioner
         .accept(closing_order(&held.intent, &held.position))
         .await;
 
-    let stats = bench.executioner.report().stats;
+    let report = bench.executioner.report();
+    assert!(
+        report.open.is_empty(),
+        "a settled box must leave the published list, not only the count"
+    );
+    let stats = report.stats;
     assert_eq!(stats.exits_accepted, 1);
     assert_eq!(stats.exits_settled, 1);
     assert_eq!(stats.open_boxes, 0);
