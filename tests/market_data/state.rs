@@ -1155,3 +1155,30 @@ fn the_newest_update_age_is_recorded_rather_than_used_to_reject() {
         "an eight millisecond age is recorded, never a rejection"
     );
 }
+
+#[test]
+fn a_recycled_buffer_that_missed_a_capture_still_publishes_every_update() {
+    let mut fixture = fixture(&[("NIFTY", 24_500), ("BANKNIFTY", 55_000)]);
+    fixture.state.begin_generation();
+    let id = nifty_call(&fixture.state, 24_500);
+    let mut sweeps = Vec::new();
+    let mut older = EvaluationSnapshot::empty();
+    fixture.state.capture_into(&mut older, 1_000);
+
+    fixture.state.apply_frame(
+        &decode_frame(&full(id, 120.0, 119.0, 600)),
+        2_000,
+        &mut sweeps,
+    );
+    let mut newer = EvaluationSnapshot::empty();
+    fixture.state.capture_into(&mut newer, 3_000);
+    fixture.state.capture_into(&mut older, 4_000);
+
+    let published = depth_of(&older, id);
+    assert!(
+        published.book_live,
+        "the pool alternates buffers, so the one reused here missed the capture that carried \
+         this book, and must not publish it as never received"
+    );
+    assert_eq!(published.depth, depth_of(&newer, id).depth);
+}

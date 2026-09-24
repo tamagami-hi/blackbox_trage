@@ -29,6 +29,8 @@ pub(crate) struct MarketState {
     contract_marked: Vec<bool>,
     dirty_spots: Vec<usize>,
     spot_marked: Vec<bool>,
+    contract_changed: Vec<u64>,
+    spot_changed: Vec<u64>,
     coverage: Coverage,
     tally: SecondTally,
     sweep: Sweep,
@@ -71,6 +73,8 @@ impl MarketState {
             contract_marked: Vec::new(),
             dirty_spots: Vec::new(),
             spot_marked: Vec::new(),
+            contract_changed: Vec::new(),
+            spot_changed: Vec::new(),
             coverage: Coverage::default(),
             tally: SecondTally::default(),
             sweep: Sweep::default(),
@@ -179,6 +183,8 @@ impl MarketState {
         state.spot_marked = vec![false; state.underlyings.len()];
         state.dirty_contracts = Vec::with_capacity(contract_base);
         state.dirty_spots = Vec::with_capacity(state.underlyings.len());
+        state.contract_changed = vec![0; contract_base];
+        state.spot_changed = vec![0; state.underlyings.len()];
 
         (state, report)
     }
@@ -238,22 +244,21 @@ impl MarketState {
     }
 
     pub(crate) fn capture_into(&mut self, buffer: &mut EvaluationSnapshot, now_us: u64) {
+        let written_at = buffer.sequence;
+        let latest = written_at == self.sequence;
         self.sequence += 1;
         let full_copy = buffer.generation != self.generation
             || buffer.universe_version != self.universe_version
             || buffer.contracts.len() != self.total_contracts
             || buffer.underlyings.len() != self.underlyings.len();
 
-        let copied_contracts = if full_copy {
+        let (copied_contracts, copied_underlyings) = if full_copy {
             self.write_everything(buffer);
-            self.total_contracts
+            (self.total_contracts, self.underlyings.len())
+        } else if latest {
+            (self.write_dirty(buffer), self.dirty_spots.len())
         } else {
-            self.write_dirty(buffer)
-        };
-        let copied_underlyings = if full_copy {
-            self.underlyings.len()
-        } else {
-            self.dirty_spots.len()
+            self.write_since(buffer, written_at)
         };
 
         buffer.sequence = self.sequence;
@@ -318,16 +323,44 @@ impl MarketState {
             }
         }
         for &at in &self.dirty_spots {
-            let Some(underlying) = self.underlyings.get(at) else {
-                continue;
-            };
-            if let Some(quote) = buffer.underlyings.get_mut(at) {
-                quote.spot_units = underlying.spot.last_price_units;
-                quote.spot_live = underlying.spot.quote_at.is_live(self.generation);
-                quote.subscribed_atm_units = underlying.subscribed_atm_units;
-            }
+            self.write_spot(buffer, at);
         }
         self.dirty_contracts.len()
+    }
+
+    fn write_since(&self, buffer: &mut EvaluationSnapshot, written_at: u64) -> (usize, usize) {
+        let mut contracts = 0;
+        for (flat, changed) in self.contract_changed.iter().enumerate() {
+            if *changed <= written_at {
+                continue;
+            }
+            let Some((strike_units, contract)) = self.contract_at(flat) else {
+                continue;
+            };
+            if let Some(slot) = buffer.contracts.get_mut(flat) {
+                *slot = self.project(strike_units, contract);
+                contracts += 1;
+            }
+        }
+        let mut spots = 0;
+        for (at, changed) in self.spot_changed.iter().enumerate() {
+            if *changed > written_at {
+                self.write_spot(buffer, at);
+                spots += 1;
+            }
+        }
+        (contracts, spots)
+    }
+
+    fn write_spot(&self, buffer: &mut EvaluationSnapshot, at: usize) {
+        let Some(underlying) = self.underlyings.get(at) else {
+            return;
+        };
+        if let Some(quote) = buffer.underlyings.get_mut(at) {
+            quote.spot_units = underlying.spot.last_price_units;
+            quote.spot_live = underlying.spot.quote_at.is_live(self.generation);
+            quote.subscribed_atm_units = underlying.subscribed_atm_units;
+        }
     }
 
     fn contract_at(&self, flat: usize) -> Option<(i64, &ContractState)> {
@@ -560,6 +593,9 @@ impl MarketState {
     }
 
     fn mark_contract_dirty(&mut self, flat: usize) {
+        if let Some(changed) = self.contract_changed.get_mut(flat) {
+            *changed = self.sequence + 1;
+        }
         if let Some(marked) = self.contract_marked.get_mut(flat)
             && !*marked
         {
@@ -569,6 +605,9 @@ impl MarketState {
     }
 
     fn mark_spot_dirty(&mut self, underlying: usize) {
+        if let Some(changed) = self.spot_changed.get_mut(underlying) {
+            *changed = self.sequence + 1;
+        }
         if let Some(marked) = self.spot_marked.get_mut(underlying)
             && !*marked
         {
