@@ -19,10 +19,12 @@ fn the_a_and_b_bundles_are_strike_local_and_direction_free() {
         &DHAN_NSE_OPTIONS,
     );
     let bundle = summary.bundle.expect("the strike prices");
-    let sides = summary.sides.expect("the sides are kept");
+    let sides = summary
+        .sides
+        .map(|side| side.expect("every side prices on a deep book"));
 
     assert_eq!(
-        bundle.a_debit,
+        bundle.a.expect("A prices").debit,
         sides[CALL_BUY]
             .turnover
             .sub(sides[PUT_SELL].turnover)
@@ -30,7 +32,7 @@ fn the_a_and_b_bundles_are_strike_local_and_direction_free() {
         "A is buy the call and sell the put at this strike"
     );
     assert_eq!(
-        bundle.b_debit,
+        bundle.b.expect("B prices").debit,
         sides[PUT_BUY]
             .turnover
             .sub(sides[CALL_SELL].turnover)
@@ -53,7 +55,10 @@ fn the_folded_charges_equal_the_four_per_leg_charges_they_replace() {
         &DHAN_NSE_OPTIONS,
     );
     let bundle = summary.bundle.expect("prices");
-    let sides = summary.sides.expect("sides");
+    let sides = summary
+        .sides
+        .map(|side| side.expect("every side prices on a deep book"));
+    let a = bundle.a.expect("A prices");
 
     let charge = |at: usize, side: Side| {
         LegCharges::of(&DHAN_NSE_OPTIONS, side, sides[at].turnover)
@@ -62,20 +67,20 @@ fn the_folded_charges_equal_the_four_per_leg_charges_they_replace() {
     };
 
     assert_eq!(
-        bundle.a_entry_charges,
+        a.entry_charges,
         charge(CALL_BUY, Side::Buy)
             .add(charge(PUT_SELL, Side::Sell))
             .expect("sums")
     );
     assert_eq!(
-        bundle.a_exit_charges,
+        a.exit_charges,
         charge(CALL_BUY, Side::Sell)
             .add(charge(PUT_SELL, Side::Buy))
             .expect("sums"),
         "the exit estimate reverses the sides at the same prices"
     );
     assert_ne!(
-        bundle.a_entry_charges, bundle.a_exit_charges,
+        a.entry_charges, a.exit_charges,
         "reversing a side moves which premium attracts STT and stamp duty"
     );
 }
@@ -96,7 +101,7 @@ fn a_book_outside_the_live_generation_yields_no_bundle() {
     );
 
     assert!(summary.bundle.is_none());
-    assert!(summary.sides.is_none());
+    assert!(summary.sides.iter().all(Option::is_none));
     assert_eq!(summary.strike_units, slot.strike_units);
 }
 
@@ -104,4 +109,33 @@ fn a_book_outside_the_live_generation_yields_no_bundle() {
 fn the_arm_labels_are_the_names_the_console_shows() {
     assert_eq!(Arm::TouchOnly.label(), "touch_only");
     assert_eq!(Arm::DepthAware.label(), "depth_aware");
+}
+
+#[test]
+fn a_side_too_thin_to_fill_withdraws_only_the_half_that_trades_it() {
+    let mut snapshot = snapshot_with(3, 200, &box_ladder);
+    let slot = snapshot.underlyings[0].strikes[1];
+    for level in &mut snapshot.contracts[slot.call].depth {
+        level.bid.quantity = 1;
+    }
+    let quantity = Quantity::from_lots(LOT, 1).expect("positive");
+
+    let summary = summarise(
+        &snapshot,
+        slot,
+        Arm::DepthAware,
+        quantity,
+        &DHAN_NSE_OPTIONS,
+    );
+    let bundle = summary.bundle.expect("half of the strike still prices");
+
+    assert!(summary.sides[CALL_SELL].is_none());
+    assert!(
+        bundle.a.is_some(),
+        "A buys the call and sells the put, and neither is thin"
+    );
+    assert!(
+        bundle.b.is_none(),
+        "B sells the thin call, so it cannot price"
+    );
 }

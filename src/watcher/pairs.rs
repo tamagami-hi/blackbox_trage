@@ -38,18 +38,15 @@ fn fold_pair(
     upper: &Bundle,
     direction: Direction,
 ) -> Option<(Money, Money, Money)> {
-    match direction {
-        Direction::Long => Some((
-            lower.a_debit.add(upper.b_debit)?,
-            lower.a_entry_charges.add(upper.b_entry_charges)?,
-            lower.a_exit_charges.add(upper.b_exit_charges)?,
-        )),
-        Direction::Short => Some((
-            lower.b_debit.add(upper.a_debit)?,
-            lower.b_entry_charges.add(upper.a_entry_charges)?,
-            lower.b_exit_charges.add(upper.a_exit_charges)?,
-        )),
-    }
+    let (low, high) = match direction {
+        Direction::Long => (lower.a?, upper.b?),
+        Direction::Short => (lower.b?, upper.a?),
+    };
+    Some((
+        low.debit.add(high.debit)?,
+        low.entry_charges.add(high.entry_charges)?,
+        low.exit_charges.add(high.exit_charges)?,
+    ))
 }
 
 pub(crate) fn pair_contract_ids(
@@ -83,8 +80,8 @@ pub(crate) fn pair_legs(
     upper: &StrikeSummary,
     direction: Direction,
 ) -> Option<[SideSummary; BOX_LEGS]> {
-    let low = lower.sides?;
-    let high = upper.sides?;
+    let low = lower.sides;
+    let high = upper.sides;
     let pick = |role: Role| {
         let (from_upper, at) = match (role, direction) {
             (Role::LowerCall, Direction::Long) => (false, CALL_BUY),
@@ -99,9 +96,9 @@ pub(crate) fn pair_legs(
         if from_upper { high[at] } else { low[at] }
     };
     Some([
-        pick(Role::LowerCall),
-        pick(Role::UpperCall),
-        pick(Role::UpperPut),
-        pick(Role::LowerPut),
+        pick(Role::LowerCall)?,
+        pick(Role::UpperCall)?,
+        pick(Role::UpperPut)?,
+        pick(Role::LowerPut)?,
     ])
 }

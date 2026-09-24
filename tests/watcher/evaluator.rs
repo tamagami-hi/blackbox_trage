@@ -87,6 +87,61 @@ fn the_factorisation_equals_the_slow_oracle_on_every_pair_and_direction() {
 }
 
 #[test]
+fn a_strike_with_thin_call_bids_still_prices_every_box_that_only_buys_that_call() {
+    let mut snapshot = snapshot_with(7, 40, &box_ladder);
+    let settings = config(ScanBand::Three, true, -1_000_000);
+    let selector = planned(&snapshot, ScanBand::Three);
+    let window = selector.plan().expect("a plan is built").windows[0].clone();
+    let thin = window.strikes[2];
+    for level in &mut snapshot.contracts[thin.call].depth {
+        level.bid.quantity = 1;
+    }
+    let quantity = Quantity::from_lots(LOT, 1).expect("positive");
+    let summaries: Vec<StrikeSummary> = window
+        .strikes
+        .iter()
+        .map(|slot| summarise(&snapshot, *slot, Arm::DepthAware, quantity, &settings.card))
+        .collect();
+
+    let (mut priced, mut refused) = (0, 0);
+    for (at, lower) in summaries.iter().enumerate() {
+        for upper in summaries.iter().skip(at + 1) {
+            for direction in [Direction::Long, Direction::Short] {
+                let folded = price_pair(lower, upper, direction, quantity, &settings);
+                let legs = legs_for(&snapshot, lower, upper);
+                let request = BoxRequest {
+                    legs: &legs,
+                    lower_strike_units: lower.strike_units,
+                    upper_strike_units: upper.strike_units,
+                    direction,
+                    lot_multiplier: 1,
+                };
+                let slow = evaluate_entry_slowly(&request, &settings.card, &settings.budgets);
+                assert_eq!(
+                    folded.is_some(),
+                    slow.is_ok(),
+                    "{} to {} {direction:?}: the fold and the oracle disagree on whether it prices",
+                    lower.strike_units,
+                    upper.strike_units
+                );
+                if let (Some(folded), Ok(slow)) = (folded, slow) {
+                    assert_eq!(folded.expected_net, slow.expected_net);
+                    assert_eq!(folded.entry_charges, slow.entry_charges);
+                    priced += 1;
+                } else {
+                    refused += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(
+        refused, 6,
+        "only boxes that sell the thin call are unpriceable: long with it upper, short with it lower"
+    );
+    assert_eq!(priced, 36);
+}
+
+#[test]
 fn the_touch_arm_prices_a_book_too_thin_for_the_depth_arm() {
     let snapshot = snapshot_with(5, 0, &box_ladder);
     let settings = config(ScanBand::Two, true, -1_000_000);
