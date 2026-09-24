@@ -2,7 +2,7 @@ use crate::control::profiles::{ExecutionSettings, OrderType, ProductKind, Validi
 use crate::dhan_api::feed_packets::{Depth, DepthLevel, DepthSide};
 use crate::execution::records::{
     Acknowledged, BoxPhase, Dispatched, EntryIntent, Established, Event, ExitIntent, Fill,
-    JOURNAL_VERSION, LegIntent, MarginBasis, Mode, Record,
+    JOURNAL_VERSION, LegIntent, MarginBasis, Mode, Record, correlation,
 };
 use crate::strategy::box_math::{BOX_LEGS, Direction, ExitReason, Role};
 use crate::strategy::depth::Side;
@@ -99,7 +99,7 @@ pub(crate) fn dispatched(leg: usize, phase: BoxPhase) -> Event {
         intent: INTENT.to_owned(),
         phase,
         leg,
-        correlation: format!("{INTENT}-e{leg}"),
+        correlation: correlation(INTENT, phase, u32::from(phase != BoxPhase::Entry), leg),
     })
 }
 

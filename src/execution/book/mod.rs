@@ -12,6 +12,7 @@ use crate::strategy::box_math::{BOX_LEGS, OpenBox, realised_net};
 use crate::strategy::money::{Money, Quantity};
 
 mod intervention;
+mod tracking;
 mod unwind;
 
 #[derive(Clone, Debug, Default)]
@@ -93,6 +94,7 @@ impl Book {
             Event::EntryIntent(entry) => self.open_box(record.at_ms, entry),
             Event::ExitIntent(exit) => self.begin_exit(exit),
             Event::Dispatched(event) => {
+                self.check_dispatch(event)?;
                 let margin = self.margin_at_dispatch(&event.intent, event.phase)?;
                 let first = self
                     .leg(&event.intent, event.phase, event.leg)?
@@ -104,6 +106,7 @@ impl Book {
                 Ok(())
             }
             Event::Acknowledged(event) => {
+                self.check_acknowledgement(event)?;
                 let held = self.leg(&event.intent, event.phase, event.leg)?;
                 held.acknowledge(record.at_ms, &event.broker_ref)
                     .map_err(|fault| fault_of(&event.intent, event.leg, fault))
