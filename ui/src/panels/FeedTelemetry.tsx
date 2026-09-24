@@ -2,7 +2,7 @@ import { memo } from "react";
 import { Facts, Group, Panel } from "../components/Panel";
 import { Pill, booleanTone, databaseTone } from "../components/Pill";
 import { formatBytes, formatInteger, formatMillis } from "../components/Value";
-import { isStale, useEngine } from "../stores/engine";
+import { useEngine, useStale } from "../stores/engine";
 import type { StalenessView } from "../types/api";
 
 function staleness(view: StalenessView) {
@@ -22,19 +22,7 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
   const snapshot = useEngine((store) => store.snapshot);
   const feedAgeMs = useEngine((store) => store.feedAgeMs);
   const silenceLimitMs = useEngine((store) => store.feedSilenceLimitMs);
-  const stale = useEngine((store) =>
-    isStale(
-      {
-        link: store.link,
-        synchronised: store.synchronised,
-        feedAgeMs: store.feedAgeMs,
-        feedSilenceLimitMs: store.feedSilenceLimitMs,
-        publishIntervalMs: store.publishIntervalMs,
-        receivedAt: store.receivedAt,
-      },
-      Date.now(),
-    ),
-  );
+  const stale = useStale();
 
   if (snapshot === null) {
     return (

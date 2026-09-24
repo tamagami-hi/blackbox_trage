@@ -77,6 +77,7 @@ pub(crate) struct StreamFrame {
     pub(crate) feed_age_ms: Option<u64>,
     pub(crate) feed_silence_limit_ms: u64,
     pub(crate) publish_interval_ms: u64,
+    pub(crate) heartbeat_ms: u64,
     pub(crate) state: Snapshot,
 }
 
@@ -94,6 +95,7 @@ pub(crate) fn stream_frame(
         feed_age_ms,
         feed_silence_limit_ms: FEED_SILENCE_LIMIT_MS,
         publish_interval_ms: interval.as_millis() as u64,
+        heartbeat_ms: HEARTBEAT.as_millis() as u64,
         state: snapshot,
     }
 }

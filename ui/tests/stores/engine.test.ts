@@ -28,6 +28,7 @@ describe("connection status", () => {
       feedAgeMs: 10,
       feedSilenceLimitMs: 40_000,
       publishIntervalMs: 250,
+      heartbeatMs: null,
       receivedAt: now,
     };
 
@@ -48,6 +49,7 @@ describe("connection status", () => {
       synchronised: true,
       receivedAt: now,
       publishIntervalMs: 250,
+      heartbeatMs: null,
       feedAgeMs: 39_999,
       feedSilenceLimitMs: 40_000,
     };
@@ -67,6 +69,10 @@ describe("connection status", () => {
       streamSilenceMs(null),
       "before the first frame there is no declared interval, so fall back to the documented default",
     ).toBe(750);
+    expect(
+      streamSilenceMs(250, 1_000),
+      "an idle engine publishes only at its heartbeat, so the grace covers that instead",
+    ).toBe(3_000);
   });
 
   it("goes stale when the stream itself stops delivering", () => {
@@ -77,6 +83,7 @@ describe("connection status", () => {
       feedAgeMs: 10,
       feedSilenceLimitMs: 40_000,
       publishIntervalMs: 250,
+      heartbeatMs: null,
       receivedAt: now - 751,
     };
     expect(

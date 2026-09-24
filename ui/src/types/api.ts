@@ -313,6 +313,7 @@ export interface StreamFrame {
   feed_age_ms?: number;
   feed_silence_limit_ms: number;
   publish_interval_ms: number;
+  heartbeat_ms: number;
   state: Snapshot;
 }
 

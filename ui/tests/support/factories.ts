@@ -547,6 +547,7 @@ export function frame(overrides: Partial<StreamFrame> = {}): StreamFrame {
     feed_age_ms: 40,
     feed_silence_limit_ms: 40_000,
     publish_interval_ms: 250,
+    heartbeat_ms: 1_000,
     state: snapshot(),
     ...overrides,
   };

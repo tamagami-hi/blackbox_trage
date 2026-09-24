@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { Facts, Panel } from "../components/Panel";
 import { Pill } from "../components/Pill";
-import { isStale, useEngine } from "../stores/engine";
+import { useEngine, useStale } from "../stores/engine";
 import type { NodeState, RuntimeEdgeView, RuntimeNode, RuntimeNodeView } from "../types/api";
 import {
   NODE_H,
@@ -112,7 +112,7 @@ function Detail({ view }: { view: RuntimeNodeView | undefined }) {
 
 export const RuntimeFlow = memo(function RuntimeFlow() {
   const runtime = useEngine((store) => store.snapshot?.runtime ?? null);
-  const live = useEngine((store) => !isStale(store, Date.now()));
+  const live = !useStale();
   const [selected, setSelected] = useState<RuntimeNode | null>(null);
   const edges = runtime?.edges ?? [];
   const isFlowing = useFlowing(edges, runtime?.mode ?? "", live);

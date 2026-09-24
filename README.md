@@ -292,16 +292,23 @@ than inventing its own diagnosis.
 An SSE frame is an envelope, not a bare snapshot:
 
 ```json
-{ "sequence": 41, "published_at_ms": 1789000000000, "feed_age_ms": 120,
-  "feed_silence_limit_ms": 40000, "publish_interval_ms": 250, "state": { } }
+{ "published": 12, "sequence": 41, "published_at_ms": 1789000000000, "feed_age_ms": 120,
+  "feed_silence_limit_ms": 40000, "publish_interval_ms": 250, "heartbeat_ms": 1000,
+  "state": { } }
 ```
 
-The client needs all five to judge whether what it shows is still true. `sequence`
+The client needs these to judge whether what it shows is still true. `published` numbers
+the frames this stream has sent, so a skipped one counts as a gap. `sequence`
 advances on every state change, so a skipped frame is visible rather than silent.
 `feed_age_ms` is absent until the first frame arrives, which is not the same as a fresh
 one. `feed_silence_limit_ms` is 40 s because that is when Dhan closes a silent
 connection — the protocol's own definition of a dead feed, not a threshold invented
 here — and it travels in the frame so the console holds no copy that can drift.
+
+An idle engine publishes only at `heartbeat_ms`, once a second, so the console calls the
+stream silent after three of whichever is longer, the publish interval or the heartbeat, and
+re-checks on its own clock rather than only when a frame arrives. A stream that stops
+without an error event therefore turns stale instead of freezing on its last reading.
 
 `BLACKBOX_PUBLISH_INTERVAL_MS` caps how often the stream publishes, defaulting to 250 ms.
 The engine still processes every feed frame; only the wire is rate-limited. The default

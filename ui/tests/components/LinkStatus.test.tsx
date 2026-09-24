@@ -1,11 +1,14 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen } from "@testing-library/react";
 import { LinkStatus } from "../../src/components/LinkStatus";
 import { resetEngine, useEngine } from "../../src/stores/engine";
 import { frame } from "../support/factories";
 
 describe("the link indicator", () => {
   beforeEach(resetEngine);
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it("says connecting before the first frame arrives", () => {
     render(<LinkStatus />);
@@ -45,5 +48,44 @@ describe("the link indicator", () => {
 
     expect(screen.getByText("3 gap(s)")).toBeInTheDocument();
     expect(screen.getByText("unreadable frame")).toBeInTheDocument();
+  });
+
+  it("turns stale when frames stop arriving, without waiting for another frame", () => {
+    vi.useFakeTimers();
+    useEngine.getState().applyFrame(frame({ published_at_ms: Date.now() }));
+    useEngine.setState({ synchronised: true });
+    render(<LinkStatus />);
+    expect(screen.getByRole("status")).toHaveTextContent("live");
+
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+
+    expect(
+      screen.getByRole("status"),
+      "a stream that stops without an error event must not keep saying live",
+    ).toHaveTextContent("data stale");
+  });
+
+  it("does not call a stream silent between the heartbeats the engine sends when idle", () => {
+    vi.useFakeTimers();
+    useEngine
+      .getState()
+      .applyFrame(frame({ published_at_ms: Date.now(), publish_interval_ms: 250, heartbeat_ms: 1_000 }));
+    useEngine.setState({ synchronised: true });
+    render(<LinkStatus />);
+
+    act(() => {
+      vi.advanceTimersByTime(1_400);
+    });
+    expect(
+      screen.getByRole("status"),
+      "an idle engine publishes once a second, so a gap under that grace is not silence",
+    ).toHaveTextContent("live");
+
+    act(() => {
+      vi.advanceTimersByTime(2_200);
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("data stale");
   });
 });

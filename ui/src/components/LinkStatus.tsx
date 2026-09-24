@@ -1,9 +1,9 @@
-import { isStale, statusLabel, useEngine } from "../stores/engine";
+import { statusLabel, useEngine, useStale } from "../stores/engine";
 import { formatMillis } from "./Value";
 
 export function LinkStatus() {
   const store = useEngine();
-  const stale = isStale(store, Date.now());
+  const stale = useStale();
   const label = statusLabel(store.link, stale);
   const state =
     store.link === "unavailable"

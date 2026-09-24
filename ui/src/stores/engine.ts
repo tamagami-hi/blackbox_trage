@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { create } from "zustand";
 import type { Snapshot, StreamFrame } from "../types/api";
 import { api } from "../api/client";
@@ -10,6 +11,7 @@ export type Link =
   | "not_ready";
 
 export const STREAM_SILENCE_GRACE = 3;
+export const STALE_CHECK_MS = 500;
 export const FRONTEND_SAMPLES = 128;
 
 export function percentile(samples: number[], rank: number): number | null {
@@ -31,6 +33,7 @@ export interface EngineStore {
   feedAgeMs: number | null;
   feedSilenceLimitMs: number | null;
   publishIntervalMs: number | null;
+  heartbeatMs: number | null;
   receivedAt: number | null;
   readyReasons: string[];
   error: string | null;
@@ -52,8 +55,10 @@ export function closeStream() {
   source = null;
 }
 
-export const streamSilenceMs = (publishIntervalMs: number | null): number =>
-  (publishIntervalMs ?? 250) * STREAM_SILENCE_GRACE;
+export const streamSilenceMs = (
+  publishIntervalMs: number | null,
+  heartbeatMs: number | null = null,
+): number => Math.max(publishIntervalMs ?? 250, heartbeatMs ?? 0) * STREAM_SILENCE_GRACE;
 
 export const isStale = (
   store: Pick<
@@ -63,6 +68,7 @@ export const isStale = (
     | "feedAgeMs"
     | "feedSilenceLimitMs"
     | "publishIntervalMs"
+    | "heartbeatMs"
     | "receivedAt"
   >,
   now: number,
@@ -72,7 +78,7 @@ export const isStale = (
   }
   if (
     store.receivedAt !== null &&
-    now - store.receivedAt > streamSilenceMs(store.publishIntervalMs)
+    now - store.receivedAt > streamSilenceMs(store.publishIntervalMs, store.heartbeatMs)
   ) {
     return true;
   }
@@ -100,6 +106,7 @@ const INITIAL = {
   feedAgeMs: null,
   feedSilenceLimitMs: null,
   publishIntervalMs: null,
+  heartbeatMs: null,
   receivedAt: null,
   readyReasons: [] as string[],
   error: null,
@@ -140,6 +147,7 @@ export const useEngine = create<EngineStore>((set, get) => ({
       feedAgeMs: frame.feed_age_ms ?? null,
       feedSilenceLimitMs: frame.feed_silence_limit_ms,
       publishIntervalMs: frame.publish_interval_ms,
+      heartbeatMs: frame.heartbeat_ms,
       receivedAt: arrived,
       link: "open",
       error: null,
@@ -186,6 +194,15 @@ export const useEngine = create<EngineStore>((set, get) => ({
     };
   },
 }));
+
+export function useStale(): boolean {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), STALE_CHECK_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+  return useEngine((store) => isStale(store, Math.max(now, Date.now())));
+}
 
 export const resetEngine = () => {
   frontendWindow = [];

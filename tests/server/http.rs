@@ -99,6 +99,10 @@ fn a_frame_carries_the_limits_the_client_must_not_hardcode() {
     assert_eq!(frame.feed_age_ms, Some(1_500));
     assert_eq!(frame.feed_silence_limit_ms, FEED_SILENCE_LIMIT_MS);
     assert_eq!(
+        frame.heartbeat_ms, 1_000,
+        "an idle stream publishes at the heartbeat, so the console must know it to judge silence"
+    );
+    assert_eq!(
         frame.publish_interval_ms, 250,
         "the client reads the publish rate from the server rather than assuming one"
     );
