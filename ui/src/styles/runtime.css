@@ -174,7 +174,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .runtime-edge[data-state="flowing"] line,
-  .runtime-node .dot {
+  .runtime-node[data-state="active"] .dot,
+  .runtime-node[data-state="recovering"] .dot {
     animation: none;
   }
 }
