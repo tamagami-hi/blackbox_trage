@@ -44,4 +44,5 @@ pub(crate) struct ExecutionReport {
     pub(crate) backend: Vec<u64>,
     pub(crate) established: Vec<u64>,
     pub(crate) faults: Vec<String>,
+    pub(crate) orders_sent_seconds: Vec<i64>,
 }

@@ -242,6 +242,7 @@ export interface LimitsView {
   rows: LimitRow[];
   order_polls: Metric<number>;
   total_polls: Metric<number>;
+  orders_busiest_second: number;
   telegram_gap_seconds: number;
   telegram_failure: string | null;
 }

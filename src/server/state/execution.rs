@@ -225,6 +225,7 @@ impl EngineState {
             .send();
         }
         let faults = report.faults.clone();
+        let sent = report.orders_sent_seconds.clone();
         self.update(move |snapshot, now| {
             for fault in &faults {
                 snapshot.record(
@@ -232,6 +233,9 @@ impl EngineState {
                     format!("the executioner could not finish a command: {fault}"),
                     now,
                 );
+            }
+            for second in &sent {
+                snapshot.limits.record_order(*second);
             }
             for (stage, micros) in &timings {
                 snapshot.latency.record_leg(*stage, *micros);

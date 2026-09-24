@@ -77,12 +77,7 @@ fn unmeasured_limits_are_marked_not_built_rather_than_zero() {
     let now = noon_on("2026-09-21");
     let view = Limits::default().view(now);
 
-    for key in [
-        "orders_per_second",
-        "orders_per_day",
-        "data_per_second",
-        "data_per_day",
-    ] {
+    for key in ["data_per_second", "data_per_day"] {
         let row = view.rows.iter().find(|row| row.key == key).unwrap();
         assert_eq!(row.used.capability, Capability::NotBuilt, "{key}");
         assert_eq!(row.used.value, None, "{key}");
@@ -233,10 +228,52 @@ fn the_order_rows_read_what_the_executioner_sent() {
             .and_then(|row| row.used.value)
     };
     assert_eq!(used("orders_per_day"), Some(412));
-    assert_eq!(used("orders_per_second"), Some(9));
+    assert_eq!(view.orders_busiest_second, 9);
     assert_eq!(
         used("data_per_day"),
         None,
         "a row nothing measures stays not built"
     );
+}
+
+#[test]
+fn a_per_second_row_resets_each_second_and_a_per_day_row_each_day() {
+    let now = noon_on("2026-09-21");
+    let mut limits = Limits::default();
+    for _ in 0..3 {
+        limits.record_rest_call(now);
+        limits.record_order(now);
+    }
+    limits.record_consent(now);
+    let used = |view: &LimitsView, key: &str| {
+        view.rows
+            .iter()
+            .find(|row| row.key == key)
+            .and_then(|row| row.used.value)
+    };
+
+    let this_second = limits.view(now);
+    assert_eq!(used(&this_second, "non_trading_per_second"), Some(4));
+    assert_eq!(used(&this_second, "orders_per_second"), Some(3));
+
+    let next_second = limits.view(now + 1);
+    assert_eq!(
+        used(&next_second, "non_trading_per_second"),
+        Some(0),
+        "a per-second cap is judged against this second, not the day so far"
+    );
+    assert_eq!(used(&next_second, "orders_per_second"), Some(0));
+    assert_eq!(
+        used(&next_second, "consents"),
+        Some(1),
+        "a daily cap keeps counting"
+    );
+    assert_eq!(next_second.total_polls.value, Some(4));
+
+    limits.record_rest_call(now + 1);
+    assert_eq!(
+        used(&limits.view(now + 1), "non_trading_per_second"),
+        Some(1)
+    );
+    assert_eq!(used(&limits.view(now + 86_400), "consents"), Some(0));
 }

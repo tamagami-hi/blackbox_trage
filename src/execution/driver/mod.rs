@@ -42,6 +42,7 @@ pub(crate) struct Session {
     pub(crate) backend: Vec<u64>,
     pub(crate) established: Vec<u64>,
     pub(crate) orders: OrderMeter,
+    pub(crate) order_seconds: Vec<i64>,
 }
 
 impl Session {
@@ -72,6 +73,10 @@ impl Session {
 
     pub(crate) fn drain_established(&mut self) -> Vec<u64> {
         std::mem::take(&mut self.established)
+    }
+
+    pub(crate) fn drain_order_seconds(&mut self) -> Vec<i64> {
+        std::mem::take(&mut self.order_seconds)
     }
 }
 
@@ -175,6 +180,9 @@ pub(super) async fn work(
             continue;
         }
         session.orders.pace().await?;
+        session
+            .order_seconds
+            .push(crate::server::state::now_millis().div_euclid(1_000));
         let tag = correlation(intent, *phase, *attempt, at);
         let leg_began = Instant::now();
         commit(

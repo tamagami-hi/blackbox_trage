@@ -41,6 +41,7 @@ pub(crate) struct LimitsView {
     pub(crate) rows: Vec<LimitRow>,
     pub(crate) order_polls: Metric<u64>,
     pub(crate) total_polls: Metric<u64>,
+    pub(crate) orders_busiest_second: u64,
     pub(crate) telegram_gap_seconds: u64,
     pub(crate) telegram_failure: Option<String>,
 }
@@ -48,12 +49,11 @@ pub(crate) struct LimitsView {
 impl LimitsView {
     pub(crate) fn with_orders(mut self, today: u64, busiest_second: u64) -> Self {
         for row in &mut self.rows {
-            match row.key {
-                "orders_per_second" => row.used = Metric::measured(busiest_second),
-                "orders_per_day" => row.used = Metric::measured(today),
-                _ => {}
+            if row.key == "orders_per_day" {
+                row.used = Metric::measured(today);
             }
         }
+        self.orders_busiest_second = busiest_second;
         self
     }
 
@@ -87,9 +87,31 @@ pub(crate) struct Limits {
     day: i64,
     consents: u64,
     rest_calls: u64,
-    quote_calls: u64,
+    quotes_this_second: PerSecond,
+    rest_this_second: PerSecond,
+    orders_this_second: PerSecond,
     subscribed: Option<u64>,
     largest_message: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct PerSecond {
+    second: i64,
+    count: u64,
+}
+
+impl PerSecond {
+    const fn note(&mut self, second: i64) {
+        if self.second != second {
+            self.second = second;
+            self.count = 0;
+        }
+        self.count += 1;
+    }
+
+    const fn at(&self, second: i64) -> u64 {
+        if self.second == second { self.count } else { 0 }
+    }
 }
 
 impl Limits {
@@ -99,24 +121,29 @@ impl Limits {
             self.day = today;
             self.consents = 0;
             self.rest_calls = 0;
-            self.quote_calls = 0;
         }
     }
 
     pub(crate) fn record_quote_call(&mut self, now_seconds: i64) {
         self.roll(now_seconds);
-        self.quote_calls += 1;
+        self.quotes_this_second.note(now_seconds);
     }
 
     pub(crate) fn record_consent(&mut self, now_seconds: i64) {
         self.roll(now_seconds);
         self.consents += 1;
         self.rest_calls += 1;
+        self.rest_this_second.note(now_seconds);
     }
 
     pub(crate) fn record_rest_call(&mut self, now_seconds: i64) {
         self.roll(now_seconds);
         self.rest_calls += 1;
+        self.rest_this_second.note(now_seconds);
+    }
+
+    pub(crate) const fn record_order(&mut self, second: i64) {
+        self.orders_this_second.note(second);
     }
 
     pub(crate) fn set_universe(&mut self, instruments: u64, largest_message: u64) {
@@ -138,7 +165,6 @@ impl Limits {
         let fresh = self.day == today;
         let consents = if fresh { self.consents } else { 0 };
         let rest_calls = if fresh { self.rest_calls } else { 0 };
-        let quote_calls = if fresh { self.quote_calls } else { 0 };
 
         let rows = vec![
             LimitRow {
@@ -152,8 +178,8 @@ impl Limits {
             },
             LimitRow {
                 key: "orders_per_second",
-                label: "order legs sent, busiest second",
-                used: Metric::not_built(),
+                label: "order legs sent",
+                used: Metric::measured(self.orders_this_second.at(now_seconds)),
                 cap: ORDERS_PER_SECOND,
                 window: "per second",
                 source: Source::Documented,
@@ -189,7 +215,7 @@ impl Limits {
             LimitRow {
                 key: "quotes_per_second",
                 label: "quote API calls",
-                used: Metric::measured(quote_calls),
+                used: Metric::measured(self.quotes_this_second.at(now_seconds)),
                 cap: QUOTES_PER_SECOND,
                 window: "per second",
                 source: Source::Documented,
@@ -198,7 +224,7 @@ impl Limits {
             LimitRow {
                 key: "non_trading_per_second",
                 label: "non-trading API calls",
-                used: Metric::measured(rest_calls),
+                used: Metric::measured(self.rest_this_second.at(now_seconds)),
                 cap: NON_TRADING_PER_SECOND,
                 window: "per second",
                 source: Source::Documented,
@@ -235,6 +261,7 @@ impl Limits {
             rows,
             order_polls: Metric::not_built(),
             total_polls: Metric::measured(rest_calls),
+            orders_busiest_second: 0,
             telegram_gap_seconds: 0,
             telegram_failure: None,
         }

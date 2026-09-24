@@ -76,6 +76,8 @@ export const Limits = memo(function Limits() {
             <dd>
               <Value metric={limits.total_polls} format={formatInteger} />
             </dd>
+            <dt>busiest order second today</dt>
+            <dd>{formatInteger(limits.orders_busiest_second)}</dd>
             <dt>trading day</dt>
             <dd>{limits.trading_day}</dd>
             <dt>Telegram spacing</dt>

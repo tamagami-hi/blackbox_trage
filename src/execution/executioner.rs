@@ -70,6 +70,7 @@ impl Executioner {
             backend: Vec::new(),
             established: Vec::new(),
             orders: OrderMeter::resumed(&replayed.records, day_began_ms(day)?),
+            order_seconds: Vec::new(),
         };
         let mut owner = Self {
             journal,
@@ -95,6 +96,7 @@ impl Executioner {
             backend: self.session.drain_backend(),
             established: self.session.drain_established(),
             faults: std::mem::take(&mut self.faults),
+            orders_sent_seconds: self.session.drain_order_seconds(),
             stats: ExecutionStats {
                 orders_today: self.session.orders.today(),
                 orders_busiest_second: self.session.orders.busiest_second(),

@@ -29,6 +29,7 @@ pub(super) fn session() -> Session {
         backend: Vec::new(),
         established: Vec::new(),
         orders: super::throttle::OrderMeter::default(),
+        order_seconds: Vec::new(),
     }
 }
 

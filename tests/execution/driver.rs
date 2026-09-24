@@ -17,6 +17,7 @@ fn session() -> Session {
         backend: Vec::new(),
         established: Vec::new(),
         orders: crate::execution::throttle::OrderMeter::default(),
+        order_seconds: Vec::new(),
     }
 }
 
