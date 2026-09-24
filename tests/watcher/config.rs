@@ -86,3 +86,30 @@ fn both_directions_enabled_yields_two_directions_to_price() {
     profile.watcher.short_boxes = false;
     assert_eq!(WatcherConfig::from_profile(&profile).directions().len(), 1);
 }
+
+#[test]
+fn the_expiry_window_opens_its_minutes_before_the_close_on_expiry_day() {
+    let expiry = 20_700;
+    let close = crate::market::session::CLOSE_MINUTE;
+    let at = |day: i64, minute: i64| SessionClock { day, minute };
+
+    assert!(!at(expiry - 1, close - 1).inside_expiry_window(expiry, 30));
+    assert!(!at(expiry, close - 31).inside_expiry_window(expiry, 30));
+    assert!(at(expiry, close - 30).inside_expiry_window(expiry, 30));
+    assert!(
+        at(expiry + 1, 0).inside_expiry_window(expiry, 30),
+        "a box still held after its expiry is inside the window, not outside it"
+    );
+    assert!(
+        !at(expiry, close - 1).inside_expiry_window(expiry, 0),
+        "zero minutes means the window opens only at the close"
+    );
+}
+
+#[test]
+fn the_session_clock_reads_the_ist_day_and_minute() {
+    let ist_midnight = 20_700 * 86_400 - 19_800;
+    let clock = SessionClock::at(ist_midnight + 15 * 3_600 + 20 * 60 + 59);
+    assert_eq!(clock.day, 20_700);
+    assert_eq!(clock.minute, 15 * 60 + 20);
+}

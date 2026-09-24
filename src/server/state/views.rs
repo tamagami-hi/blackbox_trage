@@ -329,6 +329,8 @@ pub(crate) struct WatcherView {
     pub(crate) duplicate_in_flight: usize,
     pub(crate) exits_held: usize,
     pub(crate) commands_dropped: u64,
+    pub(crate) past_close_by: bool,
+    pub(crate) entries_after_close_by: u64,
     pub(crate) proposals_detail: Vec<ProposalView>,
     pub(crate) exits_detail: Vec<ExitSignalView>,
 }

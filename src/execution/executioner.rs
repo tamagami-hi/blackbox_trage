@@ -360,6 +360,7 @@ fn position_of(held: &BoxRecord) -> Option<HeldPosition> {
         intent: Arc::from(held.intent()),
         position: held.position?,
         security_ids: std::array::from_fn(|at| held.legs[at].intent.security_id),
+        expiry_day: crate::market::clock::day_number_of(&held.entry.expiry).ok(),
     })
 }
 

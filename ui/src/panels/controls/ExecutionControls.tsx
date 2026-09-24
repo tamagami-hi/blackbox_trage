@@ -15,6 +15,8 @@ const MAX_POSTBACK_WAIT_MS = 60_000;
 const OPEN_MINUTE = 9 * 60 + 15;
 const CLOSE_MINUTE = 15 * 60 + 30;
 const MIN_ENTRY_STOP_LEAD_MINUTES = 5;
+const PAPER_HAS_NO_POSTBACK =
+  "paper fills in-process, so there is no postback to wait for; this applies once orders are live";
 
 export const ExecutionControls = memo(function ExecutionControls() {
   const draft = useProfile((store) => store.draft);
@@ -85,10 +87,12 @@ export const ExecutionControls = memo(function ExecutionControls() {
           hint="210 of 215 underlyings are physically settled, so an overnight box is a delivery obligation forming."
           value={execution.carry_overnight}
           onChange={(carry_overnight) => set({ carry_overnight })}
+          disabled
+          reason="not built: the 15:20 drain closes every box, so nothing is carried by choice; a box still open at the 15:45 reset is carried only because it could not be closed"
         />
         <TimeField
           label="close by"
-          hint="New entries stop by this time so exits have room. The forced drain runs from 15:20 to 15:30 regardless."
+          hint="New entries stop at this time, or at 15:20 if that comes first, so exits have room. Open boxes are still watched for their exits. The forced drain runs from 15:20 to 15:30 regardless."
           minute={execution.close_by_ist_minute}
           onChange={(close_by_ist_minute) => set({ close_by_ist_minute })}
         />
@@ -114,10 +118,13 @@ export const ExecutionControls = memo(function ExecutionControls() {
           hint="Poll the order book when a postback does not arrive. Off, an unknown order must block and recover visibly — it may never be read as failed."
           value={execution.rest_confirmation_fallback}
           onChange={(rest_confirmation_fallback) => set({ rest_confirmation_fallback })}
+          disabled={!live}
           reason={
-            execution.rest_confirmation_fallback
-              ? undefined
-              : "an unknown order will block rather than be assumed failed"
+            !live
+              ? PAPER_HAS_NO_POSTBACK
+              : execution.rest_confirmation_fallback
+                ? undefined
+                : "an unknown order will block rather than be assumed failed"
           }
         />
         <NumberField
@@ -128,6 +135,7 @@ export const ExecutionControls = memo(function ExecutionControls() {
           min={0}
           max={MAX_POSTBACK_WAIT_MS}
           onChange={(postback_wait_ms) => set({ postback_wait_ms })}
+          disabled={!live}
         />
       </Group>
 
@@ -155,7 +163,7 @@ export const ExecutionControls = memo(function ExecutionControls() {
         />
         <Choice<Validity>
           label="validity"
-          hint="Neither choice guarantees all four legs execute. IOC cancels the unfilled remainder rather than resting it."
+          hint="Neither choice guarantees all four legs execute. IOC cancels the unfilled remainder rather than resting it. Paper cancels any unfilled remainder at once, so the two behave alike until orders are live; the choice is journaled on every intent."
           value={execution.validity}
           options={[
             { value: "day", label: "DAY" },

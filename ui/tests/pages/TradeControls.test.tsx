@@ -142,6 +142,21 @@ describe("the trade controls page", () => {
     expect(screen.getByLabelText("authoritative source account margin")).toBeDisabled();
   });
 
+  it("disables carrying overnight, which the daily drain does not honour, and says so", async () => {
+    await openPage();
+
+    expect(screen.getByLabelText("carry overnight off")).toBeDisabled();
+    expect(screen.getByText(/the 15:20 drain closes every box/)).toBeInTheDocument();
+  });
+
+  it("disables the postback controls while only paper is built", async () => {
+    await openPage();
+
+    expect(screen.getByLabelText("REST confirmation fallback on")).toBeDisabled();
+    expect(screen.getByLabelText("postback wait")).toBeDisabled();
+    expect(screen.getByText(/paper fills in-process/)).toBeInTheDocument();
+  });
+
   it("starts clean, and an edit marks it unsaved", async () => {
     await openPage();
     expect(screen.getByText("clean")).toBeInTheDocument();

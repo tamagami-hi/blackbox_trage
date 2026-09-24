@@ -69,6 +69,8 @@ export interface WatcherView {
   duplicate_in_flight: number;
   exits_held: number;
   commands_dropped: number;
+  past_close_by: boolean;
+  entries_after_close_by: number;
   proposals_detail: ProposalView[];
   exits_detail: ExitSignalView[];
 }

@@ -3,56 +3,24 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::watch;
 
-use super::config::WatcherConfig;
+use super::config::{SessionClock, WatcherConfig};
 use super::dispatch::Dispatch;
-use super::evaluator::{
-    AdmissionCounts, AdmissionState, ArmCounts, DuplicationCounts, Evaluation, Scratch, evaluate,
-};
-use super::monitor::{MonitorCounts, MonitoredBox, locate, monitor};
+use super::evaluator::{AdmissionState, Evaluation, Scratch, evaluate};
+use super::monitor::{MonitoredBox, locate, monitor};
+pub(crate) use super::stats::WatcherStats;
 use crate::control::profiles::MarginSettings;
 use crate::control::{Authority, RunState};
 use crate::execution::line::{CommandLine, InFlight};
 use crate::execution::orders::{Command, Exposure, ResidualBox};
 use crate::margin::admission::Reservations;
 use crate::margin::budget::{Budget, Ledger, effective};
-use crate::margin::cache::{CacheStats, MarginCache};
+use crate::margin::cache::MarginCache;
 use crate::margin::sense::Channels;
 use crate::market::clock::elapsed_us;
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::strategy::box_math::{BOX_LEGS, Forced};
 use crate::strategy::money::Money;
 use crate::strategy::selector::{ScanPlan, Selector, SelectorSummary};
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) struct WatcherStats {
-    pub(crate) evaluations: u64,
-    pub(crate) coalesced: u64,
-    pub(crate) heartbeats: u64,
-    pub(crate) skipped_unconfigured: u64,
-    pub(crate) skipped_stopped: u64,
-    pub(crate) entries_drained: u64,
-    pub(crate) run_state: RunState,
-    pub(crate) heartbeat_ms: u64,
-    pub(crate) last_scan_us: u64,
-    pub(crate) selector_us: Option<u64>,
-    pub(crate) evaluation_us: Option<u64>,
-    pub(crate) newest_update_age_us: Option<u64>,
-    pub(crate) proposals: usize,
-    pub(crate) touch: ArmCounts,
-    pub(crate) depth: ArmCounts,
-    pub(crate) monitor: MonitorCounts,
-    pub(crate) admission: AdmissionCounts,
-    pub(crate) duplication: DuplicationCounts,
-    pub(crate) margin: CacheStats,
-    pub(crate) committed_reservations: usize,
-    pub(crate) reserved_this_pass: Money,
-    pub(crate) in_flight_entries: usize,
-    pub(crate) in_flight_exits: usize,
-    pub(crate) in_flight_unwinds: usize,
-    pub(crate) in_flight_margin: Option<Money>,
-    pub(crate) exits_held: usize,
-    pub(crate) commands_dropped: u64,
-}
 
 #[derive(Debug)]
 pub(crate) struct Watcher {
@@ -67,6 +35,7 @@ pub(crate) struct Watcher {
     exposure: watch::Receiver<Arc<Exposure>>,
     line: CommandLine,
     in_flight: InFlight,
+    clock: Option<SessionClock>,
     committed_margin: Option<Money>,
     margin_settings: MarginSettings,
     budget: Budget,
@@ -102,6 +71,7 @@ impl Watcher {
             exposure,
             line,
             in_flight: InFlight::default(),
+            clock: None,
             committed_margin: None,
             evaluated_sequence: 0,
             universe_version: 0,
@@ -204,8 +174,10 @@ impl Watcher {
             }
         }
 
+        let past_close_by = self.past_close_by();
+        self.stats.past_close_by = past_close_by;
         let mut outcome = match plan {
-            Some(plan) if state.admits_entries() => {
+            Some(plan) if state.admits_entries() && !past_close_by => {
                 let mut admission = AdmissionState {
                     margin: &mut self.margin,
                     committed: &committed,
@@ -225,6 +197,8 @@ impl Watcher {
             found => {
                 if found.is_none() {
                     self.stats.skipped_unconfigured += 1;
+                } else if state.admits_entries() {
+                    self.stats.entries_after_close_by += 1;
                 } else {
                     self.stats.entries_drained += 1;
                 }
@@ -287,6 +261,15 @@ impl Watcher {
         self.stats.heartbeats += 1;
     }
 
+    pub(crate) const fn note_clock(&mut self, clock: SessionClock) {
+        self.clock = Some(clock);
+    }
+
+    fn past_close_by(&self) -> bool {
+        self.clock
+            .is_some_and(|clock| clock.minute >= self.config.close_by_minute)
+    }
+
     pub(crate) const fn note_selector(&mut self, micros: u64) {
         self.stats.selector_us = Some(micros);
     }
@@ -315,11 +298,18 @@ impl Watcher {
         }
         for held in &exposure.positions {
             if let Some(legs) = locate(snapshot, held.security_ids) {
+                let expiring = match (self.clock, held.expiry_day) {
+                    (Some(clock), Some(expiry)) => {
+                        clock.inside_expiry_window(expiry, self.config.expiry_safety_minutes)
+                    }
+                    _ => false,
+                };
                 self.positions.push(MonitoredBox {
                     intent: Arc::clone(&held.intent),
                     position: held.position,
                     legs,
                     security_ids: held.security_ids,
+                    expiring,
                 });
             }
         }
@@ -372,6 +362,7 @@ pub(crate) async fn run(
             );
             continue;
         }
+        watcher.note_clock(SessionClock::at(crate::market::clock::now_seconds()));
         let reconciling = Instant::now();
         selector.reconcile(&snapshot);
         watcher.note_selector(elapsed_us(reconciling));
@@ -402,5 +393,5 @@ pub(crate) async fn run(
 }
 
 #[cfg(test)]
-#[path = "../../tests/watcher/scheduler.rs"]
+#[path = "../../tests/watcher/scheduler/mod.rs"]
 mod tests;

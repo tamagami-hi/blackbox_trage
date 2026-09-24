@@ -95,7 +95,7 @@ export const ExitControls = memo(function ExitControls() {
       <Group label="Expiry safety">
         <NumberField
           label="expiry safety"
-          hint="How long before expiry a box is closed regardless of economics. 210 of 215 underlyings settle physically, so this is a delivery guard rather than a preference."
+          hint="How many minutes before the 15:30 close on its expiry day a box is closed regardless of economics, when no profitable exit has fired first. 210 of 215 underlyings settle physically, so this is a delivery guard rather than a preference. Zero opens the window only at the close."
           unit="minutes"
           value={exits.expiry_safety_minutes}
           min={0}

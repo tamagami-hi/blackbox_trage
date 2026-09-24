@@ -1,0 +1,214 @@
+use super::*;
+
+fn processed(
+    published: &watch::Sender<Arc<crate::execution::orders::Exposure>>,
+    positions: Vec<crate::execution::orders::HeldPosition>,
+    ticket: u64,
+) {
+    published.send_replace(Arc::new(crate::execution::orders::Exposure {
+        positions,
+        processed: ticket,
+        ..crate::execution::orders::Exposure::default()
+    }));
+}
+
+#[test]
+fn a_queued_entry_is_not_proposed_again_and_its_margin_stays_held() {
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    let (published, exposure) = exposed(Vec::new(), &[]);
+    let (line, _queue) = crate::execution::line::CommandLine::new(8);
+    let mut watcher = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        generous_margin_settings(),
+        running(),
+        crate::margin::admission::detached(),
+        exposure,
+        line.clone(),
+    );
+    funded(&mut watcher, &base, &selector);
+    let dispatch = crate::watcher::dispatch::Dispatch {
+        commands: line,
+        ..idle_dispatch()
+    };
+
+    let first = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+    assert_eq!(first.proposals.len(), 1);
+    let order = dispatch
+        .entry(&base, &first.proposals[0])
+        .expect("the proposal prices");
+    let margin = order.margin.amount;
+    assert!(dispatch.send(Command::Enter(Box::new(order))));
+
+    let second = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+    assert!(
+        second.proposals.is_empty(),
+        "a box whose entry is still queued must not be sent a second time"
+    );
+    assert_eq!(second.duplication.in_flight, 1);
+    assert_eq!(watcher.stats().in_flight_entries, 1);
+    assert_eq!(watcher.stats().in_flight_margin, Some(margin));
+
+    processed(&published, Vec::new(), 1);
+    let third = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+    assert_eq!(
+        third.proposals.len(),
+        1,
+        "processed and not on the book means it failed flat, so it is evaluated again"
+    );
+    assert_eq!(watcher.stats().in_flight_entries, 0);
+    assert_eq!(watcher.stats().in_flight_margin, Some(Money::ZERO));
+}
+
+#[test]
+fn an_exit_is_signalled_once_while_its_command_is_queued() {
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    let (published, exposure) = exposed(vec![held_at(&base, 0)], &[]);
+    let (line, _queue) = crate::execution::line::CommandLine::new(8);
+    let mut watcher = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        generous_margin_settings(),
+        running(),
+        crate::margin::admission::detached(),
+        exposure,
+        line.clone(),
+    );
+    let dispatch = crate::watcher::dispatch::Dispatch {
+        commands: line,
+        ..idle_dispatch()
+    };
+
+    let first = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+    assert_eq!(
+        first.exits.len(),
+        1,
+        "the held box meets its exit on this book"
+    );
+    assert!(dispatch.send(Command::Exit(Box::new(dispatch.exit(&first.exits[0])))));
+
+    for _ in 0..3 {
+        let queued =
+            watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+        assert!(
+            queued.exits.is_empty(),
+            "every pass while the exit is queued used to send it again"
+        );
+        assert_eq!(watcher.stats().exits_held, 1);
+        assert_eq!(watcher.stats().in_flight_exits, 1);
+    }
+
+    processed(&published, vec![held_at(&base, 0)], 1);
+    let after = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+    assert_eq!(
+        after.exits.len(),
+        1,
+        "processed and still open means the exit did not take, so it is signalled afresh"
+    );
+    assert_eq!(watcher.stats().exits_held, 0);
+}
+
+#[test]
+fn an_unwind_is_sent_once_while_its_command_is_queued() {
+    use crate::execution::orders::{Exposure, ResidualBox};
+    use crate::strategy::depth::Side;
+
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    let held = held_at(&base, 0);
+    let residual = ResidualBox {
+        intent: Arc::clone(&held.intent),
+        security_ids: held.security_ids,
+        opened_sides: [Side::Buy, Side::Sell, Side::Buy, Side::Sell],
+        residual_units: [LOT, 0, 0, 0],
+        requested: true,
+    };
+    let stranded = |ticket: u64| {
+        Arc::new(Exposure {
+            residual: vec![residual.clone()],
+            processed: ticket,
+            ..Exposure::default()
+        })
+    };
+    let (published, exposure) = watch::channel(stranded(0));
+    let (line, _queue) = crate::execution::line::CommandLine::new(8);
+    let mut watcher = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        generous_margin_settings(),
+        running(),
+        crate::margin::admission::detached(),
+        exposure,
+        line.clone(),
+    );
+    let dispatch = crate::watcher::dispatch::Dispatch {
+        commands: line,
+        ..idle_dispatch()
+    };
+
+    let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+    let wanted = watcher.unwindable(&dispatch);
+    assert_eq!(wanted.len(), 1, "a requested residual is unwound");
+    let (stuck, legs) = &wanted[0];
+    let order = dispatch
+        .unwind(&base, stuck, *legs)
+        .expect("the residual prices");
+    assert!(dispatch.send(Command::Unwind(Box::new(order))));
+
+    let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+    assert!(
+        watcher.unwindable(&dispatch).is_empty(),
+        "the same unwind must not be queued again behind itself"
+    );
+    assert_eq!(watcher.stats().in_flight_unwinds, 1);
+
+    published.send_replace(stranded(1));
+    let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+    assert_eq!(
+        watcher.unwindable(&dispatch).len(),
+        1,
+        "processed and still stranded means another attempt is due"
+    );
+}
+
+#[test]
+fn realised_profit_and_loss_move_the_budget_only_as_the_profile_allows() {
+    use crate::control::profiles::{MarginSettings, MarginSource};
+    use crate::margin::budget::Ledger;
+
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    for (raise, lower, expected) in [
+        (false, false, 100_000),
+        (true, false, 150_000),
+        (false, true, 80_000),
+        (true, true, 130_000),
+    ] {
+        let (_published, exposure) = watch::channel(Arc::new(crate::execution::orders::Exposure {
+            realised: Ledger {
+                realised_gains: Money::from_rupees(50_000),
+                realised_losses: Money::from_rupees(20_000),
+            },
+            ..crate::execution::orders::Exposure::default()
+        }));
+        let mut watcher = Watcher::new(
+            config(ScanBand::Two, true, -1_000_000),
+            MarginSettings {
+                entered_budget_paise: 10_000_000,
+                authoritative_source: MarginSource::EnteredBudget,
+                increase_with_realised_profit: raise,
+                decrease_with_realised_loss: lower,
+            },
+            running(),
+            crate::margin::admission::detached(),
+            exposure,
+            crate::execution::line::detached(),
+        );
+        let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+        assert_eq!(
+            watcher.budget().effective,
+            Money::from_rupees(expected),
+            "raise on profit {raise}, lower on loss {lower}"
+        );
+        assert_eq!(watcher.budget().base, Money::from_rupees(100_000));
+    }
+}

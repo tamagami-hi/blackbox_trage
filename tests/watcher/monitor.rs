@@ -27,6 +27,7 @@ fn held(
             entry_charges_incurred: Money::from_rupees(entry_charges),
         },
         legs: [lower.call, upper.call, upper.put, lower.put],
+        expiring: false,
     }
 }
 
@@ -119,4 +120,63 @@ fn a_drain_signals_an_exit_a_quiet_book_does_not() {
         drained.signals[0].net_pnl < Money::ZERO,
         "the fixture closes at a loss, which is the point: a drain is not asking"
     );
+}
+
+#[test]
+fn a_box_inside_its_expiry_window_closes_even_at_a_loss() {
+    let snapshot = snapshot_with(5, 500, &box_ladder);
+    let settings = config(ScanBand::Two, true, 1_200);
+    let expiring = MonitoredBox {
+        expiring: true,
+        ..held(&snapshot, 100_000)
+    };
+
+    let outcome = monitor(
+        &snapshot,
+        &[expiring],
+        &settings.exit,
+        &DHAN_NSE_OPTIONS,
+        Forced::No,
+    );
+
+    assert_eq!(outcome.counts.expiry, 1);
+    assert_eq!(outcome.signals.len(), 1);
+    assert_eq!(outcome.signals[0].reason.label(), "EXPIRY_SAFETY");
+    assert!(
+        outcome.signals[0].net_pnl < Money::ZERO,
+        "the same quiet box that holds outside the window is closed inside it"
+    );
+}
+
+#[test]
+fn a_reason_that_fired_on_its_merits_outranks_the_expiry_window() {
+    let snapshot = snapshot_with(5, 500, &box_ladder);
+    let settings = config(ScanBand::Two, true, 1_200);
+    let profitable = held(&snapshot, 0);
+    let on_merits = monitor(
+        &snapshot,
+        std::slice::from_ref(&profitable),
+        &settings.exit,
+        &DHAN_NSE_OPTIONS,
+        Forced::No,
+    );
+    assert_eq!(
+        on_merits.signals.len(),
+        1,
+        "the fixture closes on its merits"
+    );
+    let merit = on_merits.signals[0].reason;
+
+    let expiring = monitor(
+        &snapshot,
+        &[MonitoredBox {
+            expiring: true,
+            ..profitable
+        }],
+        &settings.exit,
+        &DHAN_NSE_OPTIONS,
+        Forced::No,
+    );
+    assert_eq!(expiring.signals[0].reason, merit);
+    assert_eq!(expiring.counts.expiry, 0);
 }

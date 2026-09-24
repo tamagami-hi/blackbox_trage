@@ -172,6 +172,7 @@ pub(crate) struct HeldPosition {
     pub(crate) intent: Arc<str>,
     pub(crate) position: OpenBox,
     pub(crate) security_ids: [i32; BOX_LEGS],
+    pub(crate) expiry_day: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default)]

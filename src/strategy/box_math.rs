@@ -326,6 +326,7 @@ impl ExitReason {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Forced {
     No,
+    ExpirySafety,
     Drain,
 }
 
@@ -333,6 +334,7 @@ impl Forced {
     const fn reason(self) -> Option<ExitReason> {
         match self {
             Self::No => None,
+            Self::ExpirySafety => Some(ExitReason::ExpirySafety),
             Self::Drain => Some(ExitReason::Drain),
         }
     }

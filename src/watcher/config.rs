@@ -20,6 +20,29 @@ pub(crate) struct WatcherConfig {
     pub(crate) short_enabled: bool,
     pub(crate) quantity_aware: bool,
     pub(crate) product: Product,
+    pub(crate) close_by_minute: i64,
+    pub(crate) expiry_safety_minutes: i64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct SessionClock {
+    pub(crate) day: i64,
+    pub(crate) minute: i64,
+}
+
+impl SessionClock {
+    pub(crate) fn at(unix_seconds: i64) -> Self {
+        Self {
+            day: crate::market::clock::ist_day_number(unix_seconds),
+            minute: crate::market::clock::second_of_ist_day(unix_seconds) / 60,
+        }
+    }
+
+    pub(crate) const fn inside_expiry_window(self, expiry_day: i64, safety_minutes: i64) -> bool {
+        self.day > expiry_day
+            || (self.day == expiry_day
+                && self.minute >= crate::market::session::CLOSE_MINUTE - safety_minutes)
+    }
 }
 
 impl WatcherConfig {
@@ -57,6 +80,8 @@ impl WatcherConfig {
             short_enabled: watcher.short_boxes,
             quantity_aware: watcher.quantity_aware,
             product: Product::of(profile.execution.product),
+            close_by_minute: profile.execution.close_by_ist_minute,
+            expiry_safety_minutes: exits.expiry_safety_minutes,
         }
     }
 

@@ -65,6 +65,11 @@ async fn a_processed_ticket_is_published_with_the_outcome_it_produced() {
         1,
         "the frame that says ticket 7 is done must already carry what it did"
     );
+    assert_eq!(
+        exposure.positions[0].expiry_day,
+        crate::market::clock::day_number_of(&identity().expiry).ok(),
+        "the Watcher needs the expiry to know when the safety window opens"
+    );
     drop(bench.scratch);
 }
 
@@ -118,5 +123,79 @@ async fn a_box_still_establishing_is_held_from_entry_and_never_monitored_for_exi
     assert_eq!(stats.exits_accepted, 0);
     assert_eq!(stats.exits_refused_unknown, 1);
     assert_eq!(stats.failures, 0);
+    drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn the_watcher_budget_follows_an_entry_and_its_close_as_the_profile_says() {
+    use crate::control::profiles::{MarginSettings, MarginSource};
+    use crate::strategy::selector::ScanBand;
+    use crate::watcher::scheduler::Watcher;
+    use crate::watcher::support::{box_ladder, config, snapshot_with};
+
+    let mut bench = bench().await;
+    let watcher_for = |raise: bool, bench: &Bench| {
+        Watcher::new(
+            config(ScanBand::Two, true, 1_200),
+            MarginSettings {
+                entered_budget_paise: 10_000_000,
+                authoritative_source: MarginSource::EnteredBudget,
+                increase_with_realised_profit: raise,
+                decrease_with_realised_loss: true,
+            },
+            bench.authority.subscribe(),
+            bench.committed.clone(),
+            bench.exposure.clone(),
+            crate::execution::line::detached(),
+        )
+    };
+    let mut raising = watcher_for(true, &bench);
+    let mut holding = watcher_for(false, &bench);
+    let snapshot = snapshot_with(3, 200, &box_ladder);
+    let pass = |watcher: &mut Watcher| {
+        let _ = watcher.evaluate_latest(
+            &snapshot,
+            None,
+            std::time::Instant::now(),
+            RunState::Running,
+        );
+        (watcher.committed_margin(), watcher.budget().effective)
+    };
+
+    assert_eq!(
+        pass(&mut raising),
+        (Some(Money::ZERO), Money::from_rupees(100_000))
+    );
+
+    bench.executioner.accept(entry(&entry_book())).await;
+    assert_eq!(
+        pass(&mut raising),
+        (
+            Some(Money::from_rupees(MARGIN_RUPEES)),
+            Money::from_rupees(100_000)
+        ),
+        "placing the box commits its margin against the same budget"
+    );
+
+    let held = bench.exposure.borrow().positions[0].clone();
+    bench
+        .executioner
+        .accept(closing_order(&held.intent, &held.position))
+        .await;
+    let realised = bench.executioner.report().stats.realised.realised_gains;
+    assert_eq!(format_rupees(realised), "1676.01");
+    assert_eq!(
+        pass(&mut raising),
+        (
+            Some(Money::ZERO),
+            Money::from_rupees(100_000).add(realised).expect("fits")
+        ),
+        "closing it releases the margin and the profit raises the budget"
+    );
+    assert_eq!(
+        pass(&mut holding),
+        (Some(Money::ZERO), Money::from_rupees(100_000)),
+        "with the profile's raise switch off, the profit is kept out of the budget"
+    );
     drop(bench.scratch);
 }

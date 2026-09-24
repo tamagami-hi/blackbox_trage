@@ -213,6 +213,8 @@ impl EngineState {
                 duplicate_in_flight: stats.duplication.in_flight,
                 exits_held: stats.exits_held,
                 commands_dropped: stats.commands_dropped,
+                past_close_by: stats.past_close_by,
+                entries_after_close_by: stats.entries_after_close_by,
                 proposals_detail: proposals_detail.clone(),
                 exits_detail: exits_detail.clone(),
             };

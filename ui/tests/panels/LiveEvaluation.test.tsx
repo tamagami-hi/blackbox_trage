@@ -78,6 +78,13 @@ describe("live evaluation beside the controls", () => {
     expect(screen.getByText("unreadable, so no entry is admitted")).toBeInTheDocument();
   });
 
+  it("says the profile's close-by has closed entries while exits carry on", () => {
+    withWatcher({ past_close_by: true, entries_after_close_by: 12 });
+    render(<LiveEvaluation />);
+
+    expect(screen.getByText(/the profile's close-by has passed/)).toBeInTheDocument();
+  });
+
   it("marks which arm is authorising without hiding the other", () => {
     withWatcher({
       authorising_arm: "depth_aware",

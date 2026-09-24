@@ -218,6 +218,12 @@ export const LiveEvaluation = memo(function LiveEvaluation() {
       {watcher.run_state_detail === null ? null : (
         <p className="muted">{watcher.run_state_detail}</p>
       )}
+      {watcher.past_close_by ? (
+        <p className="muted">
+          entries closed: the profile's close-by has passed; open boxes are still watched for
+          their exits
+        </p>
+      ) : null}
       {watcher.entries_stopped ? (
         <p className="muted">
           entries stopped

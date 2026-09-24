@@ -174,6 +174,8 @@ export function watcherView(overrides: Partial<WatcherView> = {}): WatcherView {
     duplicate_in_flight: 0,
     exits_held: 0,
     commands_dropped: 0,
+    past_close_by: false,
+    entries_after_close_by: 0,
     proposals_detail: [],
     exits_detail: [],
     ...overrides,

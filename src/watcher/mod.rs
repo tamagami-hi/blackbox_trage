@@ -5,6 +5,7 @@ pub(crate) mod evaluator;
 pub(crate) mod monitor;
 pub(crate) mod pairs;
 pub(crate) mod scheduler;
+pub(crate) mod stats;
 pub(crate) mod summaries;
 
 #[cfg(test)]

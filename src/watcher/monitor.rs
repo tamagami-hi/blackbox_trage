@@ -15,6 +15,7 @@ pub(crate) struct MonitoredBox {
     pub(crate) position: OpenBox,
     pub(crate) legs: [usize; BOX_LEGS],
     pub(crate) security_ids: [i32; BOX_LEGS],
+    pub(crate) expiring: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -65,6 +66,11 @@ pub(crate) fn monitor(
         let Ok(closing) = plan_exit(&held.position, &legs, card) else {
             outcome.counts.unpriced += 1;
             continue;
+        };
+        let forced = if held.expiring && forced == Forced::No {
+            Forced::ExpirySafety
+        } else {
+            forced
         };
         let Ok(economics) = evaluate_exit(&held.position, &closing, policy, forced) else {
             outcome.counts.unpriced += 1;
