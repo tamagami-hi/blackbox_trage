@@ -80,6 +80,7 @@ fn a_capture_held_back_by_the_floor_is_owed_and_says_when_it_falls_due() {
         &BTreeMap::new(),
         &BTreeMap::new(),
         5,
+        &[],
     );
     let floor = Duration::from_millis(40);
     let (mut publisher, _receiver) = SnapshotPublisher::new(floor.as_micros() as u64);

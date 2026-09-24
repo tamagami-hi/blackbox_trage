@@ -784,3 +784,45 @@ fn a_front_expiry_inside_the_horizon_gives_way_to_the_next_series() {
     assert_eq!(two_days.report.earliest_expiry, "2026-09-17");
     assert_eq!(two_days.report.min_days_to_expiry, 2);
 }
+
+#[test]
+fn a_held_contract_outside_the_horizon_is_retained_and_a_vanished_one_is_named() {
+    let leg = |expiry: &str, option_type, id: &str| {
+        option(
+            ExchangeSegment::NseFno,
+            "NIFTY",
+            expiry,
+            2_400_000_000,
+            option_type,
+            ChainKind::Index,
+            id,
+        )
+    };
+    let options = vec![
+        leg(AS_OF, OptionType::Call, "36060"),
+        leg(AS_OF, OptionType::Put, "36061"),
+        leg(NEXT_DAY, OptionType::Call, "36070"),
+        leg(NEXT_DAY, OptionType::Put, "36071"),
+    ];
+    let master = master(options, vec![nifty_spot()]);
+    let held = BTreeSet::from([36_060, 999_999]);
+
+    let catalog = build_catalog(&master, AS_OF, 1, &Holidays::none())
+        .unwrap()
+        .retaining(&master, &held);
+
+    assert_eq!(
+        ladder_expiries(&catalog),
+        vec![("NIFTY", NEXT_DAY)],
+        "retention prices a held box; it never widens what may be entered"
+    );
+    assert_eq!(
+        catalog
+            .held
+            .iter()
+            .map(|contract| contract.security_id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["36060"]
+    );
+    assert_eq!(catalog.report.held_missing, vec![999_999]);
+}

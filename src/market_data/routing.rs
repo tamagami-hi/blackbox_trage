@@ -18,6 +18,9 @@ pub(super) enum Location {
         option_type: OptionType,
         flat: usize,
     },
+    Retained {
+        at: usize,
+    },
 }
 
 pub(super) use crate::dhan_api::instruments::master::security_id_of as wire_id;

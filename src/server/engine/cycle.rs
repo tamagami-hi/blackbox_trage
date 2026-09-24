@@ -65,7 +65,8 @@ pub(super) async fn cycle(
         .await;
 
         engine.set_phase(Phase::LoadingInstruments, format!("trading day {as_of}"));
-        match load_universe(engine, &as_of, pacer).await {
+        let held = channels.exposure.borrow().held_security_ids.clone();
+        match load_universe(engine, &as_of, pacer, &held).await {
             Ok(built) => {
                 report_catalog(&built);
                 match crate::dhan_api::instruments::write_master_list(&built, &as_of).await {

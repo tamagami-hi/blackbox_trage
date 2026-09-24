@@ -339,6 +339,7 @@ impl Executioner {
             positions,
             residual,
             live_keys: self.live_keys(),
+            held_security_ids: self.book.held_security_ids(),
             processed: self.processed,
             realised_log: self.book.realised_log(),
             live: self

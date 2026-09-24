@@ -1109,6 +1109,27 @@ of 21, scan p99 1537µs (1519µs before the table). Every commit body was held t
 150–200 words and a subject under 70 characters; `dc51935`'s first draft missed both and was
 amended before the next commit.
 
+## 6f. The operator's decisions of 2026-09-25
+
+**A carried box's contracts are now retained in the day's universe.** Before this, the
+morning build subscribed each underlying's front series inside the ATM ±5 band and nothing
+else. A box carried from an earlier day on a nearer series, one expiring that day, or one the
+spot had drifted away from was absent from the feed; `monitor::locate` found nothing, and the
+box was dropped from monitoring and unwinding without a word (§0a row 16 of the plan). Neither
+a normal exit, `EXPIRY_SAFETY` nor a drain could price it, and most underlyings settle by
+delivery.
+
+- `Exposure.held_security_ids` lists every leg of every box whose state holds exposure — not
+  only open and awaiting-unwind boxes, which is all `positions` and `residual` carry.
+- The cycle reads it after execution recovers and before the universe phase. `Catalog::retaining`
+  finds those ids in the day's master; any it cannot find are alerted by id.
+- `MarketState` subscribes each held contract no ladder already covers into a **retained region
+  after the ladders**: routed, captured into `snapshot.contracts`, found by `locate`. No
+  underlying's strike list points into it, so the selector, Margin Sense and the evaluator
+  never see a retained contract as a candidate.
+
+`market_data/state.rs` was 649 lines and became `state/{mod,build,capture}.rs`.
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.

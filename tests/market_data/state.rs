@@ -1,16 +1,19 @@
 use super::*;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::dhan_api::feed_packets::{DepthLevel, DepthSide, decode_frame};
 use crate::dhan_api::instruments::band::{STRIKES_PER_SIDE, ladders};
 use crate::dhan_api::instruments::master::{
-    InstrumentMaster, OptionContract, SpotKind, SpotRow, to_price_units, to_strike_units,
+    ChainKind, InstrumentMaster, OptionContract, SpotKind, SpotRow, UnderlyingKey, to_price_units,
+    to_strike_units,
 };
 use crate::dhan_api::instruments::segments::ExchangeSegment;
 use crate::dhan_api::instruments::spot::resolve_spots;
 use crate::dhan_api::instruments::subscription::front_expiries;
 use crate::market_data::contract::PriceSource;
+use crate::market_data::coverage::UniverseReport;
 use crate::market_data::snapshot::{ContractQuote, EvaluationSnapshot};
 
 const AS_OF: &str = "2026-09-21";
@@ -65,6 +68,10 @@ struct Fixture {
 }
 
 fn fixture(prices: &[(&str, i64)]) -> Fixture {
+    fixture_holding(prices, &[])
+}
+
+fn fixture_holding(prices: &[(&str, i64)], held: &[OptionContract]) -> Fixture {
     let master = InstrumentMaster {
         options: [
             chain("NIFTY", 24_000, 26_000, 100, 100_000),
@@ -104,8 +111,13 @@ fn fixture(prices: &[(&str, i64)]) -> Fixture {
         })
         .collect();
 
-    let (state, report) =
-        MarketState::build(&built, &resolution.resolved, &spot_units, STRIKES_PER_SIDE);
+    let (state, report) = MarketState::build(
+        &built,
+        &resolution.resolved,
+        &spot_units,
+        STRIKES_PER_SIDE,
+        held,
+    );
     Fixture { state, report }
 }
 
@@ -1178,4 +1190,64 @@ fn a_recycled_buffer_that_missed_a_capture_still_publishes_every_update() {
          this book, and must not publish it as never received"
     );
     assert_eq!(published.depth, depth_of(&newer, id).depth);
+}
+
+fn expiring_today(strike: i64, option_type: OptionType, id: i32) -> OptionContract {
+    OptionContract {
+        expiry: AS_OF.to_owned(),
+        ..contract("NIFTY", strike, option_type, id)
+    }
+}
+
+#[test]
+fn a_held_box_outside_the_entry_ladders_is_subscribed_priced_and_never_offered_for_entry() {
+    let held = [
+        expiring_today(24_000, OptionType::Call, 900_001),
+        expiring_today(24_500, OptionType::Call, 900_002),
+        expiring_today(24_500, OptionType::Put, 900_003),
+        expiring_today(24_000, OptionType::Put, 900_004),
+    ];
+    let mut built = fixture_holding(&[("NIFTY", 25_000)], &held);
+    let in_band = nifty_call(&built.state, 25_100);
+    let ladder_legs = built.state.contracts() - held.len();
+    assert_eq!(built.report.retained, 4);
+    assert!(
+        built
+            .state
+            .option_subscriptions()
+            .iter()
+            .any(|subscription| subscription.security_id == "900001"),
+        "a retained contract is in the subscription, or the feed never prices it"
+    );
+
+    built.state.begin_generation();
+    for id in [900_001, 900_002, 900_003, 900_004] {
+        let frame = decode_frame(&full(id, 12.5, 12.0, 1_500));
+        built.state.apply_frame(&frame, 10_000, &mut Vec::new());
+    }
+    let mut snapshot = EvaluationSnapshot::empty();
+    built.state.capture_into(&mut snapshot, 20_000);
+    let legs = crate::watcher::monitor::locate(&snapshot, [900_001, 900_002, 900_003, 900_004])
+        .expect("the monitor finds every leg of the held box by its security id");
+
+    assert!(legs.iter().all(|at| snapshot.contracts[*at].book_live));
+    assert!(legs.iter().all(|at| *at >= ladder_legs));
+    assert!(
+        snapshot.underlyings.iter().all(|underlying| underlying
+            .strikes
+            .iter()
+            .all(|slot| !legs.contains(&slot.call) && !legs.contains(&slot.put))),
+        "no strike window reaches a retained contract, so the selector can never offer it"
+    );
+    assert_eq!(built.state.coverage().unrouted, 0);
+
+    let doubled = fixture_holding(
+        &[("NIFTY", 25_000)],
+        &[contract("NIFTY", 25_100, OptionType::Call, in_band)],
+    );
+    assert_eq!(
+        doubled.report.retained, 0,
+        "a held leg already in its ladder is subscribed once, not twice"
+    );
+    assert_eq!(doubled.report.duplicate_routes, 0);
 }

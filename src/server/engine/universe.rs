@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::Result;
 
@@ -91,6 +91,7 @@ pub(super) async fn build_option_universe(
         &catalog.spots,
         &by_chain,
         band::STRIKES_PER_SIDE,
+        &catalog.held,
     );
     let legs = market.contracts();
     if legs == 0 {
@@ -112,8 +113,9 @@ pub(super) async fn build_option_universe(
     let total = spots + legs;
     let messages = spots.div_ceil(MAX_PER_MESSAGE) + legs.div_ceil(MAX_PER_MESSAGE);
     let detail = format!(
-        "{} legs across {} of {} chains; {total} instruments in {messages} messages",
-        report.legs, report.priced, report.chains
+        "{} legs across {} of {} chains, {} retained for boxes still held; {total} instruments \
+         in {messages} messages",
+        report.legs, report.priced, report.chains, report.retained
     );
     engine.stage_done(Stage::AtmBand, detail.clone());
     engine.set_option_universe(legs, total, messages);
@@ -177,6 +179,23 @@ pub(super) async fn build_option_universe(
     Some(market)
 }
 
+fn unpriceable(engine: &EngineState, missing: &[i32]) {
+    let detail = format!(
+        "{} contract(s) of boxes still held are not in today's instrument master, so the feed \
+         cannot price them and no exit or unwind can be sent for them: {missing:?}",
+        missing.len()
+    );
+    eprintln!("{detail}");
+    engine.note(EventKind::Problem, detail.clone());
+    Notice::problem(
+        Topic::Universe,
+        "a held box has contracts today's universe cannot subscribe",
+    )
+    .error(detail)
+    .next("close or reconcile those legs by hand in the Dhan terminal; the engine cannot see them")
+    .send();
+}
+
 fn unparsed(as_of: &str, detail: String) {
     Notice::problem(
         Topic::Universe,
@@ -192,6 +211,7 @@ pub(crate) async fn load_universe(
     engine: &EngineState,
     as_of: &str,
     pacer: &Pacer,
+    held: &BTreeSet<i32>,
 ) -> Result<Catalog> {
     engine.stage_begin(Stage::InstrumentDownload);
     engine.record_rest_call();
@@ -253,8 +273,13 @@ pub(crate) async fn load_universe(
         .map_or(DECIDED_MIN_DAYS_TO_EXPIRY, |profile| {
             profile.selector.min_days_to_expiry
         });
-    match build_catalog(&master, as_of, trading_days, engine.holidays()) {
+    match build_catalog(&master, as_of, trading_days, engine.holidays())
+        .map(|catalog| catalog.retaining(&master, held))
+    {
         Ok(catalog) => {
+            if !catalog.report.held_missing.is_empty() {
+                unpriceable(engine, &catalog.report.held_missing);
+            }
             engine.stage_done(
                 Stage::SpotMasterList,
                 format!(

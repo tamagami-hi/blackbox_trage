@@ -60,4 +60,5 @@ pub(crate) struct UniverseReport {
     pub(crate) short: Vec<(UnderlyingKey, usize)>,
     pub(crate) unroutable: usize,
     pub(crate) duplicate_routes: usize,
+    pub(crate) retained: usize,
 }

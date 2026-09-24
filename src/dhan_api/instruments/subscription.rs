@@ -3,7 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use anyhow::{Result, bail};
 
 use super::band;
-use super::master::{ChainKind, InstrumentMaster, SpotKind, UnderlyingKey};
+use super::master::{
+    ChainKind, InstrumentMaster, OptionContract, SpotKind, UnderlyingKey, security_id_of,
+};
 use super::segments::ExchangeSegment;
 use super::spot::{SpotInstrument, resolve_spots};
 use crate::market::calendar::{self, Holidays};
@@ -64,6 +66,7 @@ pub(crate) struct CatalogReport {
     pub(crate) inconsistent_ladders: usize,
     pub(crate) earliest_expiry: String,
     pub(crate) min_days_to_expiry: u32,
+    pub(crate) held_missing: Vec<i32>,
 }
 
 #[derive(Clone, Debug)]
@@ -71,10 +74,34 @@ pub(crate) struct Catalog {
     pub(crate) spot: Pool,
     pub(crate) spots: BTreeMap<UnderlyingKey, SpotInstrument>,
     pub(crate) ladders: BTreeMap<UnderlyingKey, band::Ladder>,
+    pub(crate) held: Vec<OptionContract>,
     pub(crate) report: CatalogReport,
 }
 
 impl Catalog {
+    pub(crate) fn retaining(mut self, master: &InstrumentMaster, held: &BTreeSet<i32>) -> Self {
+        self.held = master
+            .options
+            .iter()
+            .filter(|contract| is_subscribed_segment(contract.segment))
+            .filter(|contract| {
+                security_id_of(&contract.security_id).is_some_and(|id| held.contains(&id))
+            })
+            .cloned()
+            .collect();
+        self.report.held_missing = held
+            .iter()
+            .copied()
+            .filter(|id| {
+                !self
+                    .held
+                    .iter()
+                    .any(|contract| security_id_of(&contract.security_id) == Some(*id))
+            })
+            .collect();
+        self
+    }
+
     pub(crate) fn planned_total(&self) -> usize {
         self.spot.len() + self.report.band_legs
     }
@@ -159,6 +186,7 @@ pub(crate) fn build_catalog(
         },
         spots: resolution.resolved,
         ladders,
+        held: Vec::new(),
         report: CatalogReport {
             as_of: as_of.to_owned(),
             index_underlyings,
@@ -171,6 +199,7 @@ pub(crate) fn build_catalog(
             inconsistent_ladders,
             earliest_expiry: earliest,
             min_days_to_expiry: trading_days,
+            held_missing: Vec::new(),
         },
     };
 

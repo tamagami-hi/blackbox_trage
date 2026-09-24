@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::boxes::{
     BoxRecord, BoxState, ExitAttempt, Refusal, UnwindAttempt, check_legs, exit_credit, fault_of,
@@ -48,6 +48,13 @@ impl Book {
     pub(crate) fn unresolved(&self) -> impl Iterator<Item = &BoxRecord> {
         self.iter()
             .filter(|held| held.state != BoxState::Open && held.state.holds_exposure())
+    }
+
+    pub(crate) fn held_security_ids(&self) -> BTreeSet<i32> {
+        self.iter()
+            .filter(|held| held.state.holds_exposure())
+            .flat_map(|held| held.legs.iter().map(|leg| leg.intent.security_id))
+            .collect()
     }
 
     pub(crate) fn realised_log(&self) -> Vec<(i64, Money)> {

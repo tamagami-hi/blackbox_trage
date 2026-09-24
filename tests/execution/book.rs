@@ -777,3 +777,30 @@ fn every_realised_result_is_logged_with_the_moment_it_became_final() {
         "nor has one that still holds a residual"
     );
 }
+
+#[test]
+fn every_leg_of_a_box_still_holding_exposure_is_held_and_a_closed_box_holds_none() {
+    let every_leg = std::collections::BTreeSet::from(crate::execution::support::SECURITY_IDS);
+    assert_eq!(opened().held_security_ids(), every_leg);
+
+    let mut book = closing();
+    assert_eq!(
+        book.held_security_ids(),
+        every_leg,
+        "a box between its exit fills and its settlement still needs a price"
+    );
+
+    let settle = record(
+        999,
+        Event::Settled(Settled {
+            intent: INTENT.to_owned(),
+            reason: ExitReason::EdgeConverged,
+            exit_credit_units: exit_credit_units(),
+            charges_incurred_units: 35_000_000,
+            realised_net_units: exit_credit_units() - filled_debit_units() - 35_000_000,
+        }),
+    );
+    book.apply(&settle).expect("the settlement lands");
+
+    assert!(book.held_security_ids().is_empty());
+}

@@ -22,7 +22,13 @@ fn paced() -> Result<Pacer> {
 pub(crate) async fn catalog_only() -> Result<()> {
     let engine = EngineState::new();
     let as_of = crate::market::ist_today()?;
-    let catalog = engine::load_universe(&engine, &as_of, &paced()?).await?;
+    let catalog = engine::load_universe(
+        &engine,
+        &as_of,
+        &paced()?,
+        &std::collections::BTreeSet::new(),
+    )
+    .await?;
     report::report_catalog(&catalog);
     let path = crate::dhan_api::instruments::write_master_list(&catalog, &as_of).await?;
     println!("Subscription master list written to {}", path.display());
