@@ -94,13 +94,17 @@ pub(crate) fn walk(depth: &Depth, side: Side, quantity: Quantity) -> Option<Side
 }
 
 pub(crate) fn touch(depth: &Depth, side: Side, quantity: Quantity) -> Option<SideSummary> {
-    let resting = match side {
-        Side::Buy => depth[0].ask,
-        Side::Sell => depth[0].bid,
-    };
+    let (level, resting) = depth
+        .iter()
+        .map(|entry| match side {
+            Side::Buy => entry.ask,
+            Side::Sell => entry.bid,
+        })
+        .enumerate()
+        .find(|(_, resting)| resting.is_available())?;
     let price = Price::from_units(resting.price_units?)?;
     let mut allocations = [None; DEPTH_LEVELS];
-    allocations[0] = Some(Fill { price, quantity });
+    allocations[level] = Some(Fill { price, quantity });
 
     Some(SideSummary {
         side,

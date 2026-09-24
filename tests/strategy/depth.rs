@@ -183,3 +183,43 @@ fn a_reversed_side_is_its_opposite_and_reverses_back() {
     assert_eq!(Side::Sell.reversed(), Side::Buy);
     assert_eq!(Side::Buy.reversed().reversed(), Side::Buy);
 }
+
+#[test]
+fn the_touch_is_the_best_real_quote_and_ignores_the_depth_behind_it() {
+    let depth = book(
+        [
+            side(price_units(100), 0),
+            side(price_units(99), 5),
+            side(price_units(98), 500),
+            absent(),
+            absent(),
+        ],
+        [
+            side(price_units(101), 1),
+            side(price_units(110), 500),
+            absent(),
+            absent(),
+            absent(),
+        ],
+    );
+
+    let buy = touch(&depth, Side::Buy, quantity(50)).expect("the ask has a quote");
+    assert_eq!(buy.worst_price.units(), price_units(101));
+    assert_eq!(
+        buy.turnover,
+        Money::from_rupees(50 * 101),
+        "quantity awareness off prices the whole quantity at the best ask, one lot or not"
+    );
+    assert_eq!(buy.levels_used(), 1);
+
+    let sell = touch(&depth, Side::Sell, quantity(50)).expect("a bid is quoted");
+    assert_eq!(
+        sell.worst_price.units(),
+        price_units(99),
+        "a priced level with no quantity is a cleared level, not the best bid"
+    );
+
+    let empty = book([absent(); 5], [side(price_units(101), 0); 5]);
+    assert!(touch(&empty, Side::Sell, quantity(1)).is_none());
+    assert!(touch(&empty, Side::Buy, quantity(1)).is_none());
+}
