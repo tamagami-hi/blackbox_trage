@@ -80,9 +80,57 @@ margin, and only after the broker has confirmed the box.
   - A leg the broker rejects rewinds the box at once, with no threshold.
   - Margin stays reserved until the Executioner confirms the box is flat.
   - The closing race uses the same three sources, with the thresholds off.
+- **Failed-leg retry during an entry** (operator, 2026-09-25). It is the one exception to
+  "a rejected leg rewinds at once", and it is described in §3a.
 - **Rate limits.** Orders are paced at 10/s, 250/min, 1,000/h and 7,000/day. A slicing
   call is metered as one request, and each child order counts against daily capacity.
   Freeze quantity comes from the instrument master.
+
+## 3a. Retrying a leg that could not fill
+
+**What Dhan documents** (read 2026-09-25 from dhanhq.co/docs/v2):
+- Order statuses: `TRANSIT` (did not reach the exchange), `PENDING`, `REJECTED` (by
+  broker or exchange), `CANCELLED` (by user), `PART_TRADED`, `TRADED` and `EXPIRED`.
+- Order reads carry `omsErrorCode` and `omsErrorDescription` ("in case the order is
+  rejected or failed"). The order WebSocket carries `ReasonDescription` ("order rejection
+  reason"), and a leg's `TradedQty` and `RemainingQuantity`.
+- The API's own error envelope uses codes `DH-901` to `DH-910`.
+- Dhan does **not** list which `omsErrorCode` values mean "cannot be filled". Those are
+  captured live (§7) before the classifier widens.
+
+**When a leg counts as failed to fill.** While a box's entry is still open, a leg reaches
+a terminal state with less than its full quantity filled:
+
+| outcome | retryable? |
+| --- | --- |
+| `EXPIRED`, filled below quantity (an IOC or DAY order that ended unfilled) | yes |
+| `CANCELLED` that the engine did not request | yes |
+| `REJECTED` whose `omsErrorCode` / `ReasonDescription` is on the confirmed "could not fill" list (price band, no liquidity); the list is empty until the live capture fills it | yes, once listed |
+| any other `REJECTED`: margin, RMS, account, instrument, static IP | no: rewind at once |
+| `DH-901`, `DH-902`, `DH-903`, `DH-905`, `DH-906`, `DH-907` on placement | no: rewind at once |
+| `DH-904` rate limit | yes, once the pacer grants again |
+| `DH-908`, `DH-909`, a timeout, or `TRANSIT` with no later state | **never retried blind**: the first order may exist, so it is read over REST by correlation id first, and treated as unknown until it is |
+
+**When the retry happens.** The box's net is recomputed from the confirmed fills of the
+filled legs and the current book for the failed legs, priced at a fresh walked limit. If
+that net is at least `execution.retry_percent` of the expected net at the signal, only the
+failed legs' unfilled quantity is placed again. With ₹1,000 expected, a 90% retry share
+retries while the box would still earn ₹900.
+
+- The retry share sits above the poll share, which sits above the rewind share. With the
+  operator's numbers that is 90 > 80 > 10.
+- Each retry is a new order with its own correlation id (the attempt number is part of
+  it). It is journaled like any leg, deduplicated by cumulative state, and paced at
+  `Critical`.
+- Retries are capped by `execution.retry_attempts` per leg, an operator-set profile
+  setting with no invented default.
+- If the recomputed net falls below the retry share, or the attempts run out, the box
+  rewinds: working remainders are cancelled and filled legs reversed.
+- Margin stays reserved throughout.
+- The retry lives in the shared lifecycle, so paper exercises it too: a paper leg that
+  cannot fill at its limit is retried at the new touch under the same rule.
+- It applies to entries only. Exits keep today's rule: a processed attempt that is still
+  open is signalled afresh.
 
 ## 4. Position decisions (built in Phase 2)
 
@@ -152,6 +200,13 @@ lists them). Each guard is proven by reinstating its bug.
 - G4.4 Enforce the two thresholds and the rejection rewind (§3). Establishment, abort and
   rewind reuse `finish_entry` and `finish_exit`.
 - G4.5 `live_execution_built` stays `false`.
+- G4.6 The failed-leg retry of §3a:
+  - a classifier over status, `omsErrorCode` / `ReasonDescription` and the `DH-9xx` codes;
+  - the recomputed-net check against `execution.retry_percent`;
+  - the attempt cap `execution.retry_attempts`, validated so that retry > poll > rewind;
+  - console fields for both settings;
+  - tests for every row of §3a's table, including "a network error is never retried
+    blind".
 
 **Phase 5 — margin truth**
 - G5.1 The exact pre-trade margin stage.
@@ -170,6 +225,7 @@ lists them). Each guard is proven by reinstating its bug.
 | 13 | MARKET/IOC on thin far strikes | only if those entry paths are ever enabled |
 | 17 | The multi-margin keys against the live server | one authenticated call |
 | 18 | Does `totalMargin` include premium? | one call on a long box |
+| 3a | The exact `omsErrorCode` / `ReasonDescription` values Dhan returns when a leg cannot fill (price band, no liquidity, IOC unfilled) | the one-lot capture, plus one deliberately unfillable IOC leg |
 | 14 | The whitelisted IPv4 is the trading box's egress IP | manual, on Dhan's dashboard |
 
 `live_execution_built` becomes `true` only after all of these:
@@ -189,5 +245,7 @@ operator's separate act.
 - **The `/dhan` Bypass application** for `console.gtsalgoresearch.online` is the
   operator's to create in Cloudflare Access. Until it exists, Dhan's consent and postbacks
   to that box stop at the Access login.
+- **The retry settings.** `execution.retry_percent` (90 in the operator's example) and
+  `execution.retry_attempts` need the operator's values. Neither gets a default.
 - **algo_engine_2's `DATABASE_URL` is empty.** The operator authorised the fix for the
   06:30 run on 2026-09-25.
