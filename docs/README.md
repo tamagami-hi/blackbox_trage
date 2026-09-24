@@ -14,6 +14,7 @@ handoff first, then the `git log` bodies, then the plan, then `README.md`.
 | [stage-flow-pools-and-latency-universe.md](plans/stage-flow-pools-and-latency-universe.md) | The operator's stage flow evaluated against the code: the evaluation, in-flight and tracking pools, the edge cases, the latency universe by stage, and the Trade Telemetry layout. Amends one sentence of the plan's §9. |
 | [telegram-notices.md](plans/telegram-notices.md) | Telegram's limits and where they are enforced, the pacer and batching, the message shape, and the catalogue of which events notify. |
 | [margin-sense-rotation-and-admission.md](plans/margin-sense-rotation-and-admission.md) | Supersedes §9 of the plan. Read its §4 before touching `src/margin/`. |
+| [live-order-cycle.md](plans/live-order-cycle.md) | The live order cycle in one place: the operator's execution, position and margin decisions of 2026-09-25, the flow, the Phase 3–5 build plan and the live unlock gate. |
 | [dhan-order-execution-api.md](plans/dhan-order-execution-api.md) | The order API reference; §8 lists what only a live one-lot trial can settle. |
 | [websocket-market-data-and-option-state.md](plans/websocket-market-data-and-option-state.md) | The feed, the retained option state, and the verified protocol facts. |
 | `plans/assets/Pasted image.png` | The operator's blueprint: a skeleton only, never built from. |

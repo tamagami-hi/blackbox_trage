@@ -25,6 +25,8 @@ Other live references in `docs/plans/`:
   edge cases, the latency universe by stage, the Trade Telemetry layout.
 - `margin-sense-rotation-and-admission.md`: supersedes §9 of the plan. Read its §4 itself
   before touching `src/margin/`.
+- `live-order-cycle.md`: the live order cycle in one place, with the operator's decisions,
+  the flow, the Phase 3–5 build plan and the unlock gate. Read it before any live work.
 - `dhan-order-execution-api.md`: the order API reference. §8 lists the questions only a live
   one-lot trial can settle.
 - `websocket-market-data-and-option-state.md`: the feed and the retained option state.
