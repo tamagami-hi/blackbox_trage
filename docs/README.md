@@ -23,12 +23,15 @@ handoff first, then the `git log` bodies, then the plan, then `README.md`.
 
 An earlier TypeScript system. Its entry and exit formulas, charge heads and exit-reason
 priority are what this engine's arithmetic was checked against; its storage, endpoints
-and gates are not migration targets. Frozen, apart from links to files not kept here;
-their source-map links point into that system's own repositories, `Cal_Spread` and
-`Cal_Spread_Backend`, which are not part of this one.
+and gates are not migration targets. The earlier documents remain frozen, apart from
+links to files not kept here; their source-map links point into that system's own
+repositories, `Cal_Spread` and `Cal_Spread_Backend`, which are not part of this one.
+The dated repository comparison separately records how the GAR and Cal implementations
+differ; it does not change this Rust engine's specification.
 
 | document | why it is kept |
 | --- | --- |
+| [box-entry-exit-repository-comparison.md](arbitrage-engine/box-entry-exit-repository-comparison.md) | Source-verified GAR versus Cal entry/exit formulas, conditions, defaults, differences and worked examples, reviewed 2026-09-24. |
 | [box-arbitrage.md](arbitrage-engine/box-arbitrage.md) | Entry and exit strategy, exit-reason priority; cited by the plan and the websocket document. |
 | [market-data-calculations-and-margin.md](arbitrage-engine/market-data-calculations-and-margin.md) | Where the rate card came from; cited by the handoff and the plan. |
 | [ARBITRAGE_ALGO.md](arbitrage-engine/ARBITRAGE_ALGO.md) | A worked explanation of the maths. Skip it unless the operator asks. |
