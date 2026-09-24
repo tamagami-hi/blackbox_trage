@@ -215,6 +215,7 @@ impl EngineState {
                 in_flight_unwinds: stats.in_flight_unwinds,
                 in_flight_margin: stats.in_flight_margin.map(format_rupees),
                 duplicate_in_flight: stats.duplication.in_flight,
+                duplicate_underlying_held: stats.duplication.underlying_held,
                 exits_held: stats.exits_held,
                 commands_dropped: stats.commands_dropped,
                 past_close_by: stats.past_close_by,

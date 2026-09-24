@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use super::summaries::Arm;
-use crate::control::profiles::{Band, ExitFloor, Profile};
+use crate::control::profiles::{Band, Duplication, ExitFloor, Profile};
 use crate::margin::cache::Product;
 use crate::strategy::box_math::{Direction, EntryBudgets, ExitPolicy, FloorBasis};
 use crate::strategy::fees::RateCard;
@@ -19,6 +19,7 @@ pub(crate) struct WatcherConfig {
     pub(crate) long_enabled: bool,
     pub(crate) short_enabled: bool,
     pub(crate) quantity_aware: bool,
+    pub(crate) duplication: Duplication,
     pub(crate) product: Product,
     pub(crate) close_by_minute: i64,
     pub(crate) expiry_safety_minutes: i64,
@@ -79,6 +80,7 @@ impl WatcherConfig {
             long_enabled: watcher.long_boxes,
             short_enabled: watcher.short_boxes,
             quantity_aware: watcher.quantity_aware,
+            duplication: watcher.duplication,
             product: Product::of(profile.execution.product),
             close_by_minute: profile.execution.close_by_ist_minute,
             expiry_safety_minutes: exits.expiry_safety_minutes,

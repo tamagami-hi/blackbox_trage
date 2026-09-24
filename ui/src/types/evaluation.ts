@@ -67,6 +67,7 @@ export interface WatcherView {
   in_flight_unwinds: number;
   in_flight_margin: string | null;
   duplicate_in_flight: number;
+  duplicate_underlying_held: number;
   exits_held: number;
   commands_dropped: number;
   past_close_by: boolean;

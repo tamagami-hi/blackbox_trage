@@ -94,3 +94,24 @@ fn a_closed_line_queues_nothing_and_holds_nothing() {
     assert_eq!(flight.commands, 0);
     assert_eq!(flight.margin, Some(Money::ZERO));
 }
+
+#[test]
+fn an_underlying_is_named_by_the_symbol_before_the_first_bar_only() {
+    assert!(names_underlying("NIFTY|2026-10-29|1|2|long", "NIFTY"));
+    assert!(
+        !names_underlying("NIFTYNXT50|2026-10-29|1|2|long", "NIFTY"),
+        "a symbol that merely starts the same is another underlying"
+    );
+    assert!(
+        !names_underlying("NIFTY", "NIFTY"),
+        "a bare symbol is not a box key"
+    );
+
+    let (line, _queue) = CommandLine::new(8);
+    let queued = entry();
+    let key = queued.key().to_owned();
+    assert!(matches!(line.send(queued), Sent::Queued(_)));
+    let symbol = key.split('|').next().expect("a symbol");
+    assert!(line.in_flight(0).holds_underlying(symbol));
+    assert!(!line.in_flight(0).holds_underlying("ANOTHER"));
+}

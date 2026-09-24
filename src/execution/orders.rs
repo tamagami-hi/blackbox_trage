@@ -195,6 +195,12 @@ impl Exposure {
         self.live_keys.contains(box_key)
     }
 
+    pub(crate) fn holds_underlying(&self, symbol: &str) -> bool {
+        self.live_keys
+            .iter()
+            .any(|key| super::line::names_underlying(key, symbol))
+    }
+
     pub(crate) fn exposed(&self) -> bool {
         !self.positions.is_empty() || !self.residual.is_empty()
     }

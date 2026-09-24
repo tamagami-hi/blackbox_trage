@@ -173,10 +173,10 @@ export const EntryControls = memo(function EntryControls() {
       <Group label="Admission">
         <Choice<Duplication>
           label="duplication"
-          hint="Whether several distinct boxes may be open on one underlying, or only the best one."
+          hint="One box per underlying, the one with the highest expected net (the most profit after every charge, slippage allowance and the safety buffer). While a box on that underlying is open, closing, unwinding or in flight, no other box on it is entered."
           value={watcher.duplication}
           options={[
-            { value: "highest_expected_net", label: "highest expected net" },
+            { value: "highest_expected_net", label: "one per underlying, max profit" },
             {
               value: "multiple_per_underlying",
               label: "multiple per underlying",

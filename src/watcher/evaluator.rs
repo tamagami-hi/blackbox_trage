@@ -4,6 +4,7 @@ use super::config::WatcherConfig;
 use super::monitor::ExitSignal;
 use super::pairs::{pair_contract_ids, pair_leg_indices, pair_legs, price_pair};
 use super::summaries::{Arm, StrikeSummary, summarise};
+use crate::control::profiles::Duplication;
 use crate::execution::line::InFlight;
 use crate::execution::orders::Exposure;
 use crate::margin::admission::{Blocked, Headroom, Reservations, admit};
@@ -161,6 +162,7 @@ pub(crate) struct AdmissionState<'state> {
 pub(crate) struct DuplicationCounts {
     pub(crate) already_live: usize,
     pub(crate) in_flight: usize,
+    pub(crate) underlying_held: usize,
 }
 
 pub(crate) fn evaluate(
@@ -328,10 +330,15 @@ pub(crate) fn evaluate(
 
         if let Some((proposal, required)) = best {
             let box_id = proposal.box_id();
+            let one_per_underlying = config.duplication == Duplication::HighestExpectedNet;
+            let underlying_held = live.holds_underlying(&proposal.symbol)
+                || admission.in_flight.holds_underlying(&proposal.symbol);
             if live.is_live(&box_id) {
                 outcome.duplication.already_live += 1;
             } else if admission.in_flight.holds_entry(&box_id) {
                 outcome.duplication.in_flight += 1;
+            } else if one_per_underlying && underlying_held {
+                outcome.duplication.underlying_held += 1;
             } else if headroom.reserve_for_proposal(required) {
                 outcome.admission.admitted += 1;
                 outcome.proposals.push(proposal);

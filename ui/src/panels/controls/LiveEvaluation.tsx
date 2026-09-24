@@ -97,6 +97,10 @@ function InFlight({ watcher }: { watcher: WatcherView }) {
           ["exits queued", String(watcher.in_flight_exits)],
           ["unwinds queued", String(watcher.in_flight_unwinds)],
           ["proposals held back as already sent", String(watcher.duplicate_in_flight)],
+          [
+            "proposals held back, underlying already holds a box",
+            String(watcher.duplicate_underlying_held),
+          ],
           ["exit signals held back as already sent", String(watcher.exits_held)],
           ["commands dropped on a full queue", String(watcher.commands_dropped)],
         ]}

@@ -76,6 +76,10 @@ impl InFlight {
         self.entries.contains(box_key)
     }
 
+    pub(crate) fn holds_underlying(&self, symbol: &str) -> bool {
+        self.entries.iter().any(|key| names_underlying(key, symbol))
+    }
+
     pub(crate) fn holds_exit(&self, intent: &str) -> bool {
         self.exits.contains(intent)
     }
@@ -159,6 +163,12 @@ pub(crate) fn detached() -> CommandLine {
     let (line, queue) = CommandLine::new(1);
     drop(queue);
     line
+}
+
+pub(crate) fn names_underlying(box_key: &str, symbol: &str) -> bool {
+    box_key
+        .split_once('|')
+        .is_some_and(|(underlying, _)| underlying == symbol)
 }
 
 #[cfg(test)]

@@ -348,3 +348,39 @@ fn an_unreadable_history_stops_entries_only_when_the_budget_follows_it() {
         assert_eq!(watcher.budget().authoritative().is_some(), !follows);
     }
 }
+
+#[test]
+fn a_second_box_on_an_underlying_that_holds_one_is_not_entered() {
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    let mut first = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        generous_margin_settings(),
+        running(),
+        nothing_exposed(),
+        crate::execution::line::detached(),
+    );
+    funded(&mut first, &base, &selector);
+    let proposed = first.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+    let symbol = proposed.proposals[0].symbol.to_string();
+    let other_box = format!("{symbol}|{}|1|2|long", proposed.proposals[0].expiry);
+
+    let (_published, exposure) = exposed(Vec::new(), &[other_box.as_str()]);
+    let mut held = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        generous_margin_settings(),
+        running(),
+        exposure,
+        crate::execution::line::detached(),
+    );
+    funded(&mut held, &base, &selector);
+    let second = held.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+
+    assert!(
+        second.proposals.is_empty(),
+        "{symbol} already holds {other_box}, and max profit per underlying means one box"
+    );
+    assert_eq!(second.duplication.underlying_held, 1);
+    assert_eq!(second.duplication.already_live, 0);
+    assert_eq!(second.reserved_this_pass, Money::ZERO);
+}

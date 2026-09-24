@@ -327,6 +327,7 @@ pub(crate) struct WatcherView {
     pub(crate) in_flight_unwinds: usize,
     pub(crate) in_flight_margin: Option<String>,
     pub(crate) duplicate_in_flight: usize,
+    pub(crate) duplicate_underlying_held: usize,
     pub(crate) exits_held: usize,
     pub(crate) commands_dropped: u64,
     pub(crate) past_close_by: bool,
