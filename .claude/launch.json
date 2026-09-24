@@ -4,8 +4,22 @@
     {
       "name": "console",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "--prefix", "ui"],
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "ui"
+      ],
       "port": 5179
+    },
+    {
+      "name": "sandbox",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "h=$(mktemp -d \"${TMPDIR:-/tmp}/blackbox-sandbox-XXXXXX\") && mkdir -p \"$h/ui\" && ln -s \"$PWD/ui/dist\" \"$h/ui/dist\" && exec env -i PATH=\"$PATH\" HOME=\"$HOME\" BLACKBOX_HOME=\"$h\" BLACKBOX_HTTP_ADDR=127.0.0.1:18181 ./target/debug/blackbox_trage"
+      ],
+      "port": 18181
     }
   ]
 }

@@ -50,5 +50,20 @@ describe("the activity log", () => {
       expect(screen.getByText("nothing yet this session")).toBeInTheDocument();
     });
     expect(view.container.querySelector(".log-days")).toBeNull();
+    expect(screen.getByText("no journal days on disk yet")).toBeInTheDocument();
+  });
+
+  it("puts today's live log on the left and the day-by-day history on the right", async () => {
+    vi.spyOn(api, "activity").mockResolvedValue({ days: days(2), retention_days: 7 });
+
+    const view = render(<ActivityLog />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/2026-09-22/)).toBeInTheDocument();
+    });
+    const halves = view.container.querySelectorAll(".log-split > section");
+    expect(halves).toHaveLength(2);
+    expect(halves[0]?.textContent).toContain("Today, as it happens");
+    expect(halves[1]?.querySelectorAll(".log-day")).toHaveLength(2);
   });
 });

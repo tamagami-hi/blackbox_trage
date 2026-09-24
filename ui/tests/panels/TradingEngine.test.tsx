@@ -71,7 +71,7 @@ describe("the arbitrage engine panel", () => {
       useEngine.setState({ snapshot: snapshot() });
     });
     render(<TradingEngine />);
-    expect(screen.getByText("none applied, so nothing is evaluated")).toBeInTheDocument();
+    expect(screen.getByText("none applied")).toBeInTheDocument();
   });
 
   it("states the realised net against the budget, and refuses a missing budget", () => {

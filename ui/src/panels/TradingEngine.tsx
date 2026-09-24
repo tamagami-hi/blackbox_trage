@@ -30,7 +30,7 @@ export function armed(stages: StageView[]): boolean {
 
 export function configuration(profile: SavedProfile | null): Row[] {
   if (profile === null) {
-    return [["profile", "none applied, so nothing is evaluated"]];
+    return [["profile", "none applied"]];
   }
   const { watcher, selector, margin, exits } = profile;
   return [
@@ -81,7 +81,7 @@ export function telemetry(
     ["partial", formatInteger(execution.unresolved_boxes + execution.awaiting_unwind)],
     ["missed", formatInteger(missed.distinct)],
     ["success rate", successRate(execution)],
-    ["box vs broker", mode === "live" ? "compared on each fill" : "paper: no broker to compare"],
+    ["box vs broker", mode === "live" ? "per fill" : "n/a in paper"],
   ];
 }
 

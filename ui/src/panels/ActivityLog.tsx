@@ -132,48 +132,61 @@ export const ActivityLog = memo(function ActivityLog() {
         )
       }
     >
-      {days.length === 0 ? null : (
-        <div className="log-days">
-          {days.map((day) => (
-            <Day key={day} day={day} />
-          ))}
-        </div>
-      )}
-
-      <div className="log-scroll">
-        <table className="log-table">
-          <thead>
-            <tr>
-              <th>time</th>
-              <th>type</th>
-              <th>context</th>
-            </tr>
-          </thead>
-          <tbody>
-            {live.length === 0 ? (
-              <tr>
-                <td colSpan={3} className="muted">
-                  nothing yet this session
-                </td>
-              </tr>
-            ) : (
-              live.map((event, index) => (
-                <tr key={`${event.at_ms}-${index}`} data-severity={event.severity}>
-                  <td>{formatClock(event.at_ms)}</td>
-                  <td>
-                    <span
-                      className="log-type"
-                      data-severity={event.severity as ActivitySeverity}
-                    >
-                      {event.severity}
-                    </span>
-                  </td>
-                  <td>{event.text}</td>
+      <div className="log-split">
+        <section aria-labelledby="log-today">
+          <h3 id="log-today" className="log-heading">
+            Today, as it happens
+          </h3>
+          <div className="log-scroll">
+            <table className="log-table">
+              <thead>
+                <tr>
+                  <th>time</th>
+                  <th>type</th>
+                  <th>context</th>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              </thead>
+              <tbody>
+                {live.length === 0 ? (
+                  <tr>
+                    <td colSpan={3} className="muted">
+                      nothing yet this session
+                    </td>
+                  </tr>
+                ) : (
+                  live.map((event, index) => (
+                    <tr key={`${event.at_ms}-${index}`} data-severity={event.severity}>
+                      <td>{formatClock(event.at_ms)}</td>
+                      <td>
+                        <span
+                          className="log-type"
+                          data-severity={event.severity as ActivitySeverity}
+                        >
+                          {event.severity}
+                        </span>
+                      </td>
+                      <td>{event.text}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section aria-labelledby="log-days">
+          <h3 id="log-days" className="log-heading">
+            Day by day
+          </h3>
+          {days.length === 0 ? (
+            <p className="muted">no journal days on disk yet</p>
+          ) : (
+            <div className="log-days">
+              {days.map((day) => (
+                <Day key={day} day={day} />
+              ))}
+            </div>
+          )}
+        </section>
       </div>
     </Panel>
   );

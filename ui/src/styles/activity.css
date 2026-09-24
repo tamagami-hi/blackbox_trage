@@ -1,0 +1,29 @@
+.log-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.log-split > section {
+  min-width: 0;
+}
+
+.log-heading {
+  margin: 0 0 0.5rem;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.log-split .log-days {
+  max-height: 26rem;
+}
+
+@media (max-width: 900px) {
+  .log-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
