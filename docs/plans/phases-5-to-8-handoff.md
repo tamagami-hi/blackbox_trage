@@ -926,10 +926,88 @@ Each commit body gives the reasoning and the evidence. This is the map.
 | `f73359c`, `e98527e` | **Consolidation.** One security-id parser, `ProductKind` in place of a mirror enum, one money formatter, one IST clock in the console, and one clamp for every signed wait. |
 | `4ea9540` | **Feed.** A capture held back by the 2 ms floor is flushed on its deadline. An unusable price no longer erases the last good one. |
 
+### Pages for the operator's local agent to read first
+
+The build container's egress proxy blocks `dhan.co`, `knowledge.dhan.co`, `dhanhq.co`,
+`docs.dhanhq.co`, `madefortrade.in` and `core.telegram.org`. So every vendor fact built on
+2026-09-24 came from search summaries and is unverified. A local agent with open network
+should read these pages before the live checks below, because reading costs no order.
+
+For each item:
+- read the page;
+- write the finding into the named document, with the date it was read and a short
+  paraphrase, not a long quote;
+- if the page contradicts the build, change the named constant or rule in its own commit.
+  The page decides, and the commit body says what it said.
+
+1. **Order and API rate limits.** Built as 10/s, 250/min, 1,000/hr and 7,000/day for orders,
+   5/s and 100,000/day for data, 1/s for quotes and 20/s for Non-Trading.
+   - Read: [DhanHQ rate limits](https://docs.dhanhq.co/api/v2/guides/rate-limits),
+     [DhanHQ v2 introduction](https://dhanhq.co/docs/v2/),
+     [Dhan support: API rate limits](https://dhan.co/support/platforms/dhanhq-api/what-are-the-api-rate-limits-for-dhan/),
+     [DhanHQ releases](https://dhanhq.co/docs/v2/releases/).
+   - Confirm the minute and hour order windows, which come from an older reading. Also
+     confirm whether a modify or cancel counts against the 7,000.
+   - Change: the constants at the top of `src/metrics/limits.rs`; `execution::throttle`
+     follows them. Record in §8a of the order document.
+2. **Which category the margin calculator is in.** Built as Non-Trading, labelled
+   `margincalculator-as-non-trading-per-dhan-support-unverified` in `dhan_api/pacing.rs`.
+   - Read: the same rate-limit pages, and [Funds and margin](https://dhanhq.co/docs/v2/funds/).
+   - If the page puts it under orders, move it back in `Bucket::of_margin_calculator`. If
+     the page confirms it, remove `-unverified` from the label. Record in §2 of the margin
+     document.
+3. **The multi-margin request.** Built with `includePosition`, `includeOrder` and a
+   `scripList` of `exchangeSegment`, `transactionType`, `quantity`, `productType`,
+   `securityId`, `price` and `triggerPrice`, with no `orderType`.
+   - Read: [Funds and margin](https://dhanhq.co/docs/v2/funds/), the multi-order section.
+   - Confirm every field name, its type (string or number), and the response shape.
+   - Change: `src/margin/provider.rs`. Record in §2 of the margin document.
+4. **Market orders on stock options.** Built so that a drain on a stock option sends a
+   LIMIT order, never a MARKET one (`exit_order_type` in `src/execution/plan.rs`).
+   - Read:
+     [Dhan: market price protection](https://dhan.co/support/orders-and-positions/order-placement-and-modifications/what-is-market-price-protection-mpp-i-placed-an-order-at-market-price-but-it-was-converted-to-a-limit-order-and-is-now-pending-why-did-this-happen/),
+     [Dhan knowledge base: MPP](https://knowledge.dhan.co/support/solutions/articles/82000911330-what-is-the-mpp-market-price-protection-),
+     [Dhan Risk Management Policy](https://dhan.co/risk-management-policy/),
+     [Dhan: market orders on newly listed stocks](https://dhan.co/support/orders-and-positions/order-rejections/i-am-trying-to-place-a-market-order-but-it-says-market-orders-aren-t-allowed-for-newly-listed-stocks-why/),
+     [Dhan: order rejection FAQs](https://dhan.co/support/orders-and-positions/order-rejections/).
+     Also search MadeForTrade for "market order stock option".
+   - Confirm: whether Dhan blocks market orders on stock options at all; the MPP band for
+     stock options as distinct from index options, which the summaries give as ±5% or 10%;
+     and what a converted order looks like in the order book.
+   - For comparison only:
+     [Zerodha's block](https://support.zerodha.com/category/trading-and-markets/margins/margin-leverage-and-product-and-order-types/articles/what-does-rms-blocked-for-optstk-mkt-mean)
+     and its [bulletin](https://zerodha.com/marketintel/bulletin/52972/).
+   - Record in §8a of the order document. The rule stays unless a Dhan page says market
+     orders on stock options fill without conversion.
+5. **Limit price protection.** Built as a ceiling of 100 on `aggressive_limit_ticks`
+   (`MAX_AGGRESSIVE_LIMIT_TICKS` in `src/control/profiles.rs`), sized so it stays inside
+   the band.
+   - Read:
+     [Dhan: limit price protection](https://dhan.co/support/orders-and-positions/order-placement-and-modifications/what-is-limit-price-protection-lpp/),
+     [Dhan: rejected as out of the LPP range](https://dhan.co/support/orders-and-positions/order-rejections/my-order-was-rejected-with-price-is-out-of-the-current-lpp-range-what-is-lpp-and-how-can-i-fix-this/).
+   - Confirm the band (±40% above ₹50 and ±₹20 below, per the summaries) and whether it
+     differs for stock options.
+   - Record in §8a of the order document.
+6. **Order types on the wire.** Built on the reading that "aggressive limit" is not a Dhan
+   type but a LIMIT priced across the spread.
+   - Read: [Orders](https://dhanhq.co/docs/v2/orders/) and
+     [Annexure](https://dhanhq.co/docs/v2/annexure/).
+   - Confirm the `orderType` values, and whether MARKET on an option needs `price: 0` or
+     no price.
+   - Change: `src/dhan_api/orders/`, if needed. Record in §8a of the order document.
+7. **Telegram's limits.** Built as 20 messages a minute to one group, one a second, and
+   4,096 characters counted in UTF-16 units.
+   - Read: [Bot API `sendMessage`](https://core.telegram.org/bots/api#sendmessage) and
+     [Bot FAQ: limits](https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this).
+   - Change: `MESSAGES_PER_MINUTE` and `MESSAGE_GAP` in `src/telegram/pacing.rs`, and
+     `MAX_MESSAGE_CHARS` in `src/telegram/compose.rs`. Record in the table in §1 of
+     [telegram-notices.md](telegram-notices.md).
+
 ### Live checks for the operator's local agent
 
-None of these can run in the build container: no credentials, and the vendors' pages are
-blocked by its egress proxy. Each says what to look for.
+None of these can run in the build container: there are no credentials, and the vendors'
+pages are blocked by its egress proxy. Each check says what to look for. Read the pages
+above first.
 
 1. **Telegram.** Work through §5 of [telegram-notices.md](telegram-notices.md): the group
    cap, 4,096 against 4,097 characters, 2,048 emoji, and a bad chat id surfacing Telegram's

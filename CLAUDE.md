@@ -47,7 +47,8 @@ how to read them from git history. Do not recreate them.
   carry across days) are built. **Their gates are the operator's to close.**
 - The operator's requests of 2026-09-24 (switches, Telegram, rate limits, dispatch order,
   tracking, duplication) are mapped in §6d of the handoff. That section also lists the
-  live checks only the operator's local agent can run.
+  vendor pages the build container could not read, and the live checks only the
+  operator's local agent can run. Read the pages before the checks.
 - What remains is in §10 of the handoff and §0a of the plan. Most of it needs:
   - a live capture: `--order-reads`, a one-lot live order, a contract note, margin calls;
   - or an operator decision.

@@ -15,8 +15,8 @@ character limit. Code: `src/telegram/`, `src/collector/outbox.rs`.
 
 The operator remembered the character limit as "around 4,050". The Bot API documents
 4,096. This container cannot reach `core.telegram.org`, because the egress proxy blocks it,
-so both figures are from the published documentation rather than read today. The live
-checks in §5 settle them. Length is counted in UTF-16 units, as Telegram counts it, so an
+so both figures are from the published documentation rather than read today. Item 7 of
+the reading list in §6d of the handoff names the pages; the live checks in §5 settle them. Length is counted in UTF-16 units, as Telegram counts it, so an
 emoji costs two. No message sets `parse_mode`, so entity parsing cannot lengthen or reject
 a message.
 

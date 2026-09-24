@@ -245,7 +245,9 @@ None of these can be settled from the documentation:
 
 Found by web search. `dhanhq.co`, `docs.dhanhq.co` and `dhan.co` are blocked by the build
 container's egress proxy, so what follows comes from search summaries, not pages read
-directly. Each item is to be confirmed where it can be.
+directly. Each item is to be confirmed where it can be. The pages to read, and what
+changes if they disagree, are listed in §6d of the handoff under "Pages for the operator's
+local agent to read first".
 
 - **Order APIs:** 10 requests a second and 7,000 orders a day, per Dhan's support pages
   and release notes; each leg is one order. The pacer's minute and hour windows (250 and
