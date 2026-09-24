@@ -1,0 +1,24 @@
+.trade-columns {
+  grid-column: span 12;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+  align-items: start;
+}
+
+.trade-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+}
+
+.trade-column td button {
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .trade-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -2,9 +2,11 @@ import { useEffect } from "react";
 import { Panel } from "../components/Panel";
 import { Pill } from "../components/Pill";
 import { EntryControls } from "../panels/controls/EntryControls";
+import { ExecutionBook } from "../panels/controls/ExecutionBook";
 import { ExecutionControls } from "../panels/controls/ExecutionControls";
 import { ExitControls } from "../panels/controls/ExitControls";
 import { LiveEvaluation } from "../panels/controls/LiveEvaluation";
+import { RunSwitches } from "../panels/controls/RunSwitches";
 import { TariffControls } from "../panels/controls/TariffControls";
 import { useEngine } from "../stores/engine";
 import { isDirty, useProfile } from "../stores/profile";
@@ -133,26 +135,34 @@ export function TradeControls() {
   return (
     <div className="grid">
       <Header />
-      {draft === null ? (
-        <Panel title="Controls" span={12} tone="control">
-          <p className="muted">
-            {loading
-              ? "reading the saved profile"
-              : activeName === null
-                ? "no profile is active, so there is nothing to edit yet"
-                : "waiting for the engine"}
-          </p>
-        </Panel>
-      ) : (
-        <>
-          <EntryControls />
+      <div className="trade-columns">
+        <div className="trade-column">
+          <RunSwitches />
+          {draft === null ? (
+            <Panel title="Controls" span={6} tone="control">
+              <p className="muted">
+                {loading
+                  ? "reading the saved profile"
+                  : activeName === null
+                    ? "no profile is active, so there is nothing to edit yet"
+                    : "waiting for the engine"}
+              </p>
+            </Panel>
+          ) : (
+            <>
+              <EntryControls />
+              <ExecutionControls />
+              <ExitControls />
+              <TariffControls />
+              <Actions />
+            </>
+          )}
+        </div>
+        <div className="trade-column">
           <LiveEvaluation />
-          <ExecutionControls />
-          <ExitControls />
-          <TariffControls />
-          <Actions />
-        </>
-      )}
+          <ExecutionBook />
+        </div>
+      </div>
     </div>
   );
 }

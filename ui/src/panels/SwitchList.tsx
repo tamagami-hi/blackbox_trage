@@ -1,0 +1,84 @@
+import { useState } from "react";
+import { api } from "../api/client";
+import { Hint } from "../components/Hint";
+import { useEngine } from "../stores/engine";
+import type { SwitchKey, SwitchView } from "../types/api";
+
+const DANGEROUS = new Set<SwitchKey>(["live_trading", "kill_switch"]);
+
+function Row({
+  entry,
+  busy,
+  onToggle,
+}: {
+  entry: SwitchView;
+  busy: boolean;
+  onToggle: (entry: SwitchView) => void;
+}) {
+  const disabled = busy || !entry.available || entry.locked;
+  return (
+    <div className="switch">
+      <span className="switch-name">
+        <span>{entry.label}</span>
+      </span>
+      <Hint label={entry.label} text={entry.description} />
+      <button
+        type="button"
+        className="toggle"
+        data-on={entry.value}
+        data-danger={DANGEROUS.has(entry.key)}
+        disabled={disabled}
+        aria-label={`${entry.label} ${entry.value ? "on" : "off"}`}
+        onClick={() => onToggle(entry)}
+      >
+        {entry.value ? "on" : "off"}
+      </button>
+      {entry.reason === "" ? null : (
+        <span className="switch-reason">{entry.reason}</span>
+      )}
+    </div>
+  );
+}
+
+export function SwitchList({ only }: { only?: readonly SwitchKey[] }) {
+  const switches = useEngine((store) => store.snapshot?.switches);
+  const [busy, setBusy] = useState<SwitchKey | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const toggle = async (entry: SwitchView) => {
+    setBusy(entry.key);
+    setProblem(null);
+    try {
+      await api.setSwitch(entry.key, !entry.value);
+    } catch (cause) {
+      setProblem(String(cause));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (switches === undefined) {
+    return <p className="muted">waiting for the engine</p>;
+  }
+
+  const shown =
+    only === undefined
+      ? switches
+      : only.flatMap((key) => switches.filter((entry) => entry.key === key));
+
+  return (
+    <>
+      <div className="switches">
+        {shown.map((entry) => (
+          <Row
+            key={entry.key}
+            entry={entry}
+            busy={busy === entry.key}
+            onToggle={(chosen) => void toggle(chosen)}
+          />
+        ))}
+      </div>
+      {problem === null ? null : <p className="error">{problem}</p>}
+    </>
+  );
+}

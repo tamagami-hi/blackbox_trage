@@ -73,6 +73,11 @@ export const api = {
         }),
       },
     ),
+  requestUnwind: (intent: string) =>
+    request<{ requested: boolean; intent: string }>(
+      `/api/execution/${encodeURIComponent(intent)}/unwind`,
+      { method: "POST" },
+    ),
   activity: (day?: string) =>
     request<ActivityDay>(day === undefined ? "/api/activity" : `/api/activity?day=${day}`),
 };
