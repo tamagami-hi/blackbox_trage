@@ -15,7 +15,7 @@ function Row({
   busy: boolean;
   onToggle: (entry: SwitchView) => void;
 }) {
-  const disabled = busy || !entry.available || entry.locked;
+  const disabled = busy || entry.locked || (!entry.available && !entry.value);
   return (
     <div className="switch">
       <span className="switch-name">

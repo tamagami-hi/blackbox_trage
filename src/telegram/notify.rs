@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::channel::Channel;
 
-static OUTBOUND_ENABLED: AtomicBool = AtomicBool::new(true);
+static OUTBOUND_ENABLED: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn set_outbound_enabled(enabled: bool) {
     OUTBOUND_ENABLED.store(enabled, Ordering::Relaxed);

@@ -232,3 +232,61 @@ fn an_unknown_field_in_the_file_does_not_discard_the_known_ones() {
     .unwrap();
     assert!(load(&path).value(Switch::Kill));
 }
+
+#[test]
+fn a_run_switched_on_in_an_earlier_session_is_carried_no_further() {
+    let today = 20_720;
+    let on = Settings::default().switched(Switch::EngineRun, true, today - 1);
+    assert_eq!(on.engine_run_day, Some(today - 1));
+    assert!(
+        !on.run_carried(today - 1),
+        "the session it was switched on in"
+    );
+    assert!(
+        on.run_carried(today),
+        "the process was down across the close"
+    );
+
+    let off = on.switched(Switch::EngineRun, false, today);
+    assert_eq!(off.engine_run_day, None);
+    assert!(!off.run_carried(today));
+
+    let untouched = on.switched(Switch::TelegramUpdates, true, today);
+    assert_eq!(
+        untouched.engine_run_day,
+        Some(today - 1),
+        "another switch must not re-date the run"
+    );
+
+    let written: Settings =
+        serde_json::from_str(r#"{"engine_run": true}"#).expect("a file from before the stamp");
+    assert!(
+        !written.run_carried(today),
+        "a file written before the day was recorded keeps the engine it always ran"
+    );
+}
+
+#[test]
+fn an_unavailable_switch_left_on_can_still_be_turned_off() {
+    let mut settings = Settings::default();
+    settings.set(Switch::LiveTrading, true);
+    settings.set(Switch::BrokerAutomatedLogin, true);
+    let mut environment = nothing_available();
+    environment.market = MarketState::Open;
+
+    for switch in [Switch::LiveTrading, Switch::BrokerAutomatedLogin] {
+        assert!(
+            refusal(switch, &settings, &environment, false).is_none(),
+            "{} would be stuck on with nothing able to act on it",
+            switch.label()
+        );
+        assert!(refusal(switch, &settings, &environment, true).is_some());
+    }
+
+    let live = view(&settings, &environment)
+        .into_iter()
+        .find(|entry| entry.key == Switch::LiveTrading.key())
+        .expect("live trading is listed");
+    assert!(!live.available && !live.locked && live.value);
+    assert!(live.reason.contains("paper execution"), "{}", live.reason);
+}

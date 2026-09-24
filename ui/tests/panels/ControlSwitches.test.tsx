@@ -38,6 +38,33 @@ describe("the control switches", () => {
     ).toBeInTheDocument();
   });
 
+  it("lets an unavailable switch that was left on be turned off", async () => {
+    const setSwitch = vi
+      .spyOn(api, "setSwitch")
+      .mockResolvedValue({ applied: true, switch: toggle("live_trading") });
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          switches: [
+            toggle("live_trading", {
+              value: true,
+              available: false,
+              reason: "no order execution path exists yet",
+            }),
+          ],
+        }),
+      });
+    });
+    render(<ControlSwitches />);
+
+    const stuck = screen.getByLabelText("live trading on");
+    expect(stuck, "nothing can act on it, so off is the only way it may move").toBeEnabled();
+    await act(async () => {
+      stuck.click();
+    });
+    expect(setSwitch).toHaveBeenCalledWith("live_trading", false);
+  });
+
   it("disables a locked switch even though it is available", () => {
     act(() => {
       useEngine.setState({

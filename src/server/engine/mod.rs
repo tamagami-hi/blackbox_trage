@@ -1,4 +1,5 @@
 pub(crate) mod cycle;
+mod hold;
 pub(crate) mod maintenance;
 pub(crate) mod schedule;
 pub(crate) mod universe;
@@ -78,14 +79,15 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer) -> Result<()> {
             }
         };
 
+        let exposure = channels.exposure.clone();
         let wake = tokio::select! {
             result = cycle(&engine, &mut loaded_for, &mut market, &mut catalog, channels, &pacer) => Wake::Cycle(result),
             day = wait_for_reset(reset_day) => Wake::Reset(day),
-            () = engine.wait_for_control_change() => Wake::Control,
+            () = hold::until_halt(&engine, exposure.clone()) => Wake::Halt,
             () = engine.wait_for_login_request() => Wake::Login,
         };
         let outcome = match wake {
-            Wake::Control => continue,
+            Wake::Halt => continue,
             Wake::Login => {
                 println!("A login was requested; releasing the feed and starting it now.");
                 engine.feed_disconnected("a login was requested from the console");
@@ -172,6 +174,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer) -> Result<()> {
                 println!("a login was requested; retrying now");
                 backoff = RETRY_MIN;
             }
+            () = hold::until_halt(&engine, exposure) => {}
         }
     }
 }
@@ -179,7 +182,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer) -> Result<()> {
 enum Wake {
     Cycle(Result<()>),
     Reset(i64),
-    Control,
+    Halt,
     Login,
 }
 
@@ -210,8 +213,7 @@ struct Execution {
 
 impl Execution {
     fn holds_live(&self) -> bool {
-        let exposure = self.channels.exposure.borrow();
-        exposure.live && exposure.exposed()
+        hold::holds_live(&self.channels.exposure.borrow())
     }
 }
 

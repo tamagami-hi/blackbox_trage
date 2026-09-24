@@ -167,3 +167,16 @@ fn stopping_the_engine_drains_the_book_before_it_halts() {
         assert_eq!(state.detail().is_none(), state == RunState::Running);
     }
 }
+
+#[test]
+fn a_run_carried_from_an_earlier_session_does_not_project_as_running() {
+    let today = crate::market::clock::ist_day_number(midday());
+    let carried = Settings::default().switched(Switch::EngineRun, true, today - 1);
+    assert!(
+        !Authority::of(&carried, MarketState::Open, midday()).running,
+        "an engine switched on yesterday and never stopped must not trade today"
+    );
+
+    let current = Settings::default().switched(Switch::EngineRun, true, today);
+    assert!(Authority::of(&current, MarketState::Open, midday()).running);
+}

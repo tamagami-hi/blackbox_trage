@@ -109,7 +109,7 @@ impl Switch {
     }
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Settings {
     #[serde(default = "enabled")]
     pub(crate) engine_run: bool,
@@ -125,6 +125,8 @@ pub(crate) struct Settings {
     pub(crate) live_trading: bool,
     #[serde(default)]
     pub(crate) kill_switch: bool,
+    #[serde(default)]
+    pub(crate) engine_run_day: Option<i64>,
 }
 
 const fn enabled() -> bool {
@@ -141,6 +143,7 @@ impl Default for Settings {
             telegram_updates: false,
             live_trading: false,
             kill_switch: false,
+            engine_run_day: None,
         }
     }
 }
@@ -168,6 +171,19 @@ impl Settings {
             Switch::LiveTrading => self.live_trading = value,
             Switch::Kill => self.kill_switch = value,
         }
+    }
+
+    pub(crate) const fn switched(self, switch: Switch, value: bool, day: i64) -> Self {
+        let mut updated = self;
+        updated.set(switch, value);
+        if matches!(switch, Switch::EngineRun) {
+            updated.engine_run_day = if value { Some(day) } else { None };
+        }
+        updated
+    }
+
+    pub(crate) fn run_carried(&self, today: i64) -> bool {
+        self.engine_run && self.engine_run_day.is_some_and(|day| day != today)
     }
 }
 
@@ -221,7 +237,7 @@ pub(crate) fn refusal(
 ) -> Option<String> {
     let (available, reason) = availability(switch, environment);
     if !available {
-        return Some(reason);
+        return wanted.then_some(reason);
     }
     match switch {
         Switch::EngineRun if !environment.market.is_tradeable() => Some(format!(

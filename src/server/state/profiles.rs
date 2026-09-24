@@ -2,6 +2,8 @@ use crate::control::profiles::Profile;
 use crate::control::revisions::{self, Profiles, Refused};
 use crate::control::{self, Settings, Switch, SwitchView};
 
+use crate::market::clock;
+
 use super::now_millis;
 use super::views::{EventKind, ProfilesView};
 use super::{EngineState, environment};
@@ -105,8 +107,7 @@ impl EngineState {
             return Err(reason);
         }
 
-        let mut updated = settings;
-        updated.set(switch, value);
+        let updated = settings.switched(switch, value, today());
         self.persist(
             updated,
             format!(
@@ -126,12 +127,11 @@ impl EngineState {
 
     pub(crate) async fn engine_run_set(&self, value: bool, why: &str) {
         let settings = self.sender.borrow().settings;
-        if settings.engine_run == value {
+        let updated = settings.switched(Switch::EngineRun, value, today());
+        if updated == settings {
             self.publish_authority();
             return;
         }
-        let mut updated = settings;
-        updated.set(Switch::EngineRun, value);
         let announcement = format!(
             "the engine was {} {why}",
             if value { "started" } else { "stopped" }
@@ -139,6 +139,30 @@ impl EngineState {
         if let Err(error) = self.persist(updated, announcement).await {
             eprintln!("the engine run switch could not be written: {error}");
         }
+    }
+
+    pub(crate) async fn settle_carried_run(&self) {
+        let settings = self.sender.borrow().settings;
+        if let Some(day) = settings
+            .engine_run_day
+            .filter(|_| settings.run_carried(today()))
+        {
+            self.engine_run_set(
+                false,
+                &format!(
+                    "because it was switched on for the {} session and the engine switch is \
+                     never carried into the next one",
+                    clock::iso_date(day)
+                ),
+            )
+            .await;
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn switch_in_memory(&self, switch: Switch, value: bool) {
+        self.update(move |snapshot, _| snapshot.settings.set(switch, value));
+        self.control_signal.notify_one();
     }
 
     async fn persist(&self, updated: Settings, announcement: String) -> Result<(), String> {
@@ -167,4 +191,8 @@ impl EngineState {
     pub(crate) async fn wait_for_control_change(&self) {
         self.control_signal.notified().await;
     }
+}
+
+fn today() -> i64 {
+    clock::ist_day_number(clock::now_seconds())
 }

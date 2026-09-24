@@ -63,6 +63,7 @@ pub(crate) fn outstanding(engine: &EngineState) -> Option<String> {
 
 pub(crate) async fn run(engine: EngineState) {
     loop {
+        engine.settle_carried_run().await;
         let (edge, wait) = next_edge(clock::now_seconds(), engine.holidays());
         let wait = wait.max(1);
         println!(
@@ -71,6 +72,7 @@ pub(crate) async fn run(engine: EngineState) {
             clock::describe(wait)
         );
         tokio::time::sleep(Duration::from_secs(wait as u64)).await;
+        engine.settle_carried_run().await;
 
         let (pending, _) = next_edge(clock::now_seconds(), engine.holidays());
         if pending == edge {

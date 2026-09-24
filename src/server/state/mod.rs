@@ -76,9 +76,14 @@ impl EngineState {
             println!("Kill switch is ENGAGED from the last run; the engine will not cycle.");
         }
         let market = session::state_at(clock::now_seconds(), &holidays);
+        let carried = settings.run_carried(clock::ist_day_number(clock::now_seconds()));
         println!(
             "Engine run is {} from the last run; the market is {}.",
-            if settings.engine_run { "on" } else { "off" },
+            match (settings.engine_run, carried) {
+                (true, false) => "on",
+                (true, true) => "on from an earlier session, so it is switched off",
+                (false, _) => "off",
+            },
             market.label()
         );
         let mut profiles = revisions::load(&revisions::path());

@@ -1,4 +1,5 @@
 use super::switches::Settings;
+use crate::market::clock;
 use crate::market::session::{self, MarketState};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -74,7 +75,10 @@ impl Authority {
         "the engine is draining, so an entry is refused while the open boxes are closed";
 
     pub(crate) fn of(settings: &Settings, market: MarketState, unix_seconds: i64) -> Self {
-        let running = settings.engine_run && market.is_tradeable() && !settings.kill_switch;
+        let running = settings.engine_run
+            && !settings.run_carried(clock::ist_day_number(unix_seconds))
+            && market.is_tradeable()
+            && !settings.kill_switch;
         Self {
             killed: settings.kill_switch,
             running,
