@@ -100,6 +100,14 @@ pub(crate) struct WatcherSettings {
     pub(crate) safety_buffer_paise: i64,
     pub(crate) entry_slippage_paise: i64,
     pub(crate) exit_slippage_paise: i64,
+    #[serde(default)]
+    pub(crate) entry_gate_per_unit_paise: i64,
+    #[serde(default)]
+    pub(crate) safety_buffer_per_unit_paise: i64,
+    #[serde(default)]
+    pub(crate) entry_slippage_per_unit_paise: i64,
+    #[serde(default)]
+    pub(crate) exit_slippage_per_unit_paise: i64,
     pub(crate) long_boxes: bool,
     pub(crate) short_boxes: bool,
     pub(crate) duplication: Duplication,
@@ -132,6 +140,8 @@ pub(crate) struct ExitSettings {
     pub(crate) profit_capture_percent: u32,
     pub(crate) minimum_capture_percent: u32,
     pub(crate) minimum_exit_net_paise: i64,
+    #[serde(default)]
+    pub(crate) minimum_exit_net_per_unit_paise: i64,
     pub(crate) floor: ExitFloor,
     pub(crate) expiry_safety_minutes: i64,
 }
@@ -266,6 +276,22 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
         ("safety_buffer_paise", watcher.safety_buffer_paise),
         ("entry_slippage_paise", watcher.entry_slippage_paise),
         ("exit_slippage_paise", watcher.exit_slippage_paise),
+        (
+            "entry_gate_per_unit_paise",
+            watcher.entry_gate_per_unit_paise,
+        ),
+        (
+            "safety_buffer_per_unit_paise",
+            watcher.safety_buffer_per_unit_paise,
+        ),
+        (
+            "entry_slippage_per_unit_paise",
+            watcher.entry_slippage_per_unit_paise,
+        ),
+        (
+            "exit_slippage_per_unit_paise",
+            watcher.exit_slippage_per_unit_paise,
+        ),
         ("entered_budget_paise", profile.margin.entered_budget_paise),
         (
             "convergence_floor_paise",
@@ -274,6 +300,10 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
         (
             "minimum_exit_net_paise",
             profile.exits.minimum_exit_net_paise,
+        ),
+        (
+            "minimum_exit_net_per_unit_paise",
+            profile.exits.minimum_exit_net_per_unit_paise,
         ),
     ] {
         if value < 0 {

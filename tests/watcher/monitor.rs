@@ -41,6 +41,7 @@ fn an_empty_position_view_monitors_nothing_and_signals_nothing() {
         &snapshot,
         &[],
         &settings.exit,
+        &settings.per_unit,
         &DHAN_NSE_OPTIONS,
         Forced::No,
     );
@@ -59,6 +60,7 @@ fn an_open_box_is_priced_against_the_reverse_side_of_the_current_book() {
         &snapshot,
         &positions,
         &settings.exit,
+        &settings.per_unit,
         &DHAN_NSE_OPTIONS,
         Forced::No,
     );
@@ -78,6 +80,7 @@ fn a_leg_whose_book_left_the_generation_is_unpriced_and_never_read_as_flat() {
         &snapshot,
         &positions,
         &settings.exit,
+        &settings.per_unit,
         &DHAN_NSE_OPTIONS,
         Forced::No,
     );
@@ -100,6 +103,7 @@ fn a_drain_signals_an_exit_a_quiet_book_does_not() {
         &snapshot,
         &positions,
         &settings.exit,
+        &settings.per_unit,
         &DHAN_NSE_OPTIONS,
         Forced::No,
     );
@@ -110,6 +114,7 @@ fn a_drain_signals_an_exit_a_quiet_book_does_not() {
         &snapshot,
         &positions,
         &settings.exit,
+        &settings.per_unit,
         &DHAN_NSE_OPTIONS,
         Forced::Drain,
     );
@@ -137,6 +142,7 @@ fn a_box_inside_its_expiry_window_closes_even_at_a_loss() {
         &snapshot,
         &[expiring],
         &settings.exit,
+        &settings.per_unit,
         &DHAN_NSE_OPTIONS,
         Forced::No,
     );
@@ -159,6 +165,7 @@ fn a_reason_that_fired_on_its_merits_outranks_the_expiry_window() {
         &snapshot,
         std::slice::from_ref(&profitable),
         &settings.exit,
+        &settings.per_unit,
         &DHAN_NSE_OPTIONS,
         Forced::No,
     );
@@ -177,9 +184,39 @@ fn a_reason_that_fired_on_its_merits_outranks_the_expiry_window() {
             ..profitable
         }],
         &settings.exit,
+        &settings.per_unit,
         &DHAN_NSE_OPTIONS,
         Forced::No,
     );
     assert_eq!(expiring.signals[0].reason, merit);
     assert_eq!(expiring.counts.expiry, 0);
+}
+
+#[test]
+fn a_per_unit_exit_floor_scaled_by_the_position_holds_a_box_the_flat_floor_releases() {
+    let snapshot = snapshot_with(5, 500, &box_ladder);
+    let mut settings = config(ScanBand::Two, true, 1_200);
+    let profitable = held(&snapshot, 0);
+    let on_flat = monitor(
+        &snapshot,
+        std::slice::from_ref(&profitable),
+        &settings.exit,
+        &settings.per_unit,
+        &DHAN_NSE_OPTIONS,
+        Forced::No,
+    );
+    assert_eq!(on_flat.signals.len(), 1, "the flat floor lets it close");
+
+    settings.per_unit.minimum_exit_net = Money::from_rupees(1_000);
+    let on_scaled = monitor(
+        &snapshot,
+        &[profitable],
+        &settings.exit,
+        &settings.per_unit,
+        &DHAN_NSE_OPTIONS,
+        Forced::No,
+    );
+
+    assert!(on_scaled.signals.is_empty());
+    assert_eq!(on_scaled.counts.unpriced, 0);
 }

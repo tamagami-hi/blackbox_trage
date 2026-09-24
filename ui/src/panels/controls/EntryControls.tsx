@@ -167,6 +167,42 @@ export const EntryControls = memo(function EntryControls() {
           paise={watcher.exit_slippage_paise}
           onChange={(exit_slippage_paise) => setWatcher({ exit_slippage_paise })}
         />
+      </Group>
+
+      <Group label="Per unit">
+        <MoneyField
+          label="entry gate per unit"
+          hint="Scales the entry gate with the box's quantity: the gate is the larger of the flat amount and this rate times lot size times lots. 0 keeps the flat gate alone. Evens out underlyings whose lot sizes differ."
+          paise={watcher.entry_gate_per_unit_paise ?? 0}
+          onChange={(entry_gate_per_unit_paise) => setWatcher({ entry_gate_per_unit_paise })}
+        />
+        <MoneyField
+          label="safety buffer per unit"
+          hint="The buffer is the larger of the flat amount and this rate times the box's quantity. 0 keeps the flat buffer alone."
+          paise={watcher.safety_buffer_per_unit_paise ?? 0}
+          onChange={(safety_buffer_per_unit_paise) =>
+            setWatcher({ safety_buffer_per_unit_paise })
+          }
+        />
+        <MoneyField
+          label="entry slippage per unit"
+          hint="The entry allowance is the larger of the flat amount and this rate times the box's quantity. 0 keeps the flat allowance alone."
+          paise={watcher.entry_slippage_per_unit_paise ?? 0}
+          onChange={(entry_slippage_per_unit_paise) =>
+            setWatcher({ entry_slippage_per_unit_paise })
+          }
+        />
+        <MoneyField
+          label="exit slippage per unit"
+          hint="The exit allowance, at the gate and in the exit predicates, is the larger of the flat amount and this rate times the box's quantity. 0 keeps the flat allowance alone."
+          paise={watcher.exit_slippage_per_unit_paise ?? 0}
+          onChange={(exit_slippage_per_unit_paise) =>
+            setWatcher({ exit_slippage_per_unit_paise })
+          }
+        />
+      </Group>
+
+      <Group label="Directions">
         <Toggle
           label="long boxes"
           value={watcher.long_boxes}

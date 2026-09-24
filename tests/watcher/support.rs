@@ -191,6 +191,7 @@ pub(crate) fn config(band: ScanBand, quantity_aware: bool, gate_rupees: i64) -> 
             exit_slippage: Money::from_rupees(250),
             safety_buffer: Money::from_rupees(150),
         },
+        per_unit: crate::strategy::thresholds::PerUnit::default(),
         card: DHAN_NSE_OPTIONS,
         exit: ExitPolicy {
             convergence_floor: Money::from_rupees(200),
@@ -332,12 +333,6 @@ pub(crate) fn idle_dispatch() -> crate::watcher::dispatch::Dispatch {
     crate::watcher::dispatch::Dispatch {
         commands: crate::execution::line::detached(),
         execution: crate::control::fixtures::sane().execution,
-        budgets: crate::strategy::box_math::EntryBudgets {
-            entry_slippage: Money::ZERO,
-            exit_slippage: Money::ZERO,
-            safety_buffer: Money::ZERO,
-            entry_gate: Money::ZERO,
-        },
         card: crate::strategy::fees::DHAN_NSE_OPTIONS,
         profile_revision: None,
     }

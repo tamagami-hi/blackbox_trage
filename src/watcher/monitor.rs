@@ -8,6 +8,7 @@ use crate::strategy::box_math::{
 };
 use crate::strategy::fees::RateCard;
 use crate::strategy::money::Money;
+use crate::strategy::thresholds::PerUnit;
 
 #[derive(Clone, Debug)]
 pub(crate) struct MonitoredBox {
@@ -55,6 +56,7 @@ pub(crate) fn monitor(
     snapshot: &EvaluationSnapshot,
     positions: &[MonitoredBox],
     policy: &ExitPolicy,
+    per_unit: &PerUnit,
     card: &RateCard,
     forced: Forced,
 ) -> MonitorOutcome {
@@ -75,7 +77,11 @@ pub(crate) fn monitor(
         } else {
             forced
         };
-        let Ok(economics) = evaluate_exit(&held.position, &closing, policy, forced) else {
+        let Some(policy) = per_unit.exit(policy, held.position.quantity) else {
+            outcome.counts.unpriced += 1;
+            continue;
+        };
+        let Ok(economics) = evaluate_exit(&held.position, &closing, &policy, forced) else {
             outcome.counts.unpriced += 1;
             continue;
         };

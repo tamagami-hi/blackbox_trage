@@ -80,6 +80,14 @@ export const ExitControls = memo(function ExitControls() {
           paise={exits.minimum_exit_net_paise}
           onChange={(minimum_exit_net_paise) => set({ minimum_exit_net_paise })}
         />
+        <MoneyField
+          label="minimum exit net per unit"
+          hint="Scales the floor with the box's quantity: the floor is the larger of the flat amount and this rate times lot size times lots. 0 keeps the flat floor alone."
+          paise={exits.minimum_exit_net_per_unit_paise ?? 0}
+          onChange={(minimum_exit_net_per_unit_paise) =>
+            set({ minimum_exit_net_per_unit_paise })
+          }
+        />
         <Choice<ExitFloor>
           label="floor basis"
           hint="Whether the floors are measured against the realisable net, which carries the exit slippage allowance, or the net without it."

@@ -148,6 +148,7 @@ fn bench_config() -> WatcherConfig {
             exit_slippage: Money::from_rupees(250),
             safety_buffer: Money::from_rupees(150),
         },
+        per_unit: crate::strategy::thresholds::PerUnit::default(),
         card: DHAN_NSE_OPTIONS,
         exit: ExitPolicy {
             convergence_floor: Money::from_rupees(200),

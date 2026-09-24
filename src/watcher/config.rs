@@ -4,8 +4,9 @@ use super::summaries::Arm;
 use crate::control::profiles::{Band, Duplication, ExitFloor, ProductKind, Profile};
 use crate::strategy::box_math::{Direction, EntryBudgets, ExitPolicy, FloorBasis};
 use crate::strategy::fees::RateCard;
-use crate::strategy::money::{Money, Rate};
+use crate::strategy::money::{Money, Quantity, Rate};
 use crate::strategy::selector::ScanBand;
+use crate::strategy::thresholds::PerUnit;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct WatcherConfig {
@@ -13,6 +14,7 @@ pub(crate) struct WatcherConfig {
     pub(crate) heartbeat: Duration,
     pub(crate) lot_multiplier: u32,
     pub(crate) budgets: EntryBudgets,
+    pub(crate) per_unit: PerUnit,
     pub(crate) card: RateCard,
     pub(crate) exit: ExitPolicy,
     pub(crate) long_enabled: bool,
@@ -63,6 +65,13 @@ impl WatcherConfig {
                 exit_slippage: Money::from_paise(watcher.exit_slippage_paise),
                 safety_buffer: Money::from_paise(watcher.safety_buffer_paise),
             },
+            per_unit: PerUnit {
+                entry_gate: Money::from_paise(watcher.entry_gate_per_unit_paise),
+                safety_buffer: Money::from_paise(watcher.safety_buffer_per_unit_paise),
+                entry_slippage: Money::from_paise(watcher.entry_slippage_per_unit_paise),
+                exit_slippage: Money::from_paise(watcher.exit_slippage_per_unit_paise),
+                minimum_exit_net: Money::from_paise(exits.minimum_exit_net_per_unit_paise),
+            },
             card: RateCard::of(&profile.tariffs),
             exit: ExitPolicy {
                 convergence_floor: Money::from_paise(exits.convergence_floor_paise),
@@ -84,6 +93,10 @@ impl WatcherConfig {
             close_by_minute: profile.execution.close_by_ist_minute,
             expiry_safety_minutes: exits.expiry_safety_minutes,
         }
+    }
+
+    pub(crate) fn budgets_at(&self, quantity: Quantity) -> Option<EntryBudgets> {
+        self.per_unit.budgets(&self.budgets, quantity)
     }
 
     pub(crate) const fn authorising_arm(&self) -> Arm {

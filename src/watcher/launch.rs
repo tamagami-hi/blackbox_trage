@@ -129,7 +129,6 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<JoinHandle<()>> {
     let dispatch = Dispatch {
         commands: parts.channels.commands.clone(),
         execution: profile.execution,
-        budgets: config.budgets,
         card: config.card,
         profile_revision: revision,
     };

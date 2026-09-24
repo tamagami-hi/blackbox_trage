@@ -63,6 +63,9 @@ pub(crate) fn evaluate(
         let Some(quantity) = Quantity::from_lots(underlying.lot_size, config.lot_multiplier) else {
             continue;
         };
+        let Some(budgets) = config.budgets_at(quantity) else {
+            continue;
+        };
 
         scratch.touch.clear();
         scratch.depth.clear();
@@ -94,10 +97,10 @@ pub(crate) fn evaluate(
             for (at, lower) in summaries.iter().enumerate() {
                 for (offset, upper) in summaries.iter().skip(at + 1).enumerate() {
                     for direction in &directions {
-                        let priced = price_pair(lower, upper, *direction, quantity, config);
+                        let priced = price_pair(lower, upper, *direction, quantity, &budgets);
                         let net = priced.map(|economics| economics.expected_net);
-                        counts.consider(net, config.budgets.entry_gate);
-                        let qualified = net.filter(|net| *net >= config.budgets.entry_gate);
+                        counts.consider(net, budgets.entry_gate);
+                        let qualified = net.filter(|net| *net >= budgets.entry_gate);
                         if arm == authorising
                             && let Some(net) = qualified
                         {
@@ -146,7 +149,7 @@ pub(crate) fn evaluate(
                             continue;
                         }
                         let Some(economics) = priced else { continue };
-                        if economics.expected_net < config.budgets.entry_gate {
+                        if economics.expected_net < budgets.entry_gate {
                             continue;
                         }
                         if outcome.admission.entries_stopped {
@@ -189,6 +192,7 @@ pub(crate) fn evaluate(
                             lower_strike_units: lower.strike_units,
                             upper_strike_units: upper.strike_units,
                             quantity,
+                            budgets,
                             economics,
                             legs,
                             contract_ids,

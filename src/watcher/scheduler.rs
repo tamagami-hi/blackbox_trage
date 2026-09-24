@@ -243,6 +243,7 @@ impl Watcher {
             snapshot,
             &self.positions,
             &self.config.exit,
+            &self.config.per_unit,
             &self.config.card,
             if state.closes_unconditionally() {
                 Forced::Drain

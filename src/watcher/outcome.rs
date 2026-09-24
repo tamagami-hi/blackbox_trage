@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::monitor::ExitSignal;
 use crate::margin::admission::Blocked;
-use crate::strategy::box_math::{BOX_LEGS, Direction};
+use crate::strategy::box_math::{BOX_LEGS, Direction, EntryBudgets};
 use crate::strategy::depth::SideSummary;
 use crate::strategy::fees::RateCardVersion;
 use crate::strategy::money::{Money, Quantity};
@@ -50,6 +50,7 @@ pub(crate) struct Candidate {
     pub(crate) lower_strike_units: i64,
     pub(crate) upper_strike_units: i64,
     pub(crate) quantity: Quantity,
+    pub(crate) budgets: EntryBudgets,
     pub(crate) economics: PairEconomics,
     pub(crate) legs: [SideSummary; BOX_LEGS],
     pub(crate) contract_ids: [i32; BOX_LEGS],

@@ -63,6 +63,10 @@ export interface WatcherSettings {
   safety_buffer_paise: number;
   entry_slippage_paise: number;
   exit_slippage_paise: number;
+  entry_gate_per_unit_paise: number;
+  safety_buffer_per_unit_paise: number;
+  entry_slippage_per_unit_paise: number;
+  exit_slippage_per_unit_paise: number;
   long_boxes: boolean;
   short_boxes: boolean;
   duplication: Duplication;
@@ -91,6 +95,7 @@ export interface ExitSettings {
   profit_capture_percent: number;
   minimum_capture_percent: number;
   minimum_exit_net_paise: number;
+  minimum_exit_net_per_unit_paise: number;
   floor: ExitFloor;
   expiry_safety_minutes: number;
 }

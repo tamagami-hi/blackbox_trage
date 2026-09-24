@@ -1,8 +1,9 @@
-use super::config::WatcherConfig;
 use super::evaluator::PairEconomics;
 use super::summaries::{Bundle, CALL_BUY, CALL_SELL, PUT_BUY, PUT_SELL, StrikeSummary};
 use crate::market_data::snapshot::EvaluationSnapshot;
-use crate::strategy::box_math::{BOX_LEGS, Direction, Role, expected_net, signed_payoff};
+use crate::strategy::box_math::{
+    BOX_LEGS, Direction, EntryBudgets, Role, expected_net, signed_payoff,
+};
 use crate::strategy::depth::SideSummary;
 use crate::strategy::money::{Money, Quantity};
 
@@ -11,19 +12,14 @@ pub(crate) fn price_pair(
     upper: &StrikeSummary,
     direction: Direction,
     quantity: Quantity,
-    config: &WatcherConfig,
+    budgets: &EntryBudgets,
 ) -> Option<PairEconomics> {
     let low = lower.bundle?;
     let high = upper.bundle?;
     let (debit, entry_charges, exit_charge_estimate) = fold_pair(&low, &high, direction)?;
     let width_units = upper.strike_units.checked_sub(lower.strike_units)?;
     let gross_edge = signed_payoff(direction, width_units, quantity)?.sub(debit)?;
-    let expected_net = expected_net(
-        gross_edge,
-        entry_charges,
-        exit_charge_estimate,
-        &config.budgets,
-    )?;
+    let expected_net = expected_net(gross_edge, entry_charges, exit_charge_estimate, budgets)?;
     Some(PairEconomics {
         debit,
         gross_edge,

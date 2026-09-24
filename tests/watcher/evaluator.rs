@@ -47,7 +47,7 @@ fn the_factorisation_equals_the_slow_oracle_on_every_pair_and_direction() {
     for (at, lower) in summaries.iter().enumerate() {
         for upper in summaries.iter().skip(at + 1) {
             for direction in [Direction::Long, Direction::Short] {
-                let folded = price_pair(lower, upper, direction, quantity, &settings)
+                let folded = price_pair(lower, upper, direction, quantity, &settings.budgets)
                     .expect("the folded pair prices");
 
                 let legs = legs_for(&snapshot, lower, upper);
@@ -107,7 +107,7 @@ fn a_strike_with_thin_call_bids_still_prices_every_box_that_only_buys_that_call(
     for (at, lower) in summaries.iter().enumerate() {
         for upper in summaries.iter().skip(at + 1) {
             for direction in [Direction::Long, Direction::Short] {
-                let folded = price_pair(lower, upper, direction, quantity, &settings);
+                let folded = price_pair(lower, upper, direction, quantity, &settings.budgets);
                 let legs = legs_for(&snapshot, lower, upper);
                 let request = BoxRequest {
                     legs: &legs,
@@ -676,4 +676,29 @@ fn a_detection_counts_every_qualifying_box_of_its_underlying_and_names_the_best(
         quiet.detected.is_empty(),
         "nothing cleared the gate, so nothing is detected"
     );
+}
+
+#[test]
+fn a_per_unit_gate_scaled_by_the_quantity_overrides_a_flat_gate_every_box_clears() {
+    let snapshot = snapshot_with(7, 500, &box_ladder);
+    let selector = planned(&snapshot, ScanBand::Three);
+    let plan = selector.plan().expect("a plan");
+    let mut scratch = Scratch::default();
+    let mut settings = config(ScanBand::Three, true, -1_000_000);
+    settings.per_unit.entry_gate = Money::from_rupees(1_000_000);
+
+    let mut admission = primed_admission(&snapshot, plan, &settings);
+    let outcome = evaluate(
+        &snapshot,
+        plan,
+        &settings,
+        &mut scratch,
+        &mut admission.state(),
+        &nothing_live(),
+        1_000,
+    );
+
+    assert!(outcome.proposals.is_empty());
+    assert_eq!(outcome.depth.qualified, 0);
+    assert!(outcome.depth.evaluated > 0);
 }

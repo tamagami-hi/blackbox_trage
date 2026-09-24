@@ -11,7 +11,7 @@ use crate::execution::orders::{
 use crate::execution::plan::{exit_order_type, priced_limit};
 use crate::execution::records::MarginBasis;
 use crate::market_data::snapshot::EvaluationSnapshot;
-use crate::strategy::box_math::{BOX_LEGS, ClosingLeg, EntryBudgets, Role, net_debit};
+use crate::strategy::box_math::{BOX_LEGS, ClosingLeg, Role, net_debit};
 use crate::strategy::depth::walk;
 use crate::strategy::fees::RateCard;
 use crate::strategy::money::{Money, Quantity};
@@ -19,7 +19,6 @@ use crate::strategy::money::{Money, Quantity};
 pub(crate) struct Dispatch {
     pub(crate) commands: CommandLine,
     pub(crate) execution: ExecutionSettings,
-    pub(crate) budgets: EntryBudgets,
     pub(crate) card: RateCard,
     pub(crate) profile_revision: Option<u64>,
 }
@@ -76,7 +75,7 @@ impl Dispatch {
                 amount: candidate.margin_required,
                 basis: MarginBasis::Estimated,
             },
-            budgets: self.budgets,
+            budgets: candidate.budgets,
             execution: self.execution,
             card: self.card,
             profile_revision: self.profile_revision,
