@@ -21,6 +21,8 @@ When documents disagree, the higher one wins:
 
 Other live references in `docs/plans/`:
 - `phases-2-to-8-handoff.md`: console specification in §4 and earlier decisions in §2.
+- `stage-flow-pools-and-latency-universe.md`: the stage flow, the three pools and their
+  edge cases, the latency universe by stage, the Trade Telemetry layout.
 - `margin-sense-rotation-and-admission.md`: supersedes §9 of the plan. Read its §4 itself
   before touching `src/margin/`.
 - `dhan-order-execution-api.md`: the order API reference. §8 lists the questions only a live

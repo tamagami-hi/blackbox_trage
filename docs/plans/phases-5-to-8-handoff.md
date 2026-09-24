@@ -87,6 +87,12 @@ Spectator/Master mode are not scheduled; row 8 of §0a in the plan holds them.
    readings the text did not settle. **§12d was added after Phase 7's controls landed** and
    records what building them settled; §6a of this file is the resume point for that work.
 
+   **[stage-flow-pools-and-latency-universe.md](stage-flow-pools-and-latency-universe.md) was
+   added on 2026-09-24** from the operator's description of the stage flow. It is the design
+   for the in-flight pool between the Watcher and the Executioner, the edge cases around it,
+   the latency universe by stage and the Trade Telemetry layout, and it reverses one sentence
+   of the plan's §9: a box that does not fit no longer stops the others. §6d says what landed.
+
    **§0a of the plan is the question list** the operator asked to be collected rather than
    raised mid-build — see §0 of this file.
 

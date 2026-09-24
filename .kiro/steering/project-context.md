@@ -28,6 +28,8 @@ Do these before writing or changing any code. They are not optional and they are
    the invariant each module carries, what is open, and where the traps are. It overrides
    the plan on scope and state. Start there, not at the plan.
 4. **Then, as the work needs them**, from `docs/plans/`:
+   - `stage-flow-pools-and-latency-universe.md` — the stage flow, the evaluation, in-flight
+     and tracking pools, their edge cases, the latency universe by stage, the telemetry layout
    - `margin-sense-rotation-and-admission.md` — **authoritative over §9 of the plan.** Read
      before touching anything under `src/margin/`
    - `phases-2-to-8-handoff.md` — §4 is the console specification, §2 the execution decisions

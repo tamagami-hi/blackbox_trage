@@ -61,6 +61,9 @@ remains a separate explicit action, as §18 has always said.
 | 16 | A held or residual box whose contracts are not in today's snapshot is silently dropped from monitoring and unwinding. The fix is §6's "retain subscriptions for open positions", and meanwhile a counter the console shows. | The 15:30 undrained alert is the only signal. |
 | 17 | The projection and the telemetry page build order rows from the book's current exit and unwind attempt only. A finished unwind's legs, and an earlier exit attempt's, are lost from `execution_order`. Keep completed attempts, and add the attempt to the key? | Fills and events are complete; order rows are not. |
 | 18 | After a reconnect the console asks `/ready` once, but every frame then sets the link to open, so "engine not ready" lasts about a second. Carry readiness and its reasons in the stream frame? | The header can say live while the engine has no feed. |
+| 19 | Quantity awareness prices a fixed `Q = lot size x lot multiplier` at every level; it never adds lots. Should a box be sized up to what the depth can absorb? That changes §7.1's fixed-Q contract. [Stage flow §3.6](stage-flow-pools-and-latency-universe.md) | Fixed Q. Both arms price the same pairs at the same quantity. |
+| 20 | "One box over the margin excludes its whole underlying": may it be the width form instead — the first width that does not fit excludes itself and every wider width of that underlying and direction, narrower ones stay? It needs margin to rise with width, which the margin document's linearity measurement settles. [Stage flow §3.2](stage-flow-pools-and-latency-universe.md) | Until the rotating table and that measurement exist, a box that does not fit skips only itself. |
+| 21 | A residual whose unwind fills nothing is retried after each processed attempt, one at a time, against fresh depth, with no interval between attempts. Pace retries, and after how many attempts should it stop and wait for the operator? | One attempt in flight at a time; no pacing; every attempt is journaled. |
 
 Decided and landed during the audit that produced `5f1b416`, **not present in this plan**:
 
@@ -701,8 +704,11 @@ duplicate identities, and order-rate capacity. Reprice/recalculate locally on th
 view when needed; queued proposals never authorize execution indefinitely.
 Expensive margin refresh happens here or in Margin Sense, then repeat admission.
 
-Margin blocks admission rather than ranking it. Once committed margin leaves less than a
-candidate requires, no entry proposal is admitted at all, however good its expected net;
+Margin blocks admission rather than ranking it. ~~Once committed margin leaves less than a
+candidate requires, no entry proposal is admitted at all, however good its expected net;~~
+**Reversed by the operator on 2026-09-24:** a candidate that does not fit is skipped and other
+candidates that fit still proceed — see §5.3 of
+[the stage-flow document](stage-flow-pools-and-latency-universe.md). What follows still holds:
 the Watcher keeps monitoring open boxes and keeps signalling exits. Release happens only
 on an Executioner-confirmed close. A dispatched order, an ACK, a timeout or a missing
 postback all leave the margin committed, because none of them is proof the position is
