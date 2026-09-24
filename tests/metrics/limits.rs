@@ -222,3 +222,21 @@ fn telegrams_caps_sit_beside_the_brokers() {
     assert_eq!(view.telegram_gap_seconds, 1);
     assert!(view.telegram_failure.is_some());
 }
+
+#[test]
+fn the_order_rows_read_what_the_executioner_sent() {
+    let view = Limits::default().view(0).with_orders(412, 9);
+    let used = |key: &str| {
+        view.rows
+            .iter()
+            .find(|row| row.key == key)
+            .and_then(|row| row.used.value)
+    };
+    assert_eq!(used("orders_per_day"), Some(412));
+    assert_eq!(used("orders_per_second"), Some(9));
+    assert_eq!(
+        used("data_per_day"),
+        None,
+        "a row nothing measures stays not built"
+    );
+}

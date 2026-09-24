@@ -13,7 +13,9 @@ pub(crate) mod postback;
 pub(crate) mod records;
 pub(crate) mod recovery;
 pub(crate) mod report;
+pub(crate) mod stats;
 pub(crate) mod synthetic;
+pub(crate) mod throttle;
 pub(crate) mod walkthrough;
 pub(crate) mod wire;
 

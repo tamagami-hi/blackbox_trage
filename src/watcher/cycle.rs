@@ -3,7 +3,6 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::watch;
 
-use super::config::SessionClock;
 use super::dispatch::Dispatch;
 use super::evaluator::Evaluation;
 use super::scheduler::{Watcher, WatcherStats};
@@ -60,7 +59,7 @@ pub(crate) async fn run(
             );
             continue;
         }
-        watcher.note_clock(SessionClock::at(crate::market::clock::now_seconds()));
+        watcher.read_clock();
         let reconciling = Instant::now();
         selector.reconcile(&snapshot);
         watcher.note_selector(elapsed_us(reconciling));

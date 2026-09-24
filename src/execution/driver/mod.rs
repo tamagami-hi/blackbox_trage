@@ -11,6 +11,7 @@ use super::records::{
     Aborted, Acknowledged, BoxPhase, Cancelled, Dispatched, Established, Event, Fill, LegIntent,
     Mode, Record, Settled, correlation, fill_id, intent_id,
 };
+use super::throttle::OrderMeter;
 use crate::control::profiles::OrderType;
 use crate::dhan_api::feed_packets::Depth;
 use crate::dhan_api::orders::request::check_correlation;
@@ -40,6 +41,7 @@ pub(crate) struct Session {
     pub(crate) timings: Vec<(LegStage, u64)>,
     pub(crate) backend: Vec<u64>,
     pub(crate) established: Vec<u64>,
+    pub(crate) orders: OrderMeter,
 }
 
 impl Session {
@@ -172,6 +174,7 @@ pub(super) async fn work(
         if legs[at].quantity_units == 0 {
             continue;
         }
+        session.orders.pace().await?;
         let tag = correlation(intent, *phase, *attempt, at);
         let leg_began = Instant::now();
         commit(

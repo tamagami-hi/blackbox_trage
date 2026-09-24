@@ -1,0 +1,47 @@
+use super::orders::ResidualBox;
+use super::records::Mode;
+use super::recovery::HeldBox;
+use crate::margin::budget::Ledger;
+use crate::metrics::latency::LegStage;
+use crate::strategy::money::Money;
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct ExecutionStats {
+    pub(crate) mode: Mode,
+    pub(crate) entries_accepted: u64,
+    pub(crate) entries_established: u64,
+    pub(crate) entries_aborted: u64,
+    pub(crate) entries_refused_duplicate: u64,
+    pub(crate) exits_accepted: u64,
+    pub(crate) exits_settled: u64,
+    pub(crate) exits_refused_unknown: u64,
+    pub(crate) unwinds_requested: u64,
+    pub(crate) unwinds_accepted: u64,
+    pub(crate) unwinds_flattened: u64,
+    pub(crate) unwinds_refused_unknown: u64,
+    pub(crate) commands_refused_stopped: u64,
+    pub(crate) entries_refused_draining: u64,
+    pub(crate) commands_refused_live_off: u64,
+    pub(crate) journal_records: u64,
+    pub(crate) failures: u64,
+    pub(crate) commands_refused_order_day: u64,
+    pub(crate) orders_today: u64,
+    pub(crate) orders_busiest_second: u64,
+    pub(crate) open_boxes: usize,
+    pub(crate) unresolved_boxes: usize,
+    pub(crate) awaiting_unwind: usize,
+    pub(crate) realised: Ledger,
+    pub(crate) committed: Option<Money>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ExecutionReport {
+    pub(crate) stats: ExecutionStats,
+    pub(crate) residual: Vec<ResidualBox>,
+    pub(crate) open: Vec<HeldBox>,
+    pub(crate) unresolved: Vec<HeldBox>,
+    pub(crate) timings: Vec<(LegStage, u64)>,
+    pub(crate) backend: Vec<u64>,
+    pub(crate) established: Vec<u64>,
+    pub(crate) faults: Vec<String>,
+}

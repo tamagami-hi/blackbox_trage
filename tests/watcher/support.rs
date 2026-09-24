@@ -371,3 +371,12 @@ pub(crate) fn generous_margin_settings() -> MarginSettings {
         decrease_with_realised_loss: false,
     }
 }
+
+pub(crate) fn trading_midday() -> i64 {
+    let mut day = crate::market::clock::ist_day_number(crate::market::clock::now_seconds());
+    while crate::market::clock::is_weekend(day) {
+        day += 1;
+    }
+    day * crate::market::clock::SECONDS_PER_DAY + 11 * 3_600
+        - crate::market::clock::IST_OFFSET_SECONDS
+}

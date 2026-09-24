@@ -10,7 +10,7 @@ use crate::strategy::selector::Selector;
 use crate::watcher::cycle::{latest, run};
 use crate::watcher::support::{
     LOT, box_ladder, config, generous_margin_settings, idle_dispatch, nothing_exposed, planned,
-    running, snapshot_with, stopped_or_running,
+    running, snapshot_with, stopped_or_running, trading_midday,
 };
 use std::time::Duration;
 
@@ -143,7 +143,8 @@ async fn the_loop_ends_when_the_publisher_goes_away() {
         running(),
         nothing_exposed(),
         crate::execution::line::detached(),
-    );
+    )
+    .on_wall(trading_midday);
     let selector = planned(&base, ScanBand::Two);
 
     let task = tokio::spawn(run(
@@ -514,7 +515,8 @@ async fn the_loop_proposes_nothing_until_the_engine_switch_lets_it() {
         guard,
         nothing_exposed(),
         crate::execution::line::detached(),
-    );
+    )
+    .on_wall(trading_midday);
     let base = snapshot_with(5, 500, &box_ladder);
     let selector = planned(&base, ScanBand::Two);
     funded(&mut watcher, &base, &selector);

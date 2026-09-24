@@ -159,6 +159,10 @@ impl Snapshot {
             limits: self
                 .limits
                 .view(now)
+                .with_orders(
+                    self.execution.orders_today,
+                    self.execution.orders_busiest_second,
+                )
                 .with_telegram(crate::telegram::pacing::usage()),
         });
         self.feed.market_data.age(now_ms);

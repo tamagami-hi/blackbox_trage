@@ -57,6 +57,9 @@ pub(crate) struct ExecutionView {
     pub(crate) commands_refused_stopped: u64,
     pub(crate) entries_refused_draining: u64,
     pub(crate) commands_refused_live_off: u64,
+    pub(crate) commands_refused_order_day: u64,
+    pub(crate) orders_today: u64,
+    pub(crate) orders_busiest_second: u64,
     pub(crate) open_boxes: usize,
     pub(crate) unresolved_boxes: usize,
     pub(crate) awaiting_unwind: usize,
@@ -125,6 +128,9 @@ impl EngineState {
     }
 }
 
+const ORDER_DAY_SPENT: &str = "the day's orders are nearly spent, so a command was refused rather \
+     than sent in part: an entry needs room for its own exit, an exit or unwind for its four legs";
+
 fn announce(snapshot: &mut super::Snapshot, stats: &ExecutionStats, now_ms: i64) {
     let view = &snapshot.execution;
     let refusals = [
@@ -142,6 +148,11 @@ fn announce(snapshot: &mut super::Snapshot, stats: &ExecutionStats, now_ms: i64)
             stats.commands_refused_live_off,
             view.commands_refused_live_off,
             Authority::LIVE_OFF,
+        ),
+        (
+            stats.commands_refused_order_day,
+            view.commands_refused_order_day,
+            ORDER_DAY_SPENT,
         ),
     ];
     let named: Vec<&'static str> = refusals
@@ -200,6 +211,19 @@ impl EngineState {
             )
             .send();
         }
+        if report.stats.commands_refused_order_day
+            > self.sender.borrow().execution.commands_refused_order_day
+        {
+            Notice::problem(
+                Topic::Execution,
+                "a command was refused: the day's orders are spent",
+            )
+            .fact("orders today", report.stats.orders_today)
+            .fact("day cap", crate::metrics::limits::ORDERS_PER_DAY)
+            .error(ORDER_DAY_SPENT)
+            .next("nothing new is sent today; open boxes need an operator decision")
+            .send();
+        }
         let faults = report.faults.clone();
         self.update(move |snapshot, now| {
             for fault in &faults {
@@ -232,6 +256,9 @@ impl EngineState {
             view.commands_refused_stopped = stats.commands_refused_stopped;
             view.entries_refused_draining = stats.entries_refused_draining;
             view.commands_refused_live_off = stats.commands_refused_live_off;
+            view.commands_refused_order_day = stats.commands_refused_order_day;
+            view.orders_today = stats.orders_today;
+            view.orders_busiest_second = stats.orders_busiest_second;
             view.journal_records = stats.journal_records as usize;
             view.entries_accepted = stats.entries_accepted;
             view.entries_established = stats.entries_established;

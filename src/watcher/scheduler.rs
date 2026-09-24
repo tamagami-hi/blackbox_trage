@@ -34,6 +34,7 @@ pub(crate) struct Watcher {
     line: CommandLine,
     in_flight: InFlight,
     clock: Option<SessionClock>,
+    wall: fn() -> i64,
     committed_margin: Option<Money>,
     margin_settings: MarginSettings,
     budget_since_ms: i64,
@@ -72,6 +73,7 @@ impl Watcher {
             line,
             in_flight: InFlight::default(),
             clock: None,
+            wall: crate::market::clock::now_seconds,
             committed_margin: None,
             evaluated_sequence: 0,
             universe_version: 0,
@@ -291,6 +293,16 @@ impl Watcher {
 
     pub(crate) const fn note_clock(&mut self, clock: SessionClock) {
         self.clock = Some(clock);
+    }
+
+    pub(crate) fn read_clock(&mut self) {
+        self.note_clock(SessionClock::at((self.wall)()));
+    }
+
+    #[cfg(test)]
+    pub(crate) fn on_wall(mut self, wall: fn() -> i64) -> Self {
+        self.wall = wall;
+        self
     }
 
     fn past_close_by(&self) -> bool {

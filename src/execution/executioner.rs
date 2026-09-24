@@ -15,51 +15,14 @@ use super::orders::{
 };
 use super::records::{Event, Intervention, Mode, Record};
 use super::recovery::{HeldBox, Recovery};
+pub(crate) use super::stats::{ExecutionReport, ExecutionStats};
+use super::throttle::OrderMeter;
 use crate::control::{Authority, RunState};
-use crate::margin::budget::Ledger;
-use crate::metrics::latency::LegStage;
-use crate::strategy::money::Money;
+use crate::market::clock;
+use crate::strategy::box_math::BOX_LEGS;
 
 pub(crate) const COMMAND_CAPACITY: usize = 32;
 const PUBLISHED_RESIDUAL: usize = 8;
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) struct ExecutionStats {
-    pub(crate) mode: Mode,
-    pub(crate) entries_accepted: u64,
-    pub(crate) entries_established: u64,
-    pub(crate) entries_aborted: u64,
-    pub(crate) entries_refused_duplicate: u64,
-    pub(crate) exits_accepted: u64,
-    pub(crate) exits_settled: u64,
-    pub(crate) exits_refused_unknown: u64,
-    pub(crate) unwinds_requested: u64,
-    pub(crate) unwinds_accepted: u64,
-    pub(crate) unwinds_flattened: u64,
-    pub(crate) unwinds_refused_unknown: u64,
-    pub(crate) commands_refused_stopped: u64,
-    pub(crate) entries_refused_draining: u64,
-    pub(crate) commands_refused_live_off: u64,
-    pub(crate) journal_records: u64,
-    pub(crate) failures: u64,
-    pub(crate) open_boxes: usize,
-    pub(crate) unresolved_boxes: usize,
-    pub(crate) awaiting_unwind: usize,
-    pub(crate) realised: Ledger,
-    pub(crate) committed: Option<Money>,
-}
-
-#[derive(Clone, Debug, Default)]
-pub(crate) struct ExecutionReport {
-    pub(crate) stats: ExecutionStats,
-    pub(crate) residual: Vec<ResidualBox>,
-    pub(crate) open: Vec<HeldBox>,
-    pub(crate) unresolved: Vec<HeldBox>,
-    pub(crate) timings: Vec<(LegStage, u64)>,
-    pub(crate) backend: Vec<u64>,
-    pub(crate) established: Vec<u64>,
-    pub(crate) faults: Vec<String>,
-}
 
 #[derive(Debug)]
 pub(crate) struct Executioner {
@@ -106,6 +69,7 @@ impl Executioner {
             timings: Vec::new(),
             backend: Vec::new(),
             established: Vec::new(),
+            orders: OrderMeter::resumed(&replayed.records, day_began_ms(day)?),
         };
         let mut owner = Self {
             journal,
@@ -131,7 +95,11 @@ impl Executioner {
             backend: self.session.drain_backend(),
             established: self.session.drain_established(),
             faults: std::mem::take(&mut self.faults),
-            stats: self.stats,
+            stats: ExecutionStats {
+                orders_today: self.session.orders.today(),
+                orders_busiest_second: self.session.orders.busiest_second(),
+                ..self.stats
+            },
             residual: self
                 .exposure
                 .borrow()
@@ -212,12 +180,23 @@ impl Executioner {
         None
     }
 
+    fn orders_spent(&mut self, needed: usize) -> bool {
+        if self.session.orders.room_today() >= needed as u64 {
+            return false;
+        }
+        self.stats.commands_refused_order_day += 1;
+        true
+    }
+
     async fn accept_entry(&mut self, order: &EntryOrder) -> Result<()> {
         if self
             .live_keys()
             .contains(order.proposal.identity.box_key.as_str())
         {
             self.stats.entries_refused_duplicate += 1;
+            return Ok(());
+        }
+        if self.orders_spent(2 * BOX_LEGS) {
             return Ok(());
         }
         self.stats.entries_accepted += 1;
@@ -246,6 +225,9 @@ impl Executioner {
             self.stats.exits_refused_unknown += 1;
             return Ok(());
         };
+        if self.orders_spent(BOX_LEGS) {
+            return Ok(());
+        }
         self.stats.exits_accepted += 1;
         if exit(
             &mut self.journal,
@@ -270,6 +252,9 @@ impl Executioner {
             .is_some_and(|held| held.state.awaits_unwind());
         if !known {
             self.stats.unwinds_refused_unknown += 1;
+            return Ok(());
+        }
+        if self.orders_spent(BOX_LEGS) {
             return Ok(());
         }
         self.stats.unwinds_accepted += 1;
@@ -402,6 +387,11 @@ pub(crate) async fn run(
         executioner.take(queued).await;
         publish(&executioner.report());
     }
+}
+
+fn day_began_ms(day: &str) -> Result<i64> {
+    let seconds = clock::day_number_of(day)? * clock::SECONDS_PER_DAY - clock::IST_OFFSET_SECONDS;
+    Ok(seconds * 1_000)
 }
 
 #[cfg(test)]

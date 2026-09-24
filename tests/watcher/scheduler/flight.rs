@@ -1,4 +1,5 @@
 use super::*;
+use crate::watcher::support::trading_midday;
 
 fn processed(
     published: &watch::Sender<Arc<crate::execution::orders::Exposure>>,
@@ -219,7 +220,8 @@ async fn the_loop_times_an_entry_from_its_tick_to_the_moment_it_is_queued() {
         running(),
         nothing_exposed(),
         line.clone(),
-    );
+    )
+    .on_wall(trading_midday);
     funded(&mut watcher, &base, &selector);
     let since = Instant::now()
         .checked_sub(std::time::Duration::from_millis(3))

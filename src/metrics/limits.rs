@@ -46,6 +46,17 @@ pub(crate) struct LimitsView {
 }
 
 impl LimitsView {
+    pub(crate) fn with_orders(mut self, today: u64, busiest_second: u64) -> Self {
+        for row in &mut self.rows {
+            match row.key {
+                "orders_per_second" => row.used = Metric::measured(busiest_second),
+                "orders_per_day" => row.used = Metric::measured(today),
+                _ => {}
+            }
+        }
+        self
+    }
+
     pub(crate) fn with_telegram(mut self, usage: Usage) -> Self {
         self.rows.push(LimitRow {
             key: "telegram_per_minute",
@@ -141,7 +152,7 @@ impl Limits {
             },
             LimitRow {
                 key: "orders_per_second",
-                label: "order API calls",
+                label: "order legs sent, busiest second",
                 used: Metric::not_built(),
                 cap: ORDERS_PER_SECOND,
                 window: "per second",
@@ -150,7 +161,7 @@ impl Limits {
             },
             LimitRow {
                 key: "orders_per_day",
-                label: "order API calls",
+                label: "order legs sent",
                 used: Metric::not_built(),
                 cap: ORDERS_PER_DAY,
                 window: "per day",
