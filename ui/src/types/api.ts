@@ -89,7 +89,6 @@ export interface ProfilesView {
   tariffs: TariffsView | null;
 }
 
-/** Every rate an operator may edit, in the units the profile stores. */
 export interface Tariffs {
   brokerage_per_order_paise: number;
   sell_securities_transaction_tax: number;
@@ -155,14 +154,6 @@ export interface ExitSettings {
   expiry_safety_minutes: number;
 }
 
-/**
- * The profile as the engine stores it.
- *
- * The index signature is deliberate and load-bearing: the console reads a saved
- * profile, replaces the groups it understands and sends the whole thing back, so
- * a group added to the engine but not yet to this build survives the round trip
- * instead of being silently dropped on the next save.
- */
 export interface SavedProfile {
   selector?: SelectorSettings;
   margin?: MarginSettings;

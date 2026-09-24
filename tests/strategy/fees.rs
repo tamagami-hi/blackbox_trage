@@ -29,8 +29,6 @@ fn the_version_is_derived_from_the_rates_and_moves_when_any_of_them_does() {
 
 #[test]
 fn the_published_stt_is_the_finance_act_2026_rate_and_not_either_older_one() {
-    // 0.0625% until 2024-09-30, 0.10% until 2026-03-31, 0.15% from 2026-04-01.
-    // A card carrying an older rate under-prices every short leg.
     assert_eq!(PUBLISHED_TARIFFS.sell_securities_transaction_tax, 150_000);
 
     let sold = LegCharges::of(&DHAN_NSE_OPTIONS, Side::Sell, Money::from_rupees(100_000))

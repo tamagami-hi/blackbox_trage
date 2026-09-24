@@ -9,7 +9,6 @@ pub(crate) const MAX_HEARTBEAT_MS: u64 = 1_000;
 pub(crate) const MAX_LOT_MULTIPLIER: u32 = 100;
 pub(crate) const MAX_POSTBACK_WAIT_MS: u64 = 60_000;
 pub(crate) const MIN_ENTRY_STOP_LEAD_MINUTES: i64 = 5;
-/// A brokerage above this is a transcription error, not a broker's price.
 pub(crate) const MAX_BROKERAGE_PAISE: i64 = 1_000_000;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -121,11 +120,6 @@ pub(crate) struct Profile {
     pub(crate) watcher: WatcherSettings,
     pub(crate) execution: ExecutionSettings,
     pub(crate) exits: ExitSettings,
-    /// Statutory charges, which move by government circular rather than by
-    /// anything this engine does. Held here so a rate change is an edit and an
-    /// Apply rather than a rebuild, and defaulted so a profile saved before this
-    /// group existed still loads — as the published rates, which is what it was
-    /// priced with, since they were compiled in at the time.
     #[serde(default = "published_tariffs")]
     pub(crate) tariffs: Tariffs,
 }

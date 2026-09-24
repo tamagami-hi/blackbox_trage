@@ -138,8 +138,6 @@ pub(super) struct Working {
     pub(super) attempt: u32,
     pub(super) legs: [LegIntent; BOX_LEGS],
     pub(super) buy_first: bool,
-    /// Carried from the intent rather than re-derived here, so the journal and the
-    /// fill model cannot disagree about what was sent.
     pub(super) order_type: OrderType,
 }
 

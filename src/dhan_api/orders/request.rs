@@ -31,11 +31,6 @@ impl Kind {
         matches!(self, Self::Drain)
     }
 
-    /// The kind an exit is placed as, derived from the same reason that decided its
-    /// order type in `execution::plan`. The two must agree: `place` refuses a market
-    /// order on `Kind::Exit`, so a drain journaled as `MARKET` and dispatched as an
-    /// ordinary exit would be refused at the builder and the position would stay open.
-    /// Deriving both from `ExitReason` is what stops that pairing being chosen by hand.
     pub(crate) const fn for_exit(reason: ExitReason) -> Self {
         match reason {
             ExitReason::Drain => Self::Drain,

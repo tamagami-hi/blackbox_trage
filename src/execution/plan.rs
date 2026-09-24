@@ -73,12 +73,6 @@ pub(crate) fn exit_intent(
     }
 }
 
-/// A drain is the forced close of the 15:20-15:30 window: every open position goes,
-/// profitable or not, and an exit that can simply fail to fill does not close anything.
-/// So a drain goes to market and every other exit stays at its computed limit. The limit
-/// is still journaled on a drain leg — it is what the box was worth when the decision was
-/// taken, and `place` still sends it as `price`, which the broker may or may not require
-/// for a `MARKET` order (§3 of the order-API document's open questions).
 pub(crate) const fn exit_order_type(reason: ExitReason) -> OrderType {
     match reason {
         ExitReason::Drain => OrderType::Market,

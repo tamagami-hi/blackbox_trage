@@ -3,27 +3,10 @@ use serde::{Deserialize, Serialize};
 use super::depth::Side;
 use super::money::{Money, Rate, Rounding, sum};
 
-/// Every statutory rate is held as **micro-percent**: percent x 1_000_000.
-///
-/// The unit is chosen to match the documents these numbers are copied from. NSE
-/// and the Income Tax Department both publish these as percentages — 0.15%,
-/// 0.03503%, 18% — so an operator transcribing a circular types the percentage
-/// and the console scales it, rather than converting to a fraction by hand and
-/// getting a factor of a hundred wrong in a number nobody sees again.
-///
-/// 0.15%   -> 150_000
-/// 0.03503% ->  35_030
-/// 18%     -> 18_000_000
 pub(crate) const MICRO_PERCENT_PER_WHOLE: i128 = 100_000_000;
 
 pub(crate) const MAX_MICRO_PERCENT: i64 = 100_000_000;
 
-/// The rates an operator may change without a rebuild.
-///
-/// These move by government circular, not by broker release: STT changed on
-/// 2026-04-01 and will change again. Holding them in the profile means a rate
-/// change is an edit and an Apply, not a deploy — and because a profile revision
-/// is immutable, the numbers a box was priced with stay recoverable afterwards.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct Tariffs {
     pub(crate) brokerage_per_order_paise: i64,
@@ -35,17 +18,6 @@ pub(crate) struct Tariffs {
     pub(crate) goods_and_services_tax: i64,
 }
 
-/// NSE equity-derivatives options through Dhan, as published on 2026-09-23.
-///
-/// STT is 0.15% of the option premium on a sale, payable by the seller, per the
-/// Finance Act 2026 effective 2026-04-01. It was 0.10% from 2024-10-01 and
-/// 0.0625% before that; a rate card carrying either of the older numbers prices
-/// a box too cheaply and admits boxes whose true net is thinner than computed.
-///
-/// **Not yet verified against a contract note.** These are the published rates,
-/// which is a stronger source than the guesses they replace and still not the
-/// same thing as a real fill priced by the broker. See section 7.4 of the main
-/// plan for what closes that gap.
 pub(crate) const PUBLISHED_TARIFFS: Tariffs = Tariffs {
     brokerage_per_order_paise: 2_000,
     sell_securities_transaction_tax: 150_000,
@@ -56,13 +28,6 @@ pub(crate) const PUBLISHED_TARIFFS: Tariffs = Tariffs {
     goods_and_services_tax: 18_000_000,
 };
 
-/// A fingerprint of the exact rates a box was priced with.
-///
-/// The card used to carry a hand-written label. That worked while the rates were
-/// a compile-time constant and became a lie the moment an operator could change
-/// them: the label would have gone on every trade regardless of what was
-/// actually charged. This is derived from the values, so changing any rate
-/// changes the version and no record can claim a card it was not priced with.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(crate) struct RateCardVersion(u64);
 
@@ -105,8 +70,6 @@ pub(crate) struct RateCard {
 }
 
 impl RateCard {
-    /// The only way to build a card, so the version can never disagree with the
-    /// rates beside it.
     pub(crate) const fn of(tariffs: &Tariffs) -> Self {
         let mut hash = FNV_OFFSET;
         hash = mixed(hash, tariffs.brokerage_per_order_paise as i128);

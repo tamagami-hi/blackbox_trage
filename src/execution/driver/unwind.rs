@@ -51,9 +51,6 @@ pub(crate) async fn unwind(
             attempt,
             legs,
             buy_first,
-            // An unwind is bounded completion of a partial entry at prices the
-            // caller computed, not a forced close. It keeps its limit; only a
-            // drain exit gives that up.
             order_type: OrderType::Limit,
         },
         &quotes,

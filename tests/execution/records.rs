@@ -102,9 +102,6 @@ fn the_execution_core_carries_no_broker_client() {
     }
 }
 
-/// An `exit_intent` exactly as the journal wrote it before `order_type` existed.
-/// Kept as a literal rather than built from the current struct, because a struct
-/// that has moved on cannot produce the bytes already on disk.
 const EXIT_INTENT_BEFORE_ORDER_TYPE: &str = r#"{
   "v": 1,
   "seq": 12,

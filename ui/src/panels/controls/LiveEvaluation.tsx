@@ -4,15 +4,6 @@ import { Pill } from "../../components/Pill";
 import { useEngine } from "../../stores/engine";
 import type { ExitSignalView, ProposalView, WatcherView } from "../../types/api";
 
-/**
- * What the controls beside this are currently doing.
- *
- * Every number here is the engine's, read from the snapshot and never computed
- * from the draft. That distinction is the point of the panel: the draft is what
- * *would* apply, these are the admissions the *active* revision is making right
- * now, and an operator comparing the two is the whole reason to edit settings
- * next to live evaluation rather than on a page of its own.
- */
 const RUN_TONE = {
   running: "good",
   draining: "warn",

@@ -12,7 +12,6 @@ import type {
 
 const MAX_LOT_MULTIPLIER = 100;
 const MAX_POSTBACK_WAIT_MS = 60_000;
-/** The trading session, so a close-by time cannot be set outside it. */
 const OPEN_MINUTE = 9 * 60 + 15;
 const CLOSE_MINUTE = 15 * 60 + 30;
 const MIN_ENTRY_STOP_LEAD_MINUTES = 5;

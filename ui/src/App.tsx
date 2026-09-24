@@ -4,14 +4,6 @@ import { EngineMasterControl } from "./pages/EngineMasterControl";
 import { TradeControls } from "./pages/TradeControls";
 import { closeStream, useEngine } from "./stores/engine";
 
-/**
- * Two pages, chosen here rather than by a router.
- *
- * The console is one origin behind one Access application and has exactly two
- * destinations; a routing library would add a dependency and a URL surface for
- * a choice between two words. When a third page earns its place this becomes a
- * router, and not before.
- */
 const PAGES = [
   { key: "master", label: "Engine master control" },
   { key: "trade", label: "Trade controls" },

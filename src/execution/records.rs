@@ -100,16 +100,6 @@ pub(crate) struct ExitIntent {
     pub(crate) intent: String,
     pub(crate) attempt: u32,
     pub(crate) reason: ExitReason,
-    /// Which order type the exit was dispatched as. A drain is the only exit that
-    /// may go to market, because there getting out matters more than the price;
-    /// every other exit is taken on its merits at a limit.
-    ///
-    /// This is the one defaulted field in the journal. It was added after records
-    /// had already been written, and an older `exit_intent` carries no order type
-    /// at all — but every exit that existed before this field was a limit, so
-    /// reading `LIMIT` back is what those records meant, not a guess standing in
-    /// for one. The default is named rather than derived so that `OrderType` gains
-    /// no crate-wide `Default`: nowhere else should be able to omit the choice.
     #[serde(default = "exits_were_limits_before_this_field")]
     pub(crate) order_type: OrderType,
     pub(crate) legs: [LegIntent; BOX_LEGS],

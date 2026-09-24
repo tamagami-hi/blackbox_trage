@@ -152,14 +152,10 @@ pub(crate) struct ProfilesView {
     pub(crate) active_revision: Option<u64>,
     pub(crate) saved_revision: Option<u64>,
     pub(crate) applied_at_ms: Option<i64>,
-    /// The statutory charges the active revision prices with. `None` when no
-    /// revision is active, because there is then no card in force and showing
-    /// the compiled defaults would claim otherwise.
     pub(crate) tariffs: Option<TariffsView>,
 }
 
 impl ProfilesView {
-    /// Built in one place so the boot path and the save path cannot drift.
     pub(crate) fn of(profiles: &crate::control::revisions::Profiles) -> Self {
         Self {
             names: profiles.names(),
@@ -177,12 +173,6 @@ impl ProfilesView {
     }
 }
 
-/// One statutory charge, carried twice on purpose.
-///
-/// `micro_percent` is the stored integer an editor must round-trip without loss.
-/// `percent` is the same number formatted the way the source document prints it,
-/// so an operator comparing the console against an NSE page is comparing like
-/// with like instead of decoding a scaled integer.
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct TariffRowView {
     pub(crate) key: &'static str,
@@ -199,9 +189,6 @@ pub(crate) struct TariffsView {
     pub(crate) brokerage_per_order: String,
     pub(crate) brokerage_per_order_paise: i64,
     pub(crate) rows: Vec<TariffRowView>,
-    /// Whether these rates have been reconciled against a real contract note.
-    /// Published rates are a strong source and still not a priced fill; the
-    /// console says which it is rather than letting the reader assume.
     pub(crate) contract_note_verified: bool,
 }
 
@@ -279,9 +266,6 @@ fn row(
     }
 }
 
-/// Renders micro-percent the way the source documents print it: 150000 reads as
-/// `0.15%`, 35030 as `0.03503%`, 18000000 as `18%`. Trailing zeroes are dropped
-/// so a rate is not made to look more precise than it is.
 pub(crate) fn format_micro_percent(micro_percent: i64) -> String {
     let whole = micro_percent / 1_000_000;
     let fraction = (micro_percent % 1_000_000).unsigned_abs();

@@ -31,15 +31,6 @@ pub(crate) struct Liquidity {
 }
 
 impl Liquidity {
-    /// `order_type` decides what the limit on the leg means. At a limit it is a
-    /// price the fill may not cross, and the walk stops at the first level worse
-    /// than it. At market the leg's price is a reference, not a bound: the walk
-    /// takes every resting level the book offers until the quantity is filled.
-    ///
-    /// The market walk is still bounded by the five levels Dhan publishes, so a
-    /// drain into a book too thin to absorb it fills partially and cancels the
-    /// remainder, exactly as it would at a limit. What it does not do is refuse a
-    /// level for being expensive, which is the whole point of a forced close.
     pub(crate) fn take(
         &mut self,
         depth: &Depth,

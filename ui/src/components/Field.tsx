@@ -2,18 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Hint } from "./Hint";
 
-/**
- * The control primitives the trade page is built from.
- *
- * Every one of them takes a value and an onChange. The draft is the single
- * source of truth: the only state a field keeps is the literal text in a numeric
- * box while it is being typed, which is a rendering concern rather than a second
- * copy of the value — see TypedInput for why that cannot be avoided.
- *
- * Money is stored in paise and shown in rupees. The conversion is here, once,
- * because doing it per panel is how a factor of a hundred gets into a live
- * entry gate.
- */
 const PAISE_PER_RUPEE = 100;
 
 export function rupeesOf(paise: number): string {
@@ -32,22 +20,6 @@ export function paiseOf(rupees: string): number | null {
   return Math.round(value * PAISE_PER_RUPEE);
 }
 
-/**
- * A text input over a parsed value, which is not the same thing as a controlled
- * input bound to that value.
- *
- * Binding directly does not work here. Every field below rejects input it cannot
- * parse, so while the value is the only state, an empty field re-renders as the
- * old number and the next keystroke lands in the middle of it: clearing `0.15`
- * and typing `0.2` produces `0.152`. Half the intermediate states of a decimal
- * are unparseable — `0.`, `0.0`, an empty box — and all of them are on the way
- * somewhere legitimate.
- *
- * So the typed text is held here and the parsed value is committed as soon as it
- * parses. The effect resyncs the text only when the value changes from outside —
- * a Reset, a profile load — and deliberately does not depend on `text`, because
- * running it on every keystroke is exactly the behaviour being fixed.
- */
 export function TypedInput({
   label,
   value,
@@ -73,8 +45,6 @@ export function TypedInput({
     if (parse(typed.current) !== value) {
       setText(render(value));
     }
-    // Intentionally keyed on `value` alone: see the note above.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
 
   const unparseable = parse(text) === null;
@@ -262,7 +232,6 @@ export function Toggle({
   );
 }
 
-/** IST minutes-since-midnight, shown and typed as HH:MM. */
 export function minuteOf(text: string): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(text.trim());
   if (match === null) {

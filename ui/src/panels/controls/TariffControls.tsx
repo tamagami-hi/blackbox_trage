@@ -6,19 +6,9 @@ import { useEngine } from "../../stores/engine";
 import { useProfile } from "../../stores/profile";
 import type { Tariffs, TariffRowView } from "../../types/api";
 
-/**
- * Statutory charges are the one set of numbers here that move for reasons
- * outside this engine: a Finance Act, an NSE circular, a GST revision. They sit
- * in the profile so a rate change is an edit and an Apply rather than a deploy.
- *
- * Rates are stored as micro-percent — percent x 1,000,000 — because every source
- * prints a percentage, and an operator transcribing a circular should type what
- * the page says. `0.15` in the field becomes `150000` on the wire.
- */
 const MICRO_PER_PERCENT = 1_000_000;
 const MAX_PERCENT = 100;
 
-/** The order the rows are shown in, and the only keys this panel may write. */
 const RATE_KEYS = [
   "sell_securities_transaction_tax",
   "exchange_transaction",
@@ -44,8 +34,6 @@ export function microPercentOf(typed: string): number | null {
   if (!Number.isFinite(percent) || percent < 0 || percent > MAX_PERCENT) {
     return null;
   }
-  // Rounded rather than truncated: 0.03503 as a float is 0.035029999…, and
-  // truncating would quietly shave the last digit off a published rate.
   return Math.round(percent * MICRO_PER_PERCENT);
 }
 
@@ -63,9 +51,6 @@ function describe(
 export const TariffControls = memo(function TariffControls() {
   const draft = useProfile((store) => store.draft);
   const edit = useProfile((store) => store.edit);
-  // The active card's descriptions come from the engine, which owns what each
-  // head is charged on. The editable numbers come from the draft. Mixing them
-  // is deliberate: the labels are not the operator's to change.
   const active = useEngine(
     (store) => store.snapshot?.profiles_view?.tariffs ?? null,
   );

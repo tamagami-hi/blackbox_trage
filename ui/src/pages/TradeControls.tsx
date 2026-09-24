@@ -9,19 +9,6 @@ import { TariffControls } from "../panels/controls/TariffControls";
 import { useEngine } from "../stores/engine";
 import { isDirty, useProfile } from "../stores/profile";
 
-/**
- * The trade controls page: the profile, editable, with the three states a
- * profile is in at once held apart.
- *
- *   draft   what is on screen, never written by the engine stream
- *   saved   an immutable revision on disk
- *   active  the revision the engine is evaluating against
- *
- * Save persists a revision and activates nothing. Apply activates an exact
- * saved revision and refuses while the draft is dirty, because it would
- * otherwise activate something the operator is not looking at. Neither places
- * an order; live execution is a switch on the master page and stays there.
- */
 function Header() {
   const activeName = useEngine(
     (store) => store.snapshot?.profiles_view?.active_name ?? null,
@@ -29,9 +16,6 @@ function Header() {
   const activeRevision = useEngine(
     (store) => store.snapshot?.profiles_view?.active_revision ?? null,
   );
-  // Selected without a fallback, then defaulted below. `?? []` inside the
-  // selector returns a fresh array on every call, which zustand compares by
-  // reference and reads as a change, re-rendering forever.
   const names = useEngine((store) => store.snapshot?.profiles_view?.names);
   const name = useProfile((store) => store.name);
   const savedRevision = useProfile((store) => store.savedRevision);
@@ -140,8 +124,6 @@ export function TradeControls() {
   const draft = useProfile((store) => store.draft);
   const load = useProfile((store) => store.load);
 
-  // Load the active profile once it is known, and never again: re-reading on
-  // every snapshot would overwrite whatever is being typed.
   useEffect(() => {
     if (name === null && activeName !== null) {
       void load(activeName);
@@ -163,9 +145,6 @@ export function TradeControls() {
         </Panel>
       ) : (
         <>
-          {/* Controls left, what the active revision is doing right — §13's
-              two columns. Each panel is span 6, so the grid collapses to one
-              column on a narrow viewport without a second layout. */}
           <EntryControls />
           <LiveEvaluation />
           <ExecutionControls />
