@@ -27,12 +27,13 @@ Other live references in `docs/plans/`:
   one-lot trial can settle.
 - `websocket-market-data-and-option-state.md`: the feed and the retained option state.
 
-**Stale, do not build from:** `docs/ARCHITECTURE_*.md`, `docs/PROGRESS.md`,
-`docs/SESSION_HANDOFF.md`, `docs/LATENCY_METRICS_AUDIT_HANDOFF.md`.
-
 **Reference only:** `docs/arbitrage-engine/`, an earlier TypeScript system. Its formulas and
 charge heads are the verification reference; its storage, endpoints and gates are not
 migration targets. Skip `ARBITRAGE_ALGO.md` unless asked.
+
+`docs/README.md` indexes what is kept. The stale architecture, progress and session documents
+were removed on 2026-09-24; §1 of the handoff says where what was still true now lives and
+how to read them from git history. Do not recreate them.
 
 ## Where the project stands
 

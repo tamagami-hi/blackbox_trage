@@ -3,10 +3,15 @@
 Date: 2026-09-22. Repository baseline: `72887ba`. Implementation has since reached `5f1b416`.
 Status: implementation plan, not implemented behavior or authorization to place live orders.
 
+> **Status, 2026-09-24.** This is the master plan, and its maths (§7), switch authority
+> (§12a–§12d) and phase gates (§18) still govern. It is **not** the record of what is built:
+> Phases 1 to 8 are built apart from the Phase 6 adapter, and
+> [the handoff](phases-5-to-8-handoff.md) §2 and §4 say what exists. The handoff wins where
+> the two disagree. §0 and §2 below describe the repository as it stood at Phase 1 and are
+> kept as that history.
+
 Sections below carry **LANDED** markers where implementation has overtaken the plan text.
-Anything without one is unbuilt. No Watcher, snapshot boundary, Selector, Margin Sense,
-Executioner, Collector, profile model or runtime console exists; §0 is the whole of what
-has been built against this document.
+Their absence no longer means unbuilt; the handoff is the authority on that.
 
 ## 0. Landed against this plan
 
@@ -154,6 +159,9 @@ drawing wherever the two disagree.
 
 ## 2. Repository starting point and reconciliation with older material
 
+*The repository as of the 2026-09-22 baseline. Several of the files named here have since
+become directories; the layout in `README.md` is current.*
+
 | Existing area | Verified starting point | Build on it |
 | --- | --- | --- |
 | `src/dhan_api/dhan_ws.rs` | Connects, subscribes Ticker spots/Full options, decodes, applies updates, records cadence. | Add bounded snapshot publication without putting evaluation in the receive loop. |
@@ -178,8 +186,9 @@ Current session times are 09:15–15:30 trading, 15:43 feed close, and 15:45 res
 Login/universe/feed preparation already exists. The user drawing's “stops at 15:30”
 must not mean deleting unresolved execution state or assuming positions are flat.
 
-Older `ARCHITECTURE_PLAN.md`, README sections, and ingestion handoff contain stale
-implementation descriptions. `docs/arbitrage-engine/` describes an earlier TypeScript
+The older architecture, progress and session documents this paragraph once warned about
+were removed on 2026-09-24; the handoff's §1 says where what was still true now lives.
+`docs/arbitrage-engine/` describes an earlier TypeScript
 system, not working Rust modules. Its formulas are reference material; its MongoDB,
 Kite endpoints, one-lot touch gate, update-driven scan preference, age cutoffs, and
 historical gross prefilter are not automatically migration requirements.
@@ -191,7 +200,6 @@ Relevant references:
 - [Entry/exit strategy](../arbitrage-engine/box-arbitrage.md).
 - [Calculation, fee, and margin reference](../arbitrage-engine/market-data-calculations-and-margin.md).
 - [Worked mathematical explanation](../arbitrage-engine/ARBITRAGE_ALGO.md).
-- [Previous latency audit](../LATENCY_METRICS_AUDIT_HANDOFF.md).
 
 Before coding, reread current HEAD and relevant instructions. Preserve unrelated
 work. Update conflicting architecture/progress descriptions only after implementation.

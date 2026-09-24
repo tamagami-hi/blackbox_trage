@@ -6,7 +6,7 @@ Universe selection, opportunity publication, entry economics, and exit decisions
 
 The Box engine scans same-expiry options for a four-leg basket whose executable price differs enough from its fixed strike-width payoff to leave a positive expected net after charges, modeled slippage, and a safety buffer. It can execute through three deterministic paper models or a fail-closed live broker path. It then monitors the resulting quantities on the backend and attempts to capture convergence.
 
-The default execution mode is `paper_latency`. One active broker (Zerodha or Dhan) supplies the selected market data and execution context; paper orders remain simulated. Live operation is documented in [Box live execution and safety](./box-live-execution.md).
+The default execution mode is `paper_latency`. One active broker (Zerodha or Dhan) supplies the selected market data and execution context; paper orders remain simulated. Live operation is documented in Box live execution and safety (not kept here).
 
 ## Four-leg construction
 
@@ -62,7 +62,7 @@ These are three different stages:
 
 1. **Candidate:** a same-underlying, same-expiry strike pair and direction with four valid instruments. No positive edge is needed to construct it.
 2. **Evaluated opportunity:** price the candidate from its four current touches, calculate gross edge and local expected net, then save/update its row. This happens **before** checking whether discovery is running, the market is open, a new entry has capacity, or the candidate already has a position.
-3. **Entry attempt:** only while discovery is running and the market/quote source are usable, with no duplicate/in-flight entry, adequate execution capacity, four tradable legs, the gross prefilter passed, and the expected-net gate passed. The subsequent reservation, execution and final-fill checks still apply; see [Entry economics](#entry-economics) and [Box execution](./box-live-execution.md).
+3. **Entry attempt:** only while discovery is running and the market/quote source are usable, with no duplicate/in-flight entry, adequate execution capacity, four tradable legs, the gross prefilter passed, and the expected-net gate passed. The subsequent reservation, execution and final-fill checks still apply; see [Entry economics](#entry-economics) and Box execution (not kept here).
 
 The normal evaluated row status follows this order:
 
@@ -206,7 +206,7 @@ Defaults are two chase ticks for entry, five for risk-reducing unwind, a ₹0.05
 
 If only some roles fill, the simulator attempts to reverse exactly the filled quantities with the wider unwind bound. If all roles fill but final economics fail, it attempts to reverse all four. Any remainder is stored in the execution-attempt ledger and handled by the headless residual-reduction loop until resolved or moved into recovery. Restart restoration is currently capped at 200 attempts and can miss records when its Mongo query fails, so it is not an exhaustive fail-closed guarantee.
 
-One current paper exception matters: when no role completes its full quantity but some roles fill partially, the simulator can take its zero-completed-leg branch without immediate unwind/accounting. A `0/4` completed count therefore does not prove zero filled quantity. See [Abort quantities and fees](./box-live-execution.md#abort-quantities-and-fees).
+One current paper exception matters: when no role completes its full quantity but some roles fill partially, the simulator can take its zero-completed-leg branch without immediate unwind/accounting. A `0/4` completed count therefore does not prove zero filled quantity. See Abort quantities and fees (not kept here).
 
 ### Paper profiles and execution evidence
 
@@ -218,7 +218,7 @@ The separately selected `stress` profile injects faults for resilience testing a
 
 The central execution manager sends bounded LIMIT requests through the active broker adapter (regular NRML DAY for Zerodha, the corresponding adapter mapping for Dhan). Live submission does not sleep for paper decision/network latency. Visible depth and the queue haircut authorize only the pre-submit envelope; broker cumulative fills are authoritative. Durable intent is written before submission, uncertain outcomes require reconciliation, and orders are never blindly replayed.
 
-The detailed deployment gates, timeouts, risk limits, circuit breaker, and incident workflow are in [Box live execution and safety](./box-live-execution.md).
+The detailed deployment gates, timeouts, risk limits, circuit breaker, and incident workflow are in Box live execution and safety (not kept here).
 
 ## Duplicate and concurrency protection
 
@@ -303,7 +303,7 @@ Atomic `paper_touch` / `paper_latency` exits recalculate fees and the normal rul
 
 `paper_legging` and `live` exits are independent orders: once closing fills occur, the engine records them and their fees, even if the final result is below the target/floor. It does not reverse a completed close simply to make the entry-time profit estimate true. Partial fills trigger remaining-exposure flattening. This distinction matters when interpreting an exit reason beside a lower-than-expected realised result.
 
-The detailed [execution guide](./box-live-execution.md) explains order types, paper legging, aborted legging, and failure codes. `edge_disappeared` is an execution outcome, not a fifth trade exit reason; `execution_simulator_error` is a technical fault, not an economic reason to exit.
+The detailed execution guide (not kept here) explains order types, paper legging, aborted legging, and failure codes. `edge_disappeared` is an execution outcome, not a fifth trade exit reason; `execution_simulator_error` is a technical fault, not an economic reason to exit.
 
 Expiry safety currently begins at 14:45 IST because the code subtracts 45 minutes from a hardcoded 15:30 reference, while the general market-hours check remains open through 15:40. The effective safety period can therefore be about 55 minutes. It may override profitability but cannot invent a price or fill.
 
@@ -352,7 +352,7 @@ Optional P&L caching (`BOX_PNL_CACHE_ENABLED`, default false) stores per-trade d
 - Basket margin is post-entry enrichment: Zerodha includes existing account positions, while Dhan requests a standalone basket estimate.
 - Local statutory charges can drift; reconciliation warns but does not rewrite prior decisions.
 - A four-option fixed expiry payoff does not remove execution, funding, settlement, assignment, or operational risk.
-- See [Box page reference](./box-page-reference.md) for the current controls, field meanings, and display limitations.
+- See Box page reference (not kept here) for the current controls, field meanings, and display limitations.
 
 ## Source map
 

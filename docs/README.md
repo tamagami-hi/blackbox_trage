@@ -1,0 +1,39 @@
+# docs
+
+Only documents that describe this engine as it is, or that it was verified against, live
+here. Where two disagree, the order of authority in `CLAUDE.md` decides: the Phases 5 to 8
+handoff first, then the `git log` bodies, then the plan, then `README.md`.
+
+## plans/ — authoritative
+
+| document | what it is for |
+| --- | --- |
+| [phases-5-to-8-handoff.md](plans/phases-5-to-8-handoff.md) | **The source of truth.** What is built, the decisions that override the plan, what is open (§10), and the traps (§11). |
+| [depth-aware-watcher-executioner-and-live-console.md](plans/depth-aware-watcher-executioner-and-live-console.md) | The master plan: the exact maths (§7), switch authority (§12a–§12d), phase gates (§18). §0a holds the questions for the operator. |
+| [phases-2-to-8-handoff.md](plans/phases-2-to-8-handoff.md) | Superseded, except §2 (decisions) and §4 (the console specification). |
+| [margin-sense-rotation-and-admission.md](plans/margin-sense-rotation-and-admission.md) | Supersedes §9 of the plan. Read its §4 before touching `src/margin/`. |
+| [dhan-order-execution-api.md](plans/dhan-order-execution-api.md) | The order API reference; §8 lists what only a live one-lot trial can settle. |
+| [websocket-market-data-and-option-state.md](plans/websocket-market-data-and-option-state.md) | The feed, the retained option state, and the verified protocol facts. |
+| `plans/assets/Pasted image.png` | The operator's blueprint: a skeleton only, never built from. |
+| `plans/assets/trade-controls-runtime-pipeline.png` | The trade-controls drawing the plan's §1 cites. |
+
+## arbitrage-engine/ — reference only
+
+An earlier TypeScript system. Its entry and exit formulas, charge heads and exit-reason
+priority are what this engine's arithmetic was checked against; its storage, endpoints
+and gates are not migration targets. Frozen, apart from links to files not kept here;
+their source-map links point into that system's own repositories, `Cal_Spread` and
+`Cal_Spread_Backend`, which are not part of this one.
+
+| document | why it is kept |
+| --- | --- |
+| [box-arbitrage.md](arbitrage-engine/box-arbitrage.md) | Entry and exit strategy, exit-reason priority; cited by the plan and the websocket document. |
+| [market-data-calculations-and-margin.md](arbitrage-engine/market-data-calculations-and-margin.md) | Where the rate card came from; cited by the handoff and the plan. |
+| [ARBITRAGE_ALGO.md](arbitrage-engine/ARBITRAGE_ALGO.md) | A worked explanation of the maths. Skip it unless the operator asks. |
+
+## Removed
+
+On 2026-09-24 the pre-strategy architecture, progress and session documents, the old
+latency audit, and two uncited files of the TypeScript system were removed as stale, after
+what was still true in them was carried into the handoff and the websocket document. §1 of
+the handoff lists them and says how to read them from git history.

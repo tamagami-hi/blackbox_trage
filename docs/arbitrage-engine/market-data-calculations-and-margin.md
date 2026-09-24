@@ -1,8 +1,8 @@
 # Box calculations, fees, and margin
 
-Box trading calculations, charges, and margin checked on 2026-09-20 against frontend `3ac5abe` and backend `803ffe5`. Rates describe executable repository defaults, not independently verified broker tariffs. General market-data fields, calendar calculations and NIFTY OI analytics are preserved in [Non-Box product and technical reference](./non-box-reference.md).
+Box trading calculations, charges, and margin checked on 2026-09-20 against frontend `3ac5abe` and backend `803ffe5`. Rates describe executable repository defaults, not independently verified broker tariffs. General market-data fields, calendar calculations and NIFTY OI analytics are preserved in Non-Box product and technical reference (not kept here).
 
-For candidate selection, entry gates and exit-reason priority, see [Box arbitrage](./box-arbitrage.md). For page labels, see [Box page reference](./box-page-reference.md).
+For candidate selection, entry gates and exit-reason priority, see [Box arbitrage](./box-arbitrage.md). For page labels, see Box page reference (not kept here).
 
 ## Box entry calculations
 
@@ -275,7 +275,7 @@ gross abort P&L = sum(unwound quantity × (unwind price - entry price)) for entr
 net abort P&L   = gross abort P&L - fees on entry fills - fees on unwind fills
 ```
 
-The fields `legging_gross_loss` / `legging_net_loss` are signed P&L: negative means loss, positive means gain. An outstanding residual has not yet realised its future price P&L. Later reduction fees are recorded separately as `flatten_charges`; do not assume `net_abort_pnl` already includes the full lifetime outcome. See [Box execution](./box-live-execution.md) for the outcome/rejection codes.
+The fields `legging_gross_loss` / `legging_net_loss` are signed P&L: negative means loss, positive means gain. An outstanding residual has not yet realised its future price P&L. Later reduction fees are recorded separately as `flatten_charges`; do not assume `net_abort_pnl` already includes the full lifetime outcome. See Box execution (not kept here) for the outcome/rejection codes.
 
 A closed leg’s later price cannot change running P&L or add another exit-charge estimate. A missing usable mark on a remaining leg leaves the corresponding P&L unavailable. Whole-box edge/convergence figures remain reference metrics; a `PARTIALLY_EXITED` position goes directly to remainder flattening rather than waiting for the normal convergence decision.
 

@@ -1,5 +1,11 @@
 # Handoff — Phases 2 to 8
 
+> **Superseded by [the Phases 5 to 8 handoff](phases-5-to-8-handoff.md), 2026-09-24.** Two
+> parts of this file are still live and are cited from there: **§2**, the decisions that
+> override the plan, and **§4**, the console specification. Everything else is the record of
+> how Phase 2 began. That includes the reading order, the "this file wins" rule, §1's starting
+> point and counts, and §3's phase order, and none of it overrides the newer handoff.
+
 Authorised scope: build Phases 2 through 8 of
 [the watcher plan](depth-aware-watcher-executioner-and-live-console.md). Phase 9
 (end-to-end qualification) and live enablement are not in scope and remain a separate

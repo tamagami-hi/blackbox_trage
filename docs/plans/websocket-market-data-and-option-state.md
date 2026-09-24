@@ -218,10 +218,36 @@ Do not implement scanning, candidate enumeration, edge/fee calculations, positio
 - Actual subscription transmission and observed quote coverage are reported separately from planned counts.
 - No trading or margin API calls are introduced.
 
+## Verified protocol facts
+
+Carried here on 2026-09-24 from the retired `docs/SESSION_HANDOFF.md` §5, and checked against
+`dhan_ws.rs`, `feed_packets.rs`, `instruments/subscription.rs` and `dhan_rest_polls.rs` that day.
+The code is the authority for the layout; this section keeps the reasons the code cannot carry.
+
+- **Connect:** `wss://api-feed.dhan.co?version=2&token=…&clientId=…&authType=2`. Four
+  parameters, no API key or secret; `HTTP 101` was observed with only the client id and token.
+- **Framing:** binary, little endian, an 8-byte header (code `u8`, length `i16`, segment
+  `u8`, security id `i32`). **Several packets can arrive in one frame**, which is why the
+  length exists: walk the buffer, never decode once. Full is 162 bytes with five 20-byte depth
+  levels; Ticker 16, Quote 50, OI 12, PrevClose 16, Disconnect 10.
+- **Segment codes are a lookup, not an ordinal:** 6 is unassigned.
+- **Limits:** 100 instruments per subscribe message, 5,000 per connection, 5 connections.
+  The server pings every 10 s and **40 s of silence closes the connection**, which is where
+  `FEED_SILENCE_LIMIT_MS` comes from; the engine also sends its own keepalive every 15 s.
+- **The feed is not tick-by-tick.** Dhan support states it sends event-based snapshots about
+  once a second during market hours, so a quote can be a second stale and a publish interval
+  under 250 ms buys nothing.
+- **Twenty-level depth is not used.** It caps at 50 instruments per connection, so the 4,730
+  legs would need 95 connections against a ceiling of 5, and the Full packet's five levels
+  already carry the touch. Spots ride in Ticker, option legs in Full.
+- **The spot bootstrap is REST:** `POST /v2/marketfeed/ltp`, 1,000 instruments per request,
+  one request a second; 215 instruments measured at 23 ms. It is deliberately not used for
+  the option legs, which would cost five calls and five seconds a cycle and carry no bid/ask.
+
 ## References
 
 - [Dhan v2 live market feed: subscription, response framing, Ticker and Full fields](https://dhanhq.co/docs/v2/live-market-feed/), inspected during this discussion. Recheck the official protocol when implementing; do not infer a fixed market-update cadence from the transport heartbeat.
-- Existing code: `src/dhan_api/dhan_ws.rs`, `src/dhan_api/dhan_rest_polls.rs`, `src/dhan_api/instruments/`, and `src/server/engine.rs`.
+- Existing code: `src/dhan_api/dhan_ws.rs`, `src/dhan_api/feed_packets.rs`, `src/dhan_api/dhan_rest_polls.rs`, `src/dhan_api/instruments/`, and `src/server/engine/`.
 - [Local box strategy definitions](../arbitrage-engine/box-arbitrage.md).
 - [Local market-data and margin reference](../arbitrage-engine/market-data-calculations-and-margin.md). These strategy references are not evidence that their described execution machinery exists in this Rust engine.
 

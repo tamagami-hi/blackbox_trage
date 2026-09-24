@@ -497,7 +497,9 @@ ui/tests/         console tests mirroring ui/src
 ui/scripts/       e2e, screenshot and layout checks, driven by a local Playwright install
 sidecar/          the Playwright login service that drives Dhan's consent page
 release_manager/  build, ship and deploy for both hosts
-docs/plans/       the handoff and the plan; the source of truth for what is built
+docs/             authoritative plans and cited reference only; docs/README.md indexes it
+  plans/          the handoff (the source of truth), the plan, and the API and feed references
+  arbitrage-engine/  the earlier TypeScript system the arithmetic was verified against
 web/              the public static page served by Caddy at algogon.xyz
 Dockerfile        console build, Rust release build, then a bare runtime layer
 compose.yaml      engine service, its data volume, and a loopback-only port, for local use

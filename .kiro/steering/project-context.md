@@ -39,12 +39,11 @@ Do these before writing or changing any code. They are not optional and they are
 ### Do not build from these
 
 `docs/ARCHITECTURE_BUILT.md`, `docs/ARCHITECTURE_PLAN.md`, `docs/PROGRESS.md`,
-`docs/SESSION_HANDOFF.md` and `docs/LATENCY_METRICS_AUDIT_HANDOFF.md` describe the engine
-before the strategy half existed. **They are stale and they will contradict the handoff.**
-`ARCHITECTURE_BUILT.md` in particular is not "the machine as it is" — it predates the
-Watcher, Selector, snapshot boundary, profiles and margin entirely. They remain useful
-history on the feed, authentication and deployment; treat any claim they make about what
-exists as unreliable. Bringing them current is outstanding work, recorded in the handoff.
+`docs/SESSION_HANDOFF.md` and `docs/LATENCY_METRICS_AUDIT_HANDOFF.md` described the engine
+before the strategy half existed. **They were removed on 2026-09-24 as stale**, after what
+was still true in them was carried into the handoff's §11 and the websocket document's
+verified protocol facts. §1 of the handoff says how to read them from git history. Do not
+recreate them; `docs/README.md` indexes what is kept.
 
 `docs/arbitrage-engine/` documents an earlier TypeScript system. Its entry and exit
 formulas, charge heads and exit-reason priority are the reference the arithmetic was

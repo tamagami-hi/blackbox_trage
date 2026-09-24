@@ -97,11 +97,21 @@ Spectator/Master mode are not scheduled; row 8 of §0a in the plan holds them.
 3. **`README.md`** in full. It is the authority on conventions: no comments, where tests
    live, commit discipline, file size.
 
-**Stale — do not build from these.** `docs/ARCHITECTURE_BUILT.md`,
+**Removed on 2026-09-24, as stale.** `docs/ARCHITECTURE_BUILT.md`,
 `docs/ARCHITECTURE_PLAN.md`, `docs/PROGRESS.md`, `docs/SESSION_HANDOFF.md` and
-`docs/LATENCY_METRICS_AUDIT_HANDOFF.md` describe the engine before the strategy half
-existed. The operator has confirmed they are stale. They still hold useful history on the
-feed, auth and deployment, but any statement they make about what exists is unreliable.
+`docs/LATENCY_METRICS_AUDIT_HANDOFF.md` described the engine before the strategy half
+existed, and the operator had confirmed them stale. What they held that was still true and
+held nowhere else was carried first: the feed protocol facts into §"Verified protocol facts"
+of [the websocket document](websocket-market-data-and-option-state.md), and the traps into
+§11 below. The latency audit's findings concern fields that no longer exist; the staleness
+metric now publishes a timestamp and ages it at publish time. Two files of the old
+TypeScript system nothing cited, `box-live-execution.md` and `box-page-reference.md`, went
+with them. All seven stay in git history:
+
+```sh
+git log --diff-filter=D --format=%h -1 -- docs/PROGRESS.md   # the removing commit
+git show <that commit>^:docs/PROGRESS.md
+```
 
 **Reference only.** `docs/arbitrage-engine/` documents an earlier TypeScript system. Its
 entry and exit formulas, charge heads and exit-reason priority are the reference the
@@ -127,8 +137,9 @@ the records landed, and finally cuts the tail to show torn-tail detection.
 
 ## 2. Where you are starting
 
-HEAD is `a982bd0` plus the documentation commit that carries this text; the working tree is
-clean. **606 Rust tests, 154 console tests, 18 end-to-end checks, `cargo fmt --check` clean,
+HEAD is `a982bd0` plus the documentation commit that carried this text, then the two code
+fixes, the README corrections and the docs clean-up recorded in §6c. **612 Rust tests, 155 console tests,
+18 end-to-end checks as last run, `cargo fmt --check` clean,
 `cargo clippy --all-targets --offline -- -D warnings` clean, console typecheck, test and
 build clean.** Those are the numbers to beat, not regress.
 
@@ -847,6 +858,25 @@ docker run -d --rm --name bb-pg -e POSTGRES_PASSWORD=pw -p 127.0.0.1:55432:5432 
 DATABASE_URL=postgres://postgres:pw@127.0.0.1:55432/postgres BLACKBOX_HOME=$(mktemp -d) ./target/debug/blackbox_trage
 ```
 
+## 6c. After Phase 8: fixes found by reading the code against the documents, 2026-09-24
+
+- **Saved profiles were lost on every redeploy (`660cfb6`).** `revisions::path()` resolved
+  `profiles.json` against `BLACKBOX_HOME`, not `data/`, so in the container it lived in the
+  writable layer beside the volume. It is now `data/profiles.json`, which is what this file
+  and the plan had always said. The run path moves a file left at the old place into `data/`
+  once, and never overwrites one already there. Nothing else resolves outside `data/` except
+  `ui/dist` and `.env`, both read-only.
+- **The forced automated login contradicted its switch (`336de56`).** `bf0d551` gated every
+  automated path on `broker_automated_login`, but the route still answered 202, "ignoring
+  … the automated login switch", and the Login panel kept the button live. Both now refuse
+  in the engine's order: live trading, the switch, a missing sidecar.
+- **The README and `tests/README.md` had fallen behind** the sidecar, the second host, the
+  seven switches and the files tests actually live in.
+- **Rust 1.98 is the toolchain.** Clippy 1.94 fails `unnecessary_option_map_or_else` on this
+  tree; 1.98.0, which the image and the operator use, is clean.
+- **`docs/` now holds only the authoritative plans and the cited reference**; §1 lists what
+  went and where what was still true now lives.
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.
@@ -994,9 +1024,8 @@ Nothing below has been closed. Do not treat any of it as settled.
   variant does not make existing files unreadable, so the version was not bumped for the
   unwind records. A binary downgrade mid-day would read a new record as malformed rather than
   as a version mismatch; that is not a supported scenario and is recorded rather than handled.
-- **`docs/PROGRESS.md` and the architecture docs were not updated** across Phases 1 to 6.
-  The plan says to update conflicting descriptions only after implementation; that debt is
-  outstanding and the operator knows.
+- ~~**`docs/PROGRESS.md` and the architecture docs were not updated** across Phases 1 to 6.~~
+  Closed 2026-09-24 by removing them, after carrying what was still true; see §1.
 - **No live body of any kind has been captured yet.** Every parsing rule in
   `src/dhan_api/orders/` is handwritten from the documentation and from what
   `/margincalculator/multi` taught us. `--order-wire` and `--order-reads` exist to be diffed
@@ -1093,6 +1122,30 @@ Nothing below has been closed. Do not treat any of it as settled.
 - **Raw control characters inside a JSON string are not valid JSON.** A fixture built with
   `format!` and a literal `\n` inside quotes tests the not-JSON branch, not the branch you
   meant. Build such bodies with `serde_json::json!` so they are escaped.
+
+Carried on 2026-09-24 from the retired `ARCHITECTURE_BUILT.md` §3.7 and §15 and
+`SESSION_HANDOFF.md` §9, because nothing in the code or the tests holds them:
+
+- **Dhan returns errors with HTTP 200.** `{"errorCode":"CONSENT_LIMIT_EXCEED",…}` arrives as a
+  success status, so a decoder must look for the `{errorType, errorCode, errorMessage}`
+  envelope before trusting the status, and must never interpolate the raw body, which can
+  carry a token.
+- **A Rust file at the top level of `tests/` is its own integration-test crate.** Cargo
+  discovers `tests/*.rs`, so a file meant to be `#[path]`-included from `src/` fails to
+  compile there. It must sit one directory deeper.
+- **`pkill -f` kills your own shell** when the pattern also appears in its command line. Use
+  `[p]attern`, and measure a process by the pid from `$!`, not by a pattern.
+- **`env -u DHAN_API_KEY` does not unset the variable for the engine.** It clears it from the
+  inherited environment, which is exactly what lets dotenv fill it from `.env`.
+- **Cloudflare Access's Same Site setting must be Lax, never Strict.** Strict locked the
+  operator out: the return hop from the team domain is cross-site, so the browser withholds
+  `CF_Authorization`. After any cookie change, clear cookies for the console domain and the
+  team domain before retesting.
+- **Cloudflare's Browser Cache TTL overrides the origin's `Cache-Control`.** At four hours a
+  stale `style.css` looked exactly like a broken build. It must stay on Respect Existing
+  Headers.
+- **The Cloudflare dashboard makes programmatic clicks silent no-ops.** Use the API; where a
+  click is unavoidable, dispatch `.click()` in page context.
 
 ## 12. Reporting
 
