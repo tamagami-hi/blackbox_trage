@@ -162,10 +162,15 @@ file sizes and test counts rather than quoting them from memory.
 
 ## Architecture in one pass
 
-- **Feed → Watcher → Executioner.**
-  - `dhan_api/dhan_ws.rs` feeds `market_data/`, which publishes a snapshot.
-  - `watcher/` evaluates both arms every pass, touch-only and depth-aware. The switch picks
-    which may authorise.
+- **Feed → Selector → Margin Sense → Watcher → Executioner.**
+  - `dhan_api/dhan_ws.rs` feeds `market_data/`, which publishes a snapshot. The universe also
+    retains every leg of a box still holding exposure, outside the entry ladders.
+  - The selector runs on its own timer (`selector.refresh_ms`) and publishes strike windows;
+    a window is used only against the feed generation it was built from.
+  - Margin Sense filters each window by width, in strike steps, before anything is priced.
+  - `watcher/` evaluates both arms every pass, touch-only and depth-aware, on what passed.
+    The switch picks which may authorise. Thresholds are the larger of flat and per unit
+    times quantity (§6f of the handoff).
   - Proposals cross a 32-slot bounded channel to `execution/`.
 - **Execution journal:**
   - `data/execution/execution-<day>.jsonl` holds `<crc32> <json>` lines, fsynced before the
@@ -191,7 +196,7 @@ file sizes and test counts rather than quoting them from memory.
 - **Margin:** every Dhan REST call goes through one pacer, `dhan_api/pacing.rs`, with four
   windows. Margin Sense is a rotating one-lot table keyed by strike width, published on a
   `watch` channel and padded by the profile's required `margin.pad_percent`; an unmeasured
-  width still blocks. Read §6 and §6e of the handoff before touching `src/margin/`.
+  width still blocks. Read §6, §6e and §6f of the handoff before touching `src/margin/`.
 - **Console:** three pages, selected in `App.tsx` without a router:
   - Engine Master Control;
   - Trade Controls, with the runtime flowchart in `ui/src/flowchart/`;

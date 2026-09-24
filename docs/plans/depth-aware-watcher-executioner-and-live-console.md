@@ -69,11 +69,15 @@ remains a separate explicit action, as §18 has always said.
 | 24 | Does Dhan refuse market orders on stock options, as Zerodha documents for its own clients? | A drain exit on a stock option uses the configured limit, never a market order. Index options keep the market drain, which Dhan's market price protection turns into a protected limit. |
 | 25 | How many ticks of room should an aggressive limit take, and is 100 the right ceiling? The ceiling only guards against a typo; Dhan's limit price protection rejects a limit outside roughly ±40% of the last price for premiums above ₹50. | Operator-set, 1 to 100 ticks, only when aggressive limit is chosen. The entry gate still prices the walked limit. |
 | 26 | Should the sells wait for the buys to *fill*, not just to be sent? | Dispatch is sequential and buys go first, with an operator-set gap of 0 to 20 ms. Nothing waits for a fill, because that needs postbacks, which Phase 6 has not built. |
+| 27 | A box whose four legs fill but whose net from the fills misses the entry gate: hold it or unwind it? Both reference systems unwind. **The operator will define this** (item 22 of 2026-09-25). | It is recorded as established. Paper fills cannot be worse than the walked price, so it cannot arise in paper; it matters for live. |
+| 28 | GAR's per-unit thresholds multiply the exchange lot, because GAR trades one lot. Ours multiply lot size times lots, so a rate means the same per contract at any size. Is that the intended reading? | Rate times the whole box quantity; a rate of 0 keeps the flat amount alone. |
+| 29 | Arm counts, detections and missed boxes now cover only widths Margin Sense admits, because it filters before the Watcher prices. Is the lost comparison data on unaffordable widths acceptable? | Accepted as the operator's ordering; a filtered box is counted by reason instead. |
 
 Decided and landed during the audit that produced `5f1b416`, **not present in this plan**:
 
 - **A minimum days-to-expiry filter**, `MIN_DAYS_TO_EXPIRY = 1`: nothing may expire on the
-  trading day itself. 210 of the 215 underlyings are physically settled stock options and
+  trading day itself. **Since 2026-09-25 it is the profile's `selector.min_days_to_expiry`,
+  counted in trading days, 1 to 30, defaulting to 1 for profiles saved before it existed.** 210 of the 215 underlyings are physically settled stock options and
   the engine always holds the front expiry, so a box entered on a same-day expiry becomes a
   delivery obligation hours later. This plan treats settlement only as a holding-policy
   question in §7.3 and never as a universe filter. Raising the constant is the lever if the

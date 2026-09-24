@@ -1111,6 +1111,29 @@ amended before the next commit.
 
 ## 6f. The operator's decisions of 2026-09-25
 
+The operator compared the engine's entry and exit maths with the GAR and Cal Spread repositories
+(`docs/arbitrage-engine/box-entry-exit-repository-comparison.md`). The equations and the exit
+priority match both; the differences found were deliberate (no gross prefilter, no age
+rejection, exact integer money, STT at 0.15%). The operator then decided:
+
+| commit | decision | what changed |
+| --- | --- | --- |
+| `1adc48b` | 21: adopt GAR's per-unit thresholds | Entry gate, safety buffer, both slippage allowances and the minimum exit net each take a per-unit rate; the effective value is the larger of flat and rate × lot size × lots. Resolved per underlying in the evaluator and per position in the monitor; the resolved budgets travel on the candidate to the Executioner |
+| `26e590c` | 23: GAR's minimum distance to expiry, adjustable | `selector.min_days_to_expiry`, trading days, 1–30, replaces the calendar-day constant. Applied when the universe is built; zero is refused because most underlyings settle by delivery |
+| — | 24: exercise STT is not priced | Confirmed as intended: expiry safety closes a box before settlement, so no exercise tax is modelled |
+| — | 22: hold or unwind a filled box that misses the gate | **The operator will define it.** §0a row 27 |
+| `e470c36` | The selector is its own stage on a timer | `selector.refresh_ms`, required, 10 ms–60 s. The watcher and the margin rotation read the published plan and never trigger it. Also fixed: a profile apply left the margin rotation running, one more per apply |
+| `b20ede2` | Selector and Margin Sense are filters before the Watcher | Each window's widths are admitted before any pair is priced. Also fixed: a width was the distance in the eligible list, not in strike steps, so a dead strike shrank the boxes around it and understated their margin. The flowchart is one chain |
+| `67420fb` | Carried boxes are retained | Below |
+
+**The watcher was already asynchronous.** The operator asked that it free its thread between
+passes. It does: `watcher::cycle::run` is a tokio task that awaits the next snapshot or the
+heartbeat, and the evaluator inside it is synchronous and pure. Nothing changed; no dedicated
+thread exists except the activity writer.
+
+`dd77e9d` fixed a test that failed only on Fridays: its "Wednesday" fixture was the first weekday
+on or after today.
+
 **A carried box's contracts are now retained in the day's universe.** Before this, the
 morning build subscribed each underlying's front series inside the ATM ±5 band and nothing
 else. A box carried from an earlier day on a nearer series, one expiring that day, or one the
@@ -1129,6 +1152,11 @@ delivery.
   never see a retained contract as a candidate.
 
 `market_data/state.rs` was 649 lines and became `state/{mod,build,capture}.rs`.
+
+**Verified at `67420fb`:** 747 Rust and 184 console tests, clippy and typecheck clean, e2e 21 of
+21, scan p99 1,739 µs with every width admitted (1,537 µs at `51fd6e3`, which priced
+before admitting and so priced the same boxes). Every guard added today was reinstated as its
+bug and failed its test first.
 
 ## 7. Conventions
 
