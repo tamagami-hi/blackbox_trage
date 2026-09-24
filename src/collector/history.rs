@@ -2,7 +2,7 @@ use serde::Serialize;
 
 use crate::control::profiles::OrderType;
 use crate::execution::book::Book;
-use crate::execution::boxes::BoxRecord;
+use crate::execution::boxes::{BoxRecord, BoxState};
 use crate::execution::legs::LegRecord;
 use crate::execution::records::{BoxPhase, Event, Record};
 use crate::strategy::box_math::{BOX_LEGS, Role};
@@ -48,6 +48,7 @@ pub(crate) struct Cycle {
     pub(crate) quantity_units: u32,
     pub(crate) state: &'static str,
     pub(crate) opened_at_ms: i64,
+    pub(crate) established_at_ms: Option<i64>,
     pub(crate) closed_at_ms: Option<i64>,
     pub(crate) expected_net: String,
     pub(crate) gross_edge: String,
@@ -57,6 +58,8 @@ pub(crate) struct Cycle {
     pub(crate) profile_revision: Option<u64>,
     pub(crate) exit_reason: Option<&'static str>,
     pub(crate) realised_net: Option<String>,
+    pub(crate) entry_charges: Option<String>,
+    pub(crate) exit_charges: Option<String>,
     pub(crate) detail: Option<String>,
     pub(crate) orders: Vec<Order>,
     pub(crate) steps: Vec<Step>,
@@ -247,6 +250,19 @@ pub(super) fn realised(steps: &[&Record]) -> Option<i128> {
     })
 }
 
+fn entry_charges(record: &BoxRecord) -> Option<String> {
+    (record.state != BoxState::Establishing).then(|| format_rupees(record.charges_incurred))
+}
+
+fn exit_charges(record: &BoxRecord) -> Option<String> {
+    match &record.settled {
+        Some(settled) => Money::from_units(settled.charges_incurred_units)
+            .sub(record.charges_incurred)
+            .map(format_rupees),
+        None => (record.unwind_charges > Money::ZERO).then(|| format_rupees(record.unwind_charges)),
+    }
+}
+
 fn cycle(record: &BoxRecord, journal: &[Record]) -> Cycle {
     let entry = &record.entry;
     let mine: Vec<&Record> = journal
@@ -275,6 +291,9 @@ fn cycle(record: &BoxRecord, journal: &[Record]) -> Cycle {
         quantity_units: entry.quantity_units,
         state: record.state.label(),
         opened_at_ms: record.opened_at_ms,
+        established_at_ms: mine
+            .iter()
+            .find_map(|step| matches!(step.event, Event::Established(_)).then_some(step.at_ms)),
         closed_at_ms: record
             .resolved_at_ms
             .filter(|_| !record.state.holds_exposure()),
@@ -286,6 +305,8 @@ fn cycle(record: &BoxRecord, journal: &[Record]) -> Cycle {
         profile_revision: entry.profile_revision,
         exit_reason,
         realised_net: realised(&mine).map(rupees),
+        entry_charges: entry_charges(record),
+        exit_charges: exit_charges(record),
         detail: record.detail.clone(),
         orders: orders(record),
         steps: mine

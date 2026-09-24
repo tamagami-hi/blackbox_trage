@@ -136,7 +136,13 @@ impl EngineState {
                 remaining_edge: format_rupees(signal.remaining_edge),
             })
             .collect();
+        let first_seen = self
+            .missed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .first_sightings(&outcome.missed, super::now_millis());
         self.update(move |snapshot, _| {
+            snapshot.missed.absorb(first_seen.clone());
             if let Some(micros) = stats.selector_us {
                 snapshot.latency.record_selector_pass(micros);
             }

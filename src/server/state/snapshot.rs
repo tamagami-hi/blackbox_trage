@@ -17,6 +17,7 @@ use crate::storage::db::Health;
 
 use super::collector::CollectorView;
 use super::execution::ExecutionView;
+use super::missed::MissedView;
 use super::runtime::RuntimeView;
 use super::views::{
     CatalogView, EvaluationView, Event, EventKind, FeedView, LoginView, MAX_EVENTS, MarketView,
@@ -40,6 +41,7 @@ pub(crate) struct Snapshot {
     pub(crate) feed: FeedView,
     pub(crate) evaluation: EvaluationView,
     pub(crate) watcher: WatcherView,
+    pub(crate) missed: MissedView,
     pub(crate) execution: ExecutionView,
     pub(crate) collector: CollectorView,
     pub(crate) profiles_view: ProfilesView,
@@ -80,6 +82,7 @@ impl Snapshot {
             feed: FeedView::default(),
             evaluation: EvaluationView::default(),
             watcher: WatcherView::default(),
+            missed: MissedView::default(),
             execution: ExecutionView::default(),
             collector: CollectorView::default(),
             profiles_view: ProfilesView::default(),

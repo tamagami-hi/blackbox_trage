@@ -370,7 +370,7 @@ without it.
 | 3 | Tickets, the day's command line, and the in-flight overlay (E2–E6, E8, E15) | landed |
 | 4 | A box that does not fit skips itself (§5.3); the realised ledger reaches the budget (§5.4) | landed |
 | 5 | The latency universe by stage (§7) | landed |
-| 6 | The Trade Telemetry page as §9 lays it out, with all-time totals and missed-with-quantity-awareness | planned |
+| 6 | The Trade Telemetry page as §9 lays it out, with all-time totals and missed-with-quantity-awareness | landed |
 
 **Not in these steps, and why:**
 

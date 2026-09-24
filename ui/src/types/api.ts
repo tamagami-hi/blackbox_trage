@@ -7,6 +7,7 @@ import type { ProfilesView } from "./profile";
 import type { EvaluationView, WatcherView } from "./evaluation";
 import type { CollectorView, ExecutionView } from "./execution";
 import type { RuntimeView } from "./runtime";
+import type { MissedView } from "./trades";
 
 export type Phase =
   | "starting"
@@ -297,6 +298,7 @@ export interface Snapshot {
   feed: FeedView;
   evaluation: EvaluationView;
   watcher: WatcherView;
+  missed: MissedView;
   execution: ExecutionView;
   collector: CollectorView;
   profiles_view: ProfilesView;

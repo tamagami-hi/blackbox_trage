@@ -519,3 +519,67 @@ fn pure(source: &str) {
         );
     }
 }
+
+#[test]
+fn a_box_the_touch_arm_qualifies_and_the_depth_arm_cannot_fill_is_named_as_missed() {
+    let snapshot = snapshot_with(5, 0, &box_ladder);
+    let selector = planned(&snapshot, ScanBand::Two);
+    let plan = selector.plan().expect("a plan");
+    let depth_authorises = config(ScanBand::Two, true, -1_000_000);
+    let mut scratch = Scratch::default();
+    let mut admission = crate::watcher::support::empty_admission();
+
+    let outcome = evaluate(
+        &snapshot,
+        plan,
+        &depth_authorises,
+        &mut scratch,
+        &mut admission.state(),
+        &nothing_live(),
+        1_000,
+    );
+
+    assert!(
+        outcome.touch.qualified > 0,
+        "the touch arm qualifies on this book"
+    );
+    assert_eq!(
+        outcome.depth.qualified, 0,
+        "one unit a level cannot fill a lot"
+    );
+    assert_eq!(
+        outcome.missed.len(),
+        outcome.touch.qualified.min(MAX_MISSED_PER_PASS),
+        "every box touch took and depth refused is named, up to the cap"
+    );
+    let first = &outcome.missed[0];
+    assert!(first.box_id.contains('|'), "{}", first.box_id);
+    assert_eq!(
+        first.depth_net, None,
+        "the depth arm could not price it at all"
+    );
+    assert!(first.touch_net >= depth_authorises.budgets.entry_gate);
+}
+
+#[test]
+fn a_book_deep_enough_for_both_arms_misses_nothing() {
+    let snapshot = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&snapshot, ScanBand::Two);
+    let plan = selector.plan().expect("a plan");
+    let settings = config(ScanBand::Two, true, -1_000_000);
+    let mut scratch = Scratch::default();
+    let mut admission = crate::watcher::support::empty_admission();
+
+    let outcome = evaluate(
+        &snapshot,
+        plan,
+        &settings,
+        &mut scratch,
+        &mut admission.state(),
+        &nothing_live(),
+        1_000,
+    );
+
+    assert!(outcome.depth.qualified > 0);
+    assert!(outcome.missed.is_empty());
+}

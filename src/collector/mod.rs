@@ -5,3 +5,4 @@ pub(crate) mod postbacks;
 pub(crate) mod projection;
 pub(crate) mod store;
 pub(crate) mod task;
+pub(crate) mod totals;

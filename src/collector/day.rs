@@ -5,6 +5,7 @@ use serde::Serialize;
 
 use super::history::{Cycle, cycles};
 use super::postbacks::{self, Postbacks};
+use super::totals::{self, AllTime, Realised};
 use crate::execution::book::Book;
 use crate::execution::{journal, postback};
 use crate::market::clock;
@@ -21,6 +22,8 @@ pub(crate) struct TradeDay {
     pub(crate) torn_tail: Option<String>,
     pub(crate) damage: Option<String>,
     pub(crate) cycles: Vec<Cycle>,
+    pub(crate) realised: Realised,
+    pub(crate) all_time: AllTime,
     pub(crate) postbacks: Postbacks,
 }
 
@@ -46,7 +49,10 @@ fn execution(bytes: &[u8], into: &mut TradeDay) {
     into.journal_records = replayed.records.len();
     into.torn_tail = replayed.torn_tail.as_ref().map(|damage| damage.describe());
     match Book::replay(&replayed.records) {
-        Ok(book) => into.cycles = cycles(&replayed.records, &book),
+        Ok(book) => {
+            into.cycles = cycles(&replayed.records, &book);
+            into.realised = Realised::of(book.realised());
+        }
         Err(refusal) => {
             into.damage = Some(format!(
                 "the journal does not reduce: {}",
@@ -79,8 +85,10 @@ pub(crate) fn read(day: &str) -> Result<TradeDay> {
         .context("the journal path has no directory")?;
     let journal = bytes_of(&path)?;
     let postbacks = bytes_of(&postback::journal_path(day))?;
+    let days = retention::stamped_days(&root, EXECUTION_PREFIX, JOURNAL_SUFFIX);
     Ok(TradeDay {
-        days: retention::stamped_days(&root, EXECUTION_PREFIX, JOURNAL_SUFFIX),
+        all_time: totals::all_time(&days),
+        days,
         ..assemble(day, journal.as_deref(), postbacks.as_deref())
     })
 }

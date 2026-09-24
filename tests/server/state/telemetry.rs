@@ -65,3 +65,45 @@ fn a_margin_round_trip_lands_in_its_own_row() {
     assert_eq!(view.margin_call.samples, 1);
     assert_eq!(view.universe_scan.samples, 0);
 }
+
+#[test]
+fn the_missed_count_follows_the_day_and_forgets_at_the_reset() {
+    let engine = EngineState::new();
+    let outcome = Evaluation {
+        missed: vec![crate::watcher::evaluator::MissedBox {
+            box_id: "NIFTY|2026-10-29|2400000000|2450000000|long".to_owned(),
+            touch_net: Money::from_rupees(310),
+            depth_net: Some(Money::from_rupees(-40)),
+        }],
+        ..Evaluation::default()
+    };
+    for _ in 0..3 {
+        engine.watcher_evaluated(
+            Arm::DepthAware,
+            WatcherStats::default(),
+            SelectorSummary::default(),
+            &outcome,
+            budget(),
+            None,
+        );
+    }
+    let missed = engine.snapshot().missed;
+    assert_eq!(missed.distinct, 1);
+    assert_eq!(missed.recent[0].depth_net.as_deref(), Some("-40.00"));
+
+    engine.session_reset("2026-09-24");
+    assert_eq!(engine.snapshot().missed.distinct, 0);
+    engine.watcher_evaluated(
+        Arm::DepthAware,
+        WatcherStats::default(),
+        SelectorSummary::default(),
+        &outcome,
+        budget(),
+        None,
+    );
+    assert_eq!(
+        engine.snapshot().missed.distinct,
+        1,
+        "a new day counts the same box again"
+    );
+}

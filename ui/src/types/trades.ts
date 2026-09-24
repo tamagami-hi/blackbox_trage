@@ -35,6 +35,7 @@ export interface TradeCycle {
   quantity_units: number;
   state: string;
   opened_at_ms: number;
+  established_at_ms: number | null;
   closed_at_ms: number | null;
   expected_net: string;
   gross_edge: string;
@@ -44,6 +45,8 @@ export interface TradeCycle {
   profile_revision: number | null;
   exit_reason: string | null;
   realised_net: string | null;
+  entry_charges: string | null;
+  exit_charges: string | null;
   detail: string | null;
   orders: TradeOrder[];
   steps: TradeStep[];
@@ -66,6 +69,24 @@ export interface PostbackDay {
   rows: PostbackRow[];
 }
 
+export interface Realised {
+  gains: string;
+  losses: string;
+  net: string;
+}
+
+export interface AllTime {
+  days: number;
+  first_day: string | null;
+  boxes: number;
+  established: number;
+  settled: number;
+  aborted: number;
+  unwound: number;
+  realised: Realised | null;
+  unreadable: string[];
+}
+
 export interface TradeDay {
   day: string;
   days: string[];
@@ -73,5 +94,19 @@ export interface TradeDay {
   torn_tail: string | null;
   damage: string | null;
   cycles: TradeCycle[];
+  realised: Realised;
+  all_time: AllTime;
   postbacks: PostbackDay;
+}
+
+export interface MissedRow {
+  box_id: string;
+  first_seen_ms: number;
+  touch_net: string;
+  depth_net: string | null;
+}
+
+export interface MissedView {
+  distinct: number;
+  recent: MissedRow[];
 }

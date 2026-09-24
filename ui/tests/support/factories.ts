@@ -538,6 +538,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     feed: feed(),
     evaluation: evaluation(),
     watcher: watcherView(),
+    missed: { distinct: 0, recent: [] },
     execution: executionView(),
     collector: collectorView(),
     profiles_view: profilesView(),
@@ -598,6 +599,7 @@ export function tradeCycle(overrides: Partial<TradeCycle> = {}): TradeCycle {
     quantity_units: 75,
     state: "closed",
     opened_at_ms: 1_790_000_000_000,
+    established_at_ms: 1_790_000_000_040,
     closed_at_ms: 1_790_000_060_000,
     expected_net: "1288.50",
     gross_edge: "2362.50",
@@ -607,6 +609,8 @@ export function tradeCycle(overrides: Partial<TradeCycle> = {}): TradeCycle {
     profile_revision: 2,
     exit_reason: "EDGE_CONVERGED",
     realised_net: "1676.01",
+    entry_charges: "164.61",
+    exit_charges: "235.18",
     detail: null,
     orders: [
       {
@@ -643,6 +647,18 @@ export function tradeDay(overrides: Partial<TradeDay> = {}): TradeDay {
     torn_tail: null,
     damage: null,
     cycles: [tradeCycle()],
+    realised: { gains: "1676.01", losses: "0.00", net: "1676.01" },
+    all_time: {
+      days: 2,
+      first_day: "2026-09-23",
+      boxes: 3,
+      established: 2,
+      settled: 2,
+      aborted: 1,
+      unwound: 0,
+      realised: { gains: "2976.01", losses: "450.00", net: "2526.01" },
+      unreadable: [],
+    },
     postbacks: { total: 0, unreadable: 0, rows: [] },
     ...overrides,
   };

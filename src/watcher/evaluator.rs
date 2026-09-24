@@ -69,15 +69,36 @@ pub(crate) struct Candidate {
 
 impl Candidate {
     pub(crate) fn box_id(&self) -> String {
-        format!(
-            "{}|{}|{}|{}|{}",
-            self.symbol,
-            self.expiry,
+        box_key(
+            &self.symbol,
+            &self.expiry,
             self.lower_strike_units,
             self.upper_strike_units,
-            self.direction.label()
+            self.direction,
         )
     }
+}
+
+pub(crate) fn box_key(
+    symbol: &str,
+    expiry: &str,
+    lower_strike_units: i64,
+    upper_strike_units: i64,
+    direction: Direction,
+) -> String {
+    format!(
+        "{symbol}|{expiry}|{lower_strike_units}|{upper_strike_units}|{}",
+        direction.label()
+    )
+}
+
+pub(crate) const MAX_MISSED_PER_PASS: usize = 16;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct MissedBox {
+    pub(crate) box_id: String,
+    pub(crate) touch_net: Money,
+    pub(crate) depth_net: Option<Money>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -115,6 +136,7 @@ pub(crate) struct Evaluation {
     pub(crate) duplication: DuplicationCounts,
     pub(crate) reserved_this_pass: Money,
     pub(crate) exits: Vec<ExitSignal>,
+    pub(crate) missed: Vec<MissedBox>,
     pub(crate) newest_update_age_us: Option<u64>,
 }
 
@@ -122,6 +144,7 @@ pub(crate) struct Evaluation {
 pub(crate) struct Scratch {
     touch: Vec<StrikeSummary>,
     depth: Vec<StrikeSummary>,
+    touch_qualified: Vec<Option<Money>>,
 }
 
 #[derive(Debug)]
@@ -192,18 +215,42 @@ pub(crate) fn evaluate(
         }
 
         let mut best: Option<(Candidate, Money)> = None;
+        scratch.touch_qualified.clear();
         for (arm, summaries, counts) in [
             (Arm::TouchOnly, &scratch.touch, &mut outcome.touch),
             (Arm::DepthAware, &scratch.depth, &mut outcome.depth),
         ] {
+            let mut position = 0;
             for (at, lower) in summaries.iter().enumerate() {
                 for upper in summaries.iter().skip(at + 1) {
                     for direction in &directions {
                         let priced = price_pair(lower, upper, *direction, quantity, config);
-                        counts.consider(
-                            priced.map(|economics| economics.expected_net),
-                            config.budgets.entry_gate,
-                        );
+                        let net = priced.map(|economics| economics.expected_net);
+                        counts.consider(net, config.budgets.entry_gate);
+                        let qualified = net.filter(|net| *net >= config.budgets.entry_gate);
+                        match arm {
+                            Arm::TouchOnly => scratch.touch_qualified.push(qualified),
+                            Arm::DepthAware => {
+                                if let Some(Some(touch_net)) =
+                                    scratch.touch_qualified.get(position).copied()
+                                    && qualified.is_none()
+                                    && outcome.missed.len() < MAX_MISSED_PER_PASS
+                                {
+                                    outcome.missed.push(MissedBox {
+                                        box_id: box_key(
+                                            &underlying.symbol,
+                                            &underlying.expiry,
+                                            lower.strike_units,
+                                            upper.strike_units,
+                                            *direction,
+                                        ),
+                                        touch_net,
+                                        depth_net: net,
+                                    });
+                                }
+                            }
+                        }
+                        position += 1;
 
                         if arm != authorising {
                             continue;

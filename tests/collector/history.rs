@@ -100,3 +100,45 @@ fn a_record_for_another_box_stays_out_of_this_timeline() {
     assert_eq!(all[1].steps.len(), 1);
     assert_eq!(all[1].state, "establishing");
 }
+
+#[test]
+fn a_settled_box_names_its_fees_and_when_it_was_established() {
+    let mut records = closing_journal();
+    let charges = 35_000_000;
+    records.push(record(
+        records.len() as u64 + 1,
+        Event::Settled(crate::execution::records::Settled {
+            intent: INTENT.to_owned(),
+            reason: crate::strategy::box_math::ExitReason::EdgeConverged,
+            exit_credit_units: crate::execution::support::exit_credit_units(),
+            charges_incurred_units: charges,
+            realised_net_units: crate::execution::support::exit_credit_units()
+                - crate::execution::support::filled_debit_units()
+                - charges,
+        }),
+    ));
+    let cycle = only(&records);
+
+    let established_at = records
+        .iter()
+        .find(|step| matches!(step.event, Event::Established(_)))
+        .map(|step| step.at_ms);
+    assert_eq!(cycle.established_at_ms, established_at);
+    assert_eq!(cycle.entry_charges.as_deref(), Some("150.00"));
+    assert_eq!(
+        cycle.exit_charges.as_deref(),
+        Some("200.00"),
+        "exit fees are the settlement's total charges less the entry's"
+    );
+    assert!(cycle.closed_at_ms > cycle.established_at_ms);
+}
+
+#[test]
+fn a_box_still_establishing_has_no_fees_to_state() {
+    let records = entry_legs_filled();
+    let cycle = only(&records);
+
+    assert_eq!(cycle.established_at_ms, None);
+    assert_eq!(cycle.entry_charges, None);
+    assert_eq!(cycle.exit_charges, None);
+}

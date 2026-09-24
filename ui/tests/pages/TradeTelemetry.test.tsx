@@ -1,10 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { api } from "../../src/api/client";
 import { TradeTelemetry } from "../../src/pages/TradeTelemetry";
 import { resetEngine, useEngine } from "../../src/stores/engine";
 import { collectorView, executionView, snapshot, tradeCycle, tradeDay } from "../support/factories";
+
+async function panel(title: string): Promise<HTMLElement> {
+  const heading = await screen.findByRole("heading", { name: title });
+  const section = heading.closest("section");
+  if (section === null) {
+    throw new Error(`${title} is not a panel`);
+  }
+  return section;
+}
 
 function journalAt(records: number) {
   act(() => {
@@ -20,13 +29,17 @@ describe("the trade telemetry page", () => {
     vi.restoreAllMocks();
   });
 
-  it("lists each box with its state and what it realised", async () => {
+  it("puts a settled box in completed trades with its fees, held time and exit", async () => {
     vi.spyOn(api, "trades").mockResolvedValue(tradeDay());
     render(<TradeTelemetry />);
 
-    expect(await screen.findByText("1676.01")).toBeInTheDocument();
-    expect(screen.getByText("closed", { selector: ".pill" })).toBeInTheDocument();
-    expect(screen.getByText("EDGE_CONVERGED")).toBeInTheDocument();
+    const completed = within(await panel("Completed trades"));
+    expect(completed.getByText("1676.01")).toBeInTheDocument();
+    expect(completed.getByText("164.61")).toBeInTheDocument();
+    expect(completed.getByText("235.18")).toBeInTheDocument();
+    expect(completed.getByText("60.0 s")).toBeInTheDocument();
+    expect(completed.getByText("EDGE_CONVERGED")).toBeInTheDocument();
+    expect(within(await panel("Open trades")).getByText("nothing is open")).toBeInTheDocument();
   });
 
   it("opens a box into its orders and timeline", async () => {
@@ -43,13 +56,94 @@ describe("the trade telemetry page", () => {
     ).toBeInTheDocument();
   });
 
-  it("says a box has not realised anything rather than showing a zero", async () => {
+  it("keeps an open box out of the completed trades", async () => {
     vi.spyOn(api, "trades").mockResolvedValue(
-      tradeDay({ cycles: [tradeCycle({ state: "open", realised_net: null, exit_reason: null })] }),
+      tradeDay({
+        cycles: [tradeCycle({ state: "open", realised_net: null, exit_reason: null, closed_at_ms: null })],
+        realised: { gains: "0.00", losses: "0.00", net: "0.00" },
+      }),
     );
     render(<TradeTelemetry />);
 
-    expect(await screen.findByText("not realised")).toBeInTheDocument();
+    const open = within(await panel("Open trades"));
+    expect(open.getByText("open", { selector: ".pill" })).toBeInTheDocument();
+    expect(within(await panel("Completed trades")).getByText("no box settled on this day")).toBeInTheDocument();
+  });
+
+  it("counts the day and rates it from the engine's cycles", async () => {
+    vi.spyOn(api, "trades").mockResolvedValue(
+      tradeDay({
+        cycles: [
+          tradeCycle({ intent: "a" }),
+          tradeCycle({ intent: "b", state: "aborted", established_at_ms: null, closed_at_ms: null, realised_net: null }),
+          tradeCycle({ intent: "c", state: "needs_intervention", closed_at_ms: null, realised_net: null }),
+          tradeCycle({ intent: "d", state: "open", symbol: "BANKNIFTY", closed_at_ms: null, realised_net: null }),
+        ],
+      }),
+    );
+    render(<TradeTelemetry />);
+
+    const counts = within(await panel("Counts and rates"));
+    const fact = (label: string) => counts.getByText(label, { selector: "dt" }).nextSibling;
+    expect(fact("entries sent")).toHaveTextContent("4");
+    expect(fact("established")).toHaveTextContent("3");
+    expect(fact("settled")).toHaveTextContent("1");
+    expect(fact("failed to execute (flat)")).toHaveTextContent("1");
+    expect(fact("partial exits")).toHaveTextContent("1");
+    expect(fact("success rate (established ÷ sent)")).toHaveTextContent("75.0%");
+    expect(fact("completion rate (settled ÷ established)")).toHaveTextContent("33.3%");
+
+    const failed = within(await panel("Failed trades"));
+    expect(failed.getByText("failed to execute")).toBeInTheDocument();
+    expect(failed.getByText("partial exit")).toBeInTheDocument();
+  });
+
+  it("keeps an all-time ledger beside the day's and names a day it could not read", async () => {
+    vi.spyOn(api, "trades").mockResolvedValue(
+      tradeDay({
+        all_time: {
+          ...tradeDay().all_time,
+          unreadable: ["2026-09-20: sequence 3 follows 1 with a gap"],
+        },
+      }),
+    );
+    render(<TradeTelemetry />);
+
+    const ledger = within(await panel("Profit and loss"));
+    expect(ledger.getByText("2526.01")).toBeInTheDocument();
+    expect(ledger.getByText("2 journal days since 2026-09-23")).toBeInTheDocument();
+    expect(ledger.getByText(/not counted: 2026-09-20/)).toBeInTheDocument();
+    expect(ledger.getByText("paper: there are no broker fills to compare against")).toBeInTheDocument();
+  });
+
+  it("names today's boxes missed with quantity awareness and none for a past day", async () => {
+    vi.spyOn(api, "trades").mockResolvedValue(tradeDay());
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          missed: {
+            distinct: 3,
+            recent: [
+              {
+                box_id: "NIFTY|2026-09-29|2450000000|2455000000|long",
+                first_seen_ms: 1_790_000_000_000,
+                touch_net: "210.00",
+                depth_net: null,
+              },
+            ],
+          },
+        }),
+      });
+    });
+    render(<TradeTelemetry />);
+
+    const counts = within(await panel("Counts and rates"));
+    expect(counts.getByText("distinct boxes today").nextSibling).toHaveTextContent("3");
+    expect(counts.getByText("NIFTY|2026-09-29|2450000000|2455000000|long")).toBeInTheDocument();
+    expect(counts.getByText("cannot fill")).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText("day"), "2026-09-23");
+    expect(await screen.findByText(/a past day has none to show/)).toBeInTheDocument();
   });
 
   it("shows a journal's damage instead of an empty day", async () => {
@@ -65,7 +159,7 @@ describe("the trade telemetry page", () => {
     const trades = vi.spyOn(api, "trades").mockResolvedValue(tradeDay());
     journalAt(2);
     render(<TradeTelemetry />);
-    await screen.findByText("1676.01");
+    await screen.findByText("EDGE_CONVERGED");
     const initial = trades.mock.calls.length;
 
     journalAt(5);

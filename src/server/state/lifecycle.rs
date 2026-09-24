@@ -3,6 +3,7 @@ use crate::pipeline::{Stage, Status};
 
 use std::sync::atomic::Ordering;
 
+use super::missed::MissedView;
 use super::views::{CachedSession, CatalogView, EventKind, FeedView, LoginDrive, Phase};
 use super::{EngineState, truncate};
 
@@ -163,6 +164,10 @@ impl EngineState {
 
     pub(crate) fn session_reset(&self, day: &str) {
         let day = day.to_owned();
+        self.missed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
         self.update(move |snapshot, now| {
             snapshot.phase = Phase::Reset;
             snapshot.detail =
@@ -171,6 +176,7 @@ impl EngineState {
             snapshot.catalog = None;
             snapshot.feed = FeedView::default();
             snapshot.latency.clear();
+            snapshot.missed = MissedView::default();
             snapshot.limits.clear_universe();
             snapshot.pipeline.reset();
             snapshot.login.consent_url = None;

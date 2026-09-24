@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
-import { Facts, Panel } from "../components/Panel";
-import { Cycles } from "../panels/trades/Cycles";
+import { Panel } from "../components/Panel";
+import { CompletedTrades, FailedTrades, OpenTrades } from "../panels/trades/Cycles";
 import { Postbacks } from "../panels/trades/Postbacks";
+import { CountsAndRates, ProfitAndLoss } from "../panels/trades/Summary";
 import { useEngine } from "../stores/engine";
 import type { CollectorView, TradeDay } from "../types/api";
 
@@ -40,10 +41,6 @@ function useTradeDay(day: string) {
   return { read, problem };
 }
 
-function count(read: TradeDay, state: string): number {
-  return read.cycles.filter((cycle) => cycle.state === state).length;
-}
-
 function projection(collector: CollectorView | null): string {
   if (collector === null || collector.runs === 0) {
     return "nothing collected yet";
@@ -70,53 +67,65 @@ export function TradeTelemetry() {
   const [day, setDay] = useState(TODAY);
   const { read, problem } = useTradeDay(day);
   const collector = useEngine((store) => store.snapshot?.collector ?? null);
+  const missed = useEngine((store) => store.snapshot?.missed ?? null);
+
+  const chooser = (
+    <span className="profile-head">
+      <label className="field-label" htmlFor="trade-day">
+        day
+      </label>
+      <select id="trade-day" value={day} onChange={(event) => setDay(event.target.value)}>
+        <option value={TODAY}>today · follows the journal</option>
+        {(read?.days ?? []).map((entry) => (
+          <option key={entry} value={entry}>
+            {entry}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+
+  if (read === null) {
+    return (
+      <div className="grid">
+        <Panel title="Trading day" span={12} tone="control" aside={chooser}>
+          {problem === null ? (
+            <p className="muted">reading the execution journal</p>
+          ) : (
+            <p className="error">{problem}</p>
+          )}
+        </Panel>
+      </div>
+    );
+  }
 
   return (
     <div className="grid">
-      <Panel title="Trading day" span={12} tone="control">
-        <div className="profile-head">
-          <label className="field-label" htmlFor="trade-day">
-            day
-          </label>
-          <select id="trade-day" value={day} onChange={(event) => setDay(event.target.value)}>
-            <option value={TODAY}>today · follows the journal</option>
-            {(read?.days ?? []).map((entry) => (
-              <option key={entry} value={entry}>
-                {entry}
-              </option>
-            ))}
-          </select>
-        </div>
-        {problem === null ? null : <p className="error">{problem}</p>}
-        {read === null ? (
-          <p className="muted">reading the execution journal</p>
-        ) : (
-          <>
-            <Facts
-              tight
-              rows={[
-                ["journal", `${read.day} · ${read.journal_records} records`],
-                ["projected to PostgreSQL", projection(collector)],
-                ["trade notifications", notices(collector)],
-                ["boxes", String(read.cycles.length)],
-                ["closed", String(count(read, "closed"))],
-                ["aborted", String(count(read, "aborted"))],
-                ["still open or unresolved", String(read.cycles.filter((cycle) => cycle.realised_net === null && cycle.state !== "aborted").length)],
-              ]}
-            />
-            {read.damage === null ? null : <p className="error">{read.damage}</p>}
-            {read.torn_tail === null ? null : (
-              <p className="muted">the last record was cut off and is not shown: {read.torn_tail}</p>
-            )}
-          </>
-        )}
-      </Panel>
-      {read === null ? null : (
-        <>
-          <Cycles cycles={read.cycles} />
-          <Postbacks postbacks={read.postbacks} />
-        </>
+      {problem === null && read.damage === null && read.torn_tail === null ? null : (
+        <Panel title="Journal" span={12} tone="control">
+          {problem === null ? null : <p className="error">{problem}</p>}
+          {read.damage === null ? null : <p className="error">{read.damage}</p>}
+          {read.torn_tail === null ? null : (
+            <p className="muted">the last record was cut off and is not shown: {read.torn_tail}</p>
+          )}
+        </Panel>
       )}
+      <CountsAndRates
+        read={read}
+        missed={missed ?? { distinct: 0, recent: [] }}
+        today={day === TODAY}
+        aside={chooser}
+        collected={[
+          ["journal", `${read.day} · ${read.journal_records} records`],
+          ["projected to PostgreSQL", projection(collector)],
+          ["trade notifications", notices(collector)],
+        ]}
+      />
+      <ProfitAndLoss read={read} />
+      <OpenTrades cycles={read.cycles} />
+      <CompletedTrades cycles={read.cycles} />
+      <FailedTrades cycles={read.cycles} />
+      <Postbacks postbacks={read.postbacks} />
     </div>
   );
 }
