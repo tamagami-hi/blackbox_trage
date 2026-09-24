@@ -81,3 +81,57 @@ fn a_held_box_inside_its_expiry_window_is_closed_even_when_it_would_hold() {
     assert_eq!(inside.exits.len(), 1);
     assert_eq!(inside.exits[0].reason.label(), "EXPIRY_SAFETY");
 }
+
+#[test]
+fn carry_overnight_holds_only_at_the_session_end_and_never_past_an_expiry() {
+    let make = |carry: bool| {
+        let mut settings = config(ScanBand::Two, true, 1_200);
+        settings.carry_overnight = carry;
+        Watcher::new(
+            settings,
+            generous_margin_settings(),
+            running(),
+            nothing_exposed(),
+            crate::execution::line::detached(),
+        )
+    };
+    let at = |minute: i64| SessionClock { day: 1, minute };
+    let entries_closed = RunState::Draining(crate::control::authority::Drain::EntriesClosed);
+    let halting = RunState::Draining(crate::control::authority::Drain::Halting);
+    let killed = RunState::Draining(crate::control::authority::Drain::Killed);
+
+    let mut carrying = make(true);
+    carrying.note_clock(at(15 * 60 + 21));
+    assert_eq!(
+        carrying.drain_scope(entries_closed, true),
+        DrainScope::ExpiringToday
+    );
+    assert_eq!(carrying.drain_scope(killed, true), DrainScope::Everything);
+    carrying.note_clock(at(14 * 60));
+    assert_eq!(
+        carrying.drain_scope(halting, false),
+        DrainScope::Everything,
+        "an operator's stop in the session closes the book; carry is for the session's end"
+    );
+    carrying.note_clock(at(15 * 60 + 31));
+    assert_eq!(
+        carrying.drain_scope(halting, true),
+        DrainScope::ExpiringToday
+    );
+
+    let mut draining = make(false);
+    draining.note_clock(at(15 * 60 + 21));
+    assert_eq!(
+        draining.drain_scope(entries_closed, true),
+        DrainScope::Everything
+    );
+    assert_eq!(
+        draining.drain_scope(RunState::Running, true),
+        DrainScope::ExpiringToday,
+        "past close-by a box expiring today is closed, auto start or not"
+    );
+    assert_eq!(
+        draining.drain_scope(RunState::Running, false),
+        DrainScope::Nothing
+    );
+}

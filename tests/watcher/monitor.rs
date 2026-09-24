@@ -28,6 +28,7 @@ fn held(
         },
         legs: [lower.call, upper.call, upper.put, lower.put],
         expiring: false,
+        expires_today: false,
         stock_option: false,
     }
 }
@@ -43,7 +44,7 @@ fn an_empty_position_view_monitors_nothing_and_signals_nothing() {
         &settings.exit,
         &settings.per_unit,
         &DHAN_NSE_OPTIONS,
-        Forced::No,
+        DrainScope::Nothing,
     );
 
     assert_eq!(outcome.counts, MonitorCounts::default());
@@ -62,7 +63,7 @@ fn an_open_box_is_priced_against_the_reverse_side_of_the_current_book() {
         &settings.exit,
         &settings.per_unit,
         &DHAN_NSE_OPTIONS,
-        Forced::No,
+        DrainScope::Nothing,
     );
 
     assert_eq!(outcome.counts.monitored, 1);
@@ -82,7 +83,7 @@ fn a_leg_whose_book_left_the_generation_is_unpriced_and_never_read_as_flat() {
         &settings.exit,
         &settings.per_unit,
         &DHAN_NSE_OPTIONS,
-        Forced::No,
+        DrainScope::Nothing,
     );
 
     assert_eq!(outcome.counts.monitored, 1);
@@ -105,7 +106,7 @@ fn a_drain_signals_an_exit_a_quiet_book_does_not() {
         &settings.exit,
         &settings.per_unit,
         &DHAN_NSE_OPTIONS,
-        Forced::No,
+        DrainScope::Nothing,
     );
     assert!(quiet.signals.is_empty());
     assert_eq!(quiet.counts.drained, 0);
@@ -116,7 +117,7 @@ fn a_drain_signals_an_exit_a_quiet_book_does_not() {
         &settings.exit,
         &settings.per_unit,
         &DHAN_NSE_OPTIONS,
-        Forced::Drain,
+        DrainScope::Everything,
     );
     assert_eq!(drained.counts.drained, 1);
     assert_eq!(drained.signals.len(), 1);
@@ -144,7 +145,7 @@ fn a_box_inside_its_expiry_window_closes_even_at_a_loss() {
         &settings.exit,
         &settings.per_unit,
         &DHAN_NSE_OPTIONS,
-        Forced::No,
+        DrainScope::Nothing,
     );
 
     assert_eq!(outcome.counts.expiry, 1);
@@ -167,7 +168,7 @@ fn a_reason_that_fired_on_its_merits_outranks_the_expiry_window() {
         &settings.exit,
         &settings.per_unit,
         &DHAN_NSE_OPTIONS,
-        Forced::No,
+        DrainScope::Nothing,
     );
     assert_eq!(
         on_merits.signals.len(),
@@ -186,7 +187,7 @@ fn a_reason_that_fired_on_its_merits_outranks_the_expiry_window() {
         &settings.exit,
         &settings.per_unit,
         &DHAN_NSE_OPTIONS,
-        Forced::No,
+        DrainScope::Nothing,
     );
     assert_eq!(expiring.signals[0].reason, merit);
     assert_eq!(expiring.counts.expiry, 0);
@@ -203,7 +204,7 @@ fn a_per_unit_exit_floor_scaled_by_the_position_holds_a_box_the_flat_floor_relea
         &settings.exit,
         &settings.per_unit,
         &DHAN_NSE_OPTIONS,
-        Forced::No,
+        DrainScope::Nothing,
     );
     assert_eq!(on_flat.signals.len(), 1, "the flat floor lets it close");
 
@@ -214,9 +215,36 @@ fn a_per_unit_exit_floor_scaled_by_the_position_holds_a_box_the_flat_floor_relea
         &settings.exit,
         &settings.per_unit,
         &DHAN_NSE_OPTIONS,
-        Forced::No,
+        DrainScope::Nothing,
     );
 
     assert!(on_scaled.signals.is_empty());
     assert_eq!(on_scaled.counts.unpriced, 0);
+}
+
+#[test]
+fn a_session_end_carry_closes_only_the_box_that_expires_today() {
+    let snapshot = snapshot_with(5, 500, &box_ladder);
+    let settings = config(ScanBand::Two, true, 1_200);
+    let quiet = held(&snapshot, 100_000);
+    let expiring_today = MonitoredBox {
+        intent: Arc::from("2026-09-23-000002"),
+        expires_today: true,
+        ..quiet.clone()
+    };
+
+    let outcome = monitor(
+        &snapshot,
+        &[quiet, expiring_today],
+        &settings.exit,
+        &settings.per_unit,
+        &DHAN_NSE_OPTIONS,
+        DrainScope::ExpiringToday,
+    );
+
+    assert_eq!(outcome.counts.drained, 1);
+    assert_eq!(outcome.counts.carried, 1);
+    assert_eq!(outcome.signals.len(), 1);
+    assert_eq!(outcome.signals[0].intent.as_ref(), "2026-09-23-000002");
+    assert_eq!(outcome.signals[0].reason.label(), "DRAIN");
 }

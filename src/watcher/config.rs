@@ -23,6 +23,7 @@ pub(crate) struct WatcherConfig {
     pub(crate) duplication: Duplication,
     pub(crate) product: ProductKind,
     pub(crate) close_by_minute: i64,
+    pub(crate) carry_overnight: bool,
     pub(crate) expiry_safety_minutes: i64,
 }
 
@@ -91,6 +92,7 @@ impl WatcherConfig {
             duplication: watcher.duplication,
             product: profile.execution.product,
             close_by_minute: profile.execution.close_by_ist_minute,
+            carry_overnight: profile.execution.carry_overnight,
             expiry_safety_minutes: exits.expiry_safety_minutes,
         }
     }

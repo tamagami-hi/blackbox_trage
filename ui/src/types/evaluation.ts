@@ -75,6 +75,8 @@ export interface WatcherView {
   exits_held: number;
   commands_dropped: number;
   past_close_by: boolean;
+  held_overnight: number;
+  expiring_open: number;
   entries_after_close_by: number;
   revision: number | null;
   budget_since_ms: number | null;

@@ -208,6 +208,7 @@ pub(crate) fn config(band: ScanBand, quantity_aware: bool, gate_rupees: i64) -> 
         duplication: crate::control::profiles::Duplication::HighestExpectedNet,
         product: crate::control::profiles::ProductKind::Margin,
         close_by_minute: 15 * 60 + 20,
+        carry_overnight: false,
         expiry_safety_minutes: 0,
     }
 }

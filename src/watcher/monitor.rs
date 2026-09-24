@@ -17,7 +17,15 @@ pub(crate) struct MonitoredBox {
     pub(crate) legs: [usize; BOX_LEGS],
     pub(crate) security_ids: [i32; BOX_LEGS],
     pub(crate) expiring: bool,
+    pub(crate) expires_today: bool,
     pub(crate) stock_option: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum DrainScope {
+    Nothing,
+    ExpiringToday,
+    Everything,
 }
 
 #[derive(Clone, Debug)]
@@ -44,6 +52,7 @@ pub(crate) struct MonitorCounts {
     pub(crate) captured: usize,
     pub(crate) expiry: usize,
     pub(crate) drained: usize,
+    pub(crate) carried: usize,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -58,7 +67,7 @@ pub(crate) fn monitor(
     policy: &ExitPolicy,
     per_unit: &PerUnit,
     card: &RateCard,
-    forced: Forced,
+    scope: DrainScope,
 ) -> MonitorOutcome {
     let mut outcome = MonitorOutcome::default();
     outcome.counts.monitored = positions.len();
@@ -71,6 +80,15 @@ pub(crate) fn monitor(
         let Ok(closing) = plan_exit(&held.position, &legs, card) else {
             outcome.counts.unpriced += 1;
             continue;
+        };
+        let forced = match scope {
+            DrainScope::Everything => Forced::Drain,
+            DrainScope::ExpiringToday if held.expires_today => Forced::Drain,
+            DrainScope::ExpiringToday => {
+                outcome.counts.carried += 1;
+                Forced::No
+            }
+            DrainScope::Nothing => Forced::No,
         };
         let forced = if held.expiring && forced == Forced::No {
             Forced::ExpirySafety

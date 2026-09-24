@@ -5,8 +5,9 @@ use tokio::sync::watch;
 
 use super::config::{SessionClock, WatcherConfig};
 use super::evaluator::{AdmissionState, Evaluation, Scratch, evaluate};
-use super::monitor::{MonitoredBox, locate, monitor};
+use super::monitor::{DrainScope, MonitoredBox, locate, monitor};
 pub(crate) use super::stats::WatcherStats;
+use crate::control::authority::Drain;
 use crate::control::profiles::MarginSettings;
 use crate::control::{Authority, RunState};
 use crate::execution::line::{CommandLine, InFlight};
@@ -16,7 +17,7 @@ use crate::margin::budget::{Budget, Ledger, effective};
 use crate::margin::table::MarginTable;
 use crate::market::clock::elapsed_us;
 use crate::market_data::snapshot::EvaluationSnapshot;
-use crate::strategy::box_math::{BOX_LEGS, Forced};
+use crate::strategy::box_math::BOX_LEGS;
 use crate::strategy::money::Money;
 use crate::strategy::selector::ScanPlan;
 
@@ -244,12 +245,18 @@ impl Watcher {
             &self.config.exit,
             &self.config.per_unit,
             &self.config.card,
-            if state.closes_unconditionally() {
-                Forced::Drain
-            } else {
-                Forced::No
-            },
+            self.drain_scope(state, past_close_by),
         );
+        self.stats.held_overnight = if state.closes_unconditionally() {
+            exits.counts.carried
+        } else {
+            0
+        };
+        self.stats.expiring_open = self
+            .positions
+            .iter()
+            .filter(|held| held.expires_today)
+            .count();
 
         let signalled = exits.signals.len();
         exits
@@ -300,6 +307,22 @@ impl Watcher {
         self
     }
 
+    pub(crate) fn drain_scope(&self, state: RunState, past_close_by: bool) -> DrainScope {
+        let session_ending = matches!(state, RunState::Draining(Drain::EntriesClosed))
+            || self
+                .clock
+                .is_some_and(|clock| clock.minute >= crate::market::session::CLOSE_MINUTE);
+        match state {
+            RunState::Draining(Drain::Killed) => DrainScope::Everything,
+            RunState::Draining(_) if self.config.carry_overnight && session_ending => {
+                DrainScope::ExpiringToday
+            }
+            RunState::Draining(_) => DrainScope::Everything,
+            RunState::Running if past_close_by => DrainScope::ExpiringToday,
+            RunState::Running | RunState::Stopped => DrainScope::Nothing,
+        }
+    }
+
     fn past_close_by(&self) -> bool {
         self.clock
             .is_some_and(|clock| clock.minute >= self.config.close_by_minute)
@@ -327,6 +350,10 @@ impl Watcher {
         }
         for held in &exposure.positions {
             if let Some(legs) = locate(snapshot, held.security_ids) {
+                let expires_today = matches!(
+                    (self.clock, held.expiry_day),
+                    (Some(clock), Some(expiry)) if clock.day == expiry
+                );
                 let expiring = match (self.clock, held.expiry_day) {
                     (Some(clock), Some(expiry)) => {
                         clock.inside_expiry_window(expiry, self.config.expiry_safety_minutes)
@@ -339,6 +366,7 @@ impl Watcher {
                     legs,
                     security_ids: held.security_ids,
                     expiring,
+                    expires_today,
                     stock_option: held.stock_option,
                 });
             }

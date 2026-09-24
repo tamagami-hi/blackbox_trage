@@ -74,15 +74,13 @@ export const ExecutionControls = memo(function ExecutionControls() {
       <Group label="Same-day policy">
         <Toggle
           label="carry overnight"
-          hint="210 of 215 underlyings are physically settled, so an overnight box is a delivery obligation forming."
+          hint="When the session ends (entries closing at 15:20 under auto start, or after the 15:30 close), open boxes are held into the next session instead of closed at market, and tomorrow's journal carries them. Off, they are drained. A box expiring today is always closed from the close-by time and never carried past its expiry; Dhan squares off expiring positions itself. A kill or a manual stop still closes everything."
           value={execution.carry_overnight}
           onChange={(carry_overnight) => set({ carry_overnight })}
-          disabled
-          reason="not built: the 15:20 drain closes every box, so nothing is carried by choice; a box still open at the 15:45 reset is carried only because it could not be closed"
         />
         <TimeField
           label="close by"
-          hint="New entries stop at this time, or at 15:20 if that comes first, so exits have room. Open boxes are still watched for their exits. The forced drain runs from 15:20 to 15:30 regardless."
+          hint="New entries stop at this time, or at 15:20 if that comes first, so exits have room. Open boxes are still watched for their exits, and from here a box expiring today is closed at market. At 15:20 under auto start the rest are drained, or held when carry overnight is on."
           minute={execution.close_by_ist_minute}
           onChange={(close_by_ist_minute) => set({ close_by_ist_minute })}
         />

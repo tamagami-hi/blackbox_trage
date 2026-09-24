@@ -16,6 +16,10 @@ use super::views::{
 };
 use super::{EngineState, PUBLISHED_PROPOSALS, rupee_string, truncate};
 
+const HELD_OVERNIGHT: &str = "the session is ending and the profile carries boxes overnight, so \
+     open boxes are held for the next session; a box expiring today is closed, never carried \
+     past its expiry";
+
 impl EngineState {
     pub(crate) fn feed_connected(&self) {
         self.update(|snapshot, now| {
@@ -202,7 +206,11 @@ impl EngineState {
                 skipped_stopped: stats.skipped_stopped,
                 entries_drained: stats.entries_drained,
                 run_state: stats.run_state.label(),
-                run_state_detail: stats.run_state.detail(),
+                run_state_detail: if stats.held_overnight > 0 {
+                    Some(HELD_OVERNIGHT)
+                } else {
+                    stats.run_state.detail()
+                },
                 committed_reservations: stats.committed_reservations,
                 base_budget: format_rupees(budget.base),
                 effective_budget: format_rupees(budget.effective),
@@ -218,6 +226,8 @@ impl EngineState {
                 exits_held: stats.exits_held,
                 commands_dropped: stats.commands_dropped,
                 past_close_by: stats.past_close_by,
+                held_overnight: stats.held_overnight,
+                expiring_open: stats.expiring_open,
                 entries_after_close_by: stats.entries_after_close_by,
                 revision: stats.revision,
                 budget_since_ms: stats.budget_since_ms.filter(|since| *since != i64::MIN),

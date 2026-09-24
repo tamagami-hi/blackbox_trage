@@ -217,11 +217,15 @@ describe("the trade controls page", () => {
     expect(screen.getByLabelText("authoritative source account margin")).toBeDisabled();
   });
 
-  it("disables carrying overnight, which the daily drain does not honour, and says so", async () => {
+  it("lets a profile carry boxes overnight, never past their expiry", async () => {
     await openPage();
 
-    expect(screen.getByLabelText("carry overnight off")).toBeDisabled();
-    expect(screen.getByText(/the 15:20 drain closes every box/)).toBeInTheDocument();
+    const carry = screen.getByLabelText("carry overnight off");
+    expect(carry).toBeEnabled();
+    await userEvent.click(carry);
+
+    expect(screen.getByText("unsaved")).toBeInTheDocument();
+    expect(screen.getByLabelText("carry overnight on")).toBeInTheDocument();
   });
 
   it("governs unconfirmed legs by two P&L thresholds and no timer", async () => {

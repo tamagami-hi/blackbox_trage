@@ -182,6 +182,8 @@ export function watcherView(overrides: Partial<WatcherView> = {}): WatcherView {
     exits_held: 0,
     commands_dropped: 0,
     past_close_by: false,
+    held_overnight: 0,
+    expiring_open: 0,
     entries_after_close_by: 0,
     revision: 2,
     budget_since_ms: 1_790_000_000_000,

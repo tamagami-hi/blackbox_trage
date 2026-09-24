@@ -59,6 +59,20 @@ pub(crate) fn outstanding(engine: &EngineState) -> Option<String> {
     })
 }
 
+async fn carries_overnight(engine: &EngineState) -> bool {
+    engine
+        .active_profile()
+        .await
+        .is_some_and(|profile| profile.execution.carry_overnight)
+}
+
+async fn held_by_choice(engine: &EngineState) -> Option<String> {
+    if !carries_overnight(engine).await || engine.snapshot().watcher.expiring_open > 0 {
+        return None;
+    }
+    outstanding(engine)
+}
+
 pub(crate) async fn run(engine: EngineState) {
     loop {
         engine.settle_carried_run().await;
@@ -93,14 +107,21 @@ pub(crate) async fn run(engine: EngineState) {
                     ),
                 );
                 if let Some(left) = outstanding(&engine) {
+                    let next = if carries_overnight(&engine).await {
+                        "boxes expiring today are closed at market; the rest are held for the \
+                         next session, as the profile's carry overnight allows"
+                            .to_owned()
+                    } else {
+                        format!(
+                            "every open box is closed at market before the {MARKET_CLOSE_LABEL} stop"
+                        )
+                    };
                     Notice::info(
                         Topic::Session,
                         "entries are closed with exposure still open",
                     )
                     .fact("still open", left)
-                    .next(format!(
-                        "every open box is closed at market before the {MARKET_CLOSE_LABEL} stop"
-                    ))
+                    .next(next)
                     .send();
                 }
             }
@@ -117,7 +138,12 @@ pub(crate) async fn run(engine: EngineState) {
                     engine.publish_authority();
                 }
                 summarise(&engine);
-                if let Some(left) = outstanding(&engine) {
+                if let Some(left) = held_by_choice(&engine).await {
+                    Notice::info(Topic::Session, "boxes are held overnight")
+                        .fact("held", left)
+                        .next("they are carried into the next session's journal and watched there")
+                        .send();
+                } else if let Some(left) = outstanding(&engine) {
                     let detail = format!(
                         "the {MARKET_CLOSE_LABEL} drain did not finish: {left}. Exits keep being \
                          worked until {FEED_CLOSE_LABEL}"
@@ -130,7 +156,14 @@ pub(crate) async fn run(engine: EngineState) {
                 }
             }
             Edge::FeedClose => {
-                if let Some(left) = outstanding(&engine) {
+                if let Some(left) = held_by_choice(&engine).await {
+                    engine.note(
+                        EventKind::Phase,
+                        format!(
+                            "{FEED_CLOSE_LABEL} reached holding {left}, by the profile's choice"
+                        ),
+                    );
+                } else if let Some(left) = outstanding(&engine) {
                     let detail = format!(
                         "{FEED_CLOSE_LABEL} and {left}. There is no feed left to price a close \
                          with, so this is exposure carried past the session; on a physically \
@@ -156,7 +189,14 @@ pub(crate) async fn run(engine: EngineState) {
     }
 }
 
-pub(crate) fn report_unflat_reset(engine: &EngineState, day: &str) {
+pub(crate) async fn report_unflat_reset(engine: &EngineState, day: &str) {
+    if let Some(left) = held_by_choice(engine).await {
+        engine.note(
+            EventKind::Phase,
+            format!("the {RESET_LABEL} reset for {day} carries {left} into the next session"),
+        );
+        return;
+    }
     let Some(left) = outstanding(engine) else {
         return;
     };
