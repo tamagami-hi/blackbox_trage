@@ -1,0 +1,211 @@
+# CLAUDE.md
+
+Box-spread arbitrage engine for Indian index options on Dhan (DhanHQ v2). Rust 2024 engine
+(axum, tokio, tokio-postgres, serde) that also serves its own React 19 + TypeScript + Zustand
+operator console from the same process and port. Private project, single operator, no
+untrusted callers.
+
+## Order of authority
+
+When documents disagree, the higher one wins:
+
+1. **`docs/plans/phases-5-to-8-handoff.md`**: the source of truth, updated after the latest work.
+2. **`git log` bodies**: the design record. The source has no comments, so reasoning lives
+   only in commits. Read the last 20–30 bodies before building. A later body that reverses an
+   earlier one is the current decision. `git blame` an arbitrary-looking line and read its commit.
+3. **`docs/plans/depth-aware-watcher-executioner-and-live-console.md`**: the master plan,
+   derived from the operator's blueprint. §0a is the list of open questions for the operator.
+   §12a–§12d cover switch authority and the trade page. §7 is the exact maths contract.
+4. **`README.md`**: authority on conventions, commands, HTTP routes and the layout.
+5. **`docs/plans/assets/Pasted image.png`**: a skeleton blueprint only. Never build from the drawing.
+
+Other live references in `docs/plans/`:
+- `phases-2-to-8-handoff.md`: console specification in §4 and earlier decisions in §2.
+- `margin-sense-rotation-and-admission.md`: supersedes §9 of the plan. Read its §4 itself
+  before touching `src/margin/`.
+- `dhan-order-execution-api.md`: the order API reference. §8 lists the questions only a live
+  one-lot trial can settle.
+- `websocket-market-data-and-option-state.md`: the feed and the retained option state.
+
+**Stale, do not build from:** `docs/ARCHITECTURE_*.md`, `docs/PROGRESS.md`,
+`docs/SESSION_HANDOFF.md`, `docs/LATENCY_METRICS_AUDIT_HANDOFF.md`.
+
+**Reference only:** `docs/arbitrage-engine/`, an earlier TypeScript system. Its formulas and
+charge heads are the verification reference; its storage, endpoints and gates are not
+migration targets. Skip `ARBITRAGE_ALGO.md` unless asked.
+
+## Where the project stands
+
+- Phases 1–5 are built. Phase 5's gate was accepted by the operator.
+- Phase 6, the Dhan adapter, is **paused at the pure boundary** on the operator's decision:
+  - typed requests and reply parsers exist under `src/dhan_api/orders/`;
+  - nothing sends them.
+- Phase 7 (console), 7b (Trade Telemetry page and live engine flowchart) and 8 (collector,
+  carry across days) are built. **Their gates are the operator's to close.**
+- What remains is in §10 of the handoff and §0a of the plan. Most of it needs:
+  - a live capture: `--order-reads`, a one-lot live order, a contract note, margin calls;
+  - or an operator decision.
+
+## Hard rules: violating any fails the work regardless of tests
+
+- **Nothing may place a live order.** Live enablement (Phase 9) is a separate, explicit
+  operator action.
+- **No broker client under `src/execution/`.** A test greps for one.
+- **Never deploy.** Images are built locally; the operator runs `release_manager/`.
+- **Commit to `main`, no branches.**
+- **Never declare a gate closed.** Report the evidence; the operator decides.
+- **No gross-edge gate.** Entry is authorised only by `N_detected >= EntryGate`.
+- **No age-based rejection.** Staleness and dispersion are diagnostics only.
+- **The evaluator is pure.** No HTTP, broker, database, filesystem, Telegram, synchronous
+  logging or `await` in it. A test enforces this; keep it passing honestly.
+- **Never infer flatness** from one response, a missing postback, a timeout or a panic.
+  Unknown stays unknown.
+- **A refused record must not mutate.** Every reducer arm validates fully before it writes.
+- **Do not weaken a failing test.** Decide which side is wrong and say so in the commit.
+- **Do not invent defaults.** This covers:
+  - tariffs;
+  - tick-size units;
+  - the contract multiplier;
+  - any row of the plan's §3 assumption table.
+
+  Show an unconfigured status instead. When a number must exist for the code to run, label
+  it `-unverified` and print it.
+- **Do not reinstate static IP work** unless asked.
+- **`cargo run -- --order-reads` is the operator's to run.** It needs a cached session.
+- **Never point the e2e at the operator's `data/`.**
+- **Collect questions; do not ask them mid-build.** Take the conservative reading, record the
+  assumption, add a row to §0a of the plan, and keep going. This never extends to anything
+  that places an order or moves money.
+
+## Conventions
+
+- **No comments** in `src/` or `ui/src/`: no `//`, no `///` or `//!`, no banners. Name things
+  so the code reads on its own. The only exception is the shell scripts under `release_manager/`.
+- **Tests only where it matters:**
+  - auth and tokens;
+  - money, quantity and strike arithmetic;
+  - order construction and execution paths;
+  - telling live data from stale.
+
+  Not a test per function. When you add a guard, reinstate the bug it catches and watch it
+  fail before calling it covered. A fixture written from the same belief as the code proves
+  nothing.
+- **Test location:**
+  - Rust tests live in `tests/`, mirroring `src/`, attached at the foot of the source file
+    with `#[cfg(test)] #[path = "../tests/…"] mod tests;`. The `../` depth follows the
+    file's own nesting.
+  - Console tests live in `ui/tests/`, mirroring `ui/src/`.
+  - Shared fixtures live in `tests/support/`, `tests/execution/support.rs`,
+    `tests/watcher/support.rs` and `ui/tests/support/`.
+- **File size:** 200–400 lines normally, 800 maximum. Split when your change touches the
+  file, not later. New CSS goes in its own file under `ui/src/styles/`: `console.css` is
+  already past the maximum, and `styles.css` holds `@import`s only.
+- **No `#[allow]` anywhere; clippy `-D warnings` is enforced.** Wire every new field to a
+  real reader in the same change, or don't add it. Test-only helpers take `#[cfg(test)]`.
+  A new `Frame` or view field must be threaded through all of these, or typecheck fails:
+  - `Coverage`;
+  - the state view;
+  - `ui/src/types/*.ts`;
+  - `ui/tests/support/factories.ts`.
+- **The commit message is the log:**
+  - Subject: `type(scope): imperative summary`, under ~70 characters.
+  - Body: 150–200 words, never past ~250.
+  - Cover why, what was verified (real numbers), real tradeoffs and corrections to earlier
+    beliefs. Don't restate the diff.
+- **After each phase:** update the `.md` files in `docs/plans/`, mainly the handoff and the plan.
+- **When you fix a bug, ask whether it is an instance or a class,** and sweep for the shape.
+
+## Commands
+
+Verification sweep at every boundary:
+
+```sh
+cargo fmt --check
+cargo test --offline
+cargo clippy --all-targets --offline -- -D warnings
+cd ui && npm run typecheck && npm test && npm run build
+```
+
+Credential-free diagnostics. They exercise paths no test reaches in the same order:
+
+```sh
+cargo run -- --box-math            # charge card, entry/exit fixtures, one walked box
+cargo run -- --paper-box           # best single read of the execution half
+cargo run -- --order-wire          # the four POST /orders bodies; sends nothing
+cargo run --release -- --box-scan  # scan benchmark; target 5 ms on a two-core host
+```
+
+Console end-to-end check. It boots its own engine in a temp `BLACKBOX_HOME` on a random port:
+
+```sh
+cargo build && (cd ui && npm run build && npm run e2e)
+```
+
+Playwright is a local extraneous install, not a declared dependency. `npm ci` removes it;
+reinstall it if it vanishes.
+
+Other commands:
+- `cargo run` starts the engine normally.
+- `--catalog` builds the subscription list without logging in.
+- `--dhan-login` forces a fresh login; `--totp` prints the current 2FA code.
+- `npm run dev` in `ui/` serves on port 5179 and proxies to the engine.
+
+No coverage tool is configured. Report actual test counts, never a percentage, and re-count
+file sizes and test counts rather than quoting them from memory.
+
+## Architecture in one pass
+
+- **Feed → Watcher → Executioner.**
+  - `dhan_api/dhan_ws.rs` feeds `market_data/`, which publishes a snapshot.
+  - `watcher/` evaluates both arms every pass, touch-only and depth-aware. The switch picks
+    which may authorise.
+  - Proposals cross a 32-slot bounded channel to `execution/`.
+- **Execution journal:**
+  - `data/execution/execution-<day>.jsonl` holds `<crc32> <json>` lines, fsynced before the
+    leg they authorise.
+  - `Book::replay` is the validated reducer.
+  - `Reservations` and `Exposure` are derived from the book, so they survive reconnects and
+    restarts. Recovery replays the journal before authentication.
+- **Carry (`execution/carry.rs`):** at day open, every record of a box still holding exposure
+  in the latest earlier journal is copied into the new day's journal, deduplicated by
+  `(at_ms, event)`.
+- **Collector (`collector/`):** the journal is the source of truth. It works in two halves:
+  - It re-projects whole days idempotently into PostgreSQL, migration `0002_execution`, with
+    BIGINT units.
+  - It sends Telegram outcome notices through an outbox. Delivery is at-least-once.
+  - Durable `projected-<day>` and `notified-<day>` cursors advance only on success.
+  - A sweep retries the 30 most recent days that are still behind.
+- **Run state:** `RunState` is derived from the switches, the clock and what is open.
+  - Entries close at 15:20 and the engine stops at 15:30.
+  - A drain exits at market.
+  - Read §5d of the handoff before touching any of this.
+- **Margin:** every Dhan REST call goes through one pacer, `dhan_api/pacing.rs`, with four
+  windows. Margin Sense's multi-margin calls still fail to parse; see §6 of the handoff before
+  touching `src/margin/`.
+- **Console:** three pages, selected in `App.tsx` without a router:
+  - Engine Master Control;
+  - Trade Controls, with the runtime flowchart in `ui/src/flowchart/`;
+  - Trade Telemetry.
+
+  The SSE envelope carries `sequence`, `feed_age_ms` and `feed_silence_limit_ms`, so the
+  client can judge staleness. Money crosses the wire as decimal strings.
+- **With no profile applied, the engine evaluates nothing, deliberately.** Configure with
+  `POST /api/profiles/{name}`, then `POST /api/profiles/{name}/apply` with
+  `expected_active_revision`.
+
+## Settled facts that look wrong: do not "fix"
+
+- **`TICK_SIZE` in Dhan's detailed master is in paise, while `STRIKE_PRICE` is in rupees.**
+  The parser is right.
+- **STT on an option sale is 0.15%** from 2026-04-01. Tariffs live in the profile. The card
+  version is a fingerprint of the values.
+- **`Event` is externally tagged** because serde's internally tagged enums and `flatten`
+  cannot carry `i128`.
+- **Buy-first means dispatch order, not confirmed fills.** All four legs go concurrently,
+  buys written first.
+- **Margin releases only on an Executioner-confirmed close.** §5a of the handoff covers the
+  one zero-residual exception.
+
+Read §11 of the handoff ("Traps that cost me time") before a session of real work. It covers
+clippy caps, `#[path]` depth after splits, `git add` missing deletions, zustand selectors
+that allocate, and the controlled-input trap in `TypedInput`.
