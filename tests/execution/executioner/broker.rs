@@ -11,7 +11,6 @@ use crate::execution::legs::LegStatus;
 use crate::execution::orders::{Command, Exposure};
 use crate::execution::records::{Mode, correlation};
 use crate::execution::support::{INTENT, QUANTITY, dispatched, entry};
-use crate::execution::venue::Placer;
 
 const DAY: &str = "2026-09-23";
 
@@ -20,10 +19,9 @@ async fn dispatched_box(authority: Authority) -> (Executioner, tempfile::TempDir
     let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
     let (published, _) = watch::channel(Arc::new(Exposure::default()));
     let (_, guard) = watch::channel(authority);
-    let (mut executioner, _) =
-        Executioner::open(DAY, path, Placer::Paper, guard, published, Vec::new())
-            .await
-            .expect("the executioner opens");
+    let (mut executioner, _) = Executioner::open(DAY, path, None, guard, published, Vec::new())
+        .await
+        .expect("the executioner opens");
     executioner
         .record(Event::EntryIntent(entry(45_000)))
         .await
@@ -236,10 +234,9 @@ async fn only_live_legs_still_working_count_as_orders_in_flight() {
     let (_, guard) = watch::channel(running());
     let venue: Arc<dyn crate::execution::venue::Venue> =
         Arc::new(crate::execution::support::ScriptedVenue::default());
-    let (mut live, _) =
-        Executioner::open(DAY, path, Placer::Live(venue), guard, published, Vec::new())
-            .await
-            .expect("the executioner opens");
+    let (mut live, _) = Executioner::open(DAY, path, Some(venue), guard, published, Vec::new())
+        .await
+        .expect("the executioner opens");
     let mut intent = entry(45_000);
     intent.mode = Mode::Live;
     live.record(Event::EntryIntent(intent))

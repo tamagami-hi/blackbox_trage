@@ -13,6 +13,7 @@ fn session() -> Session {
     Session {
         day: DAY.to_owned(),
         placer: crate::execution::venue::Placer::Paper,
+        venue: None,
         sequence: 0,
         timings: Vec::new(),
         backend: Vec::new(),

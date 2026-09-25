@@ -29,6 +29,9 @@ impl Executioner {
         let Some(phase) = self.pending.get(intent).map(Pending::phase) else {
             return Ok(());
         };
+        if phase == BoxPhase::Entry {
+            self.confirm_rejections(intent).await?;
+        }
         if phase == BoxPhase::Entry && (self.rewind_due(intent) || self.rewinding.contains(intent))
         {
             self.withdraw(intent, phase).await?;
@@ -89,7 +92,7 @@ impl Executioner {
     }
 
     pub(super) async fn verify(&mut self, intent: &str) -> Result<()> {
-        let Placer::Live(venue) = self.session.placer.clone() else {
+        let Some(Placer::Live(venue)) = self.placer_of_box(intent) else {
             return Ok(());
         };
         let Some(phase) = self.pending.get(intent).map(Pending::phase) else {
@@ -145,8 +148,13 @@ impl Executioner {
         Ok(())
     }
 
+    pub(super) fn placer_of_box(&self, intent: &str) -> Option<Placer> {
+        let mode = self.book.get(intent)?.entry.mode;
+        self.session.placer_of(mode)
+    }
+
     pub(super) async fn withdraw(&mut self, intent: &str, phase: BoxPhase) -> Result<()> {
-        let Placer::Live(venue) = self.session.placer.clone() else {
+        let Some(Placer::Live(venue)) = self.placer_of_box(intent) else {
             return Ok(());
         };
         let open: Vec<(String, Option<String>)> = self

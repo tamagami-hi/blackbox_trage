@@ -34,6 +34,7 @@ impl Executioner {
         self.stats.realised = self.book.realised();
         self.stats.open_boxes = self.book.open().count();
         self.stats.unresolved_boxes = self.book.unresolved().count();
+        self.stats.mode = self.session.mode();
         self.stats.fastest_round_trip_ms = self
             .book
             .iter()
@@ -85,6 +86,11 @@ impl Executioner {
                 .book
                 .iter()
                 .any(|held| held.state.holds_exposure() && held.entry.mode == Mode::Live),
+            live_held: self
+                .book
+                .iter()
+                .filter(|held| held.holds_margin() && held.entry.mode == Mode::Live)
+                .try_fold(Money::ZERO, |held, record| held.add(record.reserved)),
             reservations: Arc::new(committed),
         };
         self.exposure.send_replace(Arc::new(exposure));

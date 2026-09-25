@@ -191,27 +191,49 @@ async fn a_kill_over_live_exposure_closes_the_book_before_it_halts() {
 }
 
 #[tokio::test]
-async fn a_live_entry_is_refused_until_live_trading_is_on() {
+async fn the_switch_alone_decides_each_entry_and_every_box_keeps_its_own_venue() {
     let (mut bench, venue) = live_bench().await;
+    bench.executioner.accept(entry(&entry_book())).await;
+    assert_eq!(
+        venue.placed().len(),
+        BOX_LEGS,
+        "switch on: the entry places real orders"
+    );
+    trade_all(&mut bench, &venue.placed()).await;
+    assert_eq!(bench.executioner.report().stats.entries_established, 1);
+    let intent = bench.exposure.borrow_and_update().positions[0]
+        .intent
+        .clone();
+    let position = bench.exposure.borrow_and_update().positions[0].position;
+
     bench.authority.send_replace(running());
+    bench
+        .executioner
+        .accept(closing_order(&intent, &position))
+        .await;
+    let closing: Vec<VenueLeg> = venue.placed().into_iter().skip(BOX_LEGS).collect();
+    assert_eq!(
+        closing.len(),
+        BOX_LEGS,
+        "switch off: a box opened live is still closed on the broker, never on paper"
+    );
+    trade_all(&mut bench, &closing).await;
+    let off = bench.executioner.report().stats;
+    assert_eq!(off.exits_settled, 1);
+    assert_eq!(
+        off.mode,
+        Mode::Paper,
+        "with the switch off, new entries are paper"
+    );
 
     bench.executioner.accept(entry(&entry_book())).await;
-    let refused = bench.executioner.report().stats;
-    assert_eq!(refused.commands_refused_live_off, 1);
-    assert_eq!(refused.entries_accepted, 0);
-    assert_eq!(refused.journal_records, 0);
-    assert!(venue.placed().is_empty(), "nothing reached the venue");
-
-    bench.authority.send_replace(Authority {
-        live_permitted: true,
-        ..running()
-    });
-    bench.executioner.accept(entry(&entry_book())).await;
-
-    let permitted = bench.executioner.report().stats;
-    assert_eq!(permitted.commands_refused_live_off, 1);
-    assert_eq!(permitted.entries_accepted, 1);
-    assert_eq!(permitted.mode, Mode::Live);
+    let paper = bench.executioner.report().stats;
+    assert_eq!(paper.entries_established, 2, "paper fills at once");
+    assert_eq!(
+        venue.placed().len(),
+        2 * BOX_LEGS,
+        "a paper entry never reaches Dhan"
+    );
     drop(bench.scratch);
 }
 
@@ -313,5 +335,89 @@ async fn a_rewind_cancels_what_works_and_leaves_what_filled_for_the_unwind() {
         "the filled leg is reversed by the unwind, which the watcher sends without asking"
     );
     assert_eq!(bench.exposure.borrow_and_update().residual.len(), 1);
+    drop(bench.scratch);
+}
+
+async fn rejected_then_read(read_reason: Option<&str>) -> (Bench, Arc<ScriptedVenue>) {
+    let (mut bench, venue) = live_bench().await;
+    let mut order =
+        crate::execution::walkthrough::order(&entry_book()).expect("the fixture prices");
+    order.execution.retry_attempts = Some(1);
+    bench
+        .executioner
+        .accept(Command::Enter(Box::new(order)))
+        .await;
+    let first = venue.placed()[0].clone();
+    if let Some(reason) = read_reason {
+        let mut read = read_of(&first, Status::Rejected, 0, None);
+        read.reason = Some(reason.to_owned());
+        venue.answer_read(read);
+    }
+    bench
+        .executioner
+        .accept(Command::BrokerUpdate(Box::new(broker_says(
+            &first,
+            Status::Rejected,
+            0,
+            None,
+        ))))
+        .await;
+    (bench, venue)
+}
+
+#[tokio::test]
+async fn an_unexplained_rejection_is_read_back_and_the_broker_reason_decides() {
+    let (mut bench, venue) =
+        rejected_then_read(Some("Order price is outside the price band")).await;
+    assert_eq!(
+        bench.executioner.report().stats.status_reads,
+        1,
+        "the rejection named no reason, so the broker is asked before anything is decided"
+    );
+    assert!(
+        venue.cancelled.lock().expect("unpoisoned").is_empty(),
+        "a leg the broker says could not fill waits for its retry; nothing is withdrawn"
+    );
+    drop(bench.scratch);
+
+    let (bench, venue) = rejected_then_read(Some("RMS: Margin Exceeds")).await;
+    assert_eq!(
+        venue.cancelled.lock().expect("unpoisoned").len(),
+        BOX_LEGS - 1,
+        "a refusal rewinds at once: every other working leg is cancelled"
+    );
+    drop(bench.scratch);
+
+    let (mut bench, venue) = rejected_then_read(None).await;
+    assert_eq!(bench.executioner.report().stats.status_reads, 1);
+    assert_eq!(
+        venue.cancelled.lock().expect("unpoisoned").len(),
+        BOX_LEGS - 1,
+        "a rejection nobody can explain is not retried: all or none rewinds"
+    );
+    drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn turning_live_on_publishes_live_before_any_command_so_the_socket_is_up_first() {
+    let (mut bench, venue) = live_bench().await;
+    bench.authority.send_replace(running());
+    bench.executioner.follow_switch();
+    assert_eq!(bench.exposure.borrow_and_update().mode, Mode::Paper);
+
+    bench.authority.send_replace(Authority {
+        live_permitted: true,
+        ..running()
+    });
+    bench.executioner.follow_switch();
+    assert_eq!(
+        bench.exposure.borrow_and_update().mode,
+        Mode::Live,
+        "the order socket opens on this, so it must not wait for the first live entry"
+    );
+    assert!(
+        venue.placed().is_empty(),
+        "following the switch places nothing"
+    );
     drop(bench.scratch);
 }

@@ -232,6 +232,7 @@ pub(crate) struct Exposure {
     pub(crate) unconfirmed: Vec<super::share::UnconfirmedBox>,
     pub(crate) matched_updates: u64,
     pub(crate) realised_log: Vec<(i64, Money)>,
+    pub(crate) live_held: Option<Money>,
     pub(crate) reservations: Arc<Reservations>,
 }
 

@@ -4,7 +4,8 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 
 use crate::execution::book::Book;
-use crate::execution::records::{Event, Record};
+use crate::execution::driver::MISSED;
+use crate::execution::records::{Event, Mode, Record};
 use crate::telegram::{Notice as Message, Topic, compose};
 
 const CURSOR_DIRECTORY: &str = "data/execution";
@@ -71,7 +72,10 @@ fn subject(book: &Book, intent: &str) -> String {
             let entry = &held.entry;
             format!(
                 "{} box {} {}/{} {} x {}",
-                entry.mode.label(),
+                match entry.mode {
+                    Mode::Live => "LIVE",
+                    Mode::Paper => "paper",
+                },
                 entry.symbol,
                 rupees(i128::from(entry.lower_strike_units)),
                 rupees(i128::from(entry.upper_strike_units)),
@@ -98,7 +102,13 @@ fn outcome(subject: &str, event: &Event) -> Option<Message> {
         .fact("realised net", rupees(record.realised_net_units)),
         Event::Aborted(record) => {
             let flat = record.residual_units.iter().all(|units| *units == 0);
-            let message = if flat {
+            let message = if record.detail.starts_with(MISSED) {
+                Message::problem(
+                    Topic::Trade,
+                    format!("{subject} missed after fill: its fills miss the entry gate"),
+                )
+                .next("every filled leg is unwound at market at once")
+            } else if flat {
                 Message::info(Topic::Trade, format!("{subject} aborted flat"))
             } else {
                 Message::problem(

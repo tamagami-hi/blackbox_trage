@@ -23,7 +23,7 @@ use crate::execution::journal::journal_path;
 use crate::execution::line::CommandLine;
 use crate::execution::orders::Exposure;
 use crate::execution::records::Record;
-use crate::execution::venue::Placer;
+use crate::execution::venue::Venue;
 use crate::margin::exact::{self, ExactStage};
 use crate::market::clock;
 use crate::market::session;
@@ -226,13 +226,10 @@ async fn carried_into(day: &str) -> Result<Vec<Record>, String> {
     }
 }
 
-fn placer_for(engine: &EngineState, pacer: &Pacer) -> Placer {
-    let built = crate::server::state::environment().live_execution_built;
-    if built && engine.switch_value(Switch::LiveTrading) {
-        Placer::Live(Arc::new(DhanVenue::new(pacer.clone())))
-    } else {
-        Placer::Paper
-    }
+fn venue_for(pacer: &Pacer) -> Option<Arc<dyn Venue>> {
+    crate::server::state::environment()
+        .live_execution_built
+        .then(|| Arc::new(DhanVenue::new(pacer.clone())) as Arc<dyn Venue>)
 }
 
 async fn ensure_execution(
@@ -280,7 +277,7 @@ async fn ensure_execution(
     match Executioner::open(
         &day,
         journal_path(&day),
-        placer_for(engine, pacer),
+        venue_for(pacer),
         engine.authority(),
         published,
         carried,

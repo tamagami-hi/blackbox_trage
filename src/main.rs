@@ -31,6 +31,7 @@ async fn main() -> Result<()> {
         Some("--box-scan") => watcher::bench::run(),
         Some("--paper-box") => execution::report::run().await,
         Some("--order-reads") => server::order_reads_only().await,
+        Some("--order-stream") => server::order_stream_only().await,
         _ => server::run().await,
     }
 }

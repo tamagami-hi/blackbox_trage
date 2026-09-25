@@ -15,7 +15,7 @@ use super::records::{Mode, Record};
 use super::recovery::{HeldBox, Recovery};
 pub(crate) use super::stats::{ExecutionReport, ExecutionStats};
 use super::throttle::OrderMeter;
-use super::venue::Placer;
+use super::venue::{Placer, Venue};
 use crate::control::{Authority, RunState};
 use crate::market::clock;
 
@@ -52,7 +52,7 @@ impl Executioner {
     pub(crate) async fn open(
         day: &str,
         path: std::path::PathBuf,
-        placer: Placer,
+        venue: Option<Arc<dyn Venue>>,
         authority: watch::Receiver<Authority>,
         exposure: watch::Sender<Arc<Exposure>>,
         carried: Vec<Record>,
@@ -73,9 +73,10 @@ impl Executioner {
             )
         })?;
         let recovery = Recovery::of(day, &replayed, &book);
-        let session = Session {
+        let mut session = Session {
             day: day.to_owned(),
-            placer,
+            placer: Placer::Paper,
+            venue,
             sequence: highest_sequence(&book, day),
             timings: Vec::new(),
             backend: Vec::new(),
@@ -84,6 +85,7 @@ impl Executioner {
             order_seconds: Vec::new(),
             endings: Vec::new(),
         };
+        session.follow(authority.borrow().live_permitted);
         let stats = ExecutionStats {
             mode: session.mode(),
             ..ExecutionStats::default()
@@ -140,8 +142,19 @@ impl Executioner {
         self.accept(queued.command).await;
     }
 
+    fn follow_switch(&mut self) {
+        let live_permitted = self.authority.borrow().live_permitted;
+        if self.session.mode() != Mode::Live && !live_permitted {
+            return;
+        }
+        self.session.follow(live_permitted);
+        self.publish();
+    }
+
     async fn accept(&mut self, command: Command) {
         let began = std::time::Instant::now();
+        let live_permitted = self.authority.borrow().live_permitted;
+        self.session.follow(live_permitted);
         if let Command::BrokerUpdate(update) = &command {
             let outcome = self.accept_update(update).await;
             self.conclude(began, outcome);
@@ -221,10 +234,6 @@ impl Executioner {
             self.stats.entries_refused_draining += 1;
             return Some(Authority::DRAINING);
         }
-        if self.session.mode() == Mode::Live && !self.authority.borrow().live_permitted {
-            self.stats.commands_refused_live_off += 1;
-            return Some(Authority::LIVE_OFF);
-        }
         None
     }
 
@@ -252,8 +261,22 @@ pub(crate) async fn run(
     mut publish: impl FnMut(&ExecutionReport),
 ) {
     publish(&executioner.report());
-    while let Some(queued) = commands.recv().await {
-        executioner.take(queued).await;
+    let mut switch = executioner.authority.clone();
+    loop {
+        tokio::select! {
+            queued = commands.recv() => {
+                let Some(queued) = queued else {
+                    return;
+                };
+                executioner.take(queued).await;
+            }
+            changed = switch.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+                executioner.follow_switch();
+            }
+        }
         publish(&executioner.report());
     }
 }

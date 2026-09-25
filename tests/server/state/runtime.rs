@@ -22,11 +22,15 @@ fn state_of(view: &RuntimeView, wanted: Node) -> NodeState {
 }
 
 #[test]
-fn nothing_that_is_not_built_reads_as_ready() {
-    let (snapshot, now) = derived();
+fn the_broker_node_follows_the_live_switch_and_paper_draws_no_order_counter() {
+    let (mut snapshot, now) = derived();
     let view = of(&snapshot, now);
 
-    assert_eq!(state_of(&view, Node::Broker), NodeState::NotBuilt);
+    assert_eq!(
+        state_of(&view, Node::Broker),
+        NodeState::Ready,
+        "live is built; with the switch off the broker only waits"
+    );
     assert_eq!(state_of(&view, Node::Collector), NodeState::Waiting);
     let orders = view
         .edges
@@ -36,6 +40,12 @@ fn nothing_that_is_not_built_reads_as_ready() {
     assert_eq!(
         orders.count, None,
         "paper must not carry a counter the console could animate on the broker path"
+    );
+
+    snapshot.settings.live_trading = true;
+    assert_eq!(
+        state_of(&of(&snapshot, now), Node::Broker),
+        NodeState::Active
     );
 }
 

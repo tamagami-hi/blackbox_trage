@@ -1,6 +1,7 @@
 use super::super::views::Phase;
 use super::super::{FEED_SILENCE_LIMIT_MS, Snapshot, environment};
 use super::{Node, NodeState, NodeView, node};
+use crate::control::Switch;
 use crate::market::session::MarketState;
 use crate::storage::db::Health;
 
@@ -244,7 +245,7 @@ pub(super) fn executioner(snapshot: &Snapshot) -> NodeView {
     node(Node::Executioner, "Executioner", state, reason, facts)
 }
 
-pub(super) fn broker() -> NodeView {
+pub(super) fn broker(snapshot: &Snapshot) -> NodeView {
     if !environment().live_execution_built {
         return node(
             Node::Broker,
@@ -254,12 +255,22 @@ pub(super) fn broker() -> NodeView {
             vec![("orders sent", "none".to_owned())],
         );
     }
+    let facts = vec![("orders today", snapshot.execution.orders_today.to_string())];
+    if snapshot.settings.value(Switch::LiveTrading) {
+        return node(
+            Node::Broker,
+            "Dhan Broker",
+            NodeState::Active,
+            "live trading is on, so every new entry places real orders",
+            facts,
+        );
+    }
     node(
         Node::Broker,
         "Dhan Broker",
         NodeState::Ready,
-        "live placement is built",
-        Vec::new(),
+        "live trading is off: new entries trade on paper, and only a box opened live reaches Dhan",
+        facts,
     )
 }
 

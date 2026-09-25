@@ -41,7 +41,6 @@ export interface ExecutionView {
   unwinds_refused_unknown: number;
   commands_refused_stopped: number;
   entries_refused_draining: number;
-  commands_refused_live_off: number;
   commands_refused_order_day: number;
   orders_today: number;
   orders_busiest_second: number;

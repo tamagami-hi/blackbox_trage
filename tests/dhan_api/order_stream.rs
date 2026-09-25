@@ -148,3 +148,21 @@ async fn a_local_server_sees_the_login_the_update_reaches_the_executioner_and_th
     assert!(reopened.is_ok(), "the next order in flight opens it again");
     client.abort();
 }
+
+#[test]
+fn the_socket_is_wanted_for_the_whole_time_live_trading_is_on() {
+    let exposure = |mode, orders_in_flight| crate::execution::orders::Exposure {
+        mode,
+        orders_in_flight,
+        ..crate::execution::orders::Exposure::default()
+    };
+    assert_eq!(
+        wanted(&exposure(crate::execution::records::Mode::Paper, 0)),
+        0
+    );
+    assert!(
+        wanted(&exposure(crate::execution::records::Mode::Live, 0)) > 0,
+        "the socket must be up before the first live leg is sent, or its first fills are lost"
+    );
+    assert!(wanted(&exposure(crate::execution::records::Mode::Paper, 2)) > 0);
+}

@@ -2,11 +2,13 @@ use anyhow::Result;
 
 use super::Executioner;
 use super::pending::Pending;
+use crate::dhan_api::orders::reply::Status;
 use crate::execution::driver::{RetryPlan, retry};
 use crate::execution::orders::RetryOrder;
 use crate::execution::plan::priced_limit;
 use crate::execution::records::{BoxPhase, LegIntent};
 use crate::execution::retry::{Class, Ending, classify};
+use crate::execution::venue::Placer;
 use crate::strategy::box_math::BOX_LEGS;
 use crate::strategy::money::Price;
 
@@ -57,6 +59,73 @@ impl Executioner {
             && short.all(|(at, leg)| {
                 leg.correlation.is_none() || self.class_of(intent, at) == Class::Retry
             })
+    }
+
+    pub(super) async fn confirm_rejections(&mut self, intent: &str) -> Result<()> {
+        let Some(Placer::Live(venue)) = self.placer_of_box(intent) else {
+            return Ok(());
+        };
+        let unexplained: Vec<(usize, Ending)> = self
+            .endings
+            .iter()
+            .filter(|((held, _), ending)| {
+                held == intent
+                    && matches!(
+                        ending,
+                        Ending::Status {
+                            status: Status::Rejected,
+                            confirmed: false,
+                            ..
+                        }
+                    )
+                    && classify(ending) == Class::ReadFirst
+            })
+            .map(|((_, leg), ending)| (*leg, ending.clone()))
+            .collect();
+        for (leg, ending) in unexplained {
+            let Ending::Status {
+                status,
+                code,
+                reason,
+                requested,
+                ..
+            } = ending
+            else {
+                continue;
+            };
+            let tag = self
+                .book
+                .get(intent)
+                .and_then(|held| held.legs.get(leg))
+                .and_then(|record| record.correlation.clone());
+            let read = match tag {
+                Some(tag) => {
+                    self.stats.status_reads += 1;
+                    venue.read(tag).await
+                }
+                None => None,
+            };
+            if let Some(update) = &read {
+                self.apply_update(update).await?;
+            }
+            self.endings.insert(
+                (intent.to_owned(), leg),
+                Ending::Status {
+                    status,
+                    code: read
+                        .as_ref()
+                        .and_then(|update| update.reason_code.clone())
+                        .or(code),
+                    reason: read
+                        .as_ref()
+                        .and_then(|update| update.reason.clone())
+                        .or(reason),
+                    requested,
+                    confirmed: true,
+                },
+            );
+        }
+        Ok(())
     }
 
     pub(super) fn rounds_of(&self, intent: &str) -> u32 {

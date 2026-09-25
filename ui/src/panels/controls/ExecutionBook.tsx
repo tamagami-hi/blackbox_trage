@@ -112,7 +112,6 @@ function Refusals({ view }: { view: ExecutionView }) {
     [
       ["refused, engine stopped", view.commands_refused_stopped],
       ["entries refused while draining", view.entries_refused_draining],
-      ["refused, live trading off", view.commands_refused_live_off],
       ["refused, day's orders spent", view.commands_refused_order_day],
       ["duplicate entries refused", view.entries_refused_duplicate],
       ["entries refused, exact margin over headroom", view.entries_refused_exact_margin],

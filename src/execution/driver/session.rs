@@ -1,9 +1,10 @@
+use std::sync::Arc;
 use std::time::Instant;
 
 use super::super::records::{BoxPhase, Mode, intent_id};
 use super::super::retry::Ending;
 use super::super::throttle::OrderMeter;
-use super::super::venue::Placer;
+use super::super::venue::{Placer, Venue};
 use crate::market::clock::elapsed_us;
 use crate::metrics::latency::LegStage;
 
@@ -11,6 +12,7 @@ use crate::metrics::latency::LegStage;
 pub(crate) struct Session {
     pub(crate) day: String,
     pub(crate) placer: Placer,
+    pub(crate) venue: Option<Arc<dyn Venue>>,
     pub(crate) sequence: u64,
     pub(crate) timings: Vec<(LegStage, u64)>,
     pub(crate) backend: Vec<u64>,
@@ -23,6 +25,20 @@ pub(crate) struct Session {
 impl Session {
     pub(crate) const fn mode(&self) -> Mode {
         self.placer.mode()
+    }
+
+    pub(crate) fn follow(&mut self, live_permitted: bool) {
+        self.placer = match (&self.venue, live_permitted) {
+            (Some(venue), true) => Placer::Live(Arc::clone(venue)),
+            _ => Placer::Paper,
+        };
+    }
+
+    pub(crate) fn placer_of(&self, mode: Mode) -> Option<Placer> {
+        match mode {
+            Mode::Paper => Some(Placer::Paper),
+            Mode::Live => self.venue.clone().map(Placer::Live),
+        }
     }
 
     pub(crate) fn next_intent(&mut self) -> String {

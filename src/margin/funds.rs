@@ -73,11 +73,7 @@ pub(crate) async fn run(
     loop {
         let (resolved, held, mode) = {
             let seen = exposure.borrow_and_update();
-            (
-                seen.resolved,
-                seen.reservations.committed_total(),
-                seen.mode,
-            )
+            (seen.resolved, seen.live_held, seen.mode)
         };
         if reconciled_for != Some(resolved) {
             reconciled_for = Some(resolved);

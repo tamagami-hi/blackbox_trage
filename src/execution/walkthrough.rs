@@ -24,6 +24,7 @@ pub(super) fn session() -> Session {
     Session {
         day: DAY.to_owned(),
         placer: super::venue::Placer::Paper,
+        venue: None,
         sequence: 0,
         timings: Vec::new(),
         backend: Vec::new(),

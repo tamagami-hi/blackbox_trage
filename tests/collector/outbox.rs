@@ -87,3 +87,36 @@ fn a_record_carried_from_an_earlier_day_is_not_announced_again() {
 
     assert!(pending(&records, &book, 0, after_them).is_empty());
 }
+
+#[test]
+fn a_live_box_is_marked_live_and_a_missed_one_says_it_is_being_unwound() {
+    let mut records = entry_legs_filled();
+    if let Some(Event::EntryIntent(intent)) = records.first_mut().map(|first| &mut first.event) {
+        intent.mode = crate::execution::records::Mode::Live;
+    }
+    let book = Book::replay(&records).expect("replays");
+    let filled: [u32; 4] =
+        std::array::from_fn(|at| book.get(INTENT).expect("on the book").legs[at].filled_units);
+    let next = records.len() as u64 + 1;
+    records.push(record(
+        next,
+        Event::Aborted(Aborted {
+            intent: INTENT.to_owned(),
+            detail: format!("{MISSED} the fills give an expected net of 90.00, below the gate"),
+            residual_units: filled,
+            charges_units: 0,
+        }),
+    ));
+    let book = Book::replay(&records).expect("replays");
+
+    let notice = pending(&records, &book, 0, 0);
+    assert_eq!(notice.len(), 1);
+    let text = &notice[0].text;
+    assert!(text.contains("\nLIVE box"), "{text}");
+    assert!(text.contains("missed after fill"), "{text}");
+    assert!(text.contains("unwound at market at once"), "{text}");
+    assert!(
+        !text.contains("partial residual"),
+        "a missed box holds all four legs, not a partial residual: {text}"
+    );
+}

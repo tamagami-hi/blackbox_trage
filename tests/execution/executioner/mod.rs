@@ -40,6 +40,13 @@ async fn bench() -> Bench {
     bench
 }
 
+fn venue_of(placer: Placer) -> Option<Arc<dyn crate::execution::venue::Venue>> {
+    match placer {
+        Placer::Live(venue) => Some(venue),
+        Placer::Paper => None,
+    }
+}
+
 async fn bench_at(
     path: std::path::PathBuf,
     scratch: tempfile::TempDir,
@@ -47,10 +54,16 @@ async fn bench_at(
 ) -> (Bench, Recovery) {
     let (published, exposure) = watch::channel(Arc::new(Exposure::default()));
     let (authority, guard) = watch::channel(running());
-    let (executioner, recovery) =
-        Executioner::open(DAY, path.clone(), placer, guard, published, Vec::new())
-            .await
-            .expect("the executioner opens");
+    let (executioner, recovery) = Executioner::open(
+        DAY,
+        path.clone(),
+        venue_of(placer),
+        guard,
+        published,
+        Vec::new(),
+    )
+    .await
+    .expect("the executioner opens");
     (
         Bench {
             executioner,
@@ -323,7 +336,7 @@ async fn a_journal_that_will_not_reduce_refuses_to_open() {
 
     let (published, _exposure) = watch::channel(Arc::new(Exposure::default()));
     let (_authority, guard) = watch::channel(Authority::default());
-    let error = Executioner::open(DAY, path, Placer::Paper, guard, published, Vec::new())
+    let error = Executioner::open(DAY, path, None, guard, published, Vec::new())
         .await
         .expect_err("a dispatch without an intent cannot reduce");
     assert!(error.to_string().contains("will not reduce"));
@@ -623,7 +636,7 @@ async fn a_box_open_at_the_close_is_still_held_the_next_day_and_can_be_closed() 
     let (mut day_two, recovery) = Executioner::open(
         NEXT,
         second.clone(),
-        Placer::Paper,
+        None,
         guard.clone(),
         published,
         carried.clone(),
@@ -662,16 +675,10 @@ async fn a_box_open_at_the_close_is_still_held_the_next_day_and_can_be_closed() 
         .count();
 
     let (published, _exposure) = watch::channel(Arc::new(Exposure::default()));
-    let (mut restarted, _) = Executioner::open(
-        NEXT,
-        second.clone(),
-        Placer::Paper,
-        guard,
-        published,
-        carried,
-    )
-    .await
-    .expect("the next day reopens");
+    let (mut restarted, _) =
+        Executioner::open(NEXT, second.clone(), None, guard, published, carried)
+            .await
+            .expect("the next day reopens");
     let replayed = restarted.report();
     assert!(
         replayed.open.is_empty(),

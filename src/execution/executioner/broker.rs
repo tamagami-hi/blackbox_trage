@@ -2,7 +2,7 @@ use anyhow::Result;
 
 use super::Executioner;
 use crate::dhan_api::orders::reply::Status;
-use crate::dhan_api::orders::updates::OrderUpdate;
+use crate::dhan_api::orders::updates::{OrderUpdate, Source};
 use crate::execution::book::Book;
 use crate::execution::driver::commit;
 use crate::execution::legs::LegRecord;
@@ -108,6 +108,7 @@ impl Executioner {
                     code: update.reason_code.clone(),
                     reason: update.reason.clone(),
                     requested,
+                    confirmed: update.source == Source::Read,
                 },
             );
         }

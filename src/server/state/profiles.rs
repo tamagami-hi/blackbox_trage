@@ -208,7 +208,8 @@ impl EngineState {
             Err(error) => return Err(format!("the settings write task failed: {error}")),
         }
         crate::telegram::set_outbound_enabled(updated.telegram_updates);
-        let engaged = updated.kill_switch && !self.sender.borrow().settings.kill_switch;
+        let previous = self.sender.borrow().settings;
+        let engaged = updated.kill_switch && !previous.kill_switch;
         if engaged {
             Notice::problem(Topic::Control, announcement.clone())
                 .next(
@@ -216,6 +217,23 @@ impl EngineState {
                      engine halts once nothing live is open",
                 )
                 .send();
+        } else if updated.live_trading && !previous.live_trading {
+            Notice::problem(
+                Topic::Control,
+                "LIVE TRADING ON: every new entry now places real orders with Dhan",
+            )
+            .next(
+                "turn it off to send new entries to paper; a box opened live is still worked \
+                 and closed on the broker",
+            )
+            .send();
+        } else if previous.live_trading && !updated.live_trading {
+            Notice::info(
+                Topic::Control,
+                "live trading off: new entries trade on paper from now",
+            )
+            .next("every box opened live is still worked and closed on Dhan")
+            .send();
         } else {
             Notice::info(Topic::Control, announcement.clone()).send();
         }

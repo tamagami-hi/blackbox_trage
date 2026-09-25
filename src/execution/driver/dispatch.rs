@@ -49,7 +49,16 @@ pub(super) async fn work(
             .zip(working.taken)
             .map(|(leg, units)| (leg.security_id, leg.side, units)),
     );
-    let placer = session.placer.clone();
+    let mode = book
+        .get(&working.intent)
+        .map(|held| held.entry.mode)
+        .ok_or_else(|| anyhow::anyhow!("{} is not on the book", working.intent))?;
+    let placer = session.placer_of(mode).ok_or_else(|| {
+        anyhow::anyhow!(
+            "{} opened live and no broker venue is attached, so it is not worked on paper",
+            working.intent
+        )
+    })?;
     let mut previous: Option<Side> = None;
     for at in dispatch_order(&working.legs, working.buy_first) {
         let leg = &working.legs[at];
@@ -216,12 +225,19 @@ async fn place_live(
             broker_ref,
             code,
             detail,
-        } if classify(&Ending::Placement { code: code.clone() }) != Class::ReadFirst => {
+        } if classify(&Ending::Placement {
+            code: code.clone(),
+            reason: Some(detail.clone()),
+        }) != Class::ReadFirst =>
+        {
             session.ended(
                 &working.intent,
                 working.phase,
                 at,
-                Ending::Placement { code: code.clone() },
+                Ending::Placement {
+                    code: code.clone(),
+                    reason: Some(detail.clone()),
+                },
             );
             (
                 broker_ref,

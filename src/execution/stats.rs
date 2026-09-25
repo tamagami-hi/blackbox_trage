@@ -24,7 +24,6 @@ pub(crate) struct ExecutionStats {
     pub(crate) unwinds_refused_unknown: u64,
     pub(crate) commands_refused_stopped: u64,
     pub(crate) entries_refused_draining: u64,
-    pub(crate) commands_refused_live_off: u64,
     pub(crate) journal_records: u64,
     pub(crate) failures: u64,
     pub(crate) commands_refused_order_day: u64,

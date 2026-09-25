@@ -68,8 +68,6 @@ pub(crate) struct Authority {
 impl Authority {
     pub(crate) const KILLED: &'static str =
         "the kill switch is engaged and the book is flat, so every command is refused";
-    pub(crate) const LIVE_OFF: &'static str =
-        "live trading is off, so a live entry is refused before it is dispatched";
     pub(crate) const STOPPED: &'static str =
         "the engine is stopped, so nothing is evaluated and no order is proposed";
     pub(crate) const DRAINING: &'static str =

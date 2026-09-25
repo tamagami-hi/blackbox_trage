@@ -4,7 +4,7 @@ use super::super::book::Book;
 use super::super::journal::Journal;
 use super::super::orders::{EntryOrder, ExitOrder};
 use super::super::records::{Aborted, Established, Event, Settled};
-use super::{EntryOutcome, charges_of, commit};
+use super::{EntryOutcome, MISSED, charges_of, commit};
 use crate::strategy::box_math::{
     BOX_LEGS, expected_net_after_fill, net_debit, realised_net, signed_payoff,
 };
@@ -68,7 +68,7 @@ pub(crate) async fn finish_entry(
             Event::Aborted(Aborted {
                 intent: identifier.to_owned(),
                 detail: format!(
-                    "missed: the fills give an expected net of {}, below the entry gate of {}, \
+                    "{MISSED} the fills give an expected net of {}, below the entry gate of {}, \
                      so every filled leg is unwound",
                     format_rupees(expected_net),
                     format_rupees(order.budgets.entry_gate)

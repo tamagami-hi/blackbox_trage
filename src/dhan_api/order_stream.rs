@@ -8,6 +8,7 @@ use tokio_tungstenite::{connect_async, tungstenite::Message};
 
 use super::orders::updates::{OrderUpdate, Streamed, read_stream};
 use crate::execution::orders::Exposure;
+use crate::execution::records::Mode;
 
 pub(crate) const ORDER_STREAM_URL_UNVERIFIED: &str = "wss://api-order-update.dhan.co";
 pub(crate) const ORDER_STREAM_EVIDENCE: &str = "order-stream-endpoint-unverified";
@@ -101,6 +102,10 @@ enum Ended {
     Gone,
 }
 
+pub(crate) fn wanted(exposure: &Exposure) -> usize {
+    exposure.orders_in_flight + usize::from(exposure.mode == Mode::Live)
+}
+
 pub(crate) async fn run(
     endpoint: Endpoint,
     tail: Duration,
@@ -110,7 +115,7 @@ pub(crate) async fn run(
 ) {
     let mut lifetime = Lifetime::new(tail);
     loop {
-        let in_flight = exposure.borrow_and_update().orders_in_flight;
+        let in_flight = wanted(&exposure.borrow_and_update());
         if lifetime.want(in_flight, Instant::now()) == Want::Closed {
             if exposure.changed().await.is_err() {
                 return;
@@ -151,7 +156,7 @@ async fn serve(
         .map_err(|error| format!("the login could not be sent: {error}"))?;
     let mut heard = exposure.borrow().matched_updates;
     loop {
-        let in_flight = exposure.borrow().orders_in_flight;
+        let in_flight = wanted(&exposure.borrow());
         let wait = match lifetime.want(in_flight, Instant::now()) {
             Want::Close | Want::Closed => {
                 drop(socket.close(None).await);
@@ -183,6 +188,59 @@ async fn serve(
                 }
             }
             () = tokio::time::sleep(wait.unwrap_or(RECONNECT_WAIT)), if wait.is_some() => {}
+        }
+    }
+}
+
+pub(crate) async fn probe(endpoint: &Endpoint, listen: Duration) -> Result<(), String> {
+    println!(
+        "opening {} ({ORDER_STREAM_EVIDENCE}); this places nothing",
+        endpoint.url
+    );
+    let began = Instant::now();
+    let (mut socket, response) = connect_async(endpoint.url.as_str())
+        .await
+        .map_err(|error| format!("the socket did not open: {error}"))?;
+    println!("  connected: HTTP {}", response.status());
+    socket
+        .send(Message::Text(endpoint.login.clone().into()))
+        .await
+        .map_err(|error| format!("the login could not be sent: {error}"))?;
+    println!("  login sent with this session's client id; the token is never printed");
+    let deadline = tokio::time::sleep(listen);
+    tokio::pin!(deadline);
+    let mut heard = 0_usize;
+    loop {
+        tokio::select! {
+            () = &mut deadline => {
+                println!(
+                    "  still open {} s after the login with {heard} message(s): the endpoint \
+                     accepts this session, which is evidence, not proof, until an order streams",
+                    listen.as_secs()
+                );
+                drop(socket.close(None).await);
+                return Ok(());
+            }
+            message = socket.next() => match message {
+                Some(Ok(Message::Text(text))) => {
+                    heard += 1;
+                    let clipped: String = text.chars().take(240).collect();
+                    println!("  message {heard}: {clipped}");
+                }
+                Some(Ok(Message::Close(frame))) => {
+                    return Err(format!(
+                        "Dhan closed the socket {} ms after it opened: {frame:?}",
+                        began.elapsed().as_millis()
+                    ));
+                }
+                None | Some(Err(_)) => {
+                    return Err(format!(
+                        "the socket dropped {} ms after it opened",
+                        began.elapsed().as_millis()
+                    ));
+                }
+                Some(Ok(_)) => {}
+            },
         }
     }
 }

@@ -62,7 +62,6 @@ pub(crate) struct ExecutionView {
     pub(crate) unwinds_refused_unknown: u64,
     pub(crate) commands_refused_stopped: u64,
     pub(crate) entries_refused_draining: u64,
-    pub(crate) commands_refused_live_off: u64,
     pub(crate) commands_refused_order_day: u64,
     pub(crate) orders_today: u64,
     pub(crate) orders_busiest_second: u64,
@@ -157,11 +156,6 @@ fn announce(snapshot: &mut super::Snapshot, stats: &ExecutionStats, now_ms: i64)
             stats.entries_refused_draining,
             view.entries_refused_draining,
             Authority::DRAINING,
-        ),
-        (
-            stats.commands_refused_live_off,
-            view.commands_refused_live_off,
-            Authority::LIVE_OFF,
         ),
         (
             stats.commands_refused_order_day,
@@ -282,7 +276,6 @@ impl EngineState {
             view.unwinds_refused_unknown = stats.unwinds_refused_unknown;
             view.commands_refused_stopped = stats.commands_refused_stopped;
             view.entries_refused_draining = stats.entries_refused_draining;
-            view.commands_refused_live_off = stats.commands_refused_live_off;
             view.commands_refused_order_day = stats.commands_refused_order_day;
             view.orders_today = stats.orders_today;
             view.orders_busiest_second = stats.orders_busiest_second;

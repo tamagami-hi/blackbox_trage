@@ -93,7 +93,7 @@ pub(crate) fn of(snapshot: &Snapshot, now_ms: i64) -> RuntimeView {
             margin_sense(snapshot),
             watcher(snapshot),
             executioner(snapshot),
-            broker(),
+            broker(snapshot),
             collector(snapshot),
             database(snapshot),
             telegram(snapshot),
@@ -112,8 +112,7 @@ fn edges(snapshot: &Snapshot) -> Vec<EdgeView> {
         + execution.exits_refused_unknown
         + execution.unwinds_accepted
         + execution.unwinds_refused_unknown
-        + execution.commands_refused_stopped
-        + execution.commands_refused_live_off;
+        + execution.commands_refused_stopped;
     let outcomes = execution.entries_established
         + execution.entries_aborted
         + execution.entries_missed

@@ -85,9 +85,11 @@ impl Switch {
                  otherwise reach the twenty-per-minute group ceiling."
             }
             Self::LiveTrading => {
-                "Places real orders instead of paper ones. It can be switched either way at any \
-                 time; turning it off stops new live entries, and boxes already open are still \
-                 closed on the broker."
+                "On, every new entry places real orders with Dhan; off, new entries trade on \
+                 paper. It can be switched either way at any time and it alone decides. Each box \
+                 stays on the venue it opened on: a live box is still closed on the broker after \
+                 the switch goes off, and a paper box never reaches Dhan after it goes on. It \
+                 starts off and turns on only by hand."
             }
             Self::Kill => {
                 "Halts the engine and releases the feed. With no live position open that is \

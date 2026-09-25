@@ -24,6 +24,8 @@ pub(crate) use finish::{finish_entry, finish_exit};
 pub(crate) use session::Session;
 pub(crate) use unwind::{finish_unwind, unwind};
 
+pub(crate) const MISSED: &str = "missed:";
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum EntryOutcome {
     Established,

@@ -53,6 +53,25 @@ pub(crate) async fn order_reads_only() -> Result<()> {
     crate::dhan_api::orders::report::print(&reader, &pacer).await
 }
 
+pub(crate) async fn order_stream_only() -> Result<()> {
+    let engine = EngineState::new();
+    let pacer = paced()?;
+    let credentials = crate::dhan_api::dhan_oauth::get_credentials(
+        &engine,
+        Some(state::LoginDrive::Cached),
+        &pacer,
+    )
+    .await
+    .context("the order stream can only be probed with a session already on disk")?;
+    let endpoint = crate::dhan_api::order_stream::Endpoint::dhan(
+        &credentials.client_id,
+        &credentials.access_token,
+    );
+    crate::dhan_api::order_stream::probe(&endpoint, std::time::Duration::from_secs(15))
+        .await
+        .map_err(|detail| anyhow::anyhow!(detail))
+}
+
 pub(crate) async fn login_only() -> Result<()> {
     let engine = EngineState::new();
     engine.attach_journal();

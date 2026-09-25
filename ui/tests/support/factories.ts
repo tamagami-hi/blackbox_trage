@@ -447,7 +447,6 @@ export function executionView(overrides: Partial<ExecutionView> = {}): Execution
     unwinds_refused_unknown: 0,
     commands_refused_stopped: 0,
     entries_refused_draining: 0,
-    commands_refused_live_off: 0,
     commands_refused_order_day: 0,
     orders_today: 0,
     orders_busiest_second: 0,
