@@ -1210,6 +1210,21 @@ state); `d264650` carry overnight, never over expiry; `9a9fff2` a leg the broker
 expiry is told apart from one the master lost. **Margin is never linear:** the operator ruled
 out scaling or interpolating one width's margin from another, permanently.
 
+**Phase 3 of the live build, landed 2026-09-25:**
+- `de31879` typed readers for the postback and the order read, with `averageTradedPrice` as
+  exact decimal price units.
+  - `execution/fills.rs` derives a fill only from a rise in cumulative filled quantity, as
+    `order_id:cumulative`.
+  - A backwards source, a second average for the same quantity, or overfill flags the order
+    until it is read. A postback rise has no average, so it waits unpriced.
+  - `Command::BrokerUpdate` (G4.3, pulled forward) routes postbacks to their legs and is
+    recorded even when stopped.
+- `fadf9fb` the order stream socket.
+  - It opens only while a live leg works, and closes after `execution.order_stream_tail_ms`
+    with nothing working.
+  - A matched update restarts the tail.
+  - Its endpoint is unverified (plan §0a row 32).
+
 **Position policy.** A box passes overnight, never over expiry: at 15:30 the active profile's
 carry-overnight setting decides between holding and draining, and a box expiring that day is
 always closed. Dhan squares off expiring positions itself, and a held contract's security id

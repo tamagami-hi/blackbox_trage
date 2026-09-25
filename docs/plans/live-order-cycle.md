@@ -15,7 +15,7 @@ until §7's unlock gate is met, and enabling live trading is a separate operator
 | --- | --- | --- |
 | 1 | wire values and the multi-margin request shape | built: `2f32733`, `be1c929` |
 | 2 | position policy: all or none, thresholds in the profile, carry overnight never past expiry, expired held legs | built: `49850f2`, `d264650`, `9a9fff2`, `1dc0cc7` |
-| 3 | order updates: readers, fill identity, the order WebSocket | not built |
+| 3 | order updates: readers, fill identity, the order WebSocket | built: `de31879`, `fadf9fb`; the socket's endpoint is unverified (plan §0a row 32) |
 | 4 | the live lifecycle behind a paper/live seam | not built |
 | 5 | margin truth: exact pre-trade margin, `/fundlimit`, per-box margin keys | not built |
 
@@ -239,6 +239,12 @@ lists them). Each guard is proven by reinstating its bug.
 operator's separate act.
 
 ## 8. Still open
+
+- **The order stream's endpoint and login** (plan §0a row 32) come from Dhan's Python client,
+  not a page in the repository: `wss://api-order-update.dhan.co` and `LoginReq` with
+  `MsgCode` 42. The constant is `ORDER_STREAM_URL_UNVERIFIED`. One live session settles it.
+- **`execution.order_stream_tail_ms`** needs the operator's value on every saved profile;
+  until then that profile evaluates nothing.
 
 - **Filled but below the gate** (plan §0a row 27): hold or unwind a box whose four legs
   filled but whose net from the fills misses the entry gate. The operator will define it.
