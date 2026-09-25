@@ -70,6 +70,22 @@ describe("the trade telemetry page", () => {
     expect(within(await panel("Completed trades")).getByText("no box settled on this day")).toBeInTheDocument();
   });
 
+  it("marks each box live or paper, so a paper box is never read as a broker position", async () => {
+    vi.spyOn(api, "trades").mockResolvedValue(
+      tradeDay({
+        cycles: [
+          tradeCycle({ intent: "2026-09-25-000108", mode: "live", state: "unwound" }),
+          tradeCycle({ intent: "2026-09-25-000109", mode: "paper", state: "open", realised_net: null, exit_reason: null, closed_at_ms: null }),
+        ],
+        realised: { gains: "0.00", losses: "0.00", net: "0.00" },
+      }),
+    );
+    render(<TradeTelemetry />);
+
+    expect(within(await panel("Open trades")).getByText(/^paper ·/)).toBeInTheDocument();
+    expect(within(await panel("Open trades")).queryByText(/^LIVE ·/)).toBeNull();
+  });
+
   it("counts the day and rates it from the engine's cycles", async () => {
     vi.spyOn(api, "trades").mockResolvedValue(
       tradeDay({

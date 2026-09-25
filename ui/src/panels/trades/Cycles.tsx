@@ -40,7 +40,8 @@ function Box({ cycle }: { cycle: TradeCycle }) {
       <span className="box-sym">{cycle.symbol}</span>
       {cycle.lower_strike}/{cycle.upper_strike}
       <div className="box-dim">
-        {cycle.direction} · {cycle.expiry} · {cycle.quantity_units} units
+        {cycle.mode === "live" ? "LIVE" : "paper"} · {cycle.direction} · {cycle.expiry} ·{" "}
+        {cycle.quantity_units} units
       </div>
     </>
   );
