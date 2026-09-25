@@ -90,6 +90,8 @@ pub(crate) struct EntryIntent {
     pub(crate) stock_option: bool,
     pub(crate) margin_units: i128,
     pub(crate) margin_basis: MarginBasis,
+    #[serde(default)]
+    pub(crate) cached_margin_units: Option<Box<i128>>,
     pub(crate) debit_units: i128,
     pub(crate) gross_edge_units: i128,
     pub(crate) entry_charges_units: i128,

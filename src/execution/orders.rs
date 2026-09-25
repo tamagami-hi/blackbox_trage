@@ -29,6 +29,15 @@ pub(crate) struct BoxIdentity {
 pub(crate) struct MarginHold {
     pub(crate) amount: Money,
     pub(crate) basis: MarginBasis,
+    pub(crate) cached: Money,
+    pub(crate) headroom: Option<Money>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct MarginRefusal {
+    pub(crate) box_key: String,
+    pub(crate) exact: Money,
+    pub(crate) headroom: Money,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -158,6 +167,7 @@ pub(crate) enum Command {
     Verify(Arc<str>),
     Rewind(Arc<str>),
     Retry(Box<RetryOrder>),
+    MarginRefused(Box<MarginRefusal>),
 }
 
 impl Command {
@@ -171,6 +181,7 @@ impl Command {
             Self::Verify(_) => "status read",
             Self::Rewind(_) => "rewind",
             Self::Retry(_) => "retry",
+            Self::MarginRefused(_) => "exact margin refusal",
         }
     }
 
@@ -183,6 +194,7 @@ impl Command {
             Self::BrokerUpdate(update) => &update.order_id,
             Self::Verify(intent) | Self::Rewind(intent) => intent,
             Self::Retry(order) => &order.intent,
+            Self::MarginRefused(refusal) => &refusal.box_key,
         }
     }
 }

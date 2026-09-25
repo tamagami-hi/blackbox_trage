@@ -40,7 +40,8 @@ impl Flight {
             | Command::BrokerUpdate(_)
             | Command::Verify(_)
             | Command::Rewind(_)
-            | Command::Retry(_) => Self::Untracked,
+            | Command::Retry(_)
+            | Command::MarginRefused(_) => Self::Untracked,
         }
     }
 }

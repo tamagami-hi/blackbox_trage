@@ -72,7 +72,7 @@ pub(super) fn execution() -> ExecutionSettings {
     }
 }
 
-pub(super) fn entry_book() -> [LegQuote; BOX_LEGS] {
+pub(crate) fn entry_book() -> [LegQuote; BOX_LEGS] {
     [
         leg([349, 348], [350, 351], [60, 40]),
         leg([100, 99], [101, 102], [60, 40]),

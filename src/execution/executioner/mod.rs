@@ -147,6 +147,18 @@ impl Executioner {
             self.conclude(began, outcome);
             return;
         }
+        if let Command::MarginRefused(refusal) = &command {
+            self.stats.entries_refused_exact_margin += 1;
+            eprintln!(
+                "{} was refused before the executioner: its exact margin {} exceeds the {} of \
+                 headroom it was admitted against",
+                refusal.box_key,
+                crate::strategy::money::format_rupees(refusal.exact),
+                crate::strategy::money::format_rupees(refusal.headroom)
+            );
+            self.conclude(began, Ok(()));
+            return;
+        }
         if let Some(refusal) = self.refusal(&command) {
             eprintln!("{} for {}: {refusal}", command.label(), command.key());
             self.session.note_backend(began);
@@ -165,6 +177,7 @@ impl Executioner {
             Command::Verify(intent) => self.verify(&intent).await,
             Command::Rewind(intent) => self.rewind(&intent).await,
             Command::Retry(order) => self.retry_legs(&order).await,
+            Command::MarginRefused(_) => Ok(()),
         };
         self.conclude(began, outcome);
     }

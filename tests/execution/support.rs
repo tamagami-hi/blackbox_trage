@@ -77,6 +77,7 @@ pub(crate) fn entry(margin_rupees: i64) -> EntryIntent {
         stock_option: false,
         margin_units: i128::from(units(margin_rupees)),
         margin_basis: MarginBasis::Estimated,
+        cached_margin_units: None,
         debit_units: i128::from(units(48_000)),
         gross_edge_units: i128::from(units(2_000)),
         entry_charges_units: i128::from(units(150)),

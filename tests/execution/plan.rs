@@ -48,6 +48,8 @@ fn order(direction: Direction) -> EntryOrder {
         margin: MarginHold {
             amount: Money::from_rupees(45_000),
             basis: MarginBasis::Estimated,
+            cached: Money::from_rupees(45_000),
+            headroom: None,
         },
         budgets: budgets(),
         execution: settings(),

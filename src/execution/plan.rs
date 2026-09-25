@@ -38,6 +38,7 @@ pub(crate) fn entry_intent(intent: String, mode: Mode, order: &EntryOrder) -> En
         stock_option: proposal.identity.stock_option,
         margin_units: order.margin.amount.units(),
         margin_basis: order.margin.basis,
+        cached_margin_units: Some(Box::new(order.margin.cached.units())),
         debit_units: proposal.debit.units(),
         gross_edge_units: proposal.gross_edge.units(),
         entry_charges_units: proposal.entry_charges.units(),

@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use reqwest::Client;
 use tokio::sync::watch;
 
-use super::provider::{MarginKey, fetch};
+use super::provider::{Asking, Holding, MarginKey, ROTATION_TIMEOUT, fetch};
 use super::table::{BoxKey, Entry, MarginTable, key_space};
 use crate::control::profiles::ProductKind;
 use crate::dhan_api::instruments::segments::ExchangeSegment;
@@ -131,11 +131,15 @@ pub(crate) async fn run<Measured, Swept, Failed>(
         }
         let started = Instant::now();
         let fetched = fetch(
-            &rotation.client,
-            &rotation.client_id,
-            &rotation.access_token,
+            &Asking {
+                client: &rotation.client,
+                client_id: &rotation.client_id,
+                access_token: &rotation.access_token,
+                segment: rotation.segment,
+                holding: Holding::Alone,
+                timeout: ROTATION_TIMEOUT,
+            },
             &asked,
-            rotation.segment,
         )
         .await;
         (observers.measured)(elapsed_us(started));

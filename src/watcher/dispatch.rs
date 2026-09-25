@@ -74,6 +74,8 @@ impl Dispatch {
             margin: MarginHold {
                 amount: candidate.margin_required,
                 basis: MarginBasis::Estimated,
+                cached: candidate.margin_required,
+                headroom: candidate.headroom,
             },
             budgets: candidate.budgets,
             execution: self.execution,

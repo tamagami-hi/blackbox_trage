@@ -34,7 +34,7 @@ pub(super) fn session() -> Session {
     }
 }
 
-pub(super) fn order(quotes: &[LegQuote; BOX_LEGS]) -> Result<EntryOrder> {
+pub(crate) fn order(quotes: &[LegQuote; BOX_LEGS]) -> Result<EntryOrder> {
     let budgets = budgets();
     let request = BoxRequest {
         legs: quotes,
@@ -52,6 +52,8 @@ pub(super) fn order(quotes: &[LegQuote; BOX_LEGS]) -> Result<EntryOrder> {
         margin: MarginHold {
             amount: Money::from_rupees(MARGIN_RUPEES),
             basis: MarginBasis::Estimated,
+            cached: Money::from_rupees(MARGIN_RUPEES),
+            headroom: None,
         },
         budgets,
         execution: execution(),

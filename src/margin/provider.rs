@@ -50,10 +50,17 @@ pub(crate) struct MultiMarginRequest {
 
 const TOTAL_KEYS: [&str; 3] = ["total_margin", "totalMargin", "totalMarginRequired"];
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Holding {
+    Alone,
+    WithPositionsAndOrders,
+}
+
 pub(crate) fn build_request(
     client_id: &str,
     key: &MarginKey,
     segment: ExchangeSegment,
+    holding: Holding,
 ) -> MultiMarginRequest {
     let product_type = key.product.wire();
     let legs = Role::ORDER
@@ -72,10 +79,11 @@ pub(crate) fn build_request(
         })
         .collect();
 
+    let with_book = holding == Holding::WithPositionsAndOrders;
     MultiMarginRequest {
         dhan_client_id: client_id.to_owned(),
-        include_position: false,
-        include_order: false,
+        include_position: with_book,
+        include_order: with_book,
         scrip_list: legs,
     }
 }
@@ -113,19 +121,32 @@ pub(crate) fn read_total(body: &str) -> Result<Money, String> {
     Ok(Money::from_paise(paise as i64))
 }
 
-pub(crate) async fn fetch(
-    client: &Client,
-    client_id: &str,
-    access_token: &str,
-    key: &MarginKey,
-    segment: ExchangeSegment,
-) -> Result<Money, String> {
-    let request = build_request(client_id, key, segment);
+pub(crate) struct Asking<'parts> {
+    pub(crate) client: &'parts Client,
+    pub(crate) client_id: &'parts str,
+    pub(crate) access_token: &'parts str,
+    pub(crate) segment: ExchangeSegment,
+    pub(crate) holding: Holding,
+    pub(crate) timeout: Duration,
+}
+
+pub(crate) const ROTATION_TIMEOUT: Duration = Duration::from_secs(HTTP_TIMEOUT_SECONDS);
+
+pub(crate) async fn fetch(asking: &Asking<'_>, key: &MarginKey) -> Result<Money, String> {
+    let Asking {
+        client,
+        client_id,
+        access_token,
+        segment,
+        holding,
+        timeout,
+    } = asking;
+    let request = build_request(client_id, key, *segment, *holding);
     let response = client
         .post(format!("{API_BASE}/margincalculator/multi"))
-        .timeout(Duration::from_secs(HTTP_TIMEOUT_SECONDS))
-        .header("access-token", access_token)
-        .header("client-id", client_id)
+        .timeout(*timeout)
+        .header("access-token", *access_token)
+        .header("client-id", *client_id)
         .json(&request)
         .send()
         .await

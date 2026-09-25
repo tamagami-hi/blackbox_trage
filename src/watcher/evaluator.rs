@@ -197,6 +197,7 @@ pub(crate) fn evaluate(
                         };
                         let candidate = Candidate {
                             margin_required: required,
+                            headroom: None,
                             symbol: Arc::clone(&underlying.symbol),
                             expiry: Arc::clone(&underlying.expiry),
                             direction: *direction,
@@ -225,7 +226,7 @@ pub(crate) fn evaluate(
 
         outcome.detected.extend(found);
 
-        if let Some((proposal, required)) = best {
+        if let Some((mut proposal, required)) = best {
             let box_id = proposal.box_id();
             let one_per_underlying = config.duplication == Duplication::HighestExpectedNet;
             let underlying_held = live.holds_underlying(&proposal.symbol)
@@ -236,11 +237,14 @@ pub(crate) fn evaluate(
                 outcome.duplication.in_flight += 1;
             } else if one_per_underlying && underlying_held {
                 outcome.duplication.underlying_held += 1;
-            } else if headroom.reserve_for_proposal(required) {
-                outcome.admission.admitted += 1;
-                outcome.proposals.push(proposal);
             } else {
-                outcome.admission.record(Blocked::InsufficientHeadroom);
+                proposal.headroom = headroom.remaining();
+                if headroom.reserve_for_proposal(required) {
+                    outcome.admission.admitted += 1;
+                    outcome.proposals.push(proposal);
+                } else {
+                    outcome.admission.record(Blocked::InsufficientHeadroom);
+                }
             }
         }
     }

@@ -100,7 +100,10 @@ pub(super) fn margin_sense(snapshot: &Snapshot) -> NodeView {
                 view.margin_measured, view.margin_keys, view.margin_stale, view.margin_failed
             ),
         ),
-        ("basis", "one lot per exact box at the touch, unverified".to_owned()),
+        (
+            "basis",
+            "one lot per exact box at the touch, unverified".to_owned(),
+        ),
         (
             "filtered out",
             format!(

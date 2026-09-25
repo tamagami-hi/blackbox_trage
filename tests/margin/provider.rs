@@ -15,7 +15,12 @@ fn key(direction: Direction) -> MarginKey {
 
 #[test]
 fn a_long_box_asks_the_broker_for_the_sides_it_would_actually_send() {
-    let request = build_request("CLIENT1", &key(Direction::Long), ExchangeSegment::NseFno);
+    let request = build_request(
+        "CLIENT1",
+        &key(Direction::Long),
+        ExchangeSegment::NseFno,
+        Holding::Alone,
+    );
 
     assert_eq!(request.scrip_list.len(), 4);
     assert_eq!(request.dhan_client_id, "CLIENT1");
@@ -40,8 +45,18 @@ fn a_long_box_asks_the_broker_for_the_sides_it_would_actually_send() {
 
 #[test]
 fn a_short_box_reverses_every_side() {
-    let long = build_request("CLIENT1", &key(Direction::Long), ExchangeSegment::NseFno);
-    let short = build_request("CLIENT1", &key(Direction::Short), ExchangeSegment::NseFno);
+    let long = build_request(
+        "CLIENT1",
+        &key(Direction::Long),
+        ExchangeSegment::NseFno,
+        Holding::Alone,
+    );
+    let short = build_request(
+        "CLIENT1",
+        &key(Direction::Short),
+        ExchangeSegment::NseFno,
+        Holding::Alone,
+    );
 
     for (long_leg, short_leg) in long.scrip_list.iter().zip(short.scrip_list.iter()) {
         assert_ne!(long_leg.transaction_type, short_leg.transaction_type);
@@ -50,7 +65,12 @@ fn a_short_box_reverses_every_side() {
 
 #[test]
 fn the_limit_price_crosses_the_wire_in_rupees_not_price_units() {
-    let request = build_request("CLIENT1", &key(Direction::Long), ExchangeSegment::NseFno);
+    let request = build_request(
+        "CLIENT1",
+        &key(Direction::Long),
+        ExchangeSegment::NseFno,
+        Holding::Alone,
+    );
 
     assert!((request.scrip_list[0].price - 350.0).abs() < 1e-9);
     assert_eq!(request.scrip_list[0].quantity, 50);
@@ -147,7 +167,12 @@ fn a_malformed_body_is_refused_rather_than_guessed() {
 
 #[test]
 fn the_body_carries_the_documented_field_names_and_nothing_undocumented() {
-    let request = build_request("CLIENT1", &key(Direction::Long), ExchangeSegment::NseFno);
+    let request = build_request(
+        "CLIENT1",
+        &key(Direction::Long),
+        ExchangeSegment::NseFno,
+        Holding::Alone,
+    );
     let body = serde_json::to_value(&request).expect("the request encodes");
 
     for field in [
@@ -177,4 +202,15 @@ fn the_body_carries_the_documented_field_names_and_nothing_undocumented() {
         leg.get("orderType").is_none(),
         "orderType is not a documented margin-calculator field"
     );
+}
+
+#[test]
+fn the_pre_trade_request_counts_what_the_account_already_holds_and_has_working() {
+    let request = build_request(
+        "CLIENT1",
+        &key(Direction::Long),
+        ExchangeSegment::NseFno,
+        Holding::WithPositionsAndOrders,
+    );
+    assert!(request.include_position && request.include_order);
 }

@@ -14,6 +14,7 @@ use self::cycle::cycle;
 use self::maintenance::{drain_day, ensure_schema};
 use crate::control::Switch;
 use crate::dhan_api::instruments::Catalog;
+use crate::dhan_api::instruments::segments::ExchangeSegment;
 use crate::dhan_api::orders::venue::DhanVenue;
 use crate::dhan_api::pacing::Pacer;
 use crate::execution::carry;
@@ -23,6 +24,7 @@ use crate::execution::line::CommandLine;
 use crate::execution::orders::Exposure;
 use crate::execution::records::Record;
 use crate::execution::venue::Placer;
+use crate::margin::exact::{self, ExactStage};
 use crate::market::clock;
 use crate::market::session;
 use crate::market_data::MarketState;
@@ -262,6 +264,18 @@ async fn ensure_execution(
 
     let (published, exposure) = watch::channel(Arc::new(Exposure::default()));
     let (commands, queue) = CommandLine::new(COMMAND_CAPACITY);
+    let (staged, priced) = tokio::sync::mpsc::channel(COMMAND_CAPACITY);
+    let reporting = engine.clone();
+    drop(tokio::spawn(exact::run(
+        ExactStage {
+            client: reqwest::Client::new(),
+            pacer: pacer.clone(),
+            segment: ExchangeSegment::NseFno,
+        },
+        queue,
+        staged,
+        move |detail| reporting.note(EventKind::Execution, detail),
+    )));
 
     match Executioner::open(
         &day,
@@ -292,7 +306,7 @@ async fn ensure_execution(
             let observer = engine.clone();
             drop(tokio::spawn(run_executioner(
                 executioner,
-                queue,
+                priced,
                 move |report| observer.execution_progress(report),
             )));
             let channels = ExecutionChannels { commands, exposure };

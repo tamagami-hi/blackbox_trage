@@ -45,6 +45,7 @@ pub(crate) struct PairEconomics {
 #[derive(Clone, Debug)]
 pub(crate) struct Candidate {
     pub(crate) margin_required: Money,
+    pub(crate) headroom: Option<Money>,
     pub(crate) symbol: Arc<str>,
     pub(crate) expiry: Arc<str>,
     pub(crate) direction: Direction,
