@@ -169,7 +169,7 @@ function Ledger({ view }: { view: ExecutionView }) {
           ["realised losses", view.realised_losses],
           [
             "entries",
-            `${view.entries_accepted} accepted · ${view.entries_established} established · ${view.entries_aborted} aborted`,
+            `${view.entries_accepted} accepted · ${view.entries_established} established · ${view.entries_aborted} aborted · ${view.entries_missed} missed after fill`,
           ],
           ["exits", `${view.exits_accepted} accepted · ${view.exits_settled} settled`],
           [

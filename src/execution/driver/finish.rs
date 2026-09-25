@@ -9,7 +9,7 @@ use crate::strategy::box_math::{
     BOX_LEGS, expected_net_after_fill, net_debit, realised_net, signed_payoff,
 };
 use crate::strategy::fees::RateCard;
-use crate::strategy::money::{Money, sum};
+use crate::strategy::money::{Money, format_rupees, sum};
 
 pub(crate) async fn finish_entry(
     journal: &mut Journal,
@@ -61,6 +61,25 @@ pub(crate) async fn finish_entry(
         &order.budgets,
     )
     .ok_or_else(|| anyhow::anyhow!("the entry net after the fill overflowed"))?;
+    if expected_net < order.budgets.entry_gate {
+        commit(
+            journal,
+            book,
+            Event::Aborted(Aborted {
+                intent: identifier.to_owned(),
+                detail: format!(
+                    "missed: the fills give an expected net of {}, below the entry gate of {}, \
+                     so every filled leg is unwound",
+                    format_rupees(expected_net),
+                    format_rupees(order.budgets.entry_gate)
+                ),
+                residual_units: residual,
+                charges_units: entry_charges.units(),
+            }),
+        )
+        .await?;
+        return Ok(EntryOutcome::Missed);
+    }
     commit(
         journal,
         book,

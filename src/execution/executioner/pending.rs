@@ -84,6 +84,7 @@ impl Executioner {
                 }
             }
             EntryOutcome::Aborted { .. } => self.stats.entries_aborted += 1,
+            EntryOutcome::Missed => self.stats.entries_missed += 1,
         }
     }
 

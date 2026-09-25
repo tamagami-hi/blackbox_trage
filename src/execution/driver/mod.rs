@@ -28,6 +28,7 @@ pub(crate) use unwind::{finish_unwind, unwind};
 pub(crate) enum EntryOutcome {
     Established,
     Aborted { residual: bool },
+    Missed,
 }
 
 pub(crate) async fn enter(

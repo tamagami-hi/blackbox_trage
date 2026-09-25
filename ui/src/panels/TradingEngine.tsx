@@ -82,6 +82,7 @@ export function telemetry(
     ["closed", formatInteger(execution.exits_settled + execution.unwinds_flattened)],
     ["attempted", formatInteger(execution.entries_accepted)],
     ["aborted", formatInteger(execution.entries_aborted)],
+    ["missed after fill", formatInteger(execution.entries_missed)],
     ["partial", formatInteger(execution.unresolved_boxes + execution.awaiting_unwind)],
     ["missed", formatInteger(missed.distinct)],
     ["success rate", successRate(execution)],

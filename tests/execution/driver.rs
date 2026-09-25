@@ -311,3 +311,59 @@ async fn the_sells_wait_the_configured_gap_after_the_buys() {
     );
     drop(scratch);
 }
+
+async fn entered_against(gate: Money) -> (Book, String, Option<EntryOutcome>) {
+    let (mut journal, scratch) = journal().await;
+    let mut book = Book::default();
+    let mut placed = order(&entry_book()).expect("the fixture prices");
+    placed.budgets.entry_gate = gate;
+    let (intent, outcome) = enter(&mut journal, &mut book, &mut session(), &placed)
+        .await
+        .expect("the entry walks");
+    drop(scratch);
+    (book, intent, outcome)
+}
+
+#[tokio::test]
+async fn a_box_whose_fills_miss_the_gate_is_missed_and_left_whole_for_the_unwind() {
+    let (book, intent, _) = entered_against(Money::ZERO).await;
+    let net = book
+        .get(&intent)
+        .and_then(|held| held.position)
+        .expect("established against a zero gate")
+        .expected_net_at_entry;
+
+    let (_, _, at_the_gate) = entered_against(net).await;
+    assert_eq!(
+        at_the_gate,
+        Some(EntryOutcome::Established),
+        "a net equal to the gate meets it"
+    );
+
+    let above = net.add(Money::from_paise(1)).expect("fits");
+    let (book, intent, outcome) = entered_against(above).await;
+    assert_eq!(outcome, Some(EntryOutcome::Missed));
+    let held = book.get(&intent).expect("the box stays on the book");
+    assert_eq!(
+        held.state,
+        BoxState::NeedsIntervention,
+        "every filled leg is a residual the watcher unwinds at market without asking"
+    );
+    assert!(
+        held.legs
+            .iter()
+            .all(|leg| leg.filled_units == leg.intent.quantity_units),
+        "nothing is cancelled: all four legs executed, so all four are unwound"
+    );
+    assert!(
+        held.reserved > Money::ZERO,
+        "the margin stays held until the unwind confirms the book flat"
+    );
+    assert!(
+        held.detail
+            .as_deref()
+            .is_some_and(|detail| detail.starts_with("missed: the fills give an expected net")),
+        "{:?}",
+        held.detail
+    );
+}

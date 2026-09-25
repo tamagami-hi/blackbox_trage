@@ -222,6 +222,7 @@ fn summarise(engine: &EngineState) {
         .fact("boxes established", view.entries_established)
         .fact("closed", view.exits_settled)
         .fact("aborted", view.entries_aborted)
+        .fact("missed after fill", view.entries_missed)
         .fact("unwound flat", view.unwinds_flattened)
         .fact("realised gains", view.realised_gains)
         .fact("realised losses", view.realised_losses)

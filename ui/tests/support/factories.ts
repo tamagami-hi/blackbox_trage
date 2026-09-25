@@ -431,6 +431,7 @@ export function executionView(overrides: Partial<ExecutionView> = {}): Execution
     entries_accepted: 0,
     entries_established: 0,
     entries_aborted: 0,
+    entries_missed: 0,
     entries_refused_duplicate: 0,
     entries_refused_exact_margin: 0,
     exits_accepted: 0,

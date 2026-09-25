@@ -116,6 +116,7 @@ fn edges(snapshot: &Snapshot) -> Vec<EdgeView> {
         + execution.commands_refused_live_off;
     let outcomes = execution.entries_established
         + execution.entries_aborted
+        + execution.entries_missed
         + execution.exits_settled
         + execution.unwinds_flattened;
     let edge = |from, to, carries, count| EdgeView {
