@@ -14,13 +14,15 @@ use self::cycle::cycle;
 use self::maintenance::{drain_day, ensure_schema};
 use crate::control::Switch;
 use crate::dhan_api::instruments::Catalog;
+use crate::dhan_api::orders::venue::DhanVenue;
 use crate::dhan_api::pacing::Pacer;
 use crate::execution::carry;
 use crate::execution::executioner::{COMMAND_CAPACITY, Executioner, run as run_executioner};
 use crate::execution::journal::journal_path;
 use crate::execution::line::CommandLine;
 use crate::execution::orders::Exposure;
-use crate::execution::records::{Mode, Record};
+use crate::execution::records::Record;
+use crate::execution::venue::Placer;
 use crate::market::clock;
 use crate::market::session;
 use crate::market_data::MarketState;
@@ -59,7 +61,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer) -> Result<()> {
         }
         ensure_schema(&engine).await;
 
-        let channels = match ensure_execution(&engine, &mut execution).await {
+        let channels = match ensure_execution(&engine, &mut execution, &pacer).await {
             Some(channels) => channels,
             None => {
                 tokio::select! {
@@ -222,9 +224,19 @@ async fn carried_into(day: &str) -> Result<Vec<Record>, String> {
     }
 }
 
+fn placer_for(engine: &EngineState, pacer: &Pacer) -> Placer {
+    let built = crate::server::state::environment().live_execution_built;
+    if built && engine.switch_value(Switch::LiveTrading) {
+        Placer::Live(Arc::new(DhanVenue::new(pacer.clone())))
+    } else {
+        Placer::Paper
+    }
+}
+
 async fn ensure_execution(
     engine: &EngineState,
     execution: &mut Option<Execution>,
+    pacer: &Pacer,
 ) -> Option<ExecutionChannels> {
     let day = match crate::market::ist_today() {
         Ok(day) => day,
@@ -254,7 +266,7 @@ async fn ensure_execution(
     match Executioner::open(
         &day,
         journal_path(&day),
-        Mode::Paper,
+        placer_for(engine, pacer),
         engine.authority(),
         published,
         carried,

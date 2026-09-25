@@ -8,7 +8,9 @@ use super::orders::{EntryOrder, ExitOrder};
 use super::plan::{entry_intent, exit_intent};
 use super::records::{Aborted, BoxPhase, Established, Event, Mode, Record, Settled, intent_id};
 use super::throttle::OrderMeter;
+use super::venue::Placer;
 use crate::dhan_api::feed_packets::Depth;
+use crate::dhan_api::orders::request::Kind;
 use crate::dhan_api::orders::request::check_correlation;
 use crate::market::clock::elapsed_us;
 use crate::metrics::latency::LegStage;
@@ -22,7 +24,7 @@ mod dispatch;
 mod unwind;
 
 use dispatch::{Working, work};
-pub(crate) use unwind::unwind;
+pub(crate) use unwind::{finish_unwind, unwind};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum EntryOutcome {
@@ -33,7 +35,7 @@ pub(crate) enum EntryOutcome {
 #[derive(Debug)]
 pub(crate) struct Session {
     pub(crate) day: String,
-    pub(crate) mode: Mode,
+    pub(crate) placer: Placer,
     pub(crate) sequence: u64,
     pub(crate) timings: Vec<(LegStage, u64)>,
     pub(crate) backend: Vec<u64>,
@@ -43,6 +45,10 @@ pub(crate) struct Session {
 }
 
 impl Session {
+    pub(crate) const fn mode(&self) -> Mode {
+        self.placer.mode()
+    }
+
     pub(crate) fn next_intent(&mut self) -> String {
         self.sequence += 1;
         intent_id(&self.day, self.sequence)
@@ -82,9 +88,11 @@ pub(crate) async fn enter(
     book: &mut Book,
     session: &mut Session,
     order: &EntryOrder,
-) -> Result<(String, EntryOutcome)> {
+) -> Result<(String, Option<EntryOutcome>)> {
     let identifier = session.next_intent();
-    let intent = entry_intent(identifier.clone(), session.mode, order);
+    let intent = entry_intent(identifier.clone(), session.mode(), order);
+    let validity = intent.validity;
+    let product = intent.product;
     let legs = intent.legs;
     let buy_first = intent.buy_first;
     let order_type = intent.order_type;
@@ -103,14 +111,31 @@ pub(crate) async fn enter(
             buy_first,
             order_type,
             leg_gap,
+            kind: Kind::Entry,
+            validity,
+            product,
         },
         &quotes,
         session,
     )
     .await?;
 
+    if working(book, &identifier, BoxPhase::Entry) {
+        return Ok((identifier, None));
+    }
     let outcome = finish_entry(journal, book, &identifier, order).await?;
-    Ok((identifier, outcome))
+    Ok((identifier, Some(outcome)))
+}
+
+pub(crate) fn working(book: &Book, identifier: &str, phase: BoxPhase) -> bool {
+    book.get(identifier).is_some_and(|held| {
+        let legs = match phase {
+            BoxPhase::Entry => Some(&held.legs),
+            BoxPhase::Exit => held.exit.as_ref().map(|attempt| &attempt.legs),
+            BoxPhase::Unwind => held.unwind.as_ref().map(|attempt| &attempt.legs),
+        };
+        legs.is_some_and(|legs| legs.iter().any(super::legs::LegRecord::working))
+    })
 }
 
 pub(crate) async fn exit(
@@ -119,13 +144,14 @@ pub(crate) async fn exit(
     quantity: Quantity,
     order: &ExitOrder,
     session: &mut Session,
-) -> Result<bool> {
+) -> Result<Option<bool>> {
     let identifier = order.intent.to_string();
     let attempt = next_attempt(book, &identifier);
     let intent = exit_intent(identifier.clone(), attempt, quantity, order);
     let legs = intent.legs;
     let order_type = intent.order_type;
     let (buy_first, leg_gap) = entered_with(book, &identifier);
+    let (validity, product) = terms_of(book, &identifier)?;
     commit(journal, book, Event::ExitIntent(intent)).await?;
 
     work(
@@ -139,13 +165,33 @@ pub(crate) async fn exit(
             buy_first,
             order_type,
             leg_gap,
+            kind: Kind::for_exit(order.reason),
+            validity,
+            product,
         },
         &order.quotes,
         session,
     )
     .await?;
 
-    finish_exit(journal, book, &identifier, order).await
+    if working(book, &identifier, BoxPhase::Exit) {
+        return Ok(None);
+    }
+    finish_exit(journal, book, &identifier, order)
+        .await
+        .map(Some)
+}
+
+pub(super) fn terms_of(
+    book: &Book,
+    identifier: &str,
+) -> Result<(
+    crate::control::profiles::Validity,
+    crate::control::profiles::ProductKind,
+)> {
+    book.get(identifier)
+        .map(|held| (held.entry.validity, held.entry.product))
+        .ok_or_else(|| anyhow::anyhow!("{identifier} is not on the book"))
 }
 
 fn entered_with(book: &Book, identifier: &str) -> (bool, Duration) {
@@ -158,7 +204,7 @@ fn entered_with(book: &Book, identifier: &str) -> (bool, Duration) {
         })
 }
 
-async fn finish_entry(
+pub(crate) async fn finish_entry(
     journal: &mut Journal,
     book: &mut Book,
     identifier: &str,
@@ -223,7 +269,7 @@ async fn finish_entry(
     Ok(EntryOutcome::Established)
 }
 
-async fn finish_exit(
+pub(crate) async fn finish_exit(
     journal: &mut Journal,
     book: &mut Book,
     identifier: &str,

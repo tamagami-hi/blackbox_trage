@@ -17,6 +17,7 @@ pub(crate) mod report;
 pub(crate) mod stats;
 pub(crate) mod synthetic;
 pub(crate) mod throttle;
+pub(crate) mod venue;
 pub(crate) mod walkthrough;
 pub(crate) mod wire;
 

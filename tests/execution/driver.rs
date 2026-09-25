@@ -12,7 +12,7 @@ const DAY: &str = "2026-09-23";
 fn session() -> Session {
     Session {
         day: DAY.to_owned(),
-        mode: Mode::Paper,
+        placer: crate::execution::venue::Placer::Paper,
         sequence: 0,
         timings: Vec::new(),
         backend: Vec::new(),
@@ -63,7 +63,7 @@ async fn a_book_that_fills_every_leg_establishes_the_box() {
         .await
         .expect("the entry walks");
 
-    assert_eq!(outcome, EntryOutcome::Established);
+    assert_eq!(outcome, Some(EntryOutcome::Established));
     let held = book.get(&intent).expect("the box is on the book");
     assert_eq!(held.state, BoxState::Open);
     assert_eq!(format_rupees(held.reserved), "45000.00");
@@ -82,7 +82,7 @@ async fn a_partial_fill_aborts_with_residual_and_keeps_the_margin() {
         .await
         .expect("the entry walks");
 
-    assert_eq!(outcome, EntryOutcome::Aborted { residual: true });
+    assert_eq!(outcome, Some(EntryOutcome::Aborted { residual: true }));
     let held = book.get(&intent).expect("the box is on the book");
     assert_eq!(held.state, BoxState::NeedsIntervention);
     assert_eq!(format_rupees(held.reserved), "45000.00");
@@ -100,7 +100,7 @@ async fn a_book_that_fills_nothing_aborts_flat_and_releases_the_margin() {
         .await
         .expect("the entry walks");
 
-    assert_eq!(outcome, EntryOutcome::Aborted { residual: false });
+    assert_eq!(outcome, Some(EntryOutcome::Aborted { residual: false }));
     let held = book.get(&intent).expect("the box is on the book");
     assert_eq!(
         held.state,
@@ -211,7 +211,7 @@ async fn an_establishment_states_the_edge_and_charges_its_fills_gave_not_the_pro
     let (intent, outcome) = enter(&mut journal, &mut book, &mut session(), &placed)
         .await
         .expect("the entry walks");
-    assert_eq!(outcome, EntryOutcome::Established);
+    assert_eq!(outcome, Some(EntryOutcome::Established));
 
     let held = book.get(&intent).expect("the box is on the book");
     let position = held.position.expect("established");

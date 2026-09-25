@@ -250,3 +250,105 @@ pub(crate) fn stranded() -> crate::execution::book::Book {
     ];
     crate::execution::book::Book::replay(&records).expect("the abort replays")
 }
+
+#[derive(Debug, Default)]
+pub(crate) struct ScriptedVenue {
+    pub(crate) placed: std::sync::Mutex<Vec<crate::execution::venue::VenueLeg>>,
+    pub(crate) cancelled: std::sync::Mutex<Vec<String>>,
+    pub(crate) scripted:
+        std::sync::Mutex<std::collections::BTreeMap<String, crate::execution::venue::Placed>>,
+    pub(crate) reads: std::sync::Mutex<
+        std::collections::BTreeMap<String, crate::dhan_api::orders::updates::OrderUpdate>,
+    >,
+}
+
+impl ScriptedVenue {
+    pub(crate) fn placed(&self) -> Vec<crate::execution::venue::VenueLeg> {
+        self.placed.lock().expect("unpoisoned").clone()
+    }
+
+    pub(crate) fn script(&self, correlation: &str, outcome: crate::execution::venue::Placed) {
+        self.scripted
+            .lock()
+            .expect("unpoisoned")
+            .insert(correlation.to_owned(), outcome);
+    }
+
+    pub(crate) fn answer_read(&self, update: crate::dhan_api::orders::updates::OrderUpdate) {
+        let tag = update
+            .correlation
+            .clone()
+            .expect("a read names its correlation");
+        self.reads.lock().expect("unpoisoned").insert(tag, update);
+    }
+}
+
+pub(crate) fn broker_ref_of(correlation: &str) -> String {
+    format!("live-{correlation}")
+}
+
+impl crate::execution::venue::Venue for ScriptedVenue {
+    fn place(
+        &self,
+        leg: crate::execution::venue::VenueLeg,
+    ) -> futures_util::future::BoxFuture<'_, crate::execution::venue::Placed> {
+        let outcome = self
+            .scripted
+            .lock()
+            .expect("unpoisoned")
+            .remove(&leg.correlation)
+            .unwrap_or_else(|| crate::execution::venue::Placed::Accepted {
+                broker_ref: broker_ref_of(&leg.correlation),
+            });
+        self.placed.lock().expect("unpoisoned").push(leg);
+        Box::pin(async move { outcome })
+    }
+
+    fn cancel(
+        &self,
+        broker_ref: String,
+    ) -> futures_util::future::BoxFuture<'_, crate::dhan_api::orders::desk::Withdrawal> {
+        self.cancelled
+            .lock()
+            .expect("unpoisoned")
+            .push(broker_ref.clone());
+        Box::pin(async move {
+            crate::dhan_api::orders::desk::Withdrawal::Cancelled {
+                order_id: broker_ref,
+            }
+        })
+    }
+
+    fn read(
+        &self,
+        correlation: String,
+    ) -> futures_util::future::BoxFuture<'_, Option<crate::dhan_api::orders::updates::OrderUpdate>>
+    {
+        let found = self
+            .reads
+            .lock()
+            .expect("unpoisoned")
+            .get(&correlation)
+            .cloned();
+        Box::pin(async move { found })
+    }
+}
+
+pub(crate) fn broker_says(
+    leg: &crate::execution::venue::VenueLeg,
+    status: crate::dhan_api::orders::reply::Status,
+    filled: u32,
+    average_units: Option<i64>,
+) -> crate::dhan_api::orders::updates::OrderUpdate {
+    crate::dhan_api::orders::updates::OrderUpdate {
+        source: crate::dhan_api::orders::updates::Source::Stream,
+        order_id: broker_ref_of(&leg.correlation),
+        correlation: Some(leg.correlation.clone()),
+        stated: crate::dhan_api::orders::reply::Stated::Known(status),
+        quantity_units: Some(leg.quantity_units),
+        filled_units: Some(filled),
+        average_price_units: average_units,
+        reason_code: None,
+        reason: None,
+    }
+}

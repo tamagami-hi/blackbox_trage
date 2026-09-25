@@ -7,7 +7,7 @@ use super::boxes::BoxState;
 use super::driver::{EntryOutcome, Session, enter, exit, unwind};
 use super::journal::Journal;
 use super::orders::{EntryOrder, EntryProposal, ExitOrder, MarginHold, UnwindLeg, UnwindOrder};
-use super::records::{MarginBasis, Mode};
+use super::records::MarginBasis;
 use super::synthetic::{
     DAY, LOWER_STRIKE, MARGIN_RUPEES, UPPER_STRIKE, budgets, closing_book, entry_book, execution,
     exit_policy, format_units, identity, thin_book, units,
@@ -23,7 +23,7 @@ use crate::strategy::money::{Money, format_rupees};
 pub(super) fn session() -> Session {
     Session {
         day: DAY.to_owned(),
-        mode: Mode::Paper,
+        placer: super::venue::Placer::Paper,
         sequence: 0,
         timings: Vec::new(),
         backend: Vec::new(),
@@ -99,7 +99,7 @@ pub(super) async fn establish(
         held.state.label(),
         journal.written()
     );
-    if outcome != EntryOutcome::Established {
+    if outcome != Some(EntryOutcome::Established) {
         bail!("the walkthrough box did not establish");
     }
     Ok(identifier)
@@ -164,7 +164,7 @@ pub(super) async fn settle(
             |record| format_rupees(Money::from_units(record.realised_net_units))
         )
     );
-    Ok(settled && held.state == BoxState::Closed)
+    Ok(settled == Some(true) && held.state == BoxState::Closed)
 }
 
 pub(super) async fn abort(
@@ -203,7 +203,7 @@ pub(super) async fn abort(
         held.state.label(),
         format_rupees(held.reserved)
     );
-    if outcome == EntryOutcome::Established {
+    if outcome == Some(EntryOutcome::Established) {
         bail!("the thin book should not have established a box");
     }
     Ok(identifier)
@@ -279,5 +279,5 @@ pub(super) async fn unwind_the_residual(
         held.residual_units(),
         format_rupees(held.reserved)
     );
-    Ok(flat)
+    Ok(flat == Some(true))
 }

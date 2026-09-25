@@ -22,15 +22,22 @@ pub(super) struct Route {
 
 impl Executioner {
     pub(super) async fn accept_update(&mut self, update: &OrderUpdate) -> Result<()> {
+        if let Some(intent) = self.apply_update(update).await? {
+            self.settle(&intent).await?;
+        }
+        Ok(())
+    }
+
+    pub(super) async fn apply_update(&mut self, update: &OrderUpdate) -> Result<Option<String>> {
         self.stats.broker_updates += 1;
         let Some(route) = route_of(&self.book, update) else {
             self.stats.broker_updates_unmatched += 1;
-            return Ok(());
+            return Ok(None);
         };
         if let Some(named) = &route.broker_ref
             && named != &update.order_id
         {
-            return self.conflicting(
+            self.conflicting(
                 &route,
                 format!(
                     "{} names order {} for a leg acknowledged as {named}",
@@ -38,6 +45,7 @@ impl Executioner {
                     update.order_id
                 ),
             );
+            return Ok(None);
         }
         let seen = self
             .trails
@@ -45,11 +53,12 @@ impl Executioner {
             .or_default()
             .observe(update);
         if let Some(conflict) = seen.conflict {
-            return self.conflicting(&route, conflict);
+            self.conflicting(&route, conflict);
+            return Ok(None);
         }
         if !route.exposed {
             if seen.fill.is_some() || seen.ended.is_some() {
-                return self.conflicting(
+                self.conflicting(
                     &route,
                     format!(
                         "the box is resolved, yet {} moved the leg; the book is left for the \
@@ -58,7 +67,7 @@ impl Executioner {
                     ),
                 );
             }
-            return Ok(());
+            return Ok(None);
         }
 
         if route.broker_ref.is_none() {
@@ -104,10 +113,10 @@ impl Executioner {
             }
             _ => {}
         }
-        Ok(())
+        Ok(Some(route.intent))
     }
 
-    fn conflicting(&mut self, route: &Route, detail: String) -> Result<()> {
+    fn conflicting(&mut self, route: &Route, detail: String) {
         self.stats.broker_conflicts += 1;
         self.faults.push(format!(
             "{} {} leg {}: {detail}; nothing more is derived for it until the order is read back \
@@ -116,7 +125,6 @@ impl Executioner {
             route.phase.label(),
             route.leg
         ));
-        Ok(())
     }
 
     async fn record(&mut self, event: Event) -> Result<()> {

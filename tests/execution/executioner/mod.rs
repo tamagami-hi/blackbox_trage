@@ -36,19 +36,19 @@ struct Bench {
 async fn bench() -> Bench {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
-    let (bench, _) = bench_at(path.clone(), scratch, Mode::Paper).await;
+    let (bench, _) = bench_at(path.clone(), scratch, Placer::Paper).await;
     bench
 }
 
 async fn bench_at(
     path: std::path::PathBuf,
     scratch: tempfile::TempDir,
-    mode: Mode,
+    placer: Placer,
 ) -> (Bench, Recovery) {
     let (published, exposure) = watch::channel(Arc::new(Exposure::default()));
     let (authority, guard) = watch::channel(running());
     let (executioner, recovery) =
-        Executioner::open(DAY, path.clone(), mode, guard, published, Vec::new())
+        Executioner::open(DAY, path.clone(), placer, guard, published, Vec::new())
             .await
             .expect("the executioner opens");
     (
@@ -245,14 +245,14 @@ async fn an_exit_for_a_box_that_is_not_open_is_refused() {
 async fn reopening_the_journal_recovers_the_margin_and_the_next_intent() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
-    let (mut first, fresh) = bench_at(path.clone(), scratch, Mode::Paper).await;
+    let (mut first, fresh) = bench_at(path.clone(), scratch, Placer::Paper).await;
     assert_eq!(fresh.records, 0);
     first.executioner.accept(entry(&entry_book())).await;
     let written = first.executioner.report().stats.journal_records;
     assert!(written > 0);
     drop(first.executioner);
 
-    let (second, recovery) = bench_at(path, first.scratch, Mode::Paper).await;
+    let (second, recovery) = bench_at(path, first.scratch, Placer::Paper).await;
     assert_eq!(recovery.records as u64, written);
     assert_eq!(recovery.open.len(), 1);
     assert_eq!(
@@ -272,7 +272,7 @@ async fn reopening_the_journal_recovers_the_margin_and_the_next_intent() {
 async fn a_restart_does_not_reuse_an_intent_identifier() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
-    let (mut first, _) = bench_at(path.clone(), scratch, Mode::Paper).await;
+    let (mut first, _) = bench_at(path.clone(), scratch, Placer::Paper).await;
     first.executioner.accept(entry(&entry_book())).await;
     let taken = first
         .exposure
@@ -283,7 +283,7 @@ async fn a_restart_does_not_reuse_an_intent_identifier() {
         .expect("the first box is published");
     drop(first.executioner);
 
-    let (mut second, _) = bench_at(path, first.scratch, Mode::Paper).await;
+    let (mut second, _) = bench_at(path, first.scratch, Placer::Paper).await;
     let mut reused = order(&entry_book()).expect("the fixture prices");
     reused.proposal.identity.box_key = "ANOTHER|2026-10-29|1|2|long".to_owned();
     second
@@ -323,7 +323,7 @@ async fn a_journal_that_will_not_reduce_refuses_to_open() {
 
     let (published, _exposure) = watch::channel(Arc::new(Exposure::default()));
     let (_authority, guard) = watch::channel(Authority::default());
-    let error = Executioner::open(DAY, path, Mode::Paper, guard, published, Vec::new())
+    let error = Executioner::open(DAY, path, Placer::Paper, guard, published, Vec::new())
         .await
         .expect_err("a dispatch without an intent cannot reduce");
     assert!(error.to_string().contains("will not reduce"));
@@ -459,7 +459,7 @@ async fn a_request_for_a_box_that_needs_nothing_is_refused() {
 async fn the_flattened_box_replays_to_the_same_state() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
-    let (mut first, _) = bench_at(path.clone(), scratch, Mode::Paper).await;
+    let (mut first, _) = bench_at(path.clone(), scratch, Placer::Paper).await;
     let _ = stranded(&mut first).await;
     let residual = first.exposure.borrow_and_update().clone();
     first
@@ -469,7 +469,7 @@ async fn the_flattened_box_replays_to_the_same_state() {
     assert_eq!(first.executioner.report().stats.unwinds_flattened, 1);
     drop(first.executioner);
 
-    let (second, recovery) = bench_at(path, first.scratch, Mode::Paper).await;
+    let (second, recovery) = bench_at(path, first.scratch, Placer::Paper).await;
     assert!(recovery.unresolved.is_empty());
     assert_eq!(recovery.committed, Some(Money::ZERO));
     assert!(second.exposure.borrow().residual.is_empty());
@@ -562,61 +562,6 @@ async fn a_kill_over_paper_exposure_refuses_every_command_at_the_intake() {
 }
 
 #[tokio::test]
-async fn a_kill_over_live_exposure_closes_the_book_before_it_halts() {
-    let scratch = tempfile::tempdir().expect("a scratch directory");
-    let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
-    let (mut bench, _) = bench_at(path, scratch, Mode::Live).await;
-    bench.authority.send_replace(Authority {
-        live_permitted: true,
-        ..running()
-    });
-    bench.executioner.accept(entry(&entry_book())).await;
-    assert_eq!(bench.executioner.report().stats.entries_established, 1);
-
-    bench.authority.send_replace(Authority {
-        killed: true,
-        live_permitted: true,
-        ..running()
-    });
-    let intent = bench.exposure.borrow_and_update().positions[0]
-        .intent
-        .clone();
-    let position = bench.exposure.borrow_and_update().positions[0].position;
-
-    bench.executioner.accept(entry(&entry_book())).await;
-    let refused = bench.executioner.report().stats;
-    assert_eq!(
-        refused.entries_refused_draining, 1,
-        "no entry is accepted under any circumstance during a drain"
-    );
-    assert_eq!(refused.commands_refused_stopped, 0);
-
-    bench
-        .executioner
-        .accept(closing_order(&intent, &position))
-        .await;
-    let drained = bench.executioner.report().stats;
-    assert_eq!(
-        drained.exits_settled, 1,
-        "the whole point of the drain is that the close still goes through"
-    );
-    assert_eq!(drained.open_boxes, 0);
-    assert_eq!(
-        drained.committed.map(format_rupees).as_deref(),
-        Some("0.00"),
-        "closing the book releases the margin it held"
-    );
-
-    bench.executioner.accept(entry(&entry_book())).await;
-    let halted = bench.executioner.report().stats;
-    assert_eq!(
-        halted.commands_refused_stopped, 1,
-        "flat means the kill becomes the immediate halt it already was"
-    );
-    drop(bench.scratch);
-}
-
-#[tokio::test]
 async fn a_stopped_engine_still_lets_an_open_box_be_closed() {
     let mut bench = bench().await;
     bench.executioner.accept(entry(&entry_book())).await;
@@ -655,31 +600,6 @@ async fn a_stopped_engine_still_lets_an_open_box_be_closed() {
 }
 
 #[tokio::test]
-async fn a_live_entry_is_refused_until_live_trading_is_on() {
-    let scratch = tempfile::tempdir().expect("a scratch directory");
-    let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
-    let (mut bench, _) = bench_at(path, scratch, Mode::Live).await;
-
-    bench.executioner.accept(entry(&entry_book())).await;
-    let refused = bench.executioner.report().stats;
-    assert_eq!(refused.commands_refused_live_off, 1);
-    assert_eq!(refused.entries_accepted, 0);
-    assert_eq!(refused.journal_records, 0);
-
-    bench.authority.send_replace(Authority {
-        live_permitted: true,
-        ..running()
-    });
-    bench.executioner.accept(entry(&entry_book())).await;
-
-    let permitted = bench.executioner.report().stats;
-    assert_eq!(permitted.commands_refused_live_off, 1);
-    assert_eq!(permitted.entries_accepted, 1);
-    assert_eq!(permitted.mode, Mode::Live);
-    drop(bench.scratch);
-}
-
-#[tokio::test]
 async fn a_box_open_at_the_close_is_still_held_the_next_day_and_can_be_closed() {
     const NEXT: &str = "2026-09-24";
     let mut day_one = bench().await;
@@ -703,7 +623,7 @@ async fn a_box_open_at_the_close_is_still_held_the_next_day_and_can_be_closed() 
     let (mut day_two, recovery) = Executioner::open(
         NEXT,
         second.clone(),
-        Mode::Paper,
+        Placer::Paper,
         guard.clone(),
         published,
         carried.clone(),
@@ -742,10 +662,16 @@ async fn a_box_open_at_the_close_is_still_held_the_next_day_and_can_be_closed() 
         .count();
 
     let (published, _exposure) = watch::channel(Arc::new(Exposure::default()));
-    let (mut restarted, _) =
-        Executioner::open(NEXT, second.clone(), Mode::Paper, guard, published, carried)
-            .await
-            .expect("the next day reopens");
+    let (mut restarted, _) = Executioner::open(
+        NEXT,
+        second.clone(),
+        Placer::Paper,
+        guard,
+        published,
+        carried,
+    )
+    .await
+    .expect("the next day reopens");
     let replayed = restarted.report();
     assert!(
         replayed.open.is_empty(),
@@ -797,4 +723,5 @@ async fn an_unwind_dispatches_only_the_legs_it_offsets() {
 }
 
 mod flight;
+mod live;
 mod orders;

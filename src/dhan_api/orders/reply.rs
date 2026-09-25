@@ -3,6 +3,7 @@ use serde_json::Value;
 const MAX_DETAIL_CHARS: usize = 200;
 const ORDER_ID_KEYS: [&str; 2] = ["orderId", "order_id"];
 const STATUS_KEYS: [&str; 2] = ["orderStatus", "order_status"];
+const CODE_KEYS: [&str; 2] = ["errorCode", "error_code"];
 const ERROR_KEYS: [&str; 6] = [
     "errorMessage",
     "error_message",
@@ -109,6 +110,7 @@ pub(crate) enum Outcome {
     },
     Rejected {
         order_id: Option<String>,
+        code: Option<String>,
         detail: String,
     },
     Unknown {
@@ -122,7 +124,9 @@ impl Outcome {
             Self::Accepted { order_id, stated } => {
                 format!("accepted as order {order_id} with {}", stated.describe())
             }
-            Self::Rejected { order_id, detail } => match order_id {
+            Self::Rejected {
+                order_id, detail, ..
+            } => match order_id {
                 Some(order_id) => format!("rejected as order {order_id}: {detail}"),
                 None => format!("rejected before it became an order: {detail}"),
             },
@@ -146,9 +150,11 @@ pub(crate) fn read_placement(http_status: u16, body: &str) -> Outcome {
     let order_id = text_of(&parsed, &ORDER_ID_KEYS).filter(|found| !found.is_empty());
     let stated = Stated::of(text_of(&parsed, &STATUS_KEYS).filter(|found| !found.is_empty()));
     let error = error_text(&parsed);
+    let code = text_of(&parsed, &CODE_KEYS).filter(|found| !found.is_empty());
 
     match order_id {
         Some(order_id) if stated.rejected() => Outcome::Rejected {
+            code,
             detail: error.unwrap_or_else(|| {
                 format!("HTTP {http_status} rejected the order without naming a reason")
             }),
@@ -158,6 +164,7 @@ pub(crate) fn read_placement(http_status: u16, body: &str) -> Outcome {
         None => match error {
             Some(detail) if (400..500).contains(&http_status) => Outcome::Rejected {
                 order_id: None,
+                code,
                 detail,
             },
             Some(detail) => Outcome::Unknown { detail },

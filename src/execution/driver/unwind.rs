@@ -1,8 +1,9 @@
 use anyhow::Result;
 
-use super::{Session, Working, charges_of, commit, entered_with, work};
+use super::{Session, Working, charges_of, commit, entered_with, terms_of, work, working};
 use crate::control::profiles::OrderType;
 use crate::dhan_api::feed_packets::Depth;
+use crate::dhan_api::orders::request::Kind;
 use crate::execution::book::Book;
 use crate::execution::journal::Journal;
 use crate::execution::orders::UnwindOrder;
@@ -15,9 +16,10 @@ pub(crate) async fn unwind(
     book: &mut Book,
     order: &UnwindOrder,
     session: &mut Session,
-) -> Result<bool> {
+) -> Result<Option<bool>> {
     let identifier = order.intent.to_string();
     let attempt = next_unwind_attempt(book, &identifier);
+    let (validity, product) = terms_of(book, &identifier)?;
     let legs: [LegIntent; BOX_LEGS] = std::array::from_fn(|at| LegIntent {
         role: order.legs[at].role,
         side: order.legs[at].side,
@@ -51,16 +53,24 @@ pub(crate) async fn unwind(
             buy_first,
             order_type: OrderType::Limit,
             leg_gap,
+            kind: Kind::Exit,
+            validity,
+            product,
         },
         &quotes,
         session,
     )
     .await?;
 
-    finish_unwind(journal, book, &identifier, attempt, order).await
+    if working(book, &identifier, BoxPhase::Unwind) {
+        return Ok(None);
+    }
+    finish_unwind(journal, book, &identifier, attempt, order)
+        .await
+        .map(Some)
 }
 
-async fn finish_unwind(
+pub(crate) async fn finish_unwind(
     journal: &mut Journal,
     book: &mut Book,
     identifier: &str,

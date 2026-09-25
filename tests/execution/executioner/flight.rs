@@ -94,7 +94,7 @@ async fn a_box_still_establishing_is_held_from_entry_and_never_monitored_for_exi
         .await
         .expect("the journal lands");
 
-    let (mut bench, _) = bench_at(path, scratch, Mode::Paper).await;
+    let (mut bench, _) = bench_at(path, scratch, Placer::Paper).await;
     let exposure = bench.exposure.borrow_and_update().clone();
     assert!(
         exposure.positions.is_empty(),

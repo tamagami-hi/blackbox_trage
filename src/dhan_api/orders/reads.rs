@@ -4,7 +4,7 @@ use reqwest::Client;
 use serde_json::Value;
 
 use super::reply::{Stated, clip, error_text};
-use super::updates::{count_of, present, price_units, units};
+use super::updates::{OrderUpdate, Source, count_of, present, price_units, units};
 use crate::dhan_api::dhan_rest_polls::API_BASE;
 use crate::dhan_api::pacing::{Bucket, Pacer, Priority};
 
@@ -40,6 +40,20 @@ pub(crate) struct OrderState {
 }
 
 impl OrderState {
+    pub(crate) fn update(&self) -> OrderUpdate {
+        OrderUpdate {
+            source: Source::Read,
+            order_id: self.order_id.clone(),
+            correlation: self.correlation.clone(),
+            stated: self.stated.clone(),
+            quantity_units: self.requested_units,
+            filled_units: self.filled_units,
+            average_price_units: self.average_price_units,
+            reason_code: self.oms_code.clone(),
+            reason: self.oms_detail.clone(),
+        }
+    }
+
     pub(crate) fn refusal(&self) -> Option<String> {
         let named: Vec<&str> = [self.oms_code.as_deref(), self.oms_detail.as_deref()]
             .into_iter()

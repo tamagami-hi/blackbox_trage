@@ -69,7 +69,9 @@ fn a_rejected_status_is_a_refusal_that_still_names_the_order() {
         r#"{"orderId":"112111182198","orderStatus":"REJECTED","errorMessage":"insufficient funds"}"#,
     );
     match &outcome {
-        Outcome::Rejected { order_id, detail } => {
+        Outcome::Rejected {
+            order_id, detail, ..
+        } => {
             assert_eq!(order_id.as_deref(), Some("112111182198"));
             assert!(detail.contains("insufficient funds"), "{detail}");
         }
@@ -78,7 +80,9 @@ fn a_rejected_status_is_a_refusal_that_still_names_the_order() {
 
     let bare = read_placement(200, r#"{"orderId":"1","orderStatus":"REJECTED"}"#);
     match &bare {
-        Outcome::Rejected { order_id, detail } => {
+        Outcome::Rejected {
+            order_id, detail, ..
+        } => {
             assert_eq!(order_id.as_deref(), Some("1"));
             assert!(detail.contains("without naming a reason"), "{detail}");
         }
@@ -90,7 +94,9 @@ fn a_rejected_status_is_a_refusal_that_still_names_the_order() {
 fn a_client_error_naming_no_order_is_a_refusal_and_a_server_error_is_not() {
     let body = r#"{"errorType":"Input_Exception","errorCode":"DH-905","errorMessage":"bad field"}"#;
     match read_placement(400, body) {
-        Outcome::Rejected { order_id, detail } => {
+        Outcome::Rejected {
+            order_id, detail, ..
+        } => {
             assert_eq!(order_id, None);
             assert!(detail.contains("bad field"), "{detail}");
             assert!(detail.contains("errorCode DH-905"), "{detail}");

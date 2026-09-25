@@ -47,6 +47,12 @@ async fn saved_credentials() -> Option<(DhanCredentials, i64, i64)> {
     Some((session.into(), obtained_at, expires_at))
 }
 
+pub(crate) async fn cached_credentials() -> Option<DhanCredentials> {
+    saved_credentials()
+        .await
+        .map(|(credentials, _, _)| credentials)
+}
+
 pub(crate) async fn get_credentials(
     engine: &EngineState,
     forced: Option<LoginDrive>,

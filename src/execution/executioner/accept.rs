@@ -4,8 +4,9 @@ use std::sync::Arc;
 use anyhow::Result;
 
 use super::Executioner;
+use super::pending::Pending;
 use crate::execution::boxes::BoxState;
-use crate::execution::driver::{EntryOutcome, enter, exit, unwind};
+use crate::execution::driver::{enter, exit, unwind};
 use crate::execution::orders::{EntryOrder, ExitOrder, UnwindOrder};
 use crate::execution::records::{Event, Intervention};
 use crate::strategy::box_math::BOX_LEGS;
@@ -23,16 +24,15 @@ impl Executioner {
             return Ok(());
         }
         self.stats.entries_accepted += 1;
-        let (_, outcome) =
+        let (identifier, outcome) =
             enter(&mut self.journal, &mut self.book, &mut self.session, order).await?;
         match outcome {
-            EntryOutcome::Established => {
-                self.stats.entries_established += 1;
-                if let Some(tick_at) = order.tick_at {
-                    self.session.note_established(tick_at);
-                }
+            Some(outcome) => self.entered(order, outcome),
+            None => {
+                self.pending
+                    .insert(identifier.clone(), Pending::Entry(Box::new(order.clone())));
+                self.settle(&identifier).await?;
             }
-            EntryOutcome::Aborted { .. } => self.stats.entries_aborted += 1,
         }
         Ok(())
     }
@@ -52,7 +52,7 @@ impl Executioner {
             return Ok(());
         }
         self.stats.exits_accepted += 1;
-        if exit(
+        match exit(
             &mut self.journal,
             &mut self.book,
             quantity,
@@ -61,9 +61,14 @@ impl Executioner {
         )
         .await?
         {
-            self.stats.exits_settled += 1;
-        } else {
-            self.unfinished(order).await?;
+            Some(true) => self.stats.exits_settled += 1,
+            Some(false) => self.unfinished(order).await?,
+            None => {
+                self.pending.insert(
+                    order.intent.to_string(),
+                    Pending::Exit(Box::new(order.clone())),
+                );
+            }
         }
         Ok(())
     }
@@ -81,9 +86,18 @@ impl Executioner {
             return Ok(());
         }
         self.stats.unwinds_accepted += 1;
-        if unwind(&mut self.journal, &mut self.book, order, &mut self.session).await? {
-            self.stats.unwinds_flattened += 1;
-            self.requested.remove(order.intent.as_ref());
+        match unwind(&mut self.journal, &mut self.book, order, &mut self.session).await? {
+            Some(true) => {
+                self.stats.unwinds_flattened += 1;
+                self.requested.remove(order.intent.as_ref());
+            }
+            Some(false) => {}
+            None => {
+                self.pending.insert(
+                    order.intent.to_string(),
+                    Pending::Unwind(Box::new(order.clone())),
+                );
+            }
         }
         Ok(())
     }

@@ -1,5 +1,6 @@
 use super::*;
 use crate::execution::journal::replay;
+use crate::execution::records::Mode;
 use crate::execution::walkthrough::unwind_the_residual;
 use crate::strategy::box_math::ExitReason;
 use crate::strategy::money::{Money, format_rupees};

@@ -1,0 +1,216 @@
+use super::*;
+use crate::dhan_api::orders::reply::Status;
+use crate::execution::boxes::BoxState;
+use crate::execution::records::BoxPhase;
+use crate::execution::support::{ScriptedVenue, broker_says};
+use crate::execution::venue::{Placed, Venue, VenueLeg};
+
+async fn live_bench() -> (Bench, Arc<ScriptedVenue>) {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
+    let venue = Arc::new(ScriptedVenue::default());
+    let shared: Arc<dyn Venue> = venue.clone();
+    let (bench, _) = bench_at(path, scratch, Placer::Live(shared)).await;
+    bench.authority.send_replace(Authority {
+        live_permitted: true,
+        ..running()
+    });
+    (bench, venue)
+}
+
+async fn trade_all(bench: &mut Bench, legs: &[VenueLeg]) {
+    for leg in legs {
+        let update = broker_says(
+            leg,
+            Status::Traded,
+            leg.quantity_units,
+            Some(leg.limit_units),
+        );
+        bench
+            .executioner
+            .accept(Command::BrokerUpdate(Box::new(update)))
+            .await;
+    }
+}
+
+#[tokio::test]
+async fn a_live_entry_places_every_leg_and_waits_for_the_broker_before_deciding() {
+    let (mut bench, venue) = live_bench().await;
+    bench.executioner.accept(entry(&entry_book())).await;
+
+    let placed = venue.placed();
+    assert_eq!(placed.len(), BOX_LEGS);
+    assert!(
+        placed
+            .iter()
+            .all(|leg| leg.kind == crate::dhan_api::orders::request::Kind::Entry)
+    );
+    let stats = bench.executioner.report().stats;
+    assert_eq!(stats.entries_accepted, 1);
+    assert_eq!(
+        stats.entries_established, 0,
+        "an acknowledged order is not a fill; the box waits for the broker"
+    );
+    assert_eq!(
+        bench.exposure.borrow_and_update().orders_in_flight,
+        BOX_LEGS
+    );
+
+    trade_all(&mut bench, &placed).await;
+
+    let stats = bench.executioner.report().stats;
+    assert_eq!(stats.entries_established, 1);
+    assert_eq!(stats.open_boxes, 1);
+    assert_eq!(bench.exposure.borrow_and_update().orders_in_flight, 0);
+    drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn a_leg_the_broker_rejects_stops_the_dispatch_and_withdraws_what_was_placed() {
+    let (mut bench, venue) = live_bench().await;
+    let rejected = crate::execution::records::correlation(
+        "2026-09-23-000001",
+        BoxPhase::Entry,
+        0,
+        crate::execution::plan::dispatch_order(&crate::execution::support::long_legs(), true)[1],
+    );
+    venue.script(
+        &rejected,
+        Placed::Rejected {
+            broker_ref: None,
+            code: Some("DH-906".to_owned()),
+            detail: "errorMessage order rejected".to_owned(),
+        },
+    );
+    let first = crate::execution::records::correlation(
+        "2026-09-23-000001",
+        BoxPhase::Entry,
+        0,
+        crate::execution::plan::dispatch_order(&crate::execution::support::long_legs(), true)[0],
+    );
+    let mut cancelled_read = broker_says(
+        &VenueLeg {
+            correlation: first.clone(),
+            kind: crate::dhan_api::orders::request::Kind::Entry,
+            side: crate::strategy::depth::Side::Buy,
+            security_id: 0,
+            limit_units: 0,
+            quantity_units: 100,
+            order_type: crate::control::profiles::OrderType::Limit,
+            validity: crate::control::profiles::Validity::Day,
+            product: crate::control::profiles::ProductKind::Margin,
+        },
+        Status::Cancelled,
+        0,
+        None,
+    );
+    cancelled_read.source = crate::dhan_api::orders::updates::Source::Read;
+    venue.answer_read(cancelled_read);
+
+    bench.executioner.accept(entry(&entry_book())).await;
+
+    assert_eq!(
+        venue.placed().len(),
+        2,
+        "all or none: nothing is placed after a leg is refused"
+    );
+    assert_eq!(
+        venue.cancelled.lock().expect("unpoisoned").clone(),
+        vec![crate::execution::support::broker_ref_of(&first)],
+        "the leg already working is cancelled at once"
+    );
+    let stats = bench.executioner.report().stats;
+    assert_eq!(stats.entries_aborted, 1);
+    let intent = bench
+        .executioner
+        .book
+        .iter()
+        .next()
+        .expect("the box is on the book")
+        .intent()
+        .to_owned();
+    assert_eq!(
+        bench.executioner.book.get(&intent).map(|held| held.state),
+        Some(BoxState::Aborted),
+        "nothing filled, so the rewind leaves the book flat"
+    );
+    drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn a_kill_over_live_exposure_closes_the_book_before_it_halts() {
+    let (mut bench, venue) = live_bench().await;
+    bench.executioner.accept(entry(&entry_book())).await;
+    trade_all(&mut bench, &venue.placed()).await;
+    assert_eq!(bench.executioner.report().stats.entries_established, 1);
+
+    bench.authority.send_replace(Authority {
+        killed: true,
+        live_permitted: true,
+        ..running()
+    });
+    let intent = bench.exposure.borrow_and_update().positions[0]
+        .intent
+        .clone();
+    let position = bench.exposure.borrow_and_update().positions[0].position;
+
+    bench.executioner.accept(entry(&entry_book())).await;
+    let refused = bench.executioner.report().stats;
+    assert_eq!(
+        refused.entries_refused_draining, 1,
+        "no entry is accepted under any circumstance during a drain"
+    );
+    assert_eq!(refused.commands_refused_stopped, 0);
+
+    bench
+        .executioner
+        .accept(closing_order(&intent, &position))
+        .await;
+    let closing: Vec<VenueLeg> = venue.placed().into_iter().skip(BOX_LEGS).collect();
+    assert_eq!(closing.len(), BOX_LEGS);
+    trade_all(&mut bench, &closing).await;
+    let drained = bench.executioner.report().stats;
+    assert_eq!(
+        drained.exits_settled, 1,
+        "the whole point of the drain is that the close still goes through"
+    );
+    assert_eq!(drained.open_boxes, 0);
+    assert_eq!(
+        drained.committed.map(format_rupees).as_deref(),
+        Some("0.00"),
+        "closing the book releases the margin it held"
+    );
+
+    bench.executioner.accept(entry(&entry_book())).await;
+    let halted = bench.executioner.report().stats;
+    assert_eq!(
+        halted.commands_refused_stopped, 1,
+        "flat means the kill becomes the immediate halt it already was"
+    );
+    drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn a_live_entry_is_refused_until_live_trading_is_on() {
+    let (mut bench, venue) = live_bench().await;
+    bench.authority.send_replace(running());
+
+    bench.executioner.accept(entry(&entry_book())).await;
+    let refused = bench.executioner.report().stats;
+    assert_eq!(refused.commands_refused_live_off, 1);
+    assert_eq!(refused.entries_accepted, 0);
+    assert_eq!(refused.journal_records, 0);
+    assert!(venue.placed().is_empty(), "nothing reached the venue");
+
+    bench.authority.send_replace(Authority {
+        live_permitted: true,
+        ..running()
+    });
+    bench.executioner.accept(entry(&entry_book())).await;
+
+    let permitted = bench.executioner.report().stats;
+    assert_eq!(permitted.commands_refused_live_off, 1);
+    assert_eq!(permitted.entries_accepted, 1);
+    assert_eq!(permitted.mode, Mode::Live);
+    drop(bench.scratch);
+}

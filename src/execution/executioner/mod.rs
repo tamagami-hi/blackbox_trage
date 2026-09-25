@@ -15,11 +15,13 @@ use super::records::{Mode, Record};
 use super::recovery::{HeldBox, Recovery};
 pub(crate) use super::stats::{ExecutionReport, ExecutionStats};
 use super::throttle::OrderMeter;
+use super::venue::Placer;
 use crate::control::{Authority, RunState};
 use crate::market::clock;
 
 mod accept;
 mod broker;
+mod pending;
 mod publish;
 
 pub(crate) const COMMAND_CAPACITY: usize = 32;
@@ -34,6 +36,8 @@ pub(crate) struct Executioner {
     exposure: watch::Sender<Arc<Exposure>>,
     requested: BTreeSet<Arc<str>>,
     trails: BTreeMap<String, Trail>,
+    pending: BTreeMap<String, pending::Pending>,
+    withdrawn: BTreeSet<String>,
     processed: u64,
     stats: ExecutionStats,
     faults: Vec<String>,
@@ -43,7 +47,7 @@ impl Executioner {
     pub(crate) async fn open(
         day: &str,
         path: std::path::PathBuf,
-        mode: Mode,
+        placer: Placer,
         authority: watch::Receiver<Authority>,
         exposure: watch::Sender<Arc<Exposure>>,
         carried: Vec<Record>,
@@ -66,13 +70,17 @@ impl Executioner {
         let recovery = Recovery::of(day, &replayed, &book);
         let session = Session {
             day: day.to_owned(),
-            mode,
+            placer,
             sequence: highest_sequence(&book, day),
             timings: Vec::new(),
             backend: Vec::new(),
             established: Vec::new(),
             orders: OrderMeter::resumed(&replayed.records, clock::day_began_ms(day)?),
             order_seconds: Vec::new(),
+        };
+        let stats = ExecutionStats {
+            mode: session.mode(),
+            ..ExecutionStats::default()
         };
         let mut owner = Self {
             journal,
@@ -82,11 +90,10 @@ impl Executioner {
             exposure,
             requested: BTreeSet::new(),
             trails: BTreeMap::new(),
+            pending: BTreeMap::new(),
+            withdrawn: BTreeSet::new(),
             processed: 0,
-            stats: ExecutionStats {
-                mode,
-                ..ExecutionStats::default()
-            },
+            stats,
             faults: Vec::new(),
         };
         owner.publish();
@@ -188,7 +195,7 @@ impl Executioner {
             self.stats.entries_refused_draining += 1;
             return Some(Authority::DRAINING);
         }
-        if self.session.mode == Mode::Live && !self.authority.borrow().live_permitted {
+        if self.session.mode() == Mode::Live && !self.authority.borrow().live_permitted {
             self.stats.commands_refused_live_off += 1;
             return Some(Authority::LIVE_OFF);
         }
