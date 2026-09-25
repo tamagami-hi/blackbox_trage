@@ -407,13 +407,19 @@ bb_check_web() {
     while (( waited < 20 )); do
         if curl -fsS -m 3 -o /dev/null "${P[web_probe]}" 2>/dev/null; then
             ok "web edge serving on ${P[web_probe]}"
-            local tls
-            tls="$("$(docker_bin)" exec bb-web sh -c 'ls /data/caddy/certificates 2>/dev/null | head -1' 2>/dev/null || true)"
-            if [[ -n "$tls" ]]; then
-                ok "TLS certificates present for ${P[web_domain]}"
+            # Ask Caddy for a handshake rather than looking in its ACME storage:
+            # the domain is served from a Cloudflare Origin CA pair that never
+            # touches /data/caddy/certificates, so an empty store proves nothing.
+            # -k because the Origin CA is trusted by Cloudflare, not by curl.
+            local domain="${P[web_domain]}"
+            if [[ -z "$domain" ]]; then
+                return 0
+            elif curl -sSk -m 5 -o /dev/null --resolve "$domain:443:127.0.0.1" \
+                    "https://$domain/" 2>/dev/null; then
+                ok "TLS handshake served for $domain on :443"
             else
-                warn "no TLS certificate yet for ${P[web_domain]}"
-                warn "Let's Encrypt needs inbound :80 — open it in the EC2 security group"
+                warn "no TLS certificate served for $domain on :443"
+                warn "check origin.pem/origin.key and the Caddyfile tls lines"
             fi
             return 0
         fi
