@@ -1376,10 +1376,13 @@ broker confirms. What was built and checked, every guard failing with its bug re
   live on: `docker exec bb-engine blackbox_trage --order-stream`.
 
 **Before the operator switches live on:**
-1. Run `--order-stream` on algo_engine_2. If Dhan closes the socket, fills reach the engine
-   only through postbacks and status reads, and postbacks are still blocked by Cloudflare.
-2. Decide the postback path: leave it blocked (the socket carries updates), or make the two
-   Cloudflare changes above and build the secret path first.
+1. ~~Run `--order-stream` on algo_engine_2.~~ Done 2026-09-25 after the `0.1.1-dev.311`
+   deploy: HTTP 101, login sent, open 15 s with no message, so no refusal. The operator also
+   opened `/dhan/order-updates` through Cloudflare (Bot Fight Mode off, a Bypass application
+   on that path); the engine answers there, and `DHAN_POSTBACK_URL` matches it.
+2. The postback path is public. Setting `DHAN_POSTBACK_URL` and Dhan's portal to
+   `/dhan/order-updates/<random>` makes it unguessable with no code change; the engine
+   serves whatever path the variable names.
 3. Confirm the cash reserve covers premium, and that the dashboard whitelist holds the
    egress IP.
 4. Never deploy or restart while a live box is open: pending boxes live in the executioner's
