@@ -176,6 +176,40 @@ estimate.
 
 ## 4. The cache key
 
+**Current, 2026-09-25 (operator; live-order-cycle §5.4):** one key per **exact box inside the
+selector's band**, and never one per width:
+
+```
+BoxKey {
+    symbol, expiry,
+    lower_strike_units, upper_strike_units,
+    direction, product,
+}
+```
+
+- **Measurement.**
+  - Each key is measured at one lot.
+  - Its four legs are priced at the **touch** (ask for a buy, bid for a sell) and never
+    deeper in the book.
+  - Every leg names the box's own contracts.
+- **Admission.** A box passes Margin Sense only on its own measured, fresh, affordable key.
+  - A box one strike over is a different key, even at the same width.
+  - Its margin is never scaled, interpolated or borrowed.
+  - An unmeasured key is pending and blocks.
+- **Count.** It follows the band, all pairs in both directions: ±1 gives 3 strikes and 6
+  boxes per underlying, 1,290 for 215; ±2 gives 20 (4,300); ±3 gives 42 (9,030).
+  - At the inferred Non-Trading 20 a second, a ±1 pass takes about 65 s.
+  - A ±3 pass takes about 7.5 minutes.
+  - That is why the band is the operator's lever.
+
+Built in `src/margin/table.rs` (`BoxKey`, `key_space`) and `src/margin/filter.rs`. They
+replace the per-width representative pair (`width_in_steps`, `representatives`), which was
+removed.
+
+What follows is the earlier width-keyed design, kept for its arithmetic and its reasoning
+about batching. Its keying is superseded twice: first by "no linearity", then by the per-box
+key above.
+
 Measure at **one lot**, keyed by **strike width** rather than by exact strikes. Scale by
 lots at read time.
 
@@ -346,7 +380,7 @@ answered by reading.
 | Question | How | Consequence if it goes the other way |
 | --- | --- | --- |
 | Which rate-limit bucket does `margincalculator` occupy? | Ask Dhan support | Order-API metering caps the day at 7,000, below one full pass; §4's width-collapsed key becomes mandatory |
-| ~~Is box margin linear in strike width?~~ **Decided 2026-09-25: never assumed, whatever a measurement shows.** | — | Every width is measured on its own: 2,580 keys, a 2.2-minute pass at 20 a second |
+| ~~Is box margin linear in strike width?~~ **Decided 2026-09-25: never assumed, whatever a measurement shows.** | — | Every exact box is measured on its own (§4, current): 1,290 keys at ±1, 4,300 at ±2, 9,030 at ±3 for 215 underlyings |
 | Does `totalMargin` include premium payable? | One live call, long box, compare against known premium | Premium moves with price, so the one-lot measurement needs a materially wider pad |
 | `scripList` or `scripts`? `includePosition` or `includePositions`? Is `includeOrders` accepted? Is `orderType` tolerated? | One live call per variant against a real token | A wrong key may return a margin for an empty list rather than an error, which would look like a working integration |
 | Are the multi response fields genuinely strings? | The same live call | Determines whether the parser needs string coercion or the docs are stale |
@@ -359,6 +393,12 @@ with no `orderType`, per Dhan's official client; one live call still confirms. T
 Non-Trading, labelled inferred. Premium and linearity still need live calls. After execution,
 margin is reconciled from `GET /v2/fundlimit`, never from order updates, which carry no margin
 field.
+
+**2026-09-25, later:** the table is keyed per exact box at the touch (§4, current). Two further
+changes, both still to be confirmed against a live call:
+- The exact pre-trade stage sends `includePosition: true` and `includeOrder: true` for the one
+  box about to be placed.
+- `GET /v2/fundlimit` rebases the authoritative figure after every terminal box.
 
 ## 10. Acceptance gates
 

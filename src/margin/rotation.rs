@@ -5,7 +5,7 @@ use reqwest::Client;
 use tokio::sync::watch;
 
 use super::provider::{MarginKey, fetch};
-use super::table::{Entry, MarginTable, WidthKey, key_space};
+use super::table::{BoxKey, Entry, MarginTable, key_space};
 use crate::control::profiles::ProductKind;
 use crate::dhan_api::instruments::segments::ExchangeSegment;
 use crate::dhan_api::pacing::{Bucket, Pacer, Priority};
@@ -36,7 +36,7 @@ pub(crate) struct Observers<Measured, Swept, Failed> {
 }
 
 pub(crate) fn next(
-    keys: &[(WidthKey, Option<MarginKey>)],
+    keys: &[(BoxKey, Option<MarginKey>)],
     table: &MarginTable,
     now_ms: i64,
     refresh_ms: Option<i64>,
@@ -145,12 +145,7 @@ pub(crate) async fn run<Measured, Swept, Failed>(
                 observed_at_ms: now_millis(),
             },
             Err(detail) => {
-                (observers.failed)(format!(
-                    "{} width {} {}: {detail}",
-                    key.symbol,
-                    key.width,
-                    key.direction.label()
-                ));
+                (observers.failed)(format!("{}: {detail}", key.describe()));
                 Entry::Failed {
                     attempted_at_ms: now_millis(),
                 }

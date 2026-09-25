@@ -2,11 +2,12 @@ use super::*;
 
 use crate::strategy::money::Money;
 
-fn key(width: usize) -> WidthKey {
-    WidthKey {
+fn key(width: i64) -> BoxKey {
+    BoxKey {
         symbol: Arc::from("NIFTY"),
         expiry: Arc::from("2026-09-30"),
-        width,
+        lower_strike_units: 2_400_000_000,
+        upper_strike_units: 2_400_000_000 + width * 5_000_000,
         direction: Direction::Long,
         product: ProductKind::Margin,
     }
@@ -39,7 +40,7 @@ fn a_never_measured_key_goes_first_then_the_oldest_that_is_due() {
     assert_eq!(
         next(&keys, &table, 100_000, Some(10_000)),
         Some(1),
-        "width 2 was never measured"
+        "the second box was never measured"
     );
 
     let full = table.recorded(key(2), measured(9_000));

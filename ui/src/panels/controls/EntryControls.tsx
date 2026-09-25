@@ -168,7 +168,7 @@ export const EntryControls = memo(function EntryControls() {
         />
         <NumberField
           label="margin pad"
-          hint="The rotating margin table measures one lot at one representative strike pair per width, from Dhan's documented request form, which is not yet confirmed against a live call. The pad inflates that estimate before it is compared with headroom, so its errors exclude affordable boxes rather than admit unaffordable ones. Nothing is admitted until it is set."
+          hint="The rotating margin table measures one lot for every exact box inside the selector's band, priced at the touch, from Dhan's documented request form, which is not yet confirmed against a live call. One box's margin never stands in for another's. The pad inflates that estimate before it is compared with headroom, so its errors exclude affordable boxes rather than admit unaffordable ones. Nothing is admitted until it is set."
           unit="%"
           value={margin.pad_percent ?? 0}
           min={MIN_MARGIN_PAD_PERCENT}

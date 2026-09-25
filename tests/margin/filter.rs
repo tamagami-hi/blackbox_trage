@@ -5,16 +5,26 @@ use crate::strategy::selector::ScanBand;
 use crate::watcher::support::{box_ladder, generous_budget, planned, snapshot_with};
 
 #[test]
-fn only_measured_affordable_widths_reach_the_watcher_and_the_rest_say_why() {
+fn only_a_box_with_its_own_measured_affordable_key_reaches_the_watcher() {
     let snapshot = snapshot_with(7, 500, &box_ladder);
     let selector = planned(&snapshot, ScanBand::Three);
     let plan = selector.plan().expect("a plan");
     let directions = [Direction::Long, Direction::Short];
+    let window = &plan.windows[0];
+    let strike = |at: usize| window.strikes[at].strike_units;
+    let (cheap, dear, unmeasured) = (
+        (strike(2), strike(3)),
+        (strike(2), strike(4)),
+        (strike(3), strike(4)),
+    );
     let table = key_space(&snapshot, plan, &directions, ProductKind::Margin)
         .into_iter()
-        .filter(|(key, _)| key.width <= 2)
+        .filter(|(key, _)| {
+            let pair = (key.lower_strike_units, key.upper_strike_units);
+            pair == cheap || pair == dear
+        })
         .fold(MarginTable::default(), |table, (key, _)| {
-            let per_lot = if key.width == 1 {
+            let per_lot = if (key.lower_strike_units, key.upper_strike_units) == cheap {
                 Money::from_rupees(10_000)
             } else {
                 Money::from_rupees(10_000_000_000)
@@ -48,20 +58,21 @@ fn only_measured_affordable_widths_reach_the_watcher_and_the_rest_say_why() {
     );
 
     assert_eq!(
-        gate.verdict(Some(1), Direction::Long),
+        gate.verdict(cheap.0, cheap.1, Direction::Long),
         Ok(Money::from_rupees(10_000))
     );
     assert_eq!(
-        gate.verdict(Some(2), Direction::Short),
+        gate.verdict(dear.0, dear.1, Direction::Short),
         Err(Blocked::InsufficientHeadroom)
     );
     assert_eq!(
-        gate.verdict(Some(3), Direction::Long),
-        Err(Blocked::MarginPending)
+        gate.verdict(unmeasured.0, unmeasured.1, Direction::Long),
+        Err(Blocked::MarginPending),
+        "a box one strike over is its own key and is not borrowed from its neighbour"
     );
     assert_eq!(
-        gate.verdict(None, Direction::Long),
+        gate.verdict(strike(0), strike(0) + 1, Direction::Long),
         Err(Blocked::MarginUnknown),
-        "a span off the strike grid has no width, so it cannot be margined"
+        "a box outside the selector's window has no key at all"
     );
 }

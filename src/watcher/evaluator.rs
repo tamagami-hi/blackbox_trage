@@ -9,7 +9,6 @@ use crate::execution::orders::Exposure;
 use crate::margin::admission::{Blocked, Headroom, MarginRead, Reservations};
 use crate::margin::budget::Budget;
 use crate::margin::filter::WindowGate;
-use crate::margin::table::width_in_steps;
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::strategy::money::{Money, Quantity};
 use crate::strategy::selector::ScanPlan;
@@ -105,13 +104,12 @@ pub(crate) fn evaluate(
             let mut position = 0;
             for (at, lower) in summaries.iter().enumerate() {
                 for upper in summaries.iter().skip(at + 1) {
-                    let width = width_in_steps(
-                        lower.strike_units,
-                        upper.strike_units,
-                        underlying.strike_step_units,
-                    );
                     for direction in &directions {
-                        let required = match gate.verdict(width, *direction) {
+                        let required = match gate.verdict(
+                            lower.strike_units,
+                            upper.strike_units,
+                            *direction,
+                        ) {
                             Ok(required) => required,
                             Err(blocked) => {
                                 if arm == authorising {

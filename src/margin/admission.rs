@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::budget::Budget;
-use super::table::{Lookup, MarginTable, WidthKey, required};
+use super::table::{BoxKey, Lookup, MarginTable, required};
 use crate::strategy::money::Money;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -105,7 +105,7 @@ pub(crate) struct MarginRead<'table> {
 pub(crate) fn admit(
     margin: &MarginRead,
     headroom: &Headroom,
-    key: &WidthKey,
+    key: &BoxKey,
 ) -> Result<Money, Blocked> {
     let Some(remaining) = headroom.remaining() else {
         return Err(Blocked::NoAuthoritativeBudget);

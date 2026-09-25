@@ -1,14 +1,16 @@
 use super::admission::{Blocked, Headroom, MarginRead, admit};
-use super::table::{width_in_steps, width_key};
+use super::table::box_key;
 use crate::control::profiles::ProductKind;
 use crate::market_data::snapshot::UnderlyingQuote;
 use crate::strategy::box_math::Direction;
 use crate::strategy::money::Money;
 use crate::strategy::selector::ScanWindow;
 
+type Verdict = (i64, i64, Direction, Result<Money, Blocked>);
+
 #[derive(Debug, Default)]
 pub(crate) struct WindowGate {
-    verdicts: Vec<(usize, Direction, Result<Money, Blocked>)>,
+    verdicts: Vec<Verdict>,
 }
 
 impl WindowGate {
@@ -20,34 +22,26 @@ impl WindowGate {
         directions: &[Direction],
         product: ProductKind,
     ) -> Self {
-        let mut verdicts = Vec::new();
+        let mut verdicts = Vec::with_capacity(window.pairs.len() * directions.len());
         for &(lower, upper) in &window.pairs {
             let (Some(low), Some(high)) = (window.strikes.get(lower), window.strikes.get(upper))
             else {
                 continue;
             };
-            let Some(width) = width_in_steps(
-                low.strike_units,
-                high.strike_units,
-                underlying.strike_step_units,
-            ) else {
-                continue;
-            };
             for direction in directions {
-                if verdicts
-                    .iter()
-                    .any(|(seen, way, _)| *seen == width && way == direction)
-                {
-                    continue;
-                }
-                let key = width_key(
-                    &underlying.symbol,
-                    &underlying.expiry,
-                    width,
+                let key = box_key(
+                    underlying,
+                    low.strike_units,
+                    high.strike_units,
                     *direction,
                     product,
                 );
-                verdicts.push((width, *direction, admit(margin, headroom, &key)));
+                verdicts.push((
+                    low.strike_units,
+                    high.strike_units,
+                    *direction,
+                    admit(margin, headroom, &key),
+                ));
             }
         }
         Self { verdicts }
@@ -55,16 +49,16 @@ impl WindowGate {
 
     pub(crate) fn verdict(
         &self,
-        width: Option<usize>,
+        lower_strike_units: i64,
+        upper_strike_units: i64,
         direction: Direction,
     ) -> Result<Money, Blocked> {
-        let Some(width) = width else {
-            return Err(Blocked::MarginUnknown);
-        };
         self.verdicts
             .iter()
-            .find(|(seen, way, _)| *seen == width && *way == direction)
-            .map_or(Err(Blocked::MarginUnknown), |(_, _, verdict)| *verdict)
+            .find(|(lower, upper, way, _)| {
+                *lower == lower_strike_units && *upper == upper_strike_units && *way == direction
+            })
+            .map_or(Err(Blocked::MarginUnknown), |(_, _, _, verdict)| *verdict)
     }
 }
 

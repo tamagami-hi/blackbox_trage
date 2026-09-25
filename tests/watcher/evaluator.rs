@@ -728,7 +728,13 @@ fn margin_filters_boxes_at_their_real_width_before_the_watcher_prices_them() {
         &snapshot,
         plan,
         &settings,
-        |key| if key.width == 1 { 1 } else { 1_000_000_000 },
+        |key| {
+            if key.upper_strike_units - key.lower_strike_units == STEP {
+                1
+            } else {
+                1_000_000_000
+            }
+        },
         100_000_000,
     );
 

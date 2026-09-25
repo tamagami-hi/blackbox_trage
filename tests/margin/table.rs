@@ -1,94 +1,102 @@
 use super::*;
 
 use crate::strategy::selector::ScanBand;
-use crate::watcher::support::{STEP, box_ladder, planned, snapshot_with};
+use crate::watcher::support::{STEP, box_ladder, planned, snapshot_of, snapshot_with};
 
-fn key(width: usize) -> WidthKey {
-    WidthKey {
+fn key(lower_step: i64) -> BoxKey {
+    BoxKey {
         symbol: Arc::from("NIFTY"),
         expiry: Arc::from("2026-09-30"),
-        width,
+        lower_strike_units: lower_step * STEP,
+        upper_strike_units: (lower_step + 1) * STEP,
         direction: Direction::Long,
         product: ProductKind::Margin,
     }
 }
 
-#[test]
-fn a_width_is_counted_in_strike_steps_and_an_off_grid_span_has_none() {
-    assert_eq!(width_in_steps(0, 300, 100), Some(3));
-    assert_eq!(width_in_steps(0, 250, 100), None);
-    assert_eq!(width_in_steps(300, 0, 100), None);
-    assert_eq!(width_in_steps(0, 0, 100), None);
-    assert_eq!(width_in_steps(0, 300, 0), None);
-}
-
-#[test]
-fn a_representative_pair_sits_closest_to_the_centre_and_a_tie_goes_lower() {
-    let snapshot = snapshot_with(7, 500, &box_ladder);
-    let selector = planned(&snapshot, ScanBand::Three);
-    let window = &selector.plan().expect("a plan").windows[0];
-
-    let chosen = representatives(window, STEP);
-
-    assert_eq!(chosen.len(), 6, "one pair for each width from 1 to 6");
-    assert_eq!(chosen.get(&1), Some(&(2, 3)));
-    assert_eq!(chosen.get(&2), Some(&(2, 4)));
-    assert_eq!(
-        chosen.get(&6),
-        Some(&(0, 6)),
-        "the widest box spans the ladder"
-    );
-}
-
-#[test]
-fn a_strike_missing_from_the_window_does_not_shrink_the_width_of_the_boxes_around_it() {
-    let mut snapshot = snapshot_with(7, 500, &box_ladder);
-    let gap = snapshot.underlyings[0].strikes[4];
-    snapshot.contracts[gap.call].book_live = false;
-    let selector = planned(&snapshot, ScanBand::Three);
-    let window = &selector.plan().expect("a plan").windows[0];
-    assert_eq!(window.strikes.len(), 6);
-
-    let chosen = representatives(window, STEP);
-    let (lower, upper) = chosen[&2];
-
-    assert_eq!(
-        window.strikes[upper].strike_units - window.strikes[lower].strike_units,
-        2 * STEP,
-        "a width-2 key must be measured on a pair two strike steps apart"
-    );
-    assert!(
-        chosen.iter().all(|(width, (lower, upper))| {
-            window.strikes[*upper].strike_units - window.strikes[*lower].strike_units
-                == STEP * *width as i64
-        }),
-        "no key may be measured on a pair whose real width differs from its own"
-    );
-}
-
-#[test]
-fn the_key_space_is_width_by_direction_per_underlying_not_every_pair() {
-    let snapshot = snapshot_with(7, 500, &box_ladder);
-    let selector = planned(&snapshot, ScanBand::Three);
-    let plan = selector.plan().expect("a plan");
-    let keys = key_space(
+fn keys_for(band: ScanBand, underlyings: usize) -> Vec<(BoxKey, Option<MarginKey>)> {
+    let snapshot = snapshot_of(underlyings, 7, 500, &box_ladder);
+    let selector = planned(&snapshot, band);
+    key_space(
         &snapshot,
-        plan,
+        selector.plan().expect("a plan"),
         &[Direction::Long, Direction::Short],
         ProductKind::Margin,
-    );
+    )
+}
 
-    let widths = plan.windows[0].strikes.len() - 1;
+#[test]
+fn the_key_space_is_one_key_per_exact_box_and_grows_with_the_band() {
     assert_eq!(
-        keys.len(),
-        widths * 2,
-        "one key per width and direction, at one lot"
+        keys_for(ScanBand::One, 1).len(),
+        6,
+        "3 strikes, 3 pairs, 2 directions"
     );
-    assert!(
-        keys.iter().all(|(_, asked)| asked
-            .as_ref()
-            .is_some_and(|ask| ask.quantity == snapshot.underlyings[0].lot_size)),
-        "every request is priced at exactly one lot"
+    assert_eq!(
+        keys_for(ScanBand::Two, 1).len(),
+        20,
+        "5 strikes, 10 pairs, 2 directions"
+    );
+    assert_eq!(
+        keys_for(ScanBand::Three, 1).len(),
+        42,
+        "7 strikes, 21 pairs, 2 directions"
+    );
+    assert_eq!(
+        keys_for(ScanBand::One, 215).len(),
+        1_290,
+        "the operator's count for 215 underlyings at ±1"
+    );
+}
+
+#[test]
+fn every_key_asks_for_its_own_contracts_at_the_touch_and_one_lot() {
+    let snapshot = snapshot_with(7, 500, &box_ladder);
+    let selector = planned(&snapshot, ScanBand::One);
+    let keys = key_space(
+        &snapshot,
+        selector.plan().expect("a plan"),
+        &[Direction::Long],
+        ProductKind::Margin,
+    );
+    let mut seen = std::collections::BTreeSet::new();
+    for (key, asked) in &keys {
+        assert!(seen.insert(key.clone()), "no two keys name the same box");
+        let asked = asked.expect("the fixture prices every leg");
+        assert_eq!(asked.quantity, snapshot.underlyings[0].lot_size);
+        let lower = snapshot.underlyings[0]
+            .strikes
+            .iter()
+            .find(|slot| slot.strike_units == key.lower_strike_units)
+            .expect("the key's lower strike is on the ladder");
+        let buy_touch = snapshot.contracts[lower.call].depth[0]
+            .ask
+            .price_units
+            .expect("a touch");
+        assert_eq!(
+            asked.contract_ids[0], snapshot.contracts[lower.call].security_id,
+            "the request names this box's own lower call"
+        );
+        assert_eq!(
+            asked.limit_units[0], buy_touch,
+            "a long box buys the lower call, priced at the ask touch and no deeper"
+        );
+    }
+}
+
+#[test]
+fn a_measurement_never_answers_for_another_box_even_of_the_same_width() {
+    let table = MarginTable::for_day(1).sized(2).recorded(
+        key(1),
+        Entry::Measured {
+            per_lot: Money::from_rupees(40_000),
+            observed_at_ms: 1_000,
+        },
+    );
+    assert_eq!(
+        table.lookup(&key(2), 2_000, None),
+        Lookup::Pending,
+        "margin is never linear, so a box one step over is unmeasured, not the same"
     );
 }
 

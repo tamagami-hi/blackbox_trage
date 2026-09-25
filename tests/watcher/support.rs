@@ -8,7 +8,7 @@ use crate::dhan_api::instruments::segments::ExchangeSegment;
 use crate::margin::admission::MarginRead;
 use crate::margin::admission::Reservations;
 use crate::margin::budget::{Budget, Ledger, effective};
-use crate::margin::table::{Entry, MarginTable, WidthKey, key_space};
+use crate::margin::table::{BoxKey, Entry, MarginTable, key_space};
 use crate::market_data::contract::ContractTerms;
 use crate::market_data::snapshot::{
     CaptureStats, ContractQuote, EvaluationSnapshot, StrikeSlot, UnderlyingQuote,
@@ -301,7 +301,7 @@ pub(crate) fn primed_admission_with(
     snapshot: &EvaluationSnapshot,
     plan: &ScanPlan,
     config: &WatcherConfig,
-    required_rupees: impl Fn(&WidthKey) -> i64,
+    required_rupees: impl Fn(&BoxKey) -> i64,
     budget_rupees: i64,
 ) -> Admission {
     let margin = key_space(snapshot, plan, &config.directions(), config.product)

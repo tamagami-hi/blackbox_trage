@@ -5,14 +5,15 @@ use std::sync::Arc;
 use crate::control::profiles::ProductKind;
 use crate::control::profiles::{MarginSettings, MarginSource};
 use crate::margin::budget::{Ledger, effective};
-use crate::margin::table::{Entry, MarginTable, WidthKey};
+use crate::margin::table::{BoxKey, Entry, MarginTable};
 use crate::strategy::box_math::Direction;
 
-fn key(seed: i32) -> WidthKey {
-    WidthKey {
+fn key(seed: i32) -> BoxKey {
+    BoxKey {
         symbol: Arc::from(format!("SYM{seed}").as_str()),
         expiry: Arc::from("2026-09-30"),
-        width: 1,
+        lower_strike_units: 2_400_000_000,
+        upper_strike_units: 2_405_000_000,
         direction: Direction::Long,
         product: ProductKind::Margin,
     }
@@ -43,7 +44,7 @@ fn budget_of(rupees: i64) -> Budget {
     )
 }
 
-fn known(table: &mut MarginTable, key: WidthKey, rupees: i64) {
+fn known(table: &mut MarginTable, key: BoxKey, rupees: i64) {
     *table = table.recorded(
         key,
         Entry::Measured {

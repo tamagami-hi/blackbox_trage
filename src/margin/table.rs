@@ -1,23 +1,37 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::provider::MarginKey;
 use crate::control::profiles::ProductKind;
-use crate::market_data::snapshot::{EvaluationSnapshot, StrikeSlot};
+use crate::market_data::snapshot::{EvaluationSnapshot, StrikeSlot, UnderlyingQuote};
 use crate::strategy::box_math::{BOX_LEGS, Direction, Role};
 use crate::strategy::depth::Side;
-use crate::strategy::money::{Money, Rate, Rounding};
-use crate::strategy::selector::{ScanPlan, ScanWindow};
+use crate::strategy::money::{Money, PRICE_UNITS_PER_RUPEE, Rate, Rounding};
+use crate::strategy::selector::ScanPlan;
 
 pub(crate) const PERCENT: i128 = 100;
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub(crate) struct WidthKey {
+pub(crate) struct BoxKey {
     pub(crate) symbol: Arc<str>,
     pub(crate) expiry: Arc<str>,
-    pub(crate) width: usize,
+    pub(crate) lower_strike_units: i64,
+    pub(crate) upper_strike_units: i64,
     pub(crate) direction: Direction,
     pub(crate) product: ProductKind,
+}
+
+impl BoxKey {
+    pub(crate) fn describe(&self) -> String {
+        format!(
+            "{} {} {}-{} {}",
+            self.symbol,
+            self.expiry,
+            i128::from(self.lower_strike_units) / PRICE_UNITS_PER_RUPEE,
+            i128::from(self.upper_strike_units) / PRICE_UNITS_PER_RUPEE,
+            self.direction.label()
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -65,7 +79,7 @@ pub(crate) struct MarginTable {
     pub(crate) day: i64,
     pub(crate) keys: usize,
     pub(crate) version: u64,
-    entries: HashMap<WidthKey, Entry>,
+    entries: HashMap<BoxKey, Entry>,
 }
 
 pub(crate) fn stale(observed_at_ms: i64, now_ms: i64, stale_ms: Option<i64>) -> bool {
@@ -80,7 +94,7 @@ impl MarginTable {
         }
     }
 
-    pub(crate) fn lookup(&self, key: &WidthKey, now_ms: i64, stale_ms: Option<i64>) -> Lookup {
+    pub(crate) fn lookup(&self, key: &BoxKey, now_ms: i64, stale_ms: Option<i64>) -> Lookup {
         match self.entries.get(key) {
             None => Lookup::Pending,
             Some(Entry::Failed { .. }) => Lookup::Unknown,
@@ -97,11 +111,11 @@ impl MarginTable {
         }
     }
 
-    pub(crate) fn entry(&self, key: &WidthKey) -> Option<&Entry> {
+    pub(crate) fn entry(&self, key: &BoxKey) -> Option<&Entry> {
         self.entries.get(key)
     }
 
-    pub(crate) fn recorded(&self, key: WidthKey, entry: Entry) -> Self {
+    pub(crate) fn recorded(&self, key: BoxKey, entry: Entry) -> Self {
         let mut next = self.clone();
         next.entries.insert(key, entry);
         next.version += 1;
@@ -146,56 +160,21 @@ pub(crate) fn required(per_lot: Money, lots: u32, pad_percent: u32) -> Option<Mo
     lots.scaled(Rate::new(i128::from(pad_percent), PERCENT), Rounding::Paise)
 }
 
-pub(crate) fn width_key(
-    symbol: &Arc<str>,
-    expiry: &Arc<str>,
-    width: usize,
+pub(crate) fn box_key(
+    underlying: &UnderlyingQuote,
+    lower_strike_units: i64,
+    upper_strike_units: i64,
     direction: Direction,
     product: ProductKind,
-) -> WidthKey {
-    WidthKey {
-        symbol: Arc::clone(symbol),
-        expiry: Arc::clone(expiry),
-        width,
+) -> BoxKey {
+    BoxKey {
+        symbol: Arc::clone(&underlying.symbol),
+        expiry: Arc::clone(&underlying.expiry),
+        lower_strike_units,
+        upper_strike_units,
         direction,
         product,
     }
-}
-
-pub(crate) fn width_in_steps(lower_units: i64, upper_units: i64, step_units: i64) -> Option<usize> {
-    let span = upper_units.checked_sub(lower_units)?;
-    if step_units <= 0 || span <= 0 || span % step_units != 0 {
-        return None;
-    }
-    usize::try_from(span / step_units).ok()
-}
-
-pub(crate) fn representatives(
-    window: &ScanWindow,
-    step_units: i64,
-) -> BTreeMap<usize, (usize, usize)> {
-    let mut chosen: BTreeMap<usize, (usize, usize, i128)> = BTreeMap::new();
-    for &(lower, upper) in &window.pairs {
-        let (Some(low), Some(high)) = (window.strikes.get(lower), window.strikes.get(upper)) else {
-            continue;
-        };
-        let Some(width) = width_in_steps(low.strike_units, high.strike_units, step_units) else {
-            continue;
-        };
-        let distance = (i128::from(low.strike_units) + i128::from(high.strike_units)
-            - 2 * i128::from(window.centre_units))
-        .abs();
-        if chosen
-            .get(&width)
-            .is_none_or(|(_, _, closest)| distance < *closest)
-        {
-            chosen.insert(width, (lower, upper, distance));
-        }
-    }
-    chosen
-        .into_iter()
-        .map(|(width, (lower, upper, _))| (width, (lower, upper)))
-        .collect()
 }
 
 fn leg_price(snapshot: &EvaluationSnapshot, at: usize, side: Side) -> Option<i64> {
@@ -235,25 +214,29 @@ pub(crate) fn key_space(
     plan: &ScanPlan,
     directions: &[Direction],
     product: ProductKind,
-) -> Vec<(WidthKey, Option<MarginKey>)> {
+) -> Vec<(BoxKey, Option<MarginKey>)> {
     let mut keys = Vec::new();
     for window in &plan.windows {
         let Some(underlying) = snapshot.underlyings.get(window.underlying) else {
             continue;
         };
-        for (width, (lower, upper)) in representatives(window, underlying.strike_step_units) {
+        for &(lower, upper) in &window.pairs {
+            let (Some(low), Some(high)) = (window.strikes.get(lower), window.strikes.get(upper))
+            else {
+                continue;
+            };
             for direction in directions {
-                let key = width_key(
-                    &underlying.symbol,
-                    &underlying.expiry,
-                    width,
+                let key = box_key(
+                    underlying,
+                    low.strike_units,
+                    high.strike_units,
                     *direction,
                     product,
                 );
                 let asked = request(
                     snapshot,
-                    &window.strikes[lower],
-                    &window.strikes[upper],
+                    low,
+                    high,
                     *direction,
                     underlying.lot_size,
                     product,
