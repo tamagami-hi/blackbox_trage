@@ -28,11 +28,13 @@
 # so even a reachable origin would see /.well-known/acme-challenge/ answered with a
 # login redirect rather than the token.
 #
-# So the console hostname uses a Cloudflare Origin CA certificate instead of ACME
-# — see its site block. Full (strict) trusts that CA specifically, it is valid for
-# fifteen years, and it removes certificate issuance from the console's critical
-# path entirely. The apex stays on automatic HTTPS because it already holds a
-# working certificate and renews fine.
+# So every hostname here uses one Cloudflare Origin CA certificate, issued for
+# algogon.xyz and *.algogon.xyz, instead of ACME. Full (strict) trusts that CA
+# specifically, it is valid for fifteen years, and it removes certificate issuance
+# from the critical path entirely. The apex used to stay on automatic HTTPS because
+# it held a certificate issued before Cloudflare was in the path; that certificate
+# lived in the caddy-data volume and was lost with the EC2 box on 2026-09-25, and a
+# fresh box cannot bootstrap one through the proxy, so the apex moved too.
 #
 # Two hostnames, deliberately, because they need opposite access rules.
 #
@@ -77,6 +79,7 @@ algogon.xyz {
 	import hardening
 	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	encode zstd gzip
+	tls /etc/caddy/origin.pem /etc/caddy/origin.key
 
 	# The OAuth callback and the order postback. engine resolves over the compose
 	# network by service name, so no engine port is published for this.
@@ -96,6 +99,7 @@ algogon.xyz {
 }
 
 www.algogon.xyz {
+	tls /etc/caddy/origin.pem /etc/caddy/origin.key
 	redir https://algogon.xyz{uri} permanent
 }
 
