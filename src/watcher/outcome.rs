@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use super::monitor::ExitSignal;
 use super::pending::Settling;
+use crate::execution::orders::Pricing;
 use crate::margin::admission::Blocked;
 use crate::strategy::box_math::{BOX_LEGS, Direction, EntryBudgets};
 use crate::strategy::depth::SideSummary;
@@ -61,6 +62,7 @@ pub(crate) struct Candidate {
     pub(crate) tick_size_units: i64,
     pub(crate) stock_option: bool,
     pub(crate) rate_card_version: RateCardVersion,
+    pub(crate) pricing: Pricing,
 }
 
 impl Candidate {
@@ -144,6 +146,7 @@ pub(crate) struct DuplicationCounts {
     pub(crate) already_live: usize,
     pub(crate) in_flight: usize,
     pub(crate) underlying_held: usize,
+    pub(crate) refuted: usize,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

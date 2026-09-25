@@ -6,6 +6,8 @@ import { TradeTelemetry } from "../../src/pages/TradeTelemetry";
 import { resetEngine, useEngine } from "../../src/stores/engine";
 import { collectorView, executionView, snapshot, tradeCycle, tradeDay } from "../support/factories";
 
+const NOTHING = { gains: "0.00", losses: "0.00", net: "0.00" };
+
 async function panel(title: string): Promise<HTMLElement> {
   const heading = await screen.findByRole("heading", { name: title });
   const section = heading.closest("section");
@@ -60,7 +62,7 @@ describe("the trade telemetry page", () => {
     vi.spyOn(api, "trades").mockResolvedValue(
       tradeDay({
         cycles: [tradeCycle({ state: "open", realised_net: null, exit_reason: null, closed_at_ms: null })],
-        realised: { gains: "0.00", losses: "0.00", net: "0.00" },
+        realised: { paper: NOTHING, live: NOTHING },
       }),
     );
     render(<TradeTelemetry />);
@@ -77,13 +79,14 @@ describe("the trade telemetry page", () => {
           tradeCycle({ intent: "2026-09-25-000108", mode: "live", state: "unwound" }),
           tradeCycle({ intent: "2026-09-25-000109", mode: "paper", state: "open", realised_net: null, exit_reason: null, closed_at_ms: null }),
         ],
-        realised: { gains: "0.00", losses: "0.00", net: "0.00" },
+        realised: { paper: NOTHING, live: NOTHING },
       }),
     );
     render(<TradeTelemetry />);
 
-    expect(within(await panel("Open trades")).getByText(/^paper ·/)).toBeInTheDocument();
-    expect(within(await panel("Open trades")).queryByText(/^LIVE ·/)).toBeNull();
+    const open = within(await panel("Open trades"));
+    expect(open.getByText("PAPER", { selector: ".mode-badge" })).toBeInTheDocument();
+    expect(open.queryByText("LIVE", { selector: ".mode-badge" })).toBeNull();
   });
 
   it("counts the day and rates it from the engine's cycles", async () => {
@@ -99,8 +102,11 @@ describe("the trade telemetry page", () => {
     );
     render(<TradeTelemetry />);
 
-    const counts = within(await panel("Counts and rates"));
+    const panelled = within(await panel("Counts and rates"));
+    const counts = within(panelled.getByLabelText("PAPER · simulated"));
     const fact = (label: string) => counts.getByText(label, { selector: "dt" }).nextSibling;
+    const live = within(panelled.getByLabelText("LIVE · real money"));
+    expect(live.getByText("entries sent", { selector: "dt" }).nextSibling).toHaveTextContent("0");
     expect(fact("entries sent")).toHaveTextContent("4");
     expect(fact("established")).toHaveTextContent("3");
     expect(fact("settled")).toHaveTextContent("1");
@@ -126,13 +132,17 @@ describe("the trade telemetry page", () => {
     render(<TradeTelemetry />);
 
     const ledger = within(await panel("Profit and loss"));
-    expect(ledger.getByText("2526.01")).toBeInTheDocument();
+    const liveAllTime = ledger.getAllByLabelText("LIVE · real money")[1] as HTMLElement;
+    const paperAllTime = ledger.getAllByLabelText("PAPER · simulated")[1] as HTMLElement;
+    expect(within(liveAllTime).getByText("850.00")).toBeInTheDocument();
+    expect(within(paperAllTime).getAllByText("1676.01").length).toBeGreaterThan(0);
+    expect(ledger.queryByText("2526.01"), "paper and live are never summed").toBeNull();
     expect(ledger.getByText("2 journal days since 2026-09-23")).toBeInTheDocument();
     expect(ledger.getByText(/not counted: 2026-09-20/)).toBeInTheDocument();
     expect(ledger.getByText("paper: there are no broker fills to compare against")).toBeInTheDocument();
     const yesterday = ledger.getByText("2026-09-23", { selector: "td" }).closest("tr") as HTMLElement;
-    expect(within(yesterday).getByText("850.00")).toBeInTheDocument();
-    expect(within(yesterday).getByText("450.00")).toBeInTheDocument();
+    expect(within(yesterday).getByText("850.00")).toHaveClass("mode-cell--live");
+    expect(within(yesterday).getByText("0.00")).toHaveClass("mode-cell--paper");
   });
 
   it("names today's boxes missed with quantity awareness and none for a past day", async () => {

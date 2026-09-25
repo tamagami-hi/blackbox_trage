@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use super::monitor::locate;
-use crate::execution::orders::{RetryLeg, RetryOrder};
+use crate::execution::orders::{RetryCheck, RetryLeg, RetryOrder};
 use crate::execution::share::{UnconfirmedBox, at_or_below, holds};
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::strategy::box_math::BOX_LEGS;
@@ -135,6 +135,10 @@ fn retry_or_rewind(
             intent: Arc::clone(&held.intent),
             attempt: held.retries + 1,
             legs: fresh,
+            check: RetryCheck {
+                held: held.clone(),
+                retry_percent,
+            },
         })),
         Some(false) | None => rewind,
     }

@@ -1,7 +1,9 @@
+import { Fragment } from "react";
 import type { ReactNode } from "react";
 import { Facts, Group, Panel } from "../../components/Panel";
 import { formatInstant } from "../../components/Value";
-import type { MissedView, TradeDay } from "../../types/api";
+import { MODES, ModeBadge, ModeSplit, modeOf } from "../../components/Mode";
+import type { DayLedger, MissedView, ModeTotals, Realised, TradeDay } from "../../types/api";
 import { percent, tally } from "./tally";
 import { BudgetLedger } from "../BudgetLedger";
 
@@ -47,22 +49,10 @@ function Missed({ missed, today }: { missed: MissedView; today: boolean }) {
   );
 }
 
-export function CountsAndRates({
-  read,
-  missed,
-  today,
-  aside,
-  collected,
-}: {
-  read: TradeDay;
-  missed: MissedView;
-  today: boolean;
-  aside: ReactNode;
-  collected: [string, string][];
-}) {
-  const counts = tally(read.cycles);
+function ModeCounts({ cycles }: { cycles: TradeDay["cycles"] }) {
+  const counts = tally(cycles);
   return (
-    <Panel title="Counts and rates" span={6} tone="control" aside={aside}>
+    <>
       <Facts
         tight
         rows={[
@@ -79,32 +69,54 @@ export function CountsAndRates({
           ["completion rate (settled ÷ established)", percent(counts.completionRate)],
         ]}
       />
-      <Group label="Where the trades came from">
-        {counts.underlyings.length === 0 ? (
-          <p className="muted">no box reached the executioner on this day</p>
-        ) : (
-          <div className="box-table-wrap">
-            <table className="box-table">
-                <thead>
-                  <tr>
-                    <th>underlying</th>
-                    <th className="num">sent</th>
-                    <th className="num">settled</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {counts.underlyings.map((row) => (
-                    <tr key={row.symbol}>
-                      <td>{row.symbol}</td>
-                      <td className="num">{row.entries}</td>
-                      <td className="num">{row.settled}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-          </div>
+      {counts.underlyings.length === 0 ? (
+        <p className="muted">no box reached the executioner in this mode</p>
+      ) : (
+        <div className="box-table-wrap">
+          <table className="box-table">
+            <thead>
+              <tr>
+                <th>underlying</th>
+                <th className="num">sent</th>
+                <th className="num">settled</th>
+              </tr>
+            </thead>
+            <tbody>
+              {counts.underlyings.map((row) => (
+                <tr key={row.symbol}>
+                  <td>{row.symbol}</td>
+                  <td className="num">{row.entries}</td>
+                  <td className="num">{row.settled}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function CountsAndRates({
+  read,
+  missed,
+  today,
+  aside,
+  collected,
+}: {
+  read: TradeDay;
+  missed: MissedView;
+  today: boolean;
+  aside: ReactNode;
+  collected: [string, string][];
+}) {
+  return (
+    <Panel title="Counts and rates" span={6} tone="control" aside={aside}>
+      <ModeSplit
+        render={(mode) => (
+          <ModeCounts cycles={read.cycles.filter((cycle) => modeOf(cycle.mode) === mode)} />
         )}
-      </Group>
+      />
       <Group label="Missed with quantity awareness">
         <p className="muted">
           Boxes the touch arm qualified that the depth arm rejected, because level one to five
@@ -119,45 +131,102 @@ export function CountsAndRates({
   );
 }
 
+function realisedRows(realised: Realised): [string, string][] {
+  return [
+    ["gains", realised.gains],
+    ["losses", realised.losses],
+    ["net", realised.net],
+  ];
+}
+
+function AllTimeTotals({ totals }: { totals: ModeTotals }) {
+  if (totals.realised === null) {
+    return <p className="error">the totals across days do not fit the money type</p>;
+  }
+  return (
+    <Facts
+      tight
+      rows={[
+        ...realisedRows(totals.realised),
+        [
+          "boxes",
+          `${totals.boxes} sent · ${totals.established} established · ${totals.settled} settled`,
+        ],
+        ["failed", `${totals.aborted} aborted flat · ${totals.unwound} unwound`],
+      ]}
+    />
+  );
+}
+
+function PerDay({ rows }: { rows: DayLedger[] }) {
+  if (rows.length === 0) {
+    return <p className="muted">no journal day yet</p>;
+  }
+  return (
+    <div className="box-table-wrap">
+      <table className="box-table">
+        <thead>
+          <tr>
+            <th rowSpan={2}>day</th>
+            {MODES.map((mode) => (
+              <th key={mode} colSpan={3} className="num">
+                <ModeBadge mode={mode} short />
+              </th>
+            ))}
+          </tr>
+          <tr>
+            {MODES.map((mode) => (
+              <Fragment key={mode}>
+                <th className="num">settled</th>
+                <th className="num">failed</th>
+                <th className="num">net</th>
+              </Fragment>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.day}>
+              <td>{row.day}</td>
+              {MODES.map((mode) => (
+                <Fragment key={mode}>
+                  <td className="num">{row[mode].settled}</td>
+                  <td className="num">{row[mode].aborted + row[mode].unwound}</td>
+                  <td className={`num mode-cell--${mode}`}>{row[mode].realised.net}</td>
+                </Fragment>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function ProfitAndLoss({ read }: { read: TradeDay }) {
   const live = read.cycles.some((cycle) => cycle.mode === "live");
   const allTime = read.all_time;
   return (
     <Panel title="Profit and loss" span={6} tone="ledger">
       <Group label={`Realised on ${read.day}`}>
-        <Facts
-          tight
-          rows={[
-            ["gains", read.realised.gains],
-            ["losses", read.realised.losses],
-            ["net", read.realised.net],
-          ]}
-        />
+        <ModeSplit render={(mode) => <Facts tight rows={realisedRows(read.realised[mode])} />} />
       </Group>
       <Group label="Authoritative margin, now">
         <BudgetLedger />
       </Group>
       <Group label="Realised, all time">
-        {allTime.realised === null ? (
-          <p className="error">the totals across days do not fit the money type</p>
-        ) : (
-          <Facts
-            tight
-            rows={[
-              ["gains", allTime.realised.gains],
-              ["losses", allTime.realised.losses],
-              ["net", allTime.realised.net],
-              [
-                "across",
-                allTime.first_day === null
-                  ? "no journal day yet"
-                  : `${allTime.days} journal ${allTime.days === 1 ? "day" : "days"} since ${allTime.first_day}`,
-              ],
-              ["boxes", `${allTime.boxes} sent · ${allTime.established} established · ${allTime.settled} settled`],
-              ["failed", `${allTime.aborted} aborted flat · ${allTime.unwound} unwound`],
-            ]}
-          />
-        )}
+        <ModeSplit render={(mode) => <AllTimeTotals totals={allTime[mode]} />} />
+        <Facts
+          tight
+          rows={[
+            [
+              "across",
+              allTime.first_day === null
+                ? "no journal day yet"
+                : `${allTime.days} journal ${allTime.days === 1 ? "day" : "days"} since ${allTime.first_day}`,
+            ],
+          ]}
+        />
         {allTime.unreadable.map((damage) => (
           <p key={damage} className="error">
             not counted: {damage}
@@ -165,40 +234,11 @@ export function ProfitAndLoss({ read }: { read: TradeDay }) {
         ))}
         <p className="muted">
           Read from every execution journal, which is never deleted. A box carried across days
-          counts once, on the day it settled.
+          counts once, on the day it settled. Paper and live are never added together.
         </p>
       </Group>
       <Group label="Realised, per day">
-        {allTime.by_day.length === 0 ? (
-          <p className="muted">no journal day yet</p>
-        ) : (
-          <div className="box-table-wrap">
-            <table className="box-table">
-                <thead>
-                  <tr>
-                    <th>day</th>
-                    <th className="num">settled</th>
-                    <th className="num">failed</th>
-                    <th className="num">gains</th>
-                    <th className="num">losses</th>
-                    <th className="num">net</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {allTime.by_day.map((row) => (
-                    <tr key={row.day}>
-                      <td>{row.day}</td>
-                      <td className="num">{row.settled}</td>
-                      <td className="num">{row.aborted + row.unwound}</td>
-                      <td className="num">{row.realised.gains}</td>
-                      <td className="num">{row.realised.losses}</td>
-                      <td className="num">{row.realised.net}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-          </div>
-        )}
+        <PerDay rows={allTime.by_day} />
       </Group>
       <Group label="Box versus broker">
         <p className="muted">

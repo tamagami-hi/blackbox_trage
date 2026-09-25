@@ -14,6 +14,18 @@ export interface ResidualBoxView {
   requested: boolean;
 }
 
+export interface ModeView {
+  sent: number;
+  established: number;
+  settled: number;
+  aborted: number;
+  unwound: number;
+  open: number;
+  realised_gains: string | null;
+  realised_losses: string | null;
+  realised_net: string | null;
+}
+
 export interface ExecutionView {
   recovered: boolean;
   recovery_failed: string | null;
@@ -23,8 +35,8 @@ export interface ExecutionView {
   torn_tail: string | null;
   discarded_bytes: number;
   committed_margin: string | null;
-  realised_gains: string;
-  realised_losses: string;
+  paper: ModeView;
+  live: ModeView;
   entries_accepted: number;
   entries_established: number;
   entries_aborted: number;
@@ -32,6 +44,8 @@ export interface ExecutionView {
   fastest_round_trip_ms: number | null;
   entries_refused_duplicate: number;
   entries_refused_exact_margin: number;
+  entries_refused_quote: number;
+  exits_refused_quote: number;
   exits_accepted: number;
   exits_settled: number;
   exits_refused_unknown: number;

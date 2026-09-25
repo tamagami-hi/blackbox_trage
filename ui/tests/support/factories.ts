@@ -4,6 +4,8 @@ import type {
   EngineEvent,
   EvaluationView,
   ExecutionView,
+  ModeDay,
+  ModeView,
   WatcherView,
   ProfilesView,
   TariffsView,
@@ -179,7 +181,9 @@ export function watcherView(overrides: Partial<WatcherView> = {}): WatcherView {
     in_flight_margin: "0.00",
     duplicate_in_flight: 0,
     duplicate_underlying_held: 0,
+    duplicate_refuted: 0,
     exits_held: 0,
+    exits_refuted: 0,
     depth_thinned: 0,
     depth_pad_percent: 10,
     minimum_hold_ms: 2000,
@@ -421,6 +425,21 @@ export function switches(): SwitchView[] {
   return (Object.keys(SWITCH_LABELS) as SwitchKey[]).map((key) => toggle(key));
 }
 
+export function modeView(overrides: Partial<ModeView> = {}): ModeView {
+  return {
+    sent: 0,
+    established: 0,
+    settled: 0,
+    aborted: 0,
+    unwound: 0,
+    open: 0,
+    realised_gains: "0.00",
+    realised_losses: "0.00",
+    realised_net: "0.00",
+    ...overrides,
+  };
+}
+
 export function executionView(overrides: Partial<ExecutionView> = {}): ExecutionView {
   return {
     recovered: true,
@@ -431,8 +450,8 @@ export function executionView(overrides: Partial<ExecutionView> = {}): Execution
     torn_tail: null,
     discarded_bytes: 0,
     committed_margin: "0.00",
-    realised_gains: "0.00",
-    realised_losses: "0.00",
+    paper: modeView(),
+    live: modeView(),
     entries_accepted: 0,
     entries_established: 0,
     entries_aborted: 0,
@@ -440,6 +459,8 @@ export function executionView(overrides: Partial<ExecutionView> = {}): Execution
     fastest_round_trip_ms: null,
     entries_refused_duplicate: 0,
     entries_refused_exact_margin: 0,
+    entries_refused_quote: 0,
+    exits_refused_quote: 0,
     exits_accepted: 0,
     exits_settled: 0,
     exits_refused_unknown: 0,
@@ -675,6 +696,15 @@ export function tradeCycle(overrides: Partial<TradeCycle> = {}): TradeCycle {
   };
 }
 
+export function emptyModeDay(): ModeDay {
+  return {
+    settled: 0,
+    aborted: 0,
+    unwound: 0,
+    realised: { gains: "0.00", losses: "0.00", net: "0.00" },
+  };
+}
+
 export function tradeDay(overrides: Partial<TradeDay> = {}): TradeDay {
   return {
     day: "2026-09-24",
@@ -683,30 +713,49 @@ export function tradeDay(overrides: Partial<TradeDay> = {}): TradeDay {
     torn_tail: null,
     damage: null,
     cycles: [tradeCycle()],
-    realised: { gains: "1676.01", losses: "0.00", net: "1676.01" },
+    realised: {
+      paper: { gains: "1676.01", losses: "0.00", net: "1676.01" },
+      live: { gains: "0.00", losses: "0.00", net: "0.00" },
+    },
     all_time: {
       days: 2,
       first_day: "2026-09-23",
-      boxes: 3,
-      established: 2,
-      settled: 2,
-      aborted: 1,
-      unwound: 0,
-      realised: { gains: "2976.01", losses: "450.00", net: "2526.01" },
+      paper: {
+        boxes: 2,
+        established: 1,
+        settled: 1,
+        aborted: 1,
+        unwound: 0,
+        realised: { gains: "1676.01", losses: "0.00", net: "1676.01" },
+      },
+      live: {
+        boxes: 1,
+        established: 1,
+        settled: 1,
+        aborted: 0,
+        unwound: 0,
+        realised: { gains: "1300.00", losses: "450.00", net: "850.00" },
+      },
       by_day: [
         {
           day: "2026-09-24",
-          settled: 1,
-          aborted: 0,
-          unwound: 0,
-          realised: { gains: "1676.01", losses: "0.00", net: "1676.01" },
+          paper: {
+            settled: 1,
+            aborted: 0,
+            unwound: 0,
+            realised: { gains: "1676.01", losses: "0.00", net: "1676.01" },
+          },
+          live: emptyModeDay(),
         },
         {
           day: "2026-09-23",
-          settled: 1,
-          aborted: 1,
-          unwound: 0,
-          realised: { gains: "1300.00", losses: "450.00", net: "850.00" },
+          paper: { ...emptyModeDay(), aborted: 1 },
+          live: {
+            settled: 1,
+            aborted: 0,
+            unwound: 0,
+            realised: { gains: "1300.00", losses: "450.00", net: "850.00" },
+          },
         },
       ],
       unreadable: [],

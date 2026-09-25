@@ -1,7 +1,9 @@
 use super::*;
 use crate::control::profiles::OrderType;
 use crate::dhan_api::orders::request::{MAX_CORRELATION_CHARS, check_correlation};
-use crate::execution::orders::{BoxIdentity, EntryOrder, EntryProposal, ExitOrder, MarginHold};
+use crate::execution::orders::{
+    BoxIdentity, EntryOrder, EntryProposal, ExitOrder, MarginHold, Pricing, Quoting,
+};
 use crate::execution::records::{BoxPhase, MarginBasis, correlation};
 use crate::execution::support::{QUANTITY, SECURITY_IDS, leg_intent, long_legs, settings, units};
 use crate::strategy::box_math::{
@@ -56,6 +58,12 @@ fn order(direction: Direction) -> EntryOrder {
         card: DHAN_NSE_OPTIONS,
         profile_revision: Some(3),
         tick_at: None,
+        quoting: Quoting {
+            tick_size_units: quotes[0].terms.tick_size_units,
+            pricing: Pricing::Depth { pad_percent: 0 },
+            generation: 1,
+            book_revisions: [0; BOX_LEGS],
+        },
     }
 }
 
@@ -157,6 +165,8 @@ fn closing_order(reason: ExitReason) -> ExitOrder {
         realisable_net: Money::from_rupees(1_200),
         card: crate::strategy::fees::DHAN_NSE_OPTIONS,
         order_type: crate::execution::plan::exit_order_type(reason, OrderType::Limit, false),
+        aggressive_limit_ticks: 0,
+        basis: crate::strategy::fixtures::exit_basis(),
     }
 }
 
@@ -235,5 +245,32 @@ fn an_aggressive_limit_gives_the_walked_price_room_and_a_plain_limit_does_not() 
     assert_eq!(
         priced_limit(walked, Side::Buy, OrderType::AggressiveLimit, 3, 0),
         None
+    );
+}
+
+#[test]
+fn each_failed_unwind_attempt_prices_a_tick_deeper_and_the_first_takes_the_book() {
+    let bid = Price::from_units(655_000).expect("the 6.55 bid seen for 57100");
+    let tick = 5_000;
+    assert_eq!(escalated(bid, Side::Sell, tick, 1), Some(bid));
+    assert_eq!(
+        escalated(bid, Side::Sell, tick, 12).map(Price::units),
+        Some(600_000),
+        "the twelfth attempt reaches the 6.00 that filled after 72 identical 6.55 sells"
+    );
+    assert_eq!(
+        escalated(bid, Side::Buy, tick, 3).map(Price::units),
+        Some(665_000),
+        "a buy pays up"
+    );
+    assert_eq!(
+        escalated(bid, Side::Sell, tick, 500).map(Price::units),
+        Some(tick),
+        "a sell is never priced below one tick"
+    );
+    assert_eq!(
+        escalated(bid, Side::Sell, 0, 9),
+        Some(bid),
+        "with no known tick the price is left alone"
     );
 }

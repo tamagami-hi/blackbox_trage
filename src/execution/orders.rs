@@ -6,9 +6,10 @@ use crate::control::profiles::{ExecutionSettings, OrderType};
 use crate::dhan_api::feed_packets::Depth;
 use crate::dhan_api::orders::updates::OrderUpdate;
 use crate::margin::admission::Reservations;
+use crate::market_data::contract::ContractTerms;
 use crate::strategy::box_math::{
-    BOX_LEGS, ClosingLeg, Direction, EntryBudgets, EntryEconomics, ExitReason, LegQuote, OpenBox,
-    Role,
+    BOX_LEGS, ClosingLeg, Direction, EntryBudgets, EntryEconomics, ExitPolicy, ExitReason, Forced,
+    LegQuote, OpenBox, Role,
 };
 use crate::strategy::depth::Side;
 use crate::strategy::fees::{RateCard, RateCardVersion};
@@ -98,6 +99,20 @@ impl EntryProposal {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Pricing {
+    Touch,
+    Depth { pad_percent: u32 },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Quoting {
+    pub(crate) tick_size_units: i64,
+    pub(crate) pricing: Pricing,
+    pub(crate) generation: u32,
+    pub(crate) book_revisions: [u64; BOX_LEGS],
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct EntryOrder {
     pub(crate) proposal: EntryProposal,
@@ -107,6 +122,58 @@ pub(crate) struct EntryOrder {
     pub(crate) card: RateCard,
     pub(crate) profile_revision: Option<u64>,
     pub(crate) tick_at: Option<std::time::Instant>,
+    pub(crate) quoting: Quoting,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Refutation {
+    pub(crate) security_ids: [i32; BOX_LEGS],
+    pub(crate) direction: Direction,
+    pub(crate) generation: u32,
+    pub(crate) stale: [Option<u64>; BOX_LEGS],
+}
+
+impl Refutation {
+    pub(crate) fn still_holds(
+        &self,
+        security_ids: [i32; BOX_LEGS],
+        direction: Direction,
+        generation: u32,
+        revisions: [u64; BOX_LEGS],
+    ) -> bool {
+        self.security_ids == security_ids
+            && self.direction == direction
+            && self.generation == generation
+            && self
+                .stale
+                .iter()
+                .zip(revisions)
+                .all(|(stale, now)| stale.is_none_or(|at| at == now))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Refused {
+    Entry,
+    Exit,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct QuoteRefusal {
+    pub(crate) box_key: String,
+    pub(crate) refused: Refused,
+    pub(crate) refutation: Refutation,
+    pub(crate) detail: String,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ExitBasis {
+    pub(crate) position: OpenBox,
+    pub(crate) policy: ExitPolicy,
+    pub(crate) forced: Forced,
+    pub(crate) terms: [ContractTerms; BOX_LEGS],
+    pub(crate) generation: u32,
+    pub(crate) book_revisions: [u64; BOX_LEGS],
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -118,6 +185,7 @@ pub(crate) struct UnwindLeg {
     pub(crate) limit: Option<Price>,
     pub(crate) reference_turnover: Money,
     pub(crate) depth: Depth,
+    pub(crate) tick_units: i64,
 }
 
 #[derive(Clone, Debug)]
@@ -141,6 +209,8 @@ pub(crate) struct ExitOrder {
     pub(crate) realisable_net: Money,
     pub(crate) card: RateCard,
     pub(crate) order_type: OrderType,
+    pub(crate) aggressive_limit_ticks: u32,
+    pub(crate) basis: ExitBasis,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -151,10 +221,17 @@ pub(crate) struct RetryLeg {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RetryCheck {
+    pub(crate) held: super::share::UnconfirmedBox,
+    pub(crate) retry_percent: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct RetryOrder {
     pub(crate) intent: Arc<str>,
     pub(crate) attempt: u32,
     pub(crate) legs: [Option<RetryLeg>; BOX_LEGS],
+    pub(crate) check: RetryCheck,
 }
 
 #[derive(Clone, Debug)]
@@ -168,6 +245,7 @@ pub(crate) enum Command {
     Rewind(Arc<str>),
     Retry(Box<RetryOrder>),
     MarginRefused(Box<MarginRefusal>),
+    QuoteRefused(Box<QuoteRefusal>),
 }
 
 impl Command {
@@ -182,6 +260,7 @@ impl Command {
             Self::Rewind(_) => "rewind",
             Self::Retry(_) => "retry",
             Self::MarginRefused(_) => "exact margin refusal",
+            Self::QuoteRefused(_) => "quote refusal",
         }
     }
 
@@ -195,6 +274,7 @@ impl Command {
             Self::Verify(intent) | Self::Rewind(intent) => intent,
             Self::Retry(order) => &order.intent,
             Self::MarginRefused(refusal) => &refusal.box_key,
+            Self::QuoteRefused(refusal) => &refusal.box_key,
         }
     }
 }
@@ -234,6 +314,7 @@ pub(crate) struct Exposure {
     pub(crate) realised_log: Vec<(i64, Money)>,
     pub(crate) live_held: Option<Money>,
     pub(crate) reservations: Arc<Reservations>,
+    pub(crate) refuted: Vec<Refutation>,
 }
 
 impl Exposure {
@@ -245,6 +326,18 @@ impl Exposure {
         self.live_keys
             .iter()
             .any(|key| super::line::names_underlying(key, symbol))
+    }
+
+    pub(crate) fn refutes(
+        &self,
+        security_ids: [i32; BOX_LEGS],
+        direction: Direction,
+        generation: u32,
+        revisions: [u64; BOX_LEGS],
+    ) -> bool {
+        self.refuted
+            .iter()
+            .any(|held| held.still_holds(security_ids, direction, generation, revisions))
     }
 
     pub(crate) fn exposed(&self) -> bool {

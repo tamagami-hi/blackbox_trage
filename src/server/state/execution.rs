@@ -11,6 +11,7 @@ use crate::execution::executioner::ExecutionStats;
 use crate::execution::line::{CommandLine, Sent};
 use crate::execution::orders::{Command, ResidualBox};
 use crate::execution::recovery::{HeldBox, Recovery};
+use crate::execution::tally::ModeTally;
 use crate::telegram::{Notice, Topic};
 
 const PUBLISHED_HELD_BOXES: usize = 8;
@@ -34,6 +35,38 @@ pub(crate) struct ResidualBoxView {
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
+pub(crate) struct ModeView {
+    pub(crate) sent: usize,
+    pub(crate) established: usize,
+    pub(crate) settled: usize,
+    pub(crate) aborted: usize,
+    pub(crate) unwound: usize,
+    pub(crate) open: usize,
+    pub(crate) realised_gains: Option<String>,
+    pub(crate) realised_losses: Option<String>,
+    pub(crate) realised_net: Option<String>,
+}
+
+impl ModeView {
+    pub(crate) fn of(tally: &ModeTally) -> Self {
+        let ledger = tally.realised;
+        Self {
+            sent: tally.sent,
+            established: tally.established,
+            settled: tally.settled,
+            aborted: tally.aborted,
+            unwound: tally.unwound,
+            open: tally.open,
+            realised_gains: ledger.map(|ledger| rupee_string(ledger.realised_gains.units())),
+            realised_losses: ledger.map(|ledger| rupee_string(ledger.realised_losses.units())),
+            realised_net: ledger
+                .and_then(|ledger| ledger.realised_gains.sub(ledger.realised_losses))
+                .map(|net| rupee_string(net.units())),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
 pub(crate) struct ExecutionView {
     pub(crate) recovered: bool,
     pub(crate) recovery_failed: Option<String>,
@@ -43,8 +76,8 @@ pub(crate) struct ExecutionView {
     pub(crate) torn_tail: Option<String>,
     pub(crate) discarded_bytes: u64,
     pub(crate) committed_margin: Option<String>,
-    pub(crate) realised_gains: String,
-    pub(crate) realised_losses: String,
+    pub(crate) paper: ModeView,
+    pub(crate) live: ModeView,
     pub(crate) entries_accepted: u64,
     pub(crate) entries_established: u64,
     pub(crate) entries_aborted: u64,
@@ -52,6 +85,8 @@ pub(crate) struct ExecutionView {
     pub(crate) fastest_round_trip_ms: Option<i64>,
     pub(crate) entries_refused_duplicate: u64,
     pub(crate) entries_refused_exact_margin: u64,
+    pub(crate) entries_refused_quote: u64,
+    pub(crate) exits_refused_quote: u64,
     pub(crate) exits_accepted: u64,
     pub(crate) exits_settled: u64,
     pub(crate) exits_refused_unknown: u64,
@@ -287,6 +322,8 @@ impl EngineState {
             view.fastest_round_trip_ms = stats.fastest_round_trip_ms;
             view.entries_refused_duplicate = stats.entries_refused_duplicate;
             view.entries_refused_exact_margin = stats.entries_refused_exact_margin;
+            view.entries_refused_quote = stats.entries_refused_quote;
+            view.exits_refused_quote = stats.exits_refused_quote;
             view.exits_accepted = stats.exits_accepted;
             view.exits_settled = stats.exits_settled;
             view.exits_refused_unknown = stats.exits_refused_unknown;
@@ -294,8 +331,8 @@ impl EngineState {
             view.open_boxes = stats.open_boxes;
             view.unresolved_boxes = stats.unresolved_boxes;
             view.committed_margin = stats.committed.map(|total| rupee_string(total.units()));
-            view.realised_gains = rupee_string(stats.realised.realised_gains.units());
-            view.realised_losses = rupee_string(stats.realised.realised_losses.units());
+            view.paper = ModeView::of(&stats.by_mode.paper);
+            view.live = ModeView::of(&stats.by_mode.live);
         });
         self.execution_signal.notify_one();
     }

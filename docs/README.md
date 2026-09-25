@@ -32,6 +32,7 @@ handoff (§6h, §6i) carries the same facts in context.
 | [2026-09-25-first-live-box-mfsl.md](reports/2026-09-25-first-live-box-mfsl.md) | The first live box: Dhan's book, the four engine defects it exposed, and the fixes. |
 | [2026-09-25-cancelled-live-entries.md](reports/2026-09-25-cancelled-live-entries.md) | Two live entries the rewind cancelled, why the legs did not fill, and dispatching without waiting. |
 | [2026-09-25-live-boxes-legged-on-dead-strikes.md](reports/2026-09-25-live-boxes-legged-on-dead-strikes.md) | Eight live boxes that filled one strike and never the other: Dhan's books, the stale-quote pattern, the −₹3,024.05, and what would stop it. |
+| [2026-09-25-dhan-feed-probed-and-quote-confirmation.md](reports/2026-09-25-dhan-feed-probed-and-quote-confirmation.md) | Dhan's socket probed at 12 and 4,730 contracts against its REST quote, DAY versus IOC, and every order confirmed on Dhan's quote. |
 
 ## arbitrage-engine/ — reference only
 

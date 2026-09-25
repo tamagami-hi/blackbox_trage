@@ -352,6 +352,70 @@ fn a_proposal_names_its_four_contracts_in_role_order_and_carries_a_box_id() {
 }
 
 #[test]
+fn a_box_dhans_quote_refuted_gives_way_to_the_next_best_until_its_disputed_book_moves() {
+    let snapshot = snapshot_with(7, 500, &box_ladder);
+    let selector = planned(&snapshot, ScanBand::Three);
+    let plan = selector.plan().expect("a plan");
+    let settings = config(ScanBand::Three, true, -1_000_000);
+    let pass = |live: &crate::execution::orders::Exposure| {
+        let mut admission = primed_admission(&snapshot, plan, &settings);
+        evaluate(
+            &snapshot,
+            plan,
+            &settings,
+            &mut Scratch::default(),
+            &mut admission.state(),
+            live,
+            1_000,
+        )
+    };
+    let first = pass(&nothing_live());
+    let best = first.proposals.first().expect("a proposal").clone();
+    let revisions = best.legs_at.map(|at| {
+        snapshot
+            .contract(at)
+            .map_or(0, |contract| contract.book_revision)
+    });
+    let refuted_on = |stale: [Option<u64>; BOX_LEGS]| crate::execution::orders::Exposure {
+        refuted: vec![crate::execution::orders::Refutation {
+            security_ids: best.contract_ids,
+            direction: best.direction,
+            generation: snapshot.generation,
+            stale,
+        }],
+        ..nothing_live()
+    };
+
+    let held_back = pass(&refuted_on([
+        None,
+        Some(revisions[1]),
+        Some(revisions[2]),
+        None,
+    ]));
+    assert_eq!(held_back.duplication.refuted, 1);
+    assert!(
+        held_back
+            .proposals
+            .iter()
+            .all(|proposal| proposal.box_id() != best.box_id()),
+        "the refuted box is not proposed again on the same book"
+    );
+    assert_eq!(
+        held_back.proposals.len(),
+        1,
+        "the next best box is proposed instead"
+    );
+
+    let moved = pass(&refuted_on([None, Some(revisions[1] + 1), None, None]));
+    assert_eq!(moved.duplication.refuted, 0);
+    assert_eq!(
+        moved.proposals.first().map(Candidate::box_id),
+        Some(best.box_id()),
+        "a new book on a disputed leg earns the box a fresh look"
+    );
+}
+
+#[test]
 fn one_proposal_per_underlying_is_the_best_expected_net() {
     let snapshot = snapshot_with(7, 500, &box_ladder);
     let selector = planned(&snapshot, ScanBand::Three);

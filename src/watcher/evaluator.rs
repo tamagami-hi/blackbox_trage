@@ -5,7 +5,7 @@ use super::pairs::{pair_contract_ids, pair_leg_indices, pair_legs, price_pair};
 use super::summaries::{Arm, StrikeSummary, summarise};
 use crate::control::profiles::Duplication;
 use crate::execution::line::InFlight;
-use crate::execution::orders::Exposure;
+use crate::execution::orders::{Exposure, Pricing};
 use crate::margin::admission::{Blocked, Headroom, MarginRead, Reservations};
 use crate::margin::budget::Budget;
 use crate::margin::filter::WindowGate;
@@ -195,6 +195,15 @@ pub(crate) fn evaluate(
                             continue;
                         };
                         let legs_at = pair_leg_indices(lower, upper);
+                        let revisions = legs_at.map(|at| {
+                            snapshot
+                                .contract(at)
+                                .map_or(0, |contract| contract.book_revision)
+                        });
+                        if live.refutes(contract_ids, *direction, snapshot.generation, revisions) {
+                            outcome.duplication.refuted += 1;
+                            continue;
+                        }
                         let Some(tick_size_units) = snapshot
                             .contract(legs_at[0])
                             .map(|contract| contract.terms.tick_size_units)
@@ -218,6 +227,12 @@ pub(crate) fn evaluate(
                             tick_size_units,
                             stock_option: underlying.stock_option,
                             rate_card_version: config.card.version,
+                            pricing: match authorising {
+                                Arm::TouchOnly => Pricing::Touch,
+                                Arm::DepthAware => Pricing::Depth {
+                                    pad_percent: config.depth_pad_percent,
+                                },
+                            },
                         };
                         if best
                             .as_ref()

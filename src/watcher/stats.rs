@@ -32,6 +32,7 @@ pub(crate) struct WatcherStats {
     pub(crate) in_flight_unwinds: usize,
     pub(crate) in_flight_margin: Option<Money>,
     pub(crate) exits_held: usize,
+    pub(crate) exits_refuted: usize,
     pub(crate) exits_waiting_hold: usize,
     pub(crate) exits_deferred_by_hold: usize,
     pub(crate) minimum_hold_ms: i64,

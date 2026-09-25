@@ -56,6 +56,7 @@ fn exit_signal(reason: ExitReason, stock_option: bool) -> ExitSignal {
         security_ids: [1, 2, 3, 4],
         tick_units: [5_000; BOX_LEGS],
         stock_option,
+        basis: crate::strategy::fixtures::exit_basis(),
     }
 }
 

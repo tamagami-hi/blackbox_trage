@@ -3,9 +3,10 @@ use anyhow::Result;
 use super::Executioner;
 use crate::dhan_api::orders::desk::Withdrawal;
 use crate::execution::driver::{EntryOutcome, finish_entry, finish_exit, finish_unwind, working};
-use crate::execution::orders::{EntryOrder, ExitOrder, UnwindOrder};
+use crate::execution::orders::{EntryOrder, ExitOrder, Refutation, UnwindOrder};
 use crate::execution::records::BoxPhase;
 use crate::execution::venue::Placer;
+use crate::strategy::box_math::BOX_LEGS;
 
 #[derive(Clone, Debug)]
 pub(super) enum Pending {
@@ -53,7 +54,7 @@ impl Executioner {
             Pending::Entry(order) => {
                 let outcome =
                     finish_entry(&mut self.journal, &mut self.book, intent, &order).await?;
-                self.entered(&order, outcome);
+                self.entered(intent, &order, outcome);
             }
             Pending::Exit(order) => {
                 if finish_exit(&mut self.journal, &mut self.book, intent, &order).await? {
@@ -85,7 +86,7 @@ impl Executioner {
         Ok(())
     }
 
-    pub(super) fn entered(&mut self, order: &EntryOrder, outcome: EntryOutcome) {
+    pub(super) fn entered(&mut self, intent: &str, order: &EntryOrder, outcome: EntryOutcome) {
         match outcome {
             EntryOutcome::Established => {
                 self.stats.entries_established += 1;
@@ -93,9 +94,31 @@ impl Executioner {
                     self.session.note_established(tick_at);
                 }
             }
-            EntryOutcome::Aborted { .. } => self.stats.entries_aborted += 1,
+            EntryOutcome::Aborted { .. } => {
+                self.stats.entries_aborted += 1;
+                self.refute_unfilled(intent, order);
+            }
             EntryOutcome::Missed => self.stats.entries_missed += 1,
         }
+    }
+
+    fn refute_unfilled(&mut self, intent: &str, order: &EntryOrder) {
+        let Some(held) = self.book.get(intent) else {
+            return;
+        };
+        let quantity = order.proposal.quantity.units();
+        let stale: [Option<u64>; BOX_LEGS] = std::array::from_fn(|at| {
+            (held.legs[at].filled_units < quantity).then_some(order.quoting.book_revisions[at])
+        });
+        if stale.iter().all(Option::is_none) {
+            return;
+        }
+        self.refute(Refutation {
+            security_ids: order.proposal.identity.security_ids,
+            direction: order.proposal.direction,
+            generation: order.quoting.generation,
+            stale,
+        });
     }
 
     pub(super) async fn verify(&mut self, intent: &str) -> Result<()> {

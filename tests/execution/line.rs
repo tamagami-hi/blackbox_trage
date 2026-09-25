@@ -36,6 +36,8 @@ fn exit(intent: &str) -> Command {
         realisable_net: Money::ZERO,
         card: DHAN_NSE_OPTIONS,
         order_type: crate::control::profiles::OrderType::Limit,
+        aggressive_limit_ticks: 0,
+        basis: crate::strategy::fixtures::exit_basis(),
     }))
 }
 

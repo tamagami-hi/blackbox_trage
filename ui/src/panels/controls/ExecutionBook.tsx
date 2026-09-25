@@ -3,7 +3,8 @@ import { api } from "../../api/client";
 import { Facts, Group, Panel } from "../../components/Panel";
 import { Pill } from "../../components/Pill";
 import { useEngine } from "../../stores/engine";
-import type { ExecutionView, HeldBoxView, ResidualBoxView } from "../../types/api";
+import { ModeSplit } from "../../components/Mode";
+import type { ExecutionView, HeldBoxView, ModeView, ResidualBoxView } from "../../types/api";
 import { FundsGroup } from "./FundsGroup";
 
 const legs = (units: number[]): string => units.join(" / ");
@@ -115,6 +116,8 @@ function Refusals({ view }: { view: ExecutionView }) {
       ["refused, day's orders spent", view.commands_refused_order_day],
       ["duplicate entries refused", view.entries_refused_duplicate],
       ["entries refused, exact margin over headroom", view.entries_refused_exact_margin],
+      ["entries refused, Dhan's quote did not confirm", view.entries_refused_quote],
+      ["exits held, Dhan's quote did not confirm them", view.exits_refused_quote],
       ["exits for an unknown box", view.exits_refused_unknown],
       ["unwinds for an unknown box", view.unwinds_refused_unknown],
     ] as [string, number][]
@@ -156,6 +159,23 @@ function BrokerUpdates({ view }: { view: ExecutionView }) {
   );
 }
 
+export function modeLedger(tally: ModeView): [string, string][] {
+  const unfit = "does not fit the money type";
+  return [
+    ["realised gains", tally.realised_gains ?? unfit],
+    ["realised losses", tally.realised_losses ?? unfit],
+    ["realised net", tally.realised_net ?? unfit],
+    [
+      "boxes",
+      `${tally.sent} sent · ${tally.established} established · ${tally.settled} settled`,
+    ],
+    [
+      "ended flat or still open",
+      `${tally.aborted} aborted · ${tally.unwound} unwound · ${tally.open} open or unresolved`,
+    ],
+  ];
+}
+
 function Ledger({ view }: { view: ExecutionView }) {
   return (
     <Group label="Today">
@@ -163,21 +183,27 @@ function Ledger({ view }: { view: ExecutionView }) {
         tight
         rows={[
           ["journal", `${view.day ?? "no day"} · ${view.journal_records} records`],
-          ["committed margin", view.committed_margin ?? "nothing held"],
-          ["realised gains", view.realised_gains],
-          ["realised losses", view.realised_losses],
-          [
-            "entries",
-            `${view.entries_accepted} accepted · ${view.entries_established} established · ${view.entries_aborted} aborted · ${view.entries_missed} missed after fill`,
-          ],
-          ["exits", `${view.exits_accepted} accepted · ${view.exits_settled} settled`],
-          [
-            "unwinds",
-            `${view.unwinds_requested} requested · ${view.unwinds_flattened} flat`,
-          ],
-          ["failures", String(view.failures)],
+          ["committed margin, both modes", view.committed_margin ?? "nothing held"],
         ]}
       />
+      <ModeSplit render={(mode) => <Facts tight rows={modeLedger(view[mode])} />} />
+      <Group label="Executioner commands this session, paper and live together">
+        <Facts
+          tight
+          rows={[
+            [
+              "entries",
+              `${view.entries_accepted} accepted · ${view.entries_established} established · ${view.entries_aborted} aborted · ${view.entries_missed} missed after fill`,
+            ],
+            ["exits", `${view.exits_accepted} accepted · ${view.exits_settled} settled`],
+            [
+              "unwinds",
+              `${view.unwinds_requested} requested · ${view.unwinds_flattened} flat`,
+            ],
+            ["failures", String(view.failures)],
+          ]}
+        />
+      </Group>
     </Group>
   );
 }

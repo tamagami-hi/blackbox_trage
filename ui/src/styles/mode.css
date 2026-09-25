@@ -1,0 +1,61 @@
+:root {
+  --paper: #39c5bb;
+}
+
+.mode-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.mode-badge--live {
+  color: var(--live);
+  background: color-mix(in srgb, var(--live) 14%, transparent);
+}
+
+.mode-badge--paper {
+  color: var(--paper);
+  background: color-mix(in srgb, var(--paper) 10%, transparent);
+  border-style: dashed;
+}
+
+.mode-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--gap);
+}
+
+.mode-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--mode-accent);
+  background: color-mix(in srgb, var(--mode-accent) 5%, transparent);
+}
+
+.mode-block--live {
+  --mode-accent: var(--live);
+}
+
+.mode-block--paper {
+  --mode-accent: var(--paper);
+}
+
+.mode-block > .mode-badge {
+  align-self: flex-start;
+}
+
+.mode-cell--live {
+  color: var(--live);
+}
+
+.mode-cell--paper {
+  color: var(--paper);
+}

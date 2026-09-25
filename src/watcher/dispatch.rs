@@ -5,7 +5,7 @@ use super::monitor::ExitSignal;
 use crate::control::profiles::ExecutionSettings;
 use crate::execution::line::{CommandLine, Sent};
 use crate::execution::orders::{
-    BoxIdentity, Command, EntryOrder, EntryProposal, ExitOrder, MarginHold, ProposedLeg,
+    BoxIdentity, Command, EntryOrder, EntryProposal, ExitOrder, MarginHold, ProposedLeg, Quoting,
     ResidualBox, UnwindLeg, UnwindOrder,
 };
 use crate::execution::plan::{exit_order_type, priced_limit};
@@ -82,6 +82,16 @@ impl Dispatch {
             card: self.card,
             profile_revision: self.profile_revision,
             tick_at: None,
+            quoting: Quoting {
+                tick_size_units: candidate.tick_size_units,
+                pricing: candidate.pricing,
+                generation: snapshot.generation,
+                book_revisions: candidate.legs_at.map(|at| {
+                    snapshot
+                        .contract(at)
+                        .map_or(0, |contract| contract.book_revision)
+                }),
+            },
         })
     }
 
@@ -117,6 +127,8 @@ impl Dispatch {
             realisable_net: signal.realisable_net,
             card: self.card,
             order_type,
+            aggressive_limit_ticks: self.execution.aggressive_limit_ticks,
+            basis: signal.basis,
         }
     }
 
@@ -168,6 +180,7 @@ impl Dispatch {
                 limit,
                 reference_turnover: turnover,
                 depth: contract.depth,
+                tick_units: contract.terms.tick_size_units,
             })
         });
         let legs = [legs[0]?, legs[1]?, legs[2]?, legs[3]?];

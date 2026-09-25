@@ -52,14 +52,14 @@ fn a_box_carried_into_the_next_day_is_counted_once_and_realised_where_it_settled
     assert_eq!(all.days, 2);
     assert_eq!(all.first_day.as_deref(), Some("2026-09-23"));
     assert_eq!(
-        all.boxes, 1,
+        all.paper.boxes, 1,
         "the carried copy is the same box, not a second one"
     );
-    assert_eq!(all.established, 1);
-    assert_eq!(all.settled, 1);
+    assert_eq!(all.paper.established, 1);
+    assert_eq!(all.paper.settled, 1);
     let net = exit_credit_units() - filled_debit_units() - CHARGES;
     assert_eq!(
-        all.realised.map(|realised| realised.net),
+        all.paper.realised.map(|realised| realised.net),
         Some(format_rupees(Money::from_units(net))),
         "the open day realised nothing, so the total is the settling day's alone"
     );
@@ -87,7 +87,7 @@ fn a_day_that_will_not_replay_is_named_rather_than_counted_as_nothing() {
     assert_eq!(all.days, 2);
     assert_eq!(all.unreadable.len(), 1);
     assert!(all.unreadable[0].starts_with("2026-09-22: "));
-    assert_eq!(all.settled, 1);
+    assert_eq!(all.paper.settled, 1);
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn no_journal_at_all_realises_zero_rather_than_nothing_known() {
     assert_eq!(all.days, 0);
     assert_eq!(all.first_day, None);
     assert_eq!(
-        all.realised.map(|realised| realised.net),
+        all.paper.realised.map(|realised| realised.net),
         Some("0.00".to_owned())
     );
 }
@@ -151,7 +151,13 @@ fn each_day_keeps_its_own_ledger_newest_first() {
     let days: Vec<(&str, usize, &str)> = all
         .by_day
         .iter()
-        .map(|row| (row.day.as_str(), row.settled, row.realised.net.as_str()))
+        .map(|row| {
+            (
+                row.day.as_str(),
+                row.paper.settled,
+                row.paper.realised.net.as_str(),
+            )
+        })
         .collect();
     let net = format_rupees(Money::from_units(
         exit_credit_units() - filled_debit_units() - CHARGES,
@@ -160,5 +166,42 @@ fn each_day_keeps_its_own_ledger_newest_first() {
         days,
         vec![("2026-09-24", 1, net.as_str()), ("2026-09-23", 0, "0.00")],
         "the carried box settles on the second day and only there"
+    );
+}
+
+#[test]
+fn a_live_day_is_totalled_apart_from_paper_and_never_mixed_into_it() {
+    let mut records = settled_box();
+    if let Some(Event::EntryIntent(intent)) = records.first_mut().map(|first| &mut first.event) {
+        intent.mode = Mode::Live;
+    }
+    let day = of_day(&framed(&records));
+
+    let all = fold([("2026-09-25", &day)]);
+
+    let net = format_rupees(Money::from_units(
+        exit_credit_units() - filled_debit_units() - CHARGES,
+    ));
+    assert_eq!(all.live.settled, 1);
+    assert_eq!(
+        all.live
+            .realised
+            .as_ref()
+            .map(|realised| realised.net.as_str()),
+        Some(net.as_str())
+    );
+    assert_eq!(all.paper.boxes, 0);
+    assert_eq!(
+        all.paper.realised.map(|realised| realised.net),
+        Some("0.00".to_owned())
+    );
+    let row = all.by_day.first().expect("one day");
+    assert_eq!(
+        (row.live.settled, row.live.realised.net.as_str()),
+        (1, net.as_str())
+    );
+    assert_eq!(
+        (row.paper.settled, row.paper.realised.net.as_str()),
+        (0, "0.00")
     );
 }

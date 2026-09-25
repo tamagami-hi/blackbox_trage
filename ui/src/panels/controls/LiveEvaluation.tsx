@@ -101,7 +101,15 @@ function InFlight({ watcher }: { watcher: WatcherView }) {
             "proposals held back, underlying already holds a box",
             String(watcher.duplicate_underlying_held),
           ],
+          [
+            "boxes held back, Dhan's quote refuted them and their book has not moved",
+            String(watcher.duplicate_refuted),
+          ],
           ["exit signals held back as already sent", String(watcher.exits_held)],
+          [
+            "exit signals held back, Dhan's quote refuted them and their book has not moved",
+            String(watcher.exits_refuted),
+          ],
           ["commands dropped on a full queue", String(watcher.commands_dropped)],
         ]}
       />

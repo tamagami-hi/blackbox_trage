@@ -75,23 +75,34 @@ export interface Realised {
   net: string;
 }
 
-export interface DayLedger {
-  day: string;
+export interface ByMode<T> {
+  paper: T;
+  live: T;
+}
+
+export interface ModeDay {
   settled: number;
   aborted: number;
   unwound: number;
   realised: Realised;
 }
 
-export interface AllTime {
-  days: number;
-  first_day: string | null;
+export interface DayLedger extends ByMode<ModeDay> {
+  day: string;
+}
+
+export interface ModeTotals {
   boxes: number;
   established: number;
   settled: number;
   aborted: number;
   unwound: number;
   realised: Realised | null;
+}
+
+export interface AllTime extends ByMode<ModeTotals> {
+  days: number;
+  first_day: string | null;
   by_day: DayLedger[];
   unreadable: string[];
 }
@@ -103,7 +114,7 @@ export interface TradeDay {
   torn_tail: string | null;
   damage: string | null;
   cycles: TradeCycle[];
-  realised: Realised;
+  realised: ByMode<Realised>;
   all_time: AllTime;
   postbacks: PostbackDay;
 }

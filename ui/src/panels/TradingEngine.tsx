@@ -6,7 +6,9 @@ import { rupeesOf } from "../components/Field";
 import { formatInteger } from "../components/Value";
 import { useEngine } from "../stores/engine";
 import { BudgetLedger } from "./BudgetLedger";
-import type { ExecutionView, MissedView, StageView, WatcherView } from "../types/api";
+import { ModeSplit } from "../components/Mode";
+import type { TradeMode } from "../components/Mode";
+import type { MissedView, ModeView, StageView, WatcherView } from "../types/api";
 import type { SavedProfile } from "../types/profile";
 
 type Row = [string, string];
@@ -60,44 +62,54 @@ export function configuration(profile: SavedProfile | null): Row[] {
   ];
 }
 
-export function successRate(execution: ExecutionView): string {
-  if (execution.entries_accepted === 0) {
+export function successRate(tally: ModeView): string {
+  if (tally.sent === 0) {
     return "no entry yet";
   }
-  const rate = (execution.entries_established / execution.entries_accepted) * 100;
-  return `${rate.toFixed(1)}%`;
+  return `${((tally.established / tally.sent) * 100).toFixed(1)}%`;
 }
 
-export function telemetry(
-  watcher: WatcherView,
-  execution: ExecutionView,
-  missed: MissedView,
-  mode: string,
-): Row[] {
+export function telemetry(watcher: WatcherView, missed: MissedView): Row[] {
   const depth = watcher.authorising_arm === "depth_aware";
   const evaluated = depth ? watcher.depth_evaluated : watcher.touch_evaluated;
   const qualified = depth ? watcher.depth_qualified : watcher.touch_qualified;
   return [
     ["watching", `${formatInteger(evaluated)} boxes, ${formatInteger(qualified)} qualified`],
-    ["open", formatInteger(execution.open_boxes)],
-    ["closed", formatInteger(execution.exits_settled + execution.unwinds_flattened)],
-    ["attempted", formatInteger(execution.entries_accepted)],
-    ["aborted", formatInteger(execution.entries_aborted)],
-    ["missed after fill", formatInteger(execution.entries_missed)],
-    ["partial", formatInteger(execution.unresolved_boxes + execution.awaiting_unwind)],
-    ["missed", formatInteger(missed.distinct)],
-    ["success rate", successRate(execution)],
-    ["box vs broker", mode === "live" ? "per fill" : "n/a in paper"],
+    ["missed by the depth arm", formatInteger(missed.distinct)],
   ];
 }
 
-export function gainVsMargin(execution: ExecutionView, budget: string): string {
+export function modeTelemetry(tally: ModeView, mode: TradeMode): Row[] {
+  return [
+    ["attempted", formatInteger(tally.sent)],
+    ["open or unresolved", formatInteger(tally.open)],
+    ["settled", formatInteger(tally.settled)],
+    ["aborted flat", formatInteger(tally.aborted)],
+    ["unwound flat", formatInteger(tally.unwound)],
+    ["success rate", successRate(tally)],
+    ["box vs broker", mode === "live" ? "per fill" : "n/a, no broker fills"],
+  ];
+}
+
+export function gainVsMargin(tally: ModeView, budget: string): string {
   const base = Number(budget);
   if (!Number.isFinite(base) || base <= 0) {
     return "no budget set";
   }
-  const net = Number(execution.realised_gains) - Number(execution.realised_losses);
-  return `${((net / base) * 100).toFixed(2)}%`;
+  if (tally.realised_net === null) {
+    return "does not fit the money type";
+  }
+  return `${((Number(tally.realised_net) / base) * 100).toFixed(2)}%`;
+}
+
+export function statement(tally: ModeView, budget: string): Row[] {
+  const unfit = "does not fit the money type";
+  return [
+    ["profit", tally.realised_gains ?? unfit],
+    ["loss", tally.realised_losses ?? unfit],
+    ["net", tally.realised_net ?? unfit],
+    ["gain vs margin", gainVsMargin(tally, budget)],
+  ];
 }
 
 export const TradingEngine = memo(function TradingEngine() {
@@ -144,21 +156,26 @@ export const TradingEngine = memo(function TradingEngine() {
         </section>
         <section>
           <Group label="Trade telemetry">
-            <Facts tight rows={telemetry(watcher, execution, missed, mode)} />
+            <Facts tight rows={telemetry(watcher, missed)} />
+            <ModeSplit
+              render={(tradeMode) => (
+                <Facts tight rows={modeTelemetry(execution[tradeMode], tradeMode)} />
+              )}
+            />
           </Group>
         </section>
         <section>
-          <Group label="P&L statement">
-            {[
-              ["overall profit", execution.realised_gains],
-              ["overall loss", execution.realised_losses],
-              ["gain vs margin", gainVsMargin(execution, watcher.base_budget)],
-            ].map(([label, value]) => (
-              <dl className="money" key={label}>
-                <dt>{label}</dt>
-                <dd className="lead">{value}</dd>
-              </dl>
-            ))}
+          <Group label="P&L statement, today's journal">
+            <ModeSplit
+              render={(tradeMode) =>
+                statement(execution[tradeMode], watcher.base_budget).map(([label, value]) => (
+                  <dl className="money" key={label}>
+                    <dt>{label}</dt>
+                    <dd className="lead">{value}</dd>
+                  </dl>
+                ))
+              }
+            />
           </Group>
           <Group label="Authoritative margin, now">
             <BudgetLedger />

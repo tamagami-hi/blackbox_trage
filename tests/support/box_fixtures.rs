@@ -109,3 +109,14 @@ pub(crate) fn reference_position() -> OpenBox {
         entry_charges_incurred: Money::from_rupees(300),
     }
 }
+
+pub(crate) fn exit_basis() -> crate::execution::orders::ExitBasis {
+    crate::execution::orders::ExitBasis {
+        position: reference_position(),
+        policy: reference_exit_policy(),
+        forced: crate::strategy::box_math::Forced::No,
+        terms: [terms(); BOX_LEGS],
+        generation: 1,
+        book_revisions: [0; BOX_LEGS],
+    }
+}

@@ -185,6 +185,8 @@ fn drain_order() -> crate::execution::orders::ExitOrder {
             OrderType::Limit,
             false,
         ),
+        aggressive_limit_ticks: 0,
+        basis: crate::strategy::fixtures::exit_basis(),
     }
 }
 

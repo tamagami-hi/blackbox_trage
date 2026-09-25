@@ -28,7 +28,7 @@ impl Executioner {
             enter(&mut self.journal, &mut self.book, &mut self.session, order).await?;
         self.collect_endings();
         match outcome {
-            Some(outcome) => self.entered(order, outcome),
+            Some(outcome) => self.entered(&identifier, order, outcome),
             None => {
                 self.pending
                     .insert(identifier.clone(), Pending::Entry(Box::new(order.clone())));

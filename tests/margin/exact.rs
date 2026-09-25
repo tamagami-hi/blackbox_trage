@@ -8,6 +8,7 @@ use crate::execution::walkthrough::order;
 #[derive(Default)]
 struct Scripted {
     asked: std::sync::Mutex<u32>,
+    quoted: std::sync::Mutex<u32>,
 }
 
 impl Measure for Scripted {
@@ -17,9 +18,18 @@ impl Measure for Scripted {
     }
 }
 
+impl Quote for Scripted {
+    fn quote(&self, _: [i32; BOX_LEGS]) -> BoxFuture<'_, Quoted> {
+        *self.quoted.lock().expect("unpoisoned") += 1;
+        let book = entry_book();
+        Box::pin(async move { Quoted::Depths(Box::new(std::array::from_fn(|at| book[at].depth))) })
+    }
+}
+
 fn admitted(headroom_rupees: i64) -> EntryOrder {
     let mut placed = order(&entry_book()).expect("the fixture prices");
     placed.margin.headroom = Some(Money::from_rupees(headroom_rupees));
+    placed.budgets.entry_gate = placed.proposal.expected_net;
     placed
 }
 
@@ -114,5 +124,10 @@ async fn the_stage_passes_every_command_on_in_order_and_prices_only_entries() {
         *scripted.asked.lock().expect("unpoisoned"),
         2,
         "only entries are priced"
+    );
+    assert_eq!(
+        *scripted.quoted.lock().expect("unpoisoned"),
+        2,
+        "every entry is confirmed on Dhan's quote before its margin is measured"
     );
 }

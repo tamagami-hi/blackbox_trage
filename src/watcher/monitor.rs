@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use crate::dhan_api::feed_packets::Depth;
+use crate::execution::orders::ExitBasis;
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::strategy::box_math::{
     BOX_LEGS, ClosingLeg, ExitPolicy, ExitReason, Forced, LegQuote, OpenBox, evaluate_exit,
@@ -43,6 +44,7 @@ pub(crate) struct ExitSignal {
     pub(crate) security_ids: [i32; BOX_LEGS],
     pub(crate) tick_units: [i64; BOX_LEGS],
     pub(crate) stock_option: bool,
+    pub(crate) basis: ExitBasis,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -127,6 +129,18 @@ pub(crate) fn monitor(
             security_ids: held.security_ids,
             tick_units: std::array::from_fn(|at| legs[at].terms.tick_size_units),
             stock_option: held.stock_option,
+            basis: ExitBasis {
+                position: held.position,
+                policy,
+                forced,
+                terms: std::array::from_fn(|at| legs[at].terms),
+                generation: snapshot.generation,
+                book_revisions: held.legs.map(|at| {
+                    snapshot
+                        .contract(at)
+                        .map_or(0, |contract| contract.book_revision)
+                }),
+            },
         });
     }
 

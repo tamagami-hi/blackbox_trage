@@ -40,7 +40,7 @@ pub(super) fn budgets() -> EntryBudgets {
     }
 }
 
-pub(super) fn exit_policy() -> ExitPolicy {
+pub(crate) fn exit_policy() -> ExitPolicy {
     ExitPolicy {
         convergence_floor: Money::from_rupees(500),
         convergence_fraction: Rate::new(25, 100),
@@ -81,7 +81,7 @@ pub(crate) fn entry_book() -> [LegQuote; BOX_LEGS] {
     ]
 }
 
-pub(super) fn closing_book() -> [LegQuote; BOX_LEGS] {
+pub(crate) fn closing_book() -> [LegQuote; BOX_LEGS] {
     [
         leg([353, 352], [354, 355], [60, 40]),
         leg([98, 97], [99, 100], [60, 40]),

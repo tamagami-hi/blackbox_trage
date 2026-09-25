@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { TradingEngine, gainVsMargin, successRate } from "../../src/panels/TradingEngine";
 import { resetEngine, useEngine } from "../../src/stores/engine";
-import { executionView, profilesView, snapshot } from "../support/factories";
+import { executionView, profilesView, snapshot, modeView } from "../support/factories";
 import type { SavedProfile } from "../../src/types/profile";
 
 const PROFILE = {
@@ -53,13 +53,16 @@ describe("the arbitrage engine panel", () => {
         snapshot: snapshot({
           profiles_view: profilesView({ active_name: "default", active_profile: PROFILE }),
           execution: executionView({
-            entries_accepted: 4,
-            entries_established: 3,
-            entries_aborted: 1,
-            open_boxes: 2,
-            exits_settled: 1,
-            realised_gains: "1676.01",
-            realised_losses: "120.00",
+            live: modeView({
+              sent: 4,
+              established: 3,
+              aborted: 1,
+              open: 2,
+              settled: 1,
+              realised_gains: "1676.01",
+              realised_losses: "120.00",
+              realised_net: "1556.01",
+            }),
           }),
         }),
       });
@@ -83,9 +86,31 @@ describe("the arbitrage engine panel", () => {
   });
 
   it("states the realised net against the budget, and refuses a missing budget", () => {
-    const execution = executionView({ realised_gains: "1500.00", realised_losses: "500.00" });
-    expect(gainVsMargin(execution, "500000.00")).toBe("0.20%");
-    expect(gainVsMargin(execution, "0")).toBe("no budget set");
-    expect(successRate(executionView({ entries_accepted: 0 }))).toBe("no entry yet");
+    const tally = modeView({ realised_gains: "1500.00", realised_losses: "500.00", realised_net: "1000.00" });
+    expect(gainVsMargin(tally, "500000.00")).toBe("0.20%");
+    expect(gainVsMargin(tally, "0")).toBe("no budget set");
+    expect(successRate(modeView({ sent: 0 }))).toBe("no entry yet");
+  });
+
+  it("keeps live and paper figures in their own marked blocks and never adds them", () => {
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          profiles_view: profilesView({ active_name: "default", active_profile: PROFILE }),
+          execution: executionView({
+            live: modeView({ sent: 1, realised_gains: "0.00", realised_losses: "3024.05", realised_net: "-3024.05" }),
+            paper: modeView({ sent: 40, realised_gains: "165000.00", realised_losses: "0.00", realised_net: "165000.00" }),
+          }),
+        }),
+      });
+    });
+    render(<TradingEngine />);
+
+    const liveStatement = screen.getAllByLabelText("LIVE · real money")[1] as HTMLElement;
+    const paperStatement = screen.getAllByLabelText("PAPER · simulated")[1] as HTMLElement;
+    expect(within(liveStatement).getByText("-3024.05")).toBeInTheDocument();
+    expect(within(liveStatement).queryByText("165000.00")).toBeNull();
+    expect(within(paperStatement).getAllByText("165000.00").length).toBeGreaterThan(0);
+    expect(screen.queryByText("161975.95"), "paper and live are never summed").toBeNull();
   });
 });

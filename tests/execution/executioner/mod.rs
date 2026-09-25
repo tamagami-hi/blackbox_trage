@@ -96,6 +96,11 @@ fn closing_order(intent: &str, position: &crate::strategy::box_math::OpenBox) ->
         realisable_net: economics.realisable_net,
         card: DHAN_NSE_OPTIONS,
         order_type: crate::control::profiles::OrderType::Limit,
+        aggressive_limit_ticks: 0,
+        basis: crate::execution::orders::ExitBasis {
+            position: *position,
+            ..crate::strategy::fixtures::exit_basis()
+        },
     }))
 }
 
@@ -387,6 +392,7 @@ fn unwind_for(residual: &crate::execution::orders::ResidualBox) -> Command {
             limit,
             reference_turnover: turnover,
             depth: quotes[at].depth,
+            tick_units: quotes[at].terms.tick_size_units,
         }
     });
     Command::Unwind(Box::new(crate::execution::orders::UnwindOrder {

@@ -18,6 +18,7 @@ pub(crate) mod retry;
 pub(crate) mod share;
 pub(crate) mod stats;
 pub(crate) mod synthetic;
+pub(crate) mod tally;
 pub(crate) mod throttle;
 pub(crate) mod venue;
 pub(crate) mod walkthrough;

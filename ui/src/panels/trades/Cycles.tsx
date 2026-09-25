@@ -4,6 +4,7 @@ import { formatClock, formatMillis } from "../../components/Value";
 import type { TradeCycle } from "../../types/api";
 import { CycleDetail } from "./CycleDetail";
 import { failure, group, heldMs } from "./tally";
+import { ModeBadge, modeOf } from "../../components/Mode";
 
 interface Column {
   heading: string;
@@ -40,7 +41,7 @@ function Box({ cycle }: { cycle: TradeCycle }) {
       <span className="box-sym">{cycle.symbol}</span>
       {cycle.lower_strike}/{cycle.upper_strike}
       <div className="box-dim">
-        {cycle.mode === "live" ? "LIVE" : "paper"} · {cycle.direction} · {cycle.expiry} ·{" "}
+        <ModeBadge mode={modeOf(cycle.mode)} short /> {cycle.direction} · {cycle.expiry} ·{" "}
         {cycle.quantity_units} units
       </div>
     </>

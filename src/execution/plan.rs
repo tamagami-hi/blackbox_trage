@@ -119,6 +119,17 @@ pub(crate) fn priced_limit(
     }
 }
 
+pub(crate) fn escalated(limit: Price, side: Side, tick_units: i64, attempt: u32) -> Option<Price> {
+    if tick_units <= 0 {
+        return Some(limit);
+    }
+    let room = i64::from(attempt.saturating_sub(1)).checked_mul(tick_units)?;
+    match side {
+        Side::Buy => Price::from_units(limit.units().checked_add(room)?),
+        Side::Sell => Price::from_units(limit.units().checked_sub(room)?.max(tick_units)),
+    }
+}
+
 #[cfg(test)]
 #[path = "../../tests/execution/plan.rs"]
 mod tests;

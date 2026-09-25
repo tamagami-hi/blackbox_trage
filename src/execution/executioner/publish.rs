@@ -32,6 +32,7 @@ impl Executioner {
         self.stats.journal_records = self.journal.written();
         self.stats.committed = committed.committed_total();
         self.stats.realised = self.book.realised();
+        self.stats.by_mode = crate::execution::tally::tallies_of(&self.book);
         self.stats.open_boxes = self.book.open().count();
         self.stats.unresolved_boxes = self.book.unresolved().count();
         self.stats.mode = self.session.mode();
@@ -92,6 +93,7 @@ impl Executioner {
                 .filter(|held| held.holds_margin() && held.entry.mode == Mode::Live)
                 .try_fold(Money::ZERO, |held, record| held.add(record.reserved)),
             reservations: Arc::new(committed),
+            refuted: self.refuted.iter().copied().collect(),
         };
         self.exposure.send_replace(Arc::new(exposure));
     }

@@ -41,7 +41,8 @@ impl Flight {
             | Command::Verify(_)
             | Command::Rewind(_)
             | Command::Retry(_)
-            | Command::MarginRefused(_) => Self::Untracked,
+            | Command::MarginRefused(_)
+            | Command::QuoteRefused(_) => Self::Untracked,
         }
     }
 }

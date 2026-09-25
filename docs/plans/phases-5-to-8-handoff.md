@@ -1420,6 +1420,36 @@ the thinner book, and its limit reaches as deep as that walk needs. The touch ar
 and is untouched, and paper still fills against the real book. Trade Controls shows the pad
 beside quantity awareness and how many strikes it left too thin in the latest pass.
 
+## 6j. Dhan's quote before every order, and paper apart from live, 2026-09-25
+
+The afternoon's live boxes legged on one strike each (reports/2026-09-25-live-boxes-legged-on-
+dead-strikes.md). Probes of Dhan's socket (reports/2026-09-25-dhan-feed-probed-and-quote-
+confirmation.md) found it accurate at 12 and at 4,730 contracts: 712 of 720 REST samples
+matched, the rest moments later. The engine's routing, snapshot copy and leg order were read
+again and hold. Whether the engine's book or Dhan's data diverges from the exchange in the
+same second is still open (§0a row 35).
+
+What is built:
+- **The pre-trade stage quotes Dhan** (`margin/confirm.rs`, `dhan_api/quotes.rs`) for every
+  entry, retry, unwind and exit, paper and live alike, on the Quote pacer. An entry is re-priced
+  with the evaluator's maths on Dhan's book and refused below its gate; a retry that no longer
+  holds its share rewinds; an unwind walks Dhan's bid, or its deepest level; an exit re-runs
+  `evaluate_exit`, and only a forced exit goes when the merit does not hold. An unreadable quote
+  refuses an entry or merit exit and leaves a forced exit or unwind on the feed's book.
+- **Refutations** (`orders::Refutation`): a refusal names the legs whose touch Dhan disputed,
+  with their `book_revision` and the feed generation; the executioner keeps the last 256 and
+  publishes them; the evaluator skips a refuted box and proposes the next best, and the
+  scheduler holds a refuted merit exit, until a disputed leg's book moves. An entry that aborts
+  with legs the exchange would not fill is refuted the same way.
+- **Unwind escalation** (`plan::escalated`): attempt n prices n − 1 ticks deeper, never below one
+  tick. MARKET is not used: Dhan converts it to a protected limit, and stock options may refuse it.
+- **Per-mode tallies** (`execution/tally.rs`, `collector/totals.rs`): the execution view carries
+  `paper` and `live`; the trade page's day, all-time and per-day totals are per mode; the mixed
+  `realised_gains` and `all_time.realised` are gone. The close notice splits them.
+
+Tradeoff: one quote a second serves every order kind, so a drain of ten boxes takes about ten
+seconds, and the entry path is a quote round trip slower.
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.

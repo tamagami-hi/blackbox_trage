@@ -5,8 +5,9 @@ use serde::Serialize;
 
 use super::history::{Cycle, cycles};
 use super::postbacks::{self, Postbacks};
-use super::totals::{self, AllTime, Realised};
+use super::totals::{self, AllTime, ByMode, Realised};
 use crate::execution::book::Book;
+use crate::execution::records::Mode;
 use crate::execution::{journal, postback};
 use crate::market::clock;
 use crate::storage::retention;
@@ -22,7 +23,7 @@ pub(crate) struct TradeDay {
     pub(crate) torn_tail: Option<String>,
     pub(crate) damage: Option<String>,
     pub(crate) cycles: Vec<Cycle>,
-    pub(crate) realised: Realised,
+    pub(crate) realised: ByMode<Realised>,
     pub(crate) all_time: AllTime,
     pub(crate) postbacks: Postbacks,
 }
@@ -51,7 +52,10 @@ fn execution(bytes: &[u8], into: &mut TradeDay) {
     match Book::replay(&replayed.records) {
         Ok(book) => {
             into.cycles = cycles(&replayed.records, &book);
-            into.realised = Realised::of(book.realised());
+            into.realised = ByMode {
+                paper: Realised::of_log(&book.realised_log_of(Mode::Paper)),
+                live: Realised::of_log(&book.realised_log_of(Mode::Live)),
+            };
         }
         Err(refusal) => {
             into.damage = Some(format!(

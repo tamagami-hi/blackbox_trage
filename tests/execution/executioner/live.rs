@@ -141,6 +141,13 @@ async fn a_leg_the_broker_rejects_stops_the_dispatch_and_withdraws_what_was_plac
     );
     let stats = bench.executioner.report().stats;
     assert_eq!(stats.entries_aborted, 1);
+    let refuted = bench.exposure.borrow_and_update().refuted.clone();
+    assert_eq!(
+        refuted.len(),
+        1,
+        "a box the exchange would not fill is held back until its unfilled legs' books move"
+    );
+    assert!(refuted[0].stale.iter().all(Option::is_some));
     let intent = bench
         .executioner
         .book

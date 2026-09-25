@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -10,7 +10,7 @@ use super::driver::Session;
 use super::fills::Trail;
 use super::journal::{Journal, Replay};
 use super::line::Ticketed;
-use super::orders::{Command, Exposure};
+use super::orders::{Command, Exposure, Refused, Refutation};
 use super::records::{Mode, Record};
 use super::recovery::{HeldBox, Recovery};
 pub(crate) use super::stats::{ExecutionReport, ExecutionStats};
@@ -28,6 +28,7 @@ mod retry;
 
 pub(crate) const COMMAND_CAPACITY: usize = 32;
 const PUBLISHED_RESIDUAL: usize = 8;
+const REFUTATIONS_KEPT: usize = 256;
 
 #[derive(Debug)]
 pub(crate) struct Executioner {
@@ -45,6 +46,7 @@ pub(crate) struct Executioner {
     rounds: BTreeMap<String, u32>,
     endings: BTreeMap<(String, usize), crate::execution::retry::Ending>,
     unpriced: Vec<(String, String)>,
+    refuted: VecDeque<Refutation>,
     processed: u64,
     stats: ExecutionStats,
     faults: Vec<String>,
@@ -107,6 +109,7 @@ impl Executioner {
             rounds: BTreeMap::new(),
             endings: BTreeMap::new(),
             unpriced: Vec::new(),
+            refuted: VecDeque::new(),
             processed: 0,
             stats,
             faults: Vec::new(),
@@ -175,6 +178,16 @@ impl Executioner {
             self.conclude(began, Ok(()));
             return;
         }
+        if let Command::QuoteRefused(refusal) = &command {
+            match refusal.refused {
+                Refused::Entry => self.stats.entries_refused_quote += 1,
+                Refused::Exit => self.stats.exits_refused_quote += 1,
+            }
+            eprintln!("{}", refusal.detail);
+            self.refute(refusal.refutation);
+            self.conclude(began, Ok(()));
+            return;
+        }
         if let Some(refusal) = self.refusal(&command) {
             eprintln!("{} for {}: {refusal}", command.label(), command.key());
             self.session.note_backend(began);
@@ -193,9 +206,19 @@ impl Executioner {
             Command::Verify(intent) => self.verify(&intent).await,
             Command::Rewind(intent) => self.rewind(&intent).await,
             Command::Retry(order) => self.retry_legs(&order).await,
-            Command::MarginRefused(_) => Ok(()),
+            Command::MarginRefused(_) | Command::QuoteRefused(_) => Ok(()),
         };
         self.conclude(began, outcome);
+    }
+
+    pub(super) fn refute(&mut self, refutation: Refutation) {
+        self.refuted.retain(|held| {
+            held.security_ids != refutation.security_ids || held.direction != refutation.direction
+        });
+        self.refuted.push_back(refutation);
+        while self.refuted.len() > REFUTATIONS_KEPT {
+            self.refuted.pop_front();
+        }
     }
 
     fn conclude(&mut self, began: std::time::Instant, outcome: Result<()>) {

@@ -4,6 +4,7 @@ use crate::market::session::{
     ENTRIES_CLOSE_LABEL, FEED_CLOSE_LABEL, MARKET_CLOSE_LABEL, RESET_LABEL,
 };
 use crate::market::{calendar, clock, session};
+use crate::server::state::execution::ModeView;
 use crate::server::state::{EngineState, EventKind};
 use crate::telegram::{Notice, Topic};
 
@@ -218,16 +219,32 @@ pub(crate) async fn report_unflat_reset(engine: &EngineState, day: &str) {
 fn summarise(engine: &EngineState) {
     let view = engine.snapshot().execution;
     Notice::info(Topic::Session, format!("the {MARKET_CLOSE_LABEL} close"))
-        .fact("mode", view.mode)
-        .fact("boxes established", view.entries_established)
-        .fact("closed", view.exits_settled)
-        .fact("aborted", view.entries_aborted)
+        .fact("mode at the close", view.mode)
+        .fact("LIVE boxes", mode_line(&view.live))
+        .fact("LIVE realised net", realised_line(&view.live))
+        .fact("paper boxes", mode_line(&view.paper))
+        .fact("paper realised net", realised_line(&view.paper))
         .fact("missed after fill", view.entries_missed)
-        .fact("unwound flat", view.unwinds_flattened)
-        .fact("realised gains", view.realised_gains)
-        .fact("realised losses", view.realised_losses)
         .fact("command failures", view.failures)
         .send();
+}
+
+fn mode_line(tally: &ModeView) -> String {
+    format!(
+        "{} sent · {} established · {} settled · {} aborted · {} unwound · {} open",
+        tally.sent, tally.established, tally.settled, tally.aborted, tally.unwound, tally.open
+    )
+}
+
+fn realised_line(tally: &ModeView) -> String {
+    match (
+        &tally.realised_net,
+        &tally.realised_gains,
+        &tally.realised_losses,
+    ) {
+        (Some(net), Some(gains), Some(losses)) => format!("{net} (+{gains} / -{losses})"),
+        _ => "does not fit the money type".to_owned(),
+    }
 }
 
 #[cfg(test)]

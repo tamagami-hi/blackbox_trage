@@ -8,6 +8,7 @@ pub(crate) mod instruments;
 pub(crate) mod order_stream;
 pub(crate) mod orders;
 pub(crate) mod pacing;
+pub(crate) mod quotes;
 pub(crate) mod usage;
 
 #[cfg(test)]

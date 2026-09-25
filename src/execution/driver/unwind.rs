@@ -7,6 +7,7 @@ use crate::dhan_api::orders::request::Kind;
 use crate::execution::book::Book;
 use crate::execution::journal::Journal;
 use crate::execution::orders::UnwindOrder;
+use crate::execution::plan::escalated;
 use crate::execution::records::{BoxPhase, Event, LegIntent, UnwindIntent, Unwound};
 use crate::strategy::box_math::{BOX_LEGS, net_debit, realised_net};
 use crate::strategy::fees::RateCard;
@@ -21,13 +22,19 @@ pub(crate) async fn unwind(
     let identifier = order.intent.to_string();
     let attempt = next_unwind_attempt(book, &identifier);
     let (validity, product) = terms_of(book, &identifier)?;
-    let legs: [LegIntent; BOX_LEGS] = std::array::from_fn(|at| LegIntent {
-        role: order.legs[at].role,
-        side: order.legs[at].side,
-        security_id: order.legs[at].security_id,
-        limit_units: order.legs[at].limit.map_or(0, Price::units),
-        quantity_units: order.legs[at].quantity_units,
-        reference_turnover_units: order.legs[at].reference_turnover.units(),
+    let legs: [LegIntent; BOX_LEGS] = std::array::from_fn(|at| {
+        let leg = &order.legs[at];
+        LegIntent {
+            role: leg.role,
+            side: leg.side,
+            security_id: leg.security_id,
+            limit_units: leg
+                .limit
+                .and_then(|limit| escalated(limit, leg.side, leg.tick_units, attempt))
+                .map_or(0, Price::units),
+            quantity_units: leg.quantity_units,
+            reference_turnover_units: leg.reference_turnover.units(),
+        }
     });
     let (buy_first, leg_gap) = entered_with(book, &identifier);
     commit(

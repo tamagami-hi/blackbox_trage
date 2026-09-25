@@ -13,10 +13,18 @@ use crate::strategy::money::{Money, format_rupees};
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DayTotals {
-    realised: Ledger,
     paper_log: Vec<(i64, Money)>,
     live_log: Vec<(i64, Money)>,
-    boxes: Vec<(String, BoxState, bool)>,
+    boxes: Vec<(String, BoxState, bool, Mode)>,
+}
+
+impl DayTotals {
+    fn log_of(&self, mode: Mode) -> &[(i64, Money)] {
+        match mode {
+            Mode::Paper => &self.paper_log,
+            Mode::Live => &self.live_log,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
@@ -34,14 +42,42 @@ impl Realised {
             net: ledger
                 .realised_gains
                 .sub(ledger.realised_losses)
-                .map_or_else(|| "does not fit".to_owned(), format_rupees),
+                .map_or_else(|| UNFIT.to_owned(), format_rupees),
+        }
+    }
+
+    pub(crate) fn of_log(log: &[(i64, Money)]) -> Self {
+        Ledger::of_since(log, i64::MIN).map_or_else(Self::unfit, Self::of)
+    }
+
+    fn unfit() -> Self {
+        Self {
+            gains: UNFIT.to_owned(),
+            losses: UNFIT.to_owned(),
+            net: UNFIT.to_owned(),
+        }
+    }
+}
+
+const UNFIT: &str = "does not fit";
+
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
+pub(crate) struct ByMode<T> {
+    pub(crate) paper: T,
+    pub(crate) live: T,
+}
+
+impl<T> ByMode<T> {
+    fn of(mut make: impl FnMut(Mode) -> T) -> Self {
+        Self {
+            paper: make(Mode::Paper),
+            live: make(Mode::Live),
         }
     }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
-pub(crate) struct DayLedger {
-    pub(crate) day: String,
+pub(crate) struct ModeDay {
     pub(crate) settled: usize,
     pub(crate) aborted: usize,
     pub(crate) unwound: usize,
@@ -49,15 +85,28 @@ pub(crate) struct DayLedger {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
-pub(crate) struct AllTime {
-    pub(crate) days: usize,
-    pub(crate) first_day: Option<String>,
+pub(crate) struct DayLedger {
+    pub(crate) day: String,
+    pub(crate) paper: ModeDay,
+    pub(crate) live: ModeDay,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
+pub(crate) struct ModeTotals {
     pub(crate) boxes: usize,
     pub(crate) established: usize,
     pub(crate) settled: usize,
     pub(crate) aborted: usize,
     pub(crate) unwound: usize,
     pub(crate) realised: Option<Realised>,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
+pub(crate) struct AllTime {
+    pub(crate) days: usize,
+    pub(crate) first_day: Option<String>,
+    pub(crate) paper: ModeTotals,
+    pub(crate) live: ModeTotals,
     pub(crate) by_day: Vec<DayLedger>,
     pub(crate) unreadable: Vec<String>,
 }
@@ -66,7 +115,6 @@ pub(crate) fn of_day(bytes: &[u8]) -> Result<DayTotals, String> {
     let replayed = journal::replay(bytes).map_err(|damage| damage.describe())?;
     let book = Book::replay(&replayed.records).map_err(|refusal| refusal.describe())?;
     Ok(DayTotals {
-        realised: book.realised(),
         paper_log: book.realised_log_of(Mode::Paper),
         live_log: book.realised_log_of(Mode::Live),
         boxes: book
@@ -76,19 +124,60 @@ pub(crate) fn of_day(bytes: &[u8]) -> Result<DayTotals, String> {
                     held.intent().to_owned(),
                     held.state,
                     held.position.is_some(),
+                    held.entry.mode,
                 )
             })
             .collect(),
     })
 }
 
+fn mode_day(totals: &DayTotals, mode: Mode) -> ModeDay {
+    let ended = |wanted: BoxState| {
+        totals
+            .boxes
+            .iter()
+            .filter(|(_, state, _, held)| *state == wanted && *held == mode)
+            .count()
+    };
+    ModeDay {
+        settled: ended(BoxState::Closed),
+        aborted: ended(BoxState::Aborted),
+        unwound: ended(BoxState::Unwound),
+        realised: Realised::of_log(totals.log_of(mode)),
+    }
+}
+
+fn mode_totals(
+    latest: &BTreeMap<&str, (BoxState, bool, Mode)>,
+    mode: Mode,
+    ledger: Option<Ledger>,
+) -> ModeTotals {
+    let mut totals = ModeTotals {
+        realised: ledger.map(Realised::of),
+        ..ModeTotals::default()
+    };
+    for (state, established, _) in latest.values().filter(|(_, _, held)| *held == mode) {
+        totals.boxes += 1;
+        totals.established += usize::from(*established);
+        match state {
+            BoxState::Closed => totals.settled += 1,
+            BoxState::Aborted => totals.aborted += 1,
+            BoxState::Unwound => totals.unwound += 1,
+            _ => {}
+        }
+    }
+    totals
+}
+
 pub(crate) fn fold<'day>(
     days: impl IntoIterator<Item = (&'day str, &'day Result<DayTotals, String>)>,
 ) -> AllTime {
     let mut outcome = AllTime::default();
-    let mut gains = Some(Money::ZERO);
-    let mut losses = Some(Money::ZERO);
-    let mut latest: BTreeMap<&str, (BoxState, bool)> = BTreeMap::new();
+    let mut ledgers = ByMode {
+        paper: Some(Ledger::default()),
+        live: Some(Ledger::default()),
+    };
+    let mut latest: BTreeMap<&str, (BoxState, bool, Mode)> = BTreeMap::new();
     for (day, totals) in days {
         outcome.days += 1;
         if outcome.first_day.is_none() {
@@ -101,44 +190,30 @@ pub(crate) fn fold<'day>(
                 continue;
             }
         };
-        let ended = |wanted: BoxState| {
-            totals
-                .boxes
-                .iter()
-                .filter(|(_, state, _)| *state == wanted)
-                .count()
-        };
+        let day_ledger = ByMode::of(|mode| mode_day(totals, mode));
         outcome.by_day.push(DayLedger {
             day: day.to_owned(),
-            settled: ended(BoxState::Closed),
-            aborted: ended(BoxState::Aborted),
-            unwound: ended(BoxState::Unwound),
-            realised: Realised::of(totals.realised),
+            paper: day_ledger.paper,
+            live: day_ledger.live,
         });
-        gains = gains.and_then(|sum| sum.add(totals.realised.realised_gains));
-        losses = losses.and_then(|sum| sum.add(totals.realised.realised_losses));
-        for (intent, state, established) in &totals.boxes {
-            let seen = latest.entry(intent.as_str()).or_insert((*state, false));
-            *seen = (*state, seen.1 || *established);
+        let add = |sum: Option<Ledger>, mode: Mode| {
+            sum.zip(Ledger::of_since(totals.log_of(mode), i64::MIN))
+                .and_then(|(sum, today)| sum.plus(today))
+        };
+        ledgers = ByMode {
+            paper: add(ledgers.paper, Mode::Paper),
+            live: add(ledgers.live, Mode::Live),
+        };
+        for (intent, state, established, mode) in &totals.boxes {
+            let seen = latest
+                .entry(intent.as_str())
+                .or_insert((*state, false, *mode));
+            *seen = (*state, seen.1 || *established, *mode);
         }
     }
     outcome.by_day.reverse();
-    outcome.boxes = latest.len();
-    for (state, established) in latest.values() {
-        outcome.established += usize::from(*established);
-        match state {
-            BoxState::Closed => outcome.settled += 1,
-            BoxState::Aborted => outcome.aborted += 1,
-            BoxState::Unwound => outcome.unwound += 1,
-            _ => {}
-        }
-    }
-    outcome.realised = gains.zip(losses).map(|(realised_gains, realised_losses)| {
-        Realised::of(Ledger {
-            realised_gains,
-            realised_losses,
-        })
-    });
+    outcome.paper = mode_totals(&latest, Mode::Paper, ledgers.paper);
+    outcome.live = mode_totals(&latest, Mode::Live, ledgers.live);
     outcome
 }
 

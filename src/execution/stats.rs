@@ -1,6 +1,7 @@
 use super::orders::ResidualBox;
 use super::records::Mode;
 use super::recovery::HeldBox;
+use super::tally::ModeTallies;
 use crate::margin::budget::Ledger;
 use crate::metrics::latency::LegStage;
 use crate::strategy::money::Money;
@@ -8,6 +9,7 @@ use crate::strategy::money::Money;
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct ExecutionStats {
     pub(crate) mode: Mode,
+    pub(crate) by_mode: ModeTallies,
     pub(crate) entries_accepted: u64,
     pub(crate) entries_established: u64,
     pub(crate) entries_aborted: u64,
@@ -15,6 +17,8 @@ pub(crate) struct ExecutionStats {
     pub(crate) fastest_round_trip_ms: Option<i64>,
     pub(crate) entries_refused_duplicate: u64,
     pub(crate) entries_refused_exact_margin: u64,
+    pub(crate) entries_refused_quote: u64,
+    pub(crate) exits_refused_quote: u64,
     pub(crate) exits_accepted: u64,
     pub(crate) exits_settled: u64,
     pub(crate) exits_refused_unknown: u64,

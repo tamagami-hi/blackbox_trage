@@ -1,7 +1,7 @@
 use super::*;
 use crate::dhan_api::orders::reply::Status;
 use crate::execution::boxes::BoxState;
-use crate::execution::orders::{EntryOrder, RetryLeg, RetryOrder};
+use crate::execution::orders::{EntryOrder, RetryCheck, RetryLeg, RetryOrder};
 use crate::execution::records::BoxPhase;
 use crate::execution::support::{ScriptedVenue, broker_says};
 use crate::execution::venue::{Placed, Venue};
@@ -43,7 +43,27 @@ fn retry_of(
         intent: Arc::clone(intent),
         attempt,
         legs,
+        check: unchecked(intent),
     }))
+}
+
+fn unchecked(intent: &Arc<str>) -> RetryCheck {
+    RetryCheck {
+        held: crate::execution::share::UnconfirmedBox {
+            intent: Arc::clone(intent),
+            security_ids: [0; BOX_LEGS],
+            sides: [crate::strategy::depth::Side::Buy; BOX_LEGS],
+            quantity_units: 0,
+            filled_units: [0; BOX_LEGS],
+            turnover: [Money::ZERO; BOX_LEGS],
+            reference_turnover: [Money::ZERO; BOX_LEGS],
+            expected_net: Money::ZERO,
+            rewinding: false,
+            awaiting_retry: true,
+            retries: 0,
+        },
+        retry_percent: 0,
+    }
 }
 
 fn waiting(bench: &mut Bench) -> crate::execution::share::UnconfirmedBox {
@@ -279,6 +299,7 @@ async fn a_rate_limited_leg_keeps_what_was_placed_and_is_placed_again_on_the_ret
             intent: Arc::clone(&box_waiting.intent),
             attempt: 1,
             legs,
+            check: unchecked(&box_waiting.intent),
         })))
         .await;
 

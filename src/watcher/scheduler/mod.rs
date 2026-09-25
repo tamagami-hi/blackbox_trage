@@ -289,6 +289,17 @@ impl Watcher {
         self.stats.exits_deferred_by_hold = self.deferred_by_hold.len();
         self.stats.minimum_hold_ms = self.config.minimum_hold_ms;
         self.stats.depth_pad_percent = self.config.depth_pad_percent;
+        let priced = exits.signals.len();
+        exits.signals.retain(|signal| {
+            signal.forced
+                || !exposure.refutes(
+                    signal.security_ids,
+                    signal.basis.position.direction,
+                    signal.basis.generation,
+                    signal.basis.book_revisions,
+                )
+        });
+        self.stats.exits_refuted = priced - exits.signals.len();
         let signalled = exits.signals.len();
         exits
             .signals

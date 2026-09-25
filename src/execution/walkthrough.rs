@@ -6,7 +6,10 @@ use super::book::Book;
 use super::boxes::BoxState;
 use super::driver::{EntryOutcome, Session, enter, exit, finish_entry, unwind};
 use super::journal::Journal;
-use super::orders::{EntryOrder, EntryProposal, ExitOrder, MarginHold, UnwindLeg, UnwindOrder};
+use super::orders::{
+    EntryOrder, EntryProposal, ExitBasis, ExitOrder, MarginHold, Pricing, Quoting, UnwindLeg,
+    UnwindOrder,
+};
 use super::records::MarginBasis;
 use super::synthetic::{
     DAY, LOWER_STRIKE, MARGIN_RUPEES, UPPER_STRIKE, budgets, closing_book, entry_book, execution,
@@ -61,6 +64,12 @@ pub(crate) fn order(quotes: &[LegQuote; BOX_LEGS]) -> Result<EntryOrder> {
         card: DHAN_NSE_OPTIONS,
         profile_revision: None,
         tick_at: None,
+        quoting: Quoting {
+            tick_size_units: quotes[0].terms.tick_size_units,
+            pricing: Pricing::Depth { pad_percent: 0 },
+            generation: 0,
+            book_revisions: [0; BOX_LEGS],
+        },
     })
 }
 
@@ -153,6 +162,15 @@ pub(super) async fn settle(
         realisable_net: economics.realisable_net,
         card: DHAN_NSE_OPTIONS,
         order_type: crate::control::profiles::OrderType::Limit,
+        aggressive_limit_ticks: 0,
+        basis: ExitBasis {
+            position,
+            policy: exit_policy(),
+            forced: Forced::No,
+            terms: std::array::from_fn(|at| quotes[at].terms),
+            generation: 0,
+            book_revisions: [0; BOX_LEGS],
+        },
     };
     let settled = exit(journal, book, position.quantity, &order, session).await?;
 
@@ -253,6 +271,7 @@ pub(super) async fn unwind_the_residual(
             limit,
             reference_turnover: turnover,
             depth: quotes[at].depth,
+            tick_units: quotes[at].terms.tick_size_units,
         })
     });
     let legs = [
