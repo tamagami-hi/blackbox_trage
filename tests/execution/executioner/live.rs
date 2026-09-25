@@ -105,19 +105,39 @@ async fn a_leg_the_broker_rejects_stops_the_dispatch_and_withdraws_what_was_plac
         None,
     );
     cancelled_read.source = crate::dhan_api::orders::updates::Source::Read;
-    venue.answer_read(cancelled_read);
+    venue.answer_read(cancelled_read.clone());
+    let order =
+        crate::execution::plan::dispatch_order(&crate::execution::support::long_legs(), true);
+    let working: Vec<String> = [order[0], order[2], order[3]]
+        .into_iter()
+        .map(|leg| {
+            crate::execution::records::correlation("2026-09-23-000001", BoxPhase::Entry, 0, leg)
+        })
+        .collect();
+    for tag in &working[1..] {
+        let mut read = cancelled_read.clone();
+        read.correlation = Some(tag.clone());
+        read.order_id = crate::execution::support::broker_ref_of(tag);
+        venue.answer_read(read);
+    }
 
     bench.executioner.accept(entry(&entry_book())).await;
 
     assert_eq!(
         venue.placed().len(),
-        2,
-        "all or none: nothing is placed after a leg is refused"
+        BOX_LEGS,
+        "every leg goes out before any reply, as the operator set on 2026-09-25"
     );
+    let mut cancelled = venue.cancelled.lock().expect("unpoisoned").clone();
+    cancelled.sort();
+    let mut expected: Vec<String> = working
+        .iter()
+        .map(|tag| crate::execution::support::broker_ref_of(tag))
+        .collect();
+    expected.sort();
     assert_eq!(
-        venue.cancelled.lock().expect("unpoisoned").clone(),
-        vec![crate::execution::support::broker_ref_of(&first)],
-        "the leg already working is cancelled at once"
+        cancelled, expected,
+        "all or none: the refusal rewinds, and every leg still working is cancelled at once"
     );
     let stats = bench.executioner.report().stats;
     assert_eq!(stats.entries_aborted, 1);
@@ -548,5 +568,91 @@ async fn a_restart_reads_back_a_live_unwind_and_finishes_it_flat() {
         "Dhan's own book says both unwind legs traded, so the box finishes flat"
     );
     assert_eq!(held.residual_units(), [0; BOX_LEGS]);
+    drop(bench.scratch);
+}
+
+#[derive(Debug, Default)]
+struct SlowVenue {
+    started: std::sync::Mutex<Vec<(crate::strategy::depth::Side, std::time::Instant)>>,
+}
+
+impl Venue for SlowVenue {
+    fn place(&self, leg: VenueLeg) -> futures_util::future::BoxFuture<'_, Placed> {
+        self.started
+            .lock()
+            .expect("unpoisoned")
+            .push((leg.side, std::time::Instant::now()));
+        Box::pin(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            Placed::Accepted {
+                broker_ref: crate::execution::support::broker_ref_of(&leg.correlation),
+            }
+        })
+    }
+
+    fn cancel(
+        &self,
+        _broker_ref: String,
+    ) -> futures_util::future::BoxFuture<'_, crate::dhan_api::orders::desk::Withdrawal> {
+        Box::pin(async {
+            crate::dhan_api::orders::desk::Withdrawal::Unknown("not exercised".to_owned())
+        })
+    }
+
+    fn read(
+        &self,
+        _correlation: String,
+    ) -> futures_util::future::BoxFuture<'_, Option<crate::dhan_api::orders::updates::OrderUpdate>>
+    {
+        Box::pin(async { None })
+    }
+}
+
+#[tokio::test]
+async fn every_leg_goes_out_before_any_reply_and_the_sells_keep_the_gap() {
+    use crate::strategy::depth::Side;
+
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
+    let venue = Arc::new(SlowVenue::default());
+    let shared: Arc<dyn Venue> = venue.clone();
+    let (mut bench, _) = bench_at(path, scratch, Placer::Live(shared)).await;
+    bench.authority.send_replace(Authority {
+        live_permitted: true,
+        ..running()
+    });
+    let mut order =
+        crate::execution::walkthrough::order(&entry_book()).expect("the fixture prices");
+    order.execution.leg_gap_ms = 20;
+
+    let began = std::time::Instant::now();
+    bench
+        .executioner
+        .accept(Command::Enter(Box::new(order)))
+        .await;
+    let took = began.elapsed();
+
+    let started = venue.started.lock().expect("unpoisoned").clone();
+    assert_eq!(started.len(), BOX_LEGS);
+    assert_eq!(
+        started.iter().map(|(side, _)| *side).collect::<Vec<_>>(),
+        vec![Side::Buy, Side::Buy, Side::Sell, Side::Sell],
+        "buys go first"
+    );
+    let first = started[0].1;
+    let last = started[BOX_LEGS - 1].1;
+    assert!(
+        last.duration_since(first) < std::time::Duration::from_millis(150),
+        "the last leg left {:?} after the first, before the first 200 ms reply",
+        last.duration_since(first)
+    );
+    assert!(
+        started[2].1.duration_since(started[1].1) >= std::time::Duration::from_millis(20),
+        "the sells wait the operator's gap after the last buy"
+    );
+    assert!(
+        took < std::time::Duration::from_millis(600),
+        "four 200 ms replies waited one by one would take 800 ms; this took {took:?}"
+    );
     drop(bench.scratch);
 }

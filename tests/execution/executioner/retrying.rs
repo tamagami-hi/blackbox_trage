@@ -229,21 +229,30 @@ async fn a_rate_limited_leg_keeps_what_was_placed_and_is_placed_again_on_the_ret
         .executioner
         .accept(Command::Enter(Box::new(placed)))
         .await;
-    let first = venue.placed()[0].clone();
-    assert_eq!(venue.placed().len(), 2, "dispatch stops at the refused leg");
+    assert_eq!(
+        venue.placed().len(),
+        BOX_LEGS,
+        "every leg goes out before any reply comes back"
+    );
     assert!(
         venue.cancelled.lock().expect("unpoisoned").is_empty(),
-        "a rate limit is retryable, so the leg already placed is not withdrawn"
+        "a rate limit is retryable, so the legs already placed are not withdrawn"
     );
-    bench
-        .executioner
-        .accept(Command::BrokerUpdate(Box::new(broker_says(
-            &first,
-            Status::Traded,
-            first.quantity_units,
-            Some(first.limit_units),
-        ))))
-        .await;
+    for leg in venue
+        .placed()
+        .into_iter()
+        .filter(|leg| leg.correlation != refused)
+    {
+        bench
+            .executioner
+            .accept(Command::BrokerUpdate(Box::new(broker_says(
+                &leg,
+                Status::Traded,
+                leg.quantity_units,
+                Some(leg.limit_units),
+            ))))
+            .await;
+    }
 
     let box_waiting = waiting(&mut bench);
     assert!(box_waiting.awaiting_retry);
@@ -273,12 +282,8 @@ async fn a_rate_limited_leg_keeps_what_was_placed_and_is_placed_again_on_the_ret
         })))
         .await;
 
-    let retried: Vec<_> = venue.placed().into_iter().skip(2).collect();
-    assert_eq!(
-        retried.len(),
-        BOX_LEGS - 1,
-        "only the legs still unfilled are placed"
-    );
+    let retried: Vec<_> = venue.placed().into_iter().skip(BOX_LEGS).collect();
+    assert_eq!(retried.len(), 1, "only the leg still unfilled is placed");
     assert!(
         retried
             .iter()

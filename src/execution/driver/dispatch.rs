@@ -1,4 +1,3 @@
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
@@ -8,11 +7,10 @@ use super::super::journal::Journal;
 use super::super::paper::Liquidity;
 use super::super::plan::dispatch_order;
 use super::super::records::{
-    Acknowledged, BoxPhase, Cancelled, Dispatched, Event, Fill, LegIntent, Rejected, correlation,
-    fill_id,
+    Acknowledged, BoxPhase, Cancelled, Dispatched, Event, Fill, LegIntent, correlation, fill_id,
 };
-use super::super::retry::{Class, Ending, classify};
-use super::super::venue::{Placed, Placer, Venue, VenueLeg};
+use super::super::retry::Ending;
+use super::super::venue::Placer;
 use super::{Session, commit};
 use crate::control::profiles::{OrderType, ProductKind, Validity};
 use crate::dhan_api::feed_packets::Depth;
@@ -59,6 +57,13 @@ pub(super) async fn work(
             working.intent
         )
     })?;
+    let venue = match placer {
+        Placer::Paper => None,
+        Placer::Live(venue) => Some(venue),
+    };
+    if let Some(venue) = venue {
+        return super::live::send(journal, book, working, &venue, session).await;
+    }
     let mut previous: Option<Side> = None;
     for at in dispatch_order(&working.legs, working.buy_first) {
         let leg = &working.legs[at];
@@ -69,25 +74,9 @@ pub(super) async fn work(
             tokio::time::sleep(working.leg_gap).await;
         }
         previous = Some(leg.side);
-        if matches!(placer, Placer::Live(_)) {
-            session.orders.pace().await?;
-            session
-                .order_seconds
-                .push(crate::server::state::now_millis().div_euclid(1_000));
-        }
         let tag = correlation(&working.intent, working.phase, working.attempt, at);
         let leg_began = Instant::now();
-        commit(
-            journal,
-            book,
-            Event::Dispatched(Dispatched {
-                intent: working.intent.clone(),
-                phase: working.phase,
-                leg: at,
-                correlation: tag.clone(),
-            }),
-        )
-        .await?;
+        dispatched(journal, book, working, at, &tag).await?;
         session.note(LegStage::Dispatch, leg_began);
         let placing = Placing {
             working,
@@ -95,26 +84,38 @@ pub(super) async fn work(
             tag: &tag,
             began: leg_began,
         };
-        let carry_on = match &placer {
-            Placer::Paper => {
-                fill_on_paper(
-                    journal,
-                    book,
-                    &placing,
-                    &quotes[at],
-                    &mut liquidity,
-                    session,
-                )
-                .await?;
-                true
-            }
-            Placer::Live(venue) => place_live(journal, book, &placing, venue, session).await?,
-        };
-        if !carry_on {
-            break;
-        }
+        fill_on_paper(
+            journal,
+            book,
+            &placing,
+            &quotes[at],
+            &mut liquidity,
+            session,
+        )
+        .await?;
     }
     Ok(())
+}
+
+pub(super) async fn dispatched(
+    journal: &mut Journal,
+    book: &mut Book,
+    working: &Working,
+    at: usize,
+    tag: &str,
+) -> Result<()> {
+    commit(
+        journal,
+        book,
+        Event::Dispatched(Dispatched {
+            intent: working.intent.clone(),
+            phase: working.phase,
+            leg: at,
+            correlation: tag.to_owned(),
+        }),
+    )
+    .await
+    .map(|_| ())
 }
 
 struct Placing<'parts> {
@@ -191,98 +192,4 @@ async fn fill_on_paper(
         .await?;
     }
     Ok(())
-}
-
-async fn place_live(
-    journal: &mut Journal,
-    book: &mut Book,
-    placing: &Placing<'_>,
-    venue: &Arc<dyn Venue>,
-    session: &mut Session,
-) -> Result<bool> {
-    let Placing {
-        working,
-        at,
-        tag,
-        began,
-    } = placing;
-    let (at, began) = (*at, *began);
-    let leg = &working.legs[at];
-    let placed = venue
-        .place(VenueLeg {
-            correlation: (*tag).to_owned(),
-            kind: working.kind,
-            side: leg.side,
-            security_id: leg.security_id,
-            limit_units: leg.limit_units,
-            quantity_units: leg.quantity_units,
-            order_type: working.order_type,
-            validity: working.validity,
-            product: working.product,
-        })
-        .await;
-    let (broker_ref, refusal) = match placed {
-        Placed::Accepted { broker_ref } => (Some(broker_ref), None),
-        Placed::Rejected {
-            broker_ref,
-            code,
-            detail,
-        } if classify(&Ending::Placement {
-            code: code.clone(),
-            reason: Some(detail.clone()),
-        }) != Class::ReadFirst =>
-        {
-            session.ended(
-                &working.intent,
-                working.phase,
-                at,
-                Ending::Placement {
-                    code: code.clone(),
-                    reason: Some(detail.clone()),
-                },
-            );
-            (
-                broker_ref,
-                Some(code.map_or_else(|| detail.clone(), |code| format!("{code}: {detail}"))),
-            )
-        }
-        Placed::Rejected { detail, .. } | Placed::Unknown(detail) => {
-            eprintln!(
-                "{} {} leg {at} is unknown after placement and stays so until the broker \
-                 names it: {detail}",
-                working.intent,
-                working.phase.label()
-            );
-            return Ok(false);
-        }
-    };
-    if let Some(broker_ref) = broker_ref {
-        commit(
-            journal,
-            book,
-            Event::Acknowledged(Acknowledged {
-                intent: working.intent.clone(),
-                phase: working.phase,
-                leg: at,
-                broker_ref,
-            }),
-        )
-        .await?;
-        session.note(LegStage::Acknowledged, began);
-    }
-    let Some(detail) = refusal else {
-        return Ok(true);
-    };
-    commit(
-        journal,
-        book,
-        Event::Rejected(Rejected {
-            intent: working.intent.clone(),
-            phase: working.phase,
-            leg: at,
-            detail,
-        }),
-    )
-    .await?;
-    Ok(false)
 }
