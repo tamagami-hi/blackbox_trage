@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -52,6 +53,7 @@ pub(crate) struct Watcher {
     budget: Budget,
     stats: WatcherStats,
     evaluated_sequence: u64,
+    deferred_by_hold: BTreeSet<Arc<str>>,
 }
 
 impl Watcher {
@@ -86,6 +88,7 @@ impl Watcher {
             wall: crate::market::clock::now_seconds,
             committed_margin: None,
             evaluated_sequence: 0,
+            deferred_by_hold: BTreeSet::new(),
         }
     }
 
@@ -272,6 +275,9 @@ impl Watcher {
             .filter(|held| held.expires_today)
             .count();
 
+        self.stats.exits_waiting_hold = self.hold_back(&mut exits.signals, &exposure, now_ms);
+        self.stats.exits_deferred_by_hold = self.deferred_by_hold.len();
+        self.stats.minimum_hold_ms = self.config.minimum_hold_ms;
         let signalled = exits.signals.len();
         exits
             .signals

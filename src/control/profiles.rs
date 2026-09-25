@@ -23,6 +23,8 @@ pub(crate) const MAX_MIN_DAYS_TO_EXPIRY: u32 = 30;
 pub(crate) const MIN_ORDER_STREAM_TAIL_MS: u64 = 1_000;
 pub(crate) const MAX_ORDER_STREAM_TAIL_MS: u64 = 900_000;
 pub(crate) const MAX_RETRY_ATTEMPTS: u32 = 10;
+pub(crate) const OPERATOR_MINIMUM_HOLD_MS: u64 = 2_000;
+pub(crate) const MAX_MINIMUM_HOLD_MS: u64 = 300_000;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -167,6 +169,12 @@ pub(crate) struct ExitSettings {
     pub(crate) minimum_exit_net_per_unit_paise: i64,
     pub(crate) floor: ExitFloor,
     pub(crate) expiry_safety_minutes: i64,
+    #[serde(default = "operator_minimum_hold_ms")]
+    pub(crate) minimum_hold_ms: u64,
+}
+
+const fn operator_minimum_hold_ms() -> u64 {
+    OPERATOR_MINIMUM_HOLD_MS
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

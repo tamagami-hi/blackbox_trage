@@ -73,6 +73,9 @@ export interface WatcherView {
   duplicate_in_flight: number;
   duplicate_underlying_held: number;
   exits_held: number;
+  minimum_hold_ms: number;
+  exits_waiting_hold: number;
+  exits_deferred_by_hold: number;
   commands_dropped: number;
   past_close_by: boolean;
   held_overnight: number;

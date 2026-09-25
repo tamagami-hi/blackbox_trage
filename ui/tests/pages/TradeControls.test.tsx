@@ -5,7 +5,13 @@ import { api } from "../../src/api/client";
 import { TradeControls } from "../../src/pages/TradeControls";
 import { resetEngine, useEngine } from "../../src/stores/engine";
 import { resetProfileStore, useProfile } from "../../src/stores/profile";
-import { profilesView, snapshot, tariffsView } from "../support/factories";
+import {
+  executionView,
+  profilesView,
+  snapshot,
+  tariffsView,
+  watcherView,
+} from "../support/factories";
 import type { SavedProfile } from "../../src/types/api";
 
 const PROFILE: SavedProfile = {
@@ -59,6 +65,7 @@ const PROFILE: SavedProfile = {
     minimum_exit_net_per_unit_paise: 0,
     floor: "realisable_net",
     expiry_safety_minutes: 45,
+    minimum_hold_ms: 2_000,
   },
   tariffs: {
     brokerage_per_order_paise: 2_000,
@@ -181,6 +188,29 @@ describe("the trade controls page", () => {
 
     expect(screen.getByLabelText("entry gate")).toHaveValue("1200.00");
     expect(screen.getByLabelText("entered trade budget")).toHaveValue("500000.00");
+  });
+
+  it("shows the minimum hold and what it deferred, so a sub-second round trip is visible", async () => {
+    await openPage();
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          profiles_view: profilesView({
+            names: ["default", "cautious"],
+            active_name: "default",
+            active_revision: 11,
+            tariffs: tariffsView(),
+          }),
+          watcher: watcherView({ exits_waiting_hold: 1, exits_deferred_by_hold: 3 }),
+          execution: executionView({ fastest_round_trip_ms: 2_140 }),
+        }),
+      });
+    });
+
+    expect(screen.getByLabelText("minimum hold")).toHaveValue("2000");
+    expect(screen.getByLabelText("minimum hold metrics")).toHaveTextContent(
+      "waiting out the hold now: 1 · boxes whose exit it deferred: 3 · fastest round trip today: 2.14 s",
+    );
   });
 
   it("shows the close-by time as a clock and the lead it leaves", async () => {

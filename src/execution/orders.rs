@@ -215,6 +215,7 @@ pub(crate) struct HeldPosition {
     pub(crate) security_ids: [i32; BOX_LEGS],
     pub(crate) expiry_day: Option<i64>,
     pub(crate) stock_option: bool,
+    pub(crate) opened_at_ms: i64,
 }
 
 #[derive(Clone, Debug, Default)]

@@ -152,6 +152,7 @@ fn every_refusal_explains_itself_in_words() {
         Invalid::CloseByOutsideSession,
         Invalid::CloseByTooLate,
         Invalid::ExpirySafetyOutOfRange,
+        Invalid::MinimumHoldOutOfRange,
         Invalid::DuplicationNotBuilt,
         Invalid::MarketEntryRefused,
     ] {
@@ -338,4 +339,25 @@ fn the_unconfirmed_leg_thresholds_are_required_and_the_rewind_sits_below_the_pol
     profile.execution.confirmation_poll_percent = Some(80);
     profile.execution.rewind_percent = Some(10);
     assert_eq!(validate(&profile), Ok(()));
+}
+
+#[test]
+fn a_profile_saved_before_the_minimum_hold_reads_the_operators_two_seconds() {
+    let mut saved = serde_json::to_value(sane()).expect("the fixture serialises");
+    saved["exits"]
+        .as_object_mut()
+        .expect("exits is an object")
+        .remove("minimum_hold_ms");
+    let read: Profile = serde_json::from_value(saved).expect("an older profile still reads");
+    assert_eq!(read.exits.minimum_hold_ms, 2_000);
+    assert_eq!(validate(&read), Ok(()));
+}
+
+#[test]
+fn a_minimum_hold_is_bounded_at_five_minutes() {
+    let mut profile = sane();
+    profile.exits.minimum_hold_ms = MAX_MINIMUM_HOLD_MS;
+    assert_eq!(validate(&profile), Ok(()));
+    profile.exits.minimum_hold_ms = MAX_MINIMUM_HOLD_MS + 1;
+    assert_eq!(validate(&profile), Err(Invalid::MinimumHoldOutOfRange));
 }

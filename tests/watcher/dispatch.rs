@@ -40,6 +40,7 @@ fn exit_signal(reason: ExitReason, stock_option: bool) -> ExitSignal {
     ExitSignal {
         intent: Arc::from("0000-00-00-000002"),
         reason,
+        forced: false,
         net_pnl: Money::from_rupees(100),
         realisable_net: Money::from_rupees(100),
         remaining_edge: Money::ZERO,

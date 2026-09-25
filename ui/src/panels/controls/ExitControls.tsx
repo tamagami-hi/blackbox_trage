@@ -1,10 +1,31 @@
 import { memo } from "react";
 import { Choice, MoneyField, NumberField } from "../../components/Field";
 import { Group, Panel } from "../../components/Panel";
+import { useEngine } from "../../stores/engine";
 import { useProfile } from "../../stores/profile";
 import type { ExitFloor, ExitSettings } from "../../types/api";
 
 const MAX_EXPIRY_SAFETY_MINUTES = 360;
+const MAX_MINIMUM_HOLD_MS = 300_000;
+
+function seconds(ms: number): string {
+  return `${(ms / 1000).toFixed(2)} s`;
+}
+
+function HoldMetrics() {
+  const waiting = useEngine((store) => store.snapshot?.watcher.exits_waiting_hold ?? 0);
+  const deferred = useEngine((store) => store.snapshot?.watcher.exits_deferred_by_hold ?? 0);
+  const fastest = useEngine(
+    (store) => store.snapshot?.execution.fastest_round_trip_ms ?? null,
+  );
+  return (
+    <p className="muted" aria-label="minimum hold metrics">
+      {`waiting out the hold now: ${waiting} · boxes whose exit it deferred: ${deferred} · fastest round trip today: ${
+        fastest === null ? "no box closed yet" : seconds(fastest)
+      }`}
+    </p>
+  );
+}
 
 export const ExitControls = memo(function ExitControls() {
   const draft = useProfile((store) => store.draft);
@@ -98,6 +119,19 @@ export const ExitControls = memo(function ExitControls() {
           ]}
           onChange={(floor) => set({ floor })}
         />
+      </Group>
+
+      <Group label="Minimum hold">
+        <NumberField
+          label="minimum hold"
+          hint="A box may not close on its merits until it has been open this long, so no entry and exit fall inside it: a real round trip is not a millisecond. The operator set two seconds on 2026-09-25. A drain, a kill or the expiry guard still closes at once."
+          unit="ms"
+          value={exits.minimum_hold_ms ?? 0}
+          min={0}
+          max={MAX_MINIMUM_HOLD_MS}
+          onChange={(minimum_hold_ms) => set({ minimum_hold_ms })}
+        />
+        <HoldMetrics />
       </Group>
 
       <Group label="Expiry safety">

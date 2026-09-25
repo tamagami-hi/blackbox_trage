@@ -60,6 +60,7 @@ pub(crate) fn sane() -> Profile {
             minimum_exit_net_per_unit_paise: 0,
             floor: ExitFloor::RealisableNet,
             expiry_safety_minutes: 45,
+            minimum_hold_ms: 2_000,
         },
         tariffs: PUBLISHED_TARIFFS,
     }

@@ -32,6 +32,7 @@ pub(crate) enum DrainScope {
 pub(crate) struct ExitSignal {
     pub(crate) intent: Arc<str>,
     pub(crate) reason: ExitReason,
+    pub(crate) forced: bool,
     pub(crate) net_pnl: Money,
     pub(crate) realisable_net: Money,
     pub(crate) remaining_edge: Money,
@@ -115,6 +116,7 @@ pub(crate) fn monitor(
         outcome.signals.push(ExitSignal {
             intent: Arc::clone(&held.intent),
             reason,
+            forced: forced != Forced::No,
             net_pnl: economics.net_pnl,
             realisable_net: economics.realisable_net,
             remaining_edge: economics.remaining_edge,

@@ -29,6 +29,7 @@ export interface ExecutionView {
   entries_established: number;
   entries_aborted: number;
   entries_missed: number;
+  fastest_round_trip_ms: number | null;
   entries_refused_duplicate: number;
   entries_refused_exact_margin: number;
   exits_accepted: number;

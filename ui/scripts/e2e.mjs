@@ -64,6 +64,7 @@ const PROFILE = {
     minimum_exit_net_per_unit_paise: 0,
     floor: "realisable_net",
     expiry_safety_minutes: 45,
+    minimum_hold_ms: 2000,
   },
 };
 

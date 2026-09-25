@@ -6,7 +6,7 @@ use crate::control::authority::Drain;
 use crate::execution::orders::{Exposure, ResidualBox};
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::strategy::box_math::BOX_LEGS;
-use crate::watcher::monitor::{DrainScope, MonitoredBox, locate};
+use crate::watcher::monitor::{DrainScope, ExitSignal, MonitoredBox, locate};
 
 impl Watcher {
     pub(crate) fn drain_scope(&self, state: RunState, past_close_by: bool) -> DrainScope {
@@ -66,5 +66,31 @@ impl Watcher {
                 });
             }
         }
+    }
+
+    pub(super) fn hold_back(
+        &mut self,
+        signals: &mut Vec<ExitSignal>,
+        exposure: &Exposure,
+        now_ms: i64,
+    ) -> usize {
+        let minimum = self.config.minimum_hold_ms;
+        let before = signals.len();
+        signals.retain(|signal| {
+            if signal.forced {
+                return true;
+            }
+            let held_for = exposure
+                .positions
+                .iter()
+                .find(|held| held.intent == signal.intent)
+                .map(|held| now_ms.saturating_sub(held.opened_at_ms));
+            let waiting = held_for.is_none_or(|held_for| held_for < minimum);
+            if waiting {
+                self.deferred_by_hold.insert(Arc::clone(&signal.intent));
+            }
+            !waiting
+        });
+        before - signals.len()
     }
 }

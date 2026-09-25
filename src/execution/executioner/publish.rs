@@ -34,6 +34,15 @@ impl Executioner {
         self.stats.realised = self.book.realised();
         self.stats.open_boxes = self.book.open().count();
         self.stats.unresolved_boxes = self.book.unresolved().count();
+        self.stats.fastest_round_trip_ms = self
+            .book
+            .iter()
+            .filter(|held| held.state == BoxState::Closed)
+            .filter_map(|held| {
+                held.resolved_at_ms
+                    .map(|at| at.saturating_sub(held.opened_at_ms))
+            })
+            .min();
 
         let positions = self.book.open().filter_map(position_of).collect();
         let residual: Vec<ResidualBox> = self
@@ -89,6 +98,7 @@ fn position_of(held: &BoxRecord) -> Option<HeldPosition> {
         security_ids: std::array::from_fn(|at| held.legs[at].intent.security_id),
         expiry_day: crate::market::clock::day_number_of(&held.entry.expiry).ok(),
         stock_option: held.entry.stock_option,
+        opened_at_ms: held.opened_at_ms,
     })
 }
 

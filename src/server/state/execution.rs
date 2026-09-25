@@ -49,6 +49,7 @@ pub(crate) struct ExecutionView {
     pub(crate) entries_established: u64,
     pub(crate) entries_aborted: u64,
     pub(crate) entries_missed: u64,
+    pub(crate) fastest_round_trip_ms: Option<i64>,
     pub(crate) entries_refused_duplicate: u64,
     pub(crate) entries_refused_exact_margin: u64,
     pub(crate) exits_accepted: u64,
@@ -290,6 +291,7 @@ impl EngineState {
             view.entries_established = stats.entries_established;
             view.entries_aborted = stats.entries_aborted;
             view.entries_missed = stats.entries_missed;
+            view.fastest_round_trip_ms = stats.fastest_round_trip_ms;
             view.entries_refused_duplicate = stats.entries_refused_duplicate;
             view.entries_refused_exact_margin = stats.entries_refused_exact_margin;
             view.exits_accepted = stats.exits_accepted;

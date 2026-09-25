@@ -5,6 +5,7 @@ const HEARTBEAT_MS = 50;
 const MIN_PAD_PERCENT = 100;
 const STARTING_PAD_PERCENT = 120;
 const DECIDED_MIN_DAYS_TO_EXPIRY = 1;
+const OPERATOR_MINIMUM_HOLD_MS = 2000;
 
 const RATE_KEYS = [
   "sell_securities_transaction_tax",
@@ -83,6 +84,7 @@ export function starterProfile(tariffs: Tariffs): SavedProfile {
       minimum_exit_net_per_unit_paise: 0,
       floor: "realisable_net",
       expiry_safety_minutes: 0,
+      minimum_hold_ms: OPERATOR_MINIMUM_HOLD_MS,
     },
     tariffs,
   };

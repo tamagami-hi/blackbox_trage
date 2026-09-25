@@ -26,6 +26,7 @@ pub(crate) struct WatcherConfig {
     pub(crate) close_by_minute: i64,
     pub(crate) carry_overnight: bool,
     pub(crate) expiry_safety_minutes: i64,
+    pub(crate) minimum_hold_ms: i64,
     pub(crate) shares: Option<Shares>,
 }
 
@@ -96,6 +97,7 @@ impl WatcherConfig {
             close_by_minute: profile.execution.close_by_ist_minute,
             carry_overnight: profile.execution.carry_overnight,
             expiry_safety_minutes: exits.expiry_safety_minutes,
+            minimum_hold_ms: i64::try_from(exits.minimum_hold_ms).unwrap_or(i64::MAX),
             shares: match (
                 profile.execution.retry_percent,
                 profile.execution.confirmation_poll_percent,

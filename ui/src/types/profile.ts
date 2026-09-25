@@ -102,6 +102,7 @@ export interface ExitSettings {
   minimum_exit_net_per_unit_paise: number;
   floor: ExitFloor;
   expiry_safety_minutes: number;
+  minimum_hold_ms: number;
 }
 
 export interface SavedProfile {

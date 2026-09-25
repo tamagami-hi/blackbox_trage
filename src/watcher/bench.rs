@@ -168,6 +168,7 @@ fn bench_config() -> WatcherConfig {
         close_by_minute: crate::market::session::CLOSE_MINUTE - 10,
         carry_overnight: false,
         expiry_safety_minutes: 0,
+        minimum_hold_ms: 0,
         shares: None,
     }
 }

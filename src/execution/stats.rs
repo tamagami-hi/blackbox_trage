@@ -12,6 +12,7 @@ pub(crate) struct ExecutionStats {
     pub(crate) entries_established: u64,
     pub(crate) entries_aborted: u64,
     pub(crate) entries_missed: u64,
+    pub(crate) fastest_round_trip_ms: Option<i64>,
     pub(crate) entries_refused_duplicate: u64,
     pub(crate) entries_refused_exact_margin: u64,
     pub(crate) exits_accepted: u64,

@@ -1,9 +1,9 @@
 use super::profiles::{
     Duplication, MAX_AGGRESSIVE_LIMIT_TICKS, MAX_BROKERAGE_PAISE, MAX_HEARTBEAT_MS, MAX_LEG_GAP_MS,
     MAX_LOT_MULTIPLIER, MAX_MARGIN_PAD_PERCENT, MAX_MARGIN_REFRESH_SECONDS, MAX_MIN_DAYS_TO_EXPIRY,
-    MAX_NAME_BYTES, MAX_ORDER_STREAM_TAIL_MS, MAX_RETRY_ATTEMPTS, MAX_SELECTOR_REFRESH_MS,
-    MAX_SHARE_PERCENT, MIN_ENTRY_STOP_LEAD_MINUTES, MIN_HEARTBEAT_MS, MIN_MARGIN_PAD_PERCENT,
-    MIN_ORDER_STREAM_TAIL_MS, MIN_SELECTOR_REFRESH_MS, OrderType, Profile,
+    MAX_MINIMUM_HOLD_MS, MAX_NAME_BYTES, MAX_ORDER_STREAM_TAIL_MS, MAX_RETRY_ATTEMPTS,
+    MAX_SELECTOR_REFRESH_MS, MAX_SHARE_PERCENT, MIN_ENTRY_STOP_LEAD_MINUTES, MIN_HEARTBEAT_MS,
+    MIN_MARGIN_PAD_PERCENT, MIN_ORDER_STREAM_TAIL_MS, MIN_SELECTOR_REFRESH_MS, OrderType, Profile,
 };
 use crate::market::session;
 use crate::strategy::fees::MAX_MICRO_PERCENT;
@@ -27,6 +27,7 @@ pub(crate) enum Invalid {
     CloseByOutsideSession,
     CloseByTooLate,
     ExpirySafetyOutOfRange,
+    MinimumHoldOutOfRange,
     DuplicationNotBuilt,
     MarketEntryRefused,
     TariffOutOfRange(&'static str),
@@ -108,6 +109,9 @@ impl Invalid {
             ),
             Self::ExpirySafetyOutOfRange => {
                 "expiry_safety_minutes must be between 0 and 360".to_owned()
+            }
+            Self::MinimumHoldOutOfRange => {
+                format!("minimum_hold_ms must be between 0 and {MAX_MINIMUM_HOLD_MS} milliseconds")
             }
             Self::LegGapOutOfRange => {
                 format!("leg_gap_ms must be between 0 and {MAX_LEG_GAP_MS}")
@@ -291,6 +295,9 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
     }
     if !(0..=360).contains(&exits.expiry_safety_minutes) {
         return Err(Invalid::ExpirySafetyOutOfRange);
+    }
+    if exits.minimum_hold_ms > MAX_MINIMUM_HOLD_MS {
+        return Err(Invalid::MinimumHoldOutOfRange);
     }
 
     let tariffs = &profile.tariffs;
