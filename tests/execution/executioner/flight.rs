@@ -1,5 +1,6 @@
 use super::*;
 use crate::execution::line::Ticketed;
+use crate::execution::records::Event;
 
 #[tokio::test]
 async fn an_exit_that_fills_some_legs_offsets_them_and_prices_what_they_cost() {

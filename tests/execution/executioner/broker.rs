@@ -1,0 +1,220 @@
+use std::sync::Arc;
+
+use tokio::sync::watch;
+
+use super::*;
+use crate::control::Authority;
+use crate::dhan_api::orders::reply::{Stated, Status};
+use crate::dhan_api::orders::updates::Source;
+use crate::execution::boxes::BoxState;
+use crate::execution::legs::LegStatus;
+use crate::execution::orders::{Command, Exposure};
+use crate::execution::records::{Mode, correlation};
+use crate::execution::support::{INTENT, QUANTITY, dispatched, entry};
+
+const DAY: &str = "2026-09-23";
+
+async fn dispatched_box(authority: Authority) -> (Executioner, tempfile::TempDir) {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
+    let (published, _) = watch::channel(Arc::new(Exposure::default()));
+    let (_, guard) = watch::channel(authority);
+    let (mut executioner, _) =
+        Executioner::open(DAY, path, Mode::Paper, guard, published, Vec::new())
+            .await
+            .expect("the executioner opens");
+    executioner
+        .record(Event::EntryIntent(entry(45_000)))
+        .await
+        .expect("the intent journals");
+    for leg in 0..4 {
+        executioner
+            .record(dispatched(leg, BoxPhase::Entry))
+            .await
+            .expect("the leg dispatches");
+    }
+    (executioner, scratch)
+}
+
+fn running() -> Authority {
+    Authority {
+        killed: false,
+        running: true,
+        entries_open: true,
+        live_permitted: false,
+    }
+}
+
+fn update(
+    leg: usize,
+    source: Source,
+    status: Status,
+    filled: u32,
+    average: Option<i64>,
+) -> Command {
+    Command::BrokerUpdate(Box::new(OrderUpdate {
+        source,
+        order_id: format!("11211118219{leg}"),
+        correlation: Some(correlation(INTENT, BoxPhase::Entry, 0, leg)),
+        stated: Stated::Known(status),
+        quantity_units: Some(QUANTITY),
+        filled_units: Some(filled),
+        average_price_units: average,
+        reason_code: None,
+        reason: None,
+    }))
+}
+
+fn leg(executioner: &Executioner, at: usize) -> LegRecord {
+    executioner
+        .book
+        .get(INTENT)
+        .expect("the box is on the book")
+        .legs[at]
+        .clone()
+}
+
+#[tokio::test]
+async fn an_update_acknowledges_the_leg_it_names_and_journals_the_fill_it_implies() {
+    let (mut executioner, _scratch) = dispatched_box(running()).await;
+
+    executioner
+        .accept(update(
+            0,
+            Source::Read,
+            Status::PartTraded,
+            60,
+            Some(35_100_000),
+        ))
+        .await;
+    executioner
+        .accept(update(0, Source::Postback, Status::PartTraded, 60, None))
+        .await;
+    executioner
+        .accept(update(
+            0,
+            Source::Read,
+            Status::Traded,
+            100,
+            Some(35_112_000),
+        ))
+        .await;
+
+    let filled = leg(&executioner, 0);
+    assert_eq!(filled.broker_ref.as_deref(), Some("112111182190"));
+    assert_eq!(filled.status(), LegStatus::Filled);
+    assert_eq!(filled.filled_units, QUANTITY);
+    assert_eq!(
+        filled.turnover.units(),
+        35_100_000 * 60 + 35_130_000 * 40,
+        "the leg's money is the sum of the derived rises"
+    );
+    assert!(filled.fills.contains("112111182190:60"));
+    assert!(filled.fills.contains("112111182190:100"));
+
+    let stats = executioner.report().stats;
+    assert_eq!(stats.broker_updates, 3);
+    assert_eq!(stats.broker_updates_unmatched, 0);
+    assert_eq!(stats.broker_conflicts, 0);
+    assert_eq!(stats.failures, 0);
+}
+
+#[tokio::test]
+async fn an_update_for_an_order_the_book_does_not_hold_changes_nothing() {
+    let (mut executioner, _scratch) = dispatched_box(running()).await;
+    let before = executioner.journal.written();
+
+    executioner
+        .accept(Command::BrokerUpdate(Box::new(OrderUpdate {
+            source: Source::Postback,
+            order_id: "999".to_owned(),
+            correlation: Some("someone-elses-order".to_owned()),
+            stated: Stated::Known(Status::Traded),
+            quantity_units: Some(QUANTITY),
+            filled_units: Some(QUANTITY),
+            average_price_units: None,
+            reason_code: None,
+            reason: None,
+        })))
+        .await;
+
+    assert_eq!(executioner.journal.written(), before);
+    assert_eq!(executioner.report().stats.broker_updates_unmatched, 1);
+}
+
+#[tokio::test]
+async fn a_rejection_and_a_cancellation_end_their_legs_with_the_broker_s_reason() {
+    let (mut executioner, _scratch) = dispatched_box(running()).await;
+
+    let Command::BrokerUpdate(mut rejected) =
+        update(1, Source::Postback, Status::Rejected, 0, None)
+    else {
+        unreachable!()
+    };
+    rejected.reason_code = Some("16387".to_owned());
+    rejected.reason = Some("RMS: margin exceeds".to_owned());
+    executioner.accept(Command::BrokerUpdate(rejected)).await;
+    executioner
+        .accept(update(2, Source::Postback, Status::Cancelled, 0, None))
+        .await;
+
+    let refused = leg(&executioner, 1);
+    assert_eq!(refused.status(), LegStatus::Rejected);
+    assert_eq!(
+        refused.rejection.as_deref(),
+        Some("16387: RMS: margin exceeds")
+    );
+    assert_eq!(leg(&executioner, 2).status(), LegStatus::Cancelled);
+    assert_eq!(
+        executioner.book.get(INTENT).map(|held| held.state),
+        Some(BoxState::Establishing),
+        "ending legs does not decide the box"
+    );
+}
+
+#[tokio::test]
+async fn an_order_id_that_contradicts_the_acknowledged_one_is_flagged_and_not_applied() {
+    let (mut executioner, _scratch) = dispatched_box(running()).await;
+    executioner
+        .accept(update(0, Source::Postback, Status::Pending, 0, None))
+        .await;
+    let before = executioner.journal.written();
+
+    let Command::BrokerUpdate(mut other) =
+        update(0, Source::Read, Status::Traded, QUANTITY, Some(35_100_000))
+    else {
+        unreachable!()
+    };
+    other.order_id = "555".to_owned();
+    executioner.accept(Command::BrokerUpdate(other)).await;
+
+    assert_eq!(executioner.journal.written(), before);
+    let report = executioner.report();
+    assert_eq!(report.stats.broker_conflicts, 1);
+    assert!(report.faults.iter().any(|fault| fault.contains("555")));
+    assert_eq!(leg(&executioner, 0).filled_units, 0);
+}
+
+#[tokio::test]
+async fn a_broker_update_is_a_fact_and_is_recorded_even_when_the_engine_is_stopped() {
+    let (mut executioner, _scratch) = dispatched_box(Authority {
+        killed: true,
+        running: false,
+        entries_open: false,
+        live_permitted: false,
+    })
+    .await;
+
+    executioner
+        .accept(update(
+            3,
+            Source::Read,
+            Status::Traded,
+            QUANTITY,
+            Some(10_300_000),
+        ))
+        .await;
+
+    assert_eq!(leg(&executioner, 3).status(), LegStatus::Filled);
+    assert_eq!(executioner.report().stats.commands_refused_stopped, 0);
+}

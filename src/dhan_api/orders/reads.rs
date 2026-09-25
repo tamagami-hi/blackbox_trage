@@ -3,7 +3,8 @@ use std::time::Duration;
 use reqwest::Client;
 use serde_json::Value;
 
-use super::reply::{Stated, clip, error_text, text_of};
+use super::reply::{Stated, clip, error_text};
+use super::updates::{count_of, present, price_units, units};
 use crate::dhan_api::dhan_rest_polls::API_BASE;
 use crate::dhan_api::pacing::{Bucket, Pacer, Priority};
 
@@ -33,11 +34,20 @@ pub(crate) struct OrderState {
     pub(crate) requested_units: Option<u32>,
     pub(crate) filled_units: Option<u32>,
     pub(crate) remaining_units: Option<u32>,
-    pub(crate) average_price_text: Option<String>,
-    pub(crate) refusal: Option<String>,
+    pub(crate) average_price_units: Option<i64>,
+    pub(crate) oms_code: Option<String>,
+    pub(crate) oms_detail: Option<String>,
 }
 
 impl OrderState {
+    pub(crate) fn refusal(&self) -> Option<String> {
+        let named: Vec<&str> = [self.oms_code.as_deref(), self.oms_detail.as_deref()]
+            .into_iter()
+            .flatten()
+            .collect();
+        (!named.is_empty()).then(|| clip(&named.join(", ")))
+    }
+
     pub(crate) fn describe(&self) -> String {
         let quantities = format!(
             "{} requested, {} filled, {} remaining",
@@ -54,10 +64,10 @@ impl OrderState {
             ),
             self.stated.describe()
         );
-        if let Some(price) = &self.average_price_text {
-            line.push_str(&format!(", average traded price as sent {price:?}"));
+        if let Some(price) = self.average_price_units {
+            line.push_str(&format!(", an average traded price of {price} price units"));
         }
-        if let Some(refusal) = &self.refusal {
+        if let Some(refusal) = self.refusal() {
             line.push_str(&format!(", refused: {refusal}"));
         }
         line
@@ -192,40 +202,28 @@ fn unreadable(http_status: u16, body: &str) -> String {
 }
 
 fn state_of(row: &Value) -> Option<OrderState> {
-    let order_id = text_of(row, &ORDER_ID_KEYS).filter(|found| !found.is_empty())?;
-    let oms = [OMS_CODE_KEYS.as_slice(), OMS_DETAIL_KEYS.as_slice()]
-        .into_iter()
-        .filter_map(|keys| text_of(row, keys).filter(|found| !found.is_empty()))
-        .collect::<Vec<String>>();
     Some(OrderState {
-        order_id,
-        correlation: text_of(row, &CORRELATION_KEYS).filter(|found| !found.is_empty()),
-        stated: Stated::of(text_of(row, &STATUS_KEYS).filter(|found| !found.is_empty())),
-        requested_units: units_of(row, &QUANTITY_KEYS),
-        filled_units: units_of(row, &FILLED_KEYS),
-        remaining_units: units_of(row, &REMAINING_KEYS),
-        average_price_text: text_of(row, &AVERAGE_KEYS).filter(|found| !found.is_empty()),
-        refusal: (!oms.is_empty()).then(|| clip(&oms.join(", "))),
+        order_id: present(row, &ORDER_ID_KEYS)?,
+        correlation: present(row, &CORRELATION_KEYS),
+        stated: Stated::of(present(row, &STATUS_KEYS)),
+        requested_units: count_of(row, &QUANTITY_KEYS),
+        filled_units: count_of(row, &FILLED_KEYS),
+        remaining_units: count_of(row, &REMAINING_KEYS),
+        average_price_units: present(row, &AVERAGE_KEYS).and_then(|text| price_units(&text)),
+        oms_code: present(row, &OMS_CODE_KEYS),
+        oms_detail: present(row, &OMS_DETAIL_KEYS),
     })
 }
 
 fn trade_of(row: &Value) -> TradeRow {
     TradeRow {
-        order_id: text_of(row, &ORDER_ID_KEYS).filter(|found| !found.is_empty()),
-        exchange_order_id: text_of(row, &EXCHANGE_ORDER_KEYS).filter(|found| !found.is_empty()),
-        trade_id: text_of(row, &TRADE_ID_KEYS).filter(|found| !found.is_empty()),
-        quantity_units: units_of(row, &TRADED_QUANTITY_KEYS),
-        price_text: text_of(row, &TRADED_PRICE_KEYS).filter(|found| !found.is_empty()),
-        at_text: text_of(row, &TRADE_TIME_KEYS).filter(|found| !found.is_empty()),
+        order_id: present(row, &ORDER_ID_KEYS),
+        exchange_order_id: present(row, &EXCHANGE_ORDER_KEYS),
+        trade_id: present(row, &TRADE_ID_KEYS),
+        quantity_units: count_of(row, &TRADED_QUANTITY_KEYS),
+        price_text: present(row, &TRADED_PRICE_KEYS),
+        at_text: present(row, &TRADE_TIME_KEYS),
     }
-}
-
-fn units_of(row: &Value, keys: &[&str]) -> Option<u32> {
-    text_of(row, keys)?.trim().parse::<u32>().ok()
-}
-
-fn units(found: Option<u32>) -> String {
-    found.map_or_else(|| "unstated".to_owned(), |units| units.to_string())
 }
 
 fn optional(found: Option<&str>) -> String {

@@ -88,6 +88,14 @@ impl Stated {
         }
     }
 
+    pub(crate) fn text(&self) -> Option<String> {
+        match self {
+            Self::Known(status) => Some(status.label().to_owned()),
+            Self::Unrecognised(text) => Some(text.clone()),
+            Self::Absent => None,
+        }
+    }
+
     pub(crate) fn rejected(&self) -> bool {
         matches!(self, Self::Known(Status::Rejected))
     }

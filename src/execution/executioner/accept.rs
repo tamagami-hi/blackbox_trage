@@ -1,0 +1,142 @@
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use anyhow::Result;
+
+use super::Executioner;
+use crate::execution::boxes::BoxState;
+use crate::execution::driver::{EntryOutcome, enter, exit, unwind};
+use crate::execution::orders::{EntryOrder, ExitOrder, UnwindOrder};
+use crate::execution::records::{Event, Intervention};
+use crate::strategy::box_math::BOX_LEGS;
+
+impl Executioner {
+    pub(super) async fn accept_entry(&mut self, order: &EntryOrder) -> Result<()> {
+        if self
+            .live_keys()
+            .contains(order.proposal.identity.box_key.as_str())
+        {
+            self.stats.entries_refused_duplicate += 1;
+            return Ok(());
+        }
+        if self.orders_spent(2 * BOX_LEGS) {
+            return Ok(());
+        }
+        self.stats.entries_accepted += 1;
+        let (_, outcome) =
+            enter(&mut self.journal, &mut self.book, &mut self.session, order).await?;
+        match outcome {
+            EntryOutcome::Established => {
+                self.stats.entries_established += 1;
+                if let Some(tick_at) = order.tick_at {
+                    self.session.note_established(tick_at);
+                }
+            }
+            EntryOutcome::Aborted { .. } => self.stats.entries_aborted += 1,
+        }
+        Ok(())
+    }
+
+    pub(super) async fn accept_exit(&mut self, order: &ExitOrder) -> Result<()> {
+        let Some(quantity) = self
+            .book
+            .get(order.intent.as_ref())
+            .filter(|held| held.state == BoxState::Open)
+            .and_then(|held| held.position)
+            .map(|position| position.quantity)
+        else {
+            self.stats.exits_refused_unknown += 1;
+            return Ok(());
+        };
+        if self.orders_spent(BOX_LEGS) {
+            return Ok(());
+        }
+        self.stats.exits_accepted += 1;
+        if exit(
+            &mut self.journal,
+            &mut self.book,
+            quantity,
+            order,
+            &mut self.session,
+        )
+        .await?
+        {
+            self.stats.exits_settled += 1;
+        } else {
+            self.unfinished(order).await?;
+        }
+        Ok(())
+    }
+
+    pub(super) async fn accept_unwind(&mut self, order: &UnwindOrder) -> Result<()> {
+        let known = self
+            .book
+            .get(order.intent.as_ref())
+            .is_some_and(|held| held.state.awaits_unwind());
+        if !known {
+            self.stats.unwinds_refused_unknown += 1;
+            return Ok(());
+        }
+        if self.orders_spent(BOX_LEGS) {
+            return Ok(());
+        }
+        self.stats.unwinds_accepted += 1;
+        if unwind(&mut self.journal, &mut self.book, order, &mut self.session).await? {
+            self.stats.unwinds_flattened += 1;
+            self.requested.remove(order.intent.as_ref());
+        }
+        Ok(())
+    }
+
+    pub(super) fn request_unwind(&mut self, intent: &str) {
+        if self
+            .book
+            .get(intent)
+            .is_some_and(|held| held.state.awaits_unwind())
+        {
+            self.requested.insert(Arc::from(intent));
+            self.stats.unwinds_requested += 1;
+        } else {
+            self.stats.unwinds_refused_unknown += 1;
+        }
+    }
+
+    pub(super) async fn unfinished(&mut self, order: &ExitOrder) -> Result<()> {
+        let intent = order.intent.as_ref();
+        let charges = self
+            .book
+            .get(intent)
+            .and_then(|held| held.exit.as_ref())
+            .and_then(|attempt| {
+                crate::execution::driver::charges_of(
+                    &order.card,
+                    attempt
+                        .legs
+                        .iter()
+                        .map(|leg| (leg.intent.side, leg.turnover)),
+                )
+            })
+            .ok_or_else(|| {
+                anyhow::anyhow!("the charges on {intent}'s partial exit could not be priced")
+            })?;
+        crate::execution::driver::commit(
+            &mut self.journal,
+            &mut self.book,
+            Event::Intervention(Intervention {
+                intent: intent.to_owned(),
+                detail: "the closing book could not fill every leg at its limit".to_owned(),
+                exit_charges_units: charges.units(),
+            }),
+        )
+        .await
+        .map(|_| ())
+    }
+
+    pub(super) fn live_keys(&self) -> BTreeSet<Arc<str>> {
+        self.book
+            .iter()
+            .filter(|held| held.state.holds_exposure())
+            .map(|held| Arc::from(held.entry.box_key.as_str()))
+            .collect()
+    }
+}

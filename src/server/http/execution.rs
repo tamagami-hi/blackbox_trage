@@ -3,6 +3,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 
 use super::encoded;
+use crate::dhan_api::orders::updates::read_postback;
 use crate::execution::postback;
 use crate::server::state::{EngineState, PostbackOutcome};
 use crate::telegram::{Notice, Topic};
@@ -53,6 +54,11 @@ pub(super) async fn dhan_postback(
     match postback::record(&body, source.as_deref()).await {
         Ok(stored) => {
             state.postback(PostbackOutcome::Stored, bytes);
+            if let Some(update) = read_postback(&body)
+                && let Err(detail) = state.forward_update(update)
+            {
+                eprintln!("a stored postback did not reach the executioner: {detail}");
+            }
             encoded(
                 StatusCode::OK,
                 &serde_json::json!({ "stored": true, "day": stored.day, "bytes": stored.bytes }),

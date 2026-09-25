@@ -39,12 +39,26 @@ fn the_documented_order_row_reads_every_field_reconciliation_needs() {
     assert_eq!(found.filled_units, Some(60));
     assert_eq!(found.remaining_units, Some(40));
     assert_eq!(
-        found.average_price_text.as_deref(),
-        Some("351"),
-        "averageTradedPrice is carried as the text it arrived as; it is documented as an \
-         integer, which cannot be true of an option premium, so it must not become money"
+        found.average_price_units,
+        Some(35_100_000),
+        "averageTradedPrice is a decimal whatever the table says (handoff §6g row 3); 351 is \
+         ₹351.00 in price units"
     );
-    assert_eq!(found.refusal, None, "a null oms error is not a refusal");
+    assert_eq!(found.refusal(), None, "a null oms error is not a refusal");
+}
+
+#[test]
+fn a_fractional_average_reads_as_exact_money_and_an_unreadable_one_as_none() {
+    let fractional =
+        state(r#"{"orderId":"1","orderStatus":"TRADED","averageTradedPrice":1917.45}"#);
+    assert_eq!(fractional.average_price_units, Some(191_745_000));
+    let text = state(r#"{"orderId":"1","orderStatus":"TRADED","averageTradedPrice":"106.49"}"#);
+    assert_eq!(text.average_price_units, Some(10_649_000));
+    let unreadable = state(r#"{"orderId":"1","orderStatus":"TRADED","averageTradedPrice":"n/a"}"#);
+    assert_eq!(
+        unreadable.average_price_units, None,
+        "an average that will not parse is unknown, never zero"
+    );
 }
 
 #[test]
@@ -72,7 +86,8 @@ fn the_oms_pair_is_the_rejection_reason_and_reaches_the_description() {
                        "omsErrorDescription": "insufficient margin"}"#;
     let found = state(rejected);
     assert_eq!(found.stated, Stated::Known(Status::Rejected));
-    let refusal = found.refusal.clone().expect("a rejected order says why");
+    let refusal = found.refusal().expect("a rejected order says why");
+    assert_eq!(found.oms_code.as_deref(), Some("DH-9999"));
     assert!(refusal.contains("DH-9999"), "{refusal}");
     assert!(refusal.contains("insufficient margin"), "{refusal}");
     assert!(found.describe().contains("refused"));

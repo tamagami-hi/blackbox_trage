@@ -24,7 +24,7 @@ enum Flight {
     Entry { box_key: Arc<str>, margin: Money },
     Exit(Arc<str>),
     Unwind(Arc<str>),
-    Request,
+    Untracked,
 }
 
 impl Flight {
@@ -36,7 +36,7 @@ impl Flight {
             },
             Command::Exit(order) => Self::Exit(Arc::clone(&order.intent)),
             Command::Unwind(order) => Self::Unwind(Arc::clone(&order.intent)),
-            Command::RequestUnwind(_) => Self::Request,
+            Command::RequestUnwind(_) | Command::BrokerUpdate(_) => Self::Untracked,
         }
     }
 }
@@ -151,7 +151,7 @@ impl CommandLine {
                 Flight::Unwind(intent) => {
                     view.unwinds.insert(Arc::clone(intent));
                 }
-                Flight::Request => {}
+                Flight::Untracked => {}
             }
         }
         view

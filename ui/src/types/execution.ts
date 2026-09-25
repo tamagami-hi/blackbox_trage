@@ -44,6 +44,9 @@ export interface ExecutionView {
   open_boxes: number;
   unresolved_boxes: number;
   awaiting_unwind: number;
+  broker_updates: number;
+  broker_updates_unmatched: number;
+  broker_conflicts: number;
   open: HeldBoxView[];
   unresolved: HeldBoxView[];
   residual: ResidualBoxView[];

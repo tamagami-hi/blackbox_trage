@@ -1,6 +1,8 @@
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::dhan_api::orders::updates::read_postback;
+
 pub(crate) const PUBLISHED_POSTBACKS: usize = 200;
 const PUBLISHED_BODY_CHARS: usize = 2_000;
 
@@ -50,16 +52,16 @@ fn row(line: &str) -> Postback {
         .get("body")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    let fields = serde_json::from_str::<Value>(body).unwrap_or(Value::Null);
+    let update = read_postback(body);
     Postback {
         received_at_ms: envelope.get("received_at_ms").and_then(Value::as_i64),
         source: text(&envelope, "source"),
         bytes: body.len(),
-        order_id: text(&fields, "orderId"),
-        correlation_id: text(&fields, "correlationId"),
-        status: text(&fields, "orderStatus"),
+        order_id: update.as_ref().map(|found| found.order_id.clone()),
+        correlation_id: update.as_ref().and_then(|found| found.correlation.clone()),
+        status: update.as_ref().and_then(|found| found.stated.text()),
         body: clipped(body),
-        readable: fields.is_object(),
+        readable: serde_json::from_str::<Value>(body).is_ok_and(|fields| fields.is_object()),
     }
 }
 

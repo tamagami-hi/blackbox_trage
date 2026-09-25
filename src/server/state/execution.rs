@@ -5,6 +5,7 @@ use serde::Serialize;
 use super::views::EventKind;
 use super::{EngineState, rupee_string};
 use crate::control::Authority;
+use crate::dhan_api::orders::updates::OrderUpdate;
 use crate::execution::executioner::ExecutionReport;
 use crate::execution::executioner::ExecutionStats;
 use crate::execution::line::{CommandLine, Sent};
@@ -63,6 +64,9 @@ pub(crate) struct ExecutionView {
     pub(crate) open_boxes: usize,
     pub(crate) unresolved_boxes: usize,
     pub(crate) awaiting_unwind: usize,
+    pub(crate) broker_updates: u64,
+    pub(crate) broker_updates_unmatched: u64,
+    pub(crate) broker_conflicts: u64,
     pub(crate) open: Vec<HeldBoxView>,
     pub(crate) unresolved: Vec<HeldBoxView>,
     pub(crate) residual: Vec<ResidualBoxView>,
@@ -253,6 +257,9 @@ impl EngineState {
             view.open = open.clone();
             view.unresolved = unresolved.clone();
             view.awaiting_unwind = stats.awaiting_unwind;
+            view.broker_updates = stats.broker_updates;
+            view.broker_updates_unmatched = stats.broker_updates_unmatched;
+            view.broker_conflicts = stats.broker_conflicts;
             view.unwinds_requested = stats.unwinds_requested;
             view.unwinds_accepted = stats.unwinds_accepted;
             view.unwinds_flattened = stats.unwinds_flattened;
@@ -294,13 +301,21 @@ impl EngineState {
         if authority.killed {
             return Err(Authority::KILLED.to_owned());
         }
+        self.send_command(Command::RequestUnwind(Arc::from(intent)))
+    }
+
+    pub(crate) fn forward_update(&self, update: OrderUpdate) -> Result<(), String> {
+        self.send_command(Command::BrokerUpdate(Box::new(update)))
+    }
+
+    fn send_command(&self, command: Command) -> Result<(), String> {
         let sender = self
             .execution_commands
             .lock()
             .ok()
             .and_then(|held| held.clone())
             .ok_or_else(|| "no execution owner is running yet".to_owned())?;
-        match sender.send(Command::RequestUnwind(Arc::from(intent))) {
+        match sender.send(command) {
             Sent::Queued(_) => Ok(()),
             Sent::Full => Err("the executioner's queue is full; ask again in a moment".to_owned()),
             Sent::Closed => Err("the executioner has stopped taking commands".to_owned()),

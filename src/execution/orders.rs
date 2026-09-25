@@ -4,6 +4,7 @@ use std::sync::Arc;
 use super::records::MarginBasis;
 use crate::control::profiles::{ExecutionSettings, OrderType};
 use crate::dhan_api::feed_packets::Depth;
+use crate::dhan_api::orders::updates::OrderUpdate;
 use crate::margin::admission::Reservations;
 use crate::strategy::box_math::{
     BOX_LEGS, ClosingLeg, Direction, EntryBudgets, EntryEconomics, ExitReason, LegQuote, OpenBox,
@@ -139,6 +140,7 @@ pub(crate) enum Command {
     Exit(Box<ExitOrder>),
     Unwind(Box<UnwindOrder>),
     RequestUnwind(Arc<str>),
+    BrokerUpdate(Box<OrderUpdate>),
 }
 
 impl Command {
@@ -148,6 +150,7 @@ impl Command {
             Self::Exit(_) => "exit",
             Self::Unwind(_) => "unwind",
             Self::RequestUnwind(_) => "unwind request",
+            Self::BrokerUpdate(_) => "broker update",
         }
     }
 
@@ -157,6 +160,7 @@ impl Command {
             Self::Exit(order) => &order.intent,
             Self::Unwind(order) => &order.intent,
             Self::RequestUnwind(intent) => intent,
+            Self::BrokerUpdate(update) => &update.order_id,
         }
     }
 }

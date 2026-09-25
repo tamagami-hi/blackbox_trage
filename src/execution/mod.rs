@@ -3,6 +3,7 @@ pub(crate) mod boxes;
 pub(crate) mod carry;
 pub(crate) mod driver;
 pub(crate) mod executioner;
+pub(crate) mod fills;
 pub(crate) mod journal;
 pub(crate) mod legs;
 pub(crate) mod line;

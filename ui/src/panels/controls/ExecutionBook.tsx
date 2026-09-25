@@ -124,6 +124,24 @@ function Refusals({ view }: { view: ExecutionView }) {
   );
 }
 
+function BrokerUpdates({ view }: { view: ExecutionView }) {
+  if (view.broker_updates === 0) {
+    return null;
+  }
+  return (
+    <Group label="Broker updates">
+      <Facts
+        tight
+        rows={[
+          ["received", String(view.broker_updates)],
+          ["naming no order on the book", String(view.broker_updates_unmatched)],
+          ["conflicting, read back before use", String(view.broker_conflicts)],
+        ]}
+      />
+    </Group>
+  );
+}
+
 function Ledger({ view }: { view: ExecutionView }) {
   return (
     <Group label="Today">
@@ -192,6 +210,7 @@ export const ExecutionBook = memo(function ExecutionBook() {
       <Held label="Unresolved exposure" rows={view.unresolved} total={view.unresolved_boxes} />
       <Residual rows={view.residual} />
       <Held label="Open" rows={view.open} total={view.open_boxes} />
+      <BrokerUpdates view={view} />
       <Refusals view={view} />
     </Panel>
   );

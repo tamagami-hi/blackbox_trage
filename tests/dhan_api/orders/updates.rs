@@ -1,0 +1,85 @@
+use super::*;
+use crate::dhan_api::orders::reply::Status;
+
+#[test]
+fn a_decimal_average_becomes_exact_price_units() {
+    assert_eq!(price_units("351"), Some(35_100_000));
+    assert_eq!(price_units("351.05"), Some(35_105_000));
+    assert_eq!(price_units("1917.45"), Some(191_745_000));
+    assert_eq!(price_units("11.03"), Some(1_103_000));
+    assert_eq!(price_units("0"), Some(0), "an unexecuted order reads 0");
+    assert_eq!(price_units("0.00001"), Some(1));
+    assert_eq!(price_units("12.3400000"), Some(1_234_000));
+}
+
+#[test]
+fn a_price_finer_than_the_money_units_or_not_a_price_is_refused_rather_than_rounded() {
+    for text in [
+        "12.000001",
+        "1e3",
+        "-5",
+        "",
+        ".5",
+        "12.",
+        "12.3.4",
+        "abc",
+        "NaN",
+    ] {
+        let read = price_units(text);
+        if text == "12." {
+            assert_eq!(read, Some(1_200_000), "a trailing point is a whole number");
+            continue;
+        }
+        assert_eq!(read, None, "{text:?} read as {read:?}");
+    }
+}
+
+#[test]
+fn the_documented_postback_reads_its_fill_and_no_average() {
+    let body = serde_json::json!({
+        "dhanClientId": "1000000003",
+        "orderId": "112111182198",
+        "correlationId": "2026-09-23-000001-e0",
+        "orderStatus": "PART_TRADED",
+        "quantity": 100,
+        "price": 351.05,
+        "filled_qty": 60,
+        "omsErrorCode": null,
+        "omsErrorDescription": null,
+    })
+    .to_string();
+
+    let update = read_postback(&body).expect("the postback names an order");
+
+    assert_eq!(update.source, Source::Postback);
+    assert_eq!(update.order_id, "112111182198");
+    assert_eq!(update.correlation.as_deref(), Some("2026-09-23-000001-e0"));
+    assert_eq!(update.stated, Stated::Known(Status::PartTraded));
+    assert_eq!(update.quantity_units, Some(100));
+    assert_eq!(update.filled_units, Some(60));
+    assert_eq!(
+        update.average_price_units, None,
+        "the order's limit price is not an average, so a postback never prices a fill"
+    );
+    assert_eq!(update.reason_text(), None);
+}
+
+#[test]
+fn a_rejected_postback_carries_its_oms_reason() {
+    let body = r#"{"orderId":"7","orderStatus":"REJECTED","filled_qty":0,
+                   "omsErrorCode":"16387","omsErrorDescription":"RMS: margin exceeds"}"#;
+    let update = read_postback(body).expect("the postback names an order");
+    assert!(update.stated.rejected());
+    assert_eq!(
+        update.reason_text().as_deref(),
+        Some("16387: RMS: margin exceeds")
+    );
+    assert!(update.describe().contains("16387"));
+}
+
+#[test]
+fn a_postback_that_names_no_order_is_not_an_update() {
+    for body in ["", "not json", "[]", "{}", r#"{"orderStatus":"TRADED"}"#] {
+        assert_eq!(read_postback(body), None, "{body:?}");
+    }
+}

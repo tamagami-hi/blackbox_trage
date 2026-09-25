@@ -1,0 +1,60 @@
+use std::sync::Arc;
+
+use super::Executioner;
+use crate::execution::boxes::BoxRecord;
+use crate::execution::orders::{Exposure, HeldPosition, ResidualBox};
+use crate::execution::records::Mode;
+
+impl Executioner {
+    pub(super) fn publish(&mut self) {
+        let committed = self.book.reservations();
+        self.stats.journal_records = self.journal.written();
+        self.stats.committed = committed.committed_total();
+        self.stats.realised = self.book.realised();
+        self.stats.open_boxes = self.book.open().count();
+        self.stats.unresolved_boxes = self.book.unresolved().count();
+
+        let positions = self.book.open().filter_map(position_of).collect();
+        let residual: Vec<ResidualBox> = self
+            .book
+            .iter()
+            .filter(|held| held.state.awaits_unwind())
+            .map(|held| residual_of(held, self.requested.contains(held.intent())))
+            .collect();
+        self.stats.awaiting_unwind = residual.len();
+        let exposure = Exposure {
+            positions,
+            residual,
+            live_keys: self.live_keys(),
+            held_legs: self.book.held_legs(),
+            processed: self.processed,
+            realised_log: self.book.realised_log(),
+            live: self
+                .book
+                .iter()
+                .any(|held| held.state.holds_exposure() && held.entry.mode == Mode::Live),
+            reservations: Arc::new(committed),
+        };
+        self.exposure.send_replace(Arc::new(exposure));
+    }
+}
+
+fn position_of(held: &BoxRecord) -> Option<HeldPosition> {
+    Some(HeldPosition {
+        intent: Arc::from(held.intent()),
+        position: held.position?,
+        security_ids: std::array::from_fn(|at| held.legs[at].intent.security_id),
+        expiry_day: crate::market::clock::day_number_of(&held.entry.expiry).ok(),
+        stock_option: held.entry.stock_option,
+    })
+}
+
+fn residual_of(held: &BoxRecord, requested: bool) -> ResidualBox {
+    ResidualBox {
+        intent: Arc::from(held.intent()),
+        security_ids: std::array::from_fn(|at| held.legs[at].intent.security_id),
+        opened_sides: std::array::from_fn(|at| held.legs[at].intent.side),
+        residual_units: held.residual_units(),
+        requested,
+    }
+}
