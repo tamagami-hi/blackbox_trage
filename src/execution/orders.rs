@@ -141,6 +141,8 @@ pub(crate) enum Command {
     Unwind(Box<UnwindOrder>),
     RequestUnwind(Arc<str>),
     BrokerUpdate(Box<OrderUpdate>),
+    Verify(Arc<str>),
+    Rewind(Arc<str>),
 }
 
 impl Command {
@@ -151,6 +153,8 @@ impl Command {
             Self::Unwind(_) => "unwind",
             Self::RequestUnwind(_) => "unwind request",
             Self::BrokerUpdate(_) => "broker update",
+            Self::Verify(_) => "status read",
+            Self::Rewind(_) => "rewind",
         }
     }
 
@@ -161,6 +165,7 @@ impl Command {
             Self::Unwind(order) => &order.intent,
             Self::RequestUnwind(intent) => intent,
             Self::BrokerUpdate(update) => &update.order_id,
+            Self::Verify(intent) | Self::Rewind(intent) => intent,
         }
     }
 }
@@ -192,6 +197,7 @@ pub(crate) struct Exposure {
     pub(crate) live: bool,
     pub(crate) processed: u64,
     pub(crate) orders_in_flight: usize,
+    pub(crate) unconfirmed: Vec<super::share::UnconfirmedBox>,
     pub(crate) matched_updates: u64,
     pub(crate) realised_log: Vec<(i64, Money)>,
     pub(crate) reservations: Arc<Reservations>,

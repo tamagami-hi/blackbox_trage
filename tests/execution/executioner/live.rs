@@ -214,3 +214,104 @@ async fn a_live_entry_is_refused_until_live_trading_is_on() {
     assert_eq!(permitted.mode, Mode::Live);
     drop(bench.scratch);
 }
+
+fn read_of(
+    leg: &VenueLeg,
+    status: Status,
+    filled: u32,
+    average: Option<i64>,
+) -> crate::dhan_api::orders::updates::OrderUpdate {
+    let mut read = broker_says(leg, status, filled, average);
+    read.source = crate::dhan_api::orders::updates::Source::Read;
+    read
+}
+
+fn only_intent(bench: &Bench) -> Arc<str> {
+    Arc::from(
+        bench
+            .executioner
+            .book
+            .iter()
+            .next()
+            .expect("the box is on the book")
+            .intent(),
+    )
+}
+
+#[tokio::test]
+async fn a_status_read_applies_what_the_broker_says_of_every_working_leg() {
+    let (mut bench, venue) = live_bench().await;
+    bench.executioner.accept(entry(&entry_book())).await;
+    let intent = only_intent(&bench);
+    assert_eq!(
+        bench.exposure.borrow_and_update().unconfirmed.len(),
+        1,
+        "a box with working legs is published for the watcher to price"
+    );
+    for leg in venue.placed() {
+        venue.answer_read(read_of(
+            &leg,
+            Status::Traded,
+            leg.quantity_units,
+            Some(leg.limit_units),
+        ));
+    }
+
+    bench
+        .executioner
+        .accept(Command::Verify(Arc::clone(&intent)))
+        .await;
+
+    let stats = bench.executioner.report().stats;
+    assert_eq!(stats.status_reads, 1);
+    assert_eq!(stats.entries_established, 1);
+    assert!(bench.exposure.borrow_and_update().unconfirmed.is_empty());
+    drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn a_rewind_cancels_what_works_and_leaves_what_filled_for_the_unwind() {
+    let (mut bench, venue) = live_bench().await;
+    bench.executioner.accept(entry(&entry_book())).await;
+    let intent = only_intent(&bench);
+    let placed = venue.placed();
+    let first = &placed[0];
+    bench
+        .executioner
+        .accept(Command::BrokerUpdate(Box::new(broker_says(
+            first,
+            Status::Traded,
+            first.quantity_units,
+            Some(first.limit_units),
+        ))))
+        .await;
+    for leg in &placed[1..] {
+        venue.answer_read(read_of(leg, Status::Cancelled, 0, None));
+    }
+
+    bench
+        .executioner
+        .accept(Command::Rewind(Arc::clone(&intent)))
+        .await;
+
+    assert_eq!(
+        venue.cancelled.lock().expect("unpoisoned").len(),
+        BOX_LEGS - 1,
+        "every order still working is cancelled; the filled one is not"
+    );
+    let stats = bench.executioner.report().stats;
+    assert_eq!(stats.rewinds, 1);
+    assert_eq!(stats.entries_aborted, 1);
+    let held = bench
+        .executioner
+        .book
+        .get(&intent)
+        .expect("the box is on the book");
+    assert_eq!(
+        held.state,
+        BoxState::NeedsIntervention,
+        "the filled leg is reversed by the unwind, which the watcher sends without asking"
+    );
+    assert_eq!(bench.exposure.borrow_and_update().residual.len(), 1);
+    drop(bench.scratch);
+}

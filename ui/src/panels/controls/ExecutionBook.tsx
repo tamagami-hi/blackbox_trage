@@ -125,7 +125,7 @@ function Refusals({ view }: { view: ExecutionView }) {
 }
 
 function BrokerUpdates({ view }: { view: ExecutionView }) {
-  if (view.broker_updates === 0) {
+  if (view.broker_updates === 0 && view.status_reads === 0 && view.rewinds === 0) {
     return null;
   }
   return (
@@ -136,6 +136,8 @@ function BrokerUpdates({ view }: { view: ExecutionView }) {
           ["received", String(view.broker_updates)],
           ["naming no order on the book", String(view.broker_updates_unmatched)],
           ["conflicting, read back before use", String(view.broker_conflicts)],
+          ["status reads at the poll share", String(view.status_reads)],
+          ["rewinds at the rewind share", String(view.rewinds)],
         ]}
       />
     </Group>

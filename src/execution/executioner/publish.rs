@@ -1,11 +1,25 @@
 use std::sync::Arc;
 
 use super::Executioner;
+use super::pending::Pending;
 use crate::execution::boxes::BoxRecord;
+use crate::execution::legs::LegRecord;
 use crate::execution::orders::{Exposure, HeldPosition, ResidualBox};
 use crate::execution::records::Mode;
+use crate::execution::share::UnconfirmedBox;
+use crate::strategy::money::Money;
 
 impl Executioner {
+    fn unconfirmed(&self) -> Vec<UnconfirmedBox> {
+        self.pending
+            .iter()
+            .filter(|(_, pending)| matches!(pending, Pending::Entry(_)))
+            .filter_map(|(intent, _)| self.book.get(intent))
+            .filter(|held| held.legs.iter().any(LegRecord::working))
+            .map(|held| unconfirmed_of(held, self.rewinding.contains(held.intent())))
+            .collect()
+    }
+
     pub(super) fn publish(&mut self) {
         let committed = self.book.reservations();
         self.stats.journal_records = self.journal.written();
@@ -28,6 +42,7 @@ impl Executioner {
             live_keys: self.live_keys(),
             held_legs: self.book.held_legs(),
             processed: self.processed,
+            unconfirmed: self.unconfirmed(),
             orders_in_flight: self
                 .book
                 .iter()
@@ -66,5 +81,21 @@ fn residual_of(held: &BoxRecord, requested: bool) -> ResidualBox {
         opened_sides: std::array::from_fn(|at| held.legs[at].intent.side),
         residual_units: held.residual_units(),
         requested,
+    }
+}
+
+fn unconfirmed_of(held: &BoxRecord, rewinding: bool) -> UnconfirmedBox {
+    UnconfirmedBox {
+        intent: Arc::from(held.intent()),
+        security_ids: std::array::from_fn(|at| held.legs[at].intent.security_id),
+        sides: std::array::from_fn(|at| held.legs[at].intent.side),
+        quantity_units: held.entry.quantity_units,
+        filled_units: std::array::from_fn(|at| held.legs[at].filled_units),
+        turnover: std::array::from_fn(|at| held.legs[at].turnover),
+        reference_turnover: std::array::from_fn(|at| {
+            Money::from_units(held.legs[at].intent.reference_turnover_units)
+        }),
+        expected_net: Money::from_units(held.entry.expected_net_units),
+        rewinding,
     }
 }

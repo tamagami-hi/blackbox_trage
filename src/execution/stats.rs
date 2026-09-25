@@ -33,6 +33,8 @@ pub(crate) struct ExecutionStats {
     pub(crate) broker_updates: u64,
     pub(crate) broker_updates_unmatched: u64,
     pub(crate) broker_conflicts: u64,
+    pub(crate) status_reads: u64,
+    pub(crate) rewinds: u64,
     pub(crate) realised: Ledger,
     pub(crate) committed: Option<Money>,
 }

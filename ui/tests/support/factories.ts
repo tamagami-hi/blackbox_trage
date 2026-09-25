@@ -452,6 +452,8 @@ export function executionView(overrides: Partial<ExecutionView> = {}): Execution
     broker_updates: 0,
     broker_updates_unmatched: 0,
     broker_conflicts: 0,
+    status_reads: 0,
+    rewinds: 0,
     open: [],
     unresolved: [],
     residual: [],

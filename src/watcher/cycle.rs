@@ -5,6 +5,7 @@ use tokio::sync::watch;
 
 use super::dispatch::Dispatch;
 use super::evaluator::Evaluation;
+use super::pending::Settling;
 use super::scheduler::{Watcher, WatcherStats};
 use crate::execution::orders::Command;
 use crate::margin::budget::Budget;
@@ -77,6 +78,15 @@ pub(crate) async fn run(
         }
         for signal in &outcome.exits {
             dispatch.send(Command::Exit(Box::new(dispatch.exit(signal))));
+        }
+        for settling in &outcome.settling {
+            let command = match settling {
+                Settling::Verify(intent) => Command::Verify(Arc::clone(intent)),
+                Settling::Rewind(intent) => Command::Rewind(Arc::clone(intent)),
+            };
+            if !dispatch.send(command) {
+                watcher.unsent(settling);
+            }
         }
         for (residual, legs) in &watcher.unwindable() {
             if let Some(order) = dispatch.unwind(&snapshot, residual, *legs) {

@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use super::pending::Shares;
 use super::summaries::Arm;
 use crate::control::profiles::{Band, Duplication, ExitFloor, ProductKind, Profile};
 use crate::strategy::box_math::{Direction, EntryBudgets, ExitPolicy, FloorBasis};
@@ -25,6 +26,7 @@ pub(crate) struct WatcherConfig {
     pub(crate) close_by_minute: i64,
     pub(crate) carry_overnight: bool,
     pub(crate) expiry_safety_minutes: i64,
+    pub(crate) shares: Option<Shares>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -94,6 +96,14 @@ impl WatcherConfig {
             close_by_minute: profile.execution.close_by_ist_minute,
             carry_overnight: profile.execution.carry_overnight,
             expiry_safety_minutes: exits.expiry_safety_minutes,
+            shares: profile
+                .execution
+                .confirmation_poll_percent
+                .zip(profile.execution.rewind_percent)
+                .map(|(poll_percent, rewind_percent)| Shares {
+                    poll_percent,
+                    rewind_percent,
+                }),
         }
     }
 

@@ -6,6 +6,7 @@ use tokio::sync::watch;
 use super::config::{SessionClock, WatcherConfig};
 use super::evaluator::{AdmissionState, Evaluation, Scratch, evaluate};
 use super::monitor::{DrainScope, MonitoredBox, locate, monitor};
+use super::pending::{Settling, Unconfirmed};
 pub(crate) use super::stats::WatcherStats;
 use crate::control::authority::Drain;
 use crate::control::profiles::MarginSettings;
@@ -33,6 +34,7 @@ pub(crate) struct Watcher {
     scratch: Scratch,
     positions: Vec<MonitoredBox>,
     residual: Vec<(ResidualBox, [usize; BOX_LEGS])>,
+    unconfirmed: Unconfirmed,
     margin: watch::Receiver<Arc<MarginTable>>,
     authority: watch::Receiver<Authority>,
     exposure: watch::Receiver<Arc<Exposure>>,
@@ -70,6 +72,7 @@ impl Watcher {
             scratch: Scratch::default(),
             positions: Vec::new(),
             residual: Vec::new(),
+            unconfirmed: Unconfirmed::default(),
             margin: watch::channel(Arc::new(MarginTable::default())).1,
             authority,
             exposure,
@@ -286,7 +289,15 @@ impl Watcher {
 
         outcome.newest_update_age_us = self.stats.newest_update_age_us;
         outcome.exits = exits.signals;
+        outcome.settling = self.config.shares.map_or_else(Vec::new, |shares| {
+            self.unconfirmed
+                .assess(snapshot, &exposure.unconfirmed, shares)
+        });
         outcome
+    }
+
+    pub(crate) fn unsent(&mut self, settling: &Settling) {
+        self.unconfirmed.unsent(settling);
     }
 
     pub(crate) fn note_heartbeat(&mut self) {

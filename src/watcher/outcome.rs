@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use super::monitor::ExitSignal;
+use super::pending::Settling;
 use crate::margin::admission::Blocked;
 use crate::strategy::box_math::{BOX_LEGS, Direction, EntryBudgets};
 use crate::strategy::depth::SideSummary;
@@ -129,6 +130,7 @@ pub(crate) struct Evaluation {
     pub(crate) duplication: DuplicationCounts,
     pub(crate) reserved_this_pass: Money,
     pub(crate) exits: Vec<ExitSignal>,
+    pub(crate) settling: Vec<Settling>,
     pub(crate) missed: Vec<MissedBox>,
     pub(crate) detected: Vec<Detection>,
     pub(crate) signalled_us: Vec<u64>,

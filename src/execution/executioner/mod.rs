@@ -38,6 +38,7 @@ pub(crate) struct Executioner {
     trails: BTreeMap<String, Trail>,
     pending: BTreeMap<String, pending::Pending>,
     withdrawn: BTreeSet<String>,
+    rewinding: BTreeSet<String>,
     processed: u64,
     stats: ExecutionStats,
     faults: Vec<String>,
@@ -92,6 +93,7 @@ impl Executioner {
             trails: BTreeMap::new(),
             pending: BTreeMap::new(),
             withdrawn: BTreeSet::new(),
+            rewinding: BTreeSet::new(),
             processed: 0,
             stats,
             faults: Vec::new(),
@@ -152,6 +154,8 @@ impl Executioner {
                 Ok(())
             }
             Command::BrokerUpdate(update) => self.accept_update(&update).await,
+            Command::Verify(intent) => self.verify(&intent).await,
+            Command::Rewind(intent) => self.rewind(&intent).await,
         };
         self.conclude(began, outcome);
     }

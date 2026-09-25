@@ -15,7 +15,7 @@ pub(super) enum Pending {
 }
 
 impl Pending {
-    const fn phase(&self) -> BoxPhase {
+    pub(super) const fn phase(&self) -> BoxPhase {
         match self {
             Self::Entry(_) => BoxPhase::Entry,
             Self::Exit(_) => BoxPhase::Exit,
@@ -29,7 +29,7 @@ impl Executioner {
         let Some(phase) = self.pending.get(intent).map(Pending::phase) else {
             return Ok(());
         };
-        if phase == BoxPhase::Entry && self.refused(intent) {
+        if phase == BoxPhase::Entry && (self.refused(intent) || self.rewinding.contains(intent)) {
             self.withdraw(intent, phase).await?;
         }
         if working(&self.book, intent, phase) {
@@ -38,6 +38,7 @@ impl Executioner {
         let Some(pending) = self.pending.remove(intent) else {
             return Ok(());
         };
+        self.rewinding.remove(intent);
         match pending {
             Pending::Entry(order) => {
                 let outcome =
@@ -85,23 +86,70 @@ impl Executioner {
             .is_some_and(|held| held.legs.iter().any(|leg| leg.rejection.is_some()))
     }
 
-    pub(super) async fn withdraw(&mut self, intent: &str, phase: BoxPhase) -> Result<()> {
+    pub(super) async fn verify(&mut self, intent: &str) -> Result<()> {
         let Placer::Live(venue) = self.session.placer.clone() else {
             return Ok(());
         };
-        let Some(held) = self.book.get(intent) else {
+        let Some(phase) = self.pending.get(intent).map(Pending::phase) else {
             return Ok(());
+        };
+        self.stats.status_reads += 1;
+        for (tag, _) in self.working_orders(intent, phase) {
+            self.read_back(venue.as_ref(), intent, tag).await?;
+        }
+        self.settle(intent).await
+    }
+
+    pub(super) async fn rewind(&mut self, intent: &str) -> Result<()> {
+        let Some(phase) = self.pending.get(intent).map(Pending::phase) else {
+            return Ok(());
+        };
+        if phase == BoxPhase::Entry && self.rewinding.insert(intent.to_owned()) {
+            self.stats.rewinds += 1;
+        }
+        self.settle(intent).await
+    }
+
+    fn working_orders(&self, intent: &str, phase: BoxPhase) -> Vec<(String, Option<String>)> {
+        let Some(held) = self.book.get(intent) else {
+            return Vec::new();
         };
         let legs = match phase {
             BoxPhase::Entry => Some(&held.legs),
             BoxPhase::Exit => held.exit.as_ref().map(|attempt| &attempt.legs),
             BoxPhase::Unwind => held.unwind.as_ref().map(|attempt| &attempt.legs),
         };
-        let open: Vec<(String, Option<String>)> = legs
-            .into_iter()
+        legs.into_iter()
             .flatten()
             .filter(|leg| leg.working())
             .filter_map(|leg| Some((leg.correlation.clone()?, leg.broker_ref.clone())))
+            .collect()
+    }
+
+    async fn read_back(
+        &mut self,
+        venue: &dyn crate::execution::venue::Venue,
+        intent: &str,
+        tag: String,
+    ) -> Result<()> {
+        match venue.read(tag.clone()).await {
+            Some(update) => {
+                self.apply_update(&update).await?;
+            }
+            None => self.faults.push(format!(
+                "{intent}: {tag} could not be read back, so it stays unknown"
+            )),
+        }
+        Ok(())
+    }
+
+    pub(super) async fn withdraw(&mut self, intent: &str, phase: BoxPhase) -> Result<()> {
+        let Placer::Live(venue) = self.session.placer.clone() else {
+            return Ok(());
+        };
+        let open: Vec<(String, Option<String>)> = self
+            .working_orders(intent, phase)
+            .into_iter()
             .filter(|(tag, _)| !self.withdrawn.contains(tag))
             .collect();
         for (tag, broker_ref) in open {
@@ -116,14 +164,7 @@ impl Executioner {
                     }
                 }
             }
-            match venue.read(tag.clone()).await {
-                Some(update) => {
-                    self.apply_update(&update).await?;
-                }
-                None => self.faults.push(format!(
-                    "{intent}: {tag} could not be read back, so it stays unknown"
-                )),
-            }
+            self.read_back(venue.as_ref(), intent, tag).await?;
         }
         Ok(())
     }
