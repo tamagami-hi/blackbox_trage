@@ -42,9 +42,12 @@ how to read them from git history. Do not recreate them.
 ## Where the project stands
 
 - Phases 1–5 are built. Phase 5's gate was accepted by the operator.
-- Phase 6, the Dhan adapter, is **paused at the pure boundary** on the operator's decision:
-  - typed requests and reply parsers exist under `src/dhan_api/orders/`;
-  - nothing sends them.
+- Phase 6, the Dhan adapter, is built as Phases 3–5 of `live-order-cycle.md` and is
+  **locked**:
+  - the order desk, the paper/live venue seam, broker updates, thresholds, the failed-leg
+    retry, the exact margin stage and the `/fundlimit` rebase exist;
+  - `live_execution_built` is `false`, so the engine always opens paper and nothing sends an
+    order until that document's §7 gate is met and the operator switches live on by hand.
 - Phase 7 (console), 7b (Trade Telemetry page and live engine flowchart) and 8 (collector,
   carry across days) are built. **Their gates are the operator's to close.**
 - The operator's requests of 2026-09-24 (switches, Telegram, rate limits, dispatch order,
@@ -199,11 +202,16 @@ file sizes and test counts rather than quoting them from memory.
   - All or none: a stranded residual is unwound without asking. A leg with no broker update
     is governed by two shares of its expected net (poll, then rewind), never by a timer.
   - Read §5d of the handoff before touching any of this.
-- **Margin:** every Dhan REST call goes through one pacer, `dhan_api/pacing.rs`, with four
-  windows. Margin Sense is a rotating one-lot table keyed by strike width, published on a
-  `watch` channel and padded by the profile's required `margin.pad_percent`; an unmeasured
-  width still blocks. Margin is never linear in width: every width is measured on its own.
-  Read §6, §6e, §6f and §6g of the handoff before touching `src/margin/`.
+- **Margin:**
+  - Every Dhan REST call goes through one pacer, `dhan_api/pacing.rs`, with four windows.
+  - Margin Sense is a rotating one-lot table keyed per exact box inside the selector's band,
+    priced at the touch. It is published on a `watch` channel and padded by the profile's
+    required `margin.pad_percent`. An unmeasured box still blocks.
+  - Margin is never linear: no box's margin stands in for another's.
+  - An exact stage (`margin/exact.rs`) between the command line and the executioner prices
+    each entry with `includePosition` and `includeOrder` true.
+  - `/fundlimit` rebases the live authoritative figure after every terminal box.
+  - Read §6, §6e, §6f and §6g of the handoff before touching `src/margin/`.
 - **Console:** three pages, selected in `App.tsx` without a router:
   - Engine Master Control;
   - Trade Controls, with the runtime flowchart in `ui/src/flowchart/`;

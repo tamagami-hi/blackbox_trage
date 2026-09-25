@@ -17,7 +17,7 @@ until §7's unlock gate is met, and enabling live trading is a separate operator
 | 2 | position policy: all or none, thresholds in the profile, carry overnight never past expiry, expired held legs | built: `49850f2`, `d264650`, `9a9fff2`, `1dc0cc7` |
 | 3 | order updates: readers, fill identity, the order WebSocket | built: `de31879`, `fadf9fb`; the socket's endpoint is unverified (plan §0a row 32) |
 | 4 | the live lifecycle behind a paper/live seam | built, still locked: `2388d22`, `b9e1d98`, `f4feaff` |
-| 5 | margin truth: exact pre-trade margin, `/fundlimit`, per-box margin keys | not built |
+| 5 | margin truth: exact pre-trade margin, `/fundlimit`, per-box margin keys | built: `4d9fd17`, `e824ded`, `28210cd` |
 
 ## 2. The flow
 
@@ -239,6 +239,13 @@ lists them). Each guard is proven by reinstating its bug.
 operator's separate act.
 
 ## 8. Still open
+
+- **Three things Phase 5 inferred, for a live call to confirm:**
+  - Two buckets are inferred: the exact stage paces `margincalculator` at Critical in the
+    Non-Trading bucket, and `/fundlimit` is paced as Non-Trading.
+  - Whether `/margincalculator/multi` with `includePosition` and `includeOrder` true returns
+    the marginal requirement for an account that already holds boxes is unconfirmed.
+  - The exact call times out after 3 s. On a timeout the cached reservation stands.
 
 - **The order stream's endpoint and login** (plan §0a row 32) come from Dhan's Python client,
   not a page in the repository: `wss://api-order-update.dhan.co` and `LoginReq` with

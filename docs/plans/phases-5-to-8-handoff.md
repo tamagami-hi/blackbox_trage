@@ -1253,6 +1253,22 @@ out scaling or interpolating one width's margin from another, permanently.
   - Retries are tagged `-e{leg}r{n}`, and the book accepts only the current or next round.
 - `live_execution_built` stays false (G4.5). Nothing here has placed an order.
 
+**Phase 5 of the live build, landed 2026-09-25:**
+- `4d9fd17` keys the margin table by exact box at the touch.
+  - Six keys per underlying at ±1 (1,290 for 215), 20 at ±2 and 42 at ±3.
+  - A box one strike over is its own key and is never borrowed from.
+- `e824ded` adds the exact stage in front of the executioner.
+  - It asks `/margincalculator/multi` about the whole box with `includePosition` and
+    `includeOrder` true.
+  - An affordable figure replaces the cached reservation. One over the admitted headroom
+    becomes `MarginRefused`. An unmeasured one leaves the cached reservation standing.
+- `28210cd` reads `/fundlimit` at launch and after every terminal box.
+  - In live, the authoritative figure is the broker's available balance plus what was held
+    when it answered.
+  - The broker's figure also caps an entered budget. Paper is unchanged and labelled.
+  - The console shows cached, exact and reserved margin per box, and the broker's figures
+    per account.
+
 **Position policy.** A box passes overnight, never over expiry: at 15:30 the active profile's
 carry-overnight setting decides between holding and draining, and a box expiring that day is
 always closed. Dhan squares off expiring positions itself, and a held contract's security id
