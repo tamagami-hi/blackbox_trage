@@ -15,8 +15,15 @@ impl Executioner {
             .iter()
             .filter(|(_, pending)| matches!(pending, Pending::Entry(_)))
             .filter_map(|(intent, _)| self.book.get(intent))
-            .filter(|held| held.legs.iter().any(LegRecord::working))
-            .map(|held| unconfirmed_of(held, self.rewinding.contains(held.intent())))
+            .filter(|held| {
+                held.legs.iter().any(LegRecord::working) || self.awaiting.contains(held.intent())
+            })
+            .map(|held| UnconfirmedBox {
+                rewinding: self.rewinding.contains(held.intent()),
+                awaiting_retry: self.awaiting.contains(held.intent()),
+                retries: self.rounds_of(held.intent()),
+                ..unconfirmed_of(held)
+            })
             .collect()
     }
 
@@ -84,7 +91,7 @@ fn residual_of(held: &BoxRecord, requested: bool) -> ResidualBox {
     }
 }
 
-fn unconfirmed_of(held: &BoxRecord, rewinding: bool) -> UnconfirmedBox {
+fn unconfirmed_of(held: &BoxRecord) -> UnconfirmedBox {
     UnconfirmedBox {
         intent: Arc::from(held.intent()),
         security_ids: std::array::from_fn(|at| held.legs[at].intent.security_id),
@@ -96,6 +103,8 @@ fn unconfirmed_of(held: &BoxRecord, rewinding: bool) -> UnconfirmedBox {
             Money::from_units(held.legs[at].intent.reference_turnover_units)
         }),
         expected_net: Money::from_units(held.entry.expected_net_units),
-        rewinding,
+        rewinding: false,
+        awaiting_retry: false,
+        retries: 0,
     }
 }

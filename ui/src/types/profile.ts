@@ -83,6 +83,8 @@ export interface ExecutionSettings {
   confirmation_poll_percent: number | null;
   rewind_percent: number | null;
   order_stream_tail_ms: number | null;
+  retry_percent: number | null;
+  retry_attempts: number | null;
   buy_first_dispatch: boolean;
   leg_gap_ms: number;
   order_type: OrderType;

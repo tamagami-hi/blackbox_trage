@@ -35,6 +35,8 @@ pub(crate) struct ExecutionStats {
     pub(crate) broker_conflicts: u64,
     pub(crate) status_reads: u64,
     pub(crate) rewinds: u64,
+    pub(crate) retries: u64,
+    pub(crate) retries_stale: u64,
     pub(crate) realised: Ledger,
     pub(crate) committed: Option<Money>,
 }

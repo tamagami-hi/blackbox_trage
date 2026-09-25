@@ -29,16 +29,23 @@ impl Executioner {
         let Some(phase) = self.pending.get(intent).map(Pending::phase) else {
             return Ok(());
         };
-        if phase == BoxPhase::Entry && (self.refused(intent) || self.rewinding.contains(intent)) {
+        if phase == BoxPhase::Entry && (self.rewind_due(intent) || self.rewinding.contains(intent))
+        {
             self.withdraw(intent, phase).await?;
         }
         if working(&self.book, intent, phase) {
+            return Ok(());
+        }
+        if phase == BoxPhase::Entry && self.retry_due(intent) {
+            self.awaiting.insert(intent.to_owned());
             return Ok(());
         }
         let Some(pending) = self.pending.remove(intent) else {
             return Ok(());
         };
         self.rewinding.remove(intent);
+        self.awaiting.remove(intent);
+        self.rounds.remove(intent);
         match pending {
             Pending::Entry(order) => {
                 let outcome =
@@ -78,12 +85,6 @@ impl Executioner {
             }
             EntryOutcome::Aborted { .. } => self.stats.entries_aborted += 1,
         }
-    }
-
-    fn refused(&self, intent: &str) -> bool {
-        self.book
-            .get(intent)
-            .is_some_and(|held| held.legs.iter().any(|leg| leg.rejection.is_some()))
     }
 
     pub(super) async fn verify(&mut self, intent: &str) -> Result<()> {

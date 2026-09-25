@@ -31,6 +31,16 @@ pub(crate) struct Liquidity {
 }
 
 impl Liquidity {
+    pub(crate) fn taken(already: impl IntoIterator<Item = (i32, Side, u32)>) -> Self {
+        let mut consumed = BTreeMap::new();
+        for (security_id, side, units) in already {
+            if units > 0 {
+                consumed.insert((security_id, side), units);
+            }
+        }
+        Self { consumed }
+    }
+
     pub(crate) fn take(
         &mut self,
         depth: &Depth,

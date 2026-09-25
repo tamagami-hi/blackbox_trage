@@ -1,0 +1,140 @@
+use anyhow::Result;
+
+use super::Executioner;
+use super::pending::Pending;
+use crate::execution::driver::{RetryPlan, retry};
+use crate::execution::orders::RetryOrder;
+use crate::execution::plan::priced_limit;
+use crate::execution::records::{BoxPhase, LegIntent};
+use crate::execution::retry::{Class, Ending, classify};
+use crate::strategy::box_math::BOX_LEGS;
+use crate::strategy::money::Price;
+
+impl Executioner {
+    pub(super) fn collect_endings(&mut self) {
+        for (intent, phase, leg, ending) in self.session.drain_endings() {
+            if phase == BoxPhase::Entry {
+                self.endings.insert((intent, leg), ending);
+            }
+        }
+    }
+
+    pub(super) fn ended(&mut self, intent: &str, leg: usize, ending: Ending) {
+        self.endings.insert((intent.to_owned(), leg), ending);
+    }
+
+    pub(super) fn rewind_due(&self, intent: &str) -> bool {
+        self.book.get(intent).is_some_and(|held| {
+            held.legs.iter().enumerate().any(|(at, leg)| {
+                leg.ended() && !leg.is_filled() && self.class_of(intent, at) == Class::Rewind
+            })
+        })
+    }
+
+    pub(super) fn retry_due(&self, intent: &str) -> bool {
+        let Some(Pending::Entry(order)) = self.pending.get(intent) else {
+            return false;
+        };
+        let (Some(attempts), Some(_)) = (
+            order.execution.retry_attempts,
+            order.execution.retry_percent,
+        ) else {
+            return false;
+        };
+        if self.rewinding.contains(intent) || self.rounds_of(intent) >= attempts {
+            return false;
+        }
+        let Some(held) = self.book.get(intent) else {
+            return false;
+        };
+        let mut short = held
+            .legs
+            .iter()
+            .enumerate()
+            .filter(|(_, leg)| !leg.is_filled())
+            .peekable();
+        short.peek().is_some()
+            && short.all(|(at, leg)| {
+                leg.correlation.is_none() || self.class_of(intent, at) == Class::Retry
+            })
+    }
+
+    pub(super) fn rounds_of(&self, intent: &str) -> u32 {
+        self.rounds.get(intent).copied().unwrap_or(0)
+    }
+
+    fn class_of(&self, intent: &str, leg: usize) -> Class {
+        self.endings
+            .get(&(intent.to_owned(), leg))
+            .map_or(Class::Rewind, classify)
+    }
+
+    pub(super) async fn retry_legs(&mut self, order: &RetryOrder) -> Result<()> {
+        let intent = order.intent.as_ref();
+        let round = self.rounds_of(intent) + 1;
+        if !self.awaiting.contains(intent) || order.attempt != round {
+            self.stats.retries_stale += 1;
+            return Ok(());
+        }
+        let Some(plan) = self.plan_of(order, round) else {
+            self.rewinding.insert(intent.to_owned());
+            self.awaiting.remove(intent);
+            return self.settle(intent).await;
+        };
+        let legs = plan
+            .legs
+            .iter()
+            .filter(|leg| leg.quantity_units > 0)
+            .count();
+        if self.orders_spent(legs) {
+            self.rewinding.insert(intent.to_owned());
+            self.awaiting.remove(intent);
+            return self.settle(intent).await;
+        }
+        self.awaiting.remove(intent);
+        self.rounds.insert(intent.to_owned(), round);
+        self.stats.retries += 1;
+        retry(
+            &mut self.journal,
+            &mut self.book,
+            &mut self.session,
+            intent,
+            &plan,
+        )
+        .await?;
+        self.collect_endings();
+        self.settle(intent).await
+    }
+
+    fn plan_of(&self, order: &RetryOrder, round: u32) -> Option<RetryPlan> {
+        let Some(Pending::Entry(entry)) = self.pending.get(order.intent.as_ref()) else {
+            return None;
+        };
+        let held = self.book.get(order.intent.as_ref())?;
+        let mut legs: [LegIntent; BOX_LEGS] = std::array::from_fn(|at| held.legs[at].intent);
+        let mut quotes = std::array::from_fn(|_| Default::default());
+        for at in 0..BOX_LEGS {
+            let remaining = held.legs[at].remaining_units();
+            legs[at].quantity_units = remaining;
+            if remaining == 0 {
+                continue;
+            }
+            let fresh = order.legs[at]?;
+            let limit = priced_limit(
+                fresh.limit,
+                legs[at].side,
+                entry.execution.order_type,
+                entry.execution.aggressive_limit_ticks,
+                fresh.tick_units,
+            )?;
+            legs[at].limit_units = Price::units(limit);
+            quotes[at] = fresh.depth;
+        }
+        Some(RetryPlan {
+            attempt: round,
+            legs,
+            quotes,
+            taken: std::array::from_fn(|at| held.legs[at].filled_units),
+        })
+    }
+}

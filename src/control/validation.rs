@@ -1,8 +1,8 @@
 use super::profiles::{
     Duplication, MAX_AGGRESSIVE_LIMIT_TICKS, MAX_BROKERAGE_PAISE, MAX_HEARTBEAT_MS, MAX_LEG_GAP_MS,
     MAX_LOT_MULTIPLIER, MAX_MARGIN_PAD_PERCENT, MAX_MARGIN_REFRESH_SECONDS, MAX_MIN_DAYS_TO_EXPIRY,
-    MAX_NAME_BYTES, MAX_ORDER_STREAM_TAIL_MS, MAX_SELECTOR_REFRESH_MS, MAX_SHARE_PERCENT,
-    MIN_ENTRY_STOP_LEAD_MINUTES, MIN_HEARTBEAT_MS, MIN_MARGIN_PAD_PERCENT,
+    MAX_NAME_BYTES, MAX_ORDER_STREAM_TAIL_MS, MAX_RETRY_ATTEMPTS, MAX_SELECTOR_REFRESH_MS,
+    MAX_SHARE_PERCENT, MIN_ENTRY_STOP_LEAD_MINUTES, MIN_HEARTBEAT_MS, MIN_MARGIN_PAD_PERCENT,
     MIN_ORDER_STREAM_TAIL_MS, MIN_SELECTOR_REFRESH_MS, OrderType, Profile,
 };
 use crate::market::session;
@@ -20,6 +20,9 @@ pub(crate) enum Invalid {
     UnconfirmedThresholdsOutOfOrder,
     OrderStreamTailUnset,
     OrderStreamTailOutOfRange,
+    RetryUnset,
+    RetryOutOfOrder,
+    RetryAttemptsOutOfRange,
     PercentOutOfRange(&'static str),
     CloseByOutsideSession,
     CloseByTooLate,
@@ -81,6 +84,19 @@ impl Invalid {
             Self::OrderStreamTailOutOfRange => format!(
                 "order_stream_tail_ms must be between {MIN_ORDER_STREAM_TAIL_MS} and \
                  {MAX_ORDER_STREAM_TAIL_MS} milliseconds"
+            ),
+            Self::RetryUnset => "the failed-leg retry is not set; retry_percent is the share of \
+                 the expected net a box must still hold for a leg that could not fill to be \
+                 placed again, and retry_attempts caps how often, and neither has a default"
+                .to_owned(),
+            Self::RetryOutOfOrder => format!(
+                "retry_percent must be at most {MAX_SHARE_PERCENT} and above \
+                 confirmation_poll_percent: a box is retried only while it holds more of its \
+                 net than the level at which its legs are read"
+            ),
+            Self::RetryAttemptsOutOfRange => format!(
+                "retry_attempts must be between 0 and {MAX_RETRY_ATTEMPTS}; 0 rewinds a box the \
+                 first time a leg cannot fill"
             ),
             Self::PercentOutOfRange(field) => format!("{field} must be between 0 and 100"),
             Self::CloseByOutsideSession => {
@@ -229,6 +245,20 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
         (Some(poll), Some(rewind)) if (1..=MAX_SHARE_PERCENT).contains(&poll) && rewind < poll => {}
         (Some(_), Some(_)) => return Err(Invalid::UnconfirmedThresholdsOutOfOrder),
         _ => return Err(Invalid::UnconfirmedThresholdsUnset),
+    }
+    match (execution.retry_percent, execution.retry_attempts) {
+        (Some(retry), Some(attempts)) => {
+            let poll = execution
+                .confirmation_poll_percent
+                .unwrap_or(MAX_SHARE_PERCENT);
+            if retry > MAX_SHARE_PERCENT || retry <= poll {
+                return Err(Invalid::RetryOutOfOrder);
+            }
+            if attempts > MAX_RETRY_ATTEMPTS {
+                return Err(Invalid::RetryAttemptsOutOfRange);
+            }
+        }
+        _ => return Err(Invalid::RetryUnset),
     }
     match execution.order_stream_tail_ms {
         None => return Err(Invalid::OrderStreamTailUnset),

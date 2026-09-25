@@ -4,7 +4,7 @@ use crate::execution::boxes::BoxState;
 use crate::execution::records::Dispatched;
 use crate::execution::synthetic::{entry_book, thin_book};
 use crate::execution::walkthrough::order;
-use crate::strategy::box_math::signed_payoff;
+use crate::strategy::box_math::{expected_net_after_fill, signed_payoff};
 use crate::strategy::money::{Money, format_rupees};
 
 const DAY: &str = "2026-09-23";
@@ -19,6 +19,7 @@ fn session() -> Session {
         established: Vec::new(),
         orders: crate::execution::throttle::OrderMeter::default(),
         order_seconds: Vec::new(),
+        endings: Vec::new(),
     }
 }
 
@@ -82,7 +83,14 @@ async fn a_partial_fill_aborts_with_residual_and_keeps_the_margin() {
         .await
         .expect("the entry walks");
 
-    assert_eq!(outcome, Some(EntryOutcome::Aborted { residual: true }));
+    assert_eq!(
+        outcome, None,
+        "a short box is left to the retry rule rather than decided here"
+    );
+    let outcome = finish_entry(&mut journal, &mut book, &intent, &placed)
+        .await
+        .expect("the abort journals");
+    assert_eq!(outcome, EntryOutcome::Aborted { residual: true });
     let held = book.get(&intent).expect("the box is on the book");
     assert_eq!(held.state, BoxState::NeedsIntervention);
     assert_eq!(format_rupees(held.reserved), "45000.00");
@@ -100,7 +108,14 @@ async fn a_book_that_fills_nothing_aborts_flat_and_releases_the_margin() {
         .await
         .expect("the entry walks");
 
-    assert_eq!(outcome, Some(EntryOutcome::Aborted { residual: false }));
+    assert_eq!(
+        outcome, None,
+        "a short box is left to the retry rule rather than decided here"
+    );
+    let outcome = finish_entry(&mut journal, &mut book, &intent, &placed)
+        .await
+        .expect("the abort journals");
+    assert_eq!(outcome, EntryOutcome::Aborted { residual: false });
     let held = book.get(&intent).expect("the box is on the book");
     assert_eq!(
         held.state,

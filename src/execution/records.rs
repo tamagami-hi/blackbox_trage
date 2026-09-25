@@ -281,7 +281,8 @@ pub(crate) fn intent_id(day: &str, sequence: u64) -> String {
 
 pub(crate) fn correlation(intent: &str, phase: BoxPhase, attempt: u32, leg: usize) -> String {
     match phase {
-        BoxPhase::Entry => format!("{intent}-e{leg}"),
+        BoxPhase::Entry if attempt == 0 => format!("{intent}-e{leg}"),
+        BoxPhase::Entry => format!("{intent}-e{leg}r{attempt}"),
         BoxPhase::Exit => format!("{intent}-x{attempt}{leg}"),
         BoxPhase::Unwind => format!("{intent}-u{attempt}{leg}"),
     }

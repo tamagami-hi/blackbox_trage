@@ -47,6 +47,7 @@ pub(crate) struct LegRecord {
     pub(crate) fills: BTreeSet<String>,
     pub(crate) rejection: Option<String>,
     pub(crate) cancelled: bool,
+    pub(crate) retries: u32,
 }
 
 impl LegRecord {
@@ -62,6 +63,7 @@ impl LegRecord {
             fills: BTreeSet::new(),
             rejection: None,
             cancelled: false,
+            retries: 0,
         }
     }
 
@@ -87,6 +89,10 @@ impl LegRecord {
         LegStatus::Planned
     }
 
+    pub(crate) const fn ended(&self) -> bool {
+        self.rejection.is_some() || self.cancelled
+    }
+
     pub(crate) const fn working(&self) -> bool {
         self.dispatched_at_ms.is_some()
             && !self.is_filled()
@@ -105,8 +111,18 @@ impl LegRecord {
     pub(crate) fn dispatch(&mut self, at_ms: i64, correlation: &str) -> Result<bool, LegFault> {
         match &self.correlation {
             Some(existing) if existing == correlation => Ok(false),
+            Some(_) if self.ended() && !self.is_filled() => {
+                self.correlation = Some(correlation.to_owned());
+                self.broker_ref = None;
+                self.acknowledged_at_ms = None;
+                self.rejection = None;
+                self.cancelled = false;
+                self.retries += 1;
+                Ok(false)
+            }
             Some(_) => Err(LegFault::Contradiction(
-                "the leg was dispatched under a different correlation id",
+                "the leg was dispatched under a different correlation id while its order \
+                 still worked",
             )),
             None => {
                 self.correlation = Some(correlation.to_owned());

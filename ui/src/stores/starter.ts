@@ -65,6 +65,8 @@ export function starterProfile(tariffs: Tariffs): SavedProfile {
       confirmation_poll_percent: null,
       rewind_percent: null,
       order_stream_tail_ms: null,
+      retry_percent: null,
+      retry_attempts: null,
       buy_first_dispatch: true,
       leg_gap_ms: 0,
       order_type: "limit",
@@ -107,6 +109,11 @@ export function unset(draft: SavedProfile | null): string[] {
   const rewind = draft.execution?.rewind_percent ?? null;
   if (poll === null || rewind === null || rewind >= poll) {
     missing.push("unconfirmed-leg thresholds");
+  }
+  const retry = draft.execution?.retry_percent ?? null;
+  const attempts = draft.execution?.retry_attempts ?? null;
+  if (retry === null || attempts === null || poll === null || retry <= poll) {
+    missing.push("failed-leg retry");
   }
   if ((draft.execution?.order_stream_tail_ms ?? 0) <= 0) {
     missing.push("order stream tail");

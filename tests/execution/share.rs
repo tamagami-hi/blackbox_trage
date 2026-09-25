@@ -20,6 +20,8 @@ fn long_box(expected_rupees: i64) -> UnconfirmedBox {
         ],
         expected_net: Money::from_rupees(expected_rupees),
         rewinding: false,
+        awaiting_retry: false,
+        retries: 0,
     }
 }
 
@@ -103,4 +105,15 @@ fn a_share_is_of_the_expected_net_and_the_line_itself_counts() {
         None,
         "no share of a non-positive net exists"
     );
+}
+
+#[test]
+fn a_retry_holds_while_the_net_is_at_least_its_share() {
+    let expected = Money::from_rupees(1_000);
+    assert_eq!(holds(Money::from_rupees(900), expected, 90), Some(true));
+    assert_eq!(
+        holds(Money::from_units(900 * RUPEE - 1), expected, 90),
+        Some(false)
+    );
+    assert_eq!(holds(Money::from_rupees(900), Money::ZERO, 90), None);
 }

@@ -14,6 +14,7 @@ const MAX_SHARE_PERCENT = 100;
 const MAX_LEG_GAP_MS = 20;
 const MIN_ORDER_STREAM_TAIL_MS = 1_000;
 const MAX_ORDER_STREAM_TAIL_MS = 900_000;
+const MAX_RETRY_ATTEMPTS = 10;
 const MAX_AGGRESSIVE_LIMIT_TICKS = 100;
 const OPEN_MINUTE = 9 * 60 + 15;
 const CLOSE_MINUTE = 15 * 60 + 30;
@@ -111,6 +112,23 @@ export const ExecutionControls = memo(function ExecutionControls() {
           min={0}
           max={MAX_SHARE_PERCENT - 1}
           onChange={(rewind_percent) => set({ rewind_percent })}
+        />
+        <NumberField
+          label="retry share"
+          hint="During an entry, a leg that ends with part of its quantity unfilled (expired, cancelled by the broker, or refused for a rate limit) is placed again for what is left, at a fresh limit walked on the current book, as a new order with its own id. It is retried only while the box, priced on its confirmed fills and that fresh walk, still holds this share of the expected net it was entered on: 90% retries a ₹1,000 box while it would still earn ₹900. It must sit above the confirmation poll. Any other refusal rewinds the box at once, and a leg whose fate is unknown is read from the broker, never placed blind."
+          unit="%"
+          value={execution.retry_percent ?? 0}
+          min={1}
+          max={MAX_SHARE_PERCENT}
+          onChange={(retry_percent) => set({ retry_percent })}
+        />
+        <NumberField
+          label="retry attempts"
+          hint="How many times each leg that could not fill may be placed again before the box is rewound. 0 rewinds on the first short leg. Paper uses the same rule, retrying against the current book."
+          value={execution.retry_attempts ?? 0}
+          min={0}
+          max={MAX_RETRY_ATTEMPTS}
+          onChange={(retry_attempts) => set({ retry_attempts })}
         />
         <NumberField
           label="order stream tail"

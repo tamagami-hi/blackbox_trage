@@ -272,6 +272,36 @@ fn a_profile_saved_before_the_horizon_existed_keeps_the_decided_one_day() {
 }
 
 #[test]
+fn the_retry_is_required_and_sits_above_the_poll_share() {
+    let mut profile = sane();
+    profile.execution.retry_percent = None;
+    assert_eq!(validate(&profile), Err(Invalid::RetryUnset));
+    profile.execution.retry_percent = Some(90);
+    profile.execution.retry_attempts = None;
+    assert_eq!(validate(&profile), Err(Invalid::RetryUnset));
+
+    profile.execution.retry_attempts = Some(2);
+    profile.execution.retry_percent = Some(80);
+    assert_eq!(
+        validate(&profile),
+        Err(Invalid::RetryOutOfOrder),
+        "a retry at the poll share would place orders for a box already being read"
+    );
+    profile.execution.retry_percent = Some(101);
+    assert_eq!(validate(&profile), Err(Invalid::RetryOutOfOrder));
+
+    profile.execution.retry_percent = Some(90);
+    profile.execution.retry_attempts = Some(MAX_RETRY_ATTEMPTS + 1);
+    assert_eq!(validate(&profile), Err(Invalid::RetryAttemptsOutOfRange));
+    profile.execution.retry_attempts = Some(0);
+    assert_eq!(
+        validate(&profile),
+        Ok(()),
+        "0 means a short leg rewinds the box"
+    );
+}
+
+#[test]
 fn the_order_stream_tail_is_required_and_bounded() {
     let mut profile = sane();
     profile.execution.order_stream_tail_ms = None;

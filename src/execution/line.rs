@@ -39,7 +39,8 @@ impl Flight {
             Command::RequestUnwind(_)
             | Command::BrokerUpdate(_)
             | Command::Verify(_)
-            | Command::Rewind(_) => Self::Untracked,
+            | Command::Rewind(_)
+            | Command::Retry(_) => Self::Untracked,
         }
     }
 }

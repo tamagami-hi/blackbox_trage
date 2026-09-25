@@ -4,7 +4,7 @@ use anyhow::{Result, bail};
 
 use super::book::Book;
 use super::boxes::BoxState;
-use super::driver::{EntryOutcome, Session, enter, exit, unwind};
+use super::driver::{EntryOutcome, Session, enter, exit, finish_entry, unwind};
 use super::journal::Journal;
 use super::orders::{EntryOrder, EntryProposal, ExitOrder, MarginHold, UnwindLeg, UnwindOrder};
 use super::records::MarginBasis;
@@ -30,6 +30,7 @@ pub(super) fn session() -> Session {
         established: Vec::new(),
         orders: super::throttle::OrderMeter::default(),
         order_seconds: Vec::new(),
+        endings: Vec::new(),
     }
 }
 
@@ -176,23 +177,22 @@ pub(super) async fn abort(
     let order = order(&entry_book())?;
     println!("\na second box meets a book that only half fills");
 
-    let (identifier, outcome) = enter(
-        journal,
-        book,
-        session,
-        &EntryOrder {
-            proposal: EntryProposal {
-                legs: std::array::from_fn(|at| {
-                    let mut leg = order.proposal.legs[at];
-                    leg.depth = quotes[at].depth;
-                    leg
-                }),
-                ..order.proposal.clone()
-            },
-            ..order
+    let thin = EntryOrder {
+        proposal: EntryProposal {
+            legs: std::array::from_fn(|at| {
+                let mut leg = order.proposal.legs[at];
+                leg.depth = quotes[at].depth;
+                leg
+            }),
+            ..order.proposal.clone()
         },
-    )
-    .await?;
+        ..order
+    };
+    let (identifier, outcome) = enter(journal, book, session, &thin).await?;
+    let outcome = match outcome {
+        Some(decided) => Some(decided),
+        None => Some(finish_entry(journal, book, &identifier, &thin).await?),
+    };
 
     let held = book
         .get(&identifier)

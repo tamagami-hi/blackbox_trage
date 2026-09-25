@@ -26,6 +26,7 @@ impl Executioner {
         self.stats.entries_accepted += 1;
         let (identifier, outcome) =
             enter(&mut self.journal, &mut self.book, &mut self.session, order).await?;
+        self.collect_endings();
         match outcome {
             Some(outcome) => self.entered(order, outcome),
             None => {

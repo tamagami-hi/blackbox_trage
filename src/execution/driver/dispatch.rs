@@ -11,6 +11,7 @@ use super::super::records::{
     Acknowledged, BoxPhase, Cancelled, Dispatched, Event, Fill, LegIntent, Rejected, correlation,
     fill_id,
 };
+use super::super::retry::{Class, Ending, classify};
 use super::super::venue::{Placed, Placer, Venue, VenueLeg};
 use super::{Session, commit};
 use crate::control::profiles::{OrderType, ProductKind, Validity};
@@ -31,6 +32,7 @@ pub(super) struct Working {
     pub(super) kind: Kind,
     pub(super) validity: Validity,
     pub(super) product: ProductKind,
+    pub(super) taken: [u32; BOX_LEGS],
 }
 
 pub(super) async fn work(
@@ -40,7 +42,13 @@ pub(super) async fn work(
     quotes: &[Depth; BOX_LEGS],
     session: &mut Session,
 ) -> Result<()> {
-    let mut liquidity = Liquidity::default();
+    let mut liquidity = Liquidity::taken(
+        working
+            .legs
+            .iter()
+            .zip(working.taken)
+            .map(|(leg, units)| (leg.security_id, leg.side, units)),
+    );
     let placer = session.placer.clone();
     let mut previous: Option<Side> = None;
     for at in dispatch_order(&working.legs, working.buy_first) {
@@ -159,6 +167,7 @@ async fn fill_on_paper(
         session.note(LegStage::FinalFill, *began);
     }
     if outcome.filled_units < leg.quantity_units {
+        session.ended(&working.intent, working.phase, at, Ending::PaperShort);
         commit(
             journal,
             book,
@@ -207,11 +216,19 @@ async fn place_live(
             broker_ref,
             code,
             detail,
-        } => (
-            broker_ref,
-            Some(code.map_or_else(|| detail.clone(), |code| format!("{code}: {detail}"))),
-        ),
-        Placed::Unknown(detail) => {
+        } if classify(&Ending::Placement { code: code.clone() }) != Class::ReadFirst => {
+            session.ended(
+                &working.intent,
+                working.phase,
+                at,
+                Ending::Placement { code: code.clone() },
+            );
+            (
+                broker_ref,
+                Some(code.map_or_else(|| detail.clone(), |code| format!("{code}: {detail}"))),
+            )
+        }
+        Placed::Rejected { detail, .. } | Placed::Unknown(detail) => {
             eprintln!(
                 "{} {} leg {at} is unknown after placement and stays so until the broker \
                  names it: {detail}",

@@ -134,6 +134,20 @@ pub(crate) struct ExitOrder {
     pub(crate) order_type: OrderType,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct RetryLeg {
+    pub(crate) limit: Price,
+    pub(crate) tick_units: i64,
+    pub(crate) depth: Depth,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RetryOrder {
+    pub(crate) intent: Arc<str>,
+    pub(crate) attempt: u32,
+    pub(crate) legs: [Option<RetryLeg>; BOX_LEGS],
+}
+
 #[derive(Clone, Debug)]
 pub(crate) enum Command {
     Enter(Box<EntryOrder>),
@@ -143,6 +157,7 @@ pub(crate) enum Command {
     BrokerUpdate(Box<OrderUpdate>),
     Verify(Arc<str>),
     Rewind(Arc<str>),
+    Retry(Box<RetryOrder>),
 }
 
 impl Command {
@@ -155,6 +170,7 @@ impl Command {
             Self::BrokerUpdate(_) => "broker update",
             Self::Verify(_) => "status read",
             Self::Rewind(_) => "rewind",
+            Self::Retry(_) => "retry",
         }
     }
 
@@ -166,6 +182,7 @@ impl Command {
             Self::RequestUnwind(intent) => intent,
             Self::BrokerUpdate(update) => &update.order_id,
             Self::Verify(intent) | Self::Rewind(intent) => intent,
+            Self::Retry(order) => &order.intent,
         }
     }
 }

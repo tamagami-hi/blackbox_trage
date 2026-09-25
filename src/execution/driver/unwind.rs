@@ -56,6 +56,7 @@ pub(crate) async fn unwind(
             kind: Kind::Exit,
             validity,
             product,
+            taken: [0; BOX_LEGS],
         },
         &quotes,
         session,

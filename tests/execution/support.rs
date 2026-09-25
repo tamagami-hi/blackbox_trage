@@ -44,6 +44,8 @@ pub(crate) fn settings() -> ExecutionSettings {
         confirmation_poll_percent: Some(80),
         rewind_percent: Some(10),
         order_stream_tail_ms: Some(30_000),
+        retry_percent: Some(90),
+        retry_attempts: Some(0),
         buy_first_dispatch: true,
         leg_gap_ms: 0,
         order_type: OrderType::Limit,

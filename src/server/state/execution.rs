@@ -69,6 +69,8 @@ pub(crate) struct ExecutionView {
     pub(crate) broker_conflicts: u64,
     pub(crate) status_reads: u64,
     pub(crate) rewinds: u64,
+    pub(crate) retries: u64,
+    pub(crate) retries_stale: u64,
     pub(crate) open: Vec<HeldBoxView>,
     pub(crate) unresolved: Vec<HeldBoxView>,
     pub(crate) residual: Vec<ResidualBoxView>,
@@ -264,6 +266,8 @@ impl EngineState {
             view.broker_conflicts = stats.broker_conflicts;
             view.status_reads = stats.status_reads;
             view.rewinds = stats.rewinds;
+            view.retries = stats.retries;
+            view.retries_stale = stats.retries_stale;
             view.unwinds_requested = stats.unwinds_requested;
             view.unwinds_accepted = stats.unwinds_accepted;
             view.unwinds_flattened = stats.unwinds_flattened;

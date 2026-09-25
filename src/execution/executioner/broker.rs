@@ -7,6 +7,7 @@ use crate::execution::book::Book;
 use crate::execution::driver::commit;
 use crate::execution::legs::LegRecord;
 use crate::execution::records::{Acknowledged, BoxPhase, Cancelled, Event, Fill, Rejected};
+use crate::execution::retry::Ending;
 
 const UNNAMED_REJECTION: &str = "the broker rejected the order without naming a reason";
 
@@ -16,6 +17,7 @@ pub(super) struct Route {
     pub(super) phase: BoxPhase,
     pub(super) leg: usize,
     pub(super) broker_ref: Option<String>,
+    pub(super) correlation: Option<String>,
     pub(super) exposed: bool,
     pub(super) filled: bool,
 }
@@ -91,6 +93,24 @@ impl Executioner {
             .await?;
         }
         let filled = route.filled || self.leg_filled(&route);
+        if let Some(status) = seen.ended
+            && route.phase == BoxPhase::Entry
+        {
+            let requested = route
+                .correlation
+                .as_ref()
+                .is_some_and(|tag| self.withdrawn.contains(tag));
+            self.ended(
+                &route.intent,
+                route.leg,
+                Ending::Status {
+                    status,
+                    code: update.reason_code.clone(),
+                    reason: update.reason.clone(),
+                    requested,
+                },
+            );
+        }
         match seen.ended {
             Some(Status::Rejected) => {
                 self.record(Event::Rejected(Rejected {
@@ -162,6 +182,7 @@ pub(super) fn route_of(book: &Book, update: &OrderUpdate) -> Option<Route> {
                     phase,
                     leg,
                     broker_ref: legs[leg].broker_ref.clone(),
+                    correlation: legs[leg].correlation.clone(),
                     exposed: held.state.holds_exposure(),
                     filled: legs[leg].is_filled(),
                 })

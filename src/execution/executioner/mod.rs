@@ -23,6 +23,7 @@ mod accept;
 mod broker;
 mod pending;
 mod publish;
+mod retry;
 
 pub(crate) const COMMAND_CAPACITY: usize = 32;
 const PUBLISHED_RESIDUAL: usize = 8;
@@ -39,6 +40,9 @@ pub(crate) struct Executioner {
     pending: BTreeMap<String, pending::Pending>,
     withdrawn: BTreeSet<String>,
     rewinding: BTreeSet<String>,
+    awaiting: BTreeSet<String>,
+    rounds: BTreeMap<String, u32>,
+    endings: BTreeMap<(String, usize), crate::execution::retry::Ending>,
     processed: u64,
     stats: ExecutionStats,
     faults: Vec<String>,
@@ -78,6 +82,7 @@ impl Executioner {
             established: Vec::new(),
             orders: OrderMeter::resumed(&replayed.records, clock::day_began_ms(day)?),
             order_seconds: Vec::new(),
+            endings: Vec::new(),
         };
         let stats = ExecutionStats {
             mode: session.mode(),
@@ -94,6 +99,9 @@ impl Executioner {
             pending: BTreeMap::new(),
             withdrawn: BTreeSet::new(),
             rewinding: BTreeSet::new(),
+            awaiting: BTreeSet::new(),
+            rounds: BTreeMap::new(),
+            endings: BTreeMap::new(),
             processed: 0,
             stats,
             faults: Vec::new(),
@@ -156,6 +164,7 @@ impl Executioner {
             Command::BrokerUpdate(update) => self.accept_update(&update).await,
             Command::Verify(intent) => self.verify(&intent).await,
             Command::Rewind(intent) => self.rewind(&intent).await,
+            Command::Retry(order) => self.retry_legs(&order).await,
         };
         self.conclude(began, outcome);
     }
@@ -206,7 +215,7 @@ impl Executioner {
         None
     }
 
-    fn orders_spent(&mut self, needed: usize) -> bool {
+    pub(super) fn orders_spent(&mut self, needed: usize) -> bool {
         if self.session.orders.room_today() >= needed as u64 {
             return false;
         }

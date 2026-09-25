@@ -60,7 +60,7 @@ impl Book {
             .get(intent)
             .ok_or_else(|| Refusal::UnknownIntent(intent.to_owned()))?;
         let attempt = match phase {
-            BoxPhase::Entry => Some(0),
+            BoxPhase::Entry => Some(held.entry_round),
             BoxPhase::Exit => held.exit.as_ref().map(|attempt| attempt.intent.attempt),
             BoxPhase::Unwind => held.unwind.as_ref().map(|attempt| attempt.intent.attempt),
         };
@@ -71,11 +71,17 @@ impl Book {
         })
     }
 
-    pub(super) fn check_dispatch(&self, event: &Dispatched) -> Result<(), Refusal> {
+    pub(super) fn check_dispatch(&self, event: &Dispatched) -> Result<u32, Refusal> {
         let attempt = self.attempt_of(&event.intent, event.phase)?;
         let expected = correlation(&event.intent, event.phase, attempt, event.leg);
         if event.correlation == expected {
-            return Ok(());
+            return Ok(attempt);
+        }
+        let next = attempt.saturating_add(1);
+        if event.phase == BoxPhase::Entry
+            && event.correlation == correlation(&event.intent, event.phase, next, event.leg)
+        {
+            return Ok(next);
         }
         Err(Refusal::Inconsistent {
             intent: event.intent.clone(),
