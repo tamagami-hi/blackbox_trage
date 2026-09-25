@@ -28,6 +28,16 @@ impl Executioner {
             live_keys: self.live_keys(),
             held_legs: self.book.held_legs(),
             processed: self.processed,
+            orders_in_flight: self
+                .book
+                .iter()
+                .filter(|held| held.state.holds_exposure() && held.entry.mode == Mode::Live)
+                .map(|held| held.working_legs())
+                .sum(),
+            matched_updates: self
+                .stats
+                .broker_updates
+                .saturating_sub(self.stats.broker_updates_unmatched),
             realised_log: self.book.realised_log(),
             live: self
                 .book

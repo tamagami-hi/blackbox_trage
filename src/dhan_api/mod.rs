@@ -4,6 +4,7 @@ pub(crate) mod dhan_ws;
 pub(crate) mod feed_packets;
 pub(crate) mod instrument_dl;
 pub(crate) mod instruments;
+pub(crate) mod order_stream;
 pub(crate) mod orders;
 pub(crate) mod pacing;
 pub(crate) mod usage;

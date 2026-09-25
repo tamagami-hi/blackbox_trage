@@ -11,6 +11,7 @@ use super::scheduler::Watcher;
 use crate::collector::totals;
 use crate::control::profiles::MarginSettings;
 use crate::dhan_api::instruments::segments::ExchangeSegment;
+use crate::dhan_api::order_stream::{self, Endpoint};
 use crate::dhan_api::pacing::Pacer;
 use crate::execution::orders::Exposure;
 use crate::margin::budget::Ledger;
@@ -134,6 +135,25 @@ fn rotate_margin(
     ))
 }
 
+fn stream_orders(parts: &Launch<'_>, tail: Duration) -> JoinHandle<()> {
+    let forwarding = parts.state.clone();
+    let reporting = parts.state.clone();
+    tokio::spawn(order_stream::run(
+        Endpoint::dhan(parts.client_id, parts.access_token),
+        tail,
+        parts.channels.exposure.clone(),
+        move |update| {
+            if let Err(detail) = forwarding.forward_update(update) {
+                eprintln!("an order stream update did not reach the executioner: {detail}");
+            }
+        },
+        move |detail| {
+            eprintln!("{detail}");
+            reporting.note(EventKind::Problem, detail);
+        },
+    ))
+}
+
 pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
     let state = parts.state;
     let Some(profile) = state.active_profile().await else {
@@ -144,6 +164,11 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
     let Some(refresh_ms) = profile.selector.refresh_ms else {
         state.watcher_unconfigured();
         println!("Box evaluation is off: the active profile sets no selector refresh");
+        return None;
+    };
+    let Some(tail_ms) = profile.execution.order_stream_tail_ms else {
+        state.watcher_unconfigured();
+        println!("Box evaluation is off: the active profile sets no order stream tail");
         return None;
     };
     let revision = state.active_revision().await;
@@ -190,7 +215,12 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
         },
     ));
     Some(Running {
-        tasks: vec![selecting, rotating, watching],
+        tasks: vec![
+            selecting,
+            rotating,
+            watching,
+            stream_orders(parts, Duration::from_millis(tail_ms)),
+        ],
     })
 }
 

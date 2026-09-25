@@ -45,6 +45,7 @@ const PROFILE = {
     close_by_ist_minute: 915,
     confirmation_poll_percent: 80,
     rewind_percent: 10,
+    order_stream_tail_ms: 30000,
     buy_first_dispatch: true,
     leg_gap_ms: 0,
     order_type: "limit",

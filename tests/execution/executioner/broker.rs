@@ -218,3 +218,47 @@ async fn a_broker_update_is_a_fact_and_is_recorded_even_when_the_engine_is_stopp
     assert_eq!(leg(&executioner, 3).status(), LegStatus::Filled);
     assert_eq!(executioner.report().stats.commands_refused_stopped, 0);
 }
+
+#[tokio::test]
+async fn only_live_legs_still_working_count_as_orders_in_flight() {
+    let (mut paper, _paper_scratch) = dispatched_box(running()).await;
+    paper.publish();
+    assert_eq!(
+        paper.exposure.borrow().orders_in_flight,
+        0,
+        "a paper leg never reaches a broker, so it never opens the order stream"
+    );
+
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
+    let (published, watched) = watch::channel(Arc::new(Exposure::default()));
+    let (_, guard) = watch::channel(running());
+    let (mut live, _) = Executioner::open(DAY, path, Mode::Live, guard, published, Vec::new())
+        .await
+        .expect("the executioner opens");
+    let mut intent = entry(45_000);
+    intent.mode = Mode::Live;
+    live.record(Event::EntryIntent(intent))
+        .await
+        .expect("journals");
+    for leg in 0..4 {
+        live.record(dispatched(leg, BoxPhase::Entry))
+            .await
+            .expect("journals");
+    }
+    live.publish();
+    assert_eq!(watched.borrow().orders_in_flight, 4);
+
+    live.accept(update(
+        0,
+        Source::Read,
+        Status::Traded,
+        QUANTITY,
+        Some(35_100_000),
+    ))
+    .await;
+    live.accept(update(1, Source::Postback, Status::Rejected, 0, None))
+        .await;
+    assert_eq!(watched.borrow().orders_in_flight, 2);
+    assert_eq!(watched.borrow().matched_updates, 2);
+}

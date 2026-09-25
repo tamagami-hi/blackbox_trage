@@ -87,6 +87,13 @@ impl LegRecord {
         LegStatus::Planned
     }
 
+    pub(crate) const fn working(&self) -> bool {
+        self.dispatched_at_ms.is_some()
+            && !self.is_filled()
+            && self.rejection.is_none()
+            && !self.cancelled
+    }
+
     pub(crate) const fn remaining_units(&self) -> u32 {
         self.intent.quantity_units.saturating_sub(self.filled_units)
     }

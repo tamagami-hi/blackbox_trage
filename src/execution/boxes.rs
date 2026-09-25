@@ -172,6 +172,17 @@ impl BoxRecord {
         }
     }
 
+    pub(crate) fn working_legs(&self) -> usize {
+        let exit = self.exit.as_ref().map(|attempt| &attempt.legs);
+        let unwind = self.unwind.as_ref().map(|attempt| &attempt.legs);
+        [Some(&self.legs), exit, unwind]
+            .into_iter()
+            .flatten()
+            .flat_map(|legs| legs.iter())
+            .filter(|leg| leg.working())
+            .count()
+    }
+
     pub(crate) fn residual_units(&self) -> [u32; BOX_LEGS] {
         std::array::from_fn(|at| self.legs[at].filled_units.saturating_sub(self.offset[at]))
     }

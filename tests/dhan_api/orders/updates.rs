@@ -83,3 +83,40 @@ fn a_postback_that_names_no_order_is_not_an_update() {
         assert_eq!(read_postback(body), None, "{body:?}");
     }
 }
+
+const DOCUMENTED_ALERT: &str = r#"{
+  "Data": {
+    "Exchange": "NSE", "Segment": "D", "SecurityId": "52175", "ClientId": "1000000003",
+    "ExchOrderNo": "1400000000404591", "OrderNo": "1124091136546", "Product": "M",
+    "TxnType": "B", "OrderType": "LMT", "Validity": "DAY", "RemainingQuantity": 45,
+    "Quantity": 75, "TradedQty": 30, "Price": 7.35, "TradedPrice": 7.3,
+    "AvgTradedPrice": 7.3, "ReasonDescription": "CONFIRMED", "Status": "Part_Traded",
+    "CorrelationId": "2026-09-23-000001-e0"
+  },
+  "Type": "order_alert"
+}"#;
+
+#[test]
+fn the_order_stream_alert_reads_its_integers_and_its_decimal_average() {
+    let Streamed::Update(update) = read_stream(DOCUMENTED_ALERT) else {
+        panic!("an order alert is an update");
+    };
+    assert_eq!(update.source, Source::Stream);
+    assert_eq!(update.order_id, "1124091136546");
+    assert_eq!(update.correlation.as_deref(), Some("2026-09-23-000001-e0"));
+    assert_eq!(update.stated, Stated::Known(Status::PartTraded));
+    assert_eq!(update.quantity_units, Some(75));
+    assert_eq!(update.filled_units, Some(30));
+    assert_eq!(update.average_price_units, Some(730_000));
+    assert_eq!(update.reason.as_deref(), Some("CONFIRMED"));
+}
+
+#[test]
+fn a_message_that_is_not_an_order_alert_is_passed_over_and_a_broken_one_is_reported() {
+    assert_eq!(read_stream(r#"{"Type":"heartbeat"}"#), Streamed::Other);
+    assert!(matches!(read_stream("not json"), Streamed::Unreadable(_)));
+    assert!(matches!(
+        read_stream(r#"{"Type":"order_alert","Data":{"Status":"Traded"}}"#),
+        Streamed::Unreadable(_)
+    ));
+}

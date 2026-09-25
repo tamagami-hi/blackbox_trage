@@ -272,6 +272,19 @@ fn a_profile_saved_before_the_horizon_existed_keeps_the_decided_one_day() {
 }
 
 #[test]
+fn the_order_stream_tail_is_required_and_bounded() {
+    let mut profile = sane();
+    profile.execution.order_stream_tail_ms = None;
+    assert_eq!(validate(&profile), Err(Invalid::OrderStreamTailUnset));
+    profile.execution.order_stream_tail_ms = Some(MIN_ORDER_STREAM_TAIL_MS - 1);
+    assert_eq!(validate(&profile), Err(Invalid::OrderStreamTailOutOfRange));
+    profile.execution.order_stream_tail_ms = Some(MAX_ORDER_STREAM_TAIL_MS + 1);
+    assert_eq!(validate(&profile), Err(Invalid::OrderStreamTailOutOfRange));
+    profile.execution.order_stream_tail_ms = Some(MIN_ORDER_STREAM_TAIL_MS);
+    assert_eq!(validate(&profile), Ok(()));
+}
+
+#[test]
 fn the_unconfirmed_leg_thresholds_are_required_and_the_rewind_sits_below_the_poll() {
     let mut profile = sane();
     profile.execution.rewind_percent = None;

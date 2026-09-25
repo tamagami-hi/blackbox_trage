@@ -40,6 +40,7 @@ const PROFILE: SavedProfile = {
     close_by_ist_minute: 15 * 60 + 15,
     confirmation_poll_percent: 80,
     rewind_percent: 10,
+    order_stream_tail_ms: 30_000,
     buy_first_dispatch: true,
     leg_gap_ms: 0,
     order_type: "limit",
@@ -151,7 +152,7 @@ describe("the trade controls page", () => {
     expect(screen.getByLabelText("securities transaction tax percent")).toHaveValue("0.15");
     expect(screen.getByRole("button", { name: "save and apply" })).toBeDisabled();
     expect(
-      screen.getByText("Set entry gate, margin budget, profit capture, selector refresh, unconfirmed-leg thresholds before saving."),
+      screen.getByText("Set entry gate, margin budget, profit capture, selector refresh, unconfirmed-leg thresholds, order stream tail before saving."),
     ).toBeInTheDocument();
   });
 

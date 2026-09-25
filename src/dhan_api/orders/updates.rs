@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use super::reply::{Stated, text_of};
+use super::reply::{Stated, clip, text_of};
 use crate::strategy::money::PRICE_UNITS_PER_RUPEE;
 
 const PRICE_DECIMALS: usize = 5;
@@ -13,17 +13,28 @@ const POSTBACK_FILLED_KEYS: [&str; 2] = ["filled_qty", "filledQty"];
 const POSTBACK_CODE_KEYS: [&str; 1] = ["omsErrorCode"];
 const POSTBACK_REASON_KEYS: [&str; 1] = ["omsErrorDescription"];
 
+const STREAM_ORDER_ALERT: &str = "order_alert";
+const STREAM_ORDER_KEYS: [&str; 1] = ["OrderNo"];
+const STREAM_CORRELATION_KEYS: [&str; 1] = ["CorrelationId"];
+const STREAM_STATUS_KEYS: [&str; 1] = ["Status"];
+const STREAM_QUANTITY_KEYS: [&str; 1] = ["Quantity"];
+const STREAM_FILLED_KEYS: [&str; 1] = ["TradedQty"];
+const STREAM_AVERAGE_KEYS: [&str; 1] = ["AvgTradedPrice"];
+const STREAM_REASON_KEYS: [&str; 1] = ["ReasonDescription"];
+
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) enum Source {
+    Stream,
     Postback,
     Read,
 }
 
 impl Source {
-    pub(crate) const COUNT: usize = 2;
+    pub(crate) const COUNT: usize = 3;
 
     pub(crate) const fn label(self) -> &'static str {
         match self {
+            Self::Stream => "order stream",
             Self::Postback => "postback",
             Self::Read => "order read",
         }
@@ -31,10 +42,18 @@ impl Source {
 
     pub(crate) const fn slot(self) -> usize {
         match self {
-            Self::Postback => 0,
-            Self::Read => 1,
+            Self::Stream => 0,
+            Self::Postback => 1,
+            Self::Read => 2,
         }
     }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Streamed {
+    Update(Box<OrderUpdate>),
+    Other,
+    Unreadable(String),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -127,6 +146,33 @@ pub(crate) fn read_postback(body: &str) -> Option<OrderUpdate> {
         reason_code: present(&fields, &POSTBACK_CODE_KEYS),
         reason: present(&fields, &POSTBACK_REASON_KEYS),
     })
+}
+
+pub(crate) fn read_stream(message: &str) -> Streamed {
+    let Ok(envelope) = serde_json::from_str::<Value>(message) else {
+        return Streamed::Unreadable(clip(message));
+    };
+    if envelope.get("Type").and_then(Value::as_str) != Some(STREAM_ORDER_ALERT) {
+        return Streamed::Other;
+    }
+    let Some(fields) = envelope.get("Data").filter(|data| data.is_object()) else {
+        return Streamed::Unreadable(clip(message));
+    };
+    let Some(order_id) = present(fields, &STREAM_ORDER_KEYS) else {
+        return Streamed::Unreadable(clip(message));
+    };
+    Streamed::Update(Box::new(OrderUpdate {
+        source: Source::Stream,
+        order_id,
+        correlation: present(fields, &STREAM_CORRELATION_KEYS),
+        stated: Stated::of(present(fields, &STREAM_STATUS_KEYS)),
+        quantity_units: count_of(fields, &STREAM_QUANTITY_KEYS),
+        filled_units: count_of(fields, &STREAM_FILLED_KEYS),
+        average_price_units: present(fields, &STREAM_AVERAGE_KEYS)
+            .and_then(|text| price_units(&text)),
+        reason_code: None,
+        reason: present(fields, &STREAM_REASON_KEYS),
+    }))
 }
 
 pub(super) fn present(fields: &Value, keys: &[&str]) -> Option<String> {

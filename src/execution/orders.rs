@@ -191,6 +191,8 @@ pub(crate) struct Exposure {
     pub(crate) held_legs: BTreeMap<i32, String>,
     pub(crate) live: bool,
     pub(crate) processed: u64,
+    pub(crate) orders_in_flight: usize,
+    pub(crate) matched_updates: u64,
     pub(crate) realised_log: Vec<(i64, Money)>,
     pub(crate) reservations: Arc<Reservations>,
 }

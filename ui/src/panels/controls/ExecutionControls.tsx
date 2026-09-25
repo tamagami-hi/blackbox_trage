@@ -12,6 +12,8 @@ import type {
 
 const MAX_SHARE_PERCENT = 100;
 const MAX_LEG_GAP_MS = 20;
+const MIN_ORDER_STREAM_TAIL_MS = 1_000;
+const MAX_ORDER_STREAM_TAIL_MS = 900_000;
 const MAX_AGGRESSIVE_LIMIT_TICKS = 100;
 const OPEN_MINUTE = 9 * 60 + 15;
 const CLOSE_MINUTE = 15 * 60 + 30;
@@ -109,6 +111,15 @@ export const ExecutionControls = memo(function ExecutionControls() {
           min={0}
           max={MAX_SHARE_PERCENT - 1}
           onChange={(rewind_percent) => set({ rewind_percent })}
+        />
+        <NumberField
+          label="order stream tail"
+          hint="The broker's order update socket opens when a live box starts placing legs and stays open while any tracked order works. After the last one ends it stays open this long, and a late update for a tracked order restarts the wait, so a straggling fill is still heard. Another box in flight keeps the same socket. Paper never opens it."
+          unit="ms"
+          value={execution.order_stream_tail_ms ?? 0}
+          min={MIN_ORDER_STREAM_TAIL_MS}
+          max={MAX_ORDER_STREAM_TAIL_MS}
+          onChange={(order_stream_tail_ms) => set({ order_stream_tail_ms })}
         />
       </Group>
 

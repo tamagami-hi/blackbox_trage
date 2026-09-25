@@ -20,6 +20,8 @@ pub(crate) const DECIDED_MIN_DAYS_TO_EXPIRY: u32 = 1;
 pub(crate) const MIN_SELECTOR_REFRESH_MS: u64 = 10;
 pub(crate) const MAX_SELECTOR_REFRESH_MS: u64 = 60_000;
 pub(crate) const MAX_MIN_DAYS_TO_EXPIRY: u32 = 30;
+pub(crate) const MIN_ORDER_STREAM_TAIL_MS: u64 = 1_000;
+pub(crate) const MAX_ORDER_STREAM_TAIL_MS: u64 = 900_000;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -137,6 +139,8 @@ pub(crate) struct ExecutionSettings {
     pub(crate) confirmation_poll_percent: Option<u32>,
     #[serde(default)]
     pub(crate) rewind_percent: Option<u32>,
+    #[serde(default)]
+    pub(crate) order_stream_tail_ms: Option<u64>,
     pub(crate) buy_first_dispatch: bool,
     #[serde(default)]
     pub(crate) leg_gap_ms: u64,

@@ -64,6 +64,7 @@ export function starterProfile(tariffs: Tariffs): SavedProfile {
       close_by_ist_minute: CLOSE_BY_IST_MINUTE,
       confirmation_poll_percent: null,
       rewind_percent: null,
+      order_stream_tail_ms: null,
       buy_first_dispatch: true,
       leg_gap_ms: 0,
       order_type: "limit",
@@ -106,6 +107,9 @@ export function unset(draft: SavedProfile | null): string[] {
   const rewind = draft.execution?.rewind_percent ?? null;
   if (poll === null || rewind === null || rewind >= poll) {
     missing.push("unconfirmed-leg thresholds");
+  }
+  if ((draft.execution?.order_stream_tail_ms ?? 0) <= 0) {
+    missing.push("order stream tail");
   }
   if ((draft.margin?.pad_percent ?? 0) < MIN_PAD_PERCENT) {
     missing.push("margin pad");

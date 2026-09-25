@@ -1,8 +1,9 @@
 use super::profiles::{
     Duplication, MAX_AGGRESSIVE_LIMIT_TICKS, MAX_BROKERAGE_PAISE, MAX_HEARTBEAT_MS, MAX_LEG_GAP_MS,
     MAX_LOT_MULTIPLIER, MAX_MARGIN_PAD_PERCENT, MAX_MARGIN_REFRESH_SECONDS, MAX_MIN_DAYS_TO_EXPIRY,
-    MAX_NAME_BYTES, MAX_SELECTOR_REFRESH_MS, MAX_SHARE_PERCENT, MIN_ENTRY_STOP_LEAD_MINUTES,
-    MIN_HEARTBEAT_MS, MIN_MARGIN_PAD_PERCENT, MIN_SELECTOR_REFRESH_MS, OrderType, Profile,
+    MAX_NAME_BYTES, MAX_ORDER_STREAM_TAIL_MS, MAX_SELECTOR_REFRESH_MS, MAX_SHARE_PERCENT,
+    MIN_ENTRY_STOP_LEAD_MINUTES, MIN_HEARTBEAT_MS, MIN_MARGIN_PAD_PERCENT,
+    MIN_ORDER_STREAM_TAIL_MS, MIN_SELECTOR_REFRESH_MS, OrderType, Profile,
 };
 use crate::market::session;
 use crate::strategy::fees::MAX_MICRO_PERCENT;
@@ -17,6 +18,8 @@ pub(crate) enum Invalid {
     LotMultiplierOutOfRange,
     UnconfirmedThresholdsUnset,
     UnconfirmedThresholdsOutOfOrder,
+    OrderStreamTailUnset,
+    OrderStreamTailOutOfRange,
     PercentOutOfRange(&'static str),
     CloseByOutsideSession,
     CloseByTooLate,
@@ -70,6 +73,14 @@ impl Invalid {
                 "confirmation_poll_percent must be 1 to {MAX_SHARE_PERCENT} and rewind_percent \
                  below it: both are the share of the box's expected net still left, so the \
                  box is checked before it is rewound"
+            ),
+            Self::OrderStreamTailUnset => "the order stream tail is not set; the order update \
+                 socket stays open this long after the last tracked order ends, so a late \
+                 update is still heard, and it has no default"
+                .to_owned(),
+            Self::OrderStreamTailOutOfRange => format!(
+                "order_stream_tail_ms must be between {MIN_ORDER_STREAM_TAIL_MS} and \
+                 {MAX_ORDER_STREAM_TAIL_MS} milliseconds"
             ),
             Self::PercentOutOfRange(field) => format!("{field} must be between 0 and 100"),
             Self::CloseByOutsideSession => {
@@ -218,6 +229,13 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
         (Some(poll), Some(rewind)) if (1..=MAX_SHARE_PERCENT).contains(&poll) && rewind < poll => {}
         (Some(_), Some(_)) => return Err(Invalid::UnconfirmedThresholdsOutOfOrder),
         _ => return Err(Invalid::UnconfirmedThresholdsUnset),
+    }
+    match execution.order_stream_tail_ms {
+        None => return Err(Invalid::OrderStreamTailUnset),
+        Some(tail) if !(MIN_ORDER_STREAM_TAIL_MS..=MAX_ORDER_STREAM_TAIL_MS).contains(&tail) => {
+            return Err(Invalid::OrderStreamTailOutOfRange);
+        }
+        Some(_) => {}
     }
     if execution.order_type == OrderType::Market {
         return Err(Invalid::MarketEntryRefused);
