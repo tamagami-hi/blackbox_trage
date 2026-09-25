@@ -458,7 +458,7 @@ are not to be started until a live one-lot capture exists.** The reasoning, whic
   one is a single line from being reachable. Building a placement path behind it is not worth
   that.
 
-Run `cargo run -- --order-wire`, place one live one-lot order, and diff the two. §8 of the
+Run `cargo run -- --order-wire`, place one live one-lot order, and diff the two (superseded: the operator ruled the hand order out and the command was removed on 2026-09-25, §6h). §8 of the
 order document lists what only that call can settle. **`cargo run -- --order-reads` is the
 other half of the capture** and needs no order at all: it reads today's books on a live
 account, prints exactly what came back, and measures whether `exchangeTradeId` can identify a
@@ -1282,6 +1282,73 @@ and streams its live P&L. The Executioner fires legs in sequence with the config
 never blocks on confirmation. Only the Executioner releases margin and applies realised P&L to
 the authoritative margin, after broker reconciliation. Its idea of reading actual margin from
 the postback is superseded by the funds rebase above, for the reason given.
+
+## 6h. Pre-live decisions and evidence, 2026-09-25
+
+Read on algo_engine_2 during the session, in paper, with `live_execution_built` false.
+**Nothing here closes a gate.** It records what the operator decided and what was measured,
+so the operator can decide the rest.
+
+**Measured on the host.** Feed: 4,945 instruments, about 1,400 updates a second, no book
+missing. Selector: 215 underlyings at ±1. Margin: the rotation made thousands of
+`/margincalculator/multi` calls with none failing; all 53 paper entries were priced by the
+exact stage, never the cached figure, exact within −3.91% to +0.42% of cached (median
+−1.50%). `/fundlimit`: 54 reads, none failing. Paper: 53 entered, 53 settled, no abort,
+failure or unresolved box. The budget followed realised profit: base 250000.00 plus
+101587.80 gave the 351587.80 admission used. No loss was realised, so the decrease side
+rests on `tests/margin/budget.rs`.
+
+**The operator's decisions.**
+- **No hand-placed one-lot order.** The strategy scans 215 chains in ATM bands and exits
+  within seconds, so no hand order resembles its trades. `--order-wire`, which existed only
+  for that comparison, was removed (`1108fe0`). The first live session is the capture.
+- **The margin endpoints are accepted** on the evidence above (live-order-cycle §7 item 17).
+- **The full paper session is waived.** The operator ran full sessions on earlier versions of
+  this engine.
+- **Filled but below the gate (plan §0a row 27): missed, then unwound at once** (`b076d05`).
+- **A two-second minimum hold** before a box may close on its merits (`899c0ea`). Paper showed
+  sub-second round trips, which no non-HFT live path can make.
+- **The order rate stays capped at 10 a second**, as an unregistered retail algo.
+- **Cash.** Dhan reported ₹2,679.78 of cash against ₹13.6 lakh of pledged collateral. The
+  operator keeps a ₹1 lakh cash reserve for premium. Live, the authoritative figure is Dhan's
+  `available` plus held reservations, and `available` includes collateral; the operator
+  handles the gap.
+- **Static IP.** `DHAN_STATIC_IP` matches algo_engine_2's egress IP (compared on the host,
+  not printed). The engine will not assert it now; the operator wants the check back later
+  as a machine security update. It stays out until asked (§5, `93504e7`).
+
+**Dhan's postbacks cannot reach algo_engine_2.** Two Cloudflare layers stand in front of
+`console.gtsalgoresearch.online/dhan/order-updates`, read from the dashboard on the Free plan:
+- **Bot Fight Mode is on.** A non-browser client from a datacenter IP, which is what Dhan's
+  sender is, gets `403` with `cf-mitigated: challenge`. Cloudflare's documentation says Bot
+  Fight Mode cannot be skipped by WAF custom rules or Page Rules; only Super Bot Fight Mode
+  on a paid plan supports Skip. The fix is to turn it off for the zone (Security → Bots). The
+  console stays behind Access; the apex and `www` lose the challenge.
+- **One Access application, `console`, covers the whole host.** A self-hosted Access
+  application for `console.gtsalgoresearch.online` with path `dhan/order-updates` and one
+  Bypass policy that includes Everyone lets Dhan through. The login callback already works:
+  the sidecar completes it on the host.
+- Once public, the endpoint accepts anyone's POST. A forged update is ignored unless it names
+  a real order id or correlation tag, but one that does can move that leg: an update from
+  another source that trails it reads as stale, not as a conflict. A secret path segment in
+  the postback URL registered with Dhan would close this. It is not built, and it should be
+  before live trading is switched on.
+
+The operator asked for these settings to be applied from the browser. They are security
+settings on the operator's account, so the operator makes the two changes by hand.
+
+**`--order-reads` is no longer what unblocks fills.** Phase 3 identifies a fill by order id
+and cumulative quantity, so whether `exchangeTradeId` repeats the order id (item 10) no longer
+decides anything. It still reads `/orders`, `/orders/{id}`, `/orders/external/{tag}` and
+`/trades` with the session the engine cached, places nothing, and prints what came back. On
+an account with no orders today it proves only that the endpoints and token answer and the
+shapes parse. Skipped, the status reads meet their first live rows during a trade; a shape
+they cannot read leaves a leg unknown, which rewinds and never reads as flat.
+
+**What still stands before `live_execution_built` turns true:** the order stream's endpoint
+(plan §0a row 32), the three-way race and the stream tail, and a forced partial or rejection
+rewind that returns the book flat, all settled by the first live session. Turning it true is
+one line and the operator's call. Switching live trading on stays a separate manual act.
 
 ## 7. Conventions
 

@@ -83,7 +83,7 @@ set must therefore not be treated as an error — the set has already been mis-r
 `"price":"3345.8"` as JSON strings, and the slicing sample sends `"price":""` and
 `"triggerPrice":""` as empty strings for fields it is not using. This is the same
 string-or-number trap already found on `/margincalculator/multi`, on the request side this
-time. This repository sends numbers as numbers per the schema, and `--order-wire` prints the
+time. This repository sends numbers as numbers per the schema, and `--order-wire` (removed 2026-09-25, handoff §6h) printed the
 exact bytes so a live call can settle it.
 
 Errors come back as `{ "errorType": "", "errorCode": "", "errorMessage": "" }` — the sample
@@ -244,7 +244,7 @@ None of these could be settled from the documentation when written:
    the schema says, or wants them as strings, as every sample on the page sends them.
 8. What an actual rejection body looks like: whether it is the three-field `errorType` /
    `errorCode` / `errorMessage` envelope, whether it carries an `orderId` alongside, and
-   which HTTP status accompanies it. `--order-wire` prints what this build would make of
+   which HTTP status accompanies it. `--order-wire` (removed 2026-09-25) printed what this build would make of
    each shape; only a capture settles which shape arrives.
 
 ## 8a. Rate limits, order types and price protection: research of 2026-09-24

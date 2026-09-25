@@ -238,6 +238,19 @@ lists them). Each guard is proven by reinstating its bug.
 13 is needed only if MARKET/IOC entries are enabled. Enabling live trading is then the
 operator's separate act.
 
+**The operator's rulings of 2026-09-25** (handoff §6h has the evidence):
+- **11:** no hand-placed one-lot order; `--order-wire` is removed and the first live session
+  is the capture.
+- **17:** accepted on thousands of live rotation calls with none failing and 53 exact calls.
+- **14:** the egress IP matches `DHAN_STATIC_IP`; the dashboard whitelist is the operator's.
+- **The full paper session:** waived; earlier versions ran full sessions.
+- **10:** no longer decides fill identity since Phase 3; `--order-reads` stays the operator's
+  to run.
+
+Still to settle in the first live session: the stream endpoint, the three-way race and the
+tail, and a forced rejection rewind that returns the book flat. `live_execution_built` stays
+`false` until the operator says to change it.
+
 ## 8. Still open
 
 - **Three things Phase 5 inferred, for a live call to confirm:**
@@ -253,16 +266,21 @@ operator's separate act.
 - **`execution.order_stream_tail_ms`** needs the operator's value on every saved profile;
   until then that profile evaluates nothing.
 
-- **Filled but below the gate** (plan §0a row 27): hold or unwind a box whose four legs
-  filled but whose net from the fills misses the entry gate. The operator will define it.
+- ~~**Filled but below the gate**~~ (plan §0a row 27): decided 2026-09-25 and built in
+  `b076d05`. It is missed and unwound at once.
+- **A two-second minimum hold** (`899c0ea`, `exits.minimum_hold_ms`): no box closes on its
+  merits sooner. Drains, kills and the expiry guard never wait.
+- **Dhan's postbacks are blocked by Cloudflare** on algo_engine_2: Bot Fight Mode challenges
+  them, and the `console` Access application covers `/dhan/*`. Handoff §6h has the two
+  dashboard changes, and the unbuilt secret path the public endpoint needs before live.
 - **The `/dhan` Bypass application** for `console.gtsalgoresearch.online` is the
-  operator's to create in Cloudflare Access. Until it exists, Dhan's consent and postbacks
-  to that box stop at the Access login.
+  operator's to create in Cloudflare Access, together with turning Bot Fight Mode off
+  (handoff §6h). The consent callback already completes through the sidecar.
 - **The retry settings.** `execution.retry_percent` (90 in the operator's example) and
   `execution.retry_attempts` exist since `f4feaff` and need the operator's values on every
   saved profile. Neither gets a default.
 - **An unknown leg after a restart.** Pending boxes live in the executioner's memory. A
   process that restarts while a live leg is working replays the box as establishing and
   unresolved; it is the operator's to reconcile, as any unresolved box is.
-- **algo_engine_2's `DATABASE_URL` is empty.** The operator authorised the fix for the
-  06:30 run on 2026-09-25.
+- ~~**algo_engine_2's `DATABASE_URL` is empty.**~~ Fixed on 2026-09-25; Postgres connected
+  and the collector is current.
