@@ -86,13 +86,15 @@ fn every_key_asks_for_its_own_contracts_at_the_touch_and_one_lot() {
 
 #[test]
 fn a_measurement_never_answers_for_another_box_even_of_the_same_width() {
-    let table = MarginTable::for_day(1).sized(2).recorded(
-        key(1),
-        Entry::Measured {
-            per_lot: Money::from_rupees(40_000),
-            observed_at_ms: 1_000,
-        },
-    );
+    let table = MarginTable::for_day(1)
+        .banded(BTreeSet::from([key(1), key(2)]))
+        .recorded(
+            key(1),
+            Entry::Measured {
+                per_lot: Money::from_rupees(40_000),
+                observed_at_ms: 1_000,
+            },
+        );
     assert_eq!(
         table.lookup(&key(2), 2_000, None),
         Lookup::Pending,
@@ -103,7 +105,7 @@ fn a_measurement_never_answers_for_another_box_even_of_the_same_width() {
 #[test]
 fn an_old_measurement_is_stale_and_a_failure_is_unknown_never_zero() {
     let table = MarginTable::for_day(1)
-        .sized(3)
+        .banded(BTreeSet::from([key(1), key(2), key(3)]))
         .recorded(
             key(1),
             Entry::Measured {
@@ -145,7 +147,7 @@ fn an_old_measurement_is_stale_and_a_failure_is_unknown_never_zero() {
 
 #[test]
 fn recording_publishes_a_new_table_and_leaves_the_old_one_untouched() {
-    let before = MarginTable::for_day(1).sized(1);
+    let before = MarginTable::for_day(1).banded(BTreeSet::from([key(1)]));
     let after = before.recorded(
         key(1),
         Entry::Measured {
@@ -155,4 +157,25 @@ fn recording_publishes_a_new_table_and_leaves_the_old_one_untouched() {
     );
     assert_eq!(before.lookup(&key(1), 2, None), Lookup::Pending);
     assert!(after.version > before.version);
+}
+
+#[test]
+fn coverage_counts_only_the_boxes_in_the_current_band() {
+    let measured = |table: MarginTable, at: i64| {
+        table.recorded(
+            key(at),
+            Entry::Measured {
+                per_lot: Money::from_rupees(1),
+                observed_at_ms: 1_000,
+            },
+        )
+    };
+    let table = measured(measured(measured(MarginTable::for_day(1), 1), 2), 3)
+        .banded(BTreeSet::from([key(2), key(3), key(4)]));
+    let coverage = table.coverage(2_000, None);
+    assert_eq!(
+        (coverage.keys, coverage.measured, coverage.unmeasured()),
+        (3, 2, 1),
+        "a box the band has left stays cached but does not count toward the band's coverage"
+    );
 }

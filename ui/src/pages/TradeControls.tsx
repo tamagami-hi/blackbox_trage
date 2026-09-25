@@ -23,6 +23,9 @@ function EditSwitch() {
     <div className="switch edit-switch">
       <span className="switch-name">
         <span>enable edits</span>
+        {draft === null ? (
+          <span className="muted">create a profile or pick one first</span>
+        ) : null}
       </span>
       <button
         type="button"

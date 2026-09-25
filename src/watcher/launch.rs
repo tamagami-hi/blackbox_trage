@@ -175,17 +175,17 @@ fn stream_orders(parts: &Launch<'_>, tail: Duration) -> JoinHandle<()> {
 pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
     let state = parts.state;
     let Some(profile) = state.active_profile().await else {
-        state.watcher_unconfigured();
+        state.watcher_unconfigured("no profile revision is active");
         println!("Box evaluation is off: no profile revision is active");
         return None;
     };
     let Some(refresh_ms) = profile.selector.refresh_ms else {
-        state.watcher_unconfigured();
+        state.watcher_unconfigured("the active profile sets no selector refresh");
         println!("Box evaluation is off: the active profile sets no selector refresh");
         return None;
     };
     let Some(tail_ms) = profile.execution.order_stream_tail_ms else {
-        state.watcher_unconfigured();
+        state.watcher_unconfigured("the active profile sets no order stream tail");
         println!("Box evaluation is off: the active profile sets no order stream tail");
         return None;
     };

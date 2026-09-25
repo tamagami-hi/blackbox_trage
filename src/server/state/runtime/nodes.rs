@@ -64,6 +64,8 @@ pub(super) fn selector(snapshot: &Snapshot) -> NodeView {
             NodeState::Waiting,
             "no instrument universe is loaded".to_owned(),
         )
+    } else if let Some(reason) = not_running(snapshot) {
+        (NodeState::Waiting, reason)
     } else if view.eligible_underlyings == 0 {
         (
             NodeState::Waiting,
@@ -81,6 +83,18 @@ pub(super) fn selector(snapshot: &Snapshot) -> NodeView {
         (NodeState::Active, "every window is complete".to_owned())
     };
     node(Node::Selector, "Selector", state, reason, facts)
+}
+
+fn not_running(snapshot: &Snapshot) -> Option<String> {
+    let view = &snapshot.watcher;
+    (!view.configured).then(|| {
+        format!(
+            "not running: {}",
+            view.unconfigured_reason
+                .as_deref()
+                .unwrap_or("the watcher has not reported a pass")
+        )
+    })
 }
 
 pub(super) fn margin_sense(snapshot: &Snapshot) -> NodeView {
@@ -113,11 +127,8 @@ pub(super) fn margin_sense(snapshot: &Snapshot) -> NodeView {
         ),
     ];
     let passed = view.depth_evaluated + view.depth_unpriced + view.touch_evaluated;
-    let (state, reason) = if !view.configured {
-        (
-            NodeState::Waiting,
-            "the watcher has not reported a pass".to_owned(),
-        )
+    let (state, reason) = if let Some(reason) = not_running(snapshot) {
+        (NodeState::Waiting, reason)
     } else if view.authoritative_budget.is_none() {
         (
             NodeState::Blocked,
@@ -133,8 +144,8 @@ pub(super) fn margin_sense(snapshot: &Snapshot) -> NodeView {
         (
             NodeState::Recovering,
             format!(
-                "the rotating table is warming: {} of {} widths measured; an unmeasured box \
-                 blocks rather than counts as zero",
+                "the rotating table is warming: {} of {} boxes in the band measured; an \
+                 unmeasured box blocks rather than counts as zero",
                 view.margin_measured, view.margin_keys
             ),
         )

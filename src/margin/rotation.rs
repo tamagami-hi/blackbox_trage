@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -102,9 +103,10 @@ pub(crate) async fn run<Measured, Swept, Failed>(
             continue;
         };
         let keys = key_space(&snapshot, plan, &rotation.directions, rotation.product);
-        if table.borrow().keys != keys.len() {
-            let sized = table.borrow().sized(keys.len());
-            table.send_replace(Arc::new(sized));
+        let band: BTreeSet<BoxKey> = keys.iter().map(|(key, _)| key.clone()).collect();
+        if !table.borrow().holds_band(&band) {
+            let banded = table.borrow().banded(band);
+            table.send_replace(Arc::new(banded));
         }
 
         let current = Arc::clone(&table.borrow());

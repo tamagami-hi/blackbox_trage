@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use super::provider::MarginKey;
@@ -77,8 +77,8 @@ impl Coverage {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct MarginTable {
     pub(crate) day: i64,
-    pub(crate) keys: usize,
     pub(crate) version: u64,
+    band: Arc<BTreeSet<BoxKey>>,
     entries: HashMap<BoxKey, Entry>,
 }
 
@@ -122,19 +122,23 @@ impl MarginTable {
         next
     }
 
-    pub(crate) fn sized(&self, keys: usize) -> Self {
+    pub(crate) fn banded(&self, band: BTreeSet<BoxKey>) -> Self {
         let mut next = self.clone();
-        next.keys = keys;
+        next.band = Arc::new(band);
         next.version += 1;
         next
     }
 
+    pub(crate) fn holds_band(&self, band: &BTreeSet<BoxKey>) -> bool {
+        *self.band == *band
+    }
+
     pub(crate) fn coverage(&self, now_ms: i64, stale_ms: Option<i64>) -> Coverage {
         let mut coverage = Coverage {
-            keys: self.keys,
+            keys: self.band.len(),
             ..Coverage::default()
         };
-        for entry in self.entries.values() {
+        for entry in self.band.iter().filter_map(|key| self.entries.get(key)) {
             match entry {
                 Entry::Measured { observed_at_ms, .. } => {
                     if stale(*observed_at_ms, now_ms, stale_ms) {

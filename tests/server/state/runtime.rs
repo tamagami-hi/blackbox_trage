@@ -3,6 +3,7 @@ use super::*;
 use crate::market::calendar::Holidays;
 use crate::market::session::MarketState;
 use crate::pipeline::Status;
+use crate::server::state::views::CatalogView;
 use crate::server::state::{FEED_SILENCE_LIMIT_MS, now_millis};
 
 fn derived() -> (Snapshot, i64) {
@@ -238,4 +239,57 @@ fn the_trading_stage_follows_the_run_state_and_never_reads_not_built() {
     let (status, detail) = crate::server::state::snapshot::trading_stage(&snapshot);
     assert_eq!(status, Status::Blocked);
     assert!(!detail.contains("not built"), "{detail}");
+}
+
+#[test]
+fn a_selector_that_never_started_names_why_instead_of_blaming_its_windows() {
+    let (mut snapshot, now) = derived();
+    snapshot.watcher.configured = false;
+    snapshot.watcher.unconfigured_reason =
+        Some("no profile revision is active, so no box is evaluated".to_owned());
+    let view = of(&snapshot, now);
+    let reason = |wanted: Node| {
+        view.nodes
+            .iter()
+            .find(|entry| entry.node == wanted)
+            .map(|entry| entry.reason.clone())
+            .expect("every node is published")
+    };
+
+    assert_eq!(
+        reason(Node::MarginSense),
+        "not running: no profile revision is active, so no box is evaluated"
+    );
+    snapshot.catalog = Some(CatalogView {
+        spot_instruments: 215,
+        spot_messages: 3,
+        index_underlyings: 5,
+        stock_underlyings: 210,
+        spot_index: 5,
+        spot_equity: 210,
+        dropped: Vec::new(),
+        band_ladders: 215,
+        band_legs: 4_730,
+        band_subscribed: 4_730,
+        planned_total: 4_945,
+        planned_messages: 51,
+        planned_connections: 1,
+        planned_spare: 55,
+        per_connection: 5_000,
+        max_connections: 5,
+    });
+    let view = of(&snapshot, now);
+    let selector = view
+        .nodes
+        .iter()
+        .find(|entry| entry.node == Node::Selector)
+        .expect("every node is published");
+    assert_eq!(
+        (selector.state, selector.reason.as_str()),
+        (
+            NodeState::Waiting,
+            "not running: no profile revision is active, so no box is evaluated"
+        ),
+        "a selector the watcher never started must not read as short of scan windows"
+    );
 }

@@ -84,8 +84,8 @@ impl EngineState {
         });
     }
 
-    pub(crate) fn watcher_unconfigured(&self) {
-        let reason = "no profile revision is active, so no box is evaluated".to_owned();
+    pub(crate) fn watcher_unconfigured(&self, reason: &str) {
+        let reason = format!("{reason}, so no box is evaluated");
         self.update(move |snapshot, _| {
             snapshot.watcher = WatcherView {
                 configured: false,

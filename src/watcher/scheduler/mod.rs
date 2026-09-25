@@ -134,17 +134,18 @@ impl Watcher {
             &self.config.directions(),
             self.config.product,
         );
-        let table = keys
-            .into_iter()
-            .fold(MarginTable::default().sized(0), |table, (key, _)| {
-                table.recorded(
-                    key,
-                    Entry::Measured {
-                        per_lot,
-                        observed_at_ms: 1,
-                    },
-                )
-            });
+        let band = keys.iter().map(|(key, _)| key.clone()).collect();
+        let table =
+            keys.into_iter()
+                .fold(MarginTable::default().banded(band), |table, (key, _)| {
+                    table.recorded(
+                        key,
+                        Entry::Measured {
+                            per_lot,
+                            observed_at_ms: 1,
+                        },
+                    )
+                });
         self.margin = watch::channel(Arc::new(table)).1;
     }
 

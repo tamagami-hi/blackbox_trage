@@ -117,6 +117,11 @@ describe("the trade controls page", () => {
     expect(
       screen.getByText("no profile is saved yet; name one under new profile to start"),
     ).toBeInTheDocument();
+    expect(screen.getByLabelText("enable edits off")).toBeDisabled();
+    expect(
+      screen.getByText("create a profile or pick one first"),
+      "a greyed switch says why, so it cannot read as a market-hours lock",
+    ).toBeInTheDocument();
   });
 
   it("creates a first profile from the engine's card and refuses to save its zeros", async () => {
