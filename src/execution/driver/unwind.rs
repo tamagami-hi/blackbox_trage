@@ -9,6 +9,7 @@ use crate::execution::journal::Journal;
 use crate::execution::orders::UnwindOrder;
 use crate::execution::records::{BoxPhase, Event, LegIntent, UnwindIntent, Unwound};
 use crate::strategy::box_math::{BOX_LEGS, net_debit, realised_net};
+use crate::strategy::fees::RateCard;
 use crate::strategy::money::{Money, Price};
 
 pub(crate) async fn unwind(
@@ -66,7 +67,7 @@ pub(crate) async fn unwind(
     if working(book, &identifier, BoxPhase::Unwind) {
         return Ok(None);
     }
-    finish_unwind(journal, book, &identifier, attempt, order)
+    finish_unwind(journal, book, &identifier, attempt, &order.card)
         .await
         .map(Some)
 }
@@ -76,7 +77,7 @@ pub(crate) async fn finish_unwind(
     book: &mut Book,
     identifier: &str,
     attempt: u32,
-    order: &UnwindOrder,
+    card: &RateCard,
 ) -> Result<bool> {
     let held = book
         .get(identifier)
@@ -90,7 +91,7 @@ pub(crate) async fn finish_unwind(
         .and_then(Money::negated)
         .ok_or_else(|| anyhow::anyhow!("the unwind credit overflowed"))?;
     let charges = charges_of(
-        &order.card,
+        card,
         open.legs.iter().map(|leg| (leg.intent.side, leg.turnover)),
     )
     .ok_or_else(|| anyhow::anyhow!("the unwind charges could not be priced"))?;

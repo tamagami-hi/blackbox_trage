@@ -68,7 +68,14 @@ impl Executioner {
                     .get(intent)
                     .and_then(|held| held.unwind.as_ref())
                     .map_or(0, |open| open.intent.attempt);
-                if finish_unwind(&mut self.journal, &mut self.book, intent, attempt, &order).await?
+                if finish_unwind(
+                    &mut self.journal,
+                    &mut self.book,
+                    intent,
+                    attempt,
+                    &order.card,
+                )
+                .await?
                 {
                     self.stats.unwinds_flattened += 1;
                     self.requested.remove(intent);
@@ -115,7 +122,11 @@ impl Executioner {
         self.settle(intent).await
     }
 
-    fn working_orders(&self, intent: &str, phase: BoxPhase) -> Vec<(String, Option<String>)> {
+    pub(super) fn working_orders(
+        &self,
+        intent: &str,
+        phase: BoxPhase,
+    ) -> Vec<(String, Option<String>)> {
         let Some(held) = self.book.get(intent) else {
             return Vec::new();
         };
@@ -131,7 +142,7 @@ impl Executioner {
             .collect()
     }
 
-    async fn read_back(
+    pub(super) async fn read_back(
         &mut self,
         venue: &dyn crate::execution::venue::Venue,
         intent: &str,

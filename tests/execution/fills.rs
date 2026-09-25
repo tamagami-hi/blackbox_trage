@@ -101,28 +101,38 @@ fn an_older_state_arriving_late_from_another_source_is_ignored_not_a_conflict() 
 }
 
 #[test]
-fn a_source_whose_own_quantity_moves_backwards_stops_derivation_until_a_read() {
+fn a_push_that_arrives_out_of_order_is_stale_and_the_read_prices_the_fill() {
     let mut trail = Trail::default();
-    trail.observe(&update(Source::Postback, Status::PartTraded, 60, None));
-    let backwards = trail.observe(&update(Source::Postback, Status::PartTraded, 40, None));
+    let traded = trail.observe(&update(Source::Postback, Status::Traded, 100, None));
+    assert!(
+        traded.unpriced,
+        "Dhan's postback carries no average, so the fill waits for a read"
+    );
+    let late = trail.observe(&update(Source::Postback, Status::Pending, 0, None));
+    assert_eq!(
+        late,
+        Observation::default(),
+        "Dhan sent PENDING after TRADED for the same order within one second on 2026-09-25; \
+         that is an older state arriving late, not the broker taking a fill back"
+    );
+
+    let read = trail.observe(&read(Status::Traded, 100, 980_000));
+    assert_eq!(read.conflict, None);
+    assert_eq!(read.fill.map(|fill| fill.quantity_units), Some(100));
+    assert_eq!(read.ended, Some(Status::Traded));
+}
+
+#[test]
+fn a_read_whose_own_quantity_moves_backwards_is_still_a_conflict() {
+    let mut trail = Trail::default();
+    trail.observe(&read(Status::PartTraded, 60, 35_000_000));
+    let backwards = trail.observe(&read(Status::PartTraded, 40, 35_000_000));
     assert!(
         backwards
             .conflict
             .is_some_and(|detail| detail.contains("back to 40")),
-        "a quantity that falls within one source is a conflict"
+        "the broker's own book taking a fill back is not a delivery race"
     );
-
-    let ignored = trail.observe(&update(Source::Postback, Status::Traded, 100, None));
-    assert_eq!(
-        ignored,
-        Observation::default(),
-        "a flagged order derives nothing more from the racing sources"
-    );
-
-    let reconciled = trail.observe(&read(Status::Traded, 100, 35_100_000));
-    assert_eq!(reconciled.conflict, None, "a read is the reconcile");
-    assert_eq!(reconciled.fill.map(|fill| fill.quantity_units), Some(100));
-    assert_eq!(reconciled.ended, Some(Status::Traded));
 }
 
 #[test]

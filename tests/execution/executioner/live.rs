@@ -421,3 +421,132 @@ async fn turning_live_on_publishes_live_before_any_command_so_the_socket_is_up_f
     );
     drop(bench.scratch);
 }
+
+#[tokio::test]
+async fn a_fill_the_postback_cannot_price_is_read_back_from_dhan_at_once() {
+    let (mut bench, venue) = live_bench().await;
+    bench.executioner.accept(entry(&entry_book())).await;
+    let first = venue.placed()[0].clone();
+    venue.answer_read(read_of(
+        &first,
+        Status::Traded,
+        first.quantity_units,
+        Some(first.limit_units),
+    ));
+
+    let mut postback = broker_says(&first, Status::Traded, first.quantity_units, None);
+    postback.source = crate::dhan_api::orders::updates::Source::Postback;
+    bench
+        .executioner
+        .accept(Command::BrokerUpdate(Box::new(postback.clone())))
+        .await;
+    let mut late = broker_says(&first, Status::Pending, 0, None);
+    late.source = crate::dhan_api::orders::updates::Source::Postback;
+    bench
+        .executioner
+        .accept(Command::BrokerUpdate(Box::new(late)))
+        .await;
+
+    let stats = bench.executioner.report().stats;
+    assert_eq!(
+        stats.status_reads, 1,
+        "one read, prompted by the unpriced fill"
+    );
+    assert_eq!(
+        stats.broker_conflicts, 0,
+        "the late PENDING is stale, as Dhan delivered it on 2026-09-25"
+    );
+    let intent = only_intent(&bench);
+    let leg = bench
+        .executioner
+        .book
+        .get(intent.as_ref())
+        .and_then(|held| {
+            held.legs
+                .iter()
+                .find(|leg| leg.correlation.as_deref() == Some(first.correlation.as_str()))
+                .cloned()
+        })
+        .expect("the leg is on the book");
+    assert!(
+        leg.is_filled(),
+        "the read priced the fill the postback could not"
+    );
+    drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn a_restart_reads_back_a_live_unwind_and_finishes_it_flat() {
+    let (mut bench, venue) = live_bench().await;
+    bench.executioner.accept(entry(&entry_book())).await;
+    let entry_legs = venue.placed();
+    for leg in &entry_legs[..2] {
+        bench
+            .executioner
+            .accept(Command::BrokerUpdate(Box::new(broker_says(
+                leg,
+                Status::Traded,
+                leg.quantity_units,
+                Some(leg.limit_units),
+            ))))
+            .await;
+    }
+    venue.answer_read(read_of(&entry_legs[3], Status::Cancelled, 0, None));
+    let mut refused = broker_says(&entry_legs[2], Status::Rejected, 0, None);
+    refused.reason = Some("RMS: Margin Exceeds".to_owned());
+    bench
+        .executioner
+        .accept(Command::BrokerUpdate(Box::new(refused)))
+        .await;
+    let residual = bench.exposure.borrow_and_update().residual[0].clone();
+    bench.executioner.accept(unwind_for(&residual)).await;
+    let unwind_legs: Vec<VenueLeg> = venue.placed().into_iter().skip(BOX_LEGS).collect();
+    assert_eq!(unwind_legs.len(), 2, "only the two filled legs are unwound");
+    let intent = only_intent(&bench);
+    assert_eq!(
+        bench
+            .executioner
+            .book
+            .get(intent.as_ref())
+            .map(|held| held.state),
+        Some(BoxState::Unwinding),
+        "the process stops here, as algo_engine_2's did on 2026-09-25"
+    );
+
+    let path = bench.scratch.path().join(format!("execution-{DAY}.jsonl"));
+    let (published, _exposure) = watch::channel(Arc::new(Exposure::default()));
+    let (_authority, guard) = watch::channel(Authority {
+        live_permitted: false,
+        ..running()
+    });
+    let shared: Arc<dyn Venue> = venue.clone();
+    let (mut restarted, _) =
+        Executioner::open(DAY, path, Some(shared), guard, published, Vec::new())
+            .await
+            .expect("the journal reopens");
+    for leg in &unwind_legs {
+        venue.answer_read(read_of(
+            leg,
+            Status::Traded,
+            leg.quantity_units,
+            Some(leg.limit_units),
+        ));
+    }
+    let unresolved = restarted
+        .reconcile(Some(crate::strategy::fees::DHAN_NSE_OPTIONS))
+        .await
+        .expect("the reads apply");
+
+    assert!(unresolved.is_empty(), "{unresolved:?}");
+    let held = restarted
+        .book
+        .get(intent.as_ref())
+        .expect("still on the book");
+    assert_eq!(
+        held.state,
+        BoxState::Unwound,
+        "Dhan's own book says both unwind legs traded, so the box finishes flat"
+    );
+    assert_eq!(held.residual_units(), [0; BOX_LEGS]);
+    drop(bench.scratch);
+}

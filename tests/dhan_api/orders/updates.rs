@@ -120,3 +120,18 @@ fn a_message_that_is_not_an_order_alert_is_passed_over_and_a_broken_one_is_repor
         Streamed::Unreadable(_)
     ));
 }
+
+const LIVE_ALERT: &str = r#"{"Data":{"exchange":"NSE","segment":"D","source":"P","securityId":"94240","clientId":"1000000001","exchOrderNo":"2700000191380719","orderNo":"322260925334412","product":"I","txnType":"B","orderType":"LMT","validity":"DAY","remainingQuantity":0,"quantity":400,"tradedQty":400,"price":31.55,"tradedPrice":31.55,"avgTradedPrice":31.55,"status":"Traded","reasonDescription":"TRADE CONFIRMED","correlationId":"2026-09-25-000108-e0"},"Type":"order_alert"}"#;
+
+#[test]
+fn the_live_alert_reads_with_the_camel_case_keys_dhan_actually_sends() {
+    let Streamed::Update(update) = read_stream(LIVE_ALERT) else {
+        panic!("the first live alerts on 2026-09-25 were refused for the documented capitals");
+    };
+    assert_eq!(update.order_id, "322260925334412");
+    assert_eq!(update.correlation.as_deref(), Some("2026-09-25-000108-e0"));
+    assert_eq!(update.stated, Stated::Known(Status::Traded));
+    assert_eq!(update.quantity_units, Some(400));
+    assert_eq!(update.filled_units, Some(400));
+    assert_eq!(update.average_price_units, Some(3_155_000));
+}

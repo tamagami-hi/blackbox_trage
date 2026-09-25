@@ -14,13 +14,13 @@ const POSTBACK_CODE_KEYS: [&str; 1] = ["omsErrorCode"];
 const POSTBACK_REASON_KEYS: [&str; 1] = ["omsErrorDescription"];
 
 const STREAM_ORDER_ALERT: &str = "order_alert";
-const STREAM_ORDER_KEYS: [&str; 1] = ["OrderNo"];
-const STREAM_CORRELATION_KEYS: [&str; 1] = ["CorrelationId"];
-const STREAM_STATUS_KEYS: [&str; 1] = ["Status"];
-const STREAM_QUANTITY_KEYS: [&str; 1] = ["Quantity"];
-const STREAM_FILLED_KEYS: [&str; 1] = ["TradedQty"];
-const STREAM_AVERAGE_KEYS: [&str; 1] = ["AvgTradedPrice"];
-const STREAM_REASON_KEYS: [&str; 1] = ["ReasonDescription"];
+const STREAM_ORDER_KEYS: [&str; 2] = ["orderNo", "OrderNo"];
+const STREAM_CORRELATION_KEYS: [&str; 2] = ["correlationId", "CorrelationId"];
+const STREAM_STATUS_KEYS: [&str; 2] = ["status", "Status"];
+const STREAM_QUANTITY_KEYS: [&str; 2] = ["quantity", "Quantity"];
+const STREAM_FILLED_KEYS: [&str; 2] = ["tradedQty", "TradedQty"];
+const STREAM_AVERAGE_KEYS: [&str; 2] = ["avgTradedPrice", "AvgTradedPrice"];
+const STREAM_REASON_KEYS: [&str; 2] = ["reasonDescription", "ReasonDescription"];
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) enum Source {

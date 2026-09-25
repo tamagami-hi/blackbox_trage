@@ -23,6 +23,7 @@ mod accept;
 mod broker;
 mod pending;
 mod publish;
+mod reconcile;
 mod retry;
 
 pub(crate) const COMMAND_CAPACITY: usize = 32;
@@ -43,6 +44,7 @@ pub(crate) struct Executioner {
     awaiting: BTreeSet<String>,
     rounds: BTreeMap<String, u32>,
     endings: BTreeMap<(String, usize), crate::execution::retry::Ending>,
+    unpriced: Vec<(String, String)>,
     processed: u64,
     stats: ExecutionStats,
     faults: Vec<String>,
@@ -104,6 +106,7 @@ impl Executioner {
             awaiting: BTreeSet::new(),
             rounds: BTreeMap::new(),
             endings: BTreeMap::new(),
+            unpriced: Vec::new(),
             processed: 0,
             stats,
             faults: Vec::new(),

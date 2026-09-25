@@ -1389,6 +1389,30 @@ broker confirms. What was built and checked, every guard failing with its bug re
    memory and come back unresolved.
 5. Read the first real rejections and widen or trim the two marker lists.
 
+## 6i. The first live box, 2026-09-25
+
+The operator switched algo_engine_2 live at about 12:52 IST. At 13:00:01 the watcher sent
+MFSL 1420/1440 long, 400 units. Dhan's book, read with `--order-reads`, is the record:
+- entry: e0 bought 94240 at 31.55 and e3 sold 94241 at 9.65; e1 and e2 were cancelled
+  unfilled by the rewind a refused cancel ("Order Has Traded") could not stop;
+- unwind: u10 sold 94240 at 31.15 and u13 bought 94241 at 9.80, both at 13:00:03;
+- the account was flat, about ₹220 down before charges. No manual order exists that day.
+
+The engine was left "unwinding" with ₹58,300 held. Four defects, each now fixed and tested
+against the captured sequence:
+- **Dhan's postbacks arrive out of order.** For one order it sent TRADED 400 then PENDING 0
+  within the same second. Phase 3 read a backwards move within one push source as a conflict
+  and stopped deriving; a push that goes backwards is now stale, and only a read's backwards
+  move is a conflict. The old test pinned the wrong belief and was rewritten.
+- **A postback carries no average price,** so it can never price a fill. A fill a push cannot
+  price is now read back from Dhan at once, for every phase. Before, only a rewind's cancel
+  read legs back, so the entry priced and the unwind never did.
+- **The order socket speaks camel case.** Every alert was dropped as unreadable.
+- **A restart forgot live boxes in flight.** At execution open every working leg of a live box
+  is read back, and an unwind whose legs are final finishes; an entry or exit left final is
+  named for the operator, since its finishing order does not survive a restart. The reads
+  use the cached session, so a restart before the morning login leaves them named instead.
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.

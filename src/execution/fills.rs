@@ -54,6 +54,9 @@ impl Trail {
         if let Some(highest) = self.highest[slot]
             && filled < highest
         {
+            if update.source != Source::Read {
+                return Observation::default();
+            }
             return self.flag(format!(
                 "the {} went from {highest} filled back to {filled}",
                 update.source.label()

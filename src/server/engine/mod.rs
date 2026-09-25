@@ -284,8 +284,25 @@ async fn ensure_execution(
     )
     .await
     {
-        Ok((executioner, recovery)) => {
+        Ok((mut executioner, recovery)) => {
             println!("{}", recovery.describe());
+            let card = engine
+                .active_profile()
+                .await
+                .map(|profile| crate::strategy::fees::RateCard::of(&profile.tariffs));
+            match executioner.reconcile(card).await {
+                Ok(unresolved) => {
+                    for detail in unresolved {
+                        eprintln!("{detail}");
+                        engine.note(EventKind::Problem, detail);
+                    }
+                }
+                Err(error) => {
+                    let detail = format!("the live boxes could not be read back: {error:#}");
+                    eprintln!("{detail}");
+                    engine.note(EventKind::Problem, detail);
+                }
+            }
             if recovery.carried > 0 {
                 Notice::problem(
                     Topic::Execution,

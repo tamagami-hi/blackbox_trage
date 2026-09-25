@@ -8,6 +8,7 @@ use crate::execution::driver::commit;
 use crate::execution::legs::LegRecord;
 use crate::execution::records::{Acknowledged, BoxPhase, Cancelled, Event, Fill, Rejected};
 use crate::execution::retry::Ending;
+use crate::execution::venue::Placer;
 
 const UNNAMED_REJECTION: &str = "the broker rejected the order without naming a reason";
 
@@ -24,7 +25,17 @@ pub(super) struct Route {
 
 impl Executioner {
     pub(super) async fn accept_update(&mut self, update: &OrderUpdate) -> Result<()> {
-        if let Some(intent) = self.apply_update(update).await? {
+        let mut settling: Vec<String> = self.apply_update(update).await?.into_iter().collect();
+        for (intent, tag) in std::mem::take(&mut self.unpriced) {
+            if let Some(Placer::Live(venue)) = self.placer_of_box(&intent) {
+                self.stats.status_reads += 1;
+                self.read_back(venue.as_ref(), &intent, tag).await?;
+                if !settling.contains(&intent) {
+                    settling.push(intent);
+                }
+            }
+        }
+        for intent in settling {
             self.settle(&intent).await?;
         }
         Ok(())
@@ -72,6 +83,12 @@ impl Executioner {
             return Ok(None);
         }
 
+        if seen.unpriced
+            && update.source != Source::Read
+            && let Some(tag) = &route.correlation
+        {
+            self.unpriced.push((route.intent.clone(), tag.clone()));
+        }
         if route.broker_ref.is_none() {
             self.record(Event::Acknowledged(Acknowledged {
                 intent: route.intent.clone(),
