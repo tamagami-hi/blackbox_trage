@@ -70,6 +70,7 @@ pub(crate) async fn run(
     observe: impl Fn(&FundState, Mode),
 ) {
     let mut reconciled_for: Option<usize> = None;
+    let mut shown: Option<Mode> = None;
     loop {
         let (resolved, held, mode) = {
             let seen = exposure.borrow_and_update();
@@ -90,7 +91,11 @@ pub(crate) async fn run(
                 Err(detail) => before.failed(detail),
             };
             observe(&after, mode);
+            shown = Some(mode);
             published.send_replace(Arc::new(after));
+        } else if shown != Some(mode) {
+            observe(&published.borrow(), mode);
+            shown = Some(mode);
         }
         if exposure.changed().await.is_err() {
             return;

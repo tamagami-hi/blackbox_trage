@@ -148,6 +148,14 @@ impl Executioner {
         Ok(())
     }
 
+    pub(super) fn mode_of(&self, intent: &str) -> crate::execution::records::Mode {
+        self.book
+            .get(intent)
+            .map_or(crate::execution::records::Mode::Live, |held| {
+                held.entry.mode
+            })
+    }
+
     pub(super) fn placer_of_box(&self, intent: &str) -> Option<Placer> {
         let mode = self.book.get(intent)?.entry.mode;
         self.session.placer_of(mode)

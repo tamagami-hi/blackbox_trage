@@ -309,9 +309,12 @@ fn the_budget_counts_earlier_days_and_only_what_was_realised_since_the_baseline(
     )
     .accumulating(
         200,
-        Some(Ledger {
-            realised_gains: Money::from_rupees(7_000),
-            realised_losses: Money::ZERO,
+        Some(crate::margin::budget::Ledgers {
+            paper: Ledger {
+                realised_gains: Money::from_rupees(7_000),
+                realised_losses: Money::ZERO,
+            },
+            live: Ledger::default(),
         }),
     );
 
@@ -320,6 +323,50 @@ fn the_budget_counts_earlier_days_and_only_what_was_realised_since_the_baseline(
         watcher.budget().effective,
         Money::from_rupees(103_000),
         "7,000 from earlier days, less today's 4,000 loss; today's 10,000 came before the baseline"
+    );
+}
+
+#[test]
+fn a_live_budget_never_grows_on_paper_profit() {
+    use crate::control::profiles::{MarginSettings, MarginSource};
+    use crate::margin::budget::{Ledger, Ledgers};
+
+    let base = snapshot_with(5, 500, &box_ladder);
+    let (_published, exposure) = watch::channel(Arc::new(crate::execution::orders::Exposure {
+        mode: crate::execution::records::Mode::Live,
+        realised_log: vec![(300, Money::from_rupees(2_000))],
+        ..crate::execution::orders::Exposure::default()
+    }));
+    let mut watcher = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        MarginSettings {
+            entered_budget_paise: 25_000_000,
+            authoritative_source: MarginSource::EnteredBudget,
+            increase_with_realised_profit: true,
+            decrease_with_realised_loss: true,
+            refresh_seconds: 0,
+            pad_percent: Some(100),
+        },
+        running(),
+        exposure,
+        crate::execution::line::detached(),
+    )
+    .accumulating(
+        200,
+        Some(Ledgers {
+            paper: Ledger {
+                realised_gains: Money::from_rupees(153_713),
+                realised_losses: Money::ZERO,
+            },
+            live: Ledger::default(),
+        }),
+    );
+
+    let _ = watcher.evaluate_latest(&base, None, Instant::now(), RunState::Running);
+    assert_eq!(
+        watcher.budget().effective,
+        Money::from_rupees(252_000),
+        "the entered 2,50,000 plus the 2,000 live boxes realised; paper's 1,53,713 counts only on paper"
     );
 }
 

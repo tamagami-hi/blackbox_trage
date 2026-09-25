@@ -1,6 +1,6 @@
 use super::*;
 use crate::execution::records::BoxPhase;
-use crate::execution::support::{dispatched, record};
+use crate::execution::support::{INTENT, dispatched, entry, record};
 
 fn at(start: Instant, millis: u64) -> Instant {
     start + Duration::from_millis(millis)
@@ -65,16 +65,30 @@ fn the_day_cap_refuses_rather_than_waits() {
 }
 
 #[test]
-fn a_restart_resumes_todays_count_and_ignores_carried_records() {
+fn a_restart_resumes_todays_live_count_and_ignores_carried_and_paper_records() {
+    let mut live = entry(45_000);
+    live.mode = Mode::Live;
     let records = vec![
-        record(1, dispatched(0, BoxPhase::Entry)),
-        record(2, dispatched(1, BoxPhase::Entry)),
-        record(3, dispatched(2, BoxPhase::Entry)),
+        record(1, crate::execution::records::Event::EntryIntent(live)),
+        record(2, dispatched(0, BoxPhase::Entry)),
+        record(3, dispatched(1, BoxPhase::Entry)),
+        record(4, dispatched(2, BoxPhase::Entry)),
     ];
-    let day_began_ms = records[1].at_ms;
+    let day_began_ms = records[2].at_ms;
     assert_eq!(
         OrderMeter::resumed(&records, day_began_ms).today(),
         2,
         "a leg dispatched before today's open was yesterday's order"
+    );
+
+    let mut paper = records;
+    if let crate::execution::records::Event::EntryIntent(intent) = &mut paper[0].event {
+        intent.mode = Mode::Paper;
+        assert_eq!(intent.intent, INTENT);
+    }
+    assert_eq!(
+        OrderMeter::resumed(&paper, day_began_ms).today(),
+        0,
+        "a paper leg never reached Dhan, so it spends none of the day's orders"
     );
 }

@@ -1,4 +1,5 @@
 use crate::control::profiles::{MarginSettings, MarginSource};
+use crate::execution::records::Mode;
 use crate::strategy::money::Money;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -35,6 +36,21 @@ impl Ledger {
             .try_fold(Self::default(), |ledger, (_, realised)| {
                 ledger.with(*realised)
             })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Ledgers {
+    pub(crate) paper: Ledger,
+    pub(crate) live: Ledger,
+}
+
+impl Ledgers {
+    pub(crate) const fn of(self, mode: Mode) -> Ledger {
+        match mode {
+            Mode::Paper => self.paper,
+            Mode::Live => self.live,
+        }
     }
 }
 

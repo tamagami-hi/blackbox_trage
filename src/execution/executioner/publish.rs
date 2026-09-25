@@ -81,7 +81,7 @@ impl Executioner {
                 .stats
                 .broker_updates
                 .saturating_sub(self.stats.broker_updates_unmatched),
-            realised_log: self.book.realised_log(),
+            realised_log: self.book.realised_log_of(self.session.mode()),
             live: self
                 .book
                 .iter()

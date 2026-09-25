@@ -69,10 +69,12 @@ pub(super) async fn work(
             tokio::time::sleep(working.leg_gap).await;
         }
         previous = Some(leg.side);
-        session.orders.pace().await?;
-        session
-            .order_seconds
-            .push(crate::server::state::now_millis().div_euclid(1_000));
+        if matches!(placer, Placer::Live(_)) {
+            session.orders.pace().await?;
+            session
+                .order_seconds
+                .push(crate::server::state::now_millis().div_euclid(1_000));
+        }
         let tag = correlation(&working.intent, working.phase, working.attempt, at);
         let leg_began = Instant::now();
         commit(

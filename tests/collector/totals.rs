@@ -109,10 +109,15 @@ fn realised_since_a_baseline_counts_only_what_became_final_after_it() {
     let net = Money::from_units(exit_credit_units() - filled_debit_units() - CHARGES);
 
     let counted = realised_since([&day], settled_at).expect("it reads");
-    assert_eq!(counted.realised_gains, net);
+    assert_eq!(counted.paper.realised_gains, net);
+    assert_eq!(
+        counted.live,
+        Ledger::default(),
+        "a paper box's result never reaches the live ledger"
+    );
     let after = realised_since([&day], settled_at + 1).expect("it reads");
     assert_eq!(
-        after.realised_gains,
+        after.paper.realised_gains,
         Money::ZERO,
         "a budget entered after the settlement does not count it"
     );

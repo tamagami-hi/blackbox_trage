@@ -762,18 +762,22 @@ fn every_realised_result_is_logged_with_the_moment_it_became_final() {
     let book = Book::replay(&records).expect("the round trip replays");
 
     assert_eq!(
-        book.realised_log(),
+        book.realised_log_of(Mode::Paper),
         vec![(
             settled_at,
             Money::from_units(exit_credit_units() - filled_debit_units() - 35_000_000)
         )]
     );
     assert!(
-        opened().realised_log().is_empty(),
+        book.realised_log_of(Mode::Live).is_empty(),
+        "a paper box never counts toward a live budget"
+    );
+    assert!(
+        opened().realised_log_of(Mode::Paper).is_empty(),
         "an open box has realised nothing"
     );
     assert!(
-        partly_closed().realised_log().is_empty(),
+        partly_closed().realised_log_of(Mode::Paper).is_empty(),
         "nor has one that still holds a residual"
     );
 }

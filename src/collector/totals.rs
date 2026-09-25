@@ -7,13 +7,15 @@ use serde::Serialize;
 use crate::execution::book::Book;
 use crate::execution::boxes::BoxState;
 use crate::execution::journal;
-use crate::margin::budget::Ledger;
+use crate::execution::records::Mode;
+use crate::margin::budget::{Ledger, Ledgers};
 use crate::strategy::money::{Money, format_rupees};
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DayTotals {
     realised: Ledger,
-    realised_log: Vec<(i64, Money)>,
+    paper_log: Vec<(i64, Money)>,
+    live_log: Vec<(i64, Money)>,
     boxes: Vec<(String, BoxState, bool)>,
 }
 
@@ -65,7 +67,8 @@ pub(crate) fn of_day(bytes: &[u8]) -> Result<DayTotals, String> {
     let book = Book::replay(&replayed.records).map_err(|refusal| refusal.describe())?;
     Ok(DayTotals {
         realised: book.realised(),
-        realised_log: book.realised_log(),
+        paper_log: book.realised_log_of(Mode::Paper),
+        live_log: book.realised_log_of(Mode::Live),
         boxes: book
             .iter()
             .map(|held| {
@@ -177,17 +180,22 @@ pub(crate) fn all_time(days: &[String]) -> AllTime {
 pub(crate) fn realised_since<'day>(
     days: impl IntoIterator<Item = &'day Result<DayTotals, String>>,
     since_ms: i64,
-) -> Result<Ledger, String> {
+) -> Result<Ledgers, String> {
     days.into_iter()
-        .try_fold(Ledger::default(), |ledger, totals| {
+        .try_fold(Ledgers::default(), |ledgers, totals| {
             let totals = totals.as_ref().map_err(Clone::clone)?;
-            Ledger::of_since(&totals.realised_log, since_ms)
-                .and_then(|day| ledger.plus(day))
+            let paper = Ledger::of_since(&totals.paper_log, since_ms)
+                .and_then(|day| ledgers.paper.plus(day));
+            let live =
+                Ledger::of_since(&totals.live_log, since_ms).and_then(|day| ledgers.live.plus(day));
+            paper
+                .zip(live)
+                .map(|(paper, live)| Ledgers { paper, live })
                 .ok_or_else(|| "the realised ledger overflowed".to_owned())
         })
 }
 
-pub(crate) fn realised_before_today(today: &str, since_ms: i64) -> Result<Ledger, String> {
+pub(crate) fn realised_before_today(today: &str, since_ms: i64) -> Result<Ledgers, String> {
     let path = journal::journal_path(today);
     let root = path
         .parent()
@@ -200,7 +208,7 @@ pub(crate) fn realised_before(
     days: &[String],
     today: &str,
     since_ms: i64,
-) -> Result<Ledger, String> {
+) -> Result<Ledgers, String> {
     let earlier: Vec<String> = days
         .iter()
         .filter(|day| day.as_str() < today)

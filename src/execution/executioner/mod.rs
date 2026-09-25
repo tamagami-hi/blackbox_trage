@@ -237,8 +237,8 @@ impl Executioner {
         None
     }
 
-    pub(super) fn orders_spent(&mut self, needed: usize) -> bool {
-        if self.session.orders.room_today() >= needed as u64 {
+    pub(super) fn orders_spent(&mut self, needed: usize, mode: Mode) -> bool {
+        if mode == Mode::Paper || self.session.orders.room_today() >= needed as u64 {
             return false;
         }
         self.stats.commands_refused_order_day += 1;

@@ -3,7 +3,9 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
 
-use super::records::{Event, Record};
+use std::collections::BTreeSet;
+
+use super::records::{Event, Mode, Record};
 use crate::metrics::limits::{
     ORDERS_PER_DAY, ORDERS_PER_HOUR, ORDERS_PER_MINUTE, ORDERS_PER_SECOND,
 };
@@ -24,10 +26,21 @@ pub(crate) struct OrderMeter {
 
 impl OrderMeter {
     pub(crate) fn resumed(records: &[Record], day_began_ms: i64) -> Self {
+        let live: BTreeSet<&str> = records
+            .iter()
+            .filter_map(|record| match &record.event {
+                Event::EntryIntent(entry) if entry.mode == Mode::Live => {
+                    Some(entry.intent.as_str())
+                }
+                _ => None,
+            })
+            .collect();
         let today = records
             .iter()
             .filter(|record| record.at_ms >= day_began_ms)
-            .filter(|record| matches!(record.event, Event::Dispatched(_)))
+            .filter(|record| {
+                matches!(&record.event, Event::Dispatched(sent) if live.contains(sent.intent.as_str()))
+            })
             .count() as u64;
         Self {
             today,

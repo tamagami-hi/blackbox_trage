@@ -155,7 +155,7 @@ impl Executioner {
             .iter()
             .filter(|leg| leg.quantity_units > 0)
             .count();
-        if self.orders_spent(legs) {
+        if self.orders_spent(legs, self.mode_of(intent)) {
             self.rewinding.insert(intent.to_owned());
             self.awaiting.remove(intent);
             return self.settle(intent).await;

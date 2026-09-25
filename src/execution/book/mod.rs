@@ -4,7 +4,9 @@ use super::boxes::{
     BoxRecord, BoxState, ExitAttempt, Refusal, check_legs, exit_credit, fault_of, filled_debit,
 };
 use super::legs::LegRecord;
-use super::records::{Aborted, BoxPhase, Established, Event, ExitIntent, Fill, Record, Settled};
+use super::records::{
+    Aborted, BoxPhase, Established, Event, ExitIntent, Fill, Mode, Record, Settled,
+};
 use crate::margin::admission::Reservations;
 use crate::margin::budget::Ledger;
 use crate::strategy::box_math::{BOX_LEGS, OpenBox, realised_net};
@@ -61,8 +63,11 @@ impl Book {
             .collect()
     }
 
-    pub(crate) fn realised_log(&self) -> Vec<(i64, Money)> {
-        self.iter().filter_map(|held| held.realised).collect()
+    pub(crate) fn realised_log_of(&self, mode: Mode) -> Vec<(i64, Money)> {
+        self.iter()
+            .filter(|held| held.entry.mode == mode)
+            .filter_map(|held| held.realised)
+            .collect()
     }
 
     pub(crate) const fn realised(&self) -> Ledger {

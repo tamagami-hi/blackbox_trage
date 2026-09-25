@@ -14,7 +14,7 @@ use crate::dhan_api::instruments::segments::ExchangeSegment;
 use crate::dhan_api::order_stream::{self, Endpoint};
 use crate::dhan_api::pacing::Pacer;
 use crate::execution::orders::Exposure;
-use crate::margin::budget::Ledger;
+use crate::margin::budget::Ledgers;
 use crate::margin::funds::{self, FundReader, FundState};
 use crate::margin::rotation::{self, Observers, Rotation};
 use crate::market_data::snapshot::EvaluationSnapshot;
@@ -34,7 +34,7 @@ pub(crate) struct Launch<'parts> {
     pub(crate) since: Instant,
 }
 
-async fn realised_before_today(state: &EngineState, since_ms: i64) -> Option<Ledger> {
+async fn realised_before_today(state: &EngineState, since_ms: i64) -> Option<Ledgers> {
     let today = match crate::market::ist_today() {
         Ok(today) => today,
         Err(error) => {

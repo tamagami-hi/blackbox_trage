@@ -17,7 +17,7 @@ use crate::execution::line::{CommandLine, InFlight};
 use crate::execution::orders::{Exposure, ResidualBox};
 use crate::execution::records::Mode;
 use crate::margin::admission::MarginRead;
-use crate::margin::budget::{Budget, Ledger, effective};
+use crate::margin::budget::{Budget, Ledger, Ledgers, effective};
 use crate::margin::funds::FundState;
 use crate::margin::table::MarginTable;
 use crate::market::clock::elapsed_us;
@@ -51,7 +51,7 @@ pub(crate) struct Watcher {
     committed_margin: Option<Money>,
     margin_settings: MarginSettings,
     budget_since_ms: i64,
-    realised_before_today: Option<Ledger>,
+    realised_before_today: Option<Ledgers>,
     budget: Budget,
     stats: WatcherStats,
     evaluated_sequence: u64,
@@ -74,7 +74,7 @@ impl Watcher {
             budget: effective(&margin_settings, Ledger::default(), None),
             margin_settings,
             budget_since_ms: i64::MIN,
-            realised_before_today: Some(Ledger::default()),
+            realised_before_today: Some(Ledgers::default()),
             config,
             scratch: Scratch::default(),
             positions: Vec::new(),
@@ -97,7 +97,7 @@ impl Watcher {
     pub(crate) const fn accumulating(
         mut self,
         since_ms: i64,
-        before_today: Option<Ledger>,
+        before_today: Option<Ledgers>,
     ) -> Self {
         self.budget_since_ms = since_ms;
         self.realised_before_today = before_today;
@@ -190,7 +190,10 @@ impl Watcher {
         let exposure = self.exposure.borrow().clone();
         let committed = Arc::clone(&exposure.reservations);
         let counted = Ledger::of_since(&exposure.realised_log, self.budget_since_ms)
-            .zip(self.realised_before_today)
+            .zip(
+                self.realised_before_today
+                    .map(|ledgers| ledgers.of(exposure.mode)),
+            )
             .and_then(|(today, before)| today.plus(before));
         let uses_ledger = self.margin_settings.increase_with_realised_profit
             || self.margin_settings.decrease_with_realised_loss;

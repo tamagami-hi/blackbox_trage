@@ -20,7 +20,7 @@ impl Executioner {
             self.stats.entries_refused_duplicate += 1;
             return Ok(());
         }
-        if self.orders_spent(2 * BOX_LEGS) {
+        if self.orders_spent(2 * BOX_LEGS, self.session.mode()) {
             return Ok(());
         }
         self.stats.entries_accepted += 1;
@@ -49,7 +49,7 @@ impl Executioner {
             self.stats.exits_refused_unknown += 1;
             return Ok(());
         };
-        if self.orders_spent(BOX_LEGS) {
+        if self.orders_spent(BOX_LEGS, self.mode_of(order.intent.as_ref())) {
             return Ok(());
         }
         self.stats.exits_accepted += 1;
@@ -83,7 +83,7 @@ impl Executioner {
             self.stats.unwinds_refused_unknown += 1;
             return Ok(());
         }
-        if self.orders_spent(BOX_LEGS) {
+        if self.orders_spent(BOX_LEGS, self.mode_of(order.intent.as_ref())) {
             return Ok(());
         }
         self.stats.unwinds_accepted += 1;
