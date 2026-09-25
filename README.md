@@ -101,6 +101,7 @@ cargo run -- --box-math    # print the charge card and the box arithmetic, no lo
 cargo run --release -- --box-scan  # benchmark a full band scan; target 5 ms on two cores
 cargo run -- --paper-box   # walk one paper box through the execution journal, no login
 cargo run -- --order-reads # read today's order and trade books, needs a cached session
+cargo run -- --order-stream # open the order-update socket for 15 s, needs a cached session
 ```
 
 `--box-scan` only means something in a release build; a debug build's timings say

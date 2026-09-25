@@ -6,8 +6,9 @@ and the handoff disagree, the handoff wins; §6e, §6f and §6g there are the re
 document condenses. The vendor facts come from the operator's answers, which were checked
 against Dhan's v2 pages and its official Python client (handoff §6g).
 
-**Nothing here places a live order.** `Environment.live_execution_built` stays `false`
-until §7's unlock gate is met, and enabling live trading is a separate operator action.
+**Live placement is unlocked (2026-09-25, on the operator's instruction).**
+`Environment.live_execution_built` is `true`; the Live Trading switch alone decides each new
+entry and starts off. Handoff §6h records what the operator waived and what stands.
 
 ## 1. Where it stands
 
@@ -16,7 +17,7 @@ until §7's unlock gate is met, and enabling live trading is a separate operator
 | 1 | wire values and the multi-margin request shape | built: `2f32733`, `be1c929` |
 | 2 | position policy: all or none, thresholds in the profile, carry overnight never past expiry, expired held legs | built: `49850f2`, `d264650`, `9a9fff2`, `1dc0cc7` |
 | 3 | order updates: readers, fill identity, the order WebSocket | built: `de31879`, `fadf9fb`; the socket's endpoint is unverified (plan §0a row 32) |
-| 4 | the live lifecycle behind a paper/live seam | built, still locked: `2388d22`, `b9e1d98`, `f4feaff` |
+| 4 | the live lifecycle behind a paper/live seam | built; unlocked 2026-09-25, the switch decides: `2388d22`, `b9e1d98`, `f4feaff` |
 | 5 | margin truth: exact pre-trade margin, `/fundlimit`, per-box margin keys | built: `4d9fd17`, `e824ded`, `28210cd` |
 
 ## 2. The flow
@@ -105,8 +106,10 @@ a terminal state with less than its full quantity filled:
 | --- | --- |
 | `EXPIRED`, filled below quantity (an IOC or DAY order that ended unfilled) | yes |
 | `CANCELLED` that the engine did not request | yes |
-| `REJECTED` whose `omsErrorCode` / `ReasonDescription` is on the confirmed "could not fill" list (price band, no liquidity); the list is empty until the live capture fills it | yes, once listed |
-| any other `REJECTED`: margin, RMS, account, instrument, static IP | no: rewind at once |
+| `REJECTED` whose code or reason names an unfillable price or book (price band or range, circuit, DPR, LPP, price or market protection, liquidity, no counterparty) and no refusal | yes |
+| `REJECTED` that names a refusal (margin, funds, account, ban or restriction, whitelist or static IP, invalid, freeze, lot or tick size, token, physical delivery), even beside a price phrase | no: rewind at once |
+| `REJECTED` with no reason, or one on neither list | read the order back from Dhan first; still unexplained, rewind |
+| `DH-906` at placement whose detail names an unfillable price, and no refusal | yes |
 | `DH-901`, `DH-902`, `DH-903`, `DH-905`, `DH-906`, `DH-907` on placement | no: rewind at once |
 | `DH-904` rate limit | yes, once the pacer grants again |
 | `DH-908`, `DH-909`, a timeout, or `TRANSIT` with no later state | **never retried blind**: the first order may exist, so it is read over REST by correlation id first, and treated as unknown until it is |
@@ -199,7 +202,8 @@ lists them). Each guard is proven by reinstating its bug.
   deduplicated by cumulative state.
 - G4.4 Enforce the two thresholds and the rejection rewind (§3). Establishment, abort and
   rewind reuse `finish_entry` and `finish_exit`.
-- G4.5 `live_execution_built` stays `false`.
+- G4.5 `live_execution_built` stayed `false` through the build; the operator set it `true`
+  on 2026-09-25.
 - G4.6 The failed-leg retry of §3a:
   - a classifier over status, `omsErrorCode` / `ReasonDescription` and the `DH-9xx` codes;
   - the recomputed-net check against `execution.retry_percent`;
@@ -247,9 +251,10 @@ operator's separate act.
 - **10:** no longer decides fill identity since Phase 3; `--order-reads` stays the operator's
   to run.
 
-Still to settle in the first live session: the stream endpoint, the three-way race and the
-tail, and a forced rejection rewind that returns the book flat. `live_execution_built` stays
-`false` until the operator says to change it.
+Still to settle in the first live session: the stream endpoint (`--order-stream` probes it
+first), the three-way race and the tail, and a rejection rewind that returns the book flat.
+The operator unlocked live on 2026-09-25 without waiting for them: `live_execution_built`
+is `true`, and the Live Trading switch, off until the operator turns it on, decides.
 
 ## 8. Still open
 

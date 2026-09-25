@@ -42,12 +42,13 @@ how to read them from git history. Do not recreate them.
 ## Where the project stands
 
 - Phases 1–5 are built. Phase 5's gate was accepted by the operator.
-- Phase 6, the Dhan adapter, is built as Phases 3–5 of `live-order-cycle.md` and is
-  **locked**:
+- Phase 6, the Dhan adapter, is built as Phases 3–5 of `live-order-cycle.md` and was
+  **unlocked on the operator's instruction on 2026-09-25**:
   - the order desk, the paper/live venue seam, broker updates, thresholds, the failed-leg
     retry, the exact margin stage and the `/fundlimit` rebase exist;
-  - `live_execution_built` is `false`, so the engine always opens paper and nothing sends an
-    order until that document's §7 gate is met and the operator switches live on by hand.
+  - `live_execution_built` is `true`. The Live Trading switch alone decides each new entry:
+    on places real orders, off trades paper. Every box stays on the venue it opened on. The
+    switch starts off and only the operator turns it on. Handoff §6h has the rest.
 - Phase 7 (console), 7b (Trade Telemetry page and live engine flowchart) and 8 (collector,
   carry across days) are built. **Their gates are the operator's to close.**
 - The operator's requests of 2026-09-24 (switches, Telegram, rate limits, dispatch order,
@@ -55,13 +56,15 @@ how to read them from git history. Do not recreate them.
   vendor pages the build container could not read, and the live checks only the
   operator's local agent can run. Read the pages before the checks.
 - What remains is in §10 of the handoff and §0a of the plan. Most of it needs:
-  - a live capture: `--order-reads`, a one-lot live order, a contract note, margin calls;
+  - the first live session: `--order-stream` and `--order-reads` first, then a contract
+    note and the first real rejections;
   - or an operator decision.
 
 ## Hard rules: violating any fails the work regardless of tests
 
-- **Nothing may place a live order.** Live enablement (Phase 9) is a separate, explicit
-  operator action.
+- **Nothing but the operator turns live trading on.** Live placement is built; the Live
+  Trading switch starts off, and no code, script, profile or agent may switch it on or make
+  it default on.
 - **No broker client under `src/execution/`.** A test greps for one.
 - **Never deploy.** Images are built locally; the operator runs `release_manager/`.
 - **Commit to `main`, no branches.**
@@ -83,7 +86,8 @@ how to read them from git history. Do not recreate them.
   Show an unconfigured status instead. When a number must exist for the code to run, label
   it `-unverified` and print it.
 - **Do not reinstate static IP work** unless asked.
-- **`cargo run -- --order-reads` is the operator's to run.** It needs a cached session.
+- **`cargo run -- --order-reads` and `--order-stream` are the operator's to run.** They
+  need a cached session and place nothing.
 - **Never point the e2e at the operator's `data/`.**
 - **Collect questions; do not ask them mid-build.** Take the conservative reading, record the
   assumption, add a row to §0a of the plan, and keep going. This never extends to anything

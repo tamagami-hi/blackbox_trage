@@ -1345,10 +1345,46 @@ an account with no orders today it proves only that the endpoints and token answ
 shapes parse. Skipped, the status reads meet their first live rows during a trade; a shape
 they cannot read leaves a leg unknown, which rewinds and never reads as flat.
 
-**What still stands before `live_execution_built` turns true:** the order stream's endpoint
-(plan §0a row 32), the three-way race and the stream tail, and a forced partial or rejection
-rewind that returns the book flat, all settled by the first live session. Turning it true is
-one line and the operator's call. Switching live trading on stays a separate manual act.
+**Live unlocked, later on 2026-09-25.** The operator asked for `live_execution_built` to be
+`true` with the switch alone deciding, and for rejections to be classified from what the
+broker confirms. What was built and checked, every guard failing with its bug reinstated:
+- **The switch decides each entry.** The Dhan venue is always attached. A new entry follows
+  the Live Trading switch when it is sent, and its mode is journaled. Dispatch, retries,
+  exits, unwinds, cancels and status reads follow the box's own mode, so a live box is still
+  closed on Dhan after the switch goes off and a paper box never reaches Dhan after it goes
+  on. A live box with no venue attached is an error, never worked on paper. The old
+  "refused, live trading off" count went: off now means paper.
+- **The executioner follows the switch between commands** and republishes at once, so the
+  order socket, which is now wanted the whole time live is on, is connected before the
+  first live leg is sent. `/fundlimit` adds back only live boxes' reservations.
+- **Rejections.** A reason naming a refusal rewinds; one naming an unfillable price or book
+  retries within the retry share and attempts; one with no reason, or on neither list, is
+  read back from Dhan and rewinds if the read explains nothing. The two marker lists are
+  `-unverified` (plan §0a row 34). A `DH-906` placement error naming an unfillable price
+  retries; every other placement code keeps its §3a class.
+- **Depth.** Live entries come only from the depth-aware arm: a touch-only profile with the
+  switch on proposes nothing and the watcher says why. A quantity over either option's
+  freeze limit is unpriced, since nothing slices an order.
+- **Close-by is either/or** (operator, same day): close every box from close-by, or carry
+  overnight and close only what expires today. An intraday profile cannot carry, and its
+  close-by must leave five minutes before 15:18, when Dhan starts squaring intraday
+  positions off (plan §0a row 33).
+- **Telegram:** a live box is marked `LIVE`; turning live on is a problem-level notice and
+  off an info one; a box missed after fill says it is being unwound in full.
+- **`--order-stream`** opens the order socket with the cached session for 15 s and reports
+  whether Dhan keeps it open. It places nothing. Run it on algo_engine_2 before switching
+  live on: `docker exec bb-engine blackbox_trage --order-stream`.
+
+**Before the operator switches live on:**
+1. Run `--order-stream` on algo_engine_2. If Dhan closes the socket, fills reach the engine
+   only through postbacks and status reads, and postbacks are still blocked by Cloudflare.
+2. Decide the postback path: leave it blocked (the socket carries updates), or make the two
+   Cloudflare changes above and build the secret path first.
+3. Confirm the cash reserve covers premium, and that the dashboard whitelist holds the
+   egress IP.
+4. Never deploy or restart while a live box is open: pending boxes live in the executioner's
+   memory and come back unresolved.
+5. Read the first real rejections and widen or trim the two marker lists.
 
 ## 7. Conventions
 
