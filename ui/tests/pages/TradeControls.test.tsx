@@ -249,7 +249,7 @@ describe("the trade controls page", () => {
     expect(screen.getByLabelText("duplication multiple per underlying")).toBeDisabled();
   });
 
-  it("disables the account-margin source while the funds endpoint is missing", async () => {
+  it("offers the account-margin source only in live, where the broker's funds decide", async () => {
     await openPage();
 
     expect(screen.getByLabelText("authoritative source account margin")).toBeDisabled();

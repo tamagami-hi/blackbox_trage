@@ -3,6 +3,7 @@ import { Facts, Group, Panel } from "../../components/Panel";
 import { formatInstant } from "../../components/Value";
 import type { MissedView, TradeDay } from "../../types/api";
 import { percent, tally } from "./tally";
+import { BudgetLedger } from "../BudgetLedger";
 
 function Missed({ missed, today }: { missed: MissedView; today: boolean }) {
   if (!today) {
@@ -132,6 +133,9 @@ export function ProfitAndLoss({ read }: { read: TradeDay }) {
             ["net", read.realised.net],
           ]}
         />
+      </Group>
+      <Group label="Authoritative margin, now">
+        <BudgetLedger />
       </Group>
       <Group label="Realised, all time">
         {allTime.realised === null ? (

@@ -12,6 +12,7 @@ import type {
   SelectorSettings,
   WatcherSettings,
 } from "../../types/api";
+import { BudgetLedger } from "../BudgetLedger";
 
 const MIN_HEARTBEAT_MS = 5;
 const MAX_HEARTBEAT_MS = 1_000;
@@ -27,6 +28,7 @@ const MAX_DAYS_TO_EXPIRY = 30;
 export const EntryControls = memo(function EntryControls() {
   const draft = useProfile((store) => store.draft);
   const edit = useProfile((store) => store.edit);
+  const mode = useEngine((store) => store.snapshot?.runtime.mode ?? "idle");
   const eligible = useEngine(
     (store) => store.snapshot?.evaluation?.eligible_strikes ?? null,
   );
@@ -128,7 +130,7 @@ export const EntryControls = memo(function EntryControls() {
         />
         <Choice<MarginSource>
           label="authoritative source"
-          hint="Which figure gates admission. The account balance needs the funds endpoint, which is not built, so it yields no budget at all."
+          hint="Which figure gates admission. The account margin is Dhan's /fundlimit figure plus what this engine holds, rebased after every terminal box. It decides only in live trading; in paper the broker's funds are read and shown, never used."
           value={margin.authoritative_source}
           options={[
             { value: "entered_budget", label: "entered budget" },
@@ -136,7 +138,9 @@ export const EntryControls = memo(function EntryControls() {
               value: "account_margin",
               label: "account margin",
               unavailable:
-                "the funds endpoint is not built, so this would permanently report no authoritative budget",
+                mode === "live"
+                  ? undefined
+                  : "in paper the broker's funds never decide, so this would report no authoritative budget and admit nothing",
             },
           ]}
           onChange={(authoritative_source) => setMargin({ authoritative_source })}
@@ -157,9 +161,12 @@ export const EntryControls = memo(function EntryControls() {
             setMargin({ decrease_with_realised_loss })
           }
         />
+        <div aria-label="authoritative margin, live">
+          <BudgetLedger />
+        </div>
         <NumberField
           label="margin sense refresh"
-          hint="How long one width's measurement is trusted before the rotation measures it again. After three intervals it is stale and blocks entries on that width rather than reading as a number. 0 measures each width once per session. A failed call is retried after a minute."
+          hint="How long one box's measurement is trusted before the rotation measures it again. After three intervals it is stale and blocks entries on that box rather than reading as a number. 0 measures each width once per session. A failed call is retried after a minute."
           unit="s"
           value={margin.refresh_seconds ?? 0}
           min={0}

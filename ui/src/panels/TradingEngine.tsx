@@ -5,6 +5,7 @@ import type { Tone } from "../components/Pill";
 import { rupeesOf } from "../components/Field";
 import { formatInteger } from "../components/Value";
 import { useEngine } from "../stores/engine";
+import { BudgetLedger } from "./BudgetLedger";
 import type { ExecutionView, MissedView, StageView, WatcherView } from "../types/api";
 import type { SavedProfile } from "../types/profile";
 
@@ -158,6 +159,9 @@ export const TradingEngine = memo(function TradingEngine() {
                 <dd className="lead">{value}</dd>
               </dl>
             ))}
+          </Group>
+          <Group label="Authoritative margin, now">
+            <BudgetLedger />
           </Group>
         </section>
       </div>
