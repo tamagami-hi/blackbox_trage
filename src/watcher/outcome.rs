@@ -14,6 +14,7 @@ pub(crate) struct ArmCounts {
     pub(crate) unpriced: usize,
     pub(crate) qualified: usize,
     pub(crate) best_net_units: Option<i128>,
+    pub(crate) thinned: usize,
 }
 
 impl ArmCounts {

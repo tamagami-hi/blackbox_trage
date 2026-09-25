@@ -223,3 +223,31 @@ fn the_touch_is_the_best_real_quote_and_ignores_the_depth_behind_it() {
     assert!(touch(&empty, Side::Sell, quantity(1)).is_none());
     assert!(touch(&empty, Side::Buy, quantity(1)).is_none());
 }
+
+#[test]
+fn the_depth_pad_takes_its_share_off_every_level_rounding_down() {
+    let mut depth: Depth = Default::default();
+    depth[0].ask.price_units = Some(100_000);
+    depth[0].ask.quantity = 100;
+    depth[1].ask.price_units = Some(105_000);
+    depth[1].ask.quantity = 7;
+    depth[0].bid.price_units = Some(95_000);
+    depth[0].bid.quantity = 50;
+
+    let thinner = padded(&depth, 10);
+    assert_eq!(
+        (
+            thinner[0].ask.quantity,
+            thinner[1].ask.quantity,
+            thinner[0].bid.quantity
+        ),
+        (90, 6, 45),
+        "7 less 10% is 6.3 and the pad never rounds liquidity up"
+    );
+    assert_eq!(
+        thinner[1].ask.price_units,
+        Some(105_000),
+        "prices are untouched"
+    );
+    assert_eq!(padded(&depth, 0), depth);
+}

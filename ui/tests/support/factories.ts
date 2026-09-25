@@ -180,6 +180,8 @@ export function watcherView(overrides: Partial<WatcherView> = {}): WatcherView {
     duplicate_in_flight: 0,
     duplicate_underlying_held: 0,
     exits_held: 0,
+    depth_thinned: 0,
+    depth_pad_percent: 10,
     minimum_hold_ms: 2000,
     exits_waiting_hold: 0,
     exits_deferred_by_hold: 0,

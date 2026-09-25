@@ -29,6 +29,7 @@ const PROFILE = {
     short_boxes: true,
     duplication: "highest_expected_net",
     quantity_aware: true,
+    depth_pad_percent: 10,
   },
   exits: {
     convergence_floor_paise: 20_000,

@@ -288,6 +288,7 @@ impl Watcher {
         self.stats.exits_waiting_hold = self.hold_back(&mut exits.signals, &exposure, now_ms);
         self.stats.exits_deferred_by_hold = self.deferred_by_hold.len();
         self.stats.minimum_hold_ms = self.config.minimum_hold_ms;
+        self.stats.depth_pad_percent = self.config.depth_pad_percent;
         let signalled = exits.signals.len();
         exits
             .signals

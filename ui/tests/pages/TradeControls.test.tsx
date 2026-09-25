@@ -38,6 +38,7 @@ const PROFILE: SavedProfile = {
     short_boxes: true,
     duplication: "highest_expected_net",
     quantity_aware: true,
+    depth_pad_percent: 10,
   },
   execution: {
     box_versus_broker_delta: false,
@@ -210,6 +211,28 @@ describe("the trade controls page", () => {
     expect(screen.getByLabelText("minimum hold")).toHaveValue("2000");
     expect(screen.getByLabelText("minimum hold metrics")).toHaveTextContent(
       "waiting out the hold now: 1 · boxes whose exit it deferred: 3 · fastest round trip today: 2.14 s",
+    );
+  });
+
+  it("shows the depth pad and how many strikes it thinned out", async () => {
+    await openPage();
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          profiles_view: profilesView({
+            names: ["default", "cautious"],
+            active_name: "default",
+            active_revision: 11,
+            tariffs: tariffsView(),
+          }),
+          watcher: watcherView({ depth_thinned: 7, depth_pad_percent: 10 }),
+        }),
+      });
+    });
+
+    expect(screen.getByLabelText("depth pad")).toHaveValue("10");
+    expect(screen.getByLabelText("depth pad metric")).toHaveTextContent(
+      "strikes the 10% pad left too thin for the size in the latest pass: 7",
     );
   });
 

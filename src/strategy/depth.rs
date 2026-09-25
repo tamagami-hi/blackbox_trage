@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 
 use super::money::{Money, Price, Quantity};
-use crate::dhan_api::feed_packets::{DEPTH_LEVELS, Depth};
+use crate::dhan_api::feed_packets::{DEPTH_LEVELS, Depth, DepthLevel, DepthSide};
+
+const PERCENT_WHOLE: u32 = 100;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -90,6 +92,23 @@ pub(crate) fn walk(depth: &Depth, side: Side, quantity: Quantity) -> Option<Side
         turnover,
         worst_price: worst_price?,
         allocations,
+    })
+}
+
+pub(crate) fn padded(depth: &Depth, pad_percent: u32) -> Depth {
+    let keep = u64::from(PERCENT_WHOLE.saturating_sub(pad_percent));
+    let shrink = |quantity: u32| {
+        u32::try_from(u64::from(quantity) * keep / u64::from(PERCENT_WHOLE)).unwrap_or(0)
+    };
+    depth.map(|level| DepthLevel {
+        bid: DepthSide {
+            quantity: shrink(level.bid.quantity),
+            ..level.bid
+        },
+        ask: DepthSide {
+            quantity: shrink(level.ask.quantity),
+            ..level.ask
+        },
     })
 }
 

@@ -197,6 +197,8 @@ pub(crate) struct WatcherView {
     pub(crate) duplicate_in_flight: usize,
     pub(crate) duplicate_underlying_held: usize,
     pub(crate) exits_held: usize,
+    pub(crate) depth_thinned: usize,
+    pub(crate) depth_pad_percent: u32,
     pub(crate) minimum_hold_ms: i64,
     pub(crate) exits_waiting_hold: usize,
     pub(crate) exits_deferred_by_hold: usize,

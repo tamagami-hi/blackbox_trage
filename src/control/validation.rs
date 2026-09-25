@@ -1,10 +1,11 @@
 use super::profiles::{
     DHAN_INTRADAY_SQUARE_OFF_MINUTE, Duplication, MAX_AGGRESSIVE_LIMIT_TICKS, MAX_BROKERAGE_PAISE,
-    MAX_HEARTBEAT_MS, MAX_LEG_GAP_MS, MAX_LOT_MULTIPLIER, MAX_MARGIN_PAD_PERCENT,
-    MAX_MARGIN_REFRESH_SECONDS, MAX_MIN_DAYS_TO_EXPIRY, MAX_MINIMUM_HOLD_MS, MAX_NAME_BYTES,
-    MAX_ORDER_STREAM_TAIL_MS, MAX_RETRY_ATTEMPTS, MAX_SELECTOR_REFRESH_MS, MAX_SHARE_PERCENT,
-    MIN_ENTRY_STOP_LEAD_MINUTES, MIN_HEARTBEAT_MS, MIN_MARGIN_PAD_PERCENT,
-    MIN_ORDER_STREAM_TAIL_MS, MIN_SELECTOR_REFRESH_MS, OrderType, ProductKind, Profile,
+    MAX_DEPTH_PAD_PERCENT, MAX_HEARTBEAT_MS, MAX_LEG_GAP_MS, MAX_LOT_MULTIPLIER,
+    MAX_MARGIN_PAD_PERCENT, MAX_MARGIN_REFRESH_SECONDS, MAX_MIN_DAYS_TO_EXPIRY,
+    MAX_MINIMUM_HOLD_MS, MAX_NAME_BYTES, MAX_ORDER_STREAM_TAIL_MS, MAX_RETRY_ATTEMPTS,
+    MAX_SELECTOR_REFRESH_MS, MAX_SHARE_PERCENT, MIN_ENTRY_STOP_LEAD_MINUTES, MIN_HEARTBEAT_MS,
+    MIN_MARGIN_PAD_PERCENT, MIN_ORDER_STREAM_TAIL_MS, MIN_SELECTOR_REFRESH_MS, OrderType,
+    ProductKind, Profile,
 };
 use crate::market::session;
 use crate::strategy::fees::MAX_MICRO_PERCENT;
@@ -29,6 +30,7 @@ pub(crate) enum Invalid {
     CloseByTooLate,
     ExpirySafetyOutOfRange,
     MinimumHoldOutOfRange,
+    DepthPadOutOfRange,
     IntradayCarried,
     IntradayCloseByTooLate,
     DuplicationNotBuilt,
@@ -112,6 +114,9 @@ impl Invalid {
             ),
             Self::ExpirySafetyOutOfRange => {
                 "expiry_safety_minutes must be between 0 and 360".to_owned()
+            }
+            Self::DepthPadOutOfRange => {
+                format!("depth_pad_percent must be between 0 and {MAX_DEPTH_PAD_PERCENT}")
             }
             Self::IntradayCarried => "an intraday position is squared off by Dhan the same \
                  day, so an intraday profile cannot carry boxes overnight"
@@ -305,6 +310,9 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
     }
     if !(0..=360).contains(&exits.expiry_safety_minutes) {
         return Err(Invalid::ExpirySafetyOutOfRange);
+    }
+    if profile.watcher.depth_pad_percent > MAX_DEPTH_PAD_PERCENT {
+        return Err(Invalid::DepthPadOutOfRange);
     }
     if exits.minimum_hold_ms > MAX_MINIMUM_HOLD_MS {
         return Err(Invalid::MinimumHoldOutOfRange);

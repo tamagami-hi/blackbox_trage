@@ -17,6 +17,7 @@ fn the_a_and_b_bundles_are_strike_local_and_direction_free() {
         Arm::DepthAware,
         quantity,
         &DHAN_NSE_OPTIONS,
+        0,
     );
     let bundle = summary.bundle.expect("the strike prices");
     let sides = summary
@@ -53,6 +54,7 @@ fn the_folded_charges_equal_the_four_per_leg_charges_they_replace() {
         Arm::DepthAware,
         quantity,
         &DHAN_NSE_OPTIONS,
+        0,
     );
     let bundle = summary.bundle.expect("prices");
     let sides = summary
@@ -98,6 +100,7 @@ fn a_book_outside_the_live_generation_yields_no_bundle() {
         Arm::DepthAware,
         quantity,
         &DHAN_NSE_OPTIONS,
+        0,
     );
 
     assert!(summary.bundle.is_none());
@@ -126,6 +129,7 @@ fn a_side_too_thin_to_fill_withdraws_only_the_half_that_trades_it() {
         Arm::DepthAware,
         quantity,
         &DHAN_NSE_OPTIONS,
+        0,
     );
     let bundle = summary.bundle.expect("half of the strike still prices");
 
@@ -146,7 +150,14 @@ fn a_quantity_over_the_freeze_limit_is_unpriced_because_no_order_is_sliced() {
     let slot = snapshot.underlyings[0].strikes[0];
     let quantity = Quantity::from_lots(LOT, 1).expect("positive");
     let price = |snapshot: &crate::market_data::snapshot::EvaluationSnapshot| {
-        summarise(snapshot, slot, Arm::DepthAware, quantity, &DHAN_NSE_OPTIONS)
+        summarise(
+            snapshot,
+            slot,
+            Arm::DepthAware,
+            quantity,
+            &DHAN_NSE_OPTIONS,
+            0,
+        )
     };
     assert!(
         price(&snapshot).bundle.is_some(),
@@ -162,5 +173,50 @@ fn a_quantity_over_the_freeze_limit_is_unpriced_because_no_order_is_sliced() {
     assert!(
         price(&snapshot).bundle.is_none(),
         "the exchange refuses one order past its freeze limit, so the box is never proposed"
+    );
+}
+
+#[test]
+fn a_book_that_fits_only_without_the_pad_is_unpriced_and_counted_thinned() {
+    let quantity = Quantity::from_lots(LOT, 1).expect("positive");
+    let price = |per_level: u32, pad: u32| {
+        let snapshot = snapshot_with(3, per_level, &box_ladder);
+        let slot = snapshot.underlyings[0].strikes[0];
+        summarise(
+            &snapshot,
+            slot,
+            Arm::DepthAware,
+            quantity,
+            &DHAN_NSE_OPTIONS,
+            pad,
+        )
+    };
+
+    let exact = price(LOT / 5, 0);
+    assert!(
+        exact.bundle.is_some() && !exact.thinned,
+        "five levels of ten fill fifty"
+    );
+    let padded = price(LOT / 5, 10);
+    assert!(
+        padded.bundle.is_none() && padded.thinned,
+        "less 10% each level holds nine, and forty-five cannot fill fifty"
+    );
+    let deeper = price(LOT / 5 + 2, 10);
+    assert!(
+        deeper.bundle.is_some() && !deeper.thinned,
+        "twelve less 10% is ten, so the padded book fills again"
+    );
+    let touch = summarise(
+        &snapshot_with(3, LOT / 5, &box_ladder),
+        snapshot_with(3, LOT / 5, &box_ladder).underlyings[0].strikes[0],
+        Arm::TouchOnly,
+        quantity,
+        &DHAN_NSE_OPTIONS,
+        10,
+    );
+    assert!(
+        !touch.thinned,
+        "the touch arm ignores size, so the pad cannot thin it"
     );
 }

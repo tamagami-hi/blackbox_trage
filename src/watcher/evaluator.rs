@@ -84,14 +84,20 @@ pub(crate) fn evaluate(
                 Arm::TouchOnly,
                 quantity,
                 &config.card,
+                config.depth_pad_percent,
             ));
-            scratch.depth.push(summarise(
+            let depth = summarise(
                 snapshot,
                 *slot,
                 Arm::DepthAware,
                 quantity,
                 &config.card,
-            ));
+                config.depth_pad_percent,
+            );
+            if depth.thinned {
+                outcome.depth.thinned += 1;
+            }
+            scratch.depth.push(depth);
         }
 
         let mut best: Option<(Candidate, Money)> = None;

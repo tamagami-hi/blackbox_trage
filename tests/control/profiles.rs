@@ -153,6 +153,7 @@ fn every_refusal_explains_itself_in_words() {
         Invalid::CloseByTooLate,
         Invalid::ExpirySafetyOutOfRange,
         Invalid::MinimumHoldOutOfRange,
+        Invalid::DepthPadOutOfRange,
         Invalid::IntradayCarried,
         Invalid::IntradayCloseByTooLate,
         Invalid::DuplicationNotBuilt,
@@ -384,4 +385,21 @@ fn an_intraday_profile_never_carries_and_closes_before_dhan_squares_off() {
         Err(Invalid::IntradayCloseByTooLate),
         "Dhan starts squaring intraday off at 15:18; the engine must be flat before it"
     );
+}
+
+#[test]
+fn a_profile_saved_before_the_depth_pad_reads_the_operators_ten_percent() {
+    let mut saved = serde_json::to_value(sane()).expect("the fixture serialises");
+    saved["watcher"]
+        .as_object_mut()
+        .expect("watcher is an object")
+        .remove("depth_pad_percent");
+    let read: Profile = serde_json::from_value(saved).expect("an older profile still reads");
+    assert_eq!(read.watcher.depth_pad_percent, 10);
+
+    let mut profile = sane();
+    profile.watcher.depth_pad_percent = MAX_DEPTH_PAD_PERCENT;
+    assert_eq!(validate(&profile), Ok(()));
+    profile.watcher.depth_pad_percent = MAX_DEPTH_PAD_PERCENT + 1;
+    assert_eq!(validate(&profile), Err(Invalid::DepthPadOutOfRange));
 }

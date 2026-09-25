@@ -35,6 +35,7 @@ pub(crate) struct WatcherStats {
     pub(crate) exits_waiting_hold: usize,
     pub(crate) exits_deferred_by_hold: usize,
     pub(crate) minimum_hold_ms: i64,
+    pub(crate) depth_pad_percent: u32,
     pub(crate) commands_dropped: u64,
     pub(crate) past_close_by: bool,
     pub(crate) held_overnight: usize,

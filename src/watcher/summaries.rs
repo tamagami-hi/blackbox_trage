@@ -1,6 +1,6 @@
 use crate::market_data::snapshot::{EvaluationSnapshot, StrikeSlot};
 use crate::strategy::box_math::BOX_LEGS;
-use crate::strategy::depth::{Side, SideSummary, touch, walk};
+use crate::strategy::depth::{Side, SideSummary, padded, touch, walk};
 use crate::strategy::fees::{LegCharges, RateCard};
 use crate::strategy::money::{Money, Quantity};
 
@@ -44,6 +44,7 @@ pub(crate) struct StrikeSummary {
     pub(crate) put: usize,
     pub(crate) bundle: Option<Bundle>,
     pub(crate) sides: [Option<SideSummary>; BOX_LEGS],
+    pub(crate) thinned: bool,
 }
 
 impl StrikeSummary {
@@ -54,6 +55,7 @@ impl StrikeSummary {
             put: slot.put,
             bundle: None,
             sides: [None; BOX_LEGS],
+            thinned: false,
         }
     }
 }
@@ -64,6 +66,7 @@ pub(crate) fn summarise(
     arm: Arm,
     quantity: Quantity,
     card: &RateCard,
+    pad_percent: u32,
 ) -> StrikeSummary {
     let Some(call) = snapshot.contract(slot.call) else {
         return StrikeSummary::unavailable(slot);
@@ -79,23 +82,47 @@ pub(crate) fn summarise(
         return StrikeSummary::unavailable(slot);
     }
 
+    let (call_book, put_book) = (
+        padded(&call.depth, pad_percent),
+        padded(&put.depth, pad_percent),
+    );
     let price = |depth: &_, side: Side| match arm {
         Arm::TouchOnly => touch(depth, side, quantity),
         Arm::DepthAware => walk(depth, side, quantity),
     };
 
-    let sides = [
-        price(&call.depth, Side::Buy),
-        price(&call.depth, Side::Sell),
-        price(&put.depth, Side::Buy),
-        price(&put.depth, Side::Sell),
-    ];
+    let sides = match arm {
+        Arm::TouchOnly => [
+            price(&call.depth, Side::Buy),
+            price(&call.depth, Side::Sell),
+            price(&put.depth, Side::Buy),
+            price(&put.depth, Side::Sell),
+        ],
+        Arm::DepthAware => [
+            price(&call_book, Side::Buy),
+            price(&call_book, Side::Sell),
+            price(&put_book, Side::Buy),
+            price(&put_book, Side::Sell),
+        ],
+    };
+    let thinned = arm == Arm::DepthAware
+        && [
+            (&call.depth, Side::Buy, sides[0].is_some()),
+            (&call.depth, Side::Sell, sides[1].is_some()),
+            (&put.depth, Side::Buy, sides[2].is_some()),
+            (&put.depth, Side::Sell, sides[3].is_some()),
+        ]
+        .into_iter()
+        .any(|(book, side, priced)| !priced && walk(book, side, quantity).is_some());
     let bundle = Bundle {
         a: half(&sides, CALL_BUY, PUT_SELL, card),
         b: half(&sides, PUT_BUY, CALL_SELL, card),
     };
     if bundle.a.is_none() && bundle.b.is_none() {
-        return StrikeSummary::unavailable(slot);
+        return StrikeSummary {
+            thinned,
+            ..StrikeSummary::unavailable(slot)
+        };
     }
     StrikeSummary {
         strike_units: slot.strike_units,
@@ -103,6 +130,7 @@ pub(crate) fn summarise(
         put: slot.put,
         bundle: Some(bundle),
         sides,
+        thinned,
     }
 }
 

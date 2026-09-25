@@ -1413,6 +1413,13 @@ against the captured sequence:
   named for the operator, since its finishing order does not survive a restart. The reads
   use the cached session, so a restart before the morning login leaves them named instead.
 
+**The depth pad (operator, 2026-09-25).** `watcher.depth_pad_percent`, 0 to 90, and 10 for a
+profile saved before it existed. Before the depth-aware arm walks a leg, every level's
+quantity is cut by that share, rounded down: the box qualifies only if the whole size fits
+the thinner book, and its limit reaches as deep as that walk needs. The touch arm ignores size
+and is untouched, and paper still fills against the real book. Trade Controls shows the pad
+beside quantity awareness and how many strikes it left too thin in the latest pass.
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.

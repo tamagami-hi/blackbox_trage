@@ -230,6 +230,8 @@ impl EngineState {
                 duplicate_in_flight: stats.duplication.in_flight,
                 duplicate_underlying_held: stats.duplication.underlying_held,
                 exits_held: stats.exits_held,
+                depth_thinned: stats.depth.thinned,
+                depth_pad_percent: stats.depth_pad_percent,
                 minimum_hold_ms: stats.minimum_hold_ms,
                 exits_waiting_hold: stats.exits_waiting_hold,
                 exits_deferred_by_hold: stats.exits_deferred_by_hold,

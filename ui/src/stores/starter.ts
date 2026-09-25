@@ -6,6 +6,7 @@ const MIN_PAD_PERCENT = 100;
 const STARTING_PAD_PERCENT = 120;
 const DECIDED_MIN_DAYS_TO_EXPIRY = 1;
 const OPERATOR_MINIMUM_HOLD_MS = 2000;
+const OPERATOR_DEPTH_PAD_PERCENT = 10;
 
 const RATE_KEYS = [
   "sell_securities_transaction_tax",
@@ -57,6 +58,7 @@ export function starterProfile(tariffs: Tariffs): SavedProfile {
       short_boxes: true,
       duplication: "highest_expected_net",
       quantity_aware: true,
+      depth_pad_percent: OPERATOR_DEPTH_PAD_PERCENT,
     },
     execution: {
       box_versus_broker_delta: false,

@@ -39,7 +39,16 @@ fn the_factorisation_equals_the_slow_oracle_on_every_pair_and_direction() {
     let summaries: Vec<StrikeSummary> = window
         .strikes
         .iter()
-        .map(|slot| summarise(&snapshot, *slot, Arm::DepthAware, quantity, &settings.card))
+        .map(|slot| {
+            summarise(
+                &snapshot,
+                *slot,
+                Arm::DepthAware,
+                quantity,
+                &settings.card,
+                0,
+            )
+        })
         .collect();
     assert!(summaries.len() >= 5);
 
@@ -100,7 +109,16 @@ fn a_strike_with_thin_call_bids_still_prices_every_box_that_only_buys_that_call(
     let summaries: Vec<StrikeSummary> = window
         .strikes
         .iter()
-        .map(|slot| summarise(&snapshot, *slot, Arm::DepthAware, quantity, &settings.card))
+        .map(|slot| {
+            summarise(
+                &snapshot,
+                *slot,
+                Arm::DepthAware,
+                quantity,
+                &settings.card,
+                0,
+            )
+        })
         .collect();
 
     let (mut priced, mut refused) = (0, 0);
@@ -148,8 +166,15 @@ fn the_touch_arm_prices_a_book_too_thin_for_the_depth_arm() {
     let quantity = Quantity::from_lots(LOT, 1).expect("positive");
     let slot = snapshot.underlyings[0].strikes[0];
 
-    let touch = summarise(&snapshot, slot, Arm::TouchOnly, quantity, &settings.card);
-    let depth = summarise(&snapshot, slot, Arm::DepthAware, quantity, &settings.card);
+    let touch = summarise(&snapshot, slot, Arm::TouchOnly, quantity, &settings.card, 0);
+    let depth = summarise(
+        &snapshot,
+        slot,
+        Arm::DepthAware,
+        quantity,
+        &settings.card,
+        0,
+    );
 
     assert!(
         touch.bundle.is_some(),

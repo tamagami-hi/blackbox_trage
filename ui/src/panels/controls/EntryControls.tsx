@@ -25,6 +25,18 @@ const MAX_SELECTOR_REFRESH_MS = 60_000;
 const MIN_DAYS_TO_EXPIRY = 1;
 const MAX_DAYS_TO_EXPIRY = 30;
 
+const MAX_DEPTH_PAD_PERCENT = 90;
+
+function DepthPadMetric() {
+  const thinned = useEngine((store) => store.snapshot?.watcher.depth_thinned ?? 0);
+  const applied = useEngine((store) => store.snapshot?.watcher.depth_pad_percent ?? 0);
+  return (
+    <p className="muted" aria-label="depth pad metric">
+      {`strikes the ${applied}% pad left too thin for the size in the latest pass: ${thinned}`}
+    </p>
+  );
+}
+
 export const EntryControls = memo(function EntryControls() {
   const draft = useProfile((store) => store.draft);
   const edit = useProfile((store) => store.edit);
@@ -286,7 +298,7 @@ export const EntryControls = memo(function EntryControls() {
         />
         <Toggle
           label="quantity awareness"
-          hint="On, an entry must be backed by real depth for the whole size. Off evaluates the touch alone. Both arms are computed every pass; this selects which one may authorise."
+          hint="On, an entry must be backed by real depth for the whole size. Off evaluates the touch alone. Both arms are computed every pass; this selects which one may authorise. Live trading enters only on the depth-aware arm."
           value={watcher.quantity_aware}
           onChange={(quantity_aware) => setWatcher({ quantity_aware })}
           reason={
@@ -295,6 +307,16 @@ export const EntryControls = memo(function EntryControls() {
               : "the touch authorises, with no quantity sufficiency"
           }
         />
+        <NumberField
+          label="depth pad"
+          hint="Before the depth-aware arm walks a leg's book, every level's quantity is cut by this share, rounded down, so the box qualifies only if the whole size fits the thinner book, and the limit reaches as deep as that walk needs. It allows for other traders taking the same levels first. The touch arm ignores size, so the pad does not touch it."
+          unit="%"
+          value={watcher.depth_pad_percent ?? 0}
+          min={0}
+          max={MAX_DEPTH_PAD_PERCENT}
+          onChange={(depth_pad_percent) => setWatcher({ depth_pad_percent })}
+        />
+        <DepthPadMetric />
       </Group>
     </Panel>
   );

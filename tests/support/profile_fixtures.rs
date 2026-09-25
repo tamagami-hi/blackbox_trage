@@ -33,6 +33,7 @@ pub(crate) fn sane() -> Profile {
             short_boxes: true,
             duplication: Duplication::HighestExpectedNet,
             quantity_aware: true,
+            depth_pad_percent: 10,
         },
         execution: ExecutionSettings {
             box_versus_broker_delta: false,

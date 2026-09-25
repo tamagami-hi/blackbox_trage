@@ -37,6 +37,7 @@ const PROFILE = {
     short_boxes: true,
     duplication: "highest_expected_net",
     quantity_aware: true,
+    depth_pad_percent: 10,
   },
   execution: {
     box_versus_broker_delta: false,

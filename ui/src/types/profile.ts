@@ -73,6 +73,7 @@ export interface WatcherSettings {
   short_boxes: boolean;
   duplication: Duplication;
   quantity_aware: boolean;
+  depth_pad_percent: number;
 }
 
 export interface ExecutionSettings {

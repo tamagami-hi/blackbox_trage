@@ -211,6 +211,7 @@ pub(crate) fn config(band: ScanBand, quantity_aware: bool, gate_rupees: i64) -> 
         carry_overnight: false,
         expiry_safety_minutes: 0,
         minimum_hold_ms: 0,
+        depth_pad_percent: 0,
         shares: None,
     }
 }
