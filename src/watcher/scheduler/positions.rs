@@ -1,0 +1,70 @@
+use std::sync::Arc;
+
+use super::Watcher;
+use crate::control::RunState;
+use crate::control::authority::Drain;
+use crate::execution::orders::{Exposure, ResidualBox};
+use crate::market_data::snapshot::EvaluationSnapshot;
+use crate::strategy::box_math::BOX_LEGS;
+use crate::watcher::monitor::{DrainScope, MonitoredBox, locate};
+
+impl Watcher {
+    pub(crate) fn drain_scope(&self, state: RunState, past_close_by: bool) -> DrainScope {
+        let session_ending = matches!(state, RunState::Draining(Drain::EntriesClosed))
+            || self
+                .clock
+                .is_some_and(|clock| clock.minute >= crate::market::session::CLOSE_MINUTE);
+        match state {
+            RunState::Draining(Drain::Killed) => DrainScope::Everything,
+            RunState::Draining(_) if self.config.carry_overnight && session_ending => {
+                DrainScope::ExpiringToday
+            }
+            RunState::Draining(_) => DrainScope::Everything,
+            RunState::Running if past_close_by => DrainScope::ExpiringToday,
+            RunState::Running | RunState::Stopped => DrainScope::Nothing,
+        }
+    }
+
+    pub(super) fn past_close_by(&self) -> bool {
+        self.clock
+            .is_some_and(|clock| clock.minute >= self.config.close_by_minute)
+    }
+
+    pub(crate) fn unwindable(&self) -> Vec<(ResidualBox, [usize; BOX_LEGS])> {
+        self.residual
+            .iter()
+            .filter(|(residual, _)| !self.in_flight.holds_unwind(&residual.intent))
+            .cloned()
+            .collect()
+    }
+
+    pub(super) fn resolve_positions(&mut self, snapshot: &EvaluationSnapshot, exposure: &Exposure) {
+        self.positions.clear();
+        if exposure.positions.is_empty() {
+            return;
+        }
+        for held in &exposure.positions {
+            if let Some(legs) = locate(snapshot, held.security_ids) {
+                let expires_today = matches!(
+                    (self.clock, held.expiry_day),
+                    (Some(clock), Some(expiry)) if clock.day == expiry
+                );
+                let expiring = match (self.clock, held.expiry_day) {
+                    (Some(clock), Some(expiry)) => {
+                        clock.inside_expiry_window(expiry, self.config.expiry_safety_minutes)
+                    }
+                    _ => false,
+                };
+                self.positions.push(MonitoredBox {
+                    intent: Arc::clone(&held.intent),
+                    position: held.position,
+                    legs,
+                    security_ids: held.security_ids,
+                    expiring,
+                    expires_today,
+                    stock_option: held.stock_option,
+                });
+            }
+        }
+    }
+}

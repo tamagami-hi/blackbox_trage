@@ -16,6 +16,8 @@ const box = (intent: string) => ({
   intent,
   state: "open",
   margin_held: "45000.00",
+  margin_cached: "45000.00",
+  margin_exact: null,
   filled_units: [75, 75, 75, 75],
   requested_units: 75,
 });
@@ -94,5 +96,45 @@ describe("the execution book", () => {
 
     expect(screen.getByText("Unresolved exposure")).toBeInTheDocument();
     expect(screen.queryByText("Open")).not.toBeInTheDocument();
+  });
+
+  it("shows a box's cached, exact and reserved margin apart", () => {
+    publish({
+      open_boxes: 1,
+      open: [{ ...box("b-1"), margin_cached: "45000.00", margin_exact: "41250.00", margin_held: "41250.00" }],
+    });
+    render(<ExecutionBook />);
+
+    expect(screen.getByText("45000.00")).toBeInTheDocument();
+    expect(screen.getAllByText("41250.00")).toHaveLength(2);
+  });
+
+  it("shows the broker's funds beside the figure admission uses, once they have been read", () => {
+    publish({});
+    const { unmount } = render(<ExecutionBook />);
+    expect(screen.queryByText("Funds")).not.toBeInTheDocument();
+    unmount();
+
+    publish({
+      funds: {
+        source: "live: rebased on the broker's /fundlimit after every terminal box",
+        available: "98440.00",
+        utilised: "15202.00",
+        sod_limit: null,
+        collateral: null,
+        receivable: null,
+        blocked_payout: null,
+        withdrawable: null,
+        held_at_reconciliation: "45000.00",
+        authoritative: "143440.00",
+        reconciled_at_ms: 1_790_000_000_000,
+        failure: null,
+        reads: 1,
+      },
+    });
+    render(<ExecutionBook />);
+    expect(screen.getByText("Funds")).toBeInTheDocument();
+    expect(screen.getByText("98440.00")).toBeInTheDocument();
+    expect(screen.getByText("143440.00")).toBeInTheDocument();
   });
 });

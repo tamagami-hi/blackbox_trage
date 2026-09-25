@@ -1,6 +1,7 @@
 use super::book::Book;
 use super::boxes::BoxRecord;
 use super::journal::{Damage, Replay};
+use super::records::MarginBasis;
 use crate::strategy::box_math::BOX_LEGS;
 use crate::strategy::money::{Money, format_rupees};
 
@@ -9,6 +10,8 @@ pub(crate) struct HeldBox {
     pub(crate) intent: String,
     pub(crate) state: &'static str,
     pub(crate) margin: Money,
+    pub(crate) cached: Option<Money>,
+    pub(crate) exact: Option<Money>,
     pub(crate) filled_units: [u32; BOX_LEGS],
     pub(crate) requested_units: u32,
 }
@@ -19,6 +22,13 @@ impl HeldBox {
             intent: record.intent().to_owned(),
             state: record.state.label(),
             margin: record.reserved,
+            cached: record
+                .entry
+                .cached_margin_units
+                .as_deref()
+                .map(|units| Money::from_units(*units)),
+            exact: (record.entry.margin_basis == MarginBasis::Exact)
+                .then(|| Money::from_units(record.entry.margin_units)),
             filled_units: std::array::from_fn(|at| record.legs[at].filled_units),
             requested_units: record.entry.quantity_units,
         }

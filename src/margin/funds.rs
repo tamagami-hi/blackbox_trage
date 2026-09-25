@@ -1,0 +1,107 @@
+use std::sync::Arc;
+
+use reqwest::Client;
+use tokio::sync::watch;
+
+use crate::dhan_api::funds::{Funds, fetch};
+use crate::dhan_api::pacing::Pacer;
+use crate::execution::orders::Exposure;
+use crate::execution::records::Mode;
+use crate::server::state::now_millis;
+use crate::strategy::money::Money;
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct FundState {
+    pub(crate) funds: Option<Funds>,
+    pub(crate) held_at_reconciliation: Option<Money>,
+    pub(crate) reconciled_at_ms: Option<i64>,
+    pub(crate) failure: Option<String>,
+    pub(crate) reads: u64,
+}
+
+impl FundState {
+    pub(crate) fn account_available(&self, mode: Mode) -> Option<Money> {
+        match mode {
+            Mode::Paper => None,
+            Mode::Live => self.funds?.available.add(self.held_at_reconciliation?),
+        }
+    }
+
+    pub(crate) const fn source(mode: Mode) -> &'static str {
+        match mode {
+            Mode::Paper => {
+                "paper: the entered budget decides; the broker's funds are read and shown, never \
+                 used"
+            }
+            Mode::Live => "live: rebased on the broker's /fundlimit after every terminal box",
+        }
+    }
+
+    fn reconciled(&self, funds: Funds, held: Option<Money>) -> Self {
+        Self {
+            funds: Some(funds),
+            held_at_reconciliation: held,
+            reconciled_at_ms: Some(now_millis()),
+            failure: None,
+            reads: self.reads + 1,
+        }
+    }
+
+    fn failed(&self, detail: String) -> Self {
+        Self {
+            failure: Some(detail),
+            reads: self.reads + 1,
+            ..self.clone()
+        }
+    }
+}
+
+pub(crate) struct FundReader {
+    pub(crate) client: Client,
+    pub(crate) client_id: String,
+    pub(crate) access_token: String,
+    pub(crate) pacer: Pacer,
+}
+
+pub(crate) async fn run(
+    reader: FundReader,
+    mut exposure: watch::Receiver<Arc<Exposure>>,
+    published: watch::Sender<Arc<FundState>>,
+    observe: impl Fn(&FundState, Mode),
+) {
+    let mut reconciled_for: Option<usize> = None;
+    loop {
+        let (resolved, held, mode) = {
+            let seen = exposure.borrow_and_update();
+            (
+                seen.resolved,
+                seen.reservations.committed_total(),
+                seen.mode,
+            )
+        };
+        if reconciled_for != Some(resolved) {
+            reconciled_for = Some(resolved);
+            let before = Arc::clone(&published.borrow());
+            let after = match fetch(
+                &reader.client,
+                &reader.client_id,
+                &reader.access_token,
+                &reader.pacer,
+            )
+            .await
+            {
+                Ok(funds) => before.reconciled(funds, held),
+                Err(detail) => before.failed(detail),
+            };
+            observe(&after, mode);
+            published.send_replace(Arc::new(after));
+        }
+        if exposure.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/margin/funds.rs"]
+mod tests;

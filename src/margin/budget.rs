@@ -50,7 +50,13 @@ pub(crate) struct Budget {
 impl Budget {
     pub(crate) fn authoritative(&self) -> Option<Money> {
         match self.source {
-            MarginSource::EnteredBudget => self.ledger_known.then_some(self.effective),
+            MarginSource::EnteredBudget => {
+                let entered = self.ledger_known.then_some(self.effective)?;
+                Some(
+                    self.account_available
+                        .map_or(entered, |broker| entered.min(broker)),
+                )
+            }
             MarginSource::AccountMargin => self.account_available,
         }
     }

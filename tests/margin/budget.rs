@@ -81,3 +81,36 @@ fn the_authoritative_source_selects_which_number_binds() {
     );
     assert_eq!(observed.authoritative(), Some(Money::from_rupees(40_000)));
 }
+
+#[test]
+fn the_brokers_figure_caps_an_entered_budget_when_it_is_known() {
+    let settings = MarginSettings {
+        entered_budget_paise: 100_000_000,
+        authoritative_source: MarginSource::EnteredBudget,
+        increase_with_realised_profit: false,
+        decrease_with_realised_loss: false,
+        refresh_seconds: 0,
+        pad_percent: Some(100),
+    };
+    let unknown = effective(&settings, Ledger::default(), None);
+    assert_eq!(unknown.authoritative(), Some(Money::from_rupees(1_000_000)));
+    let broker_lower = effective(
+        &settings,
+        Ledger::default(),
+        Some(Money::from_rupees(600_000)),
+    );
+    assert_eq!(
+        broker_lower.authoritative(),
+        Some(Money::from_rupees(600_000)),
+        "the broker wins a disagreement"
+    );
+    let broker_higher = effective(
+        &settings,
+        Ledger::default(),
+        Some(Money::from_rupees(5_000_000)),
+    );
+    assert_eq!(
+        broker_higher.authoritative(),
+        Some(Money::from_rupees(1_000_000))
+    );
+}

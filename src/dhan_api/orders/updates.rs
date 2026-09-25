@@ -175,7 +175,7 @@ pub(crate) fn read_stream(message: &str) -> Streamed {
     }))
 }
 
-pub(super) fn present(fields: &Value, keys: &[&str]) -> Option<String> {
+pub(crate) fn present(fields: &Value, keys: &[&str]) -> Option<String> {
     text_of(fields, keys).filter(|found| !found.is_empty())
 }
 

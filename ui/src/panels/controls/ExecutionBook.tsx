@@ -4,6 +4,7 @@ import { Facts, Group, Panel } from "../../components/Panel";
 import { Pill } from "../../components/Pill";
 import { useEngine } from "../../stores/engine";
 import type { ExecutionView, HeldBoxView, ResidualBoxView } from "../../types/api";
+import { FundsGroup } from "./FundsGroup";
 
 const legs = (units: number[]): string => units.join(" / ");
 
@@ -19,7 +20,9 @@ function Held({ label, rows, total }: { label: string; rows: HeldBoxView[]; tota
             <th>intent</th>
             <th>state</th>
             <th className="n">filled per leg</th>
-            <th className="n">margin held</th>
+            <th className="n">cached</th>
+            <th className="n">exact</th>
+            <th className="n">reserved</th>
           </tr>
         </thead>
         <tbody>
@@ -30,6 +33,8 @@ function Held({ label, rows, total }: { label: string; rows: HeldBoxView[]; tota
               <td className="n">
                 {legs(row.filled_units)} of {row.requested_units}
               </td>
+              <td className="n">{row.margin_cached ?? "not recorded"}</td>
+              <td className="n">{row.margin_exact ?? "unmeasured"}</td>
               <td className="n">{row.margin_held}</td>
             </tr>
           ))}
@@ -110,6 +115,7 @@ function Refusals({ view }: { view: ExecutionView }) {
       ["refused, live trading off", view.commands_refused_live_off],
       ["refused, day's orders spent", view.commands_refused_order_day],
       ["duplicate entries refused", view.entries_refused_duplicate],
+      ["entries refused, exact margin over headroom", view.entries_refused_exact_margin],
       ["exits for an unknown box", view.exits_refused_unknown],
       ["unwinds for an unknown box", view.unwinds_refused_unknown],
     ] as [string, number][]
@@ -219,6 +225,7 @@ export const ExecutionBook = memo(function ExecutionBook() {
       <Held label="Unresolved exposure" rows={view.unresolved} total={view.unresolved_boxes} />
       <Residual rows={view.residual} />
       <Held label="Open" rows={view.open} total={view.open_boxes} />
+      <FundsGroup funds={view.funds} />
       <BrokerUpdates view={view} />
       <Refusals view={view} />
     </Panel>

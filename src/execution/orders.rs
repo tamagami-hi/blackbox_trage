@@ -226,6 +226,8 @@ pub(crate) struct Exposure {
     pub(crate) live: bool,
     pub(crate) processed: u64,
     pub(crate) orders_in_flight: usize,
+    pub(crate) resolved: usize,
+    pub(crate) mode: super::records::Mode,
     pub(crate) unconfirmed: Vec<super::share::UnconfirmedBox>,
     pub(crate) matched_updates: u64,
     pub(crate) realised_log: Vec<(i64, Money)>,

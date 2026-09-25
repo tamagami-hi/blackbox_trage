@@ -2,6 +2,8 @@ export interface HeldBoxView {
   intent: string;
   state: string;
   margin_held: string;
+  margin_cached: string | null;
+  margin_exact: string | null;
   filled_units: number[];
   requested_units: number;
 }
@@ -27,6 +29,7 @@ export interface ExecutionView {
   entries_established: number;
   entries_aborted: number;
   entries_refused_duplicate: number;
+  entries_refused_exact_margin: number;
   exits_accepted: number;
   exits_settled: number;
   exits_refused_unknown: number;
@@ -54,6 +57,23 @@ export interface ExecutionView {
   open: HeldBoxView[];
   unresolved: HeldBoxView[];
   residual: ResidualBoxView[];
+  funds: FundsView;
+}
+
+export interface FundsView {
+  source: string;
+  available: string | null;
+  utilised: string | null;
+  sod_limit: string | null;
+  collateral: string | null;
+  receivable: string | null;
+  blocked_payout: string | null;
+  withdrawable: string | null;
+  held_at_reconciliation: string | null;
+  authoritative: string | null;
+  reconciled_at_ms: number | null;
+  failure: string | null;
+  reads: number;
 }
 
 export interface CollectorView {

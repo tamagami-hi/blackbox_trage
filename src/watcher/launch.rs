@@ -15,6 +15,7 @@ use crate::dhan_api::order_stream::{self, Endpoint};
 use crate::dhan_api::pacing::Pacer;
 use crate::execution::orders::Exposure;
 use crate::margin::budget::Ledger;
+use crate::margin::funds::{self, FundReader, FundState};
 use crate::margin::rotation::{self, Observers, Rotation};
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::server::engine::ExecutionChannels;
@@ -135,6 +136,23 @@ fn rotate_margin(
     ))
 }
 
+fn read_funds(parts: &Launch<'_>) -> (JoinHandle<()>, watch::Receiver<Arc<FundState>>) {
+    let (published, funds) = watch::channel(Arc::new(FundState::default()));
+    let observer = parts.state.clone();
+    let task = tokio::spawn(funds::run(
+        FundReader {
+            client: reqwest::Client::new(),
+            client_id: parts.client_id.to_owned(),
+            access_token: parts.access_token.to_owned(),
+            pacer: parts.pacer.clone(),
+        },
+        parts.channels.exposure.clone(),
+        published,
+        move |state, mode| observer.funds_reconciled(state, mode),
+    ));
+    (task, funds)
+}
+
 fn stream_orders(parts: &Launch<'_>, tail: Duration) -> JoinHandle<()> {
     let forwarding = parts.state.clone();
     let reporting = parts.state.clone();
@@ -179,6 +197,7 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
     let (selecting, selections) =
         select_on_a_timer(parts, config.band, Duration::from_millis(refresh_ms));
     let rotating = rotate_margin(parts, &config, &profile.margin, selections.clone());
+    let (reading, funds) = read_funds(parts);
     let since_ms = state.budget_since_ms().await.unwrap_or(i64::MIN);
     let exposure: watch::Receiver<Arc<Exposure>> = parts.channels.exposure.clone();
     let watcher = Watcher::new(
@@ -189,6 +208,7 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
         parts.channels.commands.clone(),
     )
     .with_margin(state.margin_table().subscribe())
+    .with_funds(funds)
     .accumulating(since_ms, realised_before_today(state, since_ms).await)
     .for_revision(revision);
     println!(
@@ -219,6 +239,7 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
             selecting,
             rotating,
             watching,
+            reading,
             stream_orders(parts, Duration::from_millis(tail_ms)),
         ],
     })

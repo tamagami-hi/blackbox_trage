@@ -8,6 +8,8 @@ fn held(intent: &str) -> HeldBox {
         intent: intent.to_owned(),
         state: "open",
         margin: Money::ZERO,
+        cached: None,
+        exact: None,
         filled_units: [50; 4],
         requested_units: 50,
     }

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::Executioner;
 use super::pending::Pending;
-use crate::execution::boxes::BoxRecord;
+use crate::execution::boxes::{BoxRecord, BoxState};
 use crate::execution::legs::LegRecord;
 use crate::execution::orders::{Exposure, HeldPosition, ResidualBox};
 use crate::execution::records::Mode;
@@ -50,6 +50,17 @@ impl Executioner {
             held_legs: self.book.held_legs(),
             processed: self.processed,
             unconfirmed: self.unconfirmed(),
+            resolved: self
+                .book
+                .iter()
+                .filter(|held| {
+                    matches!(
+                        held.state,
+                        BoxState::Closed | BoxState::Aborted | BoxState::Unwound
+                    )
+                })
+                .count(),
+            mode: self.session.mode(),
             orders_in_flight: self
                 .book
                 .iter()

@@ -20,6 +20,8 @@ pub(crate) struct HeldBoxView {
     pub(crate) intent: String,
     pub(crate) state: &'static str,
     pub(crate) margin_held: String,
+    pub(crate) margin_cached: Option<String>,
+    pub(crate) margin_exact: Option<String>,
     pub(crate) filled_units: Vec<u32>,
     pub(crate) requested_units: u32,
 }
@@ -47,6 +49,7 @@ pub(crate) struct ExecutionView {
     pub(crate) entries_established: u64,
     pub(crate) entries_aborted: u64,
     pub(crate) entries_refused_duplicate: u64,
+    pub(crate) entries_refused_exact_margin: u64,
     pub(crate) exits_accepted: u64,
     pub(crate) exits_settled: u64,
     pub(crate) exits_refused_unknown: u64,
@@ -74,6 +77,7 @@ pub(crate) struct ExecutionView {
     pub(crate) open: Vec<HeldBoxView>,
     pub(crate) unresolved: Vec<HeldBoxView>,
     pub(crate) residual: Vec<ResidualBoxView>,
+    pub(crate) funds: super::funds::FundsView,
 }
 
 impl EngineState {
@@ -192,6 +196,8 @@ fn held(boxes: &[HeldBox]) -> Vec<HeldBoxView> {
             intent: record.intent.clone(),
             state: record.state,
             margin_held: rupee_string(record.margin.units()),
+            margin_cached: record.cached.map(|amount| rupee_string(amount.units())),
+            margin_exact: record.exact.map(|amount| rupee_string(amount.units())),
             filled_units: record.filled_units.to_vec(),
             requested_units: record.requested_units,
         })
@@ -283,6 +289,7 @@ impl EngineState {
             view.entries_established = stats.entries_established;
             view.entries_aborted = stats.entries_aborted;
             view.entries_refused_duplicate = stats.entries_refused_duplicate;
+            view.entries_refused_exact_margin = stats.entries_refused_exact_margin;
             view.exits_accepted = stats.exits_accepted;
             view.exits_settled = stats.exits_settled;
             view.exits_refused_unknown = stats.exits_refused_unknown;

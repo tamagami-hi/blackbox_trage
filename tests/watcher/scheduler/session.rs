@@ -1,5 +1,6 @@
 use super::*;
 use crate::watcher::config::SessionClock;
+use crate::watcher::monitor::DrainScope;
 
 #[test]
 fn entries_stop_at_the_profiles_close_by_and_exits_carry_on() {
