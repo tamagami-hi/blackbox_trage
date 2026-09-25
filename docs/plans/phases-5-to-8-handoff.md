@@ -1104,6 +1104,18 @@ order, as one change:
 6. `live_execution_built` stays `false` until the operator's one-lot capture confirms steps 2
    and 3.
 
+**Status of the six steps, 2026-09-25.** Steps 1 to 5 are built as Phases 3 and 4 of
+live-order-cycle.md:
+- Step 1 is `dhan_api/orders/desk.rs`.
+- Step 2 is `updates.rs`.
+- Step 3 is `execution/fills.rs`.
+- Step 4 is `execution/venue.rs`.
+- Step 5 is `Command::BrokerUpdate`. The reconciliation timer in step 5 was replaced by
+  §6g's rule: a read is triggered by the poll share, never by a timer.
+
+Step 6 holds. `live_execution_built` is still `false`, and §7 of that document is the unlock
+gate.
+
 **Verified at `51fd6e3`:** 726 Rust and 184 console tests, clippy and typecheck clean, e2e 21
 of 21, scan p99 1537µs (1519µs before the table). Every commit body was held to the README's
 150–200 words and a subject under 70 characters; `dc51935`'s first draft missed both and was
@@ -1224,6 +1236,22 @@ out scaling or interpolating one width's margin from another, permanently.
     with nothing working.
   - A matched update restarts the tail.
   - Its endpoint is unverified (plan §0a row 32).
+
+**Phase 4 of the live build, landed 2026-09-25, still locked:**
+- `2388d22` the order desk and the paper/live seam.
+  - `POST /orders` and `DELETE /orders/{id}` go through the pacer at Critical. A rejection
+    carries its `errorCode`.
+  - `Placer::{Paper, Live}` sits behind a network-free `Venue` trait. A box with a working
+    leg stays pending and is finished by the existing `finish_*` once no leg works.
+  - The engine builds the live arm only if `live_execution_built` (false) and the switch
+    are both on.
+- `b9e1d98` the poll and rewind shares, enforced from the watcher's touch prices.
+- `f4feaff` the failed-leg retry of live-order-cycle §3a.
+  - Short entries wait on the classifier.
+  - The watcher retries at a fresh walked limit while `retry_percent` holds; otherwise it
+    rewinds.
+  - Retries are tagged `-e{leg}r{n}`, and the book accepts only the current or next round.
+- `live_execution_built` stays false (G4.5). Nothing here has placed an order.
 
 **Position policy.** A box passes overnight, never over expiry: at 15:30 the active profile's
 carry-overnight setting decides between holding and draining, and a box expiring that day is

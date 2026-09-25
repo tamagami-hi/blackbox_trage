@@ -16,7 +16,7 @@ until §7's unlock gate is met, and enabling live trading is a separate operator
 | 1 | wire values and the multi-margin request shape | built: `2f32733`, `be1c929` |
 | 2 | position policy: all or none, thresholds in the profile, carry overnight never past expiry, expired held legs | built: `49850f2`, `d264650`, `9a9fff2`, `1dc0cc7` |
 | 3 | order updates: readers, fill identity, the order WebSocket | built: `de31879`, `fadf9fb`; the socket's endpoint is unverified (plan §0a row 32) |
-| 4 | the live lifecycle behind a paper/live seam | not built |
+| 4 | the live lifecycle behind a paper/live seam | built, still locked: `2388d22`, `b9e1d98`, `f4feaff` |
 | 5 | margin truth: exact pre-trade margin, `/fundlimit`, per-box margin keys | not built |
 
 ## 2. The flow
@@ -252,6 +252,10 @@ operator's separate act.
   operator's to create in Cloudflare Access. Until it exists, Dhan's consent and postbacks
   to that box stop at the Access login.
 - **The retry settings.** `execution.retry_percent` (90 in the operator's example) and
-  `execution.retry_attempts` need the operator's values. Neither gets a default.
+  `execution.retry_attempts` exist since `f4feaff` and need the operator's values on every
+  saved profile. Neither gets a default.
+- **An unknown leg after a restart.** Pending boxes live in the executioner's memory. A
+  process that restarts while a live leg is working replays the box as establishing and
+  unresolved; it is the operator's to reconcile, as any unresolved box is.
 - **algo_engine_2's `DATABASE_URL` is empty.** The operator authorised the fix for the
   06:30 run on 2026-09-25.
