@@ -153,6 +153,8 @@ fn every_refusal_explains_itself_in_words() {
         Invalid::CloseByTooLate,
         Invalid::ExpirySafetyOutOfRange,
         Invalid::MinimumHoldOutOfRange,
+        Invalid::IntradayCarried,
+        Invalid::IntradayCloseByTooLate,
         Invalid::DuplicationNotBuilt,
         Invalid::MarketEntryRefused,
     ] {
@@ -360,4 +362,26 @@ fn a_minimum_hold_is_bounded_at_five_minutes() {
     assert_eq!(validate(&profile), Ok(()));
     profile.exits.minimum_hold_ms = MAX_MINIMUM_HOLD_MS + 1;
     assert_eq!(validate(&profile), Err(Invalid::MinimumHoldOutOfRange));
+}
+
+#[test]
+fn an_intraday_profile_never_carries_and_closes_before_dhan_squares_off() {
+    let mut profile = sane();
+    profile.execution.product = ProductKind::Intraday;
+    profile.execution.close_by_ist_minute = 15 * 60;
+    assert_eq!(validate(&profile), Ok(()));
+
+    profile.execution.carry_overnight = true;
+    assert_eq!(validate(&profile), Err(Invalid::IntradayCarried));
+    profile.execution.carry_overnight = false;
+
+    profile.execution.close_by_ist_minute =
+        DHAN_INTRADAY_SQUARE_OFF_MINUTE - MIN_ENTRY_STOP_LEAD_MINUTES;
+    assert_eq!(validate(&profile), Ok(()));
+    profile.execution.close_by_ist_minute += 1;
+    assert_eq!(
+        validate(&profile),
+        Err(Invalid::IntradayCloseByTooLate),
+        "Dhan starts squaring intraday off at 15:18; the engine must be flat before it"
+    );
 }

@@ -15,6 +15,7 @@ use crate::control::profiles::MarginSettings;
 use crate::control::{Authority, RunState};
 use crate::execution::line::{CommandLine, InFlight};
 use crate::execution::orders::{Exposure, ResidualBox};
+use crate::execution::records::Mode;
 use crate::margin::admission::MarginRead;
 use crate::margin::budget::{Budget, Ledger, effective};
 use crate::margin::funds::FundState;
@@ -24,6 +25,7 @@ use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::strategy::box_math::BOX_LEGS;
 use crate::strategy::money::Money;
 use crate::strategy::selector::ScanPlan;
+use crate::watcher::summaries::Arm;
 
 pub(crate) const STALE_REFRESHES: i64 = 3;
 
@@ -213,8 +215,11 @@ impl Watcher {
 
         let past_close_by = self.past_close_by();
         self.stats.past_close_by = past_close_by;
+        let live_on_touch =
+            exposure.mode == Mode::Live && self.config.authorising_arm() == Arm::TouchOnly;
+        self.stats.live_needs_depth = live_on_touch;
         let mut outcome = match plan {
-            Some(plan) if state.admits_entries() && !past_close_by => {
+            Some(plan) if state.admits_entries() && !past_close_by && !live_on_touch => {
                 let mut admission = AdmissionState {
                     margin: MarginRead {
                         table: &table,
@@ -240,6 +245,8 @@ impl Watcher {
             found => {
                 if found.is_none() {
                     self.stats.skipped_unconfigured += 1;
+                } else if live_on_touch {
+                    self.stats.entries_live_on_touch += 1;
                 } else if state.admits_entries() {
                     self.stats.entries_after_close_by += 1;
                 } else {

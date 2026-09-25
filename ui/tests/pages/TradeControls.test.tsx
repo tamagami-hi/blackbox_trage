@@ -255,15 +255,17 @@ describe("the trade controls page", () => {
     expect(screen.getByLabelText("authoritative source account margin")).toBeDisabled();
   });
 
-  it("lets a profile carry boxes overnight, never past their expiry", async () => {
+  it("closes every box or carries overnight at close-by, one at a time", async () => {
     await openPage();
 
-    const carry = screen.getByLabelText("carry overnight off");
+    expect(screen.getByLabelText("at close-by close every box")).toBeChecked();
+    const carry = screen.getByLabelText("at close-by carry overnight");
     expect(carry).toBeEnabled();
     await userEvent.click(carry);
 
     expect(screen.getByText("unsaved")).toBeInTheDocument();
-    expect(screen.getByLabelText("carry overnight on")).toBeInTheDocument();
+    expect(screen.getByLabelText("at close-by carry overnight")).toBeChecked();
+    expect(screen.getByLabelText("at close-by close every box")).not.toBeChecked();
   });
 
   it("governs unconfirmed legs by two P&L thresholds and no timer", async () => {

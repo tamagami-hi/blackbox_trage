@@ -40,6 +40,8 @@ pub(crate) struct WatcherStats {
     pub(crate) held_overnight: usize,
     pub(crate) expiring_open: usize,
     pub(crate) entries_after_close_by: u64,
+    pub(crate) live_needs_depth: bool,
+    pub(crate) entries_live_on_touch: u64,
     pub(crate) budget_since_ms: Option<i64>,
     pub(crate) budget_realised: Option<Ledger>,
     pub(crate) revision: Option<u64>,

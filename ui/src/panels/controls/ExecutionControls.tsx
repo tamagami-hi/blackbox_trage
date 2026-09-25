@@ -75,15 +75,26 @@ export const ExecutionControls = memo(function ExecutionControls() {
       </Group>
 
       <Group label="Same-day policy">
-        <Toggle
-          label="carry overnight"
-          hint="When the session ends (entries closing at 15:20 under auto start, or after the 15:30 close), open boxes are held into the next session instead of closed at market, and tomorrow's journal carries them. Off, they are drained. A box expiring today is always closed from the close-by time and never carried past its expiry; Dhan squares off expiring positions itself. A kill or a manual stop still closes everything."
-          value={execution.carry_overnight}
-          onChange={(carry_overnight) => set({ carry_overnight })}
+        <Choice<"close" | "carry">
+          label="at close-by"
+          hint="One of the two, never both. Close every box: from the close-by time every open box is closed, so the book is flat before the session ends. Carry overnight: from the close-by time only a box expiring today is closed, and the rest are held into the next session's journal, never past their expiry. Entries stop at close-by either way, and a kill or a manual stop still closes everything."
+          value={execution.carry_overnight ? "carry" : "close"}
+          options={[
+            { value: "close", label: "close every box" },
+            {
+              value: "carry",
+              label: "carry overnight",
+              unavailable:
+                execution.product === "intraday"
+                  ? "Dhan squares intraday positions off the same day, so an intraday box cannot be carried"
+                  : undefined,
+            },
+          ]}
+          onChange={(chosen) => set({ carry_overnight: chosen === "carry" })}
         />
         <TimeField
           label="close by"
-          hint="New entries stop at this time, or at 15:20 if that comes first, so exits have room. Open boxes are still watched for their exits, and from here a box expiring today is closed at market. At 15:20 under auto start the rest are drained, or held when carry overnight is on."
+          hint="New entries stop at this time, or at 15:20 if that comes first, so exits have room. From here the choice above applies: every box is closed, or only those expiring today. An intraday profile must be flat five minutes before 15:18, when Dhan starts squaring intraday positions off."
           minute={execution.close_by_ist_minute}
           onChange={(close_by_ist_minute) => set({ close_by_ist_minute })}
         />

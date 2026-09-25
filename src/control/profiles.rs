@@ -25,6 +25,7 @@ pub(crate) const MAX_ORDER_STREAM_TAIL_MS: u64 = 900_000;
 pub(crate) const MAX_RETRY_ATTEMPTS: u32 = 10;
 pub(crate) const OPERATOR_MINIMUM_HOLD_MS: u64 = 2_000;
 pub(crate) const MAX_MINIMUM_HOLD_MS: u64 = 300_000;
+pub(crate) const DHAN_INTRADAY_SQUARE_OFF_MINUTE: i64 = 15 * 60 + 18;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]

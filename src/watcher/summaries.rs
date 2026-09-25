@@ -74,6 +74,10 @@ pub(crate) fn summarise(
     if !call.book_live || !put.book_live {
         return StrikeSummary::unavailable(slot);
     }
+    let over_freeze = |freeze: u32| freeze > 0 && quantity.units() > freeze;
+    if over_freeze(call.terms.freeze_quantity) || over_freeze(put.terms.freeze_quantity) {
+        return StrikeSummary::unavailable(slot);
+    }
 
     let price = |depth: &_, side: Side| match arm {
         Arm::TouchOnly => touch(depth, side, quantity),

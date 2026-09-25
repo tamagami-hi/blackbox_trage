@@ -16,6 +16,8 @@ use super::views::{
 };
 use super::{EngineState, PUBLISHED_PROPOSALS, rupee_string, truncate};
 
+const LIVE_NEEDS_DEPTH: &str = "live trading enters only on the depth-aware arm: this profile \
+     prices every leg at the best quote alone, which cannot size a live limit order";
 const HELD_OVERNIGHT: &str = "the session is ending and the profile carries boxes overnight, so \
      open boxes are held for the next session; a box expiring today is closed, never carried \
      past its expiry";
@@ -191,11 +193,15 @@ impl EngineState {
                 margin_unknown: stats.admission.margin_unknown,
                 margin_pending: stats.admission.margin_pending,
                 insufficient_headroom: stats.admission.insufficient_headroom,
-                entries_stopped: stats.admission.entries_stopped,
-                entries_stopped_reason: stats
-                    .admission
-                    .entries_stopped
-                    .then_some(Blocked::NoAuthoritativeBudget.label()),
+                entries_stopped: stats.admission.entries_stopped || stats.live_needs_depth,
+                entries_stopped_reason: if stats.live_needs_depth {
+                    Some(LIVE_NEEDS_DEPTH)
+                } else {
+                    stats
+                        .admission
+                        .entries_stopped
+                        .then_some(Blocked::NoAuthoritativeBudget.label())
+                },
                 margin_keys: stats.margin.keys,
                 margin_measured: stats.margin.measured,
                 margin_stale: stats.margin.stale,

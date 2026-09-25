@@ -139,3 +139,28 @@ fn a_side_too_thin_to_fill_withdraws_only_the_half_that_trades_it() {
         "B sells the thin call, so it cannot price"
     );
 }
+
+#[test]
+fn a_quantity_over_the_freeze_limit_is_unpriced_because_no_order_is_sliced() {
+    let mut snapshot = snapshot_with(3, 200, &box_ladder);
+    let slot = snapshot.underlyings[0].strikes[0];
+    let quantity = Quantity::from_lots(LOT, 1).expect("positive");
+    let price = |snapshot: &crate::market_data::snapshot::EvaluationSnapshot| {
+        summarise(snapshot, slot, Arm::DepthAware, quantity, &DHAN_NSE_OPTIONS)
+    };
+    assert!(
+        price(&snapshot).bundle.is_some(),
+        "the fixture prices at one lot"
+    );
+
+    snapshot.contracts[slot.put].terms.freeze_quantity = LOT;
+    assert!(
+        price(&snapshot).bundle.is_some(),
+        "a quantity equal to the freeze limit is one order"
+    );
+    snapshot.contracts[slot.put].terms.freeze_quantity = LOT - 1;
+    assert!(
+        price(&snapshot).bundle.is_none(),
+        "the exchange refuses one order past its freeze limit, so the box is never proposed"
+    );
+}

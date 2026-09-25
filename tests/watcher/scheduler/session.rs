@@ -128,8 +128,14 @@ fn carry_overnight_holds_only_at_the_session_end_and_never_past_an_expiry() {
     );
     assert_eq!(
         draining.drain_scope(RunState::Running, true),
+        DrainScope::Everything,
+        "carry off: close-by closes every box, auto start or not"
+    );
+    carrying.note_clock(at(15 * 60 + 1));
+    assert_eq!(
+        carrying.drain_scope(RunState::Running, true),
         DrainScope::ExpiringToday,
-        "past close-by a box expiring today is closed, auto start or not"
+        "carry on: close-by closes only what expires today and holds the rest"
     );
     assert_eq!(
         draining.drain_scope(RunState::Running, false),

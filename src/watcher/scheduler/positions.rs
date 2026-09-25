@@ -20,7 +20,10 @@ impl Watcher {
                 DrainScope::ExpiringToday
             }
             RunState::Draining(_) => DrainScope::Everything,
-            RunState::Running if past_close_by => DrainScope::ExpiringToday,
+            RunState::Running if past_close_by && self.config.carry_overnight => {
+                DrainScope::ExpiringToday
+            }
+            RunState::Running if past_close_by => DrainScope::Everything,
             RunState::Running | RunState::Stopped => DrainScope::Nothing,
         }
     }

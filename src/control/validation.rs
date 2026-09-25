@@ -1,9 +1,10 @@
 use super::profiles::{
-    Duplication, MAX_AGGRESSIVE_LIMIT_TICKS, MAX_BROKERAGE_PAISE, MAX_HEARTBEAT_MS, MAX_LEG_GAP_MS,
-    MAX_LOT_MULTIPLIER, MAX_MARGIN_PAD_PERCENT, MAX_MARGIN_REFRESH_SECONDS, MAX_MIN_DAYS_TO_EXPIRY,
-    MAX_MINIMUM_HOLD_MS, MAX_NAME_BYTES, MAX_ORDER_STREAM_TAIL_MS, MAX_RETRY_ATTEMPTS,
-    MAX_SELECTOR_REFRESH_MS, MAX_SHARE_PERCENT, MIN_ENTRY_STOP_LEAD_MINUTES, MIN_HEARTBEAT_MS,
-    MIN_MARGIN_PAD_PERCENT, MIN_ORDER_STREAM_TAIL_MS, MIN_SELECTOR_REFRESH_MS, OrderType, Profile,
+    DHAN_INTRADAY_SQUARE_OFF_MINUTE, Duplication, MAX_AGGRESSIVE_LIMIT_TICKS, MAX_BROKERAGE_PAISE,
+    MAX_HEARTBEAT_MS, MAX_LEG_GAP_MS, MAX_LOT_MULTIPLIER, MAX_MARGIN_PAD_PERCENT,
+    MAX_MARGIN_REFRESH_SECONDS, MAX_MIN_DAYS_TO_EXPIRY, MAX_MINIMUM_HOLD_MS, MAX_NAME_BYTES,
+    MAX_ORDER_STREAM_TAIL_MS, MAX_RETRY_ATTEMPTS, MAX_SELECTOR_REFRESH_MS, MAX_SHARE_PERCENT,
+    MIN_ENTRY_STOP_LEAD_MINUTES, MIN_HEARTBEAT_MS, MIN_MARGIN_PAD_PERCENT,
+    MIN_ORDER_STREAM_TAIL_MS, MIN_SELECTOR_REFRESH_MS, OrderType, ProductKind, Profile,
 };
 use crate::market::session;
 use crate::strategy::fees::MAX_MICRO_PERCENT;
@@ -28,6 +29,8 @@ pub(crate) enum Invalid {
     CloseByTooLate,
     ExpirySafetyOutOfRange,
     MinimumHoldOutOfRange,
+    IntradayCarried,
+    IntradayCloseByTooLate,
     DuplicationNotBuilt,
     MarketEntryRefused,
     TariffOutOfRange(&'static str),
@@ -110,6 +113,13 @@ impl Invalid {
             Self::ExpirySafetyOutOfRange => {
                 "expiry_safety_minutes must be between 0 and 360".to_owned()
             }
+            Self::IntradayCarried => "an intraday position is squared off by Dhan the same \
+                 day, so an intraday profile cannot carry boxes overnight"
+                .to_owned(),
+            Self::IntradayCloseByTooLate => format!(
+                "Dhan starts squaring off intraday positions at 15:18, so an intraday \
+                 profile's close-by must leave {MIN_ENTRY_STOP_LEAD_MINUTES} minutes before it"
+            ),
             Self::MinimumHoldOutOfRange => {
                 format!("minimum_hold_ms must be between 0 and {MAX_MINIMUM_HOLD_MS} milliseconds")
             }
@@ -327,6 +337,16 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
     }
     if close - execution.close_by_ist_minute < MIN_ENTRY_STOP_LEAD_MINUTES {
         return Err(Invalid::CloseByTooLate);
+    }
+    if execution.product == ProductKind::Intraday {
+        if execution.carry_overnight {
+            return Err(Invalid::IntradayCarried);
+        }
+        if DHAN_INTRADAY_SQUARE_OFF_MINUTE - execution.close_by_ist_minute
+            < MIN_ENTRY_STOP_LEAD_MINUTES
+        {
+            return Err(Invalid::IntradayCloseByTooLate);
+        }
     }
     Ok(())
 }
