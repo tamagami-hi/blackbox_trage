@@ -20,6 +20,18 @@ handoff first, then the `git log` bodies, then the plan, then `README.md`.
 | `plans/assets/Pasted image.png` | The operator's blueprint: a skeleton only, never built from. |
 | `plans/assets/trade-controls-runtime-pipeline.png` | The trade-controls drawing the plan's §1 cites. |
 
+## reports/ — dated findings
+
+What was measured on a server, what went wrong and what changed. Each names its commits; the
+handoff (§6h, §6i) carries the same facts in context.
+
+| report | what it covers |
+| --- | --- |
+| [2026-09-25-pre-live-verification-and-unlock.md](reports/2026-09-25-pre-live-verification-and-unlock.md) | The paper session checked before live, the operator's rulings, Cloudflare and postbacks, the socket probe, the unlock. |
+| [2026-09-25-live-budget-counted-paper-profit.md](reports/2026-09-25-live-budget-counted-paper-profit.md) | Paper profit inflating the live budget, paper legs counted as broker orders, and the fix. |
+| [2026-09-25-first-live-box-mfsl.md](reports/2026-09-25-first-live-box-mfsl.md) | The first live box: Dhan's book, the four engine defects it exposed, and the fixes. |
+| [2026-09-25-cancelled-live-entries.md](reports/2026-09-25-cancelled-live-entries.md) | Two live entries the rewind cancelled, why the legs did not fill, and dispatching without waiting. |
+
 ## arbitrage-engine/ — reference only
 
 An earlier TypeScript system. Its entry and exit formulas, charge heads and exit-reason
