@@ -100,7 +100,6 @@ cargo run -- --totp        # print the current 2FA code and its remaining validi
 cargo run -- --box-math    # print the charge card and the box arithmetic, no login
 cargo run --release -- --box-scan  # benchmark a full band scan; target 5 ms on two cores
 cargo run -- --paper-box   # walk one paper box through the execution journal, no login
-cargo run -- --order-wire  # print the four POST /orders bodies for one box, no login
 cargo run -- --order-reads # read today's order and trade books, needs a cached session
 ```
 
@@ -127,14 +126,10 @@ file, never to `data/execution/`. The fill model consumes resting depth at arriv
 latency and no haircut, so it is optimistic and uncalibrated; every record it writes is
 stamped `paper` so a simulated fill can never read as broker-confirmed.
 
-`--order-wire` needs nothing either, and it sends nothing. It prints the four
-`POST /orders` bodies one box would produce, in dispatch order, with a placeholder client
-id; then what the builder refuses before a byte leaves; then how a battery of placement
-replies reads. The reply bodies in it are handwritten from the documentation, **not
-captured from a live call**, which is the point: run it, place one live one-lot order, and
-diff the two. Anything the parser cannot read becomes unknown rather than failed, because
-an order wrongly believed dead is a phantom leg and an order wrongly believed alive costs
-one reconciliation read.
+`--order-wire` was removed on 2026-09-25. It printed the four `POST /orders` bodies to be
+diffed against one hand-placed one-lot order, and the operator ruled that out: the strategy
+scans 215 chains and exits within seconds, so no hand order resembles its trades. The first
+live session is the capture instead.
 
 `--order-reads` needs a session already on disk and places nothing. Static IP whitelisting
 covers order placement only — fetching order or trade details needs none — so these reads

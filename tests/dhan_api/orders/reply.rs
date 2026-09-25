@@ -137,7 +137,6 @@ fn nothing_unreadable_is_ever_reported_as_failed() {
             "HTTP {status} {body:?} read as {outcome:?}, and an unknown order must not read as \
              failed or filled"
         );
-        assert!(outcome.describe().contains("reconciled"));
     }
 }
 

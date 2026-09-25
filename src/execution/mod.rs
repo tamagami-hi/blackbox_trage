@@ -21,7 +21,6 @@ pub(crate) mod synthetic;
 pub(crate) mod throttle;
 pub(crate) mod venue;
 pub(crate) mod walkthrough;
-pub(crate) mod wire;
 
 #[cfg(test)]
 #[path = "../../tests/execution/support.rs"]

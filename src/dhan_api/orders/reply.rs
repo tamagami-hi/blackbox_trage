@@ -118,23 +118,6 @@ pub(crate) enum Outcome {
     },
 }
 
-impl Outcome {
-    pub(crate) fn describe(&self) -> String {
-        match self {
-            Self::Accepted { order_id, stated } => {
-                format!("accepted as order {order_id} with {}", stated.describe())
-            }
-            Self::Rejected {
-                order_id, detail, ..
-            } => match order_id {
-                Some(order_id) => format!("rejected as order {order_id}: {detail}"),
-                None => format!("rejected before it became an order: {detail}"),
-            },
-            Self::Unknown { detail } => format!("unknown, so it must be reconciled: {detail}"),
-        }
-    }
-}
-
 pub(crate) fn read_placement(http_status: u16, body: &str) -> Outcome {
     if body.trim().is_empty() {
         return Outcome::Unknown {

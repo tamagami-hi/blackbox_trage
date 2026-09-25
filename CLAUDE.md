@@ -143,7 +143,6 @@ Credential-free diagnostics. They exercise paths no test reaches in the same ord
 ```sh
 cargo run -- --box-math            # charge card, entry/exit fixtures, one walked box
 cargo run -- --paper-box           # best single read of the execution half
-cargo run -- --order-wire          # the four POST /orders bodies; sends nothing
 cargo run --release -- --box-scan  # scan benchmark; target 5 ms on a two-core host
 ```
 
