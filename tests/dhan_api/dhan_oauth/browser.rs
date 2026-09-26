@@ -61,3 +61,23 @@ fn a_code_already_sent_is_never_sent_again_even_with_life_left() {
     );
     assert_eq!(wait_for_fresh_code(Some(step - 1), STEP_START + 1), 0);
 }
+
+#[test]
+fn a_dhan_lockout_or_an_sms_otp_ends_the_day_and_an_ordinary_miss_does_not() {
+    assert!(hopeless(
+        "the browser login failed at totp-rejected: Dhan said: Too many attempts. Please try after some time"
+    ));
+    assert!(hopeless(
+        "the browser login failed at otp: Dhan asked for an SMS OTP (\"Enter OTP sent to +91\")"
+    ));
+    assert!(!hopeless(
+        "the browser login failed at totp-rejected: Dhan said: Invalid TOTP. 4 attempts left"
+    ));
+    assert!(!hopeless(
+        "the browser login failed at unknown-field: an empty box asked for something unrecognised"
+    ));
+    assert!(
+        !hopeless("the browser sidecar at http://login:8090/login did not answer"),
+        "a sidecar that is down says nothing about Dhan"
+    );
+}

@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::Duration;
 
 use anyhow::{Result, bail};
@@ -22,6 +22,7 @@ const NO_STEP: u64 = u64::MAX;
 static FAILURES: AtomicU32 = AtomicU32::new(0);
 static LAST_FAILURE_AT: AtomicU64 = AtomicU64::new(0);
 static LAST_STEP: AtomicU64 = AtomicU64::new(NO_STEP);
+static HOPELESS: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn gap_after(failures: u32) -> u64 {
     if failures == 0 {
@@ -57,13 +58,29 @@ pub(super) fn failures() -> u32 {
     FAILURES.load(Ordering::Relaxed)
 }
 
-pub(super) fn record_failure() {
+pub(crate) fn hopeless(error: &str) -> bool {
+    let lower = error.to_lowercase();
+    let asked_for_sms = lower.contains("failed at otp:");
+    let locked = lower.contains("-rejected:")
+        && ["too many", "locked", "blocked", "try again later"]
+            .iter()
+            .any(|phrase| lower.contains(phrase));
+    asked_for_sms || locked
+}
+
+pub(super) fn record_failure(error: &str) {
     FAILURES.fetch_add(1, Ordering::Relaxed);
     LAST_FAILURE_AT.store(now_seconds(), Ordering::Relaxed);
+    HOPELESS.store(hopeless(error), Ordering::Relaxed);
+}
+
+pub(super) fn take_hopeless() -> bool {
+    HOPELESS.swap(false, Ordering::Relaxed)
 }
 
 pub(super) fn record_success() {
     FAILURES.store(0, Ordering::Relaxed);
+    HOPELESS.store(false, Ordering::Relaxed);
 }
 
 pub(super) fn endpoint() -> Option<String> {

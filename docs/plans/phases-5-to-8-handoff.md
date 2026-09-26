@@ -1511,6 +1511,41 @@ after every login, and a Telegram notice after every failed attempt.
   after it; the node server stays up between logins at about 38 MiB, because nothing on the box
   may start containers.
 
+## 6m. The sidecar reads each box, and the login page is designed, 2026-09-26
+
+**Cause of this morning's lockout.** The operator's manual login showed Dhan refusing the TOTP
+for "too many attempts". The old sidecar filled "the next empty box" in order: account, then
+code, then PIN. When Dhan rejected a code and cleared its boxes, the PIN went into them as a
+second code, and empty submissions followed. Replayed against a local copy of the flow, the old
+script submitted the TOTP form 11 times in one attempt. Five scheduled attempts meant about 55
+wrong codes.
+
+- **Prompt-driven fill.** `sidecar/prompt.mjs` classifies each empty box from its own
+  attributes, then its label, then the nearest ancestor text that names something. TOTP beats
+  PIN, which beats SMS OTP, which beats account, so a "Login with OTP instead" link beside a
+  TOTP box does not mislead it. `login.mjs` fills only the value that box asks for, and never
+  the same kind twice. It stops, typing nothing, on:
+  - a Dhan refusal line after any entry;
+  - an SMS OTP box;
+  - a box it cannot name.
+
+  Against the local copy of the flow, a wrong TOTP was submitted once, the PIN never was, and
+  the refusal text came back verbatim. The good path returned the token. The SMS and unknown
+  cases stopped with their own stages.
+- **Stylesheets are loaded again in headless.** Text and visibility decide which box is which,
+  and a page without its CSS shows hidden sections as visible.
+- **The engine ends the day on a hopeless refusal.** A lockout (`-rejected` with "too many",
+  "locked", "blocked" or "try again later") or an SMS OTP stops the scheduled attempts for the
+  day with a problem notice. An ordinary wrong code does not.
+- **The callback page.** `/dhan/callback` now answers with a designed HTML page, one per
+  outcome, in the console's palette. Its CSS and JS are served from `/dhan/assets/`, because
+  both edges' CSP forbids inline style and script, and `/dhan/*` is what the public edges
+  forward. The page tries `window.close()` after 5 s. Tabs a link opened usually cannot close
+  themselves, so it then goes to `BLACKBOX_CONSOLE_URL`. That is a new `.env` key, and without
+  it the page only says the tab can be closed. The page never shows the token.
+- **Sidecar tests.** `node --test tests/sidecar/*.test.mjs` is now part of the sweep in
+  CLAUDE.md.
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.
@@ -1602,14 +1637,10 @@ Violating any of these fails the pass regardless of test results.
 
 ## 10. Open, and honestly unresolved
 
-- **Every automated login from the Azure box failed at `pin` on 2026-09-26.** That was six
-  attempts, five scheduled and one forced, each on its own consent and its own code, with the
-  box's clock synced. `pin` means a PIN field never appeared after the code was entered, and
-  the last page text was Dhan's first login screen. So Dhan went back to the start instead of
-  accepting the code. The same flow worked from EC2, so suspect something about the new box: a
-  new-device or new-IP check, or a change to Dhan's page. Run a login with
-  `DHAN_BROWSER_HEADED=true` (see `166b5a7`), or once by hand from the console link, and read
-  what Dhan shows after the code.
+- **The Azure box's automated logins of 2026-09-26 failed because the TOTP was locked out, not
+  because of the box.** The cause, found the same day, was the old sidecar typing the PIN into
+  the TOTP boxes (§6m). Still open: whether a fresh box, a new IP or a new device makes Dhan ask
+  for an SMS OTP. The sidecar now stops at stage `otp` and says so if it does.
 
 - **Telegram control has not met the real Bot API.** The poller, the backlog skip, the 409
   report and the reply path were built from the Bot API reference and tested only through their

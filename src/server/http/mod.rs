@@ -1,3 +1,4 @@
+mod callback_page;
 mod execution;
 mod login;
 mod profiles;
@@ -70,6 +71,8 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
         .route("/api/dhan/login/automated", post(api_dhan_login_automated))
         .route("/api/dhan/login/cached", post(api_dhan_login_cached))
         .route("/api/control/{switch}", post(api_control))
+        .route(callback_page::STYLE_PATH, get(callback_page::style))
+        .route(callback_page::SCRIPT_PATH, get(callback_page::script))
         .route("/api/telegram/enrol", post(api_telegram_enrol))
         .route("/api/telegram/enrol/reset", post(api_telegram_enrol_reset))
         .route("/api/profiles", get(api_profiles))

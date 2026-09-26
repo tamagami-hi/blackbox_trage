@@ -1,46 +1,15 @@
 use axum::extract::{RawQuery, State};
-use axum::http::{StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::http::StatusCode;
+use axum::response::Response;
 
 use super::encoded;
 use crate::control::Switch;
-use crate::dhan_api::dhan_oauth::callback::{self, Delivery};
+use crate::dhan_api::dhan_oauth::callback;
 use crate::pipeline::Stage;
 use crate::server::state::{EngineState, EventKind, LoginDrive, Snapshot};
 
-fn browser_page(status: StatusCode, message: &'static str) -> Response {
-    (
-        status,
-        [
-            (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
-            (header::CACHE_CONTROL, "no-store"),
-            (header::REFERRER_POLICY, "no-referrer"),
-            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-        ],
-        message,
-    )
-        .into_response()
-}
-
 pub(super) async fn dhan_callback(RawQuery(query): RawQuery) -> Response {
-    match callback::deliver(&query.unwrap_or_default()) {
-        Delivery::Accepted => browser_page(
-            StatusCode::OK,
-            "Dhan login received. You can close this tab.",
-        ),
-        Delivery::NoLoginPending => browser_page(
-            StatusCode::CONFLICT,
-            "No Dhan login is in progress. Start one from the console and try again.",
-        ),
-        Delivery::Invalid => browser_page(
-            StatusCode::BAD_REQUEST,
-            "Invalid Dhan callback. Finish login in the original browser tab.",
-        ),
-        Delivery::TooManyAttempts => browser_page(
-            StatusCode::TOO_MANY_REQUESTS,
-            "Too many callback attempts for this login.",
-        ),
-    }
+    super::callback_page::page(&callback::deliver(&query.unwrap_or_default()))
 }
 
 pub(super) async fn api_dhan_login(State(state): State<EngineState>) -> Response {

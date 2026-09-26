@@ -243,6 +243,17 @@ async fn scheduled_login(engine: &EngineState, pacer: &Pacer) -> Result<DhanSess
                 Ok(session) => return Ok(session),
                 Err(error) => last_error = format!("{error:#}"),
             }
+            if browser::take_hopeless() {
+                let detail = "Dhan refused the automated login in a way another try today cannot \
+                              pass (a lockout, or an SMS OTP), so the automatic attempts stop \
+                              here; log in from the console link";
+                engine.note(EventKind::Problem, detail);
+                Notice::problem(Topic::Login, "automatic logins stopped for today")
+                    .error(last_error.clone())
+                    .next(detail)
+                    .send();
+                break;
+            }
 
             let left = market::seconds_left_in_login_window(clock::now_seconds());
             if attempt >= MAX_WINDOW_ATTEMPTS || left <= 0 {
@@ -431,7 +442,7 @@ async fn interactive_login(
                 Err(error) => {
                     eprintln!("Browser login failed: {error:#}");
                     engine.stage_failed(Stage::AutoLogin, format!("{error:#}"));
-                    browser::record_failure();
+                    browser::record_failure(&format!("{error:#}"));
                     announce_browser_failure(engine, drive, &error);
                 }
             }

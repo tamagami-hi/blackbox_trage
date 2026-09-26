@@ -1,5 +1,7 @@
 import { chromium } from "playwright";
 
+import { classifyNearest, rejection } from "./prompt.mjs";
+
 const NAVIGATION_TIMEOUT_MS = 45_000;
 const SETTLE_TIMEOUT_MS = 12_000;
 const MAX_STEPS = 12;
@@ -7,7 +9,8 @@ const HEADED = process.env.DHAN_BROWSER_HEADED === "true";
 const SLOW_MO_MS = Number(process.env.DHAN_BROWSER_SLOW_MO_MS || 0);
 const BLOCKED_RESOURCES = HEADED
   ? new Set(["font", "media"])
-  : new Set(["image", "font", "media", "stylesheet"]);
+  : new Set(["image", "font", "media"]);
+const SPLIT_GROUP_MIN = 4;
 
 const LAUNCH_ARGS = [
   "--disable-dev-shm-usage",
@@ -57,22 +60,49 @@ async function emptyVisibleInputs(page) {
   return usable;
 }
 
-async function fillValue(page, value) {
+async function promptCandidates(handle) {
+  return handle.evaluate((element) => {
+    const own = [
+      element.getAttribute("aria-label"),
+      element.getAttribute("placeholder"),
+      element.getAttribute("name"),
+      element.id,
+    ].filter((value) => value);
+    const labels = element.labels ? Array.from(element.labels, (label) => label.innerText) : [];
+    const around = [];
+    let node = element.parentElement;
+    for (let depth = 0; node && depth < 6; depth += 1, node = node.parentElement) {
+      const text = (node.innerText || "").trim();
+      if (text !== "") {
+        around.push(text.slice(0, 400));
+      }
+    }
+    return [...own, ...labels, ...around];
+  });
+}
+
+async function nextField(page) {
   const inputs = await emptyVisibleInputs(page);
   if (inputs.length === 0) {
-    return false;
+    return null;
   }
-
-  const splitAcross = inputs.filter((input) => input.maxLength === 1);
-  if (splitAcross.length >= value.length && value.length > 1) {
-    for (let index = 0; index < value.length; index += 1) {
-      await splitAcross[index].handle.fill(value[index]);
+  const split = inputs.filter((input) => input.maxLength === 1);
+  const boxes = split.length >= SPLIT_GROUP_MIN ? split : [inputs[0]];
+  const { kind, prompt } = classifyNearest(await promptCandidates(boxes[0].handle));
+  const fill = async (value) => {
+    if (boxes.length > 1 && boxes.length >= value.length) {
+      for (let index = 0; index < value.length; index += 1) {
+        await boxes[index].handle.fill(value[index]);
+      }
+      return;
     }
-    return true;
-  }
+    await boxes[0].handle.fill(value);
+  };
+  return { kind, prompt, fill };
+}
 
-  await inputs[0].handle.fill(value);
-  return true;
+async function visibleText(page) {
+  return page.locator("body").innerText().catch(() => "");
 }
 
 async function submit(page) {
@@ -153,8 +183,8 @@ export async function runLogin({ consentUrl, redirectUrl, accountId, totp, pin }
     stage = "consent";
     await page.goto(consentUrl, { waitUntil: "domcontentloaded" });
 
-    const queue = [accountId, totp, pin];
-    const stages = ["account", "totp", "pin"];
+    const values = { account: accountId, totp, pin };
+    const entered = [];
 
     for (let step = 0; step < MAX_STEPS; step += 1) {
       if (captured) {
@@ -166,11 +196,40 @@ export async function runLogin({ consentUrl, redirectUrl, accountId, totp, pin }
         break;
       }
 
-      if (queue.length > 0) {
-        stage = stages[stages.length - queue.length];
-        if (await fillValue(page, queue[0])) {
-          queue.shift();
+      if (entered.length > 0) {
+        const refused = rejection(await visibleText(page));
+        if (refused) {
+          const last = entered[entered.length - 1];
+          return { ok: false, stage: `${last}-rejected`, error: `Dhan said: ${refused}` };
         }
+      }
+
+      const field = await nextField(page);
+      if (field) {
+        if (field.kind === "otp") {
+          return {
+            ok: false,
+            stage: "otp",
+            error: `Dhan asked for an SMS OTP ("${field.prompt}"), which only a person can read; log in from the console link`,
+          };
+        }
+        if (field.kind === null) {
+          return {
+            ok: false,
+            stage: "unknown-field",
+            error: `an empty box asked for something unrecognised ("${field.prompt}"); nothing was typed into it`,
+          };
+        }
+        if (entered.includes(field.kind)) {
+          return {
+            ok: false,
+            stage: field.kind,
+            error: `Dhan asked for the ${field.kind} again after it was entered; stopping rather than sending it twice`,
+          };
+        }
+        stage = field.kind;
+        await field.fill(values[field.kind]);
+        entered.push(field.kind);
       } else {
         stage = "authorise";
       }

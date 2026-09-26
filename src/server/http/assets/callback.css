@@ -1,0 +1,145 @@
+:root {
+  color-scheme: dark;
+  --page: #0a0b0d;
+  --panel: #12141a;
+  --rule: #22262d;
+  --text: #e8eaed;
+  --dim: #888f99;
+  --done: #3fb950;
+  --warn: #d29922;
+  --failed: #f85149;
+  --tone: var(--done);
+  --mono: ui-monospace, "JetBrains Mono", "IBM Plex Mono", "SF Mono", Menlo, Consolas, monospace;
+  --display: "Inter", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+}
+
+body[data-tone="warn"] {
+  --tone: var(--warn);
+}
+
+body[data-tone="failed"] {
+  --tone: var(--failed);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 16px;
+  background:
+    linear-gradient(var(--rule) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, var(--rule) 1px, transparent 1px) 0 0 / 32px 32px,
+    var(--page);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.card {
+  width: min(460px, 100%);
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-top: 3px solid var(--tone);
+  padding: 28px 28px 22px;
+}
+
+.eyebrow {
+  margin: 0 0 22px;
+  color: var(--dim);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.mark {
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--tone);
+  display: grid;
+  place-items: center;
+  margin-bottom: 18px;
+}
+
+.mark::after {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: var(--tone);
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.detail {
+  margin: 0 0 22px;
+  color: var(--dim);
+}
+
+.progress {
+  height: 2px;
+  background: var(--rule);
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.progress span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--tone);
+  transform-origin: left;
+  animation: drain 5s linear forwards;
+}
+
+@keyframes drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.next {
+  margin: 0 0 18px;
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.return {
+  display: inline-block;
+  padding: 8px 14px;
+  border: 1px solid var(--tone);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 12px;
+}
+
+.return:hover,
+.return:focus-visible {
+  background: var(--tone);
+  color: var(--page);
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress span {
+    animation: none;
+  }
+}
