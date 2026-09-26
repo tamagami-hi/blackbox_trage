@@ -88,10 +88,11 @@ fn activate_and_deactivate_name_their_switch_by_alias_or_key() {
 }
 
 #[test]
-fn telegram_control_cannot_be_deactivated_and_unknown_switches_are_refused() {
+fn retired_and_unknown_switch_names_are_refused() {
     assert_eq!(parse("/deactivate control"), Parsed::Unknown);
     assert_eq!(parse("/activate telegram_control 123456"), Parsed::Unknown);
-    assert_eq!(parse("/deactivate telegram_master"), Parsed::Unknown);
+    assert_eq!(parse("/deactivate console_master"), Parsed::Unknown);
+    assert_eq!(parse("/control off"), Parsed::Unknown);
     assert_eq!(parse("/deactivate"), Parsed::Unknown);
     assert_eq!(parse("/deactivate live 123456"), Parsed::Unknown);
 }

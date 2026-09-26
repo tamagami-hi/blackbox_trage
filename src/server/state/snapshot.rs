@@ -175,7 +175,7 @@ impl Snapshot {
         });
         self.feed.market_data.age(now_ms);
         self.switches = control::view(&self.settings, &environment());
-        self.telegram = super::telegram::TelegramView::current(self.settings.telegram_master);
+        self.telegram = super::telegram::TelegramView::current(self.settings.console_master);
         let (status, detail) = trading_stage(self);
         self.pipeline.trading(status, &detail);
     }

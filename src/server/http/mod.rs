@@ -2,6 +2,7 @@ mod callback_page;
 mod execution;
 mod login;
 mod profiles;
+mod spectator;
 mod stream;
 mod telegram;
 mod trades;
@@ -101,7 +102,12 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
         post(dhan_postback).layer(DefaultBodyLimit::max(postback::MAX_POSTBACK_BYTES * 2)),
     );
 
-    let api = api.with_state(state);
+    let api = api
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            spectator::guard,
+        ))
+        .with_state(state);
 
     let root = console_root();
     let app = if root.is_dir() {

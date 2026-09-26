@@ -10,7 +10,7 @@ import { LiveEvaluation } from "../panels/controls/LiveEvaluation";
 import { NodeReport } from "../panels/controls/NodeReport";
 import { RunSwitches } from "../panels/controls/RunSwitches";
 import { TariffControls } from "../panels/controls/TariffControls";
-import { useEngine } from "../stores/engine";
+import { useEngine, useSpectator } from "../stores/engine";
 import { isDirty, useProfile } from "../stores/profile";
 import { starterProfile, tariffsOf, unset } from "../stores/starter";
 import type { RuntimeNode } from "../types/api";
@@ -19,6 +19,7 @@ function EditSwitch() {
   const editing = useProfile((store) => store.editing);
   const setEditing = useProfile((store) => store.setEditing);
   const draft = useProfile((store) => store.draft);
+  const spectator = useSpectator();
   return (
     <div className="switch edit-switch">
       <span className="switch-name">
@@ -31,7 +32,7 @@ function EditSwitch() {
         type="button"
         className="toggle"
         data-on={editing}
-        disabled={draft === null}
+        disabled={draft === null || spectator}
         aria-label={`enable edits ${editing ? "on" : "off"}`}
         onClick={() => setEditing(!editing)}
       >
@@ -171,6 +172,7 @@ function Actions() {
 }
 
 function Controls() {
+  const spectator = useSpectator();
   const activeName = useEngine((store) => store.snapshot?.profiles_view?.active_name ?? null);
   const loading = useProfile((store) => store.loading);
   const draft = useProfile((store) => store.draft);
@@ -193,7 +195,11 @@ function Controls() {
   return (
     <>
       <div className="trade-scroll">
-        <fieldset className="trade-controls" disabled={!editing} data-locked={!editing}>
+        <fieldset
+          className="trade-controls"
+          disabled={!editing || spectator}
+          data-locked={!editing || spectator}
+        >
           <legend className="visually-hidden">profile controls</legend>
           <EntryControls />
           <ExecutionControls />

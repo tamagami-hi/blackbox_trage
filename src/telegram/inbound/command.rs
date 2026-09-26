@@ -12,7 +12,6 @@ pub(crate) enum Action {
     EngineOff,
     Kill,
     Unkill,
-    ControlOff,
     Activate,
     Deactivate,
 }
@@ -22,20 +21,6 @@ impl Action {
         matches!(
             self,
             Self::Master | Self::LiveOn | Self::EngineOn | Self::Unkill | Self::Activate
-        )
-    }
-
-    pub(crate) const fn needs_master(self) -> bool {
-        matches!(
-            self,
-            Self::LiveOn
-                | Self::LiveOff
-                | Self::EngineOn
-                | Self::EngineOff
-                | Self::Kill
-                | Self::Unkill
-                | Self::Activate
-                | Self::Deactivate
         )
     }
 
@@ -51,14 +36,13 @@ impl Action {
             Self::EngineOff => "/engine off",
             Self::Kill => "/kill",
             Self::Unkill => "/unkill 123456",
-            Self::ControlOff => "/control off",
             Self::Activate => "/activate live 123456",
             Self::Deactivate => "/deactivate live",
         }
     }
 }
 
-pub(crate) const ACTIONS: [Action; 13] = [
+pub(crate) const ACTIONS: [Action; 12] = [
     Action::Status,
     Action::Help,
     Action::Master,
@@ -69,7 +53,6 @@ pub(crate) const ACTIONS: [Action; 13] = [
     Action::EngineOff,
     Action::Kill,
     Action::Unkill,
-    Action::ControlOff,
     Action::Activate,
     Action::Deactivate,
 ];
@@ -100,8 +83,7 @@ fn targeted(name: &str, argument: Option<&str>) -> Option<(Action, Switch)> {
         "deactivate" => Action::Deactivate,
         _ => return None,
     };
-    let target = Switch::from_name(argument?)?;
-    target.deactivatable().then_some((action, target))
+    Some((action, Switch::from_name(argument?)?))
 }
 
 fn action_for(name: &str, argument: Option<&str>) -> Option<Action> {
@@ -116,7 +98,6 @@ fn action_for(name: &str, argument: Option<&str>) -> Option<Action> {
         ("engine", Some("off")) => Some(Action::EngineOff),
         ("kill", None) => Some(Action::Kill),
         ("unkill", None) => Some(Action::Unkill),
-        ("control", Some("off")) => Some(Action::ControlOff),
         _ => None,
     }
 }
@@ -160,7 +141,8 @@ pub(crate) fn help() -> String {
     let lines: Vec<&str> = ACTIONS.iter().map(|action| action.usage()).collect();
     format!(
         "commands:\n{}\n\n123456 is the code from the enrolled authenticator; only commands that \
-         add risk need one. /activate and /deactivate take any switch except control: engine, \
+         add risk need one. /master and /spectator set the website: in spectator it shows \
+         everything and changes nothing. /activate and /deactivate take any switch: engine, \
          autostart, login, updates, live or kill. A deactivated switch is locked on the console \
          and here, except in its safe direction.",
         lines.join("\n")

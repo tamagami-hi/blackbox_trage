@@ -1487,6 +1487,22 @@ authority checks, the command table, TOTP and deactivation.
   - turn `telegram_control` on there;
   - give `algo_engine_2` its own bot token.
 
+### 6k-bis. Correction the same day: master and spectator are the website's mode
+
+The operator corrected the first reading. Master and spectator switch **the website**, not
+Telegram. Telegram is authoritative every time a command comes from the operator id.
+
+- The `telegram_control` switch is retired. `ORDER` has 6 switches, and a settings file that
+  still carries `telegram_control` or `telegram_master` loads.
+- `Settings.console_master` defaults to master, and it has no console control.
+- `server/http/spectator.rs` refuses every `/api/` change with 423 while in spectator.
+- The console shows a banner and disables its controls.
+- The gate is now only chat, operator and parse.
+
+**Tests:** the guard's rules each failed their test when broken. On a throwaway engine in
+spectator, a switch change and an enrolment returned 423, reads returned 200, and the same
+change as master was applied.
+
 ## 6l. Login retries, the sidecar's leftovers, and a notice per failure, 2026-09-26
 
 The operator asked for three things: a gap between failed TOTP logins, the sidecar left clean

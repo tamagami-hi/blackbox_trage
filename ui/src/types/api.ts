@@ -176,7 +176,6 @@ export type SwitchKey =
   | "engine_run"
   | "engine_auto_start"
   | "broker_automated_login"
-  | "telegram_control"
   | "telegram_updates"
   | "live_trading"
   | "kill_switch";
@@ -192,7 +191,7 @@ export interface SwitchView {
 }
 
 export interface TelegramView {
-  master: boolean;
+  console_master: boolean;
   operator_configured: boolean;
   code_enrolled: boolean;
 }

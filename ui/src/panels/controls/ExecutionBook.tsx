@@ -2,7 +2,7 @@ import { memo, useState } from "react";
 import { api } from "../../api/client";
 import { Facts, Group, Panel } from "../../components/Panel";
 import { Pill } from "../../components/Pill";
-import { useEngine } from "../../stores/engine";
+import { useEngine, useSpectator } from "../../stores/engine";
 import { ModeSplit } from "../../components/Mode";
 import type { ExecutionView, HeldBoxView, ModeView, ResidualBoxView } from "../../types/api";
 import { FundsGroup } from "./FundsGroup";
@@ -52,6 +52,7 @@ function Held({ label, rows, total }: { label: string; rows: HeldBoxView[]; tota
 
 function Residual({ rows }: { rows: ResidualBoxView[] }) {
   const [busy, setBusy] = useState<string | null>(null);
+  const spectator = useSpectator();
   const [problem, setProblem] = useState<string | null>(null);
 
   if (rows.length === 0) {
@@ -88,7 +89,7 @@ function Residual({ rows }: { rows: ResidualBoxView[] }) {
               <td className="n">
                 <button
                   type="button"
-                  disabled={row.requested || busy === row.intent}
+                  disabled={row.requested || busy === row.intent || spectator}
                   aria-label={`unwind ${row.intent}`}
                   onClick={() => void unwind(row.intent)}
                 >

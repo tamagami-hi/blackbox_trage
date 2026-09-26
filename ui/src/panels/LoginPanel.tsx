@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../api/client";
-import { useEngine } from "../stores/engine";
+import { useEngine, useSpectator } from "../stores/engine";
 import { Facts, Panel } from "../components/Panel";
 
 type Action = "manual" | "automated" | "cached";
@@ -8,6 +8,7 @@ type Action = "manual" | "automated" | "cached";
 export function LoginPanel() {
   const snapshot = useEngine((store) => store.snapshot);
   const [running, setRunning] = useState<Action | null>(null);
+  const spectator = useSpectator();
   const [problem, setProblem] = useState<string | null>(null);
 
   const login = snapshot?.login ?? null;
@@ -96,7 +97,7 @@ export function LoginPanel() {
           type="button"
           className="action primary"
           onClick={() => start("automated")}
-          disabled={running !== null || pending || automatedBlock !== null}
+          disabled={running !== null || pending || spectator || automatedBlock !== null}
           title={automatedBlock ?? "Runs the sidecar now, outside the login window if need be"}
         >
           <span className="action-label">
@@ -109,7 +110,7 @@ export function LoginPanel() {
           type="button"
           className="action"
           onClick={() => start("cached")}
-          disabled={running !== null || pending || cachedBlock !== null}
+          disabled={running !== null || pending || spectator || cachedBlock !== null}
           title={cachedBlock ?? "Starts the flow from the cached token; spends no consent"}
         >
           <span className="action-label">
@@ -124,7 +125,7 @@ export function LoginPanel() {
           type="button"
           className="action"
           onClick={() => start("manual")}
-          disabled={running !== null || pending}
+          disabled={running !== null || pending || spectator}
           title="Publishes a consent URL for you to open; five minutes to finish"
         >
           <span className="action-label">

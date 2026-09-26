@@ -39,3 +39,13 @@
 .telegram-key code {
   word-break: break-all;
 }
+
+.spectator-banner {
+  margin: 0;
+  padding: var(--space-2) var(--pad);
+  border-bottom: 1px solid var(--warn);
+  background: var(--nested);
+  color: var(--warn);
+  font-size: var(--fs-label);
+  letter-spacing: 0.02em;
+}

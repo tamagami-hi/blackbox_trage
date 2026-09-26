@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../api/client";
-import { useEngine } from "../stores/engine";
+import { useEngine, useSpectator } from "../stores/engine";
 import type { TelegramEnrolment } from "../types/api";
 
 function qrSource(svg: string): string {
@@ -33,6 +33,7 @@ function Enrolment({
 
 export function TelegramControl() {
   const telegram = useEngine((store) => store.snapshot?.telegram);
+  const spectator = useSpectator();
   const [shown, setShown] = useState<TelegramEnrolment | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -64,8 +65,8 @@ export function TelegramControl() {
 
   return (
     <div className="telegram-control">
-      <p className="telegram-standing" aria-label="telegram standing">
-        telegram: {telegram.master ? "master" : "spectator"}
+      <p className="telegram-standing" aria-label="website mode">
+        website: {telegram.console_master ? "master" : "spectator"}, set from Telegram
       </p>
       {telegram.operator_configured ? null : (
         <p className="muted">TELEGRAM_OPERATOR_ID is not set, so no one may command the engine</p>
@@ -73,7 +74,7 @@ export function TelegramControl() {
       {shown === null ? (
         <button
           type="button"
-          disabled={busy}
+          disabled={busy || spectator}
           onClick={() => void enrol(telegram.code_enrolled)}
         >
           {telegram.code_enrolled ? "reset authenticator" : "show authenticator QR once"}

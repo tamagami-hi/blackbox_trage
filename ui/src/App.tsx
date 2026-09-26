@@ -3,7 +3,7 @@ import { LinkStatus } from "./components/LinkStatus";
 import { EngineMasterControl } from "./pages/EngineMasterControl";
 import { TradeControls } from "./pages/TradeControls";
 import { TradeTelemetry } from "./pages/TradeTelemetry";
-import { closeStream, useEngine } from "./stores/engine";
+import { closeStream, useEngine, useSpectator } from "./stores/engine";
 
 const PAGES = [
   { key: "master", label: "Engine master control" },
@@ -16,6 +16,7 @@ type PageKey = (typeof PAGES)[number]["key"];
 export function App() {
   const connect = useEngine((store) => store.connect);
   const [page, setPage] = useState<PageKey>("master");
+  const spectator = useSpectator();
 
   useEffect(() => {
     connect();
@@ -44,6 +45,12 @@ export function App() {
         </span>
         <LinkStatus />
       </header>
+      {spectator ? (
+        <p className="spectator-banner" role="status">
+          website: spectator. The engine runs and trades as normal; nothing here can change it.
+          Send /master with the authenticator code from Telegram to take the website back.
+        </p>
+      ) : null}
       <main style={{ display: "contents" }}>
         {page === "master" ? (
           <EngineMasterControl />

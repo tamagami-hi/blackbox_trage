@@ -204,6 +204,10 @@ export function useStale(): boolean {
   return useEngine((store) => isStale(store, Math.max(now, Date.now())));
 }
 
+export function useSpectator(): boolean {
+  return useEngine((store) => store.snapshot?.telegram.console_master === false);
+}
+
 export const resetEngine = () => {
   frontendWindow = [];
   useEngine.setState({ ...INITIAL });

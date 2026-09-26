@@ -10,17 +10,15 @@ pub(crate) enum Switch {
     EngineRun,
     EngineAutoStart,
     BrokerAutomatedLogin,
-    TelegramControl,
     TelegramUpdates,
     LiveTrading,
     Kill,
 }
 
-pub(crate) const ORDER: [Switch; 7] = [
+pub(crate) const ORDER: [Switch; 6] = [
     Switch::EngineRun,
     Switch::EngineAutoStart,
     Switch::BrokerAutomatedLogin,
-    Switch::TelegramControl,
     Switch::TelegramUpdates,
     Switch::LiveTrading,
     Switch::Kill,
@@ -32,7 +30,6 @@ impl Switch {
             Self::EngineRun => "engine_run",
             Self::EngineAutoStart => "engine_auto_start",
             Self::BrokerAutomatedLogin => "broker_automated_login",
-            Self::TelegramControl => "telegram_control",
             Self::TelegramUpdates => "telegram_updates",
             Self::LiveTrading => "live_trading",
             Self::Kill => "kill_switch",
@@ -44,7 +41,6 @@ impl Switch {
             Self::EngineRun => "engine run",
             Self::EngineAutoStart => "engine auto start",
             Self::BrokerAutomatedLogin => "broker automated login",
-            Self::TelegramControl => "telegram control",
             Self::TelegramUpdates => "telegram message updates",
             Self::LiveTrading => "live trading",
             Self::Kill => "kill switch",
@@ -73,13 +69,6 @@ impl Switch {
                  inside the 08:00-08:30 IST window, five per day. While it is off no automated \
                  login runs by any path, including the console's forced one; the consent URL is \
                  published for a human to open instead, and a manual login still works."
-            }
-            Self::TelegramControl => {
-                "Accepts inbound commands from the configured group, so the bot can change trade \
-                 configuration, report status, check the feed and hand over master control. \
-                 Only TELEGRAM_OPERATOR_ID in the configured group may command, and anything \
-                 that adds risk needs a code from the enrolled authenticator. This switch can \
-                 only be turned on here; turning it off returns Telegram to spectator."
             }
             Self::TelegramUpdates => {
                 "Sends outbound notifications for trades, feed telemetry and login failures. \
@@ -115,7 +104,6 @@ impl Switch {
             "engine" => Some(Self::EngineRun),
             "autostart" | "auto_start" => Some(Self::EngineAutoStart),
             "login" => Some(Self::BrokerAutomatedLogin),
-            "control" => Some(Self::TelegramControl),
             "updates" => Some(Self::TelegramUpdates),
             "live" => Some(Self::LiveTrading),
             "kill" => Some(Self::Kill),
@@ -127,16 +115,11 @@ impl Switch {
         matches!(self, Self::Kill)
     }
 
-    pub(crate) const fn deactivatable(self) -> bool {
-        !matches!(self, Self::TelegramControl)
-    }
-
     const fn bit(self) -> u8 {
         match self {
             Self::EngineRun => 1,
             Self::EngineAutoStart => 1 << 1,
             Self::BrokerAutomatedLogin => 1 << 2,
-            Self::TelegramControl => 1 << 3,
             Self::TelegramUpdates => 1 << 4,
             Self::LiveTrading => 1 << 5,
             Self::Kill => 1 << 6,
@@ -157,8 +140,6 @@ pub(crate) struct Settings {
     #[serde(default)]
     pub(crate) broker_automated_login: bool,
     #[serde(default)]
-    pub(crate) telegram_control: bool,
-    #[serde(default)]
     pub(crate) telegram_updates: bool,
     #[serde(default)]
     pub(crate) live_trading: bool,
@@ -166,8 +147,8 @@ pub(crate) struct Settings {
     pub(crate) kill_switch: bool,
     #[serde(default)]
     pub(crate) engine_run_day: Option<i64>,
-    #[serde(default)]
-    pub(crate) telegram_master: bool,
+    #[serde(default = "enabled")]
+    pub(crate) console_master: bool,
     #[serde(default)]
     pub(crate) deactivated: u8,
 }
@@ -182,12 +163,11 @@ impl Default for Settings {
             engine_run: enabled(),
             engine_auto_start: enabled(),
             broker_automated_login: false,
-            telegram_control: false,
             telegram_updates: false,
             live_trading: false,
             kill_switch: false,
             engine_run_day: None,
-            telegram_master: false,
+            console_master: enabled(),
             deactivated: 0,
         }
     }
@@ -199,7 +179,6 @@ impl Settings {
             Switch::EngineRun => self.engine_run,
             Switch::EngineAutoStart => self.engine_auto_start,
             Switch::BrokerAutomatedLogin => self.broker_automated_login,
-            Switch::TelegramControl => self.telegram_control,
             Switch::TelegramUpdates => self.telegram_updates,
             Switch::LiveTrading => self.live_trading,
             Switch::Kill => self.kill_switch,
@@ -211,7 +190,6 @@ impl Settings {
             Switch::EngineRun => self.engine_run = value,
             Switch::EngineAutoStart => self.engine_auto_start = value,
             Switch::BrokerAutomatedLogin => self.broker_automated_login = value,
-            Switch::TelegramControl => self.telegram_control = value,
             Switch::TelegramUpdates => self.telegram_updates = value,
             Switch::LiveTrading => self.live_trading = value,
             Switch::Kill => self.kill_switch = value,
@@ -224,9 +202,6 @@ impl Settings {
         if matches!(switch, Switch::EngineRun) {
             updated.engine_run_day = if value { Some(day) } else { None };
         }
-        if matches!(switch, Switch::TelegramControl) && !value {
-            updated.telegram_master = false;
-        }
         updated
     }
 
@@ -236,9 +211,6 @@ impl Settings {
 
     pub(crate) const fn with_deactivated(self, switch: Switch, deactivated: bool) -> Self {
         let mut updated = self;
-        if !switch.deactivatable() {
-            return updated;
-        }
         updated.deactivated = if deactivated {
             self.deactivated | switch.bit()
         } else {
@@ -247,9 +219,9 @@ impl Settings {
         updated
     }
 
-    pub(crate) const fn with_telegram_master(self, master: bool) -> Self {
+    pub(crate) const fn with_console_master(self, master: bool) -> Self {
         let mut updated = self;
-        updated.telegram_master = master && self.telegram_control;
+        updated.console_master = master;
         updated
     }
 
@@ -264,8 +236,6 @@ impl Settings {
 pub(crate) struct Environment {
     pub(crate) browser_configured: bool,
     pub(crate) telegram_configured: bool,
-    pub(crate) telegram_operator_configured: bool,
-    pub(crate) telegram_code_enrolled: bool,
     pub(crate) live_execution_built: bool,
 }
 
@@ -289,18 +259,6 @@ pub(crate) fn availability(switch: Switch, environment: &Environment) -> (bool, 
         Switch::TelegramUpdates if !environment.telegram_configured => (
             false,
             "TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are not both set".to_owned(),
-        ),
-        Switch::TelegramControl if !environment.telegram_configured => (
-            false,
-            "TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are not both set".to_owned(),
-        ),
-        Switch::TelegramControl if !environment.telegram_operator_configured => (
-            false,
-            "TELEGRAM_OPERATOR_ID is not set, so no one may command the engine".to_owned(),
-        ),
-        Switch::TelegramControl if !environment.telegram_code_enrolled => (
-            false,
-            "no authenticator is enrolled; show the enrolment QR on this page first".to_owned(),
         ),
         Switch::LiveTrading if !environment.live_execution_built => (
             false,

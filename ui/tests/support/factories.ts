@@ -397,7 +397,6 @@ const SWITCH_LABELS: Record<SwitchKey, string> = {
   engine_run: "engine run",
   engine_auto_start: "engine auto start",
   broker_automated_login: "broker automated login",
-  telegram_control: "telegram control",
   telegram_updates: "telegram message updates",
   live_trading: "live trading",
   kill_switch: "kill switch",
@@ -425,7 +424,7 @@ export function toggle(key: SwitchKey, overrides: Partial<SwitchView> = {}): Swi
 
 export function telegramView(overrides: Partial<TelegramView> = {}): TelegramView {
   return {
-    master: false,
+    console_master: true,
     operator_configured: true,
     code_enrolled: false,
     ...overrides,

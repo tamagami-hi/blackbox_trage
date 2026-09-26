@@ -199,7 +199,7 @@ async fn handle(
     let Some(text) = message.text else {
         return;
     };
-    match gate::decide(authority, sender, &text, state.telegram_standing()) {
+    match gate::decide(authority, sender, &text) {
         Verdict::Silent => {}
         Verdict::Ignore(stranger) => state.note(EventKind::Problem, ignored(stranger, sender)),
         Verdict::Reply(answer) => reply(channel, &answer).await,
@@ -290,9 +290,9 @@ async fn switch(state: &EngineState, switch: Switch, value: bool) -> String {
 
 async fn master(state: &EngineState, master: bool) -> String {
     let name = if master { "master" } else { "spectator" };
-    match state.telegram_master_set(master).await {
-        Ok(true) => format!("done: telegram is {name}"),
-        Ok(false) => format!("telegram was already {name}"),
+    match state.console_master_set(master).await {
+        Ok(true) => format!("done: the website is {name}"),
+        Ok(false) => format!("the website was already {name}"),
         Err(reason) => format!("refused: {reason}"),
     }
 }
@@ -325,7 +325,6 @@ async fn perform(state: &EngineState, request: Request) -> String {
         Action::EngineOff => switch(state, Switch::EngineRun, false).await,
         Action::Kill => switch(state, Switch::Kill, true).await,
         Action::Unkill => switch(state, Switch::Kill, false).await,
-        Action::ControlOff => switch(state, Switch::TelegramControl, false).await,
         Action::Activate => activation(state, request.target, false).await,
         Action::Deactivate => activation(state, request.target, true).await,
     }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../api/client";
 import { Hint } from "../components/Hint";
-import { useEngine } from "../stores/engine";
+import { useEngine, useSpectator } from "../stores/engine";
 import type { SwitchKey, SwitchView } from "../types/api";
 
 const DANGEROUS = new Set<SwitchKey>(["live_trading", "kill_switch"]);
@@ -21,8 +21,9 @@ function Row({
   busy: boolean;
   onToggle: (entry: SwitchView) => void;
 }) {
+  const spectator = useSpectator();
   const stranded = !entry.available && (entry.deactivated || !entry.value);
-  const disabled = busy || stranded;
+  const disabled = busy || stranded || spectator;
   return (
     <div className="switch">
       <span className="switch-name">

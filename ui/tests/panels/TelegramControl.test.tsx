@@ -17,17 +17,40 @@ describe("telegram control on the console", () => {
     vi.restoreAllMocks();
   });
 
-  it("shows who holds control as a label, never as a control", () => {
+  it("shows the website mode as a label, never as a control", () => {
     act(() => {
-      useEngine.setState({ snapshot: snapshot({ telegram: telegramView({ master: true }) }) });
+      useEngine.setState({ snapshot: snapshot() });
     });
     render(<ControlSwitches />);
 
-    expect(screen.getByLabelText("telegram standing").textContent).toBe("telegram: master");
+    expect(screen.getByLabelText("website mode").textContent).toBe(
+      "website: master, set from Telegram",
+    );
     expect(
       screen.queryByRole("button", { name: /master|spectator/ }),
       "master and spectator are switched from Telegram only",
     ).toBeNull();
+    expect(screen.queryByLabelText(/telegram control/)).toBeNull();
+  });
+
+  it("in spectator the website shows every switch but none of them can be pressed", () => {
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          telegram: telegramView({ console_master: false }),
+          switches: [
+            toggle("live_trading", { value: true, available: true }),
+            toggle("kill_switch", { value: false, available: true }),
+          ],
+        }),
+      });
+    });
+    render(<ControlSwitches />);
+
+    expect(screen.getByLabelText("website mode").textContent).toContain("spectator");
+    expect(screen.getByLabelText("live trading on")).toBeDisabled();
+    expect(screen.getByLabelText("kill switch off")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "show authenticator QR once" })).toBeDisabled();
   });
 
   it("shows the enrolment QR and key once, and hides them for good when dismissed", async () => {
