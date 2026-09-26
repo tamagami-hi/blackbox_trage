@@ -114,6 +114,22 @@ collector may deliver them late.
 - **A trade notice held for retry** isn't sent, because a message about Telegram failing
   would travel by Telegram. The Limits panel shows the failure instead.
 
+## 4a. Replies to commands (inbound, 2026-09-26)
+
+Replies go through the same pacer as notices. Unlike notices, they are sent whether or not
+`telegram_updates` is on, because they answer the operator. Nothing is ever sent to a stranger:
+a message from another chat or another user is only written to the activity journal. The
+texts:
+
+- `done: <switch> is on|off`, `done: telegram is master|spectator`, `done: <switch> is
+  activated|deactivated`, or `… was already …` when nothing changed.
+- `refused: <reason>`, where the reason is exactly what `switch_set` gives the console.
+- The spectator and control-off refusals are the constants in `inbound/gate.rs`. The code
+  refusals come from `Refusal::reason` in `inbound/code.rs`.
+- `/status`: engine run, live trading, kill switch, auto start, telegram standing, open boxes
+  live and paper, deactivated switches, run state and feed age.
+- Problem notices: the code lockout, and another process polling the same bot (409).
+
 ## 5. What only a live run can settle
 
 These are for the operator's local agent, with the real bot and group:

@@ -159,6 +159,11 @@ pub(crate) async fn run() -> Result<()> {
         async move { crate::collector::task::run(engine).await }
     }));
 
+    drop(tokio::spawn({
+        let engine = engine.clone();
+        async move { crate::telegram::inbound::run(engine).await }
+    }));
+
     tokio::select! {
         joined = serving => {
             joined?.context("HTTP server stopped")?;

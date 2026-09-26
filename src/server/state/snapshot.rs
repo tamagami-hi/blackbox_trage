@@ -53,6 +53,7 @@ pub(crate) struct Snapshot {
     pub(crate) market: Option<MarketView>,
     pub(crate) metrics: Option<MetricsView>,
     pub(crate) switches: Vec<SwitchView>,
+    pub(crate) telegram: super::telegram::TelegramView,
     pub(crate) storage: StorageView,
     pub(crate) runtime: RuntimeView,
     #[serde(skip)]
@@ -94,6 +95,7 @@ impl Snapshot {
             market: None,
             metrics: None,
             switches: Vec::new(),
+            telegram: super::telegram::TelegramView::default(),
             storage: StorageView {
                 activity_journal: false,
                 database: Health::Disabled,
@@ -173,6 +175,7 @@ impl Snapshot {
         });
         self.feed.market_data.age(now_ms);
         self.switches = control::view(&self.settings, &environment());
+        self.telegram = super::telegram::TelegramView::current(self.settings.telegram_master);
         let (status, detail) = trading_stage(self);
         self.pipeline.trading(status, &detail);
     }

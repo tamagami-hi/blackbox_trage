@@ -113,6 +113,9 @@ impl EngineState {
         if let Some(reason) = control::refusal(switch, &environment, value) {
             return Err(reason);
         }
+        if let Some(reason) = control::deactivation_refusal(&settings, switch, value) {
+            return Err(reason);
+        }
 
         let updated = settings.switched(switch, value, today());
         self.persist(
@@ -134,6 +137,13 @@ impl EngineState {
 
     pub(crate) async fn engine_run_set(&self, value: bool, why: &str) {
         let settings = self.sender.borrow().settings;
+        if let Some(reason) = control::deactivation_refusal(&settings, Switch::EngineRun, value) {
+            self.note(
+                EventKind::Problem,
+                format!("the engine was not started {why}: {reason}"),
+            );
+            return;
+        }
         let updated = settings.switched(Switch::EngineRun, value, today());
         if updated == settings {
             self.publish_authority();
@@ -199,7 +209,11 @@ impl EngineState {
         self.control_signal.notify_one();
     }
 
-    async fn persist(&self, updated: Settings, announcement: String) -> Result<(), String> {
+    pub(super) async fn persist(
+        &self,
+        updated: Settings,
+        announcement: String,
+    ) -> Result<(), String> {
         let persisted =
             tokio::task::spawn_blocking(move || control::save(&control::path(), &updated)).await;
         match persisted {

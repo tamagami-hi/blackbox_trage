@@ -1,0 +1,41 @@
+.switch-lock {
+  margin-left: 0.5rem;
+  padding: 0 0.35rem;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+  font-size: var(--fs-micro);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.telegram-control {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule);
+}
+
+.telegram-standing {
+  margin: 0;
+  font-variant: small-caps;
+}
+
+.telegram-enrolment {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.telegram-enrolment img {
+  width: 240px;
+  height: 240px;
+  background: #fff;
+  padding: 8px;
+}
+
+.telegram-key code {
+  word-break: break-all;
+}

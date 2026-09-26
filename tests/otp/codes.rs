@@ -81,3 +81,32 @@ fn base32_refuses_input_that_is_not_base32() {
     );
     assert!(decode_base32("====").is_err());
 }
+
+#[test]
+fn base32_encoding_round_trips_and_matches_the_rfc_4648_vectors() {
+    assert_eq!(
+        encode_base32(RFC_SECRET),
+        "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    );
+    assert_eq!(encode_base32(b"abc"), "MFRGG");
+    assert_eq!(encode_base32(b"f"), "MY");
+    assert_eq!(encode_base32(b"fooba"), "MZXW6YTB");
+    let seed: Vec<u8> = (0u8..20)
+        .map(|at| at.wrapping_mul(37).wrapping_add(11))
+        .collect();
+    assert_eq!(
+        decode_base32(&encode_base32(&seed)).unwrap(),
+        seed,
+        "a seed shown to an authenticator must decode back to the bytes the engine verifies with"
+    );
+}
+
+#[test]
+fn a_step_code_equals_the_code_at_any_second_inside_that_step() {
+    let at = 1_111_111_109;
+    assert_eq!(
+        code_for_step(RFC_SECRET, step_of(at)),
+        code_at(RFC_SECRET, at)
+    );
+    assert_eq!(code_for_step(RFC_SECRET, step_of(at)), "081804");
+}

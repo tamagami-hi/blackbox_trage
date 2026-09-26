@@ -21,11 +21,13 @@ function Row({
   busy: boolean;
   onToggle: (entry: SwitchView) => void;
 }) {
-  const disabled = busy || (!entry.available && !entry.value);
+  const stranded = !entry.available && (entry.deactivated || !entry.value);
+  const disabled = busy || stranded;
   return (
     <div className="switch">
       <span className="switch-name">
         <span>{entry.label}</span>
+        {entry.deactivated ? <span className="switch-lock">deactivated</span> : null}
       </span>
       <Hint label={entry.label} text={helpOf(entry)} />
       <button

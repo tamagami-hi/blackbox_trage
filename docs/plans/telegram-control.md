@@ -1,6 +1,6 @@
 # Telegram control: inbound commands, master and spectator, TOTP-gated commands
 
-Decided by the operator on 2026-09-26. Not built yet. This file is the contract for the build;
+Decided by the operator on 2026-09-26 and **built the same day** (see §6k of the handoff). This file is the contract;
 where it and the code disagree after the build, fix whichever is wrong and say so in the commit.
 
 ## 1. The operator's decisions
@@ -11,6 +11,7 @@ where it and the code disagree after the build, fix whichever is wrong and say s
 | 2 | Who may command | **Only the operator's own Telegram user id**, in the configured group. A new `.env` key `TELEGRAM_OPERATOR_ID`. Being a member of the group is not enough. |
 | 3 | Turning live trading on from Telegram | **A TOTP code from an authenticator app**, carried on the command itself. The same gate covers every high-priority command (§3). |
 | 4 | Where the TOTP seed comes from | A **new seed, only for Telegram commands**. `DHAN_TOTP_SECRET` is Dhan's second factor and is never reused: a code that can log in to Dhan must not also be able to arm live trading. The seed is shown to the operator once, as a QR code, to scan into any authenticator app. |
+| 6 | Activating and deactivating switches | **A Telegram-only layer on top of on/off.** Turning a switch on or off stays where it was: the console and Telegram both do it. `/deactivate <switch>` locks a switch for everyone, console included; only `/activate <switch> <code>` from Telegram releases it. The console shows the lock and has no way to lift it. |
 | 5 | Where master/spectator is switched | **Only from Telegram, only by `TELEGRAM_OPERATOR_ID`.** It has no switch on the console and no HTTP route can set it. It is not a `Switch`, so it never enters `switches::ORDER`, `SwitchList` or `POST /api/control/{switch}`. |
 
 **Assumption, recorded rather than asked.** The operator said the QR may be "displayed / sent
@@ -57,6 +58,8 @@ apply.
 | `/kill` | yes | no | `switch_set(Kill, true)` |
 | `/unkill <code>` | yes | **yes** | `switch_set(Kill, false)` |
 | `/control off` | no | no | turns `telegram_control` off and drops master |
+| `/deactivate <switch>` | yes | no | locks the switch; see §3a |
+| `/activate <switch> <code>` | yes | **yes** | releases the lock |
 
 The rule: anything that **adds risk** needs a code, and anything that **removes risk** never
 does. A stop must never be slowed by looking for a phone.
@@ -71,6 +74,24 @@ reset path writes it. The only other writer is the drop to spectator when the co
 `telegram_control` off. The console may show it **read-only**, as one label (`telegram: master`
 or `telegram: spectator`) beside the `telegram_control` switch, so the operator can see who
 holds control. It is a label, never an input. A test asserts that no route can change it.
+
+## 3a. Deactivation (decision 6)
+
+- `Settings.deactivated` is a bitmask with one explicit bit per switch, so reordering `ORDER`
+  never moves a lock. A file without it reads as nothing deactivated.
+- **Assumption, recorded rather than asked:** a deactivated switch still moves in its **safe
+  direction**. That is off for every switch except the kill switch, whose safe direction is on.
+  So a lock can never stop the operator stopping: deactivated live trading that is on can still
+  be turned off, and a deactivated kill switch can still be engaged.
+- `telegram_control` can never be deactivated. Locking it off would leave Telegram unable to
+  send `/activate`, and the console unable to turn it on: a lock with no key.
+- It is enforced in `switch_set`, the one path for the console and Telegram alike, and in
+  `engine_run_set`. So engine auto start's 09:15 edge does not start a deactivated engine; it
+  records why in the activity journal instead.
+- The switch view carries `deactivated`. The row is disabled when the only move left would add
+  risk, and it shows a `deactivated` tag.
+- Switch names in commands: the key (`live_trading`) or an alias: `engine`, `autostart`,
+  `login`, `updates`, `live`, `kill`.
 
 ## 4. TOTP
 
@@ -109,6 +130,10 @@ seed off any third-party page and keeps the UI dumb. It needs one online `cargo 
 - It goes through the Telegram pacer for its replies. `getUpdates` itself is not a sent message
   and does not count toward the 20-a-minute group cap.
 - No webhook. A webhook needs a public, unauthenticated path. Polling is outbound only.
+- **One bot per engine.** Telegram gives a bot's updates to one poller, and answers a second
+  with HTTP 409. The engine reports that once as a problem notice and backs off for 30 s. Two
+  engines on one bot would otherwise both obey every command, so `algo_engine_2` needs its own
+  `TELEGRAM_BOT_TOKEN`.
 - A network error backs off to 5 s and never touches trading.
 - The evaluator is untouched: the poller only calls `switch_set`.
 

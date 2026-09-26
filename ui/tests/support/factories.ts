@@ -13,6 +13,7 @@ import type {
   MarketView,
   SwitchKey,
   SwitchView,
+  TelegramView,
   Measurement,
   MetricsView,
   Pipeline,
@@ -416,7 +417,17 @@ export function toggle(key: SwitchKey, overrides: Partial<SwitchView> = {}): Swi
     description: `what ${SWITCH_LABELS[key]} does`,
     value: false,
     available: AVAILABLE.has(key),
+    deactivated: false,
     reason: "",
+    ...overrides,
+  };
+}
+
+export function telegramView(overrides: Partial<TelegramView> = {}): TelegramView {
+  return {
+    master: false,
+    operator_configured: true,
+    code_enrolled: false,
     ...overrides,
   };
 }
@@ -603,6 +614,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     market: market(),
     metrics: metrics(),
     switches: switches(),
+    telegram: telegramView(),
     storage: {
       activity_journal: true,
       database: "ready",

@@ -6,7 +6,8 @@ pub(crate) mod validation;
 
 pub(crate) use authority::{Authority, RunState};
 pub(crate) use switches::{
-    Environment, Settings, Switch, SwitchView, load, path, refusal, save, view,
+    Environment, ORDER, Settings, Switch, SwitchView, deactivation_refusal, load, path, refusal,
+    save, view,
 };
 
 #[cfg(test)]

@@ -76,8 +76,10 @@ impl Switch {
             }
             Self::TelegramControl => {
                 "Accepts inbound commands from the configured group, so the bot can change trade \
-                 configuration, report status, check the feed and hand over master control. The \
-                 group is the only authority; commands from anywhere else are ignored."
+                 configuration, report status, check the feed and hand over master control. \
+                 Only TELEGRAM_OPERATOR_ID in the configured group may command, and anything \
+                 that adds risk needs a code from the enrolled authenticator. This switch can \
+                 only be turned on here; turning it off returns Telegram to spectator."
             }
             Self::TelegramUpdates => {
                 "Sends outbound notifications for trades, feed telemetry and login failures. \
@@ -107,6 +109,43 @@ impl Switch {
     pub(crate) fn from_key(key: &str) -> Option<Self> {
         ORDER.iter().copied().find(|switch| switch.key() == key)
     }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "engine" => Some(Self::EngineRun),
+            "autostart" | "auto_start" => Some(Self::EngineAutoStart),
+            "login" => Some(Self::BrokerAutomatedLogin),
+            "control" => Some(Self::TelegramControl),
+            "updates" => Some(Self::TelegramUpdates),
+            "live" => Some(Self::LiveTrading),
+            "kill" => Some(Self::Kill),
+            other => Self::from_key(other),
+        }
+    }
+
+    pub(crate) const fn safe_value(self) -> bool {
+        matches!(self, Self::Kill)
+    }
+
+    pub(crate) const fn deactivatable(self) -> bool {
+        !matches!(self, Self::TelegramControl)
+    }
+
+    const fn bit(self) -> u8 {
+        match self {
+            Self::EngineRun => 1,
+            Self::EngineAutoStart => 1 << 1,
+            Self::BrokerAutomatedLogin => 1 << 2,
+            Self::TelegramControl => 1 << 3,
+            Self::TelegramUpdates => 1 << 4,
+            Self::LiveTrading => 1 << 5,
+            Self::Kill => 1 << 6,
+        }
+    }
+}
+
+const fn on_off(value: bool) -> &'static str {
+    if value { "on" } else { "off" }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -127,6 +166,10 @@ pub(crate) struct Settings {
     pub(crate) kill_switch: bool,
     #[serde(default)]
     pub(crate) engine_run_day: Option<i64>,
+    #[serde(default)]
+    pub(crate) telegram_master: bool,
+    #[serde(default)]
+    pub(crate) deactivated: u8,
 }
 
 const fn enabled() -> bool {
@@ -144,6 +187,8 @@ impl Default for Settings {
             live_trading: false,
             kill_switch: false,
             engine_run_day: None,
+            telegram_master: false,
+            deactivated: 0,
         }
     }
 }
@@ -179,6 +224,32 @@ impl Settings {
         if matches!(switch, Switch::EngineRun) {
             updated.engine_run_day = if value { Some(day) } else { None };
         }
+        if matches!(switch, Switch::TelegramControl) && !value {
+            updated.telegram_master = false;
+        }
+        updated
+    }
+
+    pub(crate) const fn is_deactivated(&self, switch: Switch) -> bool {
+        self.deactivated & switch.bit() != 0
+    }
+
+    pub(crate) const fn with_deactivated(self, switch: Switch, deactivated: bool) -> Self {
+        let mut updated = self;
+        if !switch.deactivatable() {
+            return updated;
+        }
+        updated.deactivated = if deactivated {
+            self.deactivated | switch.bit()
+        } else {
+            self.deactivated & !switch.bit()
+        };
+        updated
+    }
+
+    pub(crate) const fn with_telegram_master(self, master: bool) -> Self {
+        let mut updated = self;
+        updated.telegram_master = master && self.telegram_control;
         updated
     }
 
@@ -193,6 +264,8 @@ impl Settings {
 pub(crate) struct Environment {
     pub(crate) browser_configured: bool,
     pub(crate) telegram_configured: bool,
+    pub(crate) telegram_operator_configured: bool,
+    pub(crate) telegram_code_enrolled: bool,
     pub(crate) live_execution_built: bool,
 }
 
@@ -203,6 +276,7 @@ pub(crate) struct SwitchView {
     pub(crate) description: &'static str,
     pub(crate) value: bool,
     pub(crate) available: bool,
+    pub(crate) deactivated: bool,
     pub(crate) reason: String,
 }
 
@@ -216,9 +290,17 @@ pub(crate) fn availability(switch: Switch, environment: &Environment) -> (bool, 
             false,
             "TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are not both set".to_owned(),
         ),
-        Switch::TelegramControl => (
+        Switch::TelegramControl if !environment.telegram_configured => (
             false,
-            "inbound Telegram is not built; the notifier is outbound only".to_owned(),
+            "TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are not both set".to_owned(),
+        ),
+        Switch::TelegramControl if !environment.telegram_operator_configured => (
+            false,
+            "TELEGRAM_OPERATOR_ID is not set, so no one may command the engine".to_owned(),
+        ),
+        Switch::TelegramControl if !environment.telegram_code_enrolled => (
+            false,
+            "no authenticator is enrolled; show the enrolment QR on this page first".to_owned(),
         ),
         Switch::LiveTrading if !environment.live_execution_built => (
             false,
@@ -227,6 +309,21 @@ pub(crate) fn availability(switch: Switch, environment: &Environment) -> (bool, 
         ),
         _ => (true, String::new()),
     }
+}
+
+pub(crate) fn deactivation_refusal(
+    settings: &Settings,
+    switch: Switch,
+    wanted: bool,
+) -> Option<String> {
+    (settings.is_deactivated(switch) && wanted != switch.safe_value()).then(|| {
+        format!(
+            "{} is deactivated from Telegram; only /activate from the operator releases it, and \
+             turning it {} still works",
+            switch.label(),
+            on_off(switch.safe_value())
+        )
+    })
 }
 
 pub(crate) fn refusal(switch: Switch, environment: &Environment, wanted: bool) -> Option<String> {
@@ -240,12 +337,24 @@ pub(crate) fn view(settings: &Settings, environment: &Environment) -> Vec<Switch
         .copied()
         .map(|switch| {
             let (available, reason) = availability(switch, environment);
+            let value = settings.value(switch);
+            let deactivated = settings.is_deactivated(switch);
+            let (available, reason) = if deactivated && value == switch.safe_value() {
+                (
+                    false,
+                    "deactivated from Telegram; only /activate from the operator releases it"
+                        .to_owned(),
+                )
+            } else {
+                (available, reason)
+            };
             SwitchView {
                 key: switch.key(),
                 label: switch.label(),
                 description: switch.description(),
-                value: settings.value(switch),
+                value,
                 available,
+                deactivated,
                 reason,
             }
         })

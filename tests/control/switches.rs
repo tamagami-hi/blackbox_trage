@@ -4,6 +4,8 @@ fn everything_available() -> Environment {
     Environment {
         browser_configured: true,
         telegram_configured: true,
+        telegram_operator_configured: true,
+        telegram_code_enrolled: true,
         live_execution_built: true,
     }
 }
@@ -12,6 +14,8 @@ fn nothing_available() -> Environment {
     Environment {
         browser_configured: false,
         telegram_configured: false,
+        telegram_operator_configured: false,
+        telegram_code_enrolled: false,
         live_execution_built: false,
     }
 }
@@ -68,10 +72,152 @@ fn a_fresh_install_arms_nothing_but_still_runs_the_engine_it_always_ran() {
 }
 
 #[test]
-fn inbound_telegram_is_never_available_because_it_is_not_built() {
+fn telegram_control_needs_the_bot_the_operator_id_and_an_enrolled_authenticator() {
     let (available, reason) = availability(Switch::TelegramControl, &everything_available());
-    assert!(!available);
-    assert!(reason.contains("not built"), "{reason}");
+    assert!(available, "{reason}");
+
+    for (missing, expected) in [
+        ("bot", "TELEGRAM_BOT_TOKEN"),
+        ("operator", "TELEGRAM_OPERATOR_ID"),
+        ("code", "authenticator"),
+    ] {
+        let mut environment = everything_available();
+        match missing {
+            "bot" => environment.telegram_configured = false,
+            "operator" => environment.telegram_operator_configured = false,
+            _ => environment.telegram_code_enrolled = false,
+        }
+        let (available, reason) = availability(Switch::TelegramControl, &environment);
+        assert!(
+            !available,
+            "telegram control without the {missing} must be unavailable"
+        );
+        assert!(reason.contains(expected), "{missing}: {reason}");
+        assert!(
+            refusal(Switch::TelegramControl, &environment, false).is_none(),
+            "turning telegram control off is never refused"
+        );
+    }
+}
+
+#[test]
+fn telegram_master_is_not_a_switch_and_no_route_can_name_it() {
+    assert_eq!(Switch::from_key("telegram_master"), None);
+    assert_eq!(Switch::from_name("telegram_master"), None);
+    assert_eq!(Switch::from_name("master"), None);
+}
+
+#[test]
+fn master_is_held_only_while_telegram_control_is_on_and_drops_with_it() {
+    let off = Settings::default();
+    assert!(
+        !off.with_telegram_master(true).telegram_master,
+        "master cannot be taken while the console's outer gate is off"
+    );
+    let on = off.switched(Switch::TelegramControl, true, 1);
+    let master = on.with_telegram_master(true);
+    assert!(master.telegram_master);
+    assert!(
+        !master
+            .switched(Switch::TelegramControl, false, 1)
+            .telegram_master,
+        "turning telegram control off on the console returns telegram to spectator"
+    );
+    assert!(
+        master
+            .switched(Switch::LiveTrading, true, 1)
+            .telegram_master,
+        "other switches leave master alone"
+    );
+}
+
+#[test]
+fn a_deactivated_switch_refuses_only_its_risky_direction() {
+    let settings = Settings::default()
+        .with_deactivated(Switch::LiveTrading, true)
+        .with_deactivated(Switch::Kill, true)
+        .with_deactivated(Switch::EngineRun, true);
+    assert!(deactivation_refusal(&settings, Switch::LiveTrading, true).is_some());
+    assert!(deactivation_refusal(&settings, Switch::LiveTrading, false).is_none());
+    assert!(deactivation_refusal(&settings, Switch::EngineRun, true).is_some());
+    assert!(deactivation_refusal(&settings, Switch::EngineRun, false).is_none());
+    assert!(
+        deactivation_refusal(&settings, Switch::Kill, false).is_some(),
+        "releasing the kill switch adds risk"
+    );
+    assert!(
+        deactivation_refusal(&settings, Switch::Kill, true).is_none(),
+        "engaging the kill switch must never be blocked by a lock"
+    );
+    assert!(
+        deactivation_refusal(&settings, Switch::EngineAutoStart, true).is_none(),
+        "a switch that was not deactivated is untouched"
+    );
+}
+
+#[test]
+fn telegram_control_can_never_be_deactivated() {
+    let settings = Settings::default().with_deactivated(Switch::TelegramControl, true);
+    assert!(!settings.is_deactivated(Switch::TelegramControl));
+    assert_eq!(settings, Settings::default());
+}
+
+#[test]
+fn activation_releases_only_the_switch_it_names() {
+    let settings = Settings::default()
+        .with_deactivated(Switch::LiveTrading, true)
+        .with_deactivated(Switch::EngineRun, true)
+        .with_deactivated(Switch::LiveTrading, false);
+    assert!(!settings.is_deactivated(Switch::LiveTrading));
+    assert!(settings.is_deactivated(Switch::EngineRun));
+}
+
+#[test]
+fn the_console_shows_a_deactivated_switch_locked_unless_it_can_still_move_to_safety() {
+    let locked_off = Settings::default().with_deactivated(Switch::LiveTrading, true);
+    let row = |settings: &Settings, switch: Switch| {
+        view(settings, &everything_available())
+            .into_iter()
+            .find(|entry| entry.key == switch.key())
+            .unwrap()
+    };
+    let live = row(&locked_off, Switch::LiveTrading);
+    assert!(live.deactivated);
+    assert!(
+        !live.available,
+        "live trading off and deactivated has no allowed move"
+    );
+    assert!(live.reason.contains("deactivated"), "{}", live.reason);
+
+    let mut locked_on = locked_off;
+    locked_on.set(Switch::LiveTrading, true);
+    let live = row(&locked_on, Switch::LiveTrading);
+    assert!(live.deactivated);
+    assert!(
+        live.available,
+        "live trading on and deactivated can still be turned off"
+    );
+
+    let engine = row(&locked_off, Switch::EngineRun);
+    assert!(!engine.deactivated);
+}
+
+#[test]
+fn master_and_deactivations_survive_a_restart_and_old_files_read_as_neither() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("settings.json");
+    let settings = Settings::default()
+        .switched(Switch::TelegramControl, true, 1)
+        .with_telegram_master(true)
+        .with_deactivated(Switch::LiveTrading, true);
+    save(&path, &settings).unwrap();
+    let loaded = load(&path);
+    assert!(loaded.telegram_master);
+    assert!(loaded.is_deactivated(Switch::LiveTrading));
+
+    let old: Settings = serde_json::from_str(r#"{"telegram_control":true}"#).unwrap();
+    assert!(!old.telegram_master);
+    assert!(!old.is_deactivated(Switch::LiveTrading));
 }
 
 #[test]

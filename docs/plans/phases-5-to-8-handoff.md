@@ -1450,6 +1450,43 @@ What is built:
 Tradeoff: one quote a second serves every order kind, so a drain of ten boxes takes about ten
 seconds, and the entry path is a quote round trip slower.
 
+## 6k. Telegram control, 2026-09-26
+
+The operator asked for inbound Telegram: master and spectator, turning live trading on and off,
+and a Telegram-only way to activate and deactivate any switch. The contract is
+[telegram-control.md](telegram-control.md): the operator's six decisions, the order of the
+authority checks, the command table, TOTP and deactivation.
+
+- **Where it lives:**
+  - `src/telegram/inbound/`, split into `command` (parsing), `gate` (the pure authority
+    decision), `code` (TOTP window, replay and lockout), `seed` (the authenticator seed) and
+    `mod.rs` (the long poll);
+  - `src/server/state/telegram.rs`;
+  - `src/server/http/telegram.rs`;
+  - `ui/src/panels/TelegramControl.tsx`.
+- **Shared maths:** the TOTP maths moved to `src/otp.rs`, and `dhan_oauth/totp.rs` keeps only
+  its environment wrappers.
+- **One switch path:** every command reaches the switches through `switch_set`, the console's
+  own path. `telegram_master` is persisted in `Settings` and is deliberately not a `Switch`: no
+  route can set it.
+- **Tests:** each guard was checked by putting its bug back:
+  - the chat check, the user check, the spectator check and the control-off check;
+  - replay and lockout, and the ±1 step drift;
+  - the seed's verified-secret check and no-clobber enrolment;
+  - the parser's code-on-a-safe-command rule;
+  - the deactivation direction and the console row lock.
+
+  Every one failed its test. The no-clobber write first survived, because `enrol` checks for the
+  file before writing, so a direct race test was added.
+- **Real-engine check:** a throwaway engine returned the QR once with `no-store`, refused the
+  second enrolment, wrote the seed at mode 600, and answered `no switch named telegram_master`
+  to the switch route.
+- **Before first use:**
+  - set `TELEGRAM_OPERATOR_ID` in the VPS `.env`;
+  - enrol from the console;
+  - turn `telegram_control` on there;
+  - give `algo_engine_2` its own bot token.
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.
@@ -1540,6 +1577,13 @@ Violating any of these fails the pass regardless of test results.
   action by the operator.
 
 ## 10. Open, and honestly unresolved
+
+- **Telegram control has not met the real Bot API.** The poller, the backlog skip, the 409
+  report and the reply path were built from the Bot API reference and tested only through their
+  pure halves. The first live check:
+  - `/status` from the operator;
+  - a message from another member of the group, which must be ignored and journalled;
+  - `/master` with a code, then `/live on` with a code in paper hours, then `/live off`.
 
 Nothing below has been closed. Do not treat any of it as settled.
 

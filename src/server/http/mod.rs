@@ -2,6 +2,7 @@ mod execution;
 mod login;
 mod profiles;
 mod stream;
+mod telegram;
 mod trades;
 
 use std::net::SocketAddr;
@@ -26,6 +27,7 @@ use self::profiles::{
     api_control, api_profile_apply, api_profile_latest, api_profile_save, api_profiles,
 };
 use self::stream::{api_activity, api_state, api_stream, health, ready};
+use self::telegram::{api_telegram_enrol, api_telegram_enrol_reset};
 use self::trades::api_trades;
 use crate::dhan_api::dhan_oauth::callback;
 use crate::execution::postback;
@@ -68,6 +70,8 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
         .route("/api/dhan/login/automated", post(api_dhan_login_automated))
         .route("/api/dhan/login/cached", post(api_dhan_login_cached))
         .route("/api/control/{switch}", post(api_control))
+        .route("/api/telegram/enrol", post(api_telegram_enrol))
+        .route("/api/telegram/enrol/reset", post(api_telegram_enrol_reset))
         .route("/api/profiles", get(api_profiles))
         .route(
             "/api/profiles/{name}",

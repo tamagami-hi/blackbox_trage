@@ -8,6 +8,7 @@ pub(crate) mod profile_views;
 pub(crate) mod profiles;
 pub(crate) mod runtime;
 pub(crate) mod snapshot;
+pub(crate) mod telegram;
 pub(crate) mod telemetry;
 pub(crate) mod views;
 
@@ -248,6 +249,8 @@ pub(super) fn environment() -> Environment {
     Environment {
         browser_configured: crate::dhan_api::dhan_oauth::browser_configured(),
         telegram_configured: crate::telegram::Channel::is_configured(),
+        telegram_operator_configured: crate::telegram::inbound::operator_configured(),
+        telegram_code_enrolled: crate::telegram::inbound::seed::is_enrolled(),
         live_execution_built: true,
     }
 }

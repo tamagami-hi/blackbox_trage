@@ -187,7 +187,20 @@ export interface SwitchView {
   description: string;
   value: boolean;
   available: boolean;
+  deactivated: boolean;
   reason: string;
+}
+
+export interface TelegramView {
+  master: boolean;
+  operator_configured: boolean;
+  code_enrolled: boolean;
+}
+
+export interface TelegramEnrolment {
+  uri: string;
+  secret: string;
+  svg: string;
 }
 
 export type Capability = "built" | "not_built";
@@ -309,6 +322,7 @@ export interface Snapshot {
   market: MarketView | null;
   metrics: MetricsView | null;
   switches: SwitchView[];
+  telegram: TelegramView;
   storage: StorageView;
   runtime: RuntimeView;
   pipeline: Pipeline;

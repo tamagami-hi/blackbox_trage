@@ -7,6 +7,7 @@ import type {
   Snapshot,
   SwitchKey,
   SwitchView,
+  TelegramEnrolment,
   TradeDay,
 } from "../types/api";
 
@@ -45,6 +46,15 @@ export const api = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ value }),
     }),
+  enrolTelegram: () =>
+    request<{ enrolled: boolean; enrolment: TelegramEnrolment }>("/api/telegram/enrol", {
+      method: "POST",
+    }),
+  resetTelegram: () =>
+    request<{ enrolled: boolean; enrolment: TelegramEnrolment }>(
+      "/api/telegram/enrol/reset",
+      { method: "POST" },
+    ),
   profile: (name: string) =>
     request<{ name: string; profile: SavedProfile }>(
       `/api/profiles/${encodeURIComponent(name)}`,
