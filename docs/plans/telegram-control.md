@@ -11,6 +11,7 @@ where it and the code disagree after the build, fix whichever is wrong and say s
 | 2 | Who may command | **Only the operator's own Telegram user id**, in the configured group. A new `.env` key `TELEGRAM_OPERATOR_ID`. Being a member of the group is not enough. |
 | 3 | Turning live trading on from Telegram | **A TOTP code from an authenticator app**, carried on the command itself. The same gate covers every high-priority command (§3). |
 | 4 | Where the TOTP seed comes from | A **new seed, only for Telegram commands**. `DHAN_TOTP_SECRET` is Dhan's second factor and is never reused: a code that can log in to Dhan must not also be able to arm live trading. The seed is shown to the operator once, as a QR code, to scan into any authenticator app. |
+| 5 | Where master/spectator is switched | **Only from Telegram, only by `TELEGRAM_OPERATOR_ID`.** It has no switch on the console and no HTTP route can set it. It is not a `Switch`, so it never enters `switches::ORDER`, `SwitchList` or `POST /api/control/{switch}`. |
 
 **Assumption, recorded rather than asked.** The operator said the QR may be "displayed / sent
 via Telegram only once". The build shows it **on the console**, which already sits behind
@@ -62,8 +63,14 @@ does. A stop must never be slowed by looking for a phone.
 
 Master is persisted as a new `Settings` field, `telegram_master: bool`, which defaults to
 `false`. So the engine always starts in spectator unless it was left in master. Master drops to
-spectator whenever `telegram_control` goes off. Show it on the console beside the
-`telegram_control` switch.
+spectator whenever `telegram_control` goes off.
+
+**The console has no control for it (decision 5).** Only `/master <code>` and `/spectator` from
+`TELEGRAM_OPERATOR_ID` write it. It is not added to the `Switch` enum. No HTTP route, profile or
+reset path writes it. The only other writer is the drop to spectator when the console turns
+`telegram_control` off. The console may show it **read-only**, as one label (`telegram: master`
+or `telegram: spectator`) beside the `telegram_control` switch, so the operator can see who
+holds control. It is a label, never an input. A test asserts that no route can change it.
 
 ## 4. TOTP
 
@@ -115,6 +122,7 @@ seed off any third-party page and keeps the UI dumb. It needs one online `cargo 
 - The sixth failed code in ten minutes is locked out even when it is right.
 - `/live off` and `/kill` work in master with no code.
 - `telegram_control` off refuses everything except `/status`, and `/master` cannot bypass it.
+- No HTTP route changes `telegram_master`, and `Switch::from_key("telegram_master")` is `None`.
 - The enrol route returns the URI once and refuses the second call.
 - Parsing tolerates `/live@botname on 123456`: Telegram appends the bot name in groups.
 
@@ -122,8 +130,8 @@ seed off any third-party page and keeps the UI dumb. It needs one online `cargo 
 
 - `.env.example` at the root **and** `release_manager/stacks/algo_engine/.env.example` gain
   `TELEGRAM_OPERATOR_ID`. `export.sh` refuses a bundle when the two differ.
-- `telegram_master` goes through `Settings`, the switch view, `ui/src/types/*.ts` and
-  `ui/tests/support/factories.ts`.
+- `telegram_master` goes through `Settings`, the read-only state view, `ui/src/types/*.ts` and
+  `ui/tests/support/factories.ts`. It does **not** go through the switch view: it is not a switch.
 - Update the handoff (§6d and §10), row 8 of §0a in the plan, and `telegram-notices.md` for the
   reply texts.
 - No `#[allow]`; clippy `-D warnings`; no comments in `src/` or `ui/src/`.
