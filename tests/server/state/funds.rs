@@ -1,5 +1,5 @@
 use super::*;
-use crate::dhan_api::funds::Funds;
+use crate::dhan::funds::Funds;
 
 #[test]
 fn the_view_names_its_source_and_shows_the_broker_beside_the_authoritative_figure() {

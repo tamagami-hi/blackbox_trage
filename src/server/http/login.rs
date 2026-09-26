@@ -4,7 +4,7 @@ use axum::response::Response;
 
 use super::encoded;
 use crate::control::Switch;
-use crate::dhan_api::dhan_oauth::callback;
+use crate::dhan::dhan_oauth::callback;
 use crate::pipeline::Stage;
 use crate::server::state::{EngineState, EventKind, LoginDrive, Snapshot};
 

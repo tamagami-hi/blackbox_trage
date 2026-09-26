@@ -21,9 +21,9 @@ use std::sync::atomic::AtomicU8;
 
 use tokio::sync::{Notify, watch};
 
+use crate::box_arbitrage::execution::line::CommandLine;
 use crate::control::revisions::{self};
 use crate::control::{self, Authority, Environment, Switch};
-use crate::execution::line::CommandLine;
 use crate::market::calendar::Holidays;
 use crate::market::session::{self, MarketState};
 use crate::market::{calendar, clock};
@@ -56,7 +56,7 @@ pub(crate) struct EngineState {
     execution_commands: Arc<std::sync::Mutex<Option<CommandLine>>>,
     missed: Arc<std::sync::Mutex<missed::Seen>>,
     opportunities: Arc<std::sync::Mutex<opportunities::Ledger>>,
-    margin_table: Arc<watch::Sender<Arc<crate::margin::table::MarginTable>>>,
+    margin_table: Arc<watch::Sender<Arc<crate::box_arbitrage::margin::table::MarginTable>>>,
 }
 
 pub(crate) fn now_millis() -> i64 {
@@ -65,7 +65,7 @@ pub(crate) fn now_millis() -> i64 {
         .map_or(0, |elapsed| elapsed.as_millis() as i64)
 }
 
-pub(super) use crate::strategy::money::format_units as rupee_string;
+pub(super) use crate::common::money::format_units as rupee_string;
 
 impl EngineState {
     pub(crate) fn new() -> Self {
@@ -120,7 +120,7 @@ impl EngineState {
 
     pub(crate) fn margin_table(
         &self,
-    ) -> Arc<watch::Sender<Arc<crate::margin::table::MarginTable>>> {
+    ) -> Arc<watch::Sender<Arc<crate::box_arbitrage::margin::table::MarginTable>>> {
         Arc::clone(&self.margin_table)
     }
 
@@ -247,7 +247,7 @@ impl EngineState {
 
 pub(super) fn environment() -> Environment {
     Environment {
-        browser_configured: crate::dhan_api::dhan_oauth::browser_configured(),
+        browser_configured: crate::dhan::dhan_oauth::browser_configured(),
         telegram_configured: crate::telegram::Channel::is_configured(),
         live_execution_built: true,
     }

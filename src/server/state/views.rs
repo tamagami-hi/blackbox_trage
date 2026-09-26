@@ -1,6 +1,7 @@
 use serde::Serialize;
 
-use crate::dhan_api::instruments::{Catalog, MAX_CONNECTIONS, MAX_PER_CONNECTION};
+use crate::box_arbitrage::universe::Catalog;
+use crate::dhan::instruments::{MAX_CONNECTIONS, MAX_PER_CONNECTION};
 use crate::market::session::MarketState;
 use crate::market_data::{Coverage, Staleness};
 use crate::storage::activity::Severity;

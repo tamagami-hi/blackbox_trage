@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { LinkStatus } from "./components/LinkStatus";
 import { EngineMasterControl } from "./pages/EngineMasterControl";
-import { TradeControls } from "./pages/TradeControls";
-import { TradeTelemetry } from "./pages/TradeTelemetry";
+import { TradeControls } from "./box_arbitrage/pages/TradeControls";
+import { TradeTelemetry } from "./box_arbitrage/pages/TradeTelemetry";
 import { closeStream, useEngine, useSpectator } from "./stores/engine";
 
 const PAGES = [

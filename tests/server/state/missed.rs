@@ -1,5 +1,5 @@
 use super::*;
-use crate::strategy::money::Money;
+use crate::common::money::Money;
 
 fn missed(box_id: &str) -> MissedBox {
     MissedBox {

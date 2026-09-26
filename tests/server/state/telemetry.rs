@@ -1,6 +1,6 @@
 use super::*;
+use crate::box_arbitrage::margin::budget::{Ledger, effective};
 use crate::control::profiles::{MarginSettings, MarginSource};
-use crate::margin::budget::{Ledger, effective};
 
 fn budget() -> Budget {
     effective(
@@ -91,7 +91,7 @@ fn a_margin_round_trip_lands_in_its_own_row() {
 fn the_missed_count_follows_the_day_and_forgets_at_the_reset() {
     let engine = EngineState::new();
     let outcome = Evaluation {
-        missed: vec![crate::watcher::evaluator::MissedBox {
+        missed: vec![crate::box_arbitrage::watcher::evaluator::MissedBox {
             box_id: "NIFTY|2026-10-29|2400000000|2450000000|long".to_owned(),
             touch_net: Money::from_rupees(310),
             depth_net: Some(Money::from_rupees(-40)),
@@ -141,10 +141,12 @@ fn both_end_to_end_rows_land_in_their_own_rings() {
         budget(),
         None,
     );
-    engine.execution_progress(&crate::execution::executioner::ExecutionReport {
-        established: vec![41_000],
-        ..crate::execution::executioner::ExecutionReport::default()
-    });
+    engine.execution_progress(
+        &crate::box_arbitrage::execution::executioner::ExecutionReport {
+            established: vec![41_000],
+            ..crate::box_arbitrage::execution::executioner::ExecutionReport::default()
+        },
+    );
 
     let view = engine.snapshot().latency.view();
     assert_eq!(view.tick_to_signal.samples, 2);

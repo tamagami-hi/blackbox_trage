@@ -1,0 +1,190 @@
+use std::sync::Arc;
+
+use crate::box_arbitrage::execution::orders::ExitBasis;
+use crate::box_arbitrage::strategy::box_math::{
+    BOX_LEGS, ClosingLeg, ExitPolicy, ExitReason, Forced, LegQuote, OpenBox, evaluate_exit,
+    plan_exit,
+};
+use crate::box_arbitrage::strategy::thresholds::PerUnit;
+use crate::common::fees::RateCard;
+use crate::common::money::Money;
+use crate::dhan::feed_packets::Depth;
+use crate::market_data::snapshot::EvaluationSnapshot;
+
+#[derive(Clone, Debug)]
+pub(crate) struct MonitoredBox {
+    pub(crate) intent: Arc<str>,
+    pub(crate) position: OpenBox,
+    pub(crate) legs: [usize; BOX_LEGS],
+    pub(crate) security_ids: [i32; BOX_LEGS],
+    pub(crate) expiring: bool,
+    pub(crate) expires_today: bool,
+    pub(crate) stock_option: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum DrainScope {
+    Nothing,
+    ExpiringToday,
+    Everything,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct ExitSignal {
+    pub(crate) intent: Arc<str>,
+    pub(crate) reason: ExitReason,
+    pub(crate) forced: bool,
+    pub(crate) net_pnl: Money,
+    pub(crate) realisable_net: Money,
+    pub(crate) remaining_edge: Money,
+    pub(crate) closing_credit: Money,
+    pub(crate) exit_charge_estimate: Money,
+    pub(crate) closing: [ClosingLeg; BOX_LEGS],
+    pub(crate) quotes: [Depth; BOX_LEGS],
+    pub(crate) security_ids: [i32; BOX_LEGS],
+    pub(crate) tick_units: [i64; BOX_LEGS],
+    pub(crate) stock_option: bool,
+    pub(crate) basis: ExitBasis,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct MonitorCounts {
+    pub(crate) monitored: usize,
+    pub(crate) unpriced: usize,
+    pub(crate) converged: usize,
+    pub(crate) captured: usize,
+    pub(crate) expiry: usize,
+    pub(crate) drained: usize,
+    pub(crate) carried: usize,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct MonitorOutcome {
+    pub(crate) counts: MonitorCounts,
+    pub(crate) signals: Vec<ExitSignal>,
+}
+
+pub(crate) fn monitor(
+    snapshot: &EvaluationSnapshot,
+    positions: &[MonitoredBox],
+    policy: &ExitPolicy,
+    per_unit: &PerUnit,
+    card: &RateCard,
+    scope: DrainScope,
+) -> MonitorOutcome {
+    let mut outcome = MonitorOutcome::default();
+    outcome.counts.monitored = positions.len();
+
+    for held in positions {
+        let Some(legs) = leg_quotes(snapshot, held.legs) else {
+            outcome.counts.unpriced += 1;
+            continue;
+        };
+        let Ok(closing) = plan_exit(&held.position, &legs, card) else {
+            outcome.counts.unpriced += 1;
+            continue;
+        };
+        let forced = match scope {
+            DrainScope::Everything => Forced::Drain,
+            DrainScope::ExpiringToday if held.expires_today => Forced::Drain,
+            DrainScope::ExpiringToday => {
+                outcome.counts.carried += 1;
+                Forced::No
+            }
+            DrainScope::Nothing => Forced::No,
+        };
+        let forced = if held.expiring && forced == Forced::No {
+            Forced::ExpirySafety
+        } else {
+            forced
+        };
+        let Some(policy) = per_unit.exit(policy, held.position.quantity) else {
+            outcome.counts.unpriced += 1;
+            continue;
+        };
+        let Ok(economics) = evaluate_exit(&held.position, &closing, &policy, forced) else {
+            outcome.counts.unpriced += 1;
+            continue;
+        };
+        let Some(reason) = economics.reason else {
+            continue;
+        };
+        match reason {
+            ExitReason::EdgeConverged => outcome.counts.converged += 1,
+            ExitReason::ProfitCapture => outcome.counts.captured += 1,
+            ExitReason::ExpirySafety => outcome.counts.expiry += 1,
+            ExitReason::Drain => outcome.counts.drained += 1,
+        }
+        outcome.signals.push(ExitSignal {
+            intent: Arc::clone(&held.intent),
+            reason,
+            forced: forced != Forced::No,
+            net_pnl: economics.net_pnl,
+            realisable_net: economics.realisable_net,
+            remaining_edge: economics.remaining_edge,
+            closing_credit: economics.closing_credit,
+            exit_charge_estimate: economics.exit_charge_estimate,
+            closing,
+            quotes: std::array::from_fn(|at| legs[at].depth),
+            security_ids: held.security_ids,
+            tick_units: std::array::from_fn(|at| legs[at].terms.tick_size_units),
+            stock_option: held.stock_option,
+            basis: ExitBasis {
+                position: held.position,
+                policy,
+                forced,
+                terms: std::array::from_fn(|at| legs[at].terms),
+                generation: snapshot.generation,
+                book_revisions: held.legs.map(|at| {
+                    snapshot
+                        .contract(at)
+                        .map_or(0, |contract| contract.book_revision)
+                }),
+            },
+        });
+    }
+
+    outcome
+}
+
+fn leg_quotes(
+    snapshot: &EvaluationSnapshot,
+    legs: [usize; BOX_LEGS],
+) -> Option<[LegQuote; BOX_LEGS]> {
+    let quote = |at: usize| {
+        snapshot.contract(at).and_then(|contract| {
+            contract.book_live.then_some(LegQuote {
+                depth: contract.depth,
+                terms: contract.terms,
+            })
+        })
+    };
+    Some([
+        quote(legs[0])?,
+        quote(legs[1])?,
+        quote(legs[2])?,
+        quote(legs[3])?,
+    ])
+}
+
+pub(crate) fn locate(
+    snapshot: &EvaluationSnapshot,
+    wanted: [i32; BOX_LEGS],
+) -> Option<[usize; BOX_LEGS]> {
+    let mut found = [usize::MAX; BOX_LEGS];
+    for (at, contract) in snapshot.contracts.iter().enumerate() {
+        for (leg, id) in wanted.iter().enumerate() {
+            if contract.security_id == *id {
+                found[leg] = at;
+            }
+        }
+    }
+    if found.contains(&usize::MAX) {
+        return None;
+    }
+    Some(found)
+}
+
+#[cfg(test)]
+#[path = "../../../tests/box_arbitrage/watcher/monitor.rs"]
+mod tests;

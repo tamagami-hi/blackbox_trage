@@ -1,9 +1,9 @@
+mod box_arbitrage;
 mod collector;
+mod common;
 mod config;
 mod control;
-mod dhan_api;
-mod execution;
-mod margin;
+mod dhan;
 mod market;
 mod market_data;
 mod metrics;
@@ -11,9 +11,7 @@ mod otp;
 mod pipeline;
 mod server;
 mod storage;
-mod strategy;
 mod telegram;
-mod watcher;
 
 use anyhow::Result;
 
@@ -28,9 +26,9 @@ async fn main() -> Result<()> {
         Some("--dhan-login") => server::login_only().await,
         Some("--catalog") => server::catalog_only().await,
         Some("--totp") => print_totp(),
-        Some("--box-math") => strategy::report::print(),
-        Some("--box-scan") => watcher::bench::run(),
-        Some("--paper-box") => execution::report::run().await,
+        Some("--box-math") => box_arbitrage::strategy::report::print(),
+        Some("--box-scan") => box_arbitrage::watcher::bench::run(),
+        Some("--paper-box") => box_arbitrage::execution::report::run().await,
         Some("--order-reads") => server::order_reads_only().await,
         Some("--order-stream") => server::order_stream_only().await,
         _ => server::run().await,
@@ -38,7 +36,7 @@ async fn main() -> Result<()> {
 }
 
 fn print_totp() -> Result<()> {
-    let (code, remaining) = dhan_api::dhan_oauth::totp::current_code()?;
+    let (code, remaining) = dhan::dhan_oauth::totp::current_code()?;
     println!("{code}  valid for another {remaining}s");
     Ok(())
 }

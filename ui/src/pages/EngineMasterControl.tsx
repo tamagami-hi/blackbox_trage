@@ -5,9 +5,9 @@ import { FeedTelemetry } from "../panels/FeedTelemetry";
 import { LatencyUniverse } from "../panels/LatencyUniverse";
 import { Limits } from "../panels/Limits";
 import { LivePipeline } from "../panels/LivePipeline";
-import { LoginPanel } from "../panels/LoginPanel";
+import { LoginPanel } from "../dhan/LoginPanel";
 import { SubscriptionTelemetry } from "../panels/SubscriptionTelemetry";
-import { TradingEngine } from "../panels/TradingEngine";
+import { TradingEngine } from "../box_arbitrage/panels/TradingEngine";
 
 export function EngineMasterControl() {
   return (

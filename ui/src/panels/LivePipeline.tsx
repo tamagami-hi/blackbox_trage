@@ -1,9 +1,9 @@
 import { memo } from "react";
 import { Panel } from "../components/Panel";
 import { Pill } from "../components/Pill";
-import { Flowchart } from "../flowchart/Flowchart";
+import { Flowchart } from "../box_arbitrage/flowchart/Flowchart";
 import { useEngine } from "../stores/engine";
-import { armed } from "./TradingEngine";
+import { armed } from "../box_arbitrage/panels/TradingEngine";
 
 export const LivePipeline = memo(function LivePipeline() {
   const stages = useEngine((store) => store.snapshot?.pipeline.stages ?? null);

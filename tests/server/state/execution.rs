@@ -1,7 +1,7 @@
 use super::*;
 
-use crate::execution::recovery::HeldBox;
-use crate::strategy::money::Money;
+use crate::box_arbitrage::execution::recovery::HeldBox;
+use crate::common::money::Money;
 
 fn held(intent: &str) -> HeldBox {
     HeldBox {

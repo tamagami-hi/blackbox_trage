@@ -1,8 +1,8 @@
 use std::collections::{BTreeSet, HashMap};
 
-use crate::dhan_api::feed_packets::{Frame, Packet, Payload};
-use crate::dhan_api::instruments::master::OptionType;
-use crate::dhan_api::instruments::subscription::Subscription;
+use crate::dhan::feed_packets::{Frame, Packet, Payload};
+use crate::dhan::instruments::master::OptionType;
+use crate::dhan::instruments::subscription::Subscription;
 
 use super::contract::{ContractState, Stamp, UnderlyingState};
 use super::coverage::{Coverage, SecondTally, Staleness};

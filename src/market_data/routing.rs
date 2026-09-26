@@ -1,5 +1,5 @@
-use crate::dhan_api::instruments::master::OptionType;
-use crate::dhan_api::instruments::segments::ExchangeSegment;
+use crate::dhan::instruments::master::OptionType;
+use crate::dhan::instruments::segments::ExchangeSegment;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) struct Route {
@@ -23,4 +23,4 @@ pub(super) enum Location {
     },
 }
 
-pub(super) use crate::dhan_api::instruments::master::security_id_of as wire_id;
+pub(super) use crate::dhan::instruments::master::security_id_of as wire_id;

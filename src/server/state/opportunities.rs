@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use crate::strategy::money::{Money, format_rupees, format_units};
-use crate::watcher::evaluator::Detection;
+use crate::box_arbitrage::watcher::evaluator::Detection;
+use crate::common::money::{Money, format_rupees, format_units};
 
 pub(crate) const PUBLISHED_OPPORTUNITIES: usize = 50;
 

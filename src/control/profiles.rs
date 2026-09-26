@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::strategy::fees::{PUBLISHED_TARIFFS, Tariffs};
+use crate::common::fees::{PUBLISHED_TARIFFS, Tariffs};
 
 pub(crate) use super::validation::{Invalid, validate, validate_name};
 

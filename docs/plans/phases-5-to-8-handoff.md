@@ -1530,6 +1530,59 @@ Three follow-ups from the operator on 2026-09-26:
 The live box had **no saved profiles** on 2026-09-26: they were on the EC2 disk. A profile has
 to be created again there.
 
+## 6o. Layout for more algorithms, 2026-09-26
+
+The operator is adding more algorithms to this repository, so the modules were sorted by what
+they belong to. This was a move only: no behaviour changed. 203 Rust files and 48 console files
+were moved with `git mv`. Every `#[path]`, test `include_str!` and relative import was
+recomputed from where each file actually is, not by counting `../`. Both source-reading guards
+follow the new paths: the no-broker-client scan and the evaluator purity check.
+
+| Before | After |
+|---|---|
+| `src/dhan_api/` | `src/dhan/` |
+| `src/margin/provider.rs` (the `/margincalculator/multi` client) | `src/dhan/margin_calculator.rs` |
+| `src/strategy/{money,fees,depth}.rs` | `src/common/` |
+| `src/strategy/`, `watcher/`, `execution/`, `margin/` | `src/box_arbitrage/…` |
+| `src/collector/` | unchanged: shared, because it saves trade telemetry and sends notices for every algorithm |
+| `src/dhan_api/instruments/{band,master_list}.rs`, the catalog half of `subscription.rs`, `src/server/engine/universe.rs` | `src/box_arbitrage/universe/{band,master_list,catalog,load}.rs`: security selection is per algorithm |
+| `src/dhan_api/instruments/subscription.rs` | keeps only `Subscription`, `Pool` and the feed's per-message and per-connection limits |
+| `tests/…` | mirrors the same moves |
+| `ui/src/pages/Trade{Controls,Telemetry}.tsx` | `ui/src/box_arbitrage/pages/` |
+| `ui/src/panels/controls/` | `ui/src/box_arbitrage/controls/` |
+| `ui/src/panels/trades/` | `ui/src/box_arbitrage/telemetry/` |
+| `ui/src/flowchart/` | `ui/src/box_arbitrage/flowchart/` |
+| `ui/src/panels/{BudgetLedger,TradingEngine}.tsx` | `ui/src/box_arbitrage/panels/` |
+| `ui/src/stores/{profile,starter}.ts`, `ui/src/types/{evaluation,execution,profile,runtime,trades}.ts` | `ui/src/box_arbitrage/{stores,types}/` |
+| `ui/src/panels/LoginPanel.tsx` | `ui/src/dhan/` |
+| `ui/src/panels/TelegramControl.tsx` | `ui/src/telegram/` |
+
+**Shared on purpose:**
+- `collector/`, `control/`, `market/`, `market_data/`, `metrics/`, `storage/`, `server/`,
+  `pipeline.rs`, `otp.rs`;
+- `CollectorView` moved to `ui/src/types/collector.ts`.
+
+Dhan keeps its API, orders, login (`dhan_oauth/`), and instrument download and parse
+(`instrument_dl.rs`, `instruments/master.rs`, `segments.rs`, `spot.rs`), as the operator asked.
+
+`--catalog` was run against the live instrument master of 2026-09-26 on the new layout. It
+parsed 113,396 option contracts and selected 5 indices and 210 stocks: 4,945 instruments in 51
+messages over 1 connection.
+- in the console: `App`, the API client, `components/`, the engine store, `types/api.ts`, the
+  Engine Master Control page, and its generic panels;
+- CSS stays under `ui/src/styles/` by convention.
+
+**Links still crossing the new lines, to be settled with the operator:**
+- `src/dhan/` uses box types: `box_math` (`Role`, `BOX_LEGS`, `Direction`) in the order desk,
+  the margin calculator and the feed. A second algorithm would want the Dhan layer to speak in
+  legs, not boxes.
+- `control/profiles.rs`, `revisions.rs` and `validation.rs` hold the box profile schema but sit
+  in shared `control/`.
+- `server/state/` and `server/http/` carry box-specific views and routes: execution,
+  opportunities, missed, trades and the runtime nodes.
+- `server/engine/` orchestrates the box pipeline.
+- In the console, `types/api.ts` re-exports the box types and `Snapshot` carries box views.
+
 ## 6l. Login retries, the sidecar's leftovers, and a notice per failure, 2026-09-26
 
 The operator asked for three things: a gap between failed TOTP logins, the sidecar left clean

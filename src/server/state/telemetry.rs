@@ -1,15 +1,15 @@
-use crate::margin::admission::Blocked;
-use crate::margin::budget::Budget;
+use crate::box_arbitrage::margin::admission::Blocked;
+use crate::box_arbitrage::margin::budget::Budget;
+use crate::box_arbitrage::strategy::selector::SelectorSummary;
+use crate::box_arbitrage::watcher::evaluator::Evaluation;
+use crate::box_arbitrage::watcher::scheduler::WatcherStats;
+use crate::box_arbitrage::watcher::summaries::Arm;
+use crate::common::depth::SideSummary;
+use crate::common::money::{Money, format_rupees};
 use crate::market_data::Coverage;
 use crate::market_data::snapshot::PublishStats;
-use crate::strategy::depth::SideSummary;
-use crate::strategy::money::{Money, format_rupees};
-use crate::strategy::selector::SelectorSummary;
-use crate::watcher::evaluator::Evaluation;
-use crate::watcher::scheduler::WatcherStats;
-use crate::watcher::summaries::Arm;
 
-use crate::dhan_api::instruments::MAX_PER_CONNECTION;
+use crate::dhan::instruments::MAX_PER_CONNECTION;
 
 use super::views::{
     EventKind, ExitSignalView, MarketDataView, Phase, PostbackOutcome, ProposalView, WatcherView,

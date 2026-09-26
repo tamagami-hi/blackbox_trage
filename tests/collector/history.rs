@@ -1,7 +1,7 @@
 use super::*;
 
-use crate::execution::records::Aborted;
-use crate::execution::support::{
+use crate::box_arbitrage::execution::records::Aborted;
+use crate::box_arbitrage::execution::support::{
     INTENT, dispatched, entry, entry_legs_filled, established, exit_records, record,
 };
 
@@ -107,13 +107,13 @@ fn a_settled_box_names_its_fees_and_when_it_was_established() {
     let charges = 35_000_000;
     records.push(record(
         records.len() as u64 + 1,
-        Event::Settled(crate::execution::records::Settled {
+        Event::Settled(crate::box_arbitrage::execution::records::Settled {
             intent: INTENT.to_owned(),
-            reason: crate::strategy::box_math::ExitReason::EdgeConverged,
-            exit_credit_units: crate::execution::support::exit_credit_units(),
+            reason: crate::box_arbitrage::strategy::box_math::ExitReason::EdgeConverged,
+            exit_credit_units: crate::box_arbitrage::execution::support::exit_credit_units(),
             charges_incurred_units: charges,
-            realised_net_units: crate::execution::support::exit_credit_units()
-                - crate::execution::support::filled_debit_units()
+            realised_net_units: crate::box_arbitrage::execution::support::exit_credit_units()
+                - crate::box_arbitrage::execution::support::filled_debit_units()
                 - charges,
         }),
     ));

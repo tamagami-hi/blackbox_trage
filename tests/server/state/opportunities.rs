@@ -2,7 +2,7 @@ use super::*;
 
 use std::sync::Arc;
 
-use crate::strategy::box_math::Direction;
+use crate::box_arbitrage::strategy::box_math::Direction;
 
 fn found(symbol: &str, qualified: usize, net_rupees: i64, lower: i64) -> Detection {
     Detection {

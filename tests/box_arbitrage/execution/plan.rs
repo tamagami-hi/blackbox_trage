@@ -1,0 +1,282 @@
+use super::*;
+use crate::box_arbitrage::execution::orders::{
+    BoxIdentity, EntryOrder, EntryProposal, ExitOrder, MarginHold, Pricing, Quoting,
+};
+use crate::box_arbitrage::execution::records::{BoxPhase, MarginBasis, correlation};
+use crate::box_arbitrage::execution::support::{
+    QUANTITY, SECURITY_IDS, leg_intent, long_legs, settings, units,
+};
+use crate::box_arbitrage::strategy::box_math::{
+    BoxRequest, ClosingLeg, Direction, EntryBudgets, ExitReason, Role, evaluate_entry,
+};
+use crate::common::depth::Side;
+use crate::common::fees::DHAN_NSE_OPTIONS;
+use crate::common::money::{Money, Price, Quantity};
+use crate::control::profiles::OrderType;
+use crate::dhan::orders::request::{MAX_CORRELATION_CHARS, check_correlation};
+
+fn identity() -> BoxIdentity {
+    BoxIdentity {
+        box_key: "TEST|2026-10-29|2400000000|2450000000|long".to_owned(),
+        symbol: "TEST".to_owned(),
+        expiry: "2026-10-29".to_owned(),
+        lower_strike_units: units(24_000),
+        upper_strike_units: units(24_500),
+        security_ids: SECURITY_IDS,
+        stock_option: false,
+    }
+}
+
+fn budgets() -> EntryBudgets {
+    EntryBudgets {
+        entry_slippage: Money::from_rupees(250),
+        exit_slippage: Money::from_rupees(250),
+        safety_buffer: Money::from_rupees(150),
+        entry_gate: Money::from_rupees(1_200),
+    }
+}
+
+fn order(direction: Direction) -> EntryOrder {
+    let quotes = crate::box_arbitrage::strategy::report::example_legs();
+    let request = BoxRequest {
+        legs: &quotes,
+        lower_strike_units: units(24_000),
+        upper_strike_units: units(24_500),
+        direction,
+        lot_multiplier: 1,
+    };
+    let economics =
+        evaluate_entry(&request, &DHAN_NSE_OPTIONS, &budgets()).expect("the fixture prices");
+    EntryOrder {
+        proposal: EntryProposal::from_economics(identity(), &economics, &quotes),
+        margin: MarginHold {
+            amount: Money::from_rupees(45_000),
+            basis: MarginBasis::Estimated,
+            cached: Money::from_rupees(45_000),
+            headroom: None,
+        },
+        budgets: budgets(),
+        execution: settings(),
+        card: DHAN_NSE_OPTIONS,
+        profile_revision: Some(3),
+        tick_at: None,
+        quoting: Quoting {
+            tick_size_units: quotes[0].terms.tick_size_units,
+            pricing: Pricing::Depth { pad_percent: 0 },
+            generation: 1,
+            book_revisions: [0; BOX_LEGS],
+        },
+    }
+}
+
+#[test]
+fn buy_first_puts_both_buys_ahead_of_both_sells_and_keeps_the_role_order() {
+    let legs = long_legs();
+    assert_eq!(dispatch_order(&legs, true), [0, 2, 1, 3]);
+    assert_eq!(dispatch_order(&legs, false), [0, 1, 2, 3]);
+}
+
+#[test]
+fn buy_first_on_a_short_box_orders_the_mirrored_sides() {
+    let legs = [
+        leg_intent(0, Side::Sell, 349, QUANTITY),
+        leg_intent(1, Side::Buy, 101, QUANTITY),
+        leg_intent(2, Side::Sell, 329, QUANTITY),
+        leg_intent(3, Side::Buy, 105, QUANTITY),
+    ];
+    assert_eq!(dispatch_order(&legs, true), [1, 3, 0, 2]);
+}
+
+#[test]
+fn a_correlation_id_fits_what_the_broker_accepts() {
+    let intent = crate::box_arbitrage::execution::records::intent_id("2026-09-23", 999_999);
+    for leg in 0..4 {
+        for (phase, attempt) in [
+            (BoxPhase::Entry, 0),
+            (BoxPhase::Exit, 9),
+            (BoxPhase::Unwind, 9),
+        ] {
+            let tag = correlation(&intent, phase, attempt, leg);
+            assert!(
+                tag.chars().count() <= MAX_CORRELATION_CHARS,
+                "{tag} is {} characters",
+                tag.chars().count()
+            );
+            assert!(
+                check_correlation(&tag).is_ok(),
+                "{tag} is not a correlation id the broker accepts"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_entry_intent_carries_the_tick_rounded_limit_and_the_reference_turnover() {
+    let placed = order(Direction::Long);
+    let intent = entry_intent("2026-09-23-000001".to_owned(), Mode::Paper, &placed);
+
+    assert_eq!(intent.mode, Mode::Paper);
+    assert_eq!(intent.margin_basis, MarginBasis::Estimated);
+    assert_eq!(intent.profile_revision, Some(3));
+    assert_eq!(intent.quantity_units, placed.proposal.quantity.units());
+    for (at, leg) in intent.legs.iter().enumerate() {
+        assert_eq!(leg.role, Role::ORDER[at]);
+        assert_eq!(leg.security_id, SECURITY_IDS[at]);
+        assert_eq!(leg.quantity_units, placed.proposal.quantity.units());
+        assert_eq!(leg.limit_units, placed.proposal.legs[at].limit.units());
+        assert_eq!(
+            leg.reference_turnover_units,
+            placed.proposal.legs[at].reference_turnover.units()
+        );
+        assert_eq!(leg.limit_units % 5_000, 0);
+    }
+    assert_eq!(intent.debit_units, placed.proposal.debit.units());
+    assert_eq!(
+        intent.expected_net_units,
+        placed.proposal.expected_net.units()
+    );
+    assert_eq!(
+        intent.rate_card_version,
+        placed.proposal.rate_card_version.label()
+    );
+}
+
+#[test]
+fn a_recorded_intent_never_carries_a_live_mode_it_was_not_given() {
+    let placed = order(Direction::Short);
+    let intent = entry_intent("2026-09-23-000002".to_owned(), Mode::Paper, &placed);
+    assert_eq!(intent.mode, Mode::Paper);
+    assert_eq!(intent.direction, Direction::Short);
+}
+
+fn closing_order(reason: ExitReason) -> ExitOrder {
+    ExitOrder {
+        intent: std::sync::Arc::from("2026-09-23-000003"),
+        reason,
+        closing: std::array::from_fn(|at| ClosingLeg {
+            side: if at % 2 == 0 { Side::Sell } else { Side::Buy },
+            turnover: Money::from_rupees(1_000),
+            limit_price: Price::from_units(units(350)).expect("the fixture limit is a price"),
+            charges: Money::from_rupees(20),
+        }),
+        security_ids: SECURITY_IDS,
+        quotes: [crate::dhan::feed_packets::Depth::default(); 4],
+        closing_credit: Money::from_rupees(50_000),
+        exit_charge_estimate: Money::from_rupees(200),
+        net_pnl: Money::from_rupees(1_400),
+        realisable_net: Money::from_rupees(1_200),
+        card: crate::common::fees::DHAN_NSE_OPTIONS,
+        order_type: crate::box_arbitrage::execution::plan::exit_order_type(
+            reason,
+            OrderType::Limit,
+            false,
+        ),
+        aggressive_limit_ticks: 0,
+        basis: crate::box_arbitrage::strategy::fixtures::exit_basis(),
+    }
+}
+
+#[test]
+fn a_drain_exit_goes_to_market_because_getting_out_beats_the_price() {
+    let intent = exit_intent(
+        "2026-09-23-000003".to_owned(),
+        1,
+        Quantity::from_units(QUANTITY).expect("the fixture quantity is positive"),
+        &closing_order(ExitReason::Drain),
+    );
+    assert_eq!(intent.reason, ExitReason::Drain);
+    assert_eq!(intent.order_type, OrderType::Market);
+}
+
+#[test]
+fn every_exit_taken_on_its_merits_keeps_its_limit() {
+    for reason in [
+        ExitReason::EdgeConverged,
+        ExitReason::ProfitCapture,
+        ExitReason::ExpirySafety,
+    ] {
+        let intent = exit_intent(
+            "2026-09-23-000004".to_owned(),
+            1,
+            Quantity::from_units(QUANTITY).expect("the fixture quantity is positive"),
+            &closing_order(reason),
+        );
+        assert_eq!(
+            intent.order_type,
+            OrderType::Limit,
+            "{} was not dispatched at a limit",
+            reason.label()
+        );
+    }
+}
+
+#[test]
+fn a_drain_still_journals_the_limit_it_was_worth_when_the_decision_was_taken() {
+    let order = closing_order(ExitReason::Drain);
+    let intent = exit_intent(
+        "2026-09-23-000005".to_owned(),
+        1,
+        Quantity::from_units(QUANTITY).expect("the fixture quantity is positive"),
+        &order,
+    );
+    for (at, leg) in intent.legs.iter().enumerate() {
+        assert_eq!(leg.limit_units, order.closing[at].limit_price.units());
+    }
+}
+
+#[test]
+fn an_aggressive_limit_gives_the_walked_price_room_and_a_plain_limit_does_not() {
+    let walked = Price::from_units(units(100)).expect("a price");
+    let tick = 5_000;
+    assert_eq!(
+        priced_limit(walked, Side::Buy, OrderType::Limit, 3, tick),
+        Some(walked)
+    );
+    assert_eq!(
+        priced_limit(walked, Side::Buy, OrderType::AggressiveLimit, 3, tick).map(Price::units),
+        Some(units(100) + 15_000),
+        "a buy pays up to three ticks more"
+    );
+    assert_eq!(
+        priced_limit(walked, Side::Sell, OrderType::AggressiveLimit, 3, tick).map(Price::units),
+        Some(units(100) - 15_000),
+        "a sell accepts up to three ticks less"
+    );
+    let cheap = Price::from_units(10_000).expect("a price");
+    assert_eq!(
+        priced_limit(cheap, Side::Sell, OrderType::AggressiveLimit, 5, tick).map(Price::units),
+        Some(tick),
+        "a sell is never priced below one tick"
+    );
+    assert_eq!(
+        priced_limit(walked, Side::Buy, OrderType::AggressiveLimit, 3, 0),
+        None
+    );
+}
+
+#[test]
+fn each_failed_unwind_attempt_prices_a_tick_deeper_and_the_first_takes_the_book() {
+    let bid = Price::from_units(655_000).expect("the 6.55 bid seen for 57100");
+    let tick = 5_000;
+    assert_eq!(escalated(bid, Side::Sell, tick, 1), Some(bid));
+    assert_eq!(
+        escalated(bid, Side::Sell, tick, 12).map(Price::units),
+        Some(600_000),
+        "the twelfth attempt reaches the 6.00 that filled after 72 identical 6.55 sells"
+    );
+    assert_eq!(
+        escalated(bid, Side::Buy, tick, 3).map(Price::units),
+        Some(665_000),
+        "a buy pays up"
+    );
+    assert_eq!(
+        escalated(bid, Side::Sell, tick, 500).map(Price::units),
+        Some(tick),
+        "a sell is never priced below one tick"
+    );
+    assert_eq!(
+        escalated(bid, Side::Sell, 0, 9),
+        Some(bid),
+        "with no known tick the price is left alone"
+    );
+}

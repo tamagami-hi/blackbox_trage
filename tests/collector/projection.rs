@@ -1,7 +1,9 @@
 use super::*;
 
-use crate::execution::records::EntryIntent;
-use crate::execution::support::{entry, entry_legs_filled, established, exit_records, record};
+use crate::box_arbitrage::execution::records::EntryIntent;
+use crate::box_arbitrage::execution::support::{
+    entry, entry_legs_filled, established, exit_records, record,
+};
 
 const FIXTURE_DAY: &str = "2026-09-21";
 
@@ -59,7 +61,7 @@ fn money_that_does_not_fit_a_bigint_is_refused_not_truncated() {
     };
     let records = vec![record(
         1,
-        crate::execution::records::Event::EntryIntent(huge),
+        crate::box_arbitrage::execution::records::Event::EntryIntent(huge),
     )];
 
     let refused = projected(FIXTURE_DAY, &records).expect_err("an overflow is refused");

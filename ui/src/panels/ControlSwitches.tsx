@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { Panel } from "../components/Panel";
 import { SwitchList } from "./SwitchList";
-import { TelegramControl } from "./TelegramControl";
+import { TelegramControl } from "../telegram/TelegramControl";
 
 export const ControlSwitches = memo(function ControlSwitches() {
   return (

@@ -3,15 +3,15 @@ use super::*;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use crate::dhan_api::feed_packets::{DepthLevel, DepthSide, decode_frame};
-use crate::dhan_api::instruments::band::{STRIKES_PER_SIDE, ladders};
-use crate::dhan_api::instruments::master::{
+use crate::box_arbitrage::universe::band::{STRIKES_PER_SIDE, ladders};
+use crate::box_arbitrage::universe::catalog::front_expiries;
+use crate::dhan::feed_packets::{DepthLevel, DepthSide, decode_frame};
+use crate::dhan::instruments::master::{
     ChainKind, InstrumentMaster, OptionContract, SpotKind, SpotRow, UnderlyingKey, to_price_units,
     to_strike_units,
 };
-use crate::dhan_api::instruments::segments::ExchangeSegment;
-use crate::dhan_api::instruments::spot::resolve_spots;
-use crate::dhan_api::instruments::subscription::front_expiries;
+use crate::dhan::instruments::segments::ExchangeSegment;
+use crate::dhan::instruments::spot::resolve_spots;
 use crate::market_data::contract::PriceSource;
 use crate::market_data::coverage::UniverseReport;
 use crate::market_data::snapshot::{ContractQuote, EvaluationSnapshot};
@@ -1227,8 +1227,11 @@ fn a_held_box_outside_the_entry_ladders_is_subscribed_priced_and_never_offered_f
     }
     let mut snapshot = EvaluationSnapshot::empty();
     built.state.capture_into(&mut snapshot, 20_000);
-    let legs = crate::watcher::monitor::locate(&snapshot, [900_001, 900_002, 900_003, 900_004])
-        .expect("the monitor finds every leg of the held box by its security id");
+    let legs = crate::box_arbitrage::watcher::monitor::locate(
+        &snapshot,
+        [900_001, 900_002, 900_003, 900_004],
+    )
+    .expect("the monitor finds every leg of the held box by its security id");
 
     assert!(legs.iter().all(|at| snapshot.contracts[*at].book_live));
     assert!(legs.iter().all(|at| *at >= ladder_legs));

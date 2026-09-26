@@ -1,7 +1,7 @@
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::dhan_api::orders::updates::read_postback;
+use crate::dhan::orders::updates::read_postback;
 
 pub(crate) const PUBLISHED_POSTBACKS: usize = 200;
 const PUBLISHED_BODY_CHARS: usize = 2_000;

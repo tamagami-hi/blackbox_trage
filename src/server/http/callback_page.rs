@@ -1,7 +1,7 @@
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 
-use crate::dhan_api::dhan_oauth::callback::Delivery;
+use crate::dhan::dhan_oauth::callback::Delivery;
 
 pub(crate) const STYLE_PATH: &str = "/dhan/assets/callback.css";
 pub(crate) const SCRIPT_PATH: &str = "/dhan/assets/callback.js";

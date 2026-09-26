@@ -31,8 +31,8 @@ use self::profiles::{
 use self::stream::{api_activity, api_state, api_stream, health, ready};
 use self::telegram::{api_telegram_enrol, api_telegram_enrol_reset};
 use self::trades::api_trades;
-use crate::dhan_api::dhan_oauth::callback;
-use crate::execution::postback;
+use crate::box_arbitrage::execution::postback;
+use crate::dhan::dhan_oauth::callback;
 use crate::server::state::{EngineState, PROFILE, Phase, Snapshot};
 
 const DEFAULT_ADDR: &str = "0.0.0.0:8081";

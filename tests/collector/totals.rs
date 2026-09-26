@@ -1,12 +1,12 @@
 use super::*;
 
-use crate::execution::journal::frame;
-use crate::execution::records::{Event, Record, Settled};
-use crate::execution::support::{
+use crate::box_arbitrage::execution::journal::frame;
+use crate::box_arbitrage::execution::records::{Event, Record, Settled};
+use crate::box_arbitrage::execution::support::{
     INTENT, entry_legs_filled, established, exit_credit_units, exit_records, filled_debit_units,
     record,
 };
-use crate::strategy::box_math::ExitReason;
+use crate::box_arbitrage::strategy::box_math::ExitReason;
 
 const CHARGES: i128 = 35_000_000;
 
@@ -71,11 +71,11 @@ fn a_day_that_will_not_replay_is_named_rather_than_counted_as_nothing() {
     let gapped = [
         record(
             1,
-            Event::EntryIntent(crate::execution::support::entry(45_000)),
+            Event::EntryIntent(crate::box_arbitrage::execution::support::entry(45_000)),
         ),
         record(
             3,
-            Event::EntryIntent(crate::execution::support::entry(45_000)),
+            Event::EntryIntent(crate::box_arbitrage::execution::support::entry(45_000)),
         ),
     ];
     let damaged = of_day(&framed(&gapped));
@@ -128,11 +128,11 @@ fn an_unreadable_day_makes_the_count_unknown_rather_than_zero() {
     let gapped = [
         record(
             1,
-            Event::EntryIntent(crate::execution::support::entry(45_000)),
+            Event::EntryIntent(crate::box_arbitrage::execution::support::entry(45_000)),
         ),
         record(
             3,
-            Event::EntryIntent(crate::execution::support::entry(45_000)),
+            Event::EntryIntent(crate::box_arbitrage::execution::support::entry(45_000)),
         ),
     ];
     let damaged = of_day(&framed(&gapped));

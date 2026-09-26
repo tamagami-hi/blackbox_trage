@@ -24,7 +24,7 @@ Other live references in `docs/plans/`:
 - `stage-flow-pools-and-latency-universe.md`: the stage flow, the three pools and their
   edge cases, the latency universe by stage, the Trade Telemetry layout.
 - `margin-sense-rotation-and-admission.md`: supersedes §9 of the plan. Read its §4 itself
-  before touching `src/margin/`.
+  before touching `src/box_arbitrage/margin/`.
 - `live-order-cycle.md`: the live order cycle in one place, with the operator's decisions,
   the flow, the Phase 3–5 build plan and the unlock gate. Read it before any live work.
 - `dhan-order-execution-api.md`: the order API reference. §8 lists the questions only a live
@@ -65,7 +65,7 @@ how to read them from git history. Do not recreate them.
 - **Nothing but the operator turns live trading on.** Live placement is built; the Live
   Trading switch starts off, and no code, script, profile or agent may switch it on or make
   it default on.
-- **No broker client under `src/execution/`.** A test greps for one.
+- **No broker client under `src/box_arbitrage/execution/`.** A test greps for one.
 - **Never deploy.** Images are built locally; the operator runs `release_manager/`.
 - **Commit to `main`, no branches.**
 - **Never declare a gate closed.** Report the evidence; the operator decides.
@@ -111,8 +111,8 @@ how to read them from git history. Do not recreate them.
     with `#[cfg(test)] #[path = "../tests/…"] mod tests;`. The `../` depth follows the
     file's own nesting.
   - Console tests live in `ui/tests/`, mirroring `ui/src/`.
-  - Shared fixtures live in `tests/support/`, `tests/execution/support.rs`,
-    `tests/watcher/support.rs` and `ui/tests/support/`.
+  - Shared fixtures live in `tests/support/`, `tests/box_arbitrage/execution/support.rs`,
+    `tests/box_arbitrage/watcher/support.rs` and `ui/tests/support/`.
 - **File size:** 200–400 lines normally, 800 maximum. Split when your change touches the
   file, not later. New CSS goes in its own file under `ui/src/styles/`: `console.css` is
   already past the maximum, and `styles.css` holds `@import`s only.
@@ -171,26 +171,34 @@ file sizes and test counts rather than quoting them from memory.
 
 ## Architecture in one pass
 
+- **Layout for more than one algorithm (2026-09-26, handoff §6o):** `src/dhan/` holds every
+  Dhan call (API, orders, login, instrument download and parse), `src/telegram/` all Telegram,
+  `src/collector/` the shared trade telemetry and notice outbox, `src/box_arbitrage/`
+  everything specific to box spreads (strategy, watcher, execution, margin, and `universe/`,
+  which picks the securities), and `src/common/` what any algorithm needs (money, fees,
+  depth). The console mirrors it under `ui/src/box_arbitrage/`,
+  `ui/src/dhan/` and `ui/src/telegram/`. Older documents use the pre-move paths; §6o maps them.
+
 - **Feed → Selector → Margin Sense → Watcher → Executioner.**
-  - `dhan_api/dhan_ws.rs` feeds `market_data/`, which publishes a snapshot. The universe also
+  - `dhan/dhan_ws.rs` feeds `market_data/`, which publishes a snapshot. The universe also
     retains every leg of a box still holding exposure, outside the entry ladders.
   - The selector runs on its own timer (`selector.refresh_ms`) and publishes strike windows;
     a window is used only against the feed generation it was built from.
   - Margin Sense filters each window by width, in strike steps, before anything is priced.
-  - `watcher/` evaluates both arms every pass, touch-only and depth-aware, on what passed.
+  - `box_arbitrage/watcher/` evaluates both arms every pass, touch-only and depth-aware, on what passed.
     The switch picks which may authorise. Thresholds are the larger of flat and per unit
     times quantity (§6f of the handoff).
-  - Proposals cross a 32-slot bounded channel to `execution/`.
+  - Proposals cross a 32-slot bounded channel to `box_arbitrage/execution/`.
 - **Execution journal:**
   - `data/execution/execution-<day>.jsonl` holds `<crc32> <json>` lines, fsynced before the
     leg they authorise.
   - `Book::replay` is the validated reducer.
   - `Reservations` and `Exposure` are derived from the book, so they survive reconnects and
     restarts. Recovery replays the journal before authentication.
-- **Carry (`execution/carry.rs`):** at day open, every record of a box still holding exposure
+- **Carry (`box_arbitrage/execution/carry.rs`):** at day open, every record of a box still holding exposure
   in the latest earlier journal is copied into the new day's journal, deduplicated by
   `(at_ms, event)`.
-- **Collector (`collector/`):** the journal is the source of truth. It works in two halves:
+- **Collector (`collector/`, shared):** the journal is the source of truth. It works in two halves:
   - It re-projects whole days idempotently into PostgreSQL, migration `0002_execution`, with
     BIGINT units.
   - It sends Telegram outcome notices through an outbox. Delivery is at-least-once.
@@ -207,18 +215,18 @@ file sizes and test counts rather than quoting them from memory.
     is governed by two shares of its expected net (poll, then rewind), never by a timer.
   - Read §5d of the handoff before touching any of this.
 - **Margin:**
-  - Every Dhan REST call goes through one pacer, `dhan_api/pacing.rs`, with four windows.
+  - Every Dhan REST call goes through one pacer, `dhan/pacing.rs`, with four windows.
   - Margin Sense is a rotating one-lot table keyed per exact box inside the selector's band,
     priced at the touch. It is published on a `watch` channel and padded by the profile's
     required `margin.pad_percent`. An unmeasured box still blocks.
   - Margin is never linear: no box's margin stands in for another's.
-  - An exact stage (`margin/exact.rs`) between the command line and the executioner prices
+  - An exact stage (`box_arbitrage/margin/exact.rs`) between the command line and the executioner prices
     each entry with `includePosition` and `includeOrder` true.
   - `/fundlimit` rebases the live authoritative figure after every terminal box.
-  - Read §6, §6e, §6f and §6g of the handoff before touching `src/margin/`.
+  - Read §6, §6e, §6f and §6g of the handoff before touching `src/box_arbitrage/margin/`.
 - **Console:** three pages, selected in `App.tsx` without a router:
   - Engine Master Control;
-  - Trade Controls, with the runtime flowchart in `ui/src/flowchart/`;
+  - Trade Controls, with the runtime flowchart in `ui/src/box_arbitrage/flowchart/`;
   - Trade Telemetry.
 
   The SSE envelope carries `sequence`, `feed_age_ms` and `feed_silence_limit_ms`, so the

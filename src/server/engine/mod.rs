@@ -2,7 +2,6 @@ pub(crate) mod cycle;
 mod hold;
 pub(crate) mod maintenance;
 pub(crate) mod schedule;
-pub(crate) mod universe;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,26 +11,28 @@ use tokio::sync::watch;
 
 use self::cycle::cycle;
 use self::maintenance::{drain_day, ensure_schema};
+use crate::box_arbitrage::execution::carry;
+use crate::box_arbitrage::execution::executioner::{
+    COMMAND_CAPACITY, Executioner, run as run_executioner,
+};
+use crate::box_arbitrage::execution::journal::journal_path;
+use crate::box_arbitrage::execution::line::CommandLine;
+use crate::box_arbitrage::execution::orders::Exposure;
+use crate::box_arbitrage::execution::records::Record;
+use crate::box_arbitrage::execution::venue::Venue;
+use crate::box_arbitrage::margin::exact::{self, ExactStage};
+use crate::box_arbitrage::universe::Catalog;
 use crate::control::Switch;
-use crate::dhan_api::instruments::Catalog;
-use crate::dhan_api::instruments::segments::ExchangeSegment;
-use crate::dhan_api::orders::venue::DhanVenue;
-use crate::dhan_api::pacing::Pacer;
-use crate::execution::carry;
-use crate::execution::executioner::{COMMAND_CAPACITY, Executioner, run as run_executioner};
-use crate::execution::journal::journal_path;
-use crate::execution::line::CommandLine;
-use crate::execution::orders::Exposure;
-use crate::execution::records::Record;
-use crate::execution::venue::Venue;
-use crate::margin::exact::{self, ExactStage};
+use crate::dhan::instruments::segments::ExchangeSegment;
+use crate::dhan::orders::venue::DhanVenue;
+use crate::dhan::pacing::Pacer;
 use crate::market::clock;
 use crate::market::session;
 use crate::market_data::MarketState;
 use crate::server::state::{EngineState, EventKind, Phase};
 use crate::telegram::{Notice, Topic};
 
-pub(crate) use self::universe::load_universe;
+pub(crate) use crate::box_arbitrage::universe::load::load_universe;
 
 const RETRY_MIN: Duration = Duration::from_secs(5);
 const RETRY_MAX: Duration = Duration::from_secs(300);
@@ -289,7 +290,7 @@ async fn ensure_execution(
             let card = engine
                 .active_profile()
                 .await
-                .map(|profile| crate::strategy::fees::RateCard::of(&profile.tariffs));
+                .map(|profile| crate::common::fees::RateCard::of(&profile.tariffs));
             match executioner.reconcile(card).await {
                 Ok(unresolved) => {
                     for detail in unresolved {

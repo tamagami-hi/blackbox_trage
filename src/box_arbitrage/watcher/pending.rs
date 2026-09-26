@@ -1,0 +1,166 @@
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use super::monitor::locate;
+use crate::box_arbitrage::execution::orders::{RetryCheck, RetryLeg, RetryOrder};
+use crate::box_arbitrage::execution::share::{UnconfirmedBox, at_or_below, holds};
+use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
+use crate::common::depth::{Side, walk};
+use crate::common::money::{Money, Quantity};
+use crate::market_data::snapshot::EvaluationSnapshot;
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Settling {
+    Verify(Arc<str>),
+    Rewind(Arc<str>),
+    Retry(Box<RetryOrder>),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Shares {
+    pub(crate) retry_percent: u32,
+    pub(crate) poll_percent: u32,
+    pub(crate) rewind_percent: u32,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Unconfirmed {
+    below_poll: BTreeSet<Arc<str>>,
+    rewound: BTreeSet<Arc<str>>,
+    retried: BTreeSet<(Arc<str>, u32)>,
+}
+
+impl Unconfirmed {
+    pub(crate) fn assess(
+        &mut self,
+        snapshot: &EvaluationSnapshot,
+        boxes: &[UnconfirmedBox],
+        shares: Shares,
+    ) -> Vec<Settling> {
+        let known = |intent: &Arc<str>| boxes.iter().any(|held| &held.intent == intent);
+        self.below_poll.retain(known);
+        self.rewound.retain(known);
+        self.retried.retain(|(intent, _)| known(intent));
+        let mut settling = Vec::new();
+        for held in boxes {
+            if held.rewinding || self.rewound.contains(&held.intent) {
+                continue;
+            }
+            if held.awaiting_retry {
+                if self
+                    .retried
+                    .insert((Arc::clone(&held.intent), held.retries))
+                {
+                    settling.push(retry_or_rewind(snapshot, held, shares.retry_percent));
+                }
+                continue;
+            }
+            let Some(net) = locate(snapshot, held.security_ids)
+                .and_then(|legs| held.live_net(touches(snapshot, legs, held.sides)))
+            else {
+                continue;
+            };
+            if at_or_below(net, held.expected_net, shares.rewind_percent) == Some(true) {
+                self.rewound.insert(Arc::clone(&held.intent));
+                settling.push(Settling::Rewind(Arc::clone(&held.intent)));
+                continue;
+            }
+            match at_or_below(net, held.expected_net, shares.poll_percent) {
+                Some(true) => {
+                    if self.below_poll.insert(Arc::clone(&held.intent)) {
+                        settling.push(Settling::Verify(Arc::clone(&held.intent)));
+                    }
+                }
+                Some(false) => {
+                    self.below_poll.remove(&held.intent);
+                }
+                None => {}
+            }
+        }
+        settling
+    }
+
+    pub(crate) fn unsent(&mut self, settling: &Settling) {
+        match settling {
+            Settling::Verify(intent) => self.below_poll.remove(intent),
+            Settling::Rewind(intent) => self.rewound.remove(intent),
+            Settling::Retry(order) => self
+                .retried
+                .remove(&(Arc::clone(&order.intent), order.attempt.saturating_sub(1))),
+        };
+    }
+}
+
+fn retry_or_rewind(
+    snapshot: &EvaluationSnapshot,
+    held: &UnconfirmedBox,
+    retry_percent: u32,
+) -> Settling {
+    let rewind = Settling::Rewind(Arc::clone(&held.intent));
+    let Some(legs) = locate(snapshot, held.security_ids) else {
+        return rewind;
+    };
+    let mut fresh: [Option<RetryLeg>; BOX_LEGS] = [None; BOX_LEGS];
+    let mut walked: [Option<Money>; BOX_LEGS] = [None; BOX_LEGS];
+    for (at, contract_at) in legs.into_iter().enumerate() {
+        let Some(rest) = Quantity::from_units(held.remaining_units(at)) else {
+            continue;
+        };
+        let priced = snapshot
+            .contract(contract_at)
+            .filter(|contract| contract.book_live)
+            .and_then(|contract| {
+                let summary = walk(&contract.depth, held.sides[at], rest)?;
+                let tick_units = contract.terms.tick_size_units;
+                Some((
+                    RetryLeg {
+                        limit: summary.limit_price(tick_units)?,
+                        tick_units,
+                        depth: contract.depth,
+                    },
+                    summary.turnover,
+                ))
+            });
+        let Some((leg, turnover)) = priced else {
+            return rewind;
+        };
+        fresh[at] = Some(leg);
+        walked[at] = Some(turnover);
+    }
+    match held
+        .retry_net(walked)
+        .and_then(|net| holds(net, held.expected_net, retry_percent))
+    {
+        Some(true) => Settling::Retry(Box::new(RetryOrder {
+            intent: Arc::clone(&held.intent),
+            attempt: held.retries + 1,
+            legs: fresh,
+            check: RetryCheck {
+                held: held.clone(),
+                retry_percent,
+            },
+        })),
+        Some(false) | None => rewind,
+    }
+}
+
+fn touches(
+    snapshot: &EvaluationSnapshot,
+    legs: [usize; BOX_LEGS],
+    sides: [Side; BOX_LEGS],
+) -> [Option<i64>; BOX_LEGS] {
+    std::array::from_fn(|at| {
+        let contract = snapshot
+            .contract(legs[at])
+            .filter(|found| found.book_live)?;
+        let touch = contract.depth[0];
+        match sides[at] {
+            Side::Buy => touch.ask.price_units,
+            Side::Sell => touch.bid.price_units,
+        }
+    })
+}
+
+#[cfg(test)]
+#[path = "../../../tests/box_arbitrage/watcher/pending.rs"]
+mod tests;

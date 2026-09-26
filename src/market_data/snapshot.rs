@@ -3,9 +3,9 @@ use std::time::Instant;
 
 use tokio::sync::watch;
 
-use crate::dhan_api::feed_packets::Depth;
-use crate::dhan_api::instruments::master::OptionType;
-use crate::dhan_api::instruments::segments::ExchangeSegment;
+use crate::dhan::feed_packets::Depth;
+use crate::dhan::instruments::master::OptionType;
+use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::market::clock::elapsed_us;
 
 use super::contract::ContractTerms;

@@ -1,8 +1,8 @@
 use super::*;
 
-use crate::execution::records::Aborted;
-use crate::execution::records::BoxPhase;
-use crate::execution::support::{
+use crate::box_arbitrage::execution::records::Aborted;
+use crate::box_arbitrage::execution::records::BoxPhase;
+use crate::box_arbitrage::execution::support::{
     INTENT, dispatched, entry, entry_legs_filled, established, record,
 };
 
@@ -92,7 +92,7 @@ fn a_record_carried_from_an_earlier_day_is_not_announced_again() {
 fn a_live_box_is_marked_live_and_a_missed_one_says_it_is_being_unwound() {
     let mut records = entry_legs_filled();
     if let Some(Event::EntryIntent(intent)) = records.first_mut().map(|first| &mut first.event) {
-        intent.mode = crate::execution::records::Mode::Live;
+        intent.mode = crate::box_arbitrage::execution::records::Mode::Live;
     }
     let book = Book::replay(&records).expect("replays");
     let filled: [u32; 4] =

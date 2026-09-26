@@ -1,13 +1,15 @@
-export * from "./profile";
-export * from "./evaluation";
-export * from "./execution";
-export * from "./trades";
-export * from "./runtime";
-import type { ProfilesView } from "./profile";
-import type { EvaluationView, WatcherView } from "./evaluation";
-import type { CollectorView, ExecutionView } from "./execution";
-import type { RuntimeView } from "./runtime";
-import type { MissedView, OpportunitiesView } from "./trades";
+export * from "../box_arbitrage/types/profile";
+export * from "../box_arbitrage/types/evaluation";
+export * from "../box_arbitrage/types/execution";
+export * from "../box_arbitrage/types/trades";
+export * from "../box_arbitrage/types/runtime";
+export * from "./collector";
+import type { ProfilesView } from "../box_arbitrage/types/profile";
+import type { EvaluationView, WatcherView } from "../box_arbitrage/types/evaluation";
+import type { CollectorView } from "./collector";
+import type { ExecutionView } from "../box_arbitrage/types/execution";
+import type { RuntimeView } from "../box_arbitrage/types/runtime";
+import type { MissedView, OpportunitiesView } from "../box_arbitrage/types/trades";
 
 export type Phase =
   | "starting"

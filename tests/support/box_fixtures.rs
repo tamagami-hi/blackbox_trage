@@ -1,7 +1,9 @@
-use crate::dhan_api::feed_packets::{DEPTH_LEVELS, Depth, DepthLevel, DepthSide};
+use crate::box_arbitrage::strategy::box_math::{
+    BOX_LEGS, Direction, EntryBudgets, ExitPolicy, LegQuote, OpenBox,
+};
+use crate::common::money::{Money, Quantity};
+use crate::dhan::feed_packets::{DEPTH_LEVELS, Depth, DepthLevel, DepthSide};
 use crate::market_data::ContractTerms;
-use crate::strategy::box_math::{BOX_LEGS, Direction, EntryBudgets, ExitPolicy, LegQuote, OpenBox};
-use crate::strategy::money::{Money, Quantity};
 
 pub(crate) const LOT_SIZE: u32 = 100;
 pub(crate) const TICK_UNITS: i64 = 5_000;
@@ -95,7 +97,7 @@ pub(crate) fn reference_budgets() -> EntryBudgets {
 }
 
 pub(crate) fn reference_exit_policy() -> ExitPolicy {
-    crate::strategy::report::reference_exit_policy()
+    crate::box_arbitrage::strategy::report::reference_exit_policy()
 }
 
 pub(crate) fn reference_position() -> OpenBox {
@@ -110,11 +112,11 @@ pub(crate) fn reference_position() -> OpenBox {
     }
 }
 
-pub(crate) fn exit_basis() -> crate::execution::orders::ExitBasis {
-    crate::execution::orders::ExitBasis {
+pub(crate) fn exit_basis() -> crate::box_arbitrage::execution::orders::ExitBasis {
+    crate::box_arbitrage::execution::orders::ExitBasis {
         position: reference_position(),
         policy: reference_exit_policy(),
-        forced: crate::strategy::box_math::Forced::No,
+        forced: crate::box_arbitrage::strategy::box_math::Forced::No,
         terms: [terms(); BOX_LEGS],
         generation: 1,
         book_revisions: [0; BOX_LEGS],

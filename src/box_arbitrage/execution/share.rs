@@ -1,0 +1,86 @@
+use std::sync::Arc;
+
+use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
+use crate::common::depth::Side;
+use crate::common::money::{Money, Price, Quantity};
+
+pub(crate) const PERCENT: i128 = 100;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct UnconfirmedBox {
+    pub(crate) intent: Arc<str>,
+    pub(crate) security_ids: [i32; BOX_LEGS],
+    pub(crate) sides: [Side; BOX_LEGS],
+    pub(crate) quantity_units: u32,
+    pub(crate) filled_units: [u32; BOX_LEGS],
+    pub(crate) turnover: [Money; BOX_LEGS],
+    pub(crate) reference_turnover: [Money; BOX_LEGS],
+    pub(crate) expected_net: Money,
+    pub(crate) rewinding: bool,
+    pub(crate) awaiting_retry: bool,
+    pub(crate) retries: u32,
+}
+
+impl UnconfirmedBox {
+    pub(crate) fn remaining_units(&self, at: usize) -> u32 {
+        self.quantity_units.saturating_sub(self.filled_units[at])
+    }
+
+    pub(crate) fn live_net(&self, touches: [Option<i64>; BOX_LEGS]) -> Option<Money> {
+        let rest: [Option<Money>; BOX_LEGS] =
+            std::array::from_fn(|at| match Quantity::from_units(self.remaining_units(at)) {
+                None => Some(Money::ZERO),
+                Some(rest) => Money::of(Price::from_units(touches[at]?)?, rest),
+            });
+        self.net_with(rest)
+    }
+
+    pub(crate) fn retry_net(&self, walked: [Option<Money>; BOX_LEGS]) -> Option<Money> {
+        let rest: [Option<Money>; BOX_LEGS] = std::array::from_fn(|at| {
+            if self.remaining_units(at) == 0 {
+                Some(Money::ZERO)
+            } else {
+                walked[at]
+            }
+        });
+        self.net_with(rest)
+    }
+
+    fn net_with(&self, rest: [Option<Money>; BOX_LEGS]) -> Option<Money> {
+        rest.into_iter()
+            .enumerate()
+            .try_fold(self.expected_net, |net, (at, priced)| {
+                net.sub(self.dearer_by(at, priced?)?)
+            })
+    }
+
+    fn dearer_by(&self, at: usize, priced: Money) -> Option<Money> {
+        let now = self.turnover[at].add(priced)?;
+        match self.sides[at] {
+            Side::Buy => now.sub(self.reference_turnover[at]),
+            Side::Sell => self.reference_turnover[at].sub(now),
+        }
+    }
+}
+
+pub(crate) fn holds(net: Money, expected: Money, percent: u32) -> Option<bool> {
+    if expected <= Money::ZERO {
+        return None;
+    }
+    let kept = net.units().checked_mul(PERCENT)?;
+    let line = expected.units().checked_mul(i128::from(percent))?;
+    Some(kept >= line)
+}
+
+pub(crate) fn at_or_below(net: Money, expected: Money, percent: u32) -> Option<bool> {
+    if expected <= Money::ZERO {
+        return None;
+    }
+    let left = net.units().checked_mul(PERCENT)?;
+    let line = expected.units().checked_mul(i128::from(percent))?;
+    Some(left <= line)
+}
+
+#[cfg(test)]
+#[path = "../../../tests/box_arbitrage/execution/share.rs"]
+mod tests;

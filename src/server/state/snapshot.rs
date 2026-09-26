@@ -108,8 +108,8 @@ impl Snapshot {
             limits: Limits::default(),
             pipeline: Pipeline::new(),
             login: LoginView {
-                totp_configured: crate::dhan_api::dhan_oauth::totp::is_configured(),
-                browser_configured: crate::dhan_api::dhan_oauth::browser_configured(),
+                totp_configured: crate::dhan::dhan_oauth::totp::is_configured(),
+                browser_configured: crate::dhan::dhan_oauth::browser_configured(),
                 window: crate::market::session::LOGIN_LABEL,
                 ..LoginView::default()
             },
@@ -171,7 +171,7 @@ impl Snapshot {
                     self.execution.orders_busiest_second,
                 )
                 .with_telegram(crate::telegram::pacing::usage())
-                .with_api(crate::dhan_api::usage::usage(now)),
+                .with_api(crate::dhan::usage::usage(now)),
         });
         self.feed.market_data.age(now_ms);
         self.switches = control::view(&self.settings, &environment());

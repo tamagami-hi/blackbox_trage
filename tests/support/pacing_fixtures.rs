@@ -1,4 +1,4 @@
-use crate::dhan_api::pacing::{Ceilings, Pacer, run};
+use crate::dhan::pacing::{Ceilings, Pacer, run};
 
 pub(crate) fn idle() -> Pacer {
     let ceilings = Ceilings::documented().expect("the documented ceilings hold");

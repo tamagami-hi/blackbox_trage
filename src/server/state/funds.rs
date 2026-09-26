@@ -1,9 +1,9 @@
 use serde::Serialize;
 
 use super::{EngineState, rupee_string};
-use crate::execution::records::Mode;
-use crate::margin::funds::FundState;
-use crate::strategy::money::Money;
+use crate::box_arbitrage::execution::records::Mode;
+use crate::box_arbitrage::margin::funds::FundState;
+use crate::common::money::Money;
 
 #[derive(Clone, Debug, Default, Serialize)]
 pub(crate) struct FundsView {

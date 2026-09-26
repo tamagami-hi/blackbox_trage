@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use super::*;
-use crate::execution::orders::ResidualBox;
-use crate::strategy::depth::Side;
+use crate::box_arbitrage::execution::orders::ResidualBox;
+use crate::common::depth::Side;
 
 fn exposure(live: bool, held: bool) -> Arc<Exposure> {
     let residual = held.then(|| ResidualBox {

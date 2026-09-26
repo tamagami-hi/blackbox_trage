@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use crate::dhan_api::feed_packets::{Depth, OpenInterest, Payload, Quote};
-use crate::dhan_api::instruments::master::{
+use crate::dhan::feed_packets::{Depth, OpenInterest, Payload, Quote};
+use crate::dhan::instruments::master::{
     ChainKind, OptionType, STRIKE_SCALE, SpotKind, UnderlyingKey,
 };
-use crate::dhan_api::instruments::segments::ExchangeSegment;
-use crate::dhan_api::instruments::spot::SpotInstrument;
+use crate::dhan::instruments::segments::ExchangeSegment;
+use crate::dhan::instruments::spot::SpotInstrument;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Stamp {

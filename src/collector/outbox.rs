@@ -3,9 +3,9 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 
-use crate::execution::book::Book;
-use crate::execution::driver::MISSED;
-use crate::execution::records::{Event, Mode, Record};
+use crate::box_arbitrage::execution::book::Book;
+use crate::box_arbitrage::execution::driver::MISSED;
+use crate::box_arbitrage::execution::records::{Event, Mode, Record};
 use crate::telegram::{Notice as Message, Topic, compose};
 
 const CURSOR_DIRECTORY: &str = "data/execution";
@@ -63,7 +63,7 @@ pub(crate) fn write_cursor(cursor: Cursor, day: &str, seq: u64) -> Result<()> {
         .with_context(|| format!("cannot move the cursor into {}", path.display()))
 }
 
-use crate::strategy::money::format_units as rupees;
+use crate::common::money::format_units as rupees;
 
 fn subject(book: &Book, intent: &str) -> String {
     book.get(intent).map_or_else(

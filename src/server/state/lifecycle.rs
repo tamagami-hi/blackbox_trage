@@ -1,4 +1,4 @@
-use crate::dhan_api::instruments::Catalog;
+use crate::box_arbitrage::universe::Catalog;
 use crate::pipeline::{Stage, Status};
 
 use std::sync::atomic::Ordering;
@@ -49,8 +49,8 @@ impl EngineState {
     pub(crate) fn login_requested(&self) {
         self.update(|snapshot, now| {
             snapshot.login.pending = true;
-            snapshot.login.totp_configured = crate::dhan_api::dhan_oauth::totp::is_configured();
-            snapshot.login.browser_configured = crate::dhan_api::dhan_oauth::browser_configured();
+            snapshot.login.totp_configured = crate::dhan::dhan_oauth::totp::is_configured();
+            snapshot.login.browser_configured = crate::dhan::dhan_oauth::browser_configured();
             snapshot.login.consent_url = None;
             snapshot.login.requested_at_ms = Some(now);
             snapshot.login.attempts += 1;

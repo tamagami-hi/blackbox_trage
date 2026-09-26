@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use super::MarketState;
-use crate::dhan_api::instruments::master::ChainKind;
+use crate::dhan::instruments::master::ChainKind;
 use crate::market_data::contract::ContractState;
 use crate::market_data::snapshot::{
     CaptureStats, ContractQuote, EvaluationSnapshot, StrikeSlot, UnderlyingQuote,

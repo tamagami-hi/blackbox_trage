@@ -1,7 +1,7 @@
 use serde::Serialize;
 
-use crate::strategy::fees::{RateCard, Tariffs};
-use crate::strategy::money::{Money, format_rupees};
+use crate::common::fees::{RateCard, Tariffs};
+use crate::common::money::{Money, format_rupees};
 
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct ProfilesView {
@@ -27,7 +27,7 @@ impl Default for ProfilesView {
             applied_at_ms: None,
             tariffs: None,
             active_profile: None,
-            published_card: TariffsView::of(&crate::strategy::fees::PUBLISHED_TARIFFS),
+            published_card: TariffsView::of(&crate::common::fees::PUBLISHED_TARIFFS),
         }
     }
 }
@@ -48,7 +48,7 @@ impl ProfilesView {
                 .active_profile()
                 .map(|profile| TariffsView::of(&profile.tariffs)),
             active_profile: profiles.active_profile(),
-            published_card: TariffsView::of(&crate::strategy::fees::PUBLISHED_TARIFFS),
+            published_card: TariffsView::of(&crate::common::fees::PUBLISHED_TARIFFS),
         }
     }
 }

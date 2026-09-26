@@ -1,7 +1,7 @@
 use serde::Serialize;
 
 use super::Metric;
-use crate::dhan_api::usage::Usage as ApiUsage;
+use crate::dhan::usage::Usage as ApiUsage;
 use crate::market::clock;
 use crate::telegram::compose::MAX_MESSAGE_CHARS;
 use crate::telegram::pacing::{MESSAGES_PER_MINUTE, Usage};

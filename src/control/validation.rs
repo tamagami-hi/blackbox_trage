@@ -7,8 +7,8 @@ use super::profiles::{
     MIN_MARGIN_PAD_PERCENT, MIN_ORDER_STREAM_TAIL_MS, MIN_SELECTOR_REFRESH_MS, OrderType,
     ProductKind, Profile,
 };
+use crate::common::fees::MAX_MICRO_PERCENT;
 use crate::market::session;
-use crate::strategy::fees::MAX_MICRO_PERCENT;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Invalid {

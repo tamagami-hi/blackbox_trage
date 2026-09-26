@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use serde::Serialize;
 
-use crate::strategy::money::format_rupees;
-use crate::watcher::evaluator::MissedBox;
+use crate::box_arbitrage::watcher::evaluator::MissedBox;
+use crate::common::money::format_rupees;
 
 pub(crate) const RECENT_MISSED: usize = 20;
 

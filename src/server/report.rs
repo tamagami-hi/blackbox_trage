@@ -1,4 +1,5 @@
-use crate::dhan_api::instruments::{Catalog, MAX_CONNECTIONS, MAX_PER_CONNECTION};
+use crate::box_arbitrage::universe::Catalog;
+use crate::dhan::instruments::{MAX_CONNECTIONS, MAX_PER_CONNECTION};
 
 pub(crate) fn report_catalog(catalog: &Catalog) {
     let report = &catalog.report;

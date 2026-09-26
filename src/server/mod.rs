@@ -6,7 +6,7 @@ pub(crate) mod state;
 use anyhow::{Context, Result};
 
 use crate::control::revisions::{self, Carried};
-use crate::dhan_api::pacing::{self, Bucket, Ceilings, Pacer};
+use crate::dhan::pacing::{self, Bucket, Ceilings, Pacer};
 
 pub(crate) use state::EngineState;
 
@@ -30,7 +30,7 @@ pub(crate) async fn catalog_only() -> Result<()> {
     )
     .await?;
     report::report_catalog(&catalog);
-    let path = crate::dhan_api::instruments::write_master_list(&catalog, &as_of).await?;
+    let path = crate::box_arbitrage::universe::write_master_list(&catalog, &as_of).await?;
     println!("Subscription master list written to {}", path.display());
     Ok(())
 }
@@ -38,36 +38,28 @@ pub(crate) async fn catalog_only() -> Result<()> {
 pub(crate) async fn order_reads_only() -> Result<()> {
     let engine = EngineState::new();
     let pacer = paced()?;
-    let credentials = crate::dhan_api::dhan_oauth::get_credentials(
-        &engine,
-        Some(state::LoginDrive::Cached),
-        &pacer,
-    )
-    .await
-    .context("the order books can only be read with a session already on disk")?;
-    let reader = crate::dhan_api::orders::reads::Reader::live(
-        &credentials.client_id,
-        &credentials.access_token,
-    )
-    .map_err(|detail| anyhow::anyhow!(detail))?;
-    crate::dhan_api::orders::report::print(&reader, &pacer).await
+    let credentials =
+        crate::dhan::dhan_oauth::get_credentials(&engine, Some(state::LoginDrive::Cached), &pacer)
+            .await
+            .context("the order books can only be read with a session already on disk")?;
+    let reader =
+        crate::dhan::orders::reads::Reader::live(&credentials.client_id, &credentials.access_token)
+            .map_err(|detail| anyhow::anyhow!(detail))?;
+    crate::dhan::orders::report::print(&reader, &pacer).await
 }
 
 pub(crate) async fn order_stream_only() -> Result<()> {
     let engine = EngineState::new();
     let pacer = paced()?;
-    let credentials = crate::dhan_api::dhan_oauth::get_credentials(
-        &engine,
-        Some(state::LoginDrive::Cached),
-        &pacer,
-    )
-    .await
-    .context("the order stream can only be probed with a session already on disk")?;
-    let endpoint = crate::dhan_api::order_stream::Endpoint::dhan(
+    let credentials =
+        crate::dhan::dhan_oauth::get_credentials(&engine, Some(state::LoginDrive::Cached), &pacer)
+            .await
+            .context("the order stream can only be probed with a session already on disk")?;
+    let endpoint = crate::dhan::order_stream::Endpoint::dhan(
         &credentials.client_id,
         &credentials.access_token,
     );
-    crate::dhan_api::order_stream::probe(&endpoint, std::time::Duration::from_secs(15))
+    crate::dhan::order_stream::probe(&endpoint, std::time::Duration::from_secs(15))
         .await
         .map_err(|detail| anyhow::anyhow!(detail))
 }
@@ -82,7 +74,7 @@ pub(crate) async fn login_only() -> Result<()> {
         async move { http::serve(engine, addr).await }
     });
 
-    let outcome = crate::dhan_api::dhan_oauth::login(
+    let outcome = crate::dhan::dhan_oauth::login(
         &engine,
         crate::server::state::LoginDrive::Scheduled,
         &paced()?,

@@ -1,12 +1,12 @@
 use serde::Serialize;
 
+use crate::box_arbitrage::execution::book::Book;
+use crate::box_arbitrage::execution::boxes::{BoxRecord, BoxState};
+use crate::box_arbitrage::execution::legs::LegRecord;
+use crate::box_arbitrage::execution::records::{BoxPhase, Event, Record};
+use crate::box_arbitrage::strategy::box_math::{BOX_LEGS, Role};
+use crate::common::money::{Money, format_rupees};
 use crate::control::profiles::OrderType;
-use crate::execution::book::Book;
-use crate::execution::boxes::{BoxRecord, BoxState};
-use crate::execution::legs::LegRecord;
-use crate::execution::records::{BoxPhase, Event, Record};
-use crate::strategy::box_math::{BOX_LEGS, Role};
-use crate::strategy::money::{Money, format_rupees};
 
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct Step {
@@ -65,7 +65,7 @@ pub(crate) struct Cycle {
     pub(crate) steps: Vec<Step>,
 }
 
-use crate::strategy::money::format_units as rupees;
+use crate::common::money::format_units as rupees;
 
 fn price(units: i64) -> String {
     rupees(i128::from(units))
