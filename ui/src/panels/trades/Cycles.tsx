@@ -5,6 +5,11 @@ import type { TradeCycle } from "../../types/api";
 import { CycleDetail } from "./CycleDetail";
 import { failure, group, heldMs } from "./tally";
 import { ModeBadge, modeOf } from "../../components/Mode";
+import { newestFirst } from "./newest";
+
+function latestActivity(cycle: TradeCycle): number {
+  return cycle.closed_at_ms ?? cycle.established_at_ms ?? cycle.opened_at_ms;
+}
 
 interface Column {
   heading: string;
@@ -128,7 +133,7 @@ function CycleTable({
               </tr>
             </thead>
             <tbody>
-              {cycles.map((cycle) => (
+              {newestFirst(cycles, latestActivity).map((cycle) => (
                 <Row key={cycle.intent} cycle={cycle} columns={columns} marker={marker} />
               ))}
             </tbody>

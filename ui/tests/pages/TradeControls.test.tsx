@@ -10,6 +10,7 @@ import {
   profilesView,
   snapshot,
   tariffsView,
+  telegramView,
   watcherView,
 } from "../support/factories";
 import type { SavedProfile } from "../../src/types/api";
@@ -87,6 +88,7 @@ function engineWithProfile() {
         profiles_view: profilesView({
           names: ["default", "cautious"],
           active_name: "default",
+          last_used: "default",
           active_revision: 11,
           tariffs: tariffsView(),
         }),
@@ -171,6 +173,64 @@ describe("the trade controls page", () => {
     ).toBeInTheDocument();
   });
 
+  it("opens the most recently saved profile when none is in force", async () => {
+    const profile = vi
+      .spyOn(api, "profile")
+      .mockResolvedValue({ name: "cautious", profile: PROFILE });
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          profiles_view: profilesView({
+            names: ["cautious", "default"],
+            active_name: null,
+            last_used: "cautious",
+            tariffs: tariffsView(),
+          }),
+        }),
+      });
+    });
+    render(<TradeControls />);
+
+    await waitFor(() => expect(profile).toHaveBeenCalledWith("cautious"));
+    await waitFor(() =>
+      expect(screen.getByLabelText("profile")).toHaveValue("cautious"),
+    );
+  });
+
+  it("in spectator no profile can be created, edited, saved or reset", async () => {
+    const save = vi.spyOn(api, "saveProfile");
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          profiles_view: profilesView({ active_name: null, published_card: tariffsView() }),
+          telegram: telegramView({ console_master: false }),
+        }),
+      });
+    });
+    render(<TradeControls />);
+
+    expect(screen.getByLabelText("new profile")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "create" })).toBeDisabled();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("in spectator a loaded profile is shown but cannot be edited or saved", async () => {
+    await openPage({ editing: false });
+    act(() => {
+      useEngine.setState((store) => ({
+        snapshot:
+          store.snapshot === null
+            ? null
+            : { ...store.snapshot, telegram: telegramView({ console_master: false }) },
+      }));
+    });
+
+    expect(screen.getByLabelText("entry gate")).toBeDisabled();
+    expect(screen.getByLabelText("enable edits off")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "save and apply" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "reset to saved" })).toBeDisabled();
+  });
+
   it("locks every control until edits are enabled, and enabling them pauses nothing", async () => {
     const setSwitch = vi.spyOn(api, "setSwitch");
     await openPage({ editing: false });
@@ -199,6 +259,7 @@ describe("the trade controls page", () => {
           profiles_view: profilesView({
             names: ["default", "cautious"],
             active_name: "default",
+            last_used: "default",
             active_revision: 11,
             tariffs: tariffsView(),
           }),
@@ -222,6 +283,7 @@ describe("the trade controls page", () => {
           profiles_view: profilesView({
             names: ["default", "cautious"],
             active_name: "default",
+            last_used: "default",
             active_revision: 11,
             tariffs: tariffsView(),
           }),
@@ -360,6 +422,7 @@ describe("the trade controls page", () => {
           profiles_view: profilesView({
             names: ["default"],
             active_name: "default",
+            last_used: "default",
             active_revision: 11,
             tariffs: tariffsView(),
           }),

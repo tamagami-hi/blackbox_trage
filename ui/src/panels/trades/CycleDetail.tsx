@@ -1,6 +1,7 @@
 import { Facts, Group } from "../../components/Panel";
 import { formatInstant } from "../../components/Value";
 import type { TradeCycle, TradeOrder } from "../../types/api";
+import { newestFirst } from "./newest";
 
 const clock = (atMs: number | null): string => (atMs === null ? "—" : formatInstant(atMs));
 
@@ -22,7 +23,7 @@ function Orders({ rows }: { rows: TradeOrder[] }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
+          {newestFirst(rows, (row) => row.dispatched_at_ms).map((row) => (
             <tr key={`${row.phase}-${row.role}`}>
               <td>
                 {row.phase} · {row.role}
@@ -84,7 +85,7 @@ export function CycleDetail({ cycle }: { cycle: TradeCycle }) {
         <div className="box-table-wrap">
           <table className="box-table">
             <tbody>
-              {cycle.steps.map((step) => (
+              {newestFirst(cycle.steps, (step) => step.seq).map((step) => (
                 <tr key={step.seq}>
                   <td>{formatInstant(step.at_ms)}</td>
                   <td>{step.kind}</td>

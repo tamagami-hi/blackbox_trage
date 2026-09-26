@@ -1,6 +1,7 @@
 import { Panel } from "../../components/Panel";
 import { formatInstant } from "../../components/Value";
 import type { PostbackDay } from "../../types/api";
+import { newestFirst } from "./newest";
 
 export function Postbacks({ postbacks }: { postbacks: PostbackDay }) {
   return (
@@ -29,7 +30,7 @@ export function Postbacks({ postbacks }: { postbacks: PostbackDay }) {
               </tr>
             </thead>
             <tbody>
-              {postbacks.rows.map((row, at) => (
+              {newestFirst(postbacks.rows, (row) => row.received_at_ms).map((row, at) => (
                 <tr key={`${row.received_at_ms ?? "unknown"}-${at}`}>
                   <td>{row.received_at_ms === null ? "—" : formatInstant(row.received_at_ms)}</td>
                   <td>{row.order_id ?? "—"}</td>

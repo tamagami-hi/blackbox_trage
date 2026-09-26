@@ -7,6 +7,7 @@ use crate::strategy::money::{Money, format_rupees};
 pub(crate) struct ProfilesView {
     pub(crate) names: Vec<String>,
     pub(crate) active_name: Option<String>,
+    pub(crate) last_used: Option<String>,
     pub(crate) active_revision: Option<u64>,
     pub(crate) saved_revision: Option<u64>,
     pub(crate) applied_at_ms: Option<i64>,
@@ -20,6 +21,7 @@ impl Default for ProfilesView {
         Self {
             names: Vec::new(),
             active_name: None,
+            last_used: None,
             active_revision: None,
             saved_revision: None,
             applied_at_ms: None,
@@ -35,6 +37,7 @@ impl ProfilesView {
         Self {
             names: profiles.names(),
             active_name: profiles.active_name.clone(),
+            last_used: profiles.last_used(),
             active_revision: profiles.active.map(|active| active.revision),
             saved_revision: profiles
                 .active_name

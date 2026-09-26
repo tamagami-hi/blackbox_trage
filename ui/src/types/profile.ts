@@ -18,6 +18,7 @@ export interface TariffsView {
 export interface ProfilesView {
   names: string[];
   active_name: string | null;
+  last_used: string | null;
   active_revision: number | null;
   saved_revision: number | null;
   applied_at_ms: number | null;

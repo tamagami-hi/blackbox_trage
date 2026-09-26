@@ -6,6 +6,7 @@ import { MODES, ModeBadge, ModeSplit, modeOf } from "../../components/Mode";
 import type { DayLedger, MissedView, ModeTotals, Realised, TradeDay } from "../../types/api";
 import { percent, tally } from "./tally";
 import { BudgetLedger } from "../BudgetLedger";
+import { newestFirst } from "./newest";
 
 function Missed({ missed, today }: { missed: MissedView; today: boolean }) {
   if (!today) {
@@ -33,7 +34,7 @@ function Missed({ missed, today }: { missed: MissedView; today: boolean }) {
               </tr>
             </thead>
             <tbody>
-              {missed.recent.map((row) => (
+              {newestFirst(missed.recent, (row) => row.first_seen_ms).map((row) => (
                 <tr key={row.box_id}>
                   <td>{formatInstant(row.first_seen_ms)}</td>
                   <td>{row.box_id}</td>

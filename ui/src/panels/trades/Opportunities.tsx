@@ -2,6 +2,7 @@ import { Panel } from "../../components/Panel";
 import { formatClock, formatInteger } from "../../components/Value";
 import type { OpportunitiesView } from "../../types/api";
 import { pnlClass } from "./Cycles";
+import { newestFirst } from "./newest";
 
 export function Opportunities({
   view,
@@ -45,7 +46,7 @@ export function Opportunities({
               </tr>
             </thead>
             <tbody>
-              {view.rows.map((row) => (
+              {newestFirst(view.rows, (row) => row.last_seen_ms).map((row) => (
                 <tr
                   key={`${row.symbol}|${row.expiry}`}
                   className={row.in_latest_pass ? "box-row--eligible" : undefined}

@@ -119,6 +119,7 @@ export function profilesView(
   return {
     names: [],
     active_name: null,
+    last_used: null,
     active_revision: null,
     saved_revision: null,
     applied_at_ms: null,

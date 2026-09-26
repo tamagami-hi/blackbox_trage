@@ -47,13 +47,14 @@ function NewProfile() {
   const tariffs = card === null ? null : tariffsOf(card);
   const create = useProfile((store) => store.create);
   const dirty = useProfile((store) => isDirty(store));
+  const spectator = useSpectator();
   const [name, setName] = useState("");
   return (
     <form
       className="profile-new"
       onSubmit={(event) => {
         event.preventDefault();
-        if (tariffs !== null && create(name, starterProfile(tariffs))) {
+        if (!spectator && tariffs !== null && create(name, starterProfile(tariffs))) {
           setName("");
         }
       }}
@@ -66,10 +67,13 @@ function NewProfile() {
         value={name}
         maxLength={64}
         placeholder="name"
-        disabled={dirty}
+        disabled={dirty || spectator}
         onChange={(event) => setName(event.target.value)}
       />
-      <button type="submit" disabled={dirty || tariffs === null || name.trim() === ""}>
+      <button
+        type="submit"
+        disabled={dirty || spectator || tariffs === null || name.trim() === ""}
+      >
         create
       </button>
     </form>
@@ -143,6 +147,7 @@ function Actions() {
   const saveAndApply = useProfile((store) => store.saveAndApply);
   const reset = useProfile((store) => store.reset);
   const dirty = useProfile((store) => isDirty(store));
+  const spectator = useSpectator();
   const missing = unset(draft);
 
   return (
@@ -150,12 +155,16 @@ function Actions() {
       <div className="actions">
         <button
           type="button"
-          disabled={busy || draft === null || !dirty || missing.length > 0}
+          disabled={spectator || busy || draft === null || !dirty || missing.length > 0}
           onClick={() => void saveAndApply(activeRevision)}
         >
           save and apply
         </button>
-        <button type="button" disabled={busy || !dirty || saved === null} onClick={reset}>
+        <button
+          type="button"
+          disabled={spectator || busy || !dirty || saved === null}
+          onClick={reset}
+        >
           reset to saved
         </button>
       </div>
@@ -213,16 +222,16 @@ function Controls() {
 }
 
 export function TradeControls() {
-  const activeName = useEngine((store) => store.snapshot?.profiles_view?.active_name ?? null);
+  const lastUsed = useEngine((store) => store.snapshot?.profiles_view?.last_used ?? null);
   const name = useProfile((store) => store.name);
   const load = useProfile((store) => store.load);
   const [selected, setSelected] = useState<RuntimeNode | null>(null);
 
   useEffect(() => {
-    if (name === null && activeName !== null) {
-      void load(activeName);
+    if (name === null && lastUsed !== null) {
+      void load(lastUsed);
     }
-  }, [activeName, load, name]);
+  }, [lastUsed, load, name]);
 
   return (
     <div className="grid">

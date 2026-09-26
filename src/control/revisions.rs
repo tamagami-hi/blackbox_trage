@@ -183,6 +183,21 @@ impl Profiles {
         self.saved.keys().cloned().collect()
     }
 
+    pub(crate) fn last_used(&self) -> Option<String> {
+        if let Some(active) = self
+            .active_name
+            .as_ref()
+            .filter(|name| self.saved.contains_key(*name))
+        {
+            return Some(active.clone());
+        }
+        self.saved
+            .iter()
+            .filter_map(|(name, history)| history.last().map(|latest| (latest.saved_at_ms, name)))
+            .max()
+            .map(|(_, name)| name.clone())
+    }
+
     pub(crate) fn saved_revision(&self, name: &str) -> Option<u64> {
         self.latest(name).map(|latest| latest.revision)
     }

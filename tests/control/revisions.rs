@@ -346,3 +346,31 @@ fn a_file_written_before_the_baseline_existed_counts_from_its_apply() {
     let profiles: Profiles = serde_json::from_str(stored).expect("an older file reads");
     assert_eq!(profiles.budget_since_ms(), Some(1_700_000_000_000));
 }
+
+#[test]
+fn the_last_used_profile_is_the_active_one_whenever_one_is_active() {
+    let mut profiles = Profiles::default();
+    profiles.save("intraday", sane(), NOW).unwrap();
+    profiles.save("cautious", sane(), NOW + 1_000).unwrap();
+    profiles.apply("intraday", 1, None, NOW + 2_000).unwrap();
+    assert_eq!(
+        profiles.last_used(),
+        Some("intraday".to_owned()),
+        "the profile in force wins over one saved more recently"
+    );
+}
+
+#[test]
+fn with_nothing_active_the_most_recently_saved_profile_is_the_last_used() {
+    let mut profiles = Profiles::default();
+    assert_eq!(profiles.last_used(), None);
+    profiles.save("intraday", sane(), NOW + 5_000).unwrap();
+    profiles.save("cautious", sane(), NOW).unwrap();
+    assert_eq!(profiles.last_used(), Some("intraday".to_owned()));
+    profiles.save("cautious", sane(), NOW + 9_000).unwrap();
+    assert_eq!(
+        profiles.last_used(),
+        Some("cautious".to_owned()),
+        "a newer revision of another profile makes that one the last used"
+    );
+}

@@ -1503,6 +1503,33 @@ Telegram. Telegram is authoritative every time a command comes from the operator
 spectator, a switch change and an enrolment returned 423, reads returned 200, and the same
 change as master was applied.
 
+### 6k-ter. Spectator covers the profile form; the last-used profile opens; newest rows first
+
+Three follow-ups from the operator on 2026-09-26:
+
+- **Spectator also locks the Trade Controls profile form.** In spectator, the new-profile name
+  box, **create**, **save and apply** and **reset to saved** were still enabled. They act
+  through the profile store rather than calling the API directly, so a sweep for API calls
+  missed them. The server already refused the save with 423; they are now disabled too. A
+  sweep of every handler in `ui/src` found nothing else that changes the engine; the profile
+  fields sit in the fieldset spectator already disables.
+- **The last-used profile opens by itself.** The engine already restored the active profile
+  from `data/profiles.json`, and the page opened it. `ProfilesView.last_used` is the active
+  profile, or with none in force, the most recently saved one. That covers a fresh start and an
+  active revision refused at startup. The page opens `last_used`.
+- **Newest rows first.** Every time-ordered table on Trade Telemetry sorts through
+  `ui/src/panels/trades/newest.ts`: rows without a time go last, and a tie puts the later row
+  first. The tables and their keys:
+  - trades: closed, else established, else opened;
+  - orders: dispatch time;
+  - timeline: step sequence;
+  - postbacks: time received;
+  - missed opportunities: first seen;
+  - opportunities: last seen.
+
+The live box had **no saved profiles** on 2026-09-26: they were on the EC2 disk. A profile has
+to be created again there.
+
 ## 6l. Login retries, the sidecar's leftovers, and a notice per failure, 2026-09-26
 
 The operator asked for three things: a gap between failed TOTP logins, the sidecar left clean
