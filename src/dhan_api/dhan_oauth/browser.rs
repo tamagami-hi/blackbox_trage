@@ -1,8 +1,11 @@
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::time::Duration;
 
 use anyhow::{Result, bail};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
+
+use crate::otp::{STEP_SECONDS, now_seconds, step_of};
 
 use super::totp;
 
@@ -12,6 +15,56 @@ const PIN_VARIABLE: &str = "DHAN_ACCOUNT_PIN";
 const REPLY_TIMEOUT_SECONDS: u64 = 150;
 const MIN_CODE_LIFETIME_SECONDS: u64 = 25;
 const MAX_REPLY_BYTES: usize = 64 * 1024;
+pub(crate) const FIRST_FAILURE_GAP_SECONDS: u64 = 60;
+pub(crate) const MAX_FAILURE_GAP_SECONDS: u64 = 300;
+const NO_STEP: u64 = u64::MAX;
+
+static FAILURES: AtomicU32 = AtomicU32::new(0);
+static LAST_FAILURE_AT: AtomicU64 = AtomicU64::new(0);
+static LAST_STEP: AtomicU64 = AtomicU64::new(NO_STEP);
+
+pub(crate) fn gap_after(failures: u32) -> u64 {
+    if failures == 0 {
+        return 0;
+    }
+    let doubled = FIRST_FAILURE_GAP_SECONDS.saturating_mul(1u64 << (failures - 1).min(16));
+    doubled.min(MAX_FAILURE_GAP_SECONDS)
+}
+
+pub(crate) fn cooldown_left(failures: u32, last_failure_at: u64, now: u64) -> u64 {
+    (last_failure_at + gap_after(failures)).saturating_sub(now)
+}
+
+pub(crate) fn wait_for_fresh_code(last_step: Option<u64>, now: u64) -> u64 {
+    let remaining = STEP_SECONDS - (now % STEP_SECONDS);
+    let reused = last_step.is_some_and(|last| step_of(now) <= last);
+    if reused || remaining < MIN_CODE_LIFETIME_SECONDS {
+        remaining + 1
+    } else {
+        0
+    }
+}
+
+pub(super) fn cooldown() -> u64 {
+    cooldown_left(
+        FAILURES.load(Ordering::Relaxed),
+        LAST_FAILURE_AT.load(Ordering::Relaxed),
+        now_seconds(),
+    )
+}
+
+pub(super) fn failures() -> u32 {
+    FAILURES.load(Ordering::Relaxed)
+}
+
+pub(super) fn record_failure() {
+    FAILURES.fetch_add(1, Ordering::Relaxed);
+    LAST_FAILURE_AT.store(now_seconds(), Ordering::Relaxed);
+}
+
+pub(super) fn record_success() {
+    FAILURES.store(0, Ordering::Relaxed);
+}
 
 pub(super) fn endpoint() -> Option<String> {
     std::env::var(ENDPOINT_VARIABLE)
@@ -102,11 +155,17 @@ pub(super) async fn drive(endpoint: &str, consent_url: &str, redirect_url: &str)
 }
 
 async fn fresh_code() -> Result<String> {
-    let (_, remaining) = totp::current_code()?;
-    if remaining < MIN_CODE_LIFETIME_SECONDS {
-        tokio::time::sleep(Duration::from_secs(remaining + 1)).await;
+    loop {
+        let last = Some(LAST_STEP.load(Ordering::Relaxed)).filter(|step| *step != NO_STEP);
+        let wait = wait_for_fresh_code(last, now_seconds());
+        if wait == 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_secs(wait)).await;
     }
+    let now = now_seconds();
     let (code, _) = totp::current_code()?;
+    LAST_STEP.store(step_of(now), Ordering::Relaxed);
     Ok(code)
 }
 
@@ -120,3 +179,7 @@ fn required(variable: &str) -> Result<String> {
     }
     Ok(value)
 }
+
+#[cfg(test)]
+#[path = "../../../tests/dhan_api/dhan_oauth/browser.rs"]
+mod tests;

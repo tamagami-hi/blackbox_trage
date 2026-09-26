@@ -1487,6 +1487,30 @@ authority checks, the command table, TOTP and deactivation.
   - turn `telegram_control` on there;
   - give `algo_engine_2` its own bot token.
 
+## 6l. Login retries, the sidecar's leftovers, and a notice per failure, 2026-09-26
+
+The operator asked for three things: a gap between failed TOTP logins, the sidecar left clean
+after every login, and a Telegram notice after every failed attempt.
+
+- **Gap.** After each failed browser login, the next browser attempt on any path waits 60 s,
+  then 120 s, 240 s and at most 300 s. That includes a login forced from the console, which had
+  no gap before. The wait is noted on the Auto login stage, it comes before a consent is spent,
+  and a success resets it. The scheduled loop's 20 s `RETRY_GAP` and the fallback wait for a
+  manual callback are unchanged, so scheduled attempts already sat about 3.5 min apart. The new
+  gap binds mostly on the fourth attempt onwards and on forced ones.
+- **A code is never sent twice.** `fresh_code` waits for a new 30 s step when the current step
+  has already been sent, as well as when fewer than 25 s are left.
+- **One notice per failed attempt.** A sidecar failure is announced at once, with the stage, the
+  error and the earliest next browser attempt. Any other failure is announced when `login()`
+  returns an error. A flag stops one attempt producing both. The end-of-window "every automatic
+  login today failed" notice still follows.
+- **The sidecar.** `browser.close()` did end Chromium, but node was PID 1, so its helpers stayed
+  as zombies: 12 after 6 logins, counted on the live box. The login service now runs with
+  `init: true`. `sidecar/reap.mjs` kills any Chromium still running after each login and logs
+  what it found, and `/health` reports the count. The browser still starts per login and closes
+  after it; the node server stays up between logins at about 38 MiB, because nothing on the box
+  may start containers.
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.
@@ -1577,6 +1601,15 @@ Violating any of these fails the pass regardless of test results.
   action by the operator.
 
 ## 10. Open, and honestly unresolved
+
+- **Every automated login from the Azure box failed at `pin` on 2026-09-26.** That was six
+  attempts, five scheduled and one forced, each on its own consent and its own code, with the
+  box's clock synced. `pin` means a PIN field never appeared after the code was entered, and
+  the last page text was Dhan's first login screen. So Dhan went back to the start instead of
+  accepting the code. The same flow worked from EC2, so suspect something about the new box: a
+  new-device or new-IP check, or a change to Dhan's page. Run a login with
+  `DHAN_BROWSER_HEADED=true` (see `166b5a7`), or once by hand from the console link, and read
+  what Dhan shows after the code.
 
 - **Telegram control has not met the real Bot API.** The poller, the backlog skip, the 409
   report and the reply path were built from the Bot API reference and tested only through their

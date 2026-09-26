@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 
 import { runLogin } from "./login.mjs";
+import { reapChromium } from "./reap.mjs";
 
 const PORT = Number(process.env.PORT || 8090);
 const ADDRESS = process.env.ADDRESS || "0.0.0.0";
@@ -47,7 +48,8 @@ function redact(request) {
 
 const server = createServer(async (request, response) => {
   if (request.method === "GET" && request.url === "/health") {
-    reply(response, 200, { alive: true, busy });
+    const chromium = busy ? null : reapChromium();
+    reply(response, 200, { alive: true, busy, chromium });
     return;
   }
 
@@ -102,6 +104,12 @@ const server = createServer(async (request, response) => {
     console.error(`login threw: ${error && error.stack ? error.stack : error}`);
     reply(response, 500, { ok: false, stage: "sidecar", error: String(error) });
   } finally {
+    const left = reapChromium();
+    if (left.running.length > 0 || left.zombies > 0) {
+      console.log(
+        `chromium left ${left.running.length} running (killed) and ${left.zombies} unreaped after the login`,
+      );
+    }
     busy = false;
   }
 });

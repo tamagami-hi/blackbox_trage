@@ -33,6 +33,7 @@ const RETRY_GAP: Duration = Duration::from_secs(20);
 const MAX_WINDOW_ATTEMPTS: u32 = 5;
 
 static CACHED_ANNOUNCED: AtomicI64 = AtomicI64::new(i64::MIN);
+static ATTEMPT_ANNOUNCED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 async fn saved_credentials() -> Option<(DhanCredentials, i64, i64)> {
     let config = Config::from_env().ok()?;
@@ -133,6 +134,7 @@ pub(crate) async fn login(
 ) -> Result<DhanSession> {
     let config = Config::from_env()?;
     engine.login_requested();
+    ATTEMPT_ANNOUNCED.store(false, Ordering::Relaxed);
     match interactive_login(&config, engine, drive, pacer).await {
         Ok(session) => {
             engine.login_succeeded();
@@ -147,6 +149,14 @@ pub(crate) async fn login(
         }
         Err(error) => {
             engine.login_failed(format!("{error:#}"));
+            if !ATTEMPT_ANNOUNCED.swap(false, Ordering::Relaxed) {
+                Notice::problem(Topic::Login, "a Dhan login attempt failed")
+                    .fact("path", drive.label())
+                    .fact("attempts today", engine.snapshot().login.attempts)
+                    .error(format!("{error:#}"))
+                    .next("the consent link is on the console; a login from there retries now")
+                    .send();
+            }
             Err(error)
         }
     }
@@ -274,6 +284,26 @@ async fn scheduled_login(engine: &EngineState, pacer: &Pacer) -> Result<DhanSess
     }
 }
 
+fn announce_browser_failure(engine: &EngineState, drive: LoginDrive, error: &anyhow::Error) {
+    ATTEMPT_ANNOUNCED.store(true, Ordering::Relaxed);
+    Notice::problem(Topic::Login, "an automated Dhan login attempt failed")
+        .fact("path", drive.label())
+        .fact("attempts today", engine.snapshot().login.attempts)
+        .fact(
+            "next browser attempt",
+            format!(
+                "not before {} from now",
+                clock::describe(browser::gap_after(browser::failures()) as i64)
+            ),
+        )
+        .error(format!("{error:#}"))
+        .next(
+            "the consent link stays on the console for a manual login until this attempt times \
+             out",
+        )
+        .send();
+}
+
 async fn wait_or_request(engine: &EngineState, wait: Duration) -> Option<LoginDrive> {
     tokio::select! {
         () = tokio::time::sleep(wait) => None,
@@ -319,6 +349,26 @@ async fn interactive_login(
     let redirect = callback::redirect_url()?;
     let (_gate, mut candidates) = callback::begin(redirect.clone());
 
+    let automation = automation_for(
+        drive,
+        engine.switch_value(Switch::BrokerAutomatedLogin),
+        browser::endpoint(),
+    );
+    if matches!(automation, Automation::Drive(_)) {
+        let cooldown = browser::cooldown();
+        if cooldown > 0 {
+            let detail = format!(
+                "the last automated login failed, so the next browser attempt waits {} \
+                 ({} failed in a row)",
+                clock::describe(cooldown as i64),
+                browser::failures()
+            );
+            engine.stage_hold(Stage::AutoLogin, detail.clone());
+            engine.note(EventKind::Login, detail);
+            tokio::time::sleep(Duration::from_secs(cooldown)).await;
+        }
+    }
+
     engine.stage_begin(Stage::Authenticate);
     if limits::exhausted(engine.consents_used(), CONSENTS_PER_DAY) {
         let detail = format!(
@@ -340,11 +390,6 @@ async fn interactive_login(
     println!("Open this Dhan login URL in your browser:\n{login_url}");
     println!("Callback will arrive at {redirect}");
 
-    let automation = automation_for(
-        drive,
-        engine.switch_value(Switch::BrokerAutomatedLogin),
-        browser::endpoint(),
-    );
     let deadline = Instant::now()
         + match automation {
             Automation::Drive(_) => AUTOMATED_TIMEOUT,
@@ -365,6 +410,7 @@ async fn interactive_login(
             match browser::drive(&endpoint, &login_url, redirect.as_str()).await {
                 Ok(token_id) => {
                     engine.stage_done(Stage::AutoLogin, "the sidecar returned a tokenId");
+                    browser::record_success();
                     engine.record_rest_call();
                     match exchange_token(config, &token_id, AUTH_BASE, pacer).await {
                         Ok(session) => {
@@ -385,6 +431,8 @@ async fn interactive_login(
                 Err(error) => {
                     eprintln!("Browser login failed: {error:#}");
                     engine.stage_failed(Stage::AutoLogin, format!("{error:#}"));
+                    browser::record_failure();
+                    announce_browser_failure(engine, drive, &error);
                 }
             }
         }

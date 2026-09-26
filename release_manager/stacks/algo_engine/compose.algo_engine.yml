@@ -127,6 +127,12 @@ services:
     image: mcr.microsoft.com/playwright:v1.63.0-noble
     container_name: bb-login
     restart: unless-stopped
+    # Node would otherwise be PID 1, and PID 1 is the only process that reaps
+    # orphans. browser.close() ends Chromium, but its helper processes were
+    # re-parented to node and left as zombies: twelve after six logins on
+    # 2026-09-26. tini as PID 1 reaps them, and the sidecar kills any Chromium
+    # still running after each login, so nothing of a login outlives it.
+    init: true
     security_opt:
       - no-new-privileges:true
     environment:

@@ -80,6 +80,8 @@ collector may deliver them late.
 | login | a login completed: path, attempts, token life | info | `login` | per login |
 | login | the login window passed with no login | problem | `scheduled_login` | once per day |
 | login | the automatic budget is spent: attempts, last error | problem | `scheduled_login` | once per day |
+| login | an automated attempt failed: path, attempts, stage and error, earliest next try | problem | `interactive_login` | per failed sidecar attempt |
+| login | any other login attempt failed: path, attempts, error | problem | `login` | per failed attempt not already announced |
 | login | a cycle's login failed | problem | `engine::cycle` | when the error text changes |
 | universe | the instrument master could not be fetched or parsed | problem | `load_universe` | per failed cycle |
 | universe | the spot poll failed; the band produced no legs; the universe exceeds one connection | problem | `build_option_universe` | per failed cycle |
