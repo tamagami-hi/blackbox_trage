@@ -13,6 +13,7 @@ handoff first, then the `git log` bodies, then the plan, then `README.md`.
 | [phases-2-to-8-handoff.md](plans/phases-2-to-8-handoff.md) | Superseded, except §2 (decisions) and §4 (the console specification). |
 | [stage-flow-pools-and-latency-universe.md](plans/stage-flow-pools-and-latency-universe.md) | The operator's stage flow evaluated against the code: the evaluation, in-flight and tracking pools, the edge cases, the latency universe by stage, and the Trade Telemetry layout. Amends one sentence of the plan's §9. |
 | [telegram-notices.md](plans/telegram-notices.md) | Telegram's limits and where they are enforced, the pacer and batching, the message shape, and the catalogue of which events notify. |
+| [telegram-control.md](plans/telegram-control.md) | Inbound Telegram commands: master and spectator, operator-id authority, and the TOTP gate on commands that add risk. Specified 2026-09-26, not built. |
 | [margin-sense-rotation-and-admission.md](plans/margin-sense-rotation-and-admission.md) | Supersedes §9 of the plan. Read its §4 before touching `src/margin/`. |
 | [live-order-cycle.md](plans/live-order-cycle.md) | The live order cycle in one place: the operator's execution, position and margin decisions of 2026-09-25, the flow, the Phase 3–5 build plan and the live unlock gate. |
 | [dhan-order-execution-api.md](plans/dhan-order-execution-api.md) | The order API reference; §8 lists what only a live one-lot trial can settle. |
