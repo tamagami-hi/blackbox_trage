@@ -4,6 +4,8 @@ import { Pill } from "../../components/Pill";
 import { formatInstant } from "../../components/Value";
 import { useEngine } from "../../stores/engine";
 import type { ExitSignalView, ProposalView, WatcherView } from "../../types/api";
+import { largestFirst } from "../telemetry/newest";
+import { paiseOf } from "../panels/BudgetLedger";
 
 const RUN_TONE = {
   running: "good",
@@ -142,7 +144,7 @@ function Proposals({ rows }: { rows: ProposalView[] }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
+          {largestFirst(rows, (row) => paiseOf(row.expected_net)).map((row) => (
             <tr key={row.box_id}>
               <td>
                 {row.box_id}
@@ -184,7 +186,7 @@ function Exits({ rows }: { rows: ExitSignalView[] }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
+          {largestFirst(rows, (row) => paiseOf(row.net_pnl)).map((row) => (
             <tr key={`${row.intent}-${row.reason}`}>
               <td>{row.intent}</td>
               <td>{row.reason}</td>

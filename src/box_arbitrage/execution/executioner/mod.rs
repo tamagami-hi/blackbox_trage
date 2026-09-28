@@ -132,14 +132,7 @@ impl Executioner {
                 orders_busiest_second: self.session.orders.busiest_second(),
                 ..self.stats
             },
-            residual: self
-                .exposure
-                .borrow()
-                .residual
-                .iter()
-                .take(PUBLISHED_RESIDUAL)
-                .cloned()
-                .collect(),
+            residual: newest_residual(&self.exposure.borrow().residual),
             open: self.book.open().map(HeldBox::of).collect(),
             unresolved: self.book.unresolved().map(HeldBox::of).collect(),
             exit_requested: self
@@ -281,6 +274,16 @@ impl Executioner {
         self.stats.commands_refused_order_day += 1;
         true
     }
+}
+
+fn newest_residual(boxes: &[super::orders::ResidualBox]) -> Vec<super::orders::ResidualBox> {
+    let mut newest: Vec<&super::orders::ResidualBox> = boxes.iter().collect();
+    newest.sort_by(|left, right| right.intent.cmp(&left.intent));
+    newest
+        .into_iter()
+        .take(PUBLISHED_RESIDUAL)
+        .cloned()
+        .collect()
 }
 
 fn highest_sequence(book: &Book, day: &str) -> u64 {

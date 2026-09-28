@@ -52,3 +52,38 @@ fn progress_replaces_the_boxes_recovery_published_rather_than_leaving_them() {
     assert_eq!(open.len(), 1);
     assert_eq!(open[0].intent, "later");
 }
+
+#[test]
+fn with_more_boxes_than_the_view_holds_the_newest_eight_are_kept_newest_first() {
+    let engine = EngineState::new();
+    let opened: Vec<HeldBox> = (1..=10)
+        .map(|sequence| held(&format!("2026-09-28-{sequence:06}")))
+        .collect();
+
+    engine.execution_progress(&ExecutionReport {
+        open: opened,
+        stats: ExecutionStats {
+            open_boxes: 10,
+            ..ExecutionStats::default()
+        },
+        ..report(Vec::new())
+    });
+
+    let view = engine.snapshot().execution;
+    assert_eq!(view.open_boxes, 10, "the count is the whole book");
+    let shown: Vec<&str> = view.open.iter().map(|row| row.intent.as_str()).collect();
+    assert_eq!(
+        shown,
+        vec![
+            "2026-09-28-000010",
+            "2026-09-28-000009",
+            "2026-09-28-000008",
+            "2026-09-28-000007",
+            "2026-09-28-000006",
+            "2026-09-28-000005",
+            "2026-09-28-000004",
+            "2026-09-28-000003",
+        ],
+        "the two dropped boxes are the oldest, and the newest leads"
+    );
+}

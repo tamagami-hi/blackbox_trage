@@ -231,8 +231,10 @@ fn residual_rows(boxes: &[ResidualBox]) -> Vec<ResidualBoxView> {
 }
 
 fn held(boxes: &[HeldBox]) -> Vec<HeldBoxView> {
-    boxes
-        .iter()
+    let mut newest: Vec<&HeldBox> = boxes.iter().collect();
+    newest.sort_by(|left, right| right.intent.cmp(&left.intent));
+    newest
+        .into_iter()
         .take(PUBLISHED_HELD_BOXES)
         .map(|record| HeldBoxView {
             intent: record.intent.clone(),
