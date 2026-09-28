@@ -1642,6 +1642,22 @@ wrong codes.
 - **Sidecar tests.** `node --test tests/sidecar/*.test.mjs` is now part of the sweep in
   CLAUDE.md.
 
+## 6p. Partial entry documented, and a loss fail-safe planned, 2026-09-28
+
+Documentation only, in `docs/2026-09-28/`. The as-built record traces a partial entry through
+`settle`, the leg classes, the watcher's three shares, the pre-trade stage's Dhan quote and the
+unwind. Its findings:
+- under IOC a partial entry is retried before it is rewound, up to `retry_attempts`, while the
+  completion net holds the retry share;
+- nothing measures what the filled legs would lose if the box were rewound now;
+- a drain does not stop a retry;
+- paper entries, retries and unwinds are all confirmed on Dhan's quote by the stage.
+
+The operator's plan (not built) retries while the box qualifies, rewinds when it disappears,
+and adds a fail-safe that rewinds once the filled legs lose more than the expected net. Its
+seven open decisions are plan §0a row 37. The profile rule the session tripped on:
+`retry_percent > confirmation_poll_percent > rewind_percent`.
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.

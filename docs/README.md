@@ -21,6 +21,15 @@ handoff first, then the `git log` bodies, then the plan, then `README.md`.
 | `plans/assets/Pasted image.png` | The operator's blueprint: a skeleton only, never built from. |
 | `plans/assets/trade-controls-runtime-pipeline.png` | The trade-controls drawing the plan's §1 cites. |
 
+## 2026-09-28/ — the executioner's partial entry, documented
+
+Documentation only. [README](2026-09-28/README.md) indexes the day.
+
+| document | what it covers |
+| --- | --- |
+| [partial-entry-and-rewind-as-built.md](2026-09-28/partial-entry-and-rewind-as-built.md) | How a partial entry is retried or rewound today, who decides each step, paper mode and Dhan's quote, and the settings rules. |
+| [partial-entry-retry-and-loss-failsafe-plan.md](2026-09-28/partial-entry-retry-and-loss-failsafe-plan.md) | The operator's plan: retry while the box qualifies, rewind when it disappears, and a loss fail-safe. Not built; decisions listed. |
+
 ## reports/ — dated findings
 
 What was measured on a server, what went wrong and what changed. Each names its commits; the
