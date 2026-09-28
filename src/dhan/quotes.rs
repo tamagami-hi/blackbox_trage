@@ -10,7 +10,9 @@ use super::instruments::master::to_price_units;
 use super::instruments::segments::ExchangeSegment;
 use super::rate_limit::Refusal;
 
-const MAX_RESPONSE_BYTES: usize = 256 * 1024;
+pub(crate) const MAX_CONTRACTS_PER_QUOTE: usize = 1_000;
+pub(crate) const MAX_BOXES_PER_QUOTE: usize = 250;
+const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 const CLIPPED_REPLY_CHARS: usize = 160;
 
 pub(crate) struct QuoteAsk<'call> {
@@ -56,6 +58,12 @@ pub(crate) async fn depths(
     ask: &QuoteAsk<'_>,
     security_ids: &[i32],
 ) -> Result<BTreeMap<i32, Depth>, Refusal> {
+    if security_ids.len() > MAX_CONTRACTS_PER_QUOTE {
+        return Err(Refusal::Failed(format!(
+            "{} contracts exceeds the {MAX_CONTRACTS_PER_QUOTE} Dhan quotes in one request",
+            security_ids.len()
+        )));
+    }
     let body = BTreeMap::from([(ask.segment.as_str(), security_ids.to_vec())]);
     let response = ask
         .client
@@ -106,18 +114,13 @@ pub(crate) fn parse(
         .data
         .get(segment.as_str())
         .ok_or_else(|| format!("Dhan's quote carried no {} rows", segment.as_str()))?;
-    security_ids
+    Ok(security_ids
         .iter()
-        .map(|id| {
-            let sides = rows
-                .get(&id.to_string())
-                .and_then(|row| row.depth.as_ref())
-                .ok_or_else(|| format!("Dhan's quote left out the book of {id}"))?;
-            depth_of(sides)
-                .map(|depth| (*id, depth))
-                .map_err(|problem| format!("Dhan's quote for {id} {problem}"))
+        .filter_map(|id| {
+            let sides = rows.get(&id.to_string())?.depth.as_ref()?;
+            depth_of(sides).ok().map(|depth| (*id, depth))
         })
-        .collect()
+        .collect())
 }
 
 fn depth_of(sides: &Sides) -> Result<Depth, String> {

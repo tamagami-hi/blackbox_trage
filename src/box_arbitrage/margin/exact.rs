@@ -5,16 +5,13 @@ use futures_util::future::BoxFuture;
 use reqwest::Client;
 use tokio::sync::mpsc;
 
-use super::confirm::{
-    confirm_entry, confirm_exit, confirm_retry, confirm_unwind, refused_exit, unread, unread_exit,
-};
 use crate::box_arbitrage::execution::line::Ticketed;
 use crate::box_arbitrage::execution::orders::{
-    Command, EntryOrder, ExitOrder, MarginHeld, MarginHold, MarginRefusal,
+    Command, EntryOrder, MarginHeld, MarginHold, MarginRefusal,
 };
 use crate::box_arbitrage::execution::records::MarginBasis;
 use crate::box_arbitrage::margin::table::BoxKey;
-use crate::box_arbitrage::strategy::box_math::{BOX_LEGS, Forced};
+use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::common::money::Money;
 use crate::dhan::dhan_oauth::cached_credentials;
 use crate::dhan::feed_packets::Depth;
@@ -41,6 +38,13 @@ pub(crate) enum Note {
     Problem(String),
 }
 
+pub(crate) fn unquoted_note(until_ms: Option<i64>, detail: &str) -> Note {
+    match until_ms {
+        Some(_) => paused(Bucket::Quote, detail),
+        None => Note::Execution(format!("Dhan's quote could not be read: {detail}")),
+    }
+}
+
 pub(crate) fn paused(bucket: Bucket, detail: &str) -> Note {
     Note::Problem(format!(
         "Dhan answered 429 on the {} category: no call is made there for {}s ({}); {detail}",
@@ -63,15 +67,19 @@ pub(crate) enum Quoted {
     Held { detail: String, until_ms: i64 },
 }
 
-impl Quoted {
-    fn held(detail: String) -> Self {
-        Self::Held {
-            detail,
-            until_ms: now_millis() + pacing::pause().as_millis() as i64,
-        }
+pub(crate) fn held_books(detail: String) -> Books {
+    Books::Held {
+        detail,
+        until_ms: held_until(),
     }
+}
 
-    fn unread(&self) -> Option<(&str, Option<i64>)> {
+pub(crate) fn held_until() -> i64 {
+    now_millis() + pacing::pause().as_millis() as i64
+}
+
+impl Quoted {
+    pub(crate) fn unread(&self) -> Option<(&str, Option<i64>)> {
         match self {
             Self::Depths(_) => None,
             Self::Unquoted(detail) => Some((detail, None)),
@@ -84,8 +92,15 @@ pub(crate) trait Measure {
     fn measure<'call>(&'call self, order: &'call EntryOrder) -> BoxFuture<'call, Exact>;
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Books {
+    Read(std::collections::BTreeMap<i32, Depth>),
+    Unquoted(String),
+    Held { detail: String, until_ms: i64 },
+}
+
 pub(crate) trait Quote {
-    fn quote(&self, security_ids: [i32; BOX_LEGS]) -> BoxFuture<'_, Quoted>;
+    fn quote_many(&self, security_ids: &[i32]) -> BoxFuture<'_, Books>;
 }
 
 impl Measure for ExactStage {
@@ -95,8 +110,9 @@ impl Measure for ExactStage {
 }
 
 impl Quote for ExactStage {
-    fn quote(&self, security_ids: [i32; BOX_LEGS]) -> BoxFuture<'_, Quoted> {
-        Box::pin(self.quoted(security_ids))
+    fn quote_many(&self, security_ids: &[i32]) -> BoxFuture<'_, Books> {
+        let asked = security_ids.to_vec();
+        Box::pin(async move { self.quoted(&asked).await })
     }
 }
 
@@ -132,16 +148,16 @@ impl ExactStage {
         }
     }
 
-    async fn quoted(&self, security_ids: [i32; BOX_LEGS]) -> Quoted {
+    async fn quoted(&self, security_ids: &[i32]) -> Books {
         let Some(credentials) = cached_credentials().await else {
-            return Quoted::Unquoted("no Dhan session is cached".to_owned());
+            return Books::Unquoted("no Dhan session is cached".to_owned());
         };
         if !self
             .pacer
             .permit_within(Bucket::Quote, Priority::Critical, QUOTE_PERMIT_WAIT)
             .await
         {
-            return Quoted::held(format!(
+            return held_books(format!(
                 "no quote permit came within {}s, so Dhan's rate limit is still in force",
                 QUOTE_PERMIT_WAIT.as_secs()
             ));
@@ -153,22 +169,14 @@ impl ExactStage {
             segment: self.segment,
             timeout: QUOTE_TIMEOUT,
         };
-        let found = match depths(&ask, &security_ids).await {
-            Ok(found) => found,
+        match depths(&ask, security_ids).await {
+            Ok(found) => Books::Read(found),
             Err(refusal) if refusal.throttled() => {
                 self.pacer.note_throttled(Bucket::Quote).await;
-                return Quoted::held(refusal.into_detail());
+                held_books(refusal.into_detail())
             }
-            Err(refusal) => return Quoted::Unquoted(refusal.into_detail()),
-        };
-        let mut books = [Depth::default(); BOX_LEGS];
-        for (book, id) in books.iter_mut().zip(security_ids) {
-            let Some(depth) = found.get(&id) else {
-                return Quoted::Unquoted(format!("Dhan's quote left out {id}"));
-            };
-            *book = *depth;
+            Err(refusal) => Books::Unquoted(refusal.into_detail()),
         }
-        Quoted::Depths(Box::new(books))
     }
 }
 
@@ -222,154 +230,7 @@ pub(crate) async fn run(
     outbound: mpsc::Sender<Ticketed>,
     report: impl Fn(Note),
 ) {
-    forward(inbound, outbound, &stage, report).await;
-}
-
-pub(crate) async fn forward(
-    mut inbound: mpsc::Receiver<Ticketed>,
-    outbound: mpsc::Sender<Ticketed>,
-    stage: &(impl Measure + Quote),
-    report: impl Fn(Note),
-) {
-    while let Some(Ticketed { ticket, command }) = inbound.recv().await {
-        let command = confirmed(command, stage, &report).await;
-        if outbound.send(Ticketed { ticket, command }).await.is_err() {
-            return;
-        }
-    }
-}
-
-async fn confirmed(
-    command: Command,
-    stage: &(impl Measure + Quote),
-    report: &impl Fn(Note),
-) -> Command {
-    match command {
-        Command::Enter(order) => enter(*order, stage, report).await,
-        Command::Retry(order) => {
-            let quoted = stage.quote(order.check.held.security_ids).await;
-            match quoted.unread() {
-                None => {
-                    let Quoted::Depths(books) = quoted else {
-                        return Command::Rewind(Arc::clone(&order.intent));
-                    };
-                    let decided = confirm_retry(*order, &books);
-                    if let Command::Rewind(intent) = &decided {
-                        report(Note::Execution(format!(
-                            "{intent} rewinds instead of retrying: at Dhan's quote the retry no \
-                             longer holds its share of the expected net"
-                        )));
-                    }
-                    decided
-                }
-                Some((detail, until_ms)) => {
-                    report(unquoted_note(until_ms, detail));
-                    report(Note::Execution(format!(
-                        "{} rewinds instead of retrying: Dhan's quote could not be read",
-                        order.intent
-                    )));
-                    Command::Rewind(Arc::clone(&order.intent))
-                }
-            }
-        }
-        Command::Exit(order) => exit(*order, stage, report).await,
-        Command::Unwind(order) => {
-            let quoted = stage.quote(order.legs.map(|leg| leg.security_id)).await;
-            match quoted {
-                Quoted::Depths(books) => Command::Unwind(Box::new(confirm_unwind(*order, &books))),
-                unread => {
-                    if let Some((detail, until_ms)) = unread.unread() {
-                        report(unquoted_note(until_ms, detail));
-                    }
-                    report(Note::Execution(format!(
-                        "{} unwinds on the feed's book: Dhan's quote could not be read",
-                        order.intent
-                    )));
-                    Command::Unwind(order)
-                }
-            }
-        }
-        other => other,
-    }
-}
-
-async fn exit(order: ExitOrder, stage: &impl Quote, report: &impl Fn(Note)) -> Command {
-    let quoted = stage.quote(order.security_ids).await;
-    let confirmed = match quoted.unread() {
-        None => match quoted {
-            Quoted::Depths(books) => confirm_exit(order, &books),
-            _ => Err(refused_exit(&order, None, "Dhan's quote could not be read")),
-        },
-        Some((detail, until_ms)) if order.basis.forced != Forced::No => {
-            report(unquoted_note(until_ms, detail));
-            report(Note::Execution(format!(
-                "{} exits on the feed's book: Dhan's quote could not be read",
-                order.intent
-            )));
-            Ok(order)
-        }
-        Some((detail, until_ms)) => {
-            report(unquoted_note(until_ms, detail));
-            Err(unread_exit(
-                &order,
-                until_ms,
-                &format!("Dhan's quote could not be read: {detail}"),
-            ))
-        }
-    };
-    match confirmed {
-        Ok(order) => Command::Exit(Box::new(order)),
-        Err(refusal) => {
-            report(Note::Execution(refusal.detail.clone()));
-            Command::QuoteRefused(refusal)
-        }
-    }
-}
-
-fn unquoted_note(until_ms: Option<i64>, detail: &str) -> Note {
-    match until_ms {
-        Some(_) => paused(Bucket::Quote, detail),
-        None => Note::Execution(format!("Dhan's quote could not be read: {detail}")),
-    }
-}
-
-async fn enter(
-    order: EntryOrder,
-    stage: &(impl Measure + Quote),
-    report: &impl Fn(Note),
-) -> Command {
-    let quoted = stage.quote(order.proposal.identity.security_ids).await;
-    let confirmed = match quoted.unread() {
-        None => match quoted {
-            Quoted::Depths(books) => confirm_entry(order, &books),
-            _ => Err(unread(&order, None, "Dhan's quote could not be read")),
-        },
-        Some((detail, until_ms)) => {
-            report(unquoted_note(until_ms, detail));
-            Err(unread(
-                &order,
-                until_ms,
-                &format!("Dhan's quote could not be read: {detail}"),
-            ))
-        }
-    };
-    let order = match confirmed {
-        Ok(order) => order,
-        Err(refusal) => {
-            report(Note::Execution(refusal.detail.clone()));
-            return Command::QuoteRefused(refusal);
-        }
-    };
-    let exact = stage.measure(&order).await;
-    match &exact {
-        Exact::Throttled(detail) => report(paused(Bucket::of_margin_calculator(), detail)),
-        Exact::Unmeasured(detail) => report(Note::Execution(format!(
-            "{} enters on its cached margin; the exact pre-trade figure is unmeasured: {detail}",
-            order.proposal.identity.box_key
-        ))),
-        Exact::Measured(_) => {}
-    }
-    settle(order, &exact)
+    super::batch::forward(inbound, outbound, &stage, report).await;
 }
 
 #[cfg(test)]

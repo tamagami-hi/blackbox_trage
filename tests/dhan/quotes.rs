@@ -30,14 +30,30 @@ fn a_quote_reads_into_the_same_five_levels_the_feed_fills() {
 }
 
 #[test]
-fn a_quote_missing_a_leg_is_an_error_naming_it() {
-    let refused = parse(
+fn a_leg_dhan_left_out_is_absent_rather_than_failing_the_whole_call() {
+    let books = parse(
         &reply(CIPLA_1400_CE),
         ExchangeSegment::NseFno,
         &[96_649, 63_214],
     )
-    .expect_err("the second leg was not quoted");
-    assert!(refused.contains("63214"), "{refused}");
+    .expect("one missing book must not refuse the contracts Dhan did quote");
+    assert!(books.contains_key(&96_649));
+    assert!(
+        !books.contains_key(&63_214),
+        "the book Dhan left out is absent, so only the commands needing it are refused"
+    );
+}
+
+#[test]
+fn a_reply_for_a_thousand_contracts_fits_the_size_limit_with_room() {
+    let bytes = CIPLA_1400_CE.len();
+    let thousand = bytes * MAX_CONTRACTS_PER_QUOTE;
+    assert!(
+        thousand < 2 * 1024 * 1024,
+        "a thousand contracts at {bytes} bytes each is {thousand}, which must fit the cap"
+    );
+    let too_many: Vec<i32> = (0..=MAX_CONTRACTS_PER_QUOTE as i32).collect();
+    assert_eq!(too_many.len(), MAX_CONTRACTS_PER_QUOTE + 1);
 }
 
 #[test]
@@ -47,11 +63,14 @@ fn a_quote_that_is_not_a_success_is_an_error() {
 }
 
 #[test]
-fn a_book_out_of_price_order_is_refused_rather_than_walked() {
+fn a_book_out_of_price_order_is_left_out_rather_than_walked() {
     let crossed = r#""96649":{"depth":{
         "buy":[{"quantity":850,"orders":1,"price":11.3},{"quantity":425,"orders":1,"price":11.35}],
         "sell":[]}}"#;
-    let refused = parse(&reply(crossed), ExchangeSegment::NseFno, &[96_649])
-        .expect_err("bids must fall level by level");
-    assert!(refused.contains("order"), "{refused}");
+    let books = parse(&reply(crossed), ExchangeSegment::NseFno, &[96_649])
+        .expect("the envelope itself is sound");
+    assert!(
+        books.is_empty(),
+        "bids must fall level by level, so a crossed book is never handed to the walker"
+    );
 }

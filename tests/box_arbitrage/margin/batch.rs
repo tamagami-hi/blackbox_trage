@@ -1,0 +1,291 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::sync::Mutex;
+
+use super::*;
+use crate::box_arbitrage::execution::orders::{Command, RetryCheck, RetryOrder};
+use crate::box_arbitrage::execution::share::UnconfirmedBox;
+use crate::box_arbitrage::execution::synthetic::entry_book;
+use crate::box_arbitrage::execution::walkthrough::order;
+use crate::box_arbitrage::margin::exact::{Books, Exact, Measure, Quote};
+use crate::common::depth::Side;
+use crate::common::money::Money;
+use crate::dhan::feed_packets::Depth;
+use futures_util::future::BoxFuture;
+use tokio::sync::mpsc;
+
+const PAUSED_UNTIL: i64 = 1_790_000_005_000;
+
+#[derive(Default)]
+struct Scripted {
+    asked: Mutex<Vec<Vec<i32>>>,
+    measured: Mutex<u32>,
+    leave_out: Option<i32>,
+    books: Option<Books>,
+    measure_pause_ms: u64,
+}
+
+impl Measure for Scripted {
+    fn measure<'call>(&'call self, _: &'call EntryOrder) -> BoxFuture<'call, Exact> {
+        *self.measured.lock().expect("unpoisoned") += 1;
+        Box::pin(async move {
+            if self.measure_pause_ms > 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(self.measure_pause_ms)).await;
+            }
+            Exact::Measured(Money::from_rupees(1))
+        })
+    }
+}
+
+impl Quote for Scripted {
+    fn quote_many(&self, security_ids: &[i32]) -> BoxFuture<'_, Books> {
+        self.asked
+            .lock()
+            .expect("unpoisoned")
+            .push(security_ids.to_vec());
+        let scripted = self.books.clone();
+        let leave_out = self.leave_out;
+        let asked = security_ids.to_vec();
+        Box::pin(async move {
+            if let Some(books) = scripted {
+                return books;
+            }
+            let book = entry_book();
+            let mut read: BTreeMap<i32, Depth> = BTreeMap::new();
+            for (at, id) in asked.iter().enumerate() {
+                if Some(*id) == leave_out {
+                    continue;
+                }
+                read.insert(*id, book[at % BOX_LEGS].depth);
+            }
+            Books::Read(read)
+        })
+    }
+}
+
+fn admitted(headroom_rupees: i64) -> EntryOrder {
+    let mut placed = order(&entry_book()).expect("the fixture prices");
+    placed.margin.headroom = Some(Money::from_rupees(headroom_rupees));
+    placed.budgets.entry_gate = placed.proposal.expected_net;
+    placed
+}
+
+fn retry_waiting() -> RetryOrder {
+    let held = UnconfirmedBox {
+        intent: Arc::from("2026-09-28-000001"),
+        security_ids: [70_001, 70_002, 70_003, 70_004],
+        sides: [Side::Buy, Side::Sell, Side::Buy, Side::Sell],
+        quantity_units: 100,
+        filled_units: [100, 0, 100, 100],
+        turnover: [Money::ZERO; BOX_LEGS],
+        reference_turnover: [Money::from_rupees(1); BOX_LEGS],
+        expected_net: Money::from_rupees(1_200),
+        rewinding: false,
+        awaiting_retry: true,
+        retries: 0,
+    };
+    RetryOrder {
+        intent: Arc::clone(&held.intent),
+        attempt: 1,
+        legs: [None; BOX_LEGS],
+        check: RetryCheck {
+            held,
+            retry_percent: 95,
+        },
+    }
+}
+
+fn stream_update() -> Command {
+    Command::BrokerUpdate(Box::new(crate::dhan::orders::updates::OrderUpdate {
+        source: crate::dhan::orders::updates::Source::Stream,
+        order_id: "broker-1".to_owned(),
+        correlation: None,
+        stated: crate::dhan::orders::reply::Stated::Known(
+            crate::dhan::orders::reply::Status::Traded,
+        ),
+        quantity_units: Some(50),
+        filled_units: Some(50),
+        average_price_units: None,
+        reason_code: None,
+        reason: None,
+    }))
+}
+
+async fn through(stage: Arc<Scripted>, commands: Vec<(u64, Command)>) -> Vec<Ticketed> {
+    let (inbound_send, inbound) = mpsc::channel(16);
+    let (outbound, mut received) = mpsc::channel(16);
+    for (ticket, command) in commands {
+        inbound_send
+            .send(Ticketed { ticket, command })
+            .await
+            .expect("the stage is listening");
+    }
+    drop(inbound_send);
+    let quoting = Arc::clone(&stage);
+    let forwarding =
+        tokio::spawn(async move { forward(inbound, outbound, quoting.as_ref(), |_| {}).await });
+    let mut seen = Vec::new();
+    while let Some(queued) = received.recv().await {
+        seen.push(queued);
+    }
+    forwarding.await.expect("the stage finishes");
+    seen
+}
+
+#[tokio::test]
+async fn every_waiting_command_is_quoted_in_one_call_and_forwarded_in_ticket_order() {
+    let stage = Arc::new(Scripted::default());
+    let seen = through(
+        Arc::clone(&stage),
+        vec![
+            (1, Command::Enter(Box::new(admitted(500_000)))),
+            (2, stream_update()),
+            (3, Command::Enter(Box::new(admitted(500_000)))),
+            (4, Command::Enter(Box::new(admitted(500_000)))),
+        ],
+    )
+    .await;
+
+    let asked = stage.asked.lock().expect("unpoisoned").clone();
+    assert_eq!(
+        asked.len(),
+        1,
+        "four commands behind one another cost one quote call, not three"
+    );
+    assert_eq!(
+        asked[0],
+        admitted(0).proposal.identity.security_ids.to_vec(),
+        "the call carries the union of the contracts, de-duplicated"
+    );
+    assert_eq!(
+        seen.iter()
+            .map(|queued| queued.ticket)
+            .collect::<Vec<u64>>(),
+        vec![1, 2, 3, 4],
+        "ticket order survives, so the watcher's in-flight ledger stays true"
+    );
+    assert_eq!(
+        seen[1].command.label(),
+        "broker update",
+        "a broker update keeps its place in the middle of a batch"
+    );
+    assert_eq!(*stage.measured.lock().expect("unpoisoned"), 3);
+}
+
+#[tokio::test]
+async fn a_contract_dhan_left_out_refuses_only_the_commands_that_need_it() {
+    let ids = admitted(0).proposal.identity.security_ids;
+    let stage = Arc::new(Scripted {
+        leave_out: Some(ids[2]),
+        ..Scripted::default()
+    });
+    let seen = through(
+        Arc::clone(&stage),
+        vec![
+            (1, Command::Enter(Box::new(admitted(500_000)))),
+            (2, stream_update()),
+        ],
+    )
+    .await;
+
+    assert_eq!(seen[0].command.label(), "quote refusal");
+    assert_eq!(
+        seen[1].command.label(),
+        "broker update",
+        "one unreadable book must not refuse a command that needed no quote"
+    );
+    let Command::QuoteRefused(refusal) = &seen[0].command else {
+        panic!("the entry is refused");
+    };
+    assert!(refusal.unquoted);
+    assert_eq!(
+        refusal.refutation.until_ms, None,
+        "a book Dhan left out is not a rate limit, so it clears when the leg ticks"
+    );
+}
+
+#[tokio::test]
+async fn a_whole_call_that_fails_takes_every_command_down_the_unquoted_path() {
+    let stage = Arc::new(Scripted {
+        books: Some(Books::Held {
+            detail: "HTTP 429".to_owned(),
+            until_ms: PAUSED_UNTIL,
+        }),
+        ..Scripted::default()
+    });
+    let seen = through(
+        Arc::clone(&stage),
+        vec![
+            (1, Command::Enter(Box::new(admitted(500_000)))),
+            (2, Command::Retry(Box::new(retry_waiting()))),
+        ],
+    )
+    .await;
+
+    assert_eq!(seen[0].command.label(), "quote refusal");
+    assert_eq!(seen[1].command.label(), "rewind");
+    let Command::QuoteRefused(refusal) = &seen[0].command else {
+        panic!("the entry is refused");
+    };
+    assert_eq!(refusal.refutation.until_ms, Some(PAUSED_UNTIL));
+    assert_eq!(
+        *stage.measured.lock().expect("unpoisoned"),
+        0,
+        "nothing is measured when the quote never came"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_entries_margins_are_measured_at_the_same_time_not_one_after_another() {
+    let stage = Arc::new(Scripted {
+        measure_pause_ms: 1_000,
+        ..Scripted::default()
+    });
+    let began = tokio::time::Instant::now();
+    let seen = through(
+        Arc::clone(&stage),
+        vec![
+            (1, Command::Enter(Box::new(admitted(500_000)))),
+            (2, Command::Enter(Box::new(admitted(500_000)))),
+            (3, Command::Enter(Box::new(admitted(500_000)))),
+        ],
+    )
+    .await;
+    let took = tokio::time::Instant::now().duration_since(began);
+
+    assert_eq!(seen.len(), 3);
+    assert_eq!(*stage.measured.lock().expect("unpoisoned"), 3);
+    assert!(
+        took < std::time::Duration::from_millis(1_500),
+        "three one-second margin calls took {took:?}; measured together they cost about one, so \
+         the shared quote ages by one call rather than three"
+    );
+}
+
+#[test]
+fn a_batch_stops_at_the_documented_ceiling_of_boxes_and_contracts() {
+    let mut gathered = Gathered::default();
+    for seed in 0..MAX_BOXES_PER_QUOTE {
+        let mut placed = admitted(500_000);
+        let base = 90_000 + (seed as i32) * 4;
+        placed.proposal.identity.security_ids = [base, base + 1, base + 2, base + 3];
+        let command = Command::Enter(Box::new(placed));
+        assert!(gathered.room_for(&command), "box {seed} must fit");
+        gathered.take(Ticketed {
+            ticket: seed as u64,
+            command,
+        });
+    }
+    let mut one_more = admitted(500_000);
+    one_more.proposal.identity.security_ids = [1, 2, 3, 4];
+    assert!(
+        !gathered.room_for(&Command::Enter(Box::new(one_more))),
+        "the {MAX_BOXES_PER_QUOTE}-box ceiling holds"
+    );
+    assert!(
+        gathered.room_for(&stream_update()),
+        "a command that needs no quote always fits, so it is never held back"
+    );
+    assert_eq!(gathered.ids().len(), MAX_BOXES_PER_QUOTE * BOX_LEGS);
+    assert!(gathered.ids().len() <= MAX_CONTRACTS_PER_QUOTE);
+}

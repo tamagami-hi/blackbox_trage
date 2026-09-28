@@ -1,4 +1,5 @@
 pub(crate) mod admission;
+pub(crate) mod batch;
 pub(crate) mod budget;
 pub(crate) mod confirm;
 pub(crate) mod exact;
