@@ -21,7 +21,7 @@ handoff first, then the `git log` bodies, then the plan, then `README.md`.
 | `plans/assets/Pasted image.png` | The operator's blueprint: a skeleton only, never built from. |
 | `plans/assets/trade-controls-runtime-pipeline.png` | The trade-controls drawing the plan's §1 cites. |
 
-## 2026-09-28/ — the executioner's partial entry, documented
+## 2026-09-28/ — partial entry, order prices, live telemetry and manual exit, documented
 
 Documentation only. [README](2026-09-28/README.md) indexes the day.
 
@@ -29,6 +29,9 @@ Documentation only. [README](2026-09-28/README.md) indexes the day.
 | --- | --- |
 | [partial-entry-and-rewind-as-built.md](2026-09-28/partial-entry-and-rewind-as-built.md) | How a partial entry is retried or rewound today, who decides each step, paper mode and Dhan's quote, and the settings rules. |
 | [partial-entry-retry-and-loss-failsafe-plan.md](2026-09-28/partial-entry-retry-and-loss-failsafe-plan.md) | The operator's plan: retry while the box qualifies, rewind when it disappears, and a loss fail-safe. Not built; decisions listed. |
+| [paper-session-morning.md](2026-09-28/paper-session-morning.md) | The morning paper session: six boxes, Margin Sense blocked by expiry-eve margins, and what it proves. |
+| [order-prices-limit-average-and-dhan-quote.md](2026-09-28/order-prices-limit-average-and-dhan-quote.md) | LIMIT against AVERAGE, and Dhan's quote pricing every order. |
+| [live-trade-telemetry-and-manual-exit-plan.md](2026-09-28/live-trade-telemetry-and-manual-exit-plan.md) | Live marks, a live page and opportunity table, and a manual exit per open trade. Not built; decisions listed. |
 
 ## reports/ — dated findings
 

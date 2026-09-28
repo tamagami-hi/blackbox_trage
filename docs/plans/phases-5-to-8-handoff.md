@@ -1658,6 +1658,21 @@ and adds a fail-safe that rewinds once the filled legs lose more than the expect
 seven open decisions are plan §0a row 37. The profile rule the session tripped on:
 `retry_percent > confirmation_poll_percent > rewind_percent`.
 
+## 6q. Order prices, live telemetry and a manual exit, documented, 2026-09-28
+
+Also in `docs/2026-09-28/`, documentation only:
+- **Prices:** Dhan's REST quote sets every order's limit in the pre-trade stage; the websocket
+  only finds the box. LIMIT is the padded walk's deepest level plus any aggressive ticks; AVERAGE
+  is the fill, which in paper walks Dhan's unpadded book within the limit.
+- **Telemetry as built:** the page moves only on journal events. Open boxes' marks are computed
+  every pass but published only when they signal an exit. **The opportunity view refreshes only
+  on a pass that detects something** (`server/state/telemetry.rs:150`), so it freezes when nothing
+  qualifies, as it did while Margin Sense was blocked. That is a defect for the build to fix.
+- **Plan:** live marks, a live page and a live opportunity table, and a manual exit per open trade
+  as a forced `MANUAL` exit. Decisions are plan §0a rows 38 and 39.
+- **Morning session:** six paper boxes, +₹5,097.62, all confirmed at Dhan's quote. Margin Sense
+  blocked because tomorrow's-expiry stock options cost ₹1.7 to ₹1.9 lakh of margin a box.
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.

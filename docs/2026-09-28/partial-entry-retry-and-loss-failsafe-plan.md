@@ -113,3 +113,21 @@ the gate is Missed and unwound; an aborted box is refuted; unwinds escalate a ti
   at once when the filled legs' loss passes the limit; paper and live take the same path.
 - A paper session with the fail-safe on, read against the refusal and rewind counters, before
   any live use.
+
+## 9. Review against the morning's session (09:40)
+
+The plan works in principle; three adjustments come from the data:
+
+1. **Retry only on new information.** A box can keep qualifying on Dhan's data while the exchange
+   refuses to fill it; that was the pattern of 2026-09-25. Each retry needs a changed book, or a
+   different Dhan price from the one that just failed, and the attempt cap stays.
+2. **Measure the fail-safe's loss without the spread.** Unwinding just after a partial fill
+   already costs about one bid-ask spread on the filled legs. On YESBANK 22/23 (31,100 units) one
+   ₹0.05 tick is ₹1,555, more than that box's ₹1,139.53 expected net. A limit of 1× the expected
+   net, measured at the exit touch, would trip at once and make every partial an instant rewind.
+   On MIDCPNIFTY (120 units) the same tick is ₹6. Measure the loss as the adverse move since the
+   fill plus charges, or let the limit include the spread paid at the fill.
+3. **Rewind partials on a drain** (decision 7).
+
+A related entry filter, not part of the operator's plan: refuse a box whose quantity times one
+tick exceeds its expected net, since one tick of slippage erases the edge.
