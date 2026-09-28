@@ -91,6 +91,11 @@ Spectator/Master mode are not scheduled; row 8 of §0a in the plan holds them.
    **§0a of the plan is the question list** the operator asked to be collected rather than
    raised mid-build — see §0 of this file.
 
+   **A module path in a section dated before 2026-09-26 is the path of its day**, and
+   `src/dhan_api/`, `src/strategy/`, `src/watcher/`, `src/execution/` and `src/margin/` no longer
+   exist. **§6o maps every old path to its new one**; the live sections (§7 conventions, §8
+   verification, §10 open, §11 traps) carry current paths and are corrected when the code moves.
+
    **§7.4 of the plan changed on 2026-09-23.** Statutory rates are operator-editable, live in
    the profile, and the card version is a fingerprint of the values rather than a written
    label. Its old note about "Dhan 0.1% versus Zerodha 0.15% STT" read as a dispute between
@@ -236,8 +241,9 @@ they held is in the commits that added them.
 - **Nothing can place a live order.** There is no broker client under `src/execution/`, and a
   test greps the core for one. `Environment.live_execution_built` is `false`, so the live
   trading switch reports unavailable with the reason that only paper execution is built. The
-  typed request and the reply parser exist under `src/dhan_api/orders/`, reachable only from
-  the `--order-wire` diagnostic; nothing calls them over a socket.
+  typed request and the reply parser exist under `src/dhan/orders/` (superseded on 2026-09-25:
+  live execution is unlocked, the order desk places real orders behind the Live Trading switch,
+  and `--order-wire` was removed; see §6h).
 - **Stopping the engine drains the book; it does not strand it.** A `RunState` derived from
   the switches, the clock and what is open decides whether entries are priced at all and
   whether an exit is forced regardless of §7.3. `Kill` over live exposure closes the book
@@ -475,8 +481,9 @@ Next, when that capture exists, in this order:
    **unreadable never means failed.** Only an explicit `REJECTED` status, or a 4xx naming no
    order, is a refusal; a 5xx, a non-JSON body and a reply carrying no order id are all unknown,
    because a phantom leg costs more than a reconciliation read. `cargo run -- --order-wire`
-   prints the four bodies one box produces and how ten handwritten replies read — **diff a live
-   capture against it rather than trusting either.** §3 of the order document was corrected in
+   printed the four bodies one box produces and how ten handwritten replies read — **diff a live
+   capture against them rather than trusting either** (the command was removed on 2026-09-25,
+   §6h; the fixtures it printed are in the order tests). §3 of the order document was corrected in
    the same commit: the status set is six values, not three.
 3. **A paper/live adapter boundary.** §15 of the plan wants an enum at the boundary, not
    virtual dispatch per call. `Executioner` already carries `Mode`; the placement seam is the
@@ -1660,7 +1667,8 @@ seven open decisions are plan §0a row 37. The profile rule the session tripped 
 ## 6q. Order prices, live telemetry and a manual exit, documented, 2026-09-28
 
 Documentation only: `docs/completed/execution/order-prices-limit-average-and-dhan-quote.md`,
-`docs/plans/next/live-trade-telemetry-and-manual-exit-plan.md` with its build brief beside it, and
+`docs/completed/telemetry/live-trade-telemetry-and-manual-exit-plan.md` (then in `plans/next/`) with
+its build brief beside it, and
 `docs/reports/2026-09-28/paper-session-morning.md`:
 - **Prices:** Dhan's REST quote sets every order's limit in the pre-trade stage; the websocket
   only finds the box. LIMIT is the padded walk's deepest level plus any aggressive ticks; AVERAGE
@@ -1678,7 +1686,7 @@ Documentation only: `docs/completed/execution/order-prices-limit-average-and-dha
   first in every time-ordered table (Trade Telemetry already has it in `0a64ce2`, not yet
   deployed; the execution book keeps the oldest 8 today); a forced `MANUAL` exit that skips the
   minimum hold, uses the profile's order type, with no "exit all". The build brief is
-  `docs/plans/next/implementation-prompt-live-telemetry-and-manual-exit.md`.
+  `docs/completed/telemetry/implementation-prompt-live-telemetry-and-manual-exit.md`.
 
 ## 6r. README became the rulebook; the docs are sorted by status, 2026-09-28
 
@@ -1701,6 +1709,86 @@ Documentation only (`6a96c7e` and the commit after it):
   them.
 - **`tests/README.md`** uses the post-2026-09-26 paths.
 
+## 6s. The live telemetry page and a manual exit, built, 2026-09-28
+
+Built from [completed/telemetry/live-trade-telemetry-and-manual-exit-plan.md](../completed/telemetry/live-trade-telemetry-and-manual-exit-plan.md)
+and its brief, in five commits: `8d1a060` (the live opportunity table), `0b97a61` (live marks and
+running P&L per mode), `aea73ef` (the manual exit), `33ae443` (newest rows first) and `a33808d`
+(one message corrected by looking at the page).
+
+**The opportunity table holds the current pass only.** The session ledger is gone from the view.
+`Streaks` in `server/state/opportunities.rs` keeps one entry per underlying, expiry and box, and
+`watcher_evaluated` publishes the current pass **every** pass, empty ones included, which is the
+defect of `telemetry.rs:150` fixed. A row carries the box the pass acted on, its quantity,
+expected net, gross edge, margin, how many of that underlying's boxes qualified, the pass its
+unbroken streak began on, and the branch the evaluator took, from a new `Qualifying` enum on
+`Detection`. When there are no rows the view says why, in the order a reader needs it: feed stale,
+live trading on the touch arm, entries closed, then Margin Sense with its headroom.
+
+- **Departure from the plan:** a box short of headroom cannot be a row. `WindowGate` records
+  `Blocked::InsufficientHeadroom` before the pair is priced, so it never qualifies;
+  `Headroom::reserve_for_proposal` returns false only on arithmetic overflow. The empty reason
+  names the block instead — which is what the operator actually saw on 2026-09-28. A seventh
+  status, **entries stopped**, was added for a qualifying box that reached no order and was not
+  refuted.
+- The row shows the **proposal's** box when the pass made one, so the row and its status agree
+  even when a better box was refuted at Dhan's quote.
+
+**Every open box is marked every pass.** `monitor()` already priced each open box's exit on the
+feed and discarded all but the boxes that signalled; it now publishes a `BoxMark` for each, with
+the unrealised net, realisable net, remaining edge, closing credit, the gap to the profit target,
+the convergence and minimum-exit thresholds, time held, the mode and the age of the oldest leg's
+book from `observed_us` against `captured_us`. A box whose legs are not live, whose closing walk
+will not fill, that has no threshold at its quantity, or whose maths overflows is **unpriced with
+its reason, never zero**, and its mode's unrealised sum is withheld rather than reported short.
+`HeldPosition` and `MonitoredBox` carry the mode from the entry record, so the sums are per mode
+in `Money` on the server.
+
+**Running P&L per mode** shows realised today from the stream, unrealised now from the marks, and
+their total, on Trade Telemetry and in Master Control. The total is added in the console in exact
+paise through the bigint helpers, never floats. Past the feed's silence limit the figures and the
+live cells grey out and say how old the feed is.
+
+**A manual exit closes one open box.** `POST /api/execution/{intent}/exit` queues
+`Command::RequestExit`; the executioner accepts it only for an `Open` box with no exit in flight,
+publishes the intent in `Exposure.exit_requested`, and clears it the moment the box leaves `Open`
+so the button cannot latch. A box that is unknown, closing or already exiting is refused, counted
+in `exits_refused_request` and announced. The watcher then prices a forced `Forced::Manual` exit,
+which skips the minimum hold and the refutation filter exactly as a drain does and outranks a
+drain for the reason label. `Kind::for_exit(Manual)` is `Exit`, not `Drain`, so `MARKET` maps to
+`LIMIT` for index and stock options alike.
+
+- **Departure from the plan:** a merit reason still outranks a forced one, as it always has for a
+  drain, so a box that would have closed on `PROFIT_CAPTURE` journals that rather than `MANUAL`.
+  The exit still goes, still skips the hold and still prices at the profile's order type. My first
+  test asserted otherwise and was the wrong side; the commit says so.
+- The route is registered **before** the `route_layer` that applies `spectator::guard`, and a new
+  source-reading guard fails if any `/api/` route is ever registered after it.
+
+**Newest first.** `held()` and the residual list sorted ascending and kept the first eight, so
+with more than eight boxes the ones dropped were the newest. All three sort by intent, newest
+first, before the cap. Live evaluation's proposals and exit signals now lead with the largest
+expected net and net P&L, compared in exact paise so an unreadable figure sorts last instead of
+counting as zero. Trade Telemetry was already newest-first from `0a64ce2`.
+
+**Splits, because the change touched them:** `box_math.rs` was 499 lines and its exit half is now
+`strategy/exit_math.rs` (both near 250, re-exported so no caller moved); `server/state/views.rs`
+was 457 and its evaluation views are now `state/watcher_views.rs` (338 and 243).
+
+**Verified:** 958 Rust, 228 console and 6 sidecar tests pass; `cargo fmt --check`, `cargo clippy
+--all-targets -- -D warnings` and the console build are clean; the end-to-end check passes 21 of
+21. Eight guards were watched failing with their fix undone: the empty-pass refresh, marks behind
+the exit signal, a total that counts an unpriced mark as zero, the stale greying, the spectator
+route order, the two-step confirm, the spectator lock, and the newest-eight sort. The console was
+opened against an engine in a temporary `BLACKBOX_HOME`: Trade Telemetry and Master Control render
+the new groups at 1600 px and 375 px with no sideways scroll, and that look is what found
+`a33808d` — before the first watcher pass the running P&L blamed an open box that did not exist.
+
+**Not exercised:** a populated live table, a feed reconnect under a loaded page, and a manual exit
+with real exposure. A pre-existing overlap of the long "success rate (established ÷ sent)" label
+with its value in Counts and rates is visible at 1600 px; it predates this work and was left
+alone.
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.
@@ -1719,11 +1807,13 @@ Documentation only (`6a96c7e` and the commit after it):
    that forced the change, what was verified with real numbers, tradeoffs, and corrections.
    Do not restate the diff.
 5. **Files 200–400 lines normally, 800 maximum.** Split a file when your change touches it,
-   not later. Over 400 as of `6b54e5c`: `market_data/state.rs` 609,
-   **`server/state/views.rs` 565** (next extraction due),
-   `strategy/box_math.rs` 497, `dhan_api/instruments/master.rs` 411,
-   `watcher/evaluator.rs` 409, `dhan_api/dhan_oauth/mod.rs` 402,
-   `strategy/report.rs` 401. `ui/src/types/api.ts` was split in `b0852e4` and is 333.
+   not later. Over 400 as of `a33808d`, at the post-2026-09-26 paths: `dhan/dhan_oauth/mod.rs`
+   479, `dhan/instruments/master.rs` 419, **`server/state/execution.rs` 412** (next extraction
+   due), `box_arbitrage/strategy/report.rs` 401. Four earlier entries are gone because the file
+   was split: `market_data/state.rs` into `state/{mod,build,capture}.rs`,
+   `server/state/views.rs` into `views.rs` and `watcher_views.rs` (`a33808d`),
+   `strategy/box_math.rs` into `box_math.rs` and `exit_math.rs` (`aea73ef`), and
+   `watcher/evaluator.rs` is 294. `ui/src/types/api.ts` was split in `b0852e4` and is 361.
    **`ui/src/styles/console.css` is 961**, past the 800 maximum; `6b54e5c` moved the top bar
    out and new rules go in their own file (`shell.css`, `trade.css`) rather than growing it.
    Re-count rather than quoting this. Test files have been allowed past
@@ -1744,11 +1834,14 @@ cargo clippy --all-targets --offline -- -D warnings
 cd ui && npm run typecheck && npm test && npm run build
 ```
 
-And the four credential-free diagnostics, because they exercise paths no test reaches in the
+The sweep in `README.md` governs and is longer than the block above: it also runs
+`node --test tests/sidecar/*.test.mjs` and the end-to-end check.
+
+And the three credential-free diagnostics, because they exercise paths no test reaches in the
 same order: `cargo run -- --box-math`, `cargo run -- --paper-box`,
-`cargo run -- --order-wire`, `cargo run --release -- --box-scan`.
-`cargo run -- --order-reads` needs a cached session, so it is the operator's to run, not part
-of the standing sweep.
+`cargo run --release -- --box-scan`. `--order-wire` was removed on 2026-09-25 (§6h) and is no
+longer part of this list. `cargo run -- --order-reads` and `--order-stream` need a cached
+session, so they are the operator's to run, not part of the standing sweep.
 
 **At a console boundary, also run the end-to-end check** — it needs both builds first:
 
@@ -1863,10 +1956,11 @@ Nothing below has been closed. Do not treat any of it as settled.
 - ~~**`docs/PROGRESS.md` and the architecture docs were not updated** across Phases 1 to 6.~~
   Closed 2026-09-24 by removing them, after carrying what was still true; see §1.
 - **No live body of any kind has been captured yet.** Every parsing rule in
-  `src/dhan_api/orders/` is handwritten from the documentation and from what
-  `/margincalculator/multi` taught us. `--order-wire` and `--order-reads` exist to be diffed
-  against a real account; until then §8 of the order document is the list of open questions,
-  and §5e is why two of them block money rather than plumbing.
+  `src/dhan/orders/` is handwritten from the documentation and from what
+  `/margincalculator/multi` taught us. `--order-reads` exists to be diffed against a real
+  account (`--order-wire`, which printed the four `POST /orders` bodies, was removed on
+  2026-09-25); until then §8 of the order document is the list of open questions, and §5e is why
+  two of them block money rather than plumbing.
 - ~~**`OrderType::Market` still reaches the wire.**~~ ~~**Nothing yet chooses it.**~~ Both
   closed in `7e8a005`. A drain exit goes to market, the choice is derived from `ExitReason` in
   one place, and `ExitIntent` records it. **One thing stays open:** `place` sends the

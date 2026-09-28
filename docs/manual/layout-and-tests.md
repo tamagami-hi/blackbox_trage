@@ -8,8 +8,10 @@ What lives where since the 2026-09-26 module move (handoff §6o maps the old pat
 src/
   config.rs       .env loading and BLACKBOX_HOME path resolution
   box_arbitrage/  everything specific to the box-spread algorithm
-    strategy/     box entry and exit arithmetic, the selector, thresholds, reports
-    watcher/      snapshot evaluation, both measurement arms, scheduling, exit monitoring
+    strategy/     box arithmetic: box_math.rs for entry, exit_math.rs for the exit policy,
+                  reasons and economics; the selector, thresholds, reports
+    watcher/      snapshot evaluation, both measurement arms, scheduling, and the monitor that
+                  marks every open box to the feed each pass
     execution/    the order side: the durable journal, its reducer, paper fills, the Executioner, day carry
     margin/       budget, admission, Margin Sense, the exact stage, the fund-limit rebase
     universe/     which securities box arbitrage watches: the catalog of underlyings and front
@@ -35,7 +37,9 @@ src/
   metrics/        latency rings and rate-limit consumption
   otp.rs          RFC 6238 codes, shared by the Dhan login and the Telegram command gate
   pipeline.rs     the ten startup stages and their statuses
-  server/         HTTP, SSE, engine supervision, and the state every consumer reads
+  server/         HTTP, SSE, engine supervision, and the state every consumer reads;
+                  state/watcher_views.rs holds the evaluation, proposal and mark views,
+                  state/opportunities.rs the boxes qualifying on the current pass
   storage/        activity journal, end-of-day drain, retention, PostgreSQL and its migrations
   telegram/       outbound notices and inbound operator commands
 data/
@@ -51,7 +55,9 @@ migrations/       PostgreSQL schema, compiled into the binary
 tests/            mirrors src, for the sensitive areas only; tests/sidecar/ holds the login sidecar's node tests
 ui/src/           the operator console, served by the engine at its own origin
   box_arbitrage/  the Trade Controls and Trade Telemetry pages, their controls, telemetry
-                  tables, runtime flowchart, profile store and box types
+                  tables, runtime flowchart, profile store and box types; telemetry/Running.tsx
+                  is the running P&L per mode, telemetry/ExitNow.tsx the two-step manual exit,
+                  telemetry/newest.ts the newest-first and largest-first table ordering
   dhan/           the Dhan login panel
   telegram/       the Telegram panel: website mode and authenticator enrolment
   the rest        shared: App, api client, components, the engine store, generic panels

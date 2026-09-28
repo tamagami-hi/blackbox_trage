@@ -1,7 +1,10 @@
 # A live Trade Telemetry page and a manual exit per open trade — as built and plan, 2026-09-28
 
-**Status:** decided by the operator on 2026-09-28 (§3) and ready to build; nothing is built yet.
-The build brief for the implementing agent is
+**Status:** decided by the operator on 2026-09-28 (§3) and **built the same day** in `8d1a060`
+(the live opportunity table), `0b97a61` (live marks and running P&L per mode), `aea73ef` (the
+manual exit), `33ae443` (newest rows first) and `a33808d` (a message corrected by looking at the
+page). Handoff §6s records what was built, what was verified and the three places the build
+departed from this plan. The build brief is
 [implementation-prompt-live-telemetry-and-manual-exit.md](implementation-prompt-live-telemetry-and-manual-exit.md).
 
 The operator's request:
@@ -150,6 +153,22 @@ before it is covered.
 5. A manual exit uses **the profile's order type**, never MARKET.
 
 ## 4. Acceptance
+
+**Met on 2026-09-28**, except the two rows named below. 958 Rust, 228 console and 6 sidecar tests
+pass and the end-to-end check passes 21 of 21; handoff §6s has the numbers and the departures.
+
+- **A box short of headroom cannot be a row.** The window gate records
+  `Blocked::InsufficientHeadroom` before the box is priced, so it never qualifies and never
+  reaches the table; `Headroom::reserve_for_proposal` fails only on arithmetic overflow. The
+  empty reason names the Margin Sense block instead, which is the defect the operator saw. A
+  seventh status, entries stopped, was added for a qualifying box blocked by nothing else.
+- **A merit reason still outranks a forced one**, as it always has for a drain, so a manual exit
+  on a box that would have closed on `PROFIT_CAPTURE` journals that reason rather than `MANUAL`.
+  The exit still goes, still skips the hold and still uses the profile's order type.
+- **Not exercised against a live session:** a populated live table, a feed reconnect under load,
+  and a manual exit with real exposure. Everything below was checked against fixtures, an engine
+  in a temporary home, and the end-to-end run.
+
 
 - With the feed live, an open box's P&L changes on the page within one publish interval of its
   mark changing, with no journal event. With the feed stale, the row shows its age and greys out.

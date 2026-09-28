@@ -44,7 +44,8 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
 | margin, budgets, admission | `docs/completed/margin/margin-sense-rotation-and-admission.md`, its §4 itself; handoff §6, §6e–§6g |
 | the watcher, the maths, thresholds, exits | plan §7; `docs/completed/pipeline/stage-flow-pools-and-latency-universe.md`; handoff §6f |
 | the feed and market data | `docs/reference/dhan/websocket-market-data-and-option-state.md` |
-| the console, routes, the stream | `docs/manual/console-and-http.md`; §4 of `docs/completed/superseded/phases-2-to-8-handoff.md`; the stage-flow document's telemetry layout; handoff §6a, §6q |
+| the console, routes, the stream | `docs/manual/console-and-http.md`; §4 of `docs/completed/superseded/phases-2-to-8-handoff.md`; the stage-flow document's telemetry layout; handoff §6a, §6q, §6s |
+| live telemetry, marks, the manual exit | `docs/completed/telemetry/`; handoff §6s |
 | switches and run state | plan §12a–§12d; handoff §5d, §6e |
 | Telegram | `docs/completed/telegram/`; handoff §6k |
 | login, sessions, the sidecar | `docs/manual/authentication.md`; handoff §6l, §6m |
@@ -75,16 +76,26 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
   - the profile form locked in spectator mode and newest rows first on Trade Telemetry
     (`0a64ce2`);
   - the modules sorted into `dhan/`, `box_arbitrage/`, `common/` and shared (§6o).
-- **2026-09-28:** documentation only.
+- **2026-09-28:**
   - The partial entry as built, and order prices (§6p, §6q).
-  - **The live Trade Telemetry page and a manual exit per open trade are decided, not built:**
-    `docs/plans/next/` holds the plan and its build brief (plan §0a rows 38–39).
+  - **The live Trade Telemetry page and a manual exit per open trade are built** (§6s, plan §0a
+    rows 38–39, spec in `docs/completed/telemetry/`):
+    - the opportunity table holds the **current watcher pass only**, published every pass, with a
+      status per row and a reason when nothing qualifies;
+    - every open box is **marked to the feed's touch each pass**, unpriced with its reason rather
+      than zero when a leg's book is not live;
+    - **running P&L per mode** — realised, unrealised and their sum — on Trade Telemetry and in
+      Master Control, in exact paise;
+    - `POST /api/execution/{intent}/exit` closes **one open box** as a forced `MANUAL` exit that
+      skips the minimum hold and never goes to market; the operator confirms it twice on the page;
+    - the execution book keeps the **newest** eight boxes, not the oldest.
   - **The partial-entry loss fail-safe is open:** seven decisions, plan §0a row 37.
   - `docs/` is sorted by status; `README.md` became the short rulebook, and its operating
     detail moved to `docs/manual/`.
 - **Servers:**
   - `algo_engine` (console.algogon.xyz) is the active one. On 2026-09-28 it ran
-    `0.1.1-dev.329` (`16a9c5a`); `main` is ahead by `0a64ce2`, the reshuffle and the docs.
+    `0.1.1-dev.329` (`16a9c5a`); `main` is ahead by the module reshuffle, the newest-rows-first
+    console fixes, and the live telemetry and manual exit of §6s. None of it is deployed.
   - `algo_engine_2` is not configured.
   - Check a server's version with `docker ps` or its `engine-version.json`; do not assume it.
 - **Open questions:**
@@ -156,7 +167,10 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
 - **Console:** three pages (Engine Master Control, Trade Controls with the runtime flowchart,
   Trade Telemetry). The stream's envelope carries `sequence`, `feed_age_ms` and
   `feed_silence_limit_ms`, so the client can judge staleness. Money crosses the wire as decimal
-  strings.
+  strings. Since 2026-09-28 the snapshot also moves with the market rather than with a journal
+  event: `opportunities` is the current pass only, `watcher.marks` carries a mark per open box and
+  the unrealised sum per mode, and `execution.exit_requested` names the boxes the operator has
+  asked to close.
 - **With no profile applied, the engine evaluates nothing, deliberately.** Save with
   `POST /api/profiles/{name}`, then `POST /api/profiles/{name}/apply` with
   `expected_active_revision`.

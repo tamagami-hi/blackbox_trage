@@ -33,9 +33,10 @@ they do not move.
 
 | document | status | what it is for |
 | --- | --- | --- |
-| [live-trade-telemetry-and-manual-exit-plan.md](plans/next/live-trade-telemetry-and-manual-exit-plan.md) | **decided 2026-09-28, to build** | A live Trade Telemetry page (live marks, running P&L per mode, a live opportunity table with no session history), newest rows first everywhere, and a manual exit per open trade. Plan §0a rows 38–39. |
-| [implementation-prompt-live-telemetry-and-manual-exit.md](plans/next/implementation-prompt-live-telemetry-and-manual-exit.md) | **build brief** | The self-contained brief for the agent building the plan above: files, data shapes, tests, verification, commits. |
 | [partial-entry-retry-and-loss-failsafe-plan.md](plans/next/partial-entry-retry-and-loss-failsafe-plan.md) | **open: seven decisions** | Retry the failed legs while the box qualifies, rewind when it disappears, and a fail-safe once the filled legs lose more than the expected net. §9 reviews it against the 2026-09-28 session. Plan §0a row 37. |
+
+The live telemetry and manual exit plan was built on 2026-09-28 and moved to
+[completed/telemetry/](#completed--built).
 
 ## manual/ — the engine as operated
 
@@ -63,6 +64,13 @@ differently, the handoff says so.
 | [live-order-cycle.md](completed/execution/live-order-cycle.md) | The live order cycle in one place: the operator's execution, position and margin decisions of 2026-09-25, the flow, the Phase 3–5 build and the live unlock gate. Read it before any live work. |
 | [partial-entry-and-rewind-as-built.md](completed/execution/partial-entry-and-rewind-as-built.md) | How a partial entry is retried or rewound (2026-09-28): who decides each step, how leg endings are classed, paper mode and Dhan's quote, what it does not do, the settings rules. |
 | [order-prices-limit-average-and-dhan-quote.md](completed/execution/order-prices-limit-average-and-dhan-quote.md) | Why a leg shows a LIMIT and an AVERAGE, and that Dhan's REST quote, not the websocket, prices every order (2026-09-28). |
+
+**telemetry/**
+
+| document | what it covers |
+| --- | --- |
+| [live-trade-telemetry-and-manual-exit-plan.md](completed/telemetry/live-trade-telemetry-and-manual-exit-plan.md) | Built 2026-09-28 (`8d1a060`, `0b97a61`, `aea73ef`, `33ae443`, `a33808d`): a live opportunity table holding the current pass only, a mark on every open box each pass, running P&L per mode, a manual `MANUAL` exit per open trade, and newest rows first. §4 records what acceptance met and the three departures; handoff §6s has the numbers. |
+| [implementation-prompt-live-telemetry-and-manual-exit.md](completed/telemetry/implementation-prompt-live-telemetry-and-manual-exit.md) | The brief the build followed: files, data shapes, the tests that had to fail with their fix undone, verification and commits. Kept as the record of what was asked for. |
 
 **margin/**
 

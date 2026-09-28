@@ -23,6 +23,7 @@ the browser talks to a single origin and no CORS or second web server is involve
 | `/api/activity` | GET, the day's activity journal |
 | `/api/trades?day=YYYY-MM-DD` | GET, one day's trade cycles read from the execution journal, today when `day` is absent; a journal that will not replay reports its damage rather than an empty day |
 | `/api/execution/{intent}/unwind` | POST, asks the Executioner to offset a box's residual legs; the SSE frame carries the result back |
+| `/api/execution/{intent}/exit` | POST, asks the Executioner to close one open box by hand: 202 `{"requested":true}`, or 409 with the reason when the kill switch is on, a request already stands, or no executioner is running. The Executioner accepts it only for an `Open` box with no exit in flight, publishes the intent in `execution.exit_requested`, and clears it when the box leaves `Open`; the watcher then prices a forced `MANUAL` exit at the profile's order type, never at market |
 | `/dhan/callback` | the OAuth callback, at the path taken from `DHAN_REDIRECT_URL` |
 | `/dhan/order-updates` | POST, journals Dhan order postbacks verbatim, at the path taken from `DHAN_POSTBACK_URL` |
 | `/robots.txt` | disallows everything, naming the AI crawlers that ignore wildcards |
@@ -58,6 +59,21 @@ An idle engine publishes only at `heartbeat_ms`, once a second, so the console c
 stream silent after three of whichever is longer, the publish interval or the heartbeat, and
 re-checks on its own clock rather than only when a frame arrives. A stream that stops
 without an error event therefore turns stale instead of freezing on its last reading.
+
+Three parts of the snapshot move with the market rather than with a journal event, added on
+2026-09-28:
+
+- `opportunities` is the **current watcher pass only** — `qualifying`, `pass_at_ms`, `rows`, and
+  an `empty_reason` naming why nothing qualifies when there are no rows. It is replaced every
+  pass, including a pass that qualifies nothing, so a row never survives the pass it left.
+- `watcher.marks` carries one row per open box each pass (`rows`), the counts `priced` and
+  `unpriced`, and `unrealised` per mode. A row is either priced — unrealised net, realisable net,
+  remaining edge, closing credit, the gap to the profit target, the thresholds, time held and the
+  age of its oldest leg's book — or it carries `unpriced_reason` and no figures. A mode's
+  `unrealised` is `null` when any of its marks is unpriced, rather than a partial sum.
+- `execution.exit_requested` lists the intents an operator has asked to close by hand.
+
+Money crosses the wire as decimal strings and is added in paise, never as a float.
 
 `BLACKBOX_PUBLISH_INTERVAL_MS` caps how often the stream publishes, defaulting to 250 ms.
 The engine still processes every feed frame; only the wire is rate-limited. The default

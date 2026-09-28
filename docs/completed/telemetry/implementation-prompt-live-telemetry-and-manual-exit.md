@@ -1,5 +1,10 @@
 # Build brief: a live Trade Telemetry page, a live opportunity table, and a manual exit per open trade
 
+**Built on 2026-09-28** in `8d1a060`, `0b97a61`, `aea73ef`, `33ae443` and `a33808d`. This brief is
+kept as the record of what was asked for; handoff §6s records what was built and where it departed
+from the brief, and §4 of the plan beside it records acceptance. The paths below were current when
+it was written: the plan and this brief now live in `docs/completed/telemetry/`.
+
 You are implementing a decided plan in the box-spread arbitrage engine at
 `/home/nethunter07/Learning/1. RUST/blackbox_trage` (Rust 2024 engine with axum and tokio, and a
 React 19 + TypeScript + Zustand console served by the same process). The operator decided every
@@ -14,7 +19,7 @@ Prepare context the way `README.md` "Preparing context" says, then add the task'
    checklist you finish with.
 2. `CLAUDE.md`: where the project stands, the task map, the architecture and the settled facts.
 3. The last 20 to 30 `git log` bodies. The source has no comments; the reasoning is in the commits.
-4. `docs/plans/next/live-trade-telemetry-and-manual-exit-plan.md`: the plan, what is built today
+4. `docs/completed/telemetry/live-trade-telemetry-and-manual-exit-plan.md`: the plan, what is built today
    with line references, the operator's decisions (§3) and acceptance (§4).
 5. `docs/completed/execution/order-prices-limit-average-and-dhan-quote.md`: which price an order
    uses.
