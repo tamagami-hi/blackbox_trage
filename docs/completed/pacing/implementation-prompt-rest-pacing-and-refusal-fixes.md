@@ -1,10 +1,11 @@
 # Build brief: REST pacing and refusal fixes — 2026-09-28
 
-**Status: decided, to build.** Plan §0a row 40. The evidence is
-[reports/2026-09-28/quote-429s-and-margin-refusal-loop.md](../../reports/2026-09-28/quote-429s-and-margin-refusal-loop.md);
-read it first. Build the five parts **in order, one commit each**: A, B, C, D, E. Each must
-compile, pass the whole sweep and stand on its own. Stop after any part if something here proves
-wrong, and report rather than improvise.
+**Status: built 2026-09-28** in `6296ce9` (A), `5432f17` (B), `7fc0788` (C), `e814cf5` (D) and
+`95bb4b9` (E). What was built, the numbers verified and the four departures from this brief are in
+the handoff's §6u; plan §0a row 40 is struck through, and rows 41 to 46 carry what stayed open. The
+evidence is
+[reports/2026-09-28/quote-429s-and-margin-refusal-loop.md](../../reports/2026-09-28/quote-429s-and-margin-refusal-loop.md).
+Everything below is the brief as it was given, kept unchanged.
 
 ## 0. Prepare context
 
