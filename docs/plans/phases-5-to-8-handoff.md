@@ -2200,18 +2200,22 @@ Nothing below has been closed. Do not treat any of it as settled.
   paper, so the first live order will be measured; the numbers on the wire today are our own
   fsync overhead, not Dhan's latency, and must not be read as the latter.
 - **The margin Phase 0 questions** in §9 of
-  [margin-sense-rotation-and-admission.md](../completed/margin/margin-sense-rotation-and-admission.md): the
-  rate-limit bucket, whether `totalMargin` includes premium, which request field names Dhan
-  accepts, whether the response is string-typed, and whether margin is linear in width.
-  Nothing under `src/margin/` should be rebuilt before they are answered and recorded.
-- **The funds endpoint is not built**, so `MarginSource::AccountMargin` is permanently
-  `NoAuthoritativeBudget`. The field is spelled `availabelBalance`.
-- **The multi-margin request writer is wrong** — `includePositions` and an undocumented
-  `orderType`. The *reader* was fixed and is now confirmed correct against both endpoints.
-  See §6.
-- **Margin rotation, the pad, and the published table are not built.** What exists is a
-  demand-driven hint channel at concurrency one, now paced, which the margin document
-  replaces rather than extends.
+  [margin-sense-rotation-and-admission.md](../completed/margin/margin-sense-rotation-and-admission.md).
+  **Mostly settled; two stay open:**
+  - The request keys are settled (`0a8588f`). The response is string-typed, and the reader
+    accepts either form (`21e9339`).
+  - Linearity in width was ruled out by the operator on 2026-09-25: every width is measured.
+  - **Open:** whether the margin calculator is truly a Non-trading call (plan §0a row 22), and
+    whether `total_margin` includes premium (row 4). Both need a live call.
+- ~~**The funds endpoint is not built.**~~ **Built 2026-09-25 in `28210cd`:** `/fundlimit`
+  rebases the live figure after every terminal box, reading `availabelBalance` or
+  `availableBalance`. (Noted 2026-09-28, when this entry was found still open.)
+- ~~**The multi-margin request writer is wrong.**~~ **Fixed 2026-09-24 in `0a8588f`:** it sends
+  `includePosition`, `includeOrder` and `scripList`, with no `orderType`. (Noted 2026-09-28.)
+- ~~**Margin rotation, the pad, and the published table are not built.**~~ **Built 2026-09-24**
+  (`51fd6e3` onwards): Margin Sense's rotating per-box table, the pad and admission. The open
+  questions about them are plan §0a rows 42, 43, 47 and 48, and
+  `docs/plans/next/margin-checks-and-selector-interval-plan.md`. (Noted 2026-09-28.)
 - **`UnpricedCharges` is unreachable with the shipped card** — no realistic turnover
   overflows an `i128` rate product — so its tests reach it through a pathological card. The
   variant is kept because §7.2 anticipates a card that cannot price a head.
