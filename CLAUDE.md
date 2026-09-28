@@ -108,6 +108,14 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
     - the stage **quotes every waiting command in one call**, up to 250 boxes or 1,000 contracts,
       and measures the confirmed entries' margins together.
     - Still open: rows 41–46.
+  - **Five fixes from reviewing the REST pacing build are decided, not built**
+    (`docs/plans/next/implementation-prompt-pacing-review-fixes.md`, handoff §6w):
+    - the stage's margin permit gets a 2 s bound;
+    - an entry whose exact margin cannot be measured is held back, not sent on the estimate
+      (row 49, recommended);
+    - row 45's flaky tests are a test port race;
+    - a command that does not fit a batch is carried to the next;
+    - an unusable book keeps its reason.
   - **Margin checks and the selector's minimum interval are planned, not decided**
     (`docs/plans/next/margin-checks-and-selector-interval-plan.md`, handoff §6v):
     - the per-entry exact check stays unless the operator decides otherwise (row 47, recommended);

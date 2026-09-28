@@ -1955,6 +1955,32 @@ whether the per-entry exact check can go now that Margin Sense caches every box.
 - **Found while checking:** the active profile's margin pad is 100. The pad counts from 100 to 500
   as a total, so 100 means no allowance; +25% is 125.
 
+## 6w. Review of the REST pacing build, and five fixes decided, 2026-09-28
+
+Documentation only. The five commits of §6u were read against their brief and the sweep re-run
+here:
+- 982 Rust, 231 console and 6 sidecar tests pass, and the end-to-end check passes 21 of 21;
+- `cargo fmt` and `clippy -D warnings` are clean.
+
+The build does what the brief asked, and its four departures stand. The review found five things,
+briefed in order in
+[plans/next/implementation-prompt-pacing-review-fixes.md](next/implementation-prompt-pacing-review-fixes.md):
+
+1. **The margin permit is unbounded.**
+   - The stage's exact margin asks for its Non-trading permit with no bound.
+   - A 429 from Margin Sense or the fund read pauses the category for 5 s, and every broker update
+     batched with an entry waits it out.
+   - The quote permit was bounded at 2 s; this one was not.
+2. **An unmeasured entry is still sent on the estimate** (row 49). This has been so since
+   `dev.320`, and it is the case row 47 keeps the check for. Recommended: hold it back, in paper
+   and live.
+3. **Row 45 is a test race, not the desk.** One test frees a port and expects it dead; a parallel
+   test's mock can be handed that port.
+4. **A command that does not fit a batch is refused, not carried to the next.** The 32-slot line
+   keeps this unreachable today.
+5. **`quotes::parse` drops the reason a book was unusable,** so a crossed book reads as one Dhan
+   left out.
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.

@@ -33,6 +33,7 @@ they do not move.
 
 | document | status | what it is for |
 | --- | --- | --- |
+| [implementation-prompt-pacing-review-fixes.md](plans/next/implementation-prompt-pacing-review-fixes.md) | **decided 2026-09-28, to build** | Five fixes from reviewing the REST pacing build, in order: bound the stage's margin permit, hold an entry whose exact margin cannot be measured (row 49), the order-desk test port race (row 45), carry a command that does not fit a batch, keep the reason a book was unusable. |
 | [margin-checks-and-selector-interval-plan.md](plans/next/margin-checks-and-selector-interval-plan.md) | **open: six decisions** | Where margin is checked and who shares the Non-trading budget; why the per-entry exact check stays; measuring it alongside the quote; closing the estimate's gap; the selector's minimum interval from Margin Sense's cover time. Plan §0a rows 42, 43, 47, 48. |
 | [partial-entry-retry-and-loss-failsafe-plan.md](plans/next/partial-entry-retry-and-loss-failsafe-plan.md) | **open: seven decisions** | Retry the failed legs while the box qualifies, rewind when it disappears, and a fail-safe once the filled legs lose more than the expected net. §9 reviews it against the 2026-09-28 session. Plan §0a row 37. |
 
