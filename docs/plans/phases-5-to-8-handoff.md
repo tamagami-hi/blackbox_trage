@@ -56,15 +56,10 @@ Spectator/Master mode are not scheduled; row 8 of §0a in the plan holds them.
 
 1. **`git log`.** This repo carries no comments in `src/` or `ui/src/`, so the commit body
    is the only place reasoning lives. It is not a changelog — it is the design record, and
-   it is current. Read the whole unpushed range before writing anything:
+   it is current. Commits are pushed as they land (since 2026-09-25), so read the last 20 to
+   30 bodies before writing anything (`git log -30`).
 
-   ```sh
-   git log origin/main..HEAD --stat
-   git log origin/main..HEAD          # the bodies are the point, not the subjects
-   ```
-
-   Do not trust a commit count written here; the operator pushes between sessions and the
-   range moves. When a line looks arbitrary, `git blame` it and read the commit; that is the
+   Do not trust a commit count written here. When a line looks arbitrary, `git blame` it and read the commit; that is the
    contract the convention buys you.
 2. **`docs/plans/`** — the live design pointers. This file, then
    [phases-2-to-8-handoff.md](../completed/superseded/phases-2-to-8-handoff.md) for the console specification in
@@ -100,8 +95,9 @@ Spectator/Master mode are not scheduled; row 8 of §0a in the plan holds them.
    the profile, and the card version is a fingerprint of the values rather than a written
    label. Its old note about "Dhan 0.1% versus Zerodha 0.15% STT" read as a dispute between
    two brokers and was a dispute between two dates.
-3. **`README.md`** in full. It is the authority on conventions: no comments, where tests
-   live, commit discipline, file size.
+3. **`README.md`** in full. Since 2026-09-28 it is the short rulebook: the rules, how to
+   prepare context, and how the docs are kept after a change lands (its rule 18). The
+   operating detail it used to hold is in `docs/manual/`.
 
 **Removed on 2026-09-24, as stale.** `docs/ARCHITECTURE_BUILT.md`,
 `docs/ARCHITECTURE_PLAN.md`, `docs/PROGRESS.md`, `docs/SESSION_HANDOFF.md` and
@@ -1683,6 +1679,27 @@ Documentation only: `docs/completed/execution/order-prices-limit-average-and-dha
   deployed; the execution book keeps the oldest 8 today); a forced `MANUAL` exit that skips the
   minimum hold, uses the profile's order type, with no "exit all". The build brief is
   `docs/plans/next/implementation-prompt-live-telemetry-and-manual-exit.md`.
+
+## 6r. README became the rulebook; the docs are sorted by status, 2026-09-28
+
+Documentation only (`6a96c7e` and the commit after it):
+- **`docs/` is sorted by status:**
+  - `plans/`: the two living authorities, plus `plans/next/` for work not yet built;
+  - `manual/`: the engine as operated;
+  - `completed/<topic>/`: built specs;
+  - `reference/`: external facts;
+  - `reports/<date>/`: findings, one folder per day.
+  `docs/README.md` is the index.
+- **`README.md` is now the short rulebook** (18 numbered rules, how to prepare context, the doc
+  checklist, the verification sweep). Its operating sections moved word for word into
+  `docs/manual/`. Rule 18 is new: a change is not done until the docs describe it. The handoff,
+  §0a, `plans/next/` → `completed/`, `manual/`, `reports/`, `docs/README.md` and `CLAUDE.md`'s
+  state are each updated in the same commit or the next.
+- **`CLAUDE.md`** now defers to `README.md` on rules, and carries the state, a task-to-documents
+  map, the architecture and the settled facts.
+- **The Kiro steering** includes `README.md` and `CLAUDE.md` with `#[[file:…]]` instead of copying
+  them.
+- **`tests/README.md`** uses the post-2026-09-26 paths.
 
 ## 7. Conventions
 

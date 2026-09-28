@@ -1,0 +1,63 @@
+# Authentication and the login sidecar
+
+Dhan's OAuth consent flow, the unattended login window, sessions, TOTP and the Playwright sidecar. Moved from `README.md` on 2026-09-28.
+
+## Authentication
+
+There is one authentication path: Dhan's OAuth consent flow. The only variable is who
+drives the browser — the login sidecar, or a human opening the consent URL the console
+publishes. The sidecar drives it only when `DHAN_BROWSER_URL` is set **and** the
+`broker_automated_login` switch is on; otherwise the consent URL waits for a person and a
+manual login still works.
+
+| variable | purpose |
+| --- | --- |
+| `DHAN_CLIENT_ID`, `DHAN_API_KEY`, `DHAN_API_SECRET` | the app, from the Dhan dashboard |
+| `DHAN_REDIRECT_URL` | must match the Redirect URL registered against that key |
+| `DHAN_POSTBACK_URL` | where Dhan sends order updates; its path is the postback route |
+| `DHAN_ACCOUNT_ID`, `DHAN_ACCOUNT_PIN` | handed to the sidecar, which fills Dhan's login form |
+| `DHAN_TOTP_SECRET` | the base32 authenticator seed |
+| `DHAN_BROWSER_URL` | the sidecar's address; empty disables automation |
+
+An unattended login runs only inside the 08:00–08:30 IST window, however long the engine
+has been without a token, because a retry loop that ignores the clock would log in against
+the broker all day. `POST /api/dhan/login/automated` drives the sidecar at any hour,
+outside the window, but the switch must still be on, and it is refused while live
+trading is on.
+
+A token lasts 24 hours and is saved under `data/sessions/`. Startup reuses a saved session
+when it is still valid, and only reuses it when its recorded client ID and API key match
+`.env`, so switching accounts cannot send the previous account's token to the feed.
+
+The callback arrives on **the engine's own listener**, on the path taken from
+`DHAN_REDIRECT_URL`. No separate callback port is opened, and the same code serves a public
+`https://algogon.xyz/dhan/callback` and a local `http://127.0.0.1:8081/dhan/callback`.
+Register the URL with your Dhan app; the engine logs which path it is serving at startup.
+
+Because that route is public, it validates before consuming: a malformed callback is
+refused without ending the login, the genuine one is still accepted afterwards, and
+attempts are capped so the route cannot be used as an unbounded proxy to `auth.dhan.co`.
+
+`DHAN_TOTP_SECRET` is what removes the human. A TOTP is `HMAC-SHA1(seed, unix_time / 30)`,
+so holding the enrolment seed lets the engine derive the six digits itself — no relay, no
+second failure domain. Without it only a manual browser login works, and the console reports
+`login.totp_configured` as false rather than implying readiness. Use `--totp` to check a
+seed once it is set.
+
+`POST /api/dhan/login` forces a fresh login on demand and interrupts the retry backoff.
+
+## The login sidecar
+
+The browser step does not run inside the engine image. `sidecar/` is a small Node service
+that drives Dhan's consent page with Playwright; the deployed stack runs it as the `login`
+service on the pinned `mcr.microsoft.com/playwright` image, with a 512 MB memory limit
+against a measured peak of 167 MiB. The engine posts it the consent URL, the redirect URL,
+the account id, the PIN and the six TOTP digits it has just derived, so the seed never
+leaves the engine. The sidecar publishes no port: its endpoint is unauthenticated and is
+reachable only over the compose network. Its scripts are bind-mounted rather than baked
+in, so a selector broken by a change to Dhan's page is fixed with a restart, not a
+redeploy.
+
+Without the sidecar, bootstrap by running `cargo run -- --dhan-login` where you can reach a
+browser and copying `data/sessions/dhan_oauth.json` into the volume. The container reuses
+it until it expires, which for a Dhan token means within 24 hours.

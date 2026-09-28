@@ -1,0 +1,127 @@
+# The console and the HTTP surface
+
+Every route, the stream envelope, access control, and how the console is built and checked. Moved from `README.md` on 2026-09-28. **A route added or changed is recorded here in the same change.**
+
+## Console and HTTP surface
+
+The engine serves its API and its React console from the same process, on one port, so
+the browser talks to a single origin and no CORS or second web server is involved.
+
+| route | meaning |
+| --- | --- |
+| `/health` | liveness — always 200 while the process serves, and reports `release` or `debug` |
+| `/ready` | readiness — 503 with a `reasons` array until the engine has a usable feed |
+| `/api/state` | the JSON snapshot every consumer reads |
+| `/api/stream` | server-sent events, one frame on connect and then on change |
+| `/api/dhan/login` | POST, forces a fresh Dhan login and breaks the retry backoff |
+| `/api/dhan/login/automated` | POST, drives the login through the browser sidecar |
+| `/api/dhan/login/cached` | POST, reuses a saved session without contacting Dhan |
+| `/api/control/{switch}` | POST, sets one persisted switch; the SSE frame carries the result back |
+| `/api/profiles` | GET, the saved profile names and their revisions |
+| `/api/profiles/{name}` | GET the latest saved revision; POST saves a new one without activating it |
+| `/api/profiles/{name}/apply` | POST, activates an exact revision, carrying the revision it expects to replace |
+| `/api/activity` | GET, the day's activity journal |
+| `/api/trades?day=YYYY-MM-DD` | GET, one day's trade cycles read from the execution journal, today when `day` is absent; a journal that will not replay reports its damage rather than an empty day |
+| `/api/execution/{intent}/unwind` | POST, asks the Executioner to offset a box's residual legs; the SSE frame carries the result back |
+| `/dhan/callback` | the OAuth callback, at the path taken from `DHAN_REDIRECT_URL` |
+| `/dhan/order-updates` | POST, journals Dhan order postbacks verbatim, at the path taken from `DHAN_POSTBACK_URL` |
+| `/robots.txt` | disallows everything, naming the AI crawlers that ignore wildcards |
+| anything else | the built console from `ui/dist`, falling back to `index.html` |
+
+The HTTP server starts **before** authentication and never dies with it, so a missing
+credential leaves the process up serving its own diagnosis. The deploy gate must use
+`/health`, not `/ready`: rolling a release back does not fix a missing credential, so a
+configuration fault must not trigger an automatic rollback.
+
+`/health` and `/ready` answer deliberately different questions. Liveness asks whether the
+process is responding; readiness asks whether it holds market data worth reading.
+`/ready` names each blocker in `reasons`, and the console prints them verbatim rather
+than inventing its own diagnosis.
+
+An SSE frame is an envelope, not a bare snapshot:
+
+```json
+{ "published": 12, "sequence": 41, "published_at_ms": 1789000000000, "feed_age_ms": 120,
+  "feed_silence_limit_ms": 40000, "publish_interval_ms": 250, "heartbeat_ms": 1000,
+  "state": { } }
+```
+
+The client needs these to judge whether what it shows is still true. `published` numbers
+the frames this stream has sent, so a skipped one counts as a gap. `sequence`
+advances on every state change, so a skipped frame is visible rather than silent.
+`feed_age_ms` is absent until the first frame arrives, which is not the same as a fresh
+one. `feed_silence_limit_ms` is 40 s because that is when Dhan closes a silent
+connection — the protocol's own definition of a dead feed, not a threshold invented
+here — and it travels in the frame so the console holds no copy that can drift.
+
+An idle engine publishes only at `heartbeat_ms`, once a second, so the console calls the
+stream silent after three of whichever is longer, the publish interval or the heartbeat, and
+re-checks on its own clock rather than only when a frame arrives. A stream that stops
+without an error event therefore turns stale instead of freezing on its last reading.
+
+`BLACKBOX_PUBLISH_INTERVAL_MS` caps how often the stream publishes, defaulting to 250 ms.
+The engine still processes every feed frame; only the wire is rate-limited. The default
+is chosen for the two-core deployment target rather than for a workstation.
+
+`/api/state` and `/api/stream` have **no authentication in the engine**. Access control
+lives at the edge: `console.algogon.xyz` sits behind Cloudflare Access with Google sign-in
+and a single-email Allow policy, `console.gtsalgoresearch.online` behind Access with
+Google sign-in, and the container publishes its port on `127.0.0.1` only. Every response
+carries `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet`, but that is hygiene
+rather than protection — a gate has to cover the static assets too, not only `/api`,
+because a downloadable bundle leaks the endpoint list even when the data behind it is
+protected.
+
+Because Access is enforced at Cloudflare's edge rather than on the box, anyone who
+learned the origin IP could once bypass it. That is closed: the security group now
+admits 80/443 only from Cloudflare's published ranges, via a customer-managed prefix
+list. Port 22 stays open to any address deliberately, which is safe because
+`PasswordAuthentication` is off and login is key-only.
+
+`/dhan/callback` and `/dhan/order-updates` are the exception: Dhan's servers call them and
+cannot authenticate, so they must stay reachable. On `algo_centrum` they live on the
+public apex, which is why that console has its own hostname rather than a path rule on
+the same one. `algo_centrum_2` owns no apex, so its callbacks sit on the console hostname
+and the exception is a second Cloudflare Access application scoped to `/dhan` with a
+Bypass policy. Without it a consent flow on that host hangs rather than failing; see
+`Caddyfile.centrum2`.
+
+The engine also records a bounded ring of discrete events — phase changes, login attempts,
+disconnects, postbacks — on the snapshot. Coalescing skips intermediate states rather than
+queueing them, which is fine for a number whose latest value is all that matters and wrong
+for an event, where the fact that it happened *is* the information. The ring is what lets
+the console show what occurred while nobody was watching.
+
+## Building and developing the console
+
+```sh
+cd ui
+npm ci
+npm run build      # writes ui/dist, which the engine then serves
+npm test           # vitest
+npm run typecheck
+npm run dev        # port 5179, proxying /api, /health and /ready to the engine
+```
+
+The end-to-end check boots the real debug binary in a temporary `BLACKBOX_HOME` on a
+random port, with no credentials, and drives the console in Chromium:
+
+```sh
+cargo build && (cd ui && npm run build && npm run e2e)
+```
+
+It must never be pointed at a real `data/`. Playwright is a local install that is not
+declared in `package.json`, so `npm ci` removes it; reinstall it when it goes missing.
+
+The console has three pages, chosen by the top bar without a router: Engine Master
+Control, Trade Controls with the live engine flowchart, and Trade Telemetry.
+
+The engine serves `ui/dist` when it exists and says it is serving the API only when it
+does not, so the console is optional to the process rather than a startup dependency.
+
+`npm run dev` reads `BLACKBOX_HTTP_ADDR` from the repository `.env`, expanding
+`${BLACKBOX_HTTP_PORT}` the way Compose does, so the port comes from the same file as
+everything else. A wildcard bind is rewritten to `127.0.0.1` for the proxy target,
+because nothing can dial `0.0.0.0`. Without a usable address the dev server still starts
+and reports that it is not proxying. Since dev proxies the same relative paths the engine
+serves in production, application code never contains an absolute URL.

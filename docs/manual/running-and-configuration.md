@@ -1,0 +1,105 @@
+# Running and configuring the engine
+
+How to start the engine and its diagnostics, the toolchain, `.env`, and the instrument master. Moved from `README.md` on 2026-09-28; kept current with the code.
+
+## Running
+
+```sh
+cargo run                  # normal startup
+cargo run -- --catalog     # build and write the subscription list, no login
+cargo run -- --dhan-login  # force a fresh login
+cargo run -- --totp        # print the current 2FA code and its remaining validity
+cargo run -- --box-math    # print the charge card and the box arithmetic, no login
+cargo run --release -- --box-scan  # benchmark a full band scan; target 5 ms on two cores
+cargo run -- --paper-box   # walk one paper box through the execution journal, no login
+cargo run -- --order-reads # read today's order and trade books, needs a cached session
+cargo run -- --order-stream # open the order-update socket for 15 s, needs a cached session
+```
+
+`--box-scan` only means something in a release build; a debug build's timings say
+nothing about the deployed binary.
+
+`--catalog` needs no credentials and no browser. The instrument master is a public
+download, so the subscription set can be inspected before anything connects.
+
+`--box-math` needs nothing at all. It prints the versioned charge card head by head, the
+entry and exit fixtures with their verdicts, and one depth-walked box priced both long and
+short, checking the fast five-level walk against a deliberately slow unit-by-unit oracle
+before it prints. The charge rates are the published statutory rates, held in the profile
+and **not** confirmed against a Dhan contract note, which is why the card prints that
+warning under its version and why nothing may be priced from them yet. The version is a
+fingerprint of the values, so two cards with the same version carry the same rates.
+
+`--paper-box` needs nothing either. It drives one paper box from durable intent through
+dispatch, paper fills, establishment, a converged exit and settlement, then a second box
+that only half fills, aborts with residual exposure, and is unwound flat at a recorded loss. Every record is fsynced before the
+leg it authorises, and the run finishes by replaying the file it just wrote and checking
+the reconstruction against the state built as the records landed. It writes to a scratch
+file, never to `data/execution/`. The fill model consumes resting depth at arrival with no
+latency and no haircut, so it is optimistic and uncalibrated; every record it writes is
+stamped `paper` so a simulated fill can never read as broker-confirmed.
+
+`--order-wire` was removed on 2026-09-25. It printed the four `POST /orders` bodies to be
+diffed against one hand-placed one-lot order, and the operator ruled that out: the strategy
+scans 215 chains and exits within seconds, so no hand order resembles its trades. The first
+live session is the capture instead.
+
+`--order-reads` needs a session already on disk and places nothing. Static IP whitelisting
+covers order placement only — fetching order or trade details needs none — so these reads
+work on a live account before any order exists. It prints what `GET /orders`, `GET /trades`
+and the per-order lookups actually returned, and measures the one thing that blocks fill
+accounting: whether `exchangeTradeId` can deduplicate a fill. The vendor's own sample gives
+it the same value as `exchangeOrderId`, so on that evidence it cannot.
+
+## Toolchain and verification
+
+The engine builds with **Rust 1.98** (edition 2024), the same toolchain the image's
+`rust:1.98-slim-bookworm` stage uses; the console builds with Node 24. Use the same
+version locally: an older clippy fires lints this code does not trip on 1.98, and
+`-D warnings` turns them into failures. `.cargo/config.toml` compiles for
+`x86-64-v3`, so the binary needs a host with AVX2.
+
+Run the whole sweep at every boundary:
+
+```sh
+cargo fmt --check
+cargo test --offline
+cargo clippy --all-targets --offline -- -D warnings
+node --test tests/sidecar/*.test.mjs
+cd ui && npm run typecheck && npm test && npm run build
+```
+
+## Configuration
+
+Configuration lives in `.env`. Paths resolve at runtime against `BLACKBOX_HOME`, which
+defaults to the current working directory — so `cargo run` from the repository root finds
+`.env`, `data/` and `ui/dist` as expected, and a container sets `BLACKBOX_HOME=/app`. A
+missing `.env` is not an error: environment variables injected directly take precedence
+anyway, which is how the container is configured.
+
+`.env.example` lists every variable the engine reads, with the reasoning for each. Beyond
+the Dhan credentials in [authentication.md](authentication.md):
+
+| variable | purpose |
+| --- | --- |
+| `BLACKBOX_HTTP_PORT`, `BLACKBOX_HTTP_ADDR` | the one listener; keep the port line above the address line, because the dotenv reader expands `${…}` only from what it has already read |
+| `BLACKBOX_PUBLISH_INTERVAL_MS` | the stream's publish cap, default 250 |
+| `DATABASE_URL` | PostgreSQL for the Collector and the end-of-day drain; empty runs file-only and reports storage as degraded |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | the deployed stack's database container |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | outbound notices; both empty disables them |
+
+With no profile applied the engine connects, subscribes and captures, but evaluates
+nothing: every threshold is an operator decision and none has a default. Save one with
+`POST /api/profiles/{name}`, then activate it with `POST /api/profiles/{name}/apply`
+carrying `expected_active_revision`.
+
+## Instrument master
+
+The instrument master is saved per date as `data/instruments/<YYYY-MM-DD>.csv`, using
+the IST trading day. If today's file is already there it is reused and no download
+happens, so repeated restarts cost nothing. The same date drives the option-chain expiry
+filter, so the file and the chains can never disagree about which day it is.
+
+A daily sweep keeps seven days of instrument masters and fourteen of subscription lists.
+Nothing under `data/execution/` is swept: a journal can still hold a box that carries into
+the next day.

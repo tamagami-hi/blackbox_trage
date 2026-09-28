@@ -12,17 +12,19 @@ moves every test path it attaches.
 Tests cover the sensitive areas only: authentication and tokens, money, quantity and
 strike arithmetic, order construction and execution, and telling live data from stale.
 
-- Authentication: `dhan_api/dhan_oauth/`, one file per concern. The mocked end-to-end
+- Authentication: `dhan/dhan_oauth/`, one file per concern. The mocked end-to-end
   consent flow is `flow_tests.rs`; the session file, TOTP, the callback gate and the
   server callbacks each have their own.
-- Money and box arithmetic: `strategy/`, checked against the slow oracle in
-  `src/strategy/oracle.rs`.
-- Execution: `execution/`: the journal, the reducer (`book.rs`), day carry, paper fills
-  and the Executioner.
-- Order wire: `dhan_api/orders/`.
+- Money and box arithmetic: `common/` (money, fees, depth) and `box_arbitrage/strategy/`,
+  checked against the slow oracle in `src/box_arbitrage/strategy/oracle.rs`.
+- Execution: `box_arbitrage/execution/`: the journal, the reducer (`book.rs`), day carry,
+  paper fills, the Executioner and the per-mode tallies. The pre-trade stage's Dhan quote
+  confirmation is in `box_arbitrage/margin/confirm.rs`.
+- Order wire: `dhan/orders/`; the quote read in `dhan/quotes.rs`.
+- The login sidecar's node tests: `sidecar/` (`node --test tests/sidecar/*.test.mjs`).
 
 Shared fixtures live in `support/` (box, pacing and profile fixtures),
-`execution/support.rs` and `watcher/support.rs`.
+`box_arbitrage/execution/support.rs` and `box_arbitrage/watcher/support.rs`.
 
 Tests use local HTTP mocks and temporary files, never live broker credentials. A few
 build `EngineState::new()`, which reads `BLACKBOX_HOME` (the working directory by

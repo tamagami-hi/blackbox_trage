@@ -1,264 +1,191 @@
 # CLAUDE.md
 
-Box-spread arbitrage engine for Indian index options on Dhan (DhanHQ v2). Rust 2024 engine
-(axum, tokio, tokio-postgres, serde) that also serves its own React 19 + TypeScript + Zustand
-operator console from the same process and port. Private project, single operator, no
-untrusted callers.
+Box-spread arbitrage engine for Indian index and stock options on Dhan (DhanHQ v2). A Rust 2024
+engine (axum, tokio, tokio-postgres, serde) that also serves its own React 19 + TypeScript +
+Zustand operator console from the same process and port. Private project, single operator.
+
+**`README.md` governs the rules, how context is prepared and how the docs are kept. Read it
+first.** This file adds what an agent needs on top:
+- where the project stands;
+- which documents to load for which task;
+- the architecture in one pass;
+- the facts that look wrong.
+
+Where this file and `README.md` disagree on a rule, `README.md` wins; correct this file. The
+Kiro steering (`.kiro/steering/project-context.md`) includes both files rather than copying them.
 
 ## Order of authority
 
-When documents disagree, the higher one wins:
+- **Rules and process:** `README.md`.
+- **The engine,** highest first:
+  1. `docs/plans/phases-5-to-8-handoff.md`, the source of truth. Its §6 sections are dated,
+     newest last. §10 is what is open; §11 is the traps; §6o maps the module paths moved on
+     2026-09-26.
+  2. **The `git log` bodies,** the design record, since the source has no comments. A later body
+     that reverses an earlier one is the current decision.
+  3. `docs/plans/depth-aware-watcher-executioner-and-live-console.md`, the master plan:
+     - §0a is the operator's question list, with answered rows struck through;
+     - §7 is the exact maths contract;
+     - §12a–§12d are switch authority and the trade page.
+  4. `docs/completed/`: built specs, by topic.
+  5. `docs/manual/`: the operating reference.
 
-1. **`docs/plans/phases-5-to-8-handoff.md`**: the source of truth, updated after the latest work.
-2. **`git log` bodies**: the design record. The source has no comments, so reasoning lives
-   only in commits. Read the last 20–30 bodies before building. A later body that reverses an
-   earlier one is the current decision. `git blame` an arbitrary-looking line and read its commit.
-3. **`docs/plans/depth-aware-watcher-executioner-and-live-console.md`**: the master plan,
-   derived from the operator's blueprint. §0a is the list of open questions for the operator.
-   §12a–§12d cover switch authority and the trade page. §7 is the exact maths contract.
-4. **`README.md`**: authority on conventions, commands, HTTP routes and the layout.
-5. **`docs/plans/assets/Pasted image.png`**: a skeleton blueprint only. Never build from the drawing.
+  `docs/plans/assets/Pasted image.png` is a skeleton only; never build from it.
 
-`docs/` is sorted by status (`docs/README.md` is the index):
-- **`docs/plans/`: active.** The two living authorities above, and `plans/next/` for work
-  decided or open but not built. Read `plans/next/` before building anything it names.
-- **`docs/completed/`: built.** Plans and specs whose work is done, by topic. Still accurate;
-  the handoff records anything built differently:
-  - `completed/execution/live-order-cycle.md`: the live order cycle, the operator's
-    decisions, the flow and the unlock gate. Read it before any live work;
-  - `completed/margin/margin-sense-rotation-and-admission.md`: supersedes §9 of the plan.
-    Read its §4 before touching `src/box_arbitrage/margin/`;
-  - `completed/pipeline/stage-flow-pools-and-latency-universe.md`: the stage flow, the three
-    pools and their edge cases, the latency universe, the Trade Telemetry layout;
-  - `completed/superseded/phases-2-to-8-handoff.md`: console specification in §4 and earlier
-    decisions in §2.
-- **`docs/reference/`: facts from outside the engine.** `reference/dhan/` holds the order
-  API (its §8 lists what only a live one-lot trial can settle) and the feed and retained
-  option state.
-- **`docs/reports/<date>/`: dated findings** from the servers, one folder per day, never
-  rewritten.
+## Task map: what to load for which work
 
-When a plan in `plans/next/` is built, move it to `completed/<topic>/` with `git mv` and update
-`docs/README.md`.
+Always load first what `README.md` "Preparing context" lists: `README.md`, this file,
+`git log -30`, and the handoff's newest §6 sections, §10 and §11. Then add the row for the task:
 
-**Reference only:** `docs/reference/arbitrage-engine/`, an earlier TypeScript system. Its formulas and
-charge heads are the verification reference; its storage, endpoints and gates are not
-migration targets. Skip `ARBITRAGE_ALGO.md` unless asked.
+| task | read |
+| --- | --- |
+| building a plan from `docs/plans/next/` | that plan and its brief first, then the rows it touches below |
+| orders, the executioner, retries, rewinds, unwinds | `docs/completed/execution/` (live-order-cycle, partial-entry-and-rewind-as-built, order-prices-limit-average-and-dhan-quote); `docs/reference/dhan/dhan-order-execution-api.md`; handoff §5c–§5e, §6h–§6j, §6p |
+| margin, budgets, admission | `docs/completed/margin/margin-sense-rotation-and-admission.md`, its §4 itself; handoff §6, §6e–§6g |
+| the watcher, the maths, thresholds, exits | plan §7; `docs/completed/pipeline/stage-flow-pools-and-latency-universe.md`; handoff §6f |
+| the feed and market data | `docs/reference/dhan/websocket-market-data-and-option-state.md` |
+| the console, routes, the stream | `docs/manual/console-and-http.md`; §4 of `docs/completed/superseded/phases-2-to-8-handoff.md`; the stage-flow document's telemetry layout; handoff §6a, §6q |
+| switches and run state | plan §12a–§12d; handoff §5d, §6e |
+| Telegram | `docs/completed/telegram/`; handoff §6k |
+| login, sessions, the sidecar | `docs/manual/authentication.md`; handoff §6l, §6m |
+| the servers and releases | `docs/manual/containers-and-deployment.md`, `release_manager/README.md` (an agent never deploys) |
+| where code and tests live | `docs/manual/layout-and-tests.md`, `tests/README.md`; handoff §6o |
+| a server's findings | `docs/reports/<date>/` |
+| the earlier TypeScript system's formulas | `docs/reference/arbitrage-engine/` (skip `ARBITRAGE_ALGO.md` unless asked) |
 
-`docs/README.md` indexes what is kept. The stale architecture, progress and session documents
-were removed on 2026-09-24; §1 of the handoff says where what was still true now lives and
-how to read them from git history. Do not recreate them.
+## Where the project stands (2026-09-28)
 
-## Where the project stands
+- **Phases 1–8 are built.** Phase 5's gate was accepted; the other gates are the operator's to
+  close.
+- **Live execution is unlocked** (2026-09-25, on the operator's instruction):
+  - the Live Trading switch alone decides each new entry: on places real orders, off trades
+    paper. It starts off and only the operator turns it on;
+  - every box stays on the venue it opened on;
+  - handoff §6h and `docs/completed/execution/live-order-cycle.md` have the rest.
+- **Dhan's REST quote prices every order** (since `0.1.1-dev.320`, 2026-09-25). The pre-trade
+  stage (`box_arbitrage/margin/exact.rs`, `confirm.rs`) re-prices every entry, retry, unwind and
+  exit on `/v2/marketfeed/quote`, in paper and live alike; the websocket only finds boxes.
+  - Refused boxes, and entries the exchange left unfilled, are held back until the disputed
+    legs' books move.
+  - Unwinds price a tick deeper per attempt.
+  - Paper and live are tallied apart everywhere (handoff §6j).
+- **2026-09-26:**
+  - inbound Telegram control, and master and spectator website modes with switch locks (§6k);
+  - spaced login retries and a clean sidecar (§6l, §6m);
+  - the profile form locked in spectator mode and newest rows first on Trade Telemetry
+    (`0a64ce2`);
+  - the modules sorted into `dhan/`, `box_arbitrage/`, `common/` and shared (§6o).
+- **2026-09-28:** documentation only.
+  - The partial entry as built, and order prices (§6p, §6q).
+  - **The live Trade Telemetry page and a manual exit per open trade are decided, not built:**
+    `docs/plans/next/` holds the plan and its build brief (plan §0a rows 38–39).
+  - **The partial-entry loss fail-safe is open:** seven decisions, plan §0a row 37.
+  - `docs/` is sorted by status; `README.md` became the short rulebook, and its operating
+    detail moved to `docs/manual/`.
+- **Servers:**
+  - `algo_engine` (console.algogon.xyz) is the active one. On 2026-09-28 it ran
+    `0.1.1-dev.329` (`16a9c5a`); `main` is ahead by `0a64ce2`, the reshuffle and the docs.
+  - `algo_engine_2` is not configured.
+  - Check a server's version with `docker ps` or its `engine-version.json`; do not assume it.
+- **Open questions:**
+  - whether Dhan's data matches the exchange at the moment a box is detected (row 35);
+  - a small live test, which is the operator's decision;
+  - the rest of handoff §10 and plan §0a.
 
-- Phases 1–5 are built. Phase 5's gate was accepted by the operator.
-- Phase 6, the Dhan adapter, is built as Phases 3–5 of `live-order-cycle.md` and was
-  **unlocked on the operator's instruction on 2026-09-25**:
-  - the order desk, the paper/live venue seam, broker updates, thresholds, the failed-leg
-    retry, the exact margin stage and the `/fundlimit` rebase exist;
-  - `live_execution_built` is `true`. The Live Trading switch alone decides each new entry:
-    on places real orders, off trades paper. Every box stays on the venue it opened on. The
-    switch starts off and only the operator turns it on. Handoff §6h has the rest.
-- Phase 7 (console), 7b (Trade Telemetry page and live engine flowchart) and 8 (collector,
-  carry across days) are built. **Their gates are the operator's to close.**
-- The operator's requests of 2026-09-24 (switches, Telegram, rate limits, dispatch order,
-  tracking, duplication) are mapped in §6d of the handoff. That section also lists the
-  vendor pages the build container could not read, and the live checks only the
-  operator's local agent can run. Read the pages before the checks.
-- What remains is in §10 of the handoff and §0a of the plan. Most of it needs:
-  - the first live session: `--order-stream` and `--order-reads` first, then a contract
-    note and the first real rejections;
-  - or an operator decision.
+## Rules at a glance (`README.md` governs, by number)
 
-## Hard rules: violating any fails the work regardless of tests
-
-- **Nothing but the operator turns live trading on.** Live placement is built; the Live
-  Trading switch starts off, and no code, script, profile or agent may switch it on or make
-  it default on.
-- **No broker client under `src/box_arbitrage/execution/`.** A test greps for one.
-- **Never deploy.** Images are built locally; the operator runs `release_manager/`.
-- **Commit to `main`, no branches.**
-- **Never declare a gate closed.** Report the evidence; the operator decides.
-- **No gross-edge gate.** Entry is authorised only by `N_detected >= EntryGate`.
-- **No age-based rejection.** Staleness and dispersion are diagnostics only.
-- **The evaluator is pure.** No HTTP, broker, database, filesystem, Telegram, synchronous
-  logging or `await` in it. A test enforces this; keep it passing honestly.
-- **Never infer flatness** from one response, a missing postback, a timeout or a panic.
-  Unknown stays unknown.
-- **A refused record must not mutate.** Every reducer arm validates fully before it writes.
-- **Do not weaken a failing test.** Decide which side is wrong and say so in the commit.
-- **Do not invent defaults.** This covers:
-  - tariffs;
-  - tick-size units;
-  - the contract multiplier;
-  - any row of the plan's §3 assumption table.
-
-  Show an unconfigured status instead. When a number must exist for the code to run, label
-  it `-unverified` and print it.
-- **Do not reinstate static IP work** unless asked.
-- **`cargo run -- --order-reads` and `--order-stream` are the operator's to run.** They
-  need a cached session and place nothing.
-- **Never point the e2e at the operator's `data/`.**
-- **Collect questions; do not ask them mid-build.** Take the conservative reading, record the
-  assumption, add a row to §0a of the plan, and keep going. This never extends to anything
-  that places an order or moves money.
-
-## Conventions
-
-- **No comments** in `src/` or `ui/src/`: no `//`, no `///` or `//!`, no banners. Name things
-  so the code reads on its own. The only exception is the shell scripts under `release_manager/`.
-- **Tests only where it matters:**
-  - auth and tokens;
-  - money, quantity and strike arithmetic;
-  - order construction and execution paths;
-  - telling live data from stale.
-
-  Not a test per function. When you add a guard, reinstate the bug it catches and watch it
-  fail before calling it covered. A fixture written from the same belief as the code proves
-  nothing.
-- **Test location:**
-  - Rust tests live in `tests/`, mirroring `src/`, attached at the foot of the source file
-    with `#[cfg(test)] #[path = "../tests/…"] mod tests;`. The `../` depth follows the
-    file's own nesting.
-  - Console tests live in `ui/tests/`, mirroring `ui/src/`.
-  - Shared fixtures live in `tests/support/`, `tests/box_arbitrage/execution/support.rs`,
-    `tests/box_arbitrage/watcher/support.rs` and `ui/tests/support/`.
-- **File size:** 200–400 lines normally, 800 maximum. Split when your change touches the
-  file, not later. New CSS goes in its own file under `ui/src/styles/`: `console.css` is
-  already past the maximum, and `styles.css` holds `@import`s only.
-- **No `#[allow]` anywhere; clippy `-D warnings` is enforced.** Wire every new field to a
-  real reader in the same change, or don't add it. Test-only helpers take `#[cfg(test)]`.
-  A new `Frame` or view field must be threaded through all of these, or typecheck fails:
-  - `Coverage`;
-  - the state view;
-  - `ui/src/types/*.ts`;
-  - `ui/tests/support/factories.ts`.
-- **The commit message is the log:**
-  - Subject: `type(scope): imperative summary`, under ~70 characters.
-  - Body: 150–200 words, never past ~250.
-  - Cover why, what was verified (real numbers), real tradeoffs and corrections to earlier
-    beliefs. Don't restate the diff.
-- **After each phase:** update the `.md` files in `docs/plans/`, mainly the handoff and the plan.
-- **When you fix a bug, ask whether it is an instance or a class,** and sweep for the shape.
-
-## Commands
-
-Verification sweep at every boundary:
-
-```sh
-cargo fmt --check
-cargo test --offline
-cargo clippy --all-targets --offline -- -D warnings
-node --test tests/sidecar/*.test.mjs
-cd ui && npm run typecheck && npm test && npm run build
-```
-
-Credential-free diagnostics. They exercise paths no test reaches in the same order:
-
-```sh
-cargo run -- --box-math            # charge card, entry/exit fixtures, one walked box
-cargo run -- --paper-box           # best single read of the execution half
-cargo run --release -- --box-scan  # scan benchmark; target 5 ms on a two-core host
-```
-
-Console end-to-end check. It boots its own engine in a temp `BLACKBOX_HOME` on a random port:
-
-```sh
-cargo build && (cd ui && npm run build && npm run e2e)
-```
-
-Playwright is a local extraneous install, not a declared dependency. `npm ci` removes it;
-reinstall it if it vanishes.
-
-Other commands:
-- `cargo run` starts the engine normally.
-- `--catalog` builds the subscription list without logging in.
-- `--dhan-login` forces a fresh login; `--totp` prints the current 2FA code.
-- `npm run dev` in `ui/` serves on port 5179 and proxies to the engine.
-
-No coverage tool is configured. Report actual test counts, never a percentage, and re-count
-file sizes and test counts rather than quoting them from memory.
+1. Only the operator turns live trading on.
+2. Never deploy.
+3. `.env`, `--order-reads`, `--order-stream` and `data/` belong to the operator.
+4. Never infer flatness; a refused record never mutates.
+5. No broker client under `execution/`; the evaluator is pure.
+6. No gross-edge gate; no age-based rejection.
+7. No invented defaults.
+8. Never declare a gate closed.
+9. No comments in source.
+10. Test only where it matters; watch each guard fail; never weaken a failing test.
+11. Keep it simple.
+12. Files of 200–400 lines, 800 at most.
+13. No `#[allow]`; wire every field.
+14. Commit to `main`; the body is the log.
+15. Fix classes, not only instances.
+16. Collect questions into §0a.
+17. Report real numbers.
+18. **Update the docs after every change lands.**
 
 ## Architecture in one pass
 
-- **Layout for more than one algorithm (2026-09-26, handoff §6o):** `src/dhan/` holds every
-  Dhan call (API, orders, login, instrument download and parse), `src/telegram/` all Telegram,
-  `src/collector/` the shared trade telemetry and notice outbox, `src/box_arbitrage/`
-  everything specific to box spreads (strategy, watcher, execution, margin, and `universe/`,
-  which picks the securities), and `src/common/` what any algorithm needs (money, fees,
-  depth). The console mirrors it under `ui/src/box_arbitrage/`,
-  `ui/src/dhan/` and `ui/src/telegram/`. Older documents use the pre-move paths; §6o maps them.
-
-- **Feed → Selector → Margin Sense → Watcher → Executioner.**
-  - `dhan/dhan_ws.rs` feeds `market_data/`, which publishes a snapshot. The universe also
-    retains every leg of a box still holding exposure, outside the entry ladders.
-  - The selector runs on its own timer (`selector.refresh_ms`) and publishes strike windows;
-    a window is used only against the feed generation it was built from.
+- **Layout:** `src/dhan/` holds every Dhan call; `src/box_arbitrage/` everything specific to box
+  spreads (strategy, watcher, execution, margin, universe); `src/common/` money, fees and depth;
+  `collector/`, `control/`, `market/`, `market_data/`, `metrics/`, `server/`, `storage/` and
+  `telegram/` are shared. The console mirrors it under `ui/src/box_arbitrage/`, `ui/src/dhan/`
+  and `ui/src/telegram/`. `docs/manual/layout-and-tests.md` has the tree.
+- **Feed → Selector → Margin Sense → Watcher → pre-trade stage → Executioner.**
+  - `dhan/dhan_ws.rs` feeds `market_data/`, which publishes a snapshot. The universe also retains
+    every leg of a box still holding exposure, outside the entry ladders.
+  - The selector runs on its own timer (`selector.refresh_ms`) and publishes strike windows; a
+    window is used only against the feed generation it was built from.
   - Margin Sense filters each window by width, in strike steps, before anything is priced.
-  - `box_arbitrage/watcher/` evaluates both arms every pass, touch-only and depth-aware, on what passed.
-    The switch picks which may authorise. Thresholds are the larger of flat and per unit
-    times quantity (§6f of the handoff).
-  - Proposals cross a 32-slot bounded channel to `box_arbitrage/execution/`.
+  - The watcher evaluates both arms every pass, touch-only and depth-aware; the switch picks which
+    may authorise. Thresholds are the larger of flat and per unit times quantity (handoff §6f).
+  - Commands cross a 32-slot bounded channel. The pre-trade stage confirms each on Dhan's quote
+    and measures an entry's exact margin, then passes it to the executioner, in order.
 - **Execution journal:**
-  - `data/execution/execution-<day>.jsonl` holds `<crc32> <json>` lines, fsynced before the
-    leg they authorise.
-  - `Book::replay` is the validated reducer.
-  - `Reservations` and `Exposure` are derived from the book, so they survive reconnects and
-    restarts. Recovery replays the journal before authentication.
-- **Carry (`box_arbitrage/execution/carry.rs`):** at day open, every record of a box still holding exposure
-  in the latest earlier journal is copied into the new day's journal, deduplicated by
-  `(at_ms, event)`.
-- **Collector (`collector/`, shared):** the journal is the source of truth. It works in two halves:
-  - It re-projects whole days idempotently into PostgreSQL, migration `0002_execution`, with
-    BIGINT units.
-  - It sends Telegram outcome notices through an outbox. Delivery is at-least-once.
-  - Durable `projected-<day>` and `notified-<day>` cursors advance only on success.
-  - A sweep retries the 30 most recent days that are still behind.
-- **Run state:** `RunState` is derived from the switches, the clock and what is open.
-  - Only engine auto start acts on the clock: with it on, entries close at 15:20 and the
-    engine switches off at 15:30. With it off, only the operator moves the engine switch.
-    No switch is ever refused by the clock (§6e of the handoff).
-  - A drain exits at market. When the session ends and the profile carries overnight, only
-    boxes expiring today are drained; a kill or a manual stop drains everything, and no box
-    is ever carried past its expiry.
-  - All or none: a stranded residual is unwound without asking. A leg with no broker update
-    is governed by two shares of its expected net (poll, then rewind), never by a timer.
-  - Read §5d of the handoff before touching any of this.
+  - `data/execution/execution-<day>.jsonl` holds `<crc32> <json>` lines, fsynced before the leg
+    they authorise.
+  - `Book::replay` is the validated reducer; `Reservations` and `Exposure` derive from the book,
+    so they survive reconnects and restarts. Recovery replays the journal before authentication.
+  - At day open, every record of a box still holding exposure is carried into the new day's
+    journal, deduplicated by `(at_ms, event)`.
+- **Collector** (shared): re-projects whole days idempotently into PostgreSQL (migration
+  `0002_execution`, BIGINT units), and sends Telegram outcome notices through an outbox,
+  at least once. Durable `projected-<day>` and `notified-<day>` cursors advance only on success.
+- **Run state** derives from the switches, the clock and what is open.
+  - Only engine auto start acts on the clock: entries close at 15:20 and the engine switches off
+    at 15:30.
+  - A drain exits every box; overnight carry drains only boxes expiring today; nothing is carried
+    past its expiry.
+  - All or none: a stranded residual is unwound without asking.
+  - A leg with no broker update is governed by two shares of its expected net (poll, then
+    rewind), never by a timer. Read handoff §5d before touching any of this.
 - **Margin:**
-  - Every Dhan REST call goes through one pacer, `dhan/pacing.rs`, with four windows.
-  - Margin Sense is a rotating one-lot table keyed per exact box inside the selector's band,
-    priced at the touch. It is published on a `watch` channel and padded by the profile's
-    required `margin.pad_percent`. An unmeasured box still blocks.
-  - Margin is never linear: no box's margin stands in for another's.
-  - An exact stage (`box_arbitrage/margin/exact.rs`) between the command line and the executioner prices
-    each entry with `includePosition` and `includeOrder` true.
+  - every Dhan REST call goes through one pacer (`dhan/pacing.rs`, four windows);
+  - Margin Sense is a rotating one-lot table per exact box inside the band, padded by
+    `margin.pad_percent`. An unmeasured box blocks; no box's margin stands in for another's;
   - `/fundlimit` rebases the live authoritative figure after every terminal box.
-  - Read §6, §6e, §6f and §6g of the handoff before touching `src/box_arbitrage/margin/`.
-- **Console:** three pages, selected in `App.tsx` without a router:
-  - Engine Master Control;
-  - Trade Controls, with the runtime flowchart in `ui/src/box_arbitrage/flowchart/`;
-  - Trade Telemetry.
-
-  The SSE envelope carries `sequence`, `feed_age_ms` and `feed_silence_limit_ms`, so the
-  client can judge staleness. Money crosses the wire as decimal strings.
-- **With no profile applied, the engine evaluates nothing, deliberately.** Configure with
+- **Console:** three pages (Engine Master Control, Trade Controls with the runtime flowchart,
+  Trade Telemetry). The stream's envelope carries `sequence`, `feed_age_ms` and
+  `feed_silence_limit_ms`, so the client can judge staleness. Money crosses the wire as decimal
+  strings.
+- **With no profile applied, the engine evaluates nothing, deliberately.** Save with
   `POST /api/profiles/{name}`, then `POST /api/profiles/{name}/apply` with
   `expected_active_revision`.
 
 ## Settled facts that look wrong: do not "fix"
 
-- **`TICK_SIZE` in Dhan's detailed master is in paise, while `STRIKE_PRICE` is in rupees.**
-  The parser is right.
-- **STT on an option sale is 0.15%** from 2026-04-01. Tariffs live in the profile. The card
-  version is a fingerprint of the values.
-- **`Event` is externally tagged** because serde's internally tagged enums and `flatten`
-  cannot carry `i128`.
-- **Buy-first means dispatch order, not confirmed fills.** Since 2026-09-24, on the
-  operator's instruction, a box's legs go one at a time. Both buys are sent before either
-  sell, with an operator-set gap of 0 to 20 ms between them. Nothing waits for a fill.
-- **Margin releases only on an Executioner-confirmed close.** §5a of the handoff covers the
-  one zero-residual exception.
+- `TICK_SIZE` in Dhan's detailed master is in paise, while `STRIKE_PRICE` is in rupees.
+- STT on an option sale is 0.15% from 2026-04-01. Tariffs live in the profile; the card version
+  is a fingerprint of the values.
+- `Event` is externally tagged, because serde's internally tagged enums and `flatten` cannot
+  carry `i128`.
+- Buy-first means dispatch order, not confirmed fills. Both buys go before either sell with an
+  operator-set gap of 0 to 20 ms, and since 2026-09-25 no leg waits for a reply.
+- Margin releases only on an executioner-confirmed close (handoff §5a has the one exception).
+- The profile requires `retry_percent > confirmation_poll_percent > rewind_percent`.
+- Order limits come from Dhan's REST quote, not the websocket. LIMIT is the padded walk's
+  deepest level; AVERAGE is the fill.
 
-Read §11 of the handoff ("Traps that cost me time") before a session of real work. It covers
-clippy caps, `#[path]` depth after splits, `git add` missing deletions, zustand selectors
-that allocate, and the controlled-input trap in `TypedInput`.
+## Diagnostics
+
+Credential-free diagnostics exercise paths no test reaches in the same order:
+
+```sh
+cargo run -- --box-math            # charge card, entry and exit fixtures, one walked box
+cargo run -- --paper-box           # best single read of the execution half
+cargo run --release -- --box-scan  # scan benchmark; target 5 ms on a two-core host
+```
+
+The verification sweep is in `README.md`. Playwright is a local, undeclared install: `npm ci`
+removes it, so reinstall it if it vanishes. Read handoff §11 before a session of real work: clippy
+caps, `#[path]` depth after splits, `git add` missing deletions, zustand selectors that
+allocate, and the controlled-input trap in `TypedInput`.

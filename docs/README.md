@@ -1,12 +1,15 @@
 # docs
 
 Only documents that describe this engine as it is, or that it was verified against, live here,
-sorted by status. Where two disagree, the order of authority in `CLAUDE.md` decides: the Phases
-5 to 8 handoff first, then the `git log` bodies, then the plan, then `README.md`.
+sorted by status. [`README.md`](../README.md) governs the rules, how to prepare context, and how
+these documents are kept (rule 18: update them after every change lands). For the engine itself,
+the handoff comes first, then the `git log` bodies, then the plan, then `completed/`, then
+`manual/`.
 
 | folder | status | holds |
 | --- | --- | --- |
 | [plans/](#plans--active) | **active** | the two living authorities, and `next/` for work decided or open but not built |
+| [manual/](#manual--the-engine-as-operated) | **current** | how the engine is run, configured, deployed, reached and laid out; kept in step with the code |
 | [completed/](#completed--built) | **built** | plans and specs whose work is done, by topic; still accurate |
 | [reference/](#reference--facts-from-outside-the-engine) | reference | Dhan's order API and feed, and the earlier TypeScript system |
 | [reports/](#reports--dated-findings) | findings | one folder per day: what a server showed; never rewritten |
@@ -33,6 +36,20 @@ they do not move.
 | [live-trade-telemetry-and-manual-exit-plan.md](plans/next/live-trade-telemetry-and-manual-exit-plan.md) | **decided 2026-09-28, to build** | A live Trade Telemetry page (live marks, running P&L per mode, a live opportunity table with no session history), newest rows first everywhere, and a manual exit per open trade. Plan §0a rows 38–39. |
 | [implementation-prompt-live-telemetry-and-manual-exit.md](plans/next/implementation-prompt-live-telemetry-and-manual-exit.md) | **build brief** | The self-contained brief for the agent building the plan above: files, data shapes, tests, verification, commits. |
 | [partial-entry-retry-and-loss-failsafe-plan.md](plans/next/partial-entry-retry-and-loss-failsafe-plan.md) | **open: seven decisions** | Retry the failed legs while the box qualifies, rewind when it disappears, and a fail-safe once the filled legs lose more than the expected net. §9 reviews it against the 2026-09-28 session. Plan §0a row 37. |
+
+## manual/ — the engine as operated
+
+Moved out of `README.md` on 2026-09-28, which kept only the rules. Every change to a route, an
+environment variable, a command, a deployment step or a module path updates these in the same
+change.
+
+| document | what it covers |
+| --- | --- |
+| [running-and-configuration.md](manual/running-and-configuration.md) | Starting the engine and its diagnostics (`--box-math`, `--paper-box`, `--box-scan`, `--order-reads`), the toolchain, `.env`, and the instrument master. |
+| [containers-and-deployment.md](manual/containers-and-deployment.md) | The image and volume, the two hosts and their selectors, the release pipeline, and the public site. |
+| [console-and-http.md](manual/console-and-http.md) | Every HTTP route, health and readiness, the stream envelope, access control at the edge, and building and checking the console. |
+| [authentication.md](manual/authentication.md) | Dhan's OAuth consent flow, the unattended login window, sessions, TOTP, and the login sidecar. |
+| [layout-and-tests.md](manual/layout-and-tests.md) | What lives where since the 2026-09-26 module move, and where tests live. |
 
 ## completed/ — built
 

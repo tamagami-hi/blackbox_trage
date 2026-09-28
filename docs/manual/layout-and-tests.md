@@ -1,0 +1,87 @@
+# Repository layout and where tests live
+
+What lives where since the 2026-09-26 module move (handoff §6o maps the old paths). Moved from `README.md` on 2026-09-28. **A module added, moved or removed is recorded here in the same change.**
+
+## Layout
+
+```
+src/
+  config.rs       .env loading and BLACKBOX_HOME path resolution
+  box_arbitrage/  everything specific to the box-spread algorithm
+    strategy/     box entry and exit arithmetic, the selector, thresholds, reports
+    watcher/      snapshot evaluation, both measurement arms, scheduling, exit monitoring
+    execution/    the order side: the durable journal, its reducer, paper fills, the Executioner, day carry
+    margin/       budget, admission, Margin Sense, the exact stage, the fund-limit rebase
+    universe/     which securities box arbitrage watches: the catalog of underlyings and front
+                  expiries, the ATM ±5 strike ladders, the saved subscription list, the loader
+  collector/      shared: journal to PostgreSQL projection, the Telegram outbox, the trade history read
+  common/         shared by every algorithm: money, exchange charges (fees), order-book depth walking
+  control/        persisted switches, run-state authority, the profile schema, immutable revisions
+  dhan/           everything that talks to Dhan
+    dhan_oauth/   consent flow, the callback gate, the session file, TOTP, the sidecar client
+    instruments/  instrument master parsing, segments, spot resolution, and the feed's
+                  subscription pool and per-message and per-connection limits
+    orders/       the /orders wire: typed requests, reply parsing, recovery reads, the order desk
+    dhan_ws.rs    live feed socket, snapshot capture, watcher supervision
+    feed_packets.rs  binary feed packet decoding
+    dhan_rest_polls.rs  the spot quote poll
+    quotes.rs     the quote read every order is confirmed against
+    funds.rs      the /fundlimit read
+    margin_calculator.rs  the /margincalculator/multi client
+    instrument_dl.rs  instrument master download
+    pacing.rs     the single pacer every Dhan REST call asks first
+  market/         clock, trading calendar, session windows
+  market_data/    retained option state, routing, coverage, the published snapshot
+  metrics/        latency rings and rate-limit consumption
+  otp.rs          RFC 6238 codes, shared by the Dhan login and the Telegram command gate
+  pipeline.rs     the ten startup stages and their statuses
+  server/         HTTP, SSE, engine supervision, and the state every consumer reads
+  storage/        activity journal, end-of-day drain, retention, PostgreSQL and its migrations
+  telegram/       outbound notices and inbound operator commands
+data/
+  instruments/    instrument master CSV per date (gitignored)
+  subscriptions/  the subscription master list per date (gitignored)
+  sessions/       saved tokens (gitignored, owner-only)
+  execution/      execution journals, order postbacks and the Collector's cursors, per day (gitignored)
+  activity/       the activity journal, per day
+  market/         holidays.txt, the trading calendar's holidays
+  settings.json   the six persisted control switches, the website's mode and switch locks
+  profiles.json   saved profile revisions and which one is active
+migrations/       PostgreSQL schema, compiled into the binary
+tests/            mirrors src, for the sensitive areas only; tests/sidecar/ holds the login sidecar's node tests
+ui/src/           the operator console, served by the engine at its own origin
+  box_arbitrage/  the Trade Controls and Trade Telemetry pages, their controls, telemetry
+                  tables, runtime flowchart, profile store and box types
+  dhan/           the Dhan login panel
+  telegram/       the Telegram panel: website mode and authenticator enrolment
+  the rest        shared: App, api client, components, the engine store, generic panels
+ui/tests/         console tests mirroring ui/src
+ui/scripts/       e2e, screenshot and layout checks, driven by a local Playwright install
+sidecar/          the Playwright login service that drives Dhan's consent page
+release_manager/  build, ship and deploy for both hosts
+docs/             sorted by status; docs/README.md indexes it
+  plans/          active: the handoff (the source of truth), the plan, and next/ for work not yet built
+  manual/         the engine as operated: running, configuration, deployment, routes, login, layout
+  completed/      built plans and specs, by topic: execution, margin, pipeline, telegram, superseded
+  reference/      Dhan's order API and feed, and the earlier TypeScript system (arbitrage-engine/)
+  reports/        dated findings from the servers, one folder per day
+web/              the public static page served by Caddy at algogon.xyz
+Dockerfile        console build, Rust release build, then a bare runtime layer
+compose.yaml      engine service, its data volume, and a loopback-only port, for local use
+```
+
+## Where tests live
+
+Every test in this repository lives in a dedicated test folder, never beside the code it
+covers.
+
+- Rust tests are in `tests/`, mirroring `src/`, attached with
+  `#[cfg(test)] #[path = "…/tests/…"] mod tests;` at the foot of the source file. The `../`
+  depth is relative to that file's own nesting — `../tests/` from `src/x.rs`,
+  `../../tests/` from `src/a/b.rs`. One source file may attach several test modules under
+  different names when it carries several concerns.
+- Console tests are in `ui/tests/`, mirroring `ui/src/`. Vitest is configured to discover
+  tests only under `tests/`, so a test file placed beside a component would not run.
+- Shared fixtures live in a `support/` directory in each: `tests/support/` for Rust,
+  `ui/tests/support/` for the console, which holds the `EventSource` stub and the typed
+  payload factories.

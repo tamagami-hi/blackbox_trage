@@ -8,15 +8,24 @@ deploy.
 
 ## 0. Read first, in this order
 
-1. `CLAUDE.md`: the hard rules, conventions and verification sweep. They override anything here.
-2. `docs/plans/next/live-trade-telemetry-and-manual-exit-plan.md`: the plan, what is built today
+Prepare context the way `README.md` "Preparing context" says, then add the task's own reading:
+
+1. `README.md`: **the rules** (it governs), how to prepare context, and rule 18, the docs
+   checklist you finish with.
+2. `CLAUDE.md`: where the project stands, the task map, the architecture and the settled facts.
+3. The last 20 to 30 `git log` bodies. The source has no comments; the reasoning is in the commits.
+4. `docs/plans/next/live-trade-telemetry-and-manual-exit-plan.md`: the plan, what is built today
    with line references, the operator's decisions (§3) and acceptance (§4).
-3. `docs/completed/execution/order-prices-limit-average-and-dhan-quote.md`: which price an order uses.
-4. `docs/plans/phases-5-to-8-handoff.md`: §6j (Dhan's quote before every order, paper apart from
-   live), §6o (the module layout and path map), §6p and §6q (this day's documentation), and §11
-   (traps: clippy caps, `#[path]` depth, `git add` missing deletions, zustand selectors that
-   allocate, the controlled-input trap).
-5. The last 20 or so `git log` bodies. The source has no comments; the reasoning is in the commits.
+5. `docs/completed/execution/order-prices-limit-average-and-dhan-quote.md`: which price an order
+   uses.
+6. `docs/plans/phases-5-to-8-handoff.md`:
+   - §6j: Dhan's quote before every order, paper apart from live;
+   - §6o: the module layout and path map;
+   - §6p to §6r: this day's documentation;
+   - §11: the traps (clippy caps, `#[path]` depth, `git add` missing deletions, zustand
+     selectors that allocate, the controlled-input trap).
+7. `docs/manual/console-and-http.md` (routes and the stream envelope) and
+   `docs/manual/layout-and-tests.md` (where code and tests live).
 
 ## 1. Rules that matter most here
 
@@ -195,7 +204,7 @@ stream; `/api/trades` is still refetched on journal events for history and order
    `route_layer` that applies `spectator::guard`**, so spectator mode answers 423.
 8. The journal (`ExitIntent.reason`), the Postgres projection (`exit_reason` is `TEXT`) and the
    Telegram exit notice all carry `MANUAL`. Old journals must still replay.
-9. `README.md`: add the route to the HTTP routes.
+9. `docs/manual/console-and-http.md`: add the route to the HTTP routes.
 
 **Console:**
 1. `api.exit(intent)` in `ui/src/api/client.ts`, beside `unwind`.
@@ -251,19 +260,26 @@ The e2e boots its own engine in a temporary `BLACKBOX_HOME`; never point it at `
 `node ui/scripts/e2e.mjs <dir>` to save screenshots, and look at Trade Telemetry and Master
 Control at 375 px.
 
-## 9. Documentation and commits
+## 9. Documentation and commits (README rule 18)
 
-- Update `docs/plans/phases-5-to-8-handoff.md` with a new section for what you built, what you
-  verified, and anything you found that contradicts the plan.
-- Mark rows 38 and 39 of `docs/plans/depth-aware-watcher-executioner-and-live-console.md` §0a as
-  built.
-- Set the status line of `docs/plans/next/live-trade-telemetry-and-manual-exit-plan.md` to built,
-  with the commits.
-- Update `README.md` for the new route.
-- One commit per part (A, B with C, D, E), each in the house format from `CLAUDE.md`:
-  - subject `type(scope): imperative summary` under about 70 characters;
-  - body of 150–200 words: why, what was verified with real numbers, tradeoffs, and any
-    correction to an earlier belief.
+A part is not done until the docs describe it. Update them in the same commit as each part, or in
+a docs commit straight after it:
+- **The handoff:** a new dated §6 section with what you built, what you verified (numbers), and
+  anything that contradicts the plan. Update §10 if something opens or closes.
+- **The plan's §0a:** mark rows 38 and 39 built, with the commits.
+- **The built plan and its brief:** `git mv` them from `docs/plans/next/` to
+  `docs/completed/telemetry/`, and set the plan's status line to built, with the commits.
+- **`docs/manual/console-and-http.md`:** the new `POST /api/execution/{intent}/exit` route, and
+  any change to the stream's shape.
+- **`docs/manual/layout-and-tests.md`:** any module you add, move or remove.
+- **`docs/README.md`:** index the move and any new document.
+- **`CLAUDE.md` "Where the project stands":** move the live telemetry and manual exit from
+  "decided, not built" to built.
+
+Make one commit per part (A, B with C, D, E), in the house format from `README.md` rule 14:
+- subject `type(scope): imperative summary`, under about 70 characters;
+- a body of 150–200 words: why, what was verified with real numbers, tradeoffs, and any
+  correction to an earlier belief.
 
 ## 10. Report back
 
