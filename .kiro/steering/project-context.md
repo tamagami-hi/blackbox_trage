@@ -1,153 +1,186 @@
 # Project context — read this before touching anything
 
-This file is always in context. It exists because context gets compacted and the
-reasoning behind this codebase does not live in the source.
+This file is always in context. It exists because context gets compacted and the reasoning
+behind this codebase does not live in the source. It mirrors `CLAUDE.md`; where they differ,
+`CLAUDE.md` wins and this file should be corrected. Last brought in step on 2026-09-28.
 
-## First priority, every session and after every context compaction
+Box-spread arbitrage engine for Indian index and stock options on Dhan (DhanHQ v2). A Rust 2024
+engine (axum, tokio, tokio-postgres, serde) serves its own React 19 + TypeScript + Zustand
+operator console from the same process and port. Private project, single operator.
 
-Do these before writing or changing any code. They are not optional and they are not
-"only if the task looks related".
+## First priority, every session and after every compaction
 
-1. **Read the unpushed commits first.** They are the design log, they are not on the remote,
-   and they are the most current thing in the repository:
+1. **Read `CLAUDE.md` in full.** It holds the order of authority, the hard rules, the
+   conventions and the verification sweep.
+2. **Read the last 20 to 30 commit bodies:** `git log -30`. Commits are pushed as they land;
+   the bodies are the design record because the source has no comments. A later body that
+   reverses an earlier one is the current decision. `git blame` an arbitrary-looking line and
+   read its commit.
+3. **Read `docs/plans/phases-5-to-8-handoff.md`,** the source of truth: what is built, the
+   decisions that override the plan, what is open (§10) and the traps (§11). Its §6 sections
+   are dated and newest last; §6o maps the module paths moved on 2026-09-26.
+4. **Then, as the work needs them:**
+   - `docs/plans/depth-aware-watcher-executioner-and-live-console.md`: the master plan. §0a is
+     the operator's open questions, answered rows struck through; §7 is the maths contract;
+     §12a–§12d are switch authority and the trade page.
+   - `docs/plans/live-order-cycle.md`: the live order cycle. Read it before any live work.
+   - `docs/plans/margin-sense-rotation-and-admission.md`: authoritative over the plan's §9.
+     Read its §4 before touching `src/box_arbitrage/margin/`.
+   - `docs/plans/stage-flow-pools-and-latency-universe.md`, `dhan-order-execution-api.md`,
+     `websocket-market-data-and-option-state.md`, `telegram-notices.md`, `telegram-control.md`,
+     and `phases-2-to-8-handoff.md` (§2 decisions, §4 console specification).
+   - `docs/reports/`: dated findings from the servers.
+   - `docs/2026-09-28/`: the partial-entry record and fail-safe plan, order prices, the live
+     telemetry and manual exit plan, and its build brief.
+   - `docs/README.md` indexes all of it.
 
-   ```sh
-   git log origin/main..HEAD --stat
-   git log origin/main..HEAD          # full bodies, this is where the reasoning is
-   ```
+**Order of authority when documents disagree:** the handoff, then the `git log` bodies, then the
+plan, then `README.md` (conventions, commands, HTTP routes, layout). `docs/plans/assets/Pasted
+image.png` is a skeleton blueprint only; never build from it.
 
-   The source carries no comments, so `git blame` on a line that looks arbitrary reaches the
-   commit that explains it. Read the bodies, not just the subjects.
-2. **Read `README.md` in full. It is not optional and it is not background.** It is the
-   authority on every convention in this repository — no comments in source, where tests
-   live, what gets tested at all, file size, and the shape of a commit body. The summary
-   further down this file is a reminder, not a substitute; when the two differ, README wins.
-   Read it again after a context compaction, because its rules are what a compacted agent
-   most reliably forgets.
-3. **Read `docs/plans/phases-5-to-8-handoff.md`.** It is the current handoff: what is built,
-   the invariant each module carries, what is open, and where the traps are. It overrides
-   the plan on scope and state. Start there, not at the plan.
-4. **Then, as the work needs them**, from `docs/plans/`:
-   - `stage-flow-pools-and-latency-universe.md` — the stage flow, the evaluation, in-flight
-     and tracking pools, their edge cases, the latency universe by stage, the telemetry layout
-   - `margin-sense-rotation-and-admission.md` — **authoritative over §9 of the plan.** Read
-     before touching anything under `src/margin/`
-   - `phases-2-to-8-handoff.md` — §4 is the console specification, §2 the execution decisions
-   - `depth-aware-watcher-executioner-and-live-console.md` — the plan. Its §0 is stale past
-     Phase 1 and its §9 is superseded; both say so inline
-   - `dhan-order-execution-api.md` — the order API, for the Executioner
-   - `websocket-market-data-and-option-state.md` — the feed reference
+**Reference only:** `docs/arbitrage-engine/`, an earlier TypeScript system. Its formulas and
+charge heads are the verification reference; its storage, endpoints and gates are not migration
+targets. Skip `ARBITRAGE_ALGO.md` unless the operator asks. The architecture, progress and session
+documents removed on 2026-09-24 must not be recreated.
 
-### Do not build from these
+## Where things stand (2026-09-28)
 
-`docs/ARCHITECTURE_BUILT.md`, `docs/ARCHITECTURE_PLAN.md`, `docs/PROGRESS.md`,
-`docs/SESSION_HANDOFF.md` and `docs/LATENCY_METRICS_AUDIT_HANDOFF.md` described the engine
-before the strategy half existed. **They were removed on 2026-09-24 as stale**, after what
-was still true in them was carried into the handoff's §11 and the websocket document's
-verified protocol facts. §1 of the handoff says how to read them from git history. Do not
-recreate them; `docs/README.md` indexes what is kept.
+- Phases 1–8 are built. Their gates are the operator's to close; never declare one closed.
+- **Live execution is unlocked** (2026-09-25). The Live Trading switch alone decides each new
+  entry: on places real orders, off trades paper. It starts off, and only the operator turns it
+  on. Every box stays on the venue it opened on.
+- **Dhan's REST quote prices every order.** The pre-trade stage (`box_arbitrage/margin/exact.rs`,
+  `confirm.rs`) re-prices every entry, retry, unwind and exit on `/v2/marketfeed/quote`, in paper
+  and live alike. The websocket only finds boxes.
+- **Paper and live are tallied apart everywhere;** no figure adds them together.
+- **Servers:** `algo_engine` (SSH alias) serves console.algogon.xyz and is the active one.
+  `algo_engine_2` is not configured. Check what a server runs with `docker ps` or its
+  `engine-version.json`; do not assume.
+- **Decided, not built:** the live Trade Telemetry page and manual exit
+  (`docs/2026-09-28/implementation-prompt-live-telemetry-and-manual-exit.md`).
+- **Undecided:** the partial-entry fail-safe (plan §0a row 37).
 
-`docs/arbitrage-engine/` documents an earlier TypeScript system. Its entry and exit
-formulas, charge heads and exit-reason priority are the reference the arithmetic was
-verified against; its MongoDB, Kite endpoints, one-lot touch gate, age cutoffs and gross
-prefilter are not migration targets. `ARBITRAGE_ALGO.md` is excluded deliberately — do not
-read it unless the operator asks.
+## Hard rules (from `CLAUDE.md`; violating any fails the work)
 
-### Orienting in the code without credentials
+- **Nothing but the operator turns live trading on.** No code, script, profile or agent may
+  switch it on or make it default on.
+- **No broker client under `src/box_arbitrage/execution/`.** A test greps for one; Dhan calls live
+  in `src/dhan/` and reach the executioner through the venue seam or the pre-trade stage.
+- **Never deploy.** Images are built locally; the operator runs `release_manager/`. Export a
+  bundle only when asked.
+- **Commit to `main`, no branches.** Leave the operator's untracked `docs/prompts/` alone.
+- **Never declare a gate closed.** Report the evidence; the operator decides.
+- **No gross-edge gate:** entry is authorised only by `N_detected >= EntryGate`.
+- **No age-based rejection:** staleness and dispersion are diagnostics only.
+- **The evaluator is pure:** no HTTP, broker, database, filesystem, Telegram, synchronous logging
+  or `await`. A test enforces it.
+- **Never infer flatness** from one response, a missing postback, a timeout or a panic.
+- **A refused record must not mutate:** every reducer arm validates fully before it writes.
+- **Do not weaken a failing test.** Decide which side is wrong and say so in the commit.
+- **Do not invent defaults** (tariffs, tick-size units, the contract multiplier, any row of the
+  plan's §3 assumption table). Show an unconfigured status; a number that must exist is labelled
+  `-unverified` and printed.
+- **Do not reinstate static IP work** unless asked.
+- **`--order-reads` and `--order-stream` are the operator's to run.**
+- **Never point the e2e at the operator's `data/`.**
+- **`.env` is operator-owned:** never print its values, and never change its credentials.
+- **Collect questions; do not ask them mid-build.** Take the conservative reading, record it as a
+  row in the plan's §0a, and keep going. This never extends to anything that places an order or
+  moves money.
 
-```sh
-cargo run -- --box-math     # charge card, entry and exit fixtures, one walked box
-cargo run --release -- --box-scan   # full band scan benchmark over a synthetic universe
-```
+## Conventions
 
-## Hard rules from README.md
+- **No comments** in `src/` or `ui/src/`: no `//`, `///`, `//!`, no banners. Shell under
+  `release_manager/` is the only exception.
+- **Tests only where a silent failure is expensive:** auth and tokens; money, quantity and
+  strike arithmetic; order construction and execution paths; telling live data from stale. When
+  you add a guard, put the bug back and watch its test fail before calling it covered.
+- **Test location:** Rust tests in `tests/` mirroring `src/`, attached at the foot of the source
+  file with `#[cfg(test)] #[path = "…/tests/…"] mod tests;`. The `../` depth follows the file's own
+  nesting. Console tests go in `ui/tests/`. Shared fixtures are in `tests/support/`,
+  `tests/box_arbitrage/execution/support.rs`, `tests/box_arbitrage/watcher/support.rs` and
+  `ui/tests/support/`.
+- **File size:** 200–400 lines normally, 800 maximum; split when your change touches the file.
+  New CSS goes in its own file under `ui/src/styles/`, `@import`ed from `styles.css`.
+- **No `#[allow]`; clippy `-D warnings`.** Wire every new field to a real reader in the same
+  change. A new view field goes through the state view, `ui/src/…/types/*.ts` and
+  `ui/tests/support/factories.ts` (and `Coverage` for a new frame field).
+- **The commit message is the log.** Subject `type(scope): imperative summary` under ~70
+  characters. Body 150–200 words, never past ~250, covering:
+  - why;
+  - what was verified, with real numbers;
+  - real tradeoffs;
+  - corrections to earlier beliefs.
+  Don't restate the diff. Split work so each commit compiles and passes on its own.
+- **After each phase,** update the `.md` files in `docs/plans/`, mainly the handoff and the plan.
+- **When you fix a bug,** ask whether it is an instance or a class, and sweep for the shape.
 
-These are a reminder of what `README.md` says, so a compacted session still has them. README
-remains the authority; if this list and README disagree, follow README and fix this list.
-
-1. **No comments in source.** Not `//`, `///`, `//!`, no banner dividers. Applies to Rust
-   **and** TypeScript. The only exception is shell under `release_manager/`, where safety
-   gates carry contract blocks.
-2. **Tests only where a silent failure is expensive** — authentication and tokens, money,
-   quantity and strike arithmetic, order construction and execution paths, and whether the
-   interface can tell live data from stale. Not one test per function or per file.
-3. **Plain, simple code.** No hardening for threat models that do not apply. No abstraction
-   layers or traits until something concrete needs them.
-4. **No leftover code.** No `allow(dead_code)` anywhere. Dead code is deleted, not
-   permitted. **Zero build warnings and zero clippy warnings is the standing state**, and
-   `clippy --all-targets -- -D warnings` fails on an unread field, an unused method or an
-   unconstructed variant. Wire a field to a real reader in the same change that adds it, or
-   do not add it yet. Treat this as a design tool: it has found four genuine gaps rather than
-   being friction.
-5. **`.env` is operator-owned.** No script reads its contents, writes it, chmods it or
-   deletes it. Editing it directly is allowed only when the operator has said so.
-6. **Files 200–400 lines normally, 800 maximum.** Split a file when your change touches it.
-7. **The commit message is the log.** See below.
-
-## Commit discipline
-
-`git log` is the only place reasoning lives, so a terse commit permanently destroys the
-why. Commit as each task lands rather than batching unrelated work.
-
-Subject: `type(scope): imperative summary`, under ~70 characters. Types in use: `feat`,
-`fix`, `refactor`, `style`, `docs`, `build`, `chore`.
-
-The body must carry:
-
-- **why**, not just what — the constraint, bug or limit that forced the change
-- **what was verified**, with real numbers and observed output, never "should work"
-- **tradeoffs taken**, and what was deliberately *not* done, so the next reader does not
-  assume an oversight
-- **corrections** to earlier assumptions, so a disproven belief does not outlive it
-
-**Target 150–200 words; past ~250 it is an essay, not a log.** Those four points are what
-the body must cover, not four sections to fill — most changes answer them in a sentence
-each, and a change with no tradeoff should not invent one. Bodies here hit 650 words by
-treating the list as a template. Do not restate the diff in prose. Paste output only when
-the value is the evidence, trimmed to the rows that make the point.
-
-Write it for someone reading `git log` in six months with no memory of the session.
-`git blame` on a line should reach a commit that explains why the line is that way.
-
-Split work so each commit compiles and passes on its own. If splitting would leave a
-non-compiling step, say so in the body and keep it as one commit.
-
-## Modularisation
-
-Group by concern, one file per concern, shallowest path that still names it.
+## Layout (since 2026-09-26; handoff §6o maps the old paths)
 
 ```
 src/
-  config.rs          .env loading, BLACKBOX_HOME path resolution
-  control/           persisted switches, profile schema, immutable revisions
-  dhan_api/
-    dhan_oauth/      consent flow, callback gate, session file, TOTP
-    instruments/     master parsing, spot resolution, subscription universe
-    dhan_ws.rs       feed socket, snapshot capture, watcher supervision
-    instrument_dl.rs master download
-  execution/         order side: postback journal
-  margin/            budget, estimate cache, admission, Dhan provider, Margin Sense
-  market/            clock, trading calendar, session windows
-  market_data/       retained state, routing, coverage, published snapshot
-  metrics/           latency rings, rate-limit consumption
-  server/            HTTP, SSE, engine supervision, state/ views and telemetry
-  storage/           activity journal, drain, Postgres
-  strategy/          money, depth cost, charges, box arithmetic, oracle, selector
-  telegram/          outbound notification
-  watcher/           evaluation, both measurement arms, scheduling, exit monitoring
-ui/src/              console: api/ components/ pages/ panels/ stores/ types/
+  dhan/            every Dhan call: oauth and login, feed socket and packets, instruments,
+                   orders, order stream, funds, margin calculator, quotes, the REST pacer
+  box_arbitrage/   everything specific to box spreads
+    strategy/      box maths, oracle, selector, thresholds
+    watcher/       evaluation (both arms), scheduling, exit monitoring, dispatch
+    execution/     journal, book, executioner, driver, paper venue, retry classes, tallies
+    margin/        Margin Sense, admission, budget, exact stage, Dhan quote confirmation
+    universe/      security selection: band, catalog, master list
+  common/          money, fees, depth: what any algorithm needs
+  collector/       shared trade telemetry, Postgres projection, the notice outbox
+  telegram/        outbound notices and inbound control
+  control/         switches, profiles, revisions, validation, authority
+  market/          clock, calendar, session windows
+  market_data/     retained contract state, routing, coverage, published snapshot
+  metrics/         latency rings, rate-limit consumption
+  server/          HTTP and SSE, engine supervision, state views and telemetry
+  storage/         activity journal, drain, Postgres, retention
+ui/src/            App, api/, components/, panels/ (shared), pages/ (Master Control),
+                   box_arbitrage/ (controls, telemetry, flowchart, pages, types, stores),
+                   dhan/, telegram/, stores/, styles/
+tests/             mirrors src/; tests/sidecar/ holds the login sidecar's node tests
 ```
 
-Tests live in a dedicated folder mirroring the source, never beside it: `tests/` for Rust
-attached with `#[cfg(test)] #[path = "…/tests/…"] mod tests;` at the foot of the source file,
-and `ui/tests/` for the console. **The `../` depth is relative to the source file's own
-nesting** — `../tests/` from `src/x.rs`, `../../tests/` from `src/a/b.rs`. Shared fixtures go
-in `tests/support/` and `ui/tests/support/`.
+## Commands
 
-**Files 200–400 lines normally, 800 maximum.** Two modules were allowed past it and had to be
-extracted (`3900182`, `207272e`); split a file when your change touches it, not later.
+Verification sweep at every boundary:
+
+```sh
+cargo fmt --check
+cargo test --offline
+cargo clippy --all-targets --offline -- -D warnings
+node --test tests/sidecar/*.test.mjs
+cd ui && npm run typecheck && npm test && npm run build
+```
+
+Console end-to-end check. It boots its own engine in a temporary `BLACKBOX_HOME`; pass a folder
+to save screenshots:
+
+```sh
+cargo build && (cd ui && npm run build && npm run e2e)
+```
+
+Credential-free diagnostics:
+
+```sh
+cargo run -- --box-math            # charge card, entry and exit fixtures, one walked box
+cargo run -- --paper-box           # best single read of the execution half
+cargo run --release -- --box-scan  # scan benchmark; target 5 ms on a two-core host
+```
+
+## Settled facts that look wrong: do not "fix"
+
+- `TICK_SIZE` in Dhan's detailed master is in paise; `STRIKE_PRICE` is in rupees.
+- STT on an option sale is 0.15% from 2026-04-01. Tariffs live in the profile.
+- `Event` is externally tagged: serde's internally tagged enums and `flatten` cannot carry `i128`.
+- Buy-first means dispatch order, not confirmed fills. Both buys go before either sell, with an
+  operator-set gap of 0 to 20 ms; since 2026-09-25 no leg waits for a reply.
+- Margin releases only on an executioner-confirmed close (handoff §5a covers the one exception).
+- The profile requires `retry_percent > confirmation_poll_percent > rewind_percent`.
 
 ## Deployment
 
-Never deploy. Images are built locally and shipped as tarballs; the VPS never compiles and
-never holds source. The operator runs deployment with you, not for you.
+Never deploy. `release_manager/export.sh --engine --centrum` builds a bundle for `algo_engine`
+when the operator asks. The operator runs `release_manager/deploy.sh`. The VPS never compiles
+and never holds source.
