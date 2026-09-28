@@ -41,7 +41,8 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
 | --- | --- |
 | building a plan from `docs/plans/next/` | that plan and its brief first, then the rows it touches below |
 | orders, the executioner, retries, rewinds, unwinds | `docs/completed/execution/` (live-order-cycle, partial-entry-and-rewind-as-built, order-prices-limit-average-and-dhan-quote); `docs/reference/dhan/dhan-order-execution-api.md`; handoff §5c–§5e, §6h–§6j, §6p |
-| margin, budgets, admission | `docs/completed/margin/margin-sense-rotation-and-admission.md`, its §4 itself; handoff §6, §6e–§6g |
+| margin, budgets, admission | `docs/completed/margin/margin-sense-rotation-and-admission.md`, its §4 itself; handoff §6, §6e–§6g, §6u |
+| REST pacing, rate limits, a 429 | `docs/completed/pacing/`; `docs/reports/2026-09-28/quote-429s-and-margin-refusal-loop.md`; handoff §6u |
 | the watcher, the maths, thresholds, exits | plan §7; `docs/completed/pipeline/stage-flow-pools-and-latency-universe.md`; handoff §6f |
 | the feed and market data | `docs/reference/dhan/websocket-market-data-and-option-state.md` |
 | the console, routes, the stream | `docs/manual/console-and-http.md`; §4 of `docs/completed/superseded/phases-2-to-8-handoff.md`; the stage-flow document's telemetry layout; handoff §6a, §6q, §6s |
@@ -90,18 +91,31 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
       skips the minimum hold and never goes to market; the operator confirms it twice on the page;
     - the execution book keeps the **newest** eight boxes, not the oldest.
   - **The partial-entry loss fail-safe is open:** seven decisions, plan §0a row 37.
-  - **Dhan's quote answered 429 five times** (report `docs/reports/2026-09-28/`). REST pacing and
-    refusal fixes are **decided, not built**:
-    - the build brief is `docs/plans/next/implementation-prompt-rest-pacing-and-refusal-fixes.md`,
-      parts A to E in order (plan §0a row 40);
-    - rows 41–44 are open, among them the selector's minimum interval from Margin Sense's
-      coverage time (row 43).
+  - **Dhan's quote answered 429 five times** (report `docs/reports/2026-09-28/`). The REST pacing
+    and refusal fixes are **built** (§6u, plan §0a row 40 struck, brief in
+    `docs/completed/pacing/`), in five commits:
+    - a background permit now passes the **category's per-second total**, not just its own share,
+      so Non-trading can no longer reach 28 against a documented 20; a share of zero means none,
+      and the spot poll is `Critical`;
+    - the Quote window carries a **200 ms guard** — at most one call in any 1.2 s — and the limits
+      view says `per 1.2 s` rather than claiming a second;
+    - an HTTP 429, typed on the status and never on Dhan's words, **pauses that category for 5 s**
+      (our own duration, marked `-unverified`); the stage waits at most 2 s for a quote permit and
+      otherwise takes the existing unquoted path, and the refused box is held until the pause ends
+      via `Refutation.until_ms`;
+    - a box refused on **exact margin** is held until headroom covers it: admission takes the
+      larger of the table estimate and a held exact figure, blocking it before it is priced;
+    - the stage **quotes every waiting command in one call**, up to 250 boxes or 1,000 contracts,
+      and measures the confirmed entries' margins together.
+    - Still open: rows 41–46, among them the selector's minimum interval from Margin Sense's
+      coverage time (row 43), which is the operator's next item.
   - `docs/` is sorted by status; `README.md` became the short rulebook, and its operating
     detail moved to `docs/manual/`.
 - **Servers:**
   - `algo_engine` (console.algogon.xyz) is the active one. On 2026-09-28 it ran
     `0.1.1-dev.329` (`16a9c5a`); `main` is ahead by the module reshuffle, the newest-rows-first
-    console fixes, and the live telemetry and manual exit of §6s. None of it is deployed.
+    console fixes, the live telemetry and manual exit of §6s, and the REST pacing and refusal
+    fixes of §6u. None of it is deployed.
   - `algo_engine_2` is not configured.
   - Check a server's version with `docker ps` or its `engine-version.json`; do not assume it.
 - **Open questions:**
@@ -145,8 +159,11 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
   - Margin Sense filters each window by width, in strike steps, before anything is priced.
   - The watcher evaluates both arms every pass, touch-only and depth-aware; the switch picks which
     may authorise. Thresholds are the larger of flat and per unit times quantity (handoff §6f).
-  - Commands cross a 32-slot bounded channel. The pre-trade stage confirms each on Dhan's quote
-    and measures an entry's exact margin, then passes it to the executioner, in order.
+  - Commands cross a 32-slot bounded channel. The pre-trade stage takes every command already
+    waiting, confirms each on one Dhan quote covering the union of their contracts, measures the
+    confirmed entries' exact margins together, and passes everything to the executioner in ticket
+    order. It waits at most 2 s for a quote permit, so a broker update never sits behind a paused
+    category.
 - **Execution journal:**
   - `data/execution/execution-<day>.jsonl` holds `<crc32> <json>` lines, fsynced before the leg
     they authorise.
@@ -166,9 +183,16 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
   - A leg with no broker update is governed by two shares of its expected net (poll, then
     rewind), never by a timer. Read handoff §5d before touching any of this.
 - **Margin:**
-  - every Dhan REST call goes through one pacer (`dhan/pacing.rs`, four windows);
+  - every Dhan REST call goes through one pacer (`dhan/pacing.rs`, its windows and per-category
+    meters in `dhan/meters.rs`, four categories). A background ticket passes both its own share and
+    the category's per-second total; the Quote window adds a 200 ms guard, so one call in any
+    1.2 s; an HTTP 429 (typed in `dhan/rate_limit.rs`) pauses that category for 5 s, orders
+    excepted;
   - Margin Sense is a rotating one-lot table per exact box inside the band, padded by
     `margin.pad_percent`. An unmeasured box blocks; no box's margin stands in for another's;
+  - a box refused because its **exact** pre-trade margin exceeded the headroom it was admitted
+    against is held back: admission takes the larger of the padded estimate and that figure, for
+    the same box at the same quantity, until `margin.refresh_seconds` expires it;
   - `/fundlimit` rebases the live authoritative figure after every terminal box.
 - **Console:** three pages (Engine Master Control, Trade Controls with the runtime flowchart,
   Trade Telemetry). The stream's envelope carries `sequence`, `feed_age_ms` and

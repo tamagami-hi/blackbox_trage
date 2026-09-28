@@ -73,6 +73,28 @@ Three parts of the snapshot move with the market rather than with a journal even
   `unrealised` is `null` when any of its marks is unpriced, rather than a partial sum.
 - `execution.exit_requested` lists the intents an operator has asked to close by hand.
 
+The REST pacing work of 2026-09-28 added these:
+
+- `execution.entries_unquoted` and `execution.exits_unquoted` count the entries and exits that
+  never reached Dhan's quote — the call was answered HTTP 429, or its category was paused, or the
+  stage's 2 s wait for a quote permit ran out. They sit beside `entries_refused_quote` and
+  `exits_refused_quote`, which stay what they always were: Dhan's prices refusing the box. The
+  console shows both in the execution book, so Dhan refusing the call reads apart from Dhan's
+  prices refusing the trade.
+- `limits.throttled` is one row per REST category — `category`, `today` (the 429s counted since
+  midnight) and `pauses` (whether a 429 pauses that category; Order does not) — and
+  `limits.throttle_pause` says in words how long a pause lasts and that the duration is our own,
+  not Dhan's. A 429 in the pre-trade stage is also one activity note naming the category, the
+  pause and that evidence string; a 429 on Margin Sense's rotation or the fund read keeps its own
+  existing failure note, which names the status but not the pause. Nothing about a 429 goes to
+  Telegram.
+- The `quotes_per_second` limit row's `window` reads **per 1.2 s**, not per second. Dhan counts a
+  call when it processes it, so the pacer adds a 200 ms guard to the one-second window and the
+  console reports what is enforced rather than what is documented.
+- The watcher's admission counts gained `exact_above_headroom`: boxes held back because an exact
+  pre-trade margin already measured for that box at that quantity exceeds the headroom left, so
+  they are blocked before they are priced and cost neither a quote nor a margin call.
+
 Money crosses the wire as decimal strings and is added in paise, never as a float.
 
 `BLACKBOX_PUBLISH_INTERVAL_MS` caps how often the stream publishes, defaulting to 250 ms.

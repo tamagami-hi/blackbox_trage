@@ -33,11 +33,11 @@ they do not move.
 
 | document | status | what it is for |
 | --- | --- | --- |
-| [implementation-prompt-rest-pacing-and-refusal-fixes.md](plans/next/implementation-prompt-rest-pacing-and-refusal-fixes.md) | **decided 2026-09-28, to build** | The build brief for five fixes, in order, after Dhan's quote answered 429: background permits count against the total, a guard on the Quote window, a pause after a 429, a box refused on exact margin held back, one quote per batch. Plan §0a rows 40–44. |
 | [partial-entry-retry-and-loss-failsafe-plan.md](plans/next/partial-entry-retry-and-loss-failsafe-plan.md) | **open: seven decisions** | Retry the failed legs while the box qualifies, rewind when it disappears, and a fail-safe once the filled legs lose more than the expected net. §9 reviews it against the 2026-09-28 session. Plan §0a row 37. |
 
-The live telemetry and manual exit plan was built on 2026-09-28 and moved to
-[completed/telemetry/](#completed--built).
+The live telemetry and manual exit plan, and the REST pacing and refusal brief, were both built on
+2026-09-28 and moved to [completed/telemetry/](#completed--built) and
+[completed/pacing/](#completed--built).
 
 ## manual/ — the engine as operated
 
@@ -78,6 +78,12 @@ differently, the handoff says so.
 | document | what it covers |
 | --- | --- |
 | [margin-sense-rotation-and-admission.md](completed/margin/margin-sense-rotation-and-admission.md) | Supersedes §9 of the plan. Read its §4 before touching `src/box_arbitrage/margin/`. |
+
+**pacing/**
+
+| document | what it covers |
+| --- | --- |
+| [implementation-prompt-rest-pacing-and-refusal-fixes.md](completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md) | Built 2026-09-28 (`6296ce9`, `5432f17`, `7fc0788`, `e814cf5`, `95bb4b9`), after Dhan's quote answered 429 five times: background permits count against the category's total, a 200 ms guard on the Quote window, a 5 s pause after a 429 with the stage never waiting more than 2 s, a box refused on exact margin held until headroom covers it, and one quote for every waiting command. Handoff §6u has the numbers and the three departures. |
 
 **pipeline/**
 

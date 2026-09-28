@@ -1810,8 +1810,8 @@ calls only the margin calculator. `algo_engine`'s log and journal (read-only) gi
     drops them;
   - Margin Sense's one-lot estimate ran under the exact figure by at least 20% to 88% on expiry eve.
 
-The fixes are specified, in order, in
-[plans/next/implementation-prompt-rest-pacing-and-refusal-fixes.md](next/implementation-prompt-rest-pacing-and-refusal-fixes.md):
+The fixes are specified, in order, in the brief, since moved to
+[completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md](../completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md):
 
 - A: background permits count against the total;
 - B: a 200 ms guard on the Quote window;
@@ -1821,7 +1821,112 @@ The fixes are specified, in order, in
 
 Plan §0a rows 40 to 44. The operator's next item is the selector's minimum interval, derived from
 Margin Sense's coverage time (row 43); the brief keeps Margin Sense's pacing out of scope so that
-work starts clean.
+work starts clean. All five were built the same day — §6u.
+
+## 6u. REST pacing and refusal fixes, built, 2026-09-28
+
+Built from [completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md](../completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md),
+in five commits, in the brief's order: `6296ce9` (A), `5432f17` (B), `7fc0788` (C), `e814cf5` (D)
+and `95bb4b9` (E). The whole sweep was run after each, and every new guard was watched failing
+with its own fix reverted.
+
+**A — a background call counts against the category's total.** `Meter::ready_at` checked a
+background ticket against `background_per_second` alone, over the background log, never against
+the per-second total that critical grants had already spent. It now passes both over the same
+second. The breach needs a **burst**, not sustained interleaving: a background grant is itself
+logged against the total the criticals read, so a steady mix self-limits; it takes the total
+saturated and then background arriving, which is the shape of the day's Margin Sense rotation. The
+guard reproduces that and, with the fix reverted, prints "a one-second window saw 28 non-trading
+calls against a ceiling of 20". The critical reserve is untouched — forty critical non-trading
+tickets still reach twenty in a second. A background share of **zero** now means none: `Pacer`
+holds the ceilings, so `permit` refuses before the ticket is queued, in under 5 ms, instead of
+admitting one a second off an empty log. The universe's spot price poll relied on that and is
+`Critical` now, four attempts 1.2 s apart.
+
+- **Departure:** the brief's first test was an interleaved run over at least 3 s. It passed with
+  the fix reverted, for the reason above, and was replaced by the burst. Refusing a zero share was
+  put in `Pacer::permit` rather than in the scheduler, because a scheduler-side refusal needs a
+  path that cannot hang.
+
+**B — 200 ms of guard on the Quote window.** Grants were released at the oldest grant plus exactly
+one second; the day's log lines are 0.89 to 0.99 s apart, so a slow answer made Dhan count a pair
+closer than a second. `Window` now carries `guard_millis`, added to the one-second span everywhere
+it is measured — the per-second check, the background prune, and the horizon a grant is kept for.
+Quote gets 200 ms, so at most one call in any 1.2 s; every other category keeps 0, Non-trading
+deliberately, because that is the operator's next decision (row 43). The cost is 0.83 quote calls
+a second sustained instead of 1. The limits row says `per 1.2 s` so the console does not claim a
+second. With the guard set to 0 the new test failed at "two quote calls 1s apart".
+
+**C — a 429 pauses its category, and the stage never waits it out.** A 429 is now a typed
+`Refusal { Throttled, Failed }` in `dhan/rate_limit.rs`, decided on `StatusCode` and never on
+Dhan's words, returned by the quote, the margin calculator, the fund limits and the spot poll. The
+caller holding the pacer reports it; the scheduler then grants nothing in that category for 5 s
+(`THROTTLE_PAUSE_SECONDS`, evidence `dhan-429-cooldown-undocumented-unverified`), extended by a
+later report, and leaves the others alone. Orders are not paused (row 41). The stage asks
+`permit_within` with a 2 s deadline and otherwise takes the **existing** unquoted path from
+`exact::confirmed`, so a broker update behind a throttled category waits out that bound and the
+call it is batched with, never the 5 s pause. A box refused by a 429 or a pause carries
+`Refutation.until_ms` and is held until then whatever its legs do; price refutations behave exactly
+as before. A rotation call answered 429 records no `Entry::Failed`, so the box is not blocked for
+60 s. `entries_unquoted` and `exits_unquoted` count apart from price refusals, and the limits view
+shows 429s per category with the pause.
+
+- **Departure:** the clock reaches the pure evaluator as `AdmissionState.now_ms`, not as an eighth
+  argument to `evaluate` — clippy caps arguments at seven (§11).
+- **Departure:** the brief asked for one activity note per 429 naming the category and the pause.
+  The pre-trade stage emits exactly that (`exact::paused`, a `Note::Problem` carrying the category,
+  the 5 s and the evidence string). Margin Sense's rotation and the fund read keep their **own**
+  existing failure notes instead, which name the HTTP status but not the pause, because rewriting
+  either path's reporting would have touched Margin Sense, which the brief puts out of scope.
+- `pacing.rs` reached 439 lines, so its windows and meters moved to `dhan/meters.rs`; the pacer is
+  246 lines and the meters 202.
+
+**D — a box refused on exact margin is held back.** `MarginRefusal` now carries the Margin Sense
+key, the quantity measured and `at_ms`. The executioner keeps the latest per box and quantity,
+capped at the 256 refutations are, and publishes them on `Exposure.margin_held`. Admission takes
+the **larger** of the padded table estimate and a held exact figure for that box at that quantity,
+so NYKAA's measured 250,450.00 against 132,900.67 of headroom is blocked by the new
+`Blocked::ExactAboveHeadroom` before anything is priced: no quote, no margin call. Headroom rising
+above the figure admits it again and reserves the exact amount rather than the estimate; the hold
+expires after `margin.refresh_seconds`, or lasts the session at 0. It is not journalled and is
+never written into Margin Sense's table (row 42). With the larger-of removed, two admission guards
+failed on the estimate admitting the box.
+
+**E — one quote for every waiting command.** The stage quoted one command's four contracts per
+call, so an exit sweep of eight open boxes cost eight calls, about 8.4 s at part B's spacing, with
+everything else queued behind. It now takes the commands already waiting without blocking, up to
+Dhan's documented 250 boxes or 1,000 contracts after de-duplication, and quotes the union once.
+Each command is confirmed against its own four books and forwarded in ticket order, so a broker
+update mid-batch keeps its place. Confirmed entries' exact margins are measured together: three
+one-second measures cost about one second of paused time rather than three, so the shared quote
+ages by one margin call. With the gathering undone, the batch guard failed at "four commands
+behind one another cost one quote call, not three".
+
+- **Departure, and the one contract change in this build:** `quotes::parse` returns the books it
+  could read instead of failing the whole call on one bad id. A book Dhan left out, or one crossed
+  and unusable, is absent, and only the commands needing it are refused. Two of its tests moved
+  from asserting a whole-call error to asserting absence, and the refusal is now proven at the
+  command level instead.
+- `MAX_RESPONSE_BYTES` went from 256 KB to 2 MB: the fixture's contract is 330 bytes, so a
+  thousand is about 330 KB.
+- `exact.rs` would have passed 400 lines, so the batching pipeline moved to `margin/batch.rs`;
+  `exact.rs` is 238 lines and `batch.rs` 267.
+
+**Verified:** 982 Rust (from 958), 231 console and 6 sidecar tests pass; `cargo fmt --check`,
+`cargo clippy --all-targets --offline -- -D warnings` and the console build are clean; the
+end-to-end check passes 21 of 21, and `cargo run -- --paper-box` replays 71 records. During part C
+the console was opened against an engine in a temporary `BLACKBOX_HOME` and checked at 1600 px and
+375 px with no sideways scroll. What that could not show is a **non-zero** reading: with no
+credentials there are no 429s and no held margin, so the 429 rows, the pause sentence and part D's
+held count were only seen empty. Their populated shapes rest on the console tests and the
+factories.
+
+**Not exercised:** a real 429 against the new pause, a real batched quote of more than four
+contracts, and a held exact figure surviving a funds rebase. Two order-desk tests
+(`a_placement_that_never_reaches_the_broker_is_unknown_not_refused` and
+`a_cancel_withdraws_the_remainder_and_reports_it_cancelled`) failed once in a full run and passed
+alone and in every run since; they bind `127.0.0.1:0`, so it is not a port clash. Recorded as plan
+§0a row 45 rather than chased.
 
 ## 7. Conventions
 
@@ -2011,6 +2116,26 @@ Nothing below has been closed. Do not treat any of it as settled.
   tested against fixtures. The 15:20 edge, the three alerts and the kill drain have never run
   against a live clock with exposure on the book.
 
+- **Four things the pacing build of 2026-09-28 left open** (plan §0a rows 41 to 44, §6u):
+  - **The Order category is not paused on a 429.** `DH-904` stays a retry-class ending
+    (`execution/retry.rs`), because pausing mid-entry would leave legs unsent. Nothing has yet
+    seen a 429 on an order.
+  - **Margin Sense's one-lot estimate ran 20% to 88% under the exact figure** measured with
+    positions and orders, on expiry eve. Part D holds the box back, which is right, but why the
+    two differ that far is unanswered and the table is not corrected.
+  - **The selector's minimum interval is not derived from Margin Sense's coverage time.** The
+    operator's next item. Today `selector.refresh_ms` is validated between 10 ms and 60 s only,
+    and the rotation measures one box at a time at background priority.
+  - **Broker updates still pass through the pre-trade stage and the 32-slot line.** Part C caps
+    their wait for a quote permit at 2 s; routing them around the stage is a separate decision.
+    Nothing has been dropped.
+
+- **Two order-desk tests failed once and have not failed since.**
+  `a_placement_that_never_reaches_the_broker_is_unknown_not_refused` and
+  `a_cancel_withdraws_the_remainder_and_reports_it_cancelled` failed together in one full run on
+  2026-09-28, then passed alone and in every run after. They bind `127.0.0.1:0`, so a port clash
+  is ruled out; the cause is unknown. Plan §0a row 45.
+
 ## 11. Traps that cost me time
 
 - **Serde's internally tagged enums cannot carry `i128`.** `#[serde(tag = "kind")]` buffers
@@ -2025,7 +2150,12 @@ Nothing below has been closed. Do not treat any of it as settled.
   unaffected.
 - **`git checkout <path>` cannot restore an untracked file.** If you break a new file
   deliberately to check a test bites, keep a copy; `git checkout` will silently do nothing and
-  a weak grep can look like it worked.
+  a weak grep can look like it worked. It will also throw away in-progress edits to a *tracked*
+  file without asking, which is how one part's work was lost and redone.
+- **A multi-line search-and-replace stops matching after `cargo fmt`.** fmt rewraps arguments
+  and chains, so text copied from before the format run no longer exists verbatim and a script
+  that replaces on failure-is-silent semantics does nothing. Assert the replacement happened —
+  count occurrences before and after — rather than trusting an exit code.
 - **`git add src/foo` does not stage the deletion of `src/foo.rs`.** Check
   `git ls-tree HEAD` after a file becomes a directory. This bites on every extraction.
 - Tests attach with `#[path]` whose depth is relative to the source file's nesting:

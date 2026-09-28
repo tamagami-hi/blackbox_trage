@@ -13,7 +13,8 @@ src/
     watcher/      snapshot evaluation, both measurement arms, scheduling, and the monitor that
                   marks every open box to the feed each pass
     execution/    the order side: the durable journal, its reducer, paper fills, the Executioner, day carry
-    margin/       budget, admission, Margin Sense, the exact stage, the fund-limit rebase
+    margin/       budget, admission, Margin Sense, the exact stage with margin/batch.rs quoting
+                  every waiting command in one call, the fund-limit rebase
     universe/     which securities box arbitrage watches: the catalog of underlyings and front
                   expiries, the ATM ±5 strike ladders, the saved subscription list, the loader
   collector/      shared: journal to PostgreSQL projection, the Telegram outbox, the trade history read
@@ -31,7 +32,9 @@ src/
     funds.rs      the /fundlimit read
     margin_calculator.rs  the /margincalculator/multi client
     instrument_dl.rs  instrument master download
-    pacing.rs     the single pacer every Dhan REST call asks first
+    pacing.rs     the single pacer every Dhan REST call asks first; meters.rs holds its per-second
+                  windows and per-category meters, rate_limit.rs the typed refusal that tells
+                  Dhan's HTTP 429 apart from any other failure
   market/         clock, trading calendar, session windows
   market_data/    retained option state, routing, coverage, the published snapshot
   metrics/        latency rings and rate-limit consumption
@@ -68,7 +71,8 @@ release_manager/  build, ship and deploy for both hosts
 docs/             sorted by status; docs/README.md indexes it
   plans/          active: the handoff (the source of truth), the plan, and next/ for work not yet built
   manual/         the engine as operated: running, configuration, deployment, routes, login, layout
-  completed/      built plans and specs, by topic: execution, margin, pipeline, telegram, superseded
+  completed/      built plans and specs, by topic: execution, telemetry, pacing, margin, pipeline,
+                  telegram, superseded
   reference/      Dhan's order API and feed, and the earlier TypeScript system (arbitrage-engine/)
   reports/        dated findings from the servers, one folder per day
 web/              the public static page served by Caddy at algogon.xyz
