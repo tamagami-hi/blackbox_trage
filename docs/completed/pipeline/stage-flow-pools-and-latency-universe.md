@@ -4,13 +4,13 @@ Date: 2026-09-24. Baseline: `53df692`.
 Status: the operator's stage-flow plan, evaluated against the code, adapted where it would
 not work, and turned into build steps. §10 records which steps have landed.
 
-This document sits under [the handoff](phases-5-to-8-handoff.md) in the order of authority
-and **amends one sentence of §9 of [the plan](depth-aware-watcher-executioner-and-live-console.md)**:
+This document sits under [the handoff](../../plans/phases-5-to-8-handoff.md) in the order of authority
+and **amends one sentence of §9 of [the plan](../../plans/depth-aware-watcher-executioner-and-live-console.md)**:
 "once committed margin leaves less than a candidate requires, no entry proposal is admitted
 at all". The operator has reversed that. A box that does not fit is skipped; other boxes
 that fit still proceed (§5.3). Nothing here authorises a live order, and nothing here
 rebuilds Margin Sense's rotation, which stays gated on the live answers in §9 of
-[the margin document](margin-sense-rotation-and-admission.md).
+[the margin document](../margin/margin-sense-rotation-and-admission.md).
 
 ## 1. The operator's model, as given
 

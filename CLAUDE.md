@@ -19,19 +19,29 @@ When documents disagree, the higher one wins:
 4. **`README.md`**: authority on conventions, commands, HTTP routes and the layout.
 5. **`docs/plans/assets/Pasted image.png`**: a skeleton blueprint only. Never build from the drawing.
 
-Other live references in `docs/plans/`:
-- `phases-2-to-8-handoff.md`: console specification in §4 and earlier decisions in §2.
-- `stage-flow-pools-and-latency-universe.md`: the stage flow, the three pools and their
-  edge cases, the latency universe by stage, the Trade Telemetry layout.
-- `margin-sense-rotation-and-admission.md`: supersedes §9 of the plan. Read its §4 itself
-  before touching `src/box_arbitrage/margin/`.
-- `live-order-cycle.md`: the live order cycle in one place, with the operator's decisions,
-  the flow, the Phase 3–5 build plan and the unlock gate. Read it before any live work.
-- `dhan-order-execution-api.md`: the order API reference. §8 lists the questions only a live
-  one-lot trial can settle.
-- `websocket-market-data-and-option-state.md`: the feed and the retained option state.
+`docs/` is sorted by status (`docs/README.md` is the index):
+- **`docs/plans/`: active.** The two living authorities above, and `plans/next/` for work
+  decided or open but not built. Read `plans/next/` before building anything it names.
+- **`docs/completed/`: built.** Plans and specs whose work is done, by topic. Still accurate;
+  the handoff records anything built differently:
+  - `completed/execution/live-order-cycle.md`: the live order cycle, the operator's
+    decisions, the flow and the unlock gate. Read it before any live work;
+  - `completed/margin/margin-sense-rotation-and-admission.md`: supersedes §9 of the plan.
+    Read its §4 before touching `src/box_arbitrage/margin/`;
+  - `completed/pipeline/stage-flow-pools-and-latency-universe.md`: the stage flow, the three
+    pools and their edge cases, the latency universe, the Trade Telemetry layout;
+  - `completed/superseded/phases-2-to-8-handoff.md`: console specification in §4 and earlier
+    decisions in §2.
+- **`docs/reference/`: facts from outside the engine.** `reference/dhan/` holds the order
+  API (its §8 lists what only a live one-lot trial can settle) and the feed and retained
+  option state.
+- **`docs/reports/<date>/`: dated findings** from the servers, one folder per day, never
+  rewritten.
 
-**Reference only:** `docs/arbitrage-engine/`, an earlier TypeScript system. Its formulas and
+When a plan in `plans/next/` is built, move it to `completed/<topic>/` with `git mv` and update
+`docs/README.md`.
+
+**Reference only:** `docs/reference/arbitrage-engine/`, an earlier TypeScript system. Its formulas and
 charge heads are the verification reference; its storage, endpoints and gates are not
 migration targets. Skip `ARBITRAGE_ALGO.md` unless asked.
 

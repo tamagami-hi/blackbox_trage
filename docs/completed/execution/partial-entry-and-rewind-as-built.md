@@ -127,6 +127,6 @@ leg with no live book, the day's order budget, or a completion net below the ret
 On 2026-09-25 the profile ran retry 95% and 5 attempts, before the Dhan quote check existed. The
 two ADANIENT boxes retried five times at the same limits: the feed's book never moved, so every
 round passed the share and failed at the exchange
-([report](../reports/2026-09-25-live-boxes-legged-on-dead-strikes.md)). Since
+([report](../../reports/2026-09-25/live-boxes-legged-on-dead-strikes.md)). Since
 `0.1.1-dev.320` each round is re-priced on Dhan's quote and an aborted entry is refuted
-([report](../reports/2026-09-25-dhan-feed-probed-and-quote-confirmation.md)).
+([report](../../reports/2026-09-25/dhan-feed-probed-and-quote-confirmation.md)).

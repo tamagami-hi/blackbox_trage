@@ -23,22 +23,24 @@ operator console from the same process and port. Private project, single operato
    - `docs/plans/depth-aware-watcher-executioner-and-live-console.md`: the master plan. §0a is
      the operator's open questions, answered rows struck through; §7 is the maths contract;
      §12a–§12d are switch authority and the trade page.
-   - `docs/plans/live-order-cycle.md`: the live order cycle. Read it before any live work.
-   - `docs/plans/margin-sense-rotation-and-admission.md`: authoritative over the plan's §9.
-     Read its §4 before touching `src/box_arbitrage/margin/`.
-   - `docs/plans/stage-flow-pools-and-latency-universe.md`, `dhan-order-execution-api.md`,
-     `websocket-market-data-and-option-state.md`, `telegram-notices.md`, `telegram-control.md`,
-     and `phases-2-to-8-handoff.md` (§2 decisions, §4 console specification).
-   - `docs/reports/`: dated findings from the servers.
-   - `docs/2026-09-28/`: the partial-entry record and fail-safe plan, order prices, the live
-     telemetry and manual exit plan, and its build brief.
-   - `docs/README.md` indexes all of it.
+   - `docs/plans/next/`: work decided or open but not built: the live telemetry and manual exit
+     plan with its build brief, and the partial-entry fail-safe plan.
+   - `docs/completed/`: built plans and specs, by topic. `execution/live-order-cycle.md` (read
+     before any live work), `margin/margin-sense-rotation-and-admission.md` (authoritative over
+     the plan's §9; read its §4 before touching `src/box_arbitrage/margin/`),
+     `pipeline/stage-flow-pools-and-latency-universe.md`, `telegram/`, the partial-entry and
+     order-price records in `execution/`, and `superseded/phases-2-to-8-handoff.md` (§2
+     decisions, §4 console specification).
+   - `docs/reference/dhan/`: the order API and the feed. `docs/reports/<date>/`: dated findings,
+     one folder per day.
+   - `docs/README.md` indexes all of it, by status. A plan in `plans/next/` moves to
+     `completed/<topic>/` with `git mv` once it is built.
 
 **Order of authority when documents disagree:** the handoff, then the `git log` bodies, then the
 plan, then `README.md` (conventions, commands, HTTP routes, layout). `docs/plans/assets/Pasted
 image.png` is a skeleton blueprint only; never build from it.
 
-**Reference only:** `docs/arbitrage-engine/`, an earlier TypeScript system. Its formulas and
+**Reference only:** `docs/reference/arbitrage-engine/`, an earlier TypeScript system. Its formulas and
 charge heads are the verification reference; its storage, endpoints and gates are not migration
 targets. Skip `ARBITRAGE_ALGO.md` unless the operator asks. The architecture, progress and session
 documents removed on 2026-09-24 must not be recreated.
@@ -57,7 +59,7 @@ documents removed on 2026-09-24 must not be recreated.
   `algo_engine_2` is not configured. Check what a server runs with `docker ps` or its
   `engine-version.json`; do not assume.
 - **Decided, not built:** the live Trade Telemetry page and manual exit
-  (`docs/2026-09-28/implementation-prompt-live-telemetry-and-manual-exit.md`).
+  (`docs/plans/next/implementation-prompt-live-telemetry-and-manual-exit.md`).
 - **Undecided:** the partial-entry fail-safe (plan §0a row 37).
 
 ## Hard rules (from `CLAUDE.md`; violating any fails the work)

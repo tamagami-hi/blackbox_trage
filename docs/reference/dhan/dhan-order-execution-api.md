@@ -15,7 +15,7 @@ short version: Dhan gives four order types, no basket endpoint, and one margin c
 understands hedges.
 
 Nothing in this repository constructs orders today. `src/execution/` holds the postback
-journal only. The `docs/arbitrage-engine/` files describe a different, earlier TypeScript
+journal only. The `docs/reference/arbitrage-engine/` files describe a different, earlier TypeScript
 system and are not a description of Dhan's API.
 
 ## 2. The `orderType` enum

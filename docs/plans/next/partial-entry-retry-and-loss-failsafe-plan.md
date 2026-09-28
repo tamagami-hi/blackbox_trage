@@ -1,7 +1,7 @@
 # Partial entry: retry while it qualifies, rewind when it disappears, and a loss fail-safe — plan, 2026-09-28
 
 **Status:** the operator's intent, recorded for a later build. Nothing is built. The behaviour it
-changes is in [partial-entry-and-rewind-as-built.md](partial-entry-and-rewind-as-built.md). §6
+changes is in [partial-entry-and-rewind-as-built.md](../../completed/execution/partial-entry-and-rewind-as-built.md). §6
 lists the decisions the build needs first.
 
 ## 1. The operator's intent

@@ -67,12 +67,12 @@ Spectator/Master mode are not scheduled; row 8 of §0a in the plan holds them.
    range moves. When a line looks arbitrary, `git blame` it and read the commit; that is the
    contract the convention buys you.
 2. **`docs/plans/`** — the live design pointers. This file, then
-   [phases-2-to-8-handoff.md](phases-2-to-8-handoff.md) for the console specification in
+   [phases-2-to-8-handoff.md](../completed/superseded/phases-2-to-8-handoff.md) for the console specification in
    its §4 and the decisions in its §2, then
-   [margin-sense-rotation-and-admission.md](margin-sense-rotation-and-admission.md), then
+   [margin-sense-rotation-and-admission.md](../completed/margin/margin-sense-rotation-and-admission.md), then
    the plan itself. §0 of the plan lists what had landed as of Phase 1 and is *not*
    maintained past that; this file supersedes it.
-   [dhan-order-execution-api.md](dhan-order-execution-api.md) is the order API reference
+   [dhan-order-execution-api.md](../reference/dhan/dhan-order-execution-api.md) is the order API reference
    Phase 6 needs, and its §8 lists the six questions only a live one-lot trial can settle.
 
    **`margin-sense-rotation-and-admission.md` supersedes §9 of the plan** and §9 now carries
@@ -87,7 +87,7 @@ Spectator/Master mode are not scheduled; row 8 of §0a in the plan holds them.
    readings the text did not settle. **§12d was added after Phase 7's controls landed** and
    records what building them settled; §6a of this file is the resume point for that work.
 
-   **[stage-flow-pools-and-latency-universe.md](stage-flow-pools-and-latency-universe.md) was
+   **[stage-flow-pools-and-latency-universe.md](../completed/pipeline/stage-flow-pools-and-latency-universe.md) was
    added on 2026-09-24** from the operator's description of the stage flow. It is the design
    for the in-flight pool between the Watcher and the Executioner, the edge cases around it,
    the latency universe by stage and the Trade Telemetry layout, and it reverses one sentence
@@ -108,7 +108,7 @@ Spectator/Master mode are not scheduled; row 8 of §0a in the plan holds them.
 `docs/LATENCY_METRICS_AUDIT_HANDOFF.md` described the engine before the strategy half
 existed, and the operator had confirmed them stale. What they held that was still true and
 held nowhere else was carried first: the feed protocol facts into §"Verified protocol facts"
-of [the websocket document](websocket-market-data-and-option-state.md), and the traps into
+of [the websocket document](../reference/dhan/websocket-market-data-and-option-state.md), and the traps into
 §11 below. The latency audit's findings concern fields that no longer exist; the staleness
 metric now publishes a timestamp and ages it at publish time. Two files of the old
 TypeScript system nothing cited, `box-live-execution.md` and `box-page-reference.md`, went
@@ -119,13 +119,13 @@ git log --diff-filter=D --format=%h -1 -- docs/PROGRESS.md   # the removing comm
 git show <that commit>^:docs/PROGRESS.md
 ```
 
-**Reference only.** `docs/arbitrage-engine/` documents an earlier TypeScript system. Its
+**Reference only.** `docs/reference/arbitrage-engine/` documents an earlier TypeScript system. Its
 entry and exit formulas, charge heads and exit-reason priority are the reference the
 arithmetic was verified against, and
-[market-data-calculations-and-margin.md](../arbitrage-engine/market-data-calculations-and-margin.md)
+[market-data-calculations-and-margin.md](../reference/arbitrage-engine/market-data-calculations-and-margin.md)
 is where the rate card came from. Its MongoDB, Kite endpoints, one-lot touch gate, age
 cutoffs and gross prefilter are **not** migration targets.
-`docs/arbitrage-engine/ARBITRAGE_ALGO.md` is excluded unless the operator asks for it.
+`docs/reference/arbitrage-engine/ARBITRAGE_ALGO.md` is excluded unless the operator asks for it.
 
 **The fastest way to orient in the code**, none of which needs credentials or a network:
 
@@ -306,7 +306,7 @@ deliver a phase as one commit if it can be split into steps that each compile an
 | 7b | Trade Telemetry page and engine flowchart | not in the handoff; operator's instruction, §0b | **Built 2026-09-24** (`53ffed6`, `fd72213`) |
 | 8 | Collector and session integration | Outages lose no outcome; nothing unfinished is deleted at feed close or reset; recovery runs at boot | **Built 2026-09-24** (`782a43b`, `a982bd0`). Verified against a real PostgreSQL container, including an outage. §6b says what that does not cover |
 
-**Phase 7 notes.** §4 of [phases-2-to-8-handoff.md](phases-2-to-8-handoff.md) is the console
+**Phase 7 notes.** §4 of [phases-2-to-8-handoff.md](../completed/superseded/phases-2-to-8-handoff.md) is the console
 specification and it is detailed — read it rather than the drawing, and read **§12d of the
 plan** for what building the page actually settled. The wire carries `WatcherView`,
 `EvaluationView`, `ProfilesView`, `ProposalView`, `ExitSignalView` and `ExecutionView`;
@@ -336,7 +336,7 @@ commit bodies; the summary is here because getting them wrong is expensive.
   quietly stop computing the arm that cannot trade.
 - **Margin blocks admission rather than ranking it**, and releases only on an
   Executioner-confirmed close. Amended by
-  [margin-sense-rotation-and-admission.md](margin-sense-rotation-and-admission.md): the
+  [margin-sense-rotation-and-admission.md](../completed/margin/margin-sense-rotation-and-admission.md): the
   blocking moves to an exact pre-dispatch call, scan time uses a padded approximate filter,
   a missing entry **passes** the filter rather than blocking it, and no reservation is taken
   at scan time at all.
@@ -406,7 +406,7 @@ record is what lets the two be told apart after the fact.
   the rotating margin table exists any number is unfalsifiable. **Keep the refusal.**
 - **The reserved figure is `estimated`, not `exact`.** It stays that way until the four Phase
   0 questions in §9 of
-  [margin-sense-rotation-and-admission.md](margin-sense-rotation-and-admission.md) are
+  [margin-sense-rotation-and-admission.md](../completed/margin/margin-sense-rotation-and-admission.md) are
   answered against a live token. The `MarginBasis` on every intent record is what will let an
   estimated-era box be told from an exact-era one.
 - **`margincalculator` is metered as an Order API, and that assumption changes the margin
@@ -641,7 +641,7 @@ reinstate it without being asked.**
 
 Phase 4 shipped a margin path that passes its own tests and **cannot admit a box on a real
 session.** The operator found this after the phase was reported; the analysis is
-[margin-sense-rotation-and-admission.md](margin-sense-rotation-and-admission.md) and it is
+[margin-sense-rotation-and-admission.md](../completed/margin/margin-sense-rotation-and-admission.md) and it is
 authoritative over §9 of the plan.
 
 **Fixed, in `2003923` and `8bdf437`.** The evaluator committed a reservation for every
@@ -916,7 +916,7 @@ Each commit body gives the reasoning and the evidence. This is the map.
 | commit | what changed |
 | --- | --- |
 | `a67a59b` | **Switches.** A switch change no longer tears down the feed; only the kill switch releases it, and a killed live drain halts when flat. Engine run is dated and never carried into the next session. An unavailable switch left on can be turned off. |
-| `c14db76` | **Telegram.** One pacer: 20 a minute, one a second. Bursts merge; long text is split, never cut. Notices carry topic, facts, `error:` and `next:`. The catalogue is in [telegram-notices.md](telegram-notices.md). |
+| `c14db76` | **Telegram.** One pacer: 20 a minute, one a second. Bursts merge; long text is split, never cut. Notices carry topic, facts, `error:` and `next:`. The catalogue is in [telegram-notices.md](../completed/telegram/telegram-notices.md). |
 | `f2be828`, `c959190` | **Rate limits.** Margin calls are paced as Non-Trading. Every order leg is metered at 10/s, 250/min, 1,000/hr and 7,000/day. An entry needs room for its own exit; a restart resumes today's count from the journal. |
 | `0a8588f` | **Margin Sense.** Per box, as it always was, with the request now in the documented `includePosition`/`includeOrder` form. It is cached per box, not per price, and refreshed on `margin.refresh_seconds`. |
 | `7125cfc` | **Limits panel.** Each cap counts within its own window. |
@@ -1002,7 +1002,7 @@ For each item:
      [Bot FAQ: limits](https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this).
    - Change: `MESSAGES_PER_MINUTE` and `MESSAGE_GAP` in `src/telegram/pacing.rs`, and
      `MAX_MESSAGE_CHARS` in `src/telegram/compose.rs`. Record in the table in §1 of
-     [telegram-notices.md](telegram-notices.md).
+     [telegram-notices.md](../completed/telegram/telegram-notices.md).
 
 ### Live checks for the operator's local agent
 
@@ -1010,7 +1010,7 @@ None of these can run in the build container: there are no credentials, and the 
 pages are blocked by its egress proxy. Each check says what to look for. Read the pages
 above first.
 
-1. **Telegram.** Work through §5 of [telegram-notices.md](telegram-notices.md): the group
+1. **Telegram.** Work through §5 of [telegram-notices.md](../completed/telegram/telegram-notices.md): the group
    cap, 4,096 against 4,097 characters, 2,048 emoji, and a bad chat id surfacing Telegram's
    own description.
 2. **The margin calculator.**
@@ -1124,7 +1124,7 @@ amended before the next commit.
 ## 6f. The operator's decisions of 2026-09-25
 
 The operator compared the engine's entry and exit maths with the GAR and Cal Spread repositories
-(`docs/arbitrage-engine/box-entry-exit-repository-comparison.md`). The equations and the exit
+(`docs/reference/arbitrage-engine/box-entry-exit-repository-comparison.md`). The equations and the exit
 priority match both; the differences found were deliberate (no gross prefilter, no age
 rejection, exact integer money, STT at 0.15%). The operator then decided:
 
@@ -1422,9 +1422,11 @@ beside quantity awareness and how many strikes it left too thin in the latest pa
 
 ## 6j. Dhan's quote before every order, and paper apart from live, 2026-09-25
 
-The afternoon's live boxes legged on one strike each (reports/2026-09-25-live-boxes-legged-on-
-dead-strikes.md). Probes of Dhan's socket (reports/2026-09-25-dhan-feed-probed-and-quote-
-confirmation.md) found it accurate at 12 and at 4,730 contracts: 712 of 720 REST samples
+The afternoon's live boxes legged on one strike each
+([reports/2026-09-25/live-boxes-legged-on-dead-strikes.md](../reports/2026-09-25/live-boxes-legged-on-dead-strikes.md)).
+Probes of Dhan's socket
+([reports/2026-09-25/dhan-feed-probed-and-quote-confirmation.md](../reports/2026-09-25/dhan-feed-probed-and-quote-confirmation.md))
+found it accurate at 12 and at 4,730 contracts: 712 of 720 REST samples
 matched, the rest moments later. The engine's routing, snapshot copy and leg order were read
 again and hold. Whether the engine's book or Dhan's data diverges from the exchange in the
 same second is still open (§0a row 35).
@@ -1454,7 +1456,7 @@ seconds, and the entry path is a quote round trip slower.
 
 The operator asked for inbound Telegram: master and spectator, turning live trading on and off,
 and a Telegram-only way to activate and deactivate any switch. The contract is
-[telegram-control.md](telegram-control.md): the operator's six decisions, the order of the
+[telegram-control.md](../completed/telegram/telegram-control.md): the operator's six decisions, the order of the
 authority checks, the command table, TOTP and deactivation.
 
 - **Where it lives:**
@@ -1644,7 +1646,8 @@ wrong codes.
 
 ## 6p. Partial entry documented, and a loss fail-safe planned, 2026-09-28
 
-Documentation only, in `docs/2026-09-28/`. The as-built record traces a partial entry through
+Documentation only: `docs/completed/execution/partial-entry-and-rewind-as-built.md` and
+`docs/plans/next/partial-entry-retry-and-loss-failsafe-plan.md`. The as-built record traces a partial entry through
 `settle`, the leg classes, the watcher's three shares, the pre-trade stage's Dhan quote and the
 unwind. Its findings:
 - under IOC a partial entry is retried before it is rewound, up to `retry_attempts`, while the
@@ -1660,7 +1663,9 @@ seven open decisions are plan §0a row 37. The profile rule the session tripped 
 
 ## 6q. Order prices, live telemetry and a manual exit, documented, 2026-09-28
 
-Also in `docs/2026-09-28/`, documentation only:
+Documentation only: `docs/completed/execution/order-prices-limit-average-and-dhan-quote.md`,
+`docs/plans/next/live-trade-telemetry-and-manual-exit-plan.md` with its build brief beside it, and
+`docs/reports/2026-09-28/paper-session-morning.md`:
 - **Prices:** Dhan's REST quote sets every order's limit in the pre-trade stage; the websocket
   only finds the box. LIMIT is the padded walk's deepest level plus any aggressive ticks; AVERAGE
   is the fill, which in paper walks Dhan's unpadded book within the limit.
@@ -1677,7 +1682,7 @@ Also in `docs/2026-09-28/`, documentation only:
   first in every time-ordered table (Trade Telemetry already has it in `0a64ce2`, not yet
   deployed; the execution book keeps the oldest 8 today); a forced `MANUAL` exit that skips the
   minimum hold, uses the profile's order type, with no "exit all". The build brief is
-  `docs/2026-09-28/implementation-prompt-live-telemetry-and-manual-exit.md`.
+  `docs/plans/next/implementation-prompt-live-telemetry-and-manual-exit.md`.
 
 ## 7. Conventions
 
@@ -1808,7 +1813,7 @@ Nothing below has been closed. Do not treat any of it as settled.
   paper, so the first live order will be measured; the numbers on the wire today are our own
   fsync overhead, not Dhan's latency, and must not be read as the latter.
 - **The margin Phase 0 questions** in §9 of
-  [margin-sense-rotation-and-admission.md](margin-sense-rotation-and-admission.md): the
+  [margin-sense-rotation-and-admission.md](../completed/margin/margin-sense-rotation-and-admission.md): the
   rate-limit bucket, whether `totalMargin` includes premium, which request field names Dhan
   accepts, whether the response is string-typed, and whether margin is linear in width.
   Nothing under `src/margin/` should be rebuilt before they are answered and recorded.

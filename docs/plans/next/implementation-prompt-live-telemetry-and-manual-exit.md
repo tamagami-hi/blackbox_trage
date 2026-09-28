@@ -9,9 +9,9 @@ deploy.
 ## 0. Read first, in this order
 
 1. `CLAUDE.md`: the hard rules, conventions and verification sweep. They override anything here.
-2. `docs/2026-09-28/live-trade-telemetry-and-manual-exit-plan.md`: the plan, what is built today
+2. `docs/plans/next/live-trade-telemetry-and-manual-exit-plan.md`: the plan, what is built today
    with line references, the operator's decisions (§3) and acceptance (§4).
-3. `docs/2026-09-28/order-prices-limit-average-and-dhan-quote.md`: which price an order uses.
+3. `docs/completed/execution/order-prices-limit-average-and-dhan-quote.md`: which price an order uses.
 4. `docs/plans/phases-5-to-8-handoff.md`: §6j (Dhan's quote before every order, paper apart from
    live), §6o (the module layout and path map), §6p and §6q (this day's documentation), and §11
    (traps: clippy caps, `#[path]` depth, `git add` missing deletions, zustand selectors that
@@ -49,7 +49,7 @@ deploy.
 - D. A manual exit per open trade.
 - E. Newest rows first in the remaining tables.
 
-**Out:** the partial-entry fail-safe (`docs/2026-09-28/partial-entry-retry-and-loss-failsafe-plan.md`,
+**Out:** the partial-entry fail-safe (`docs/plans/next/partial-entry-retry-and-loss-failsafe-plan.md`,
 still undecided), any change to entry or exit maths, the Dhan quote stage, profiles or switches.
 
 ## 3. A. The live opportunity table
@@ -257,7 +257,7 @@ Control at 375 px.
   verified, and anything you found that contradicts the plan.
 - Mark rows 38 and 39 of `docs/plans/depth-aware-watcher-executioner-and-live-console.md` §0a as
   built.
-- Set the status line of `docs/2026-09-28/live-trade-telemetry-and-manual-exit-plan.md` to built,
+- Set the status line of `docs/plans/next/live-trade-telemetry-and-manual-exit-plan.md` to built,
   with the commits.
 - Update `README.md` for the new route.
 - One commit per part (A, B with C, D, E), each in the house format from `CLAUDE.md`:

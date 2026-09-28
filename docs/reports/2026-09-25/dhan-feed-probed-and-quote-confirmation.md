@@ -1,7 +1,7 @@
 # Dhan's feed probed, and every order confirmed on Dhan's quote — algo_engine_2, 2026-09-25
 
 **Question:** the live boxes of the afternoon (see
-[live-boxes-legged-on-dead-strikes](2026-09-25-live-boxes-legged-on-dead-strikes.md)) legged
+[live-boxes-legged-on-dead-strikes](live-boxes-legged-on-dead-strikes.md)) legged
 because one strike's quotes were not executable. Is Dhan's websocket stale, is the engine, and
 should validity be DAY instead of IOC?
 
