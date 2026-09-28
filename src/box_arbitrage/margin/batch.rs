@@ -52,17 +52,18 @@ impl Gathered {
     }
 }
 
-fn gather(first: Ticketed, inbound: &mut mpsc::Receiver<Ticketed>) -> Gathered {
+fn gather(first: Ticketed, inbound: &mut mpsc::Receiver<Ticketed>) -> (Gathered, Option<Ticketed>) {
     let mut gathered = Gathered::default();
     gathered.take(first);
+    let mut carried = None;
     while let Ok(next) = inbound.try_recv() {
         if !gathered.room_for(&next.command) {
-            gathered.waiting.push(next);
+            carried = Some(next);
             break;
         }
         gathered.take(next);
     }
-    gathered
+    (gathered, carried)
 }
 
 fn books_for(books: &Books, ids: [i32; BOX_LEGS]) -> Quoted {
@@ -240,8 +241,17 @@ pub(crate) async fn forward(
     stage: &(impl Measure + Quote),
     report: impl Fn(Note),
 ) {
-    while let Some(first) = inbound.recv().await {
-        let gathered = gather(first, &mut inbound);
+    let mut carried: Option<Ticketed> = None;
+    loop {
+        let first = match carried.take() {
+            Some(queued) => queued,
+            None => match inbound.recv().await {
+                Some(queued) => queued,
+                None => return,
+            },
+        };
+        let (gathered, over) = gather(first, &mut inbound);
+        carried = over;
         let ids = gathered.ids();
         let books = if ids.is_empty() {
             Books::Read(std::collections::BTreeMap::new())

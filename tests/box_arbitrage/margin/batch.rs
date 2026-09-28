@@ -121,7 +121,15 @@ fn stream_update() -> Command {
 }
 
 async fn through(stage: Arc<Scripted>, commands: Vec<(u64, Command)>) -> Vec<Ticketed> {
-    let (inbound_send, inbound) = mpsc::channel(16);
+    through_a_line_of(16, stage, commands).await
+}
+
+async fn through_a_line_of(
+    capacity: usize,
+    stage: Arc<Scripted>,
+    commands: Vec<(u64, Command)>,
+) -> Vec<Ticketed> {
+    let (inbound_send, inbound) = mpsc::channel(capacity);
     let (outbound, mut received) = mpsc::channel(16);
     for (ticket, command) in commands {
         inbound_send
@@ -334,5 +342,61 @@ async fn a_broker_update_batched_with_an_entry_does_not_wait_out_a_margin_pause(
         "the batch took {took:?}; the margin permit is bounded at 2s, so the update must not wait \
          out the {:?} pause",
         crate::dhan::pacing::pause()
+    );
+}
+
+#[tokio::test]
+async fn a_command_that_does_not_fit_the_batch_waits_for_the_next_one() {
+    let over_the_ceiling = MAX_BOXES_PER_QUOTE + 1;
+    let stage = Arc::new(Scripted::default());
+    let queued = (0..over_the_ceiling)
+        .map(|seed| {
+            let mut placed = admitted(500_000);
+            let base = 90_000 + (seed as i32) * 4;
+            placed.proposal.identity.security_ids = [base, base + 1, base + 2, base + 3];
+            (seed as u64 + 1, Command::Enter(Box::new(placed)))
+        })
+        .collect();
+    let seen = through_a_line_of(over_the_ceiling + 1, Arc::clone(&stage), queued).await;
+
+    let asked = stage.asked.lock().expect("unpoisoned").clone();
+    assert_eq!(
+        seen.len(),
+        over_the_ceiling,
+        "every command is forwarded, none dropped between batches"
+    );
+    assert_eq!(
+        seen[over_the_ceiling - 1].command.label(),
+        "enter",
+        "the carried command is confirmed against its own books; before the carry it was refused \
+         because the quote it was confirmed against never asked for its contracts"
+    );
+    assert_eq!(
+        asked.len(),
+        2,
+        "the {over_the_ceiling}th box does not fit Dhan's ceiling, so it is quoted in a second call"
+    );
+    assert_eq!(asked[0].len(), MAX_BOXES_PER_QUOTE * BOX_LEGS);
+    assert_eq!(
+        asked[1],
+        vec![
+            90_000 + (MAX_BOXES_PER_QUOTE as i32) * 4,
+            90_001 + (MAX_BOXES_PER_QUOTE as i32) * 4,
+            90_002 + (MAX_BOXES_PER_QUOTE as i32) * 4,
+            90_003 + (MAX_BOXES_PER_QUOTE as i32) * 4,
+        ],
+        "the carried command's own contracts are asked for, not left out of the call it is \
+         confirmed against"
+    );
+    assert_eq!(
+        seen.iter()
+            .map(|queued| queued.ticket)
+            .collect::<Vec<u64>>(),
+        (1..=over_the_ceiling as u64).collect::<Vec<u64>>(),
+        "ticket order holds across the two batches"
+    );
+    assert_eq!(
+        *stage.measured.lock().expect("unpoisoned"),
+        over_the_ceiling as u32
     );
 }
