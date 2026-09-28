@@ -142,9 +142,15 @@ async fn a_cancel_withdraws_the_remainder_and_reports_it_cancelled() {
 
 #[tokio::test]
 async fn a_placement_that_never_reaches_the_broker_is_unknown_not_refused() {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("a port");
     let base = format!("http://{}", listener.local_addr().expect("an address"));
-    drop(listener);
+    drop(tokio::spawn(async move {
+        while let Ok((connection, _)) = listener.accept().await {
+            drop(connection);
+        }
+    }));
     let desk = OrderDesk::new("1000000003", "test-token", &base).expect("the desk builds");
     let pacer = crate::dhan::fixtures::idle();
 
