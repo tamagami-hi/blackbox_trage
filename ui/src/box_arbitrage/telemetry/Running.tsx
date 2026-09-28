@@ -7,20 +7,20 @@ import { pnlClass } from "./Cycles";
 
 const UNFIT = "does not fit the money type";
 const NOT_PRICED = "not priced: an open box has no live book";
+const NO_PASS = "no watcher pass yet";
 
 export function runningRows(
   realised: string | null,
   unrealised: string | null,
+  unpriced: number,
 ): [string, string][] {
   const settled = paiseOf(realised);
   const open = paiseOf(unrealised);
+  const missing = unpriced > 0 ? NOT_PRICED : NO_PASS;
   return [
     ["realised today", realised ?? UNFIT],
-    ["unrealised now", unrealised ?? NOT_PRICED],
-    [
-      "total",
-      settled === null || open === null ? NOT_PRICED : rupeesFrom(settled + open),
-    ],
+    ["unrealised now", unrealised ?? missing],
+    ["total", settled === null || open === null ? missing : rupeesFrom(settled + open)],
   ];
 }
 
@@ -34,11 +34,11 @@ export function staleNote(stale: boolean, ageMs: number | null): string | null {
 export function RunningTotals() {
   const paper = useEngine((store) => store.snapshot?.execution.paper.realised_net ?? null);
   const live = useEngine((store) => store.snapshot?.execution.live.realised_net ?? null);
-  const unrealised = useEngine((store) => store.snapshot?.watcher.marks.unrealised ?? null);
+  const marks = useEngine((store) => store.snapshot?.watcher.marks ?? null);
   const { stale, ageMs } = useFeedStale();
   const note = staleNote(stale, ageMs);
 
-  if (unrealised === null) {
+  if (marks === null) {
     return <p className="muted">waiting for the engine</p>;
   }
   const realised = { paper, live };
@@ -48,10 +48,9 @@ export function RunningTotals() {
         render={(mode) => (
           <Facts
             tight
-            rows={runningRows(realised[mode], unrealised[mode]).map(([label, value]) => [
-              label,
-              <span className={pnlClass(value)}>{value}</span>,
-            ])}
+            rows={runningRows(realised[mode], marks.unrealised[mode], marks.unpriced).map(
+              ([label, value]) => [label, <span className={pnlClass(value)}>{value}</span>],
+            )}
           />
         )}
       />

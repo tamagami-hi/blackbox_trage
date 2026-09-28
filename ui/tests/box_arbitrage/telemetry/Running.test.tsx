@@ -35,7 +35,7 @@ function published(marks: ReturnType<typeof marksView>, paper: string | null, li
 
 describe("the running profit and loss", () => {
   it("adds realised and unrealised in exact paise", () => {
-    expect(runningRows("1676.01", "1288.50")).toEqual([
+    expect(runningRows("1676.01", "1288.50", 0)).toEqual([
       ["realised today", "1676.01"],
       ["unrealised now", "1288.50"],
       ["total", "2964.51"],
@@ -43,15 +43,25 @@ describe("the running profit and loss", () => {
   });
 
   it("holds the total back rather than reporting a partial one", () => {
-    expect(runningRows("1676.01", null)[2]).toEqual([
+    expect(runningRows("1676.01", null, 1)[2]).toEqual([
       "total",
       "not priced: an open box has no live book",
     ]);
-    expect(runningRows(null, "10.00")[2]?.[1]).toBe("not priced: an open box has no live book");
+    expect(runningRows(null, "10.00", 1)[2]?.[1]).toBe(
+      "not priced: an open box has no live book",
+    );
+  });
+
+  it("says no pass has run rather than blaming an open box that does not exist", () => {
+    expect(runningRows("0.00", null, 0)).toEqual([
+      ["realised today", "0.00"],
+      ["unrealised now", "no watcher pass yet"],
+      ["total", "no watcher pass yet"],
+    ]);
   });
 
   it("counts a loss down", () => {
-    expect(runningRows("-450.00", "100.00")[2]).toEqual(["total", "-350.00"]);
+    expect(runningRows("-450.00", "100.00", 0)[2]).toEqual(["total", "-350.00"]);
   });
 
   it("keeps paper and live apart in their own blocks", () => {
