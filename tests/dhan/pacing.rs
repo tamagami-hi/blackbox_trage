@@ -212,3 +212,45 @@ async fn a_category_that_reserves_no_background_share_refuses_one_at_once() {
         "a critical quote on the same category is unaffected"
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn quote_calls_are_spaced_by_the_guard_so_dhan_never_sees_two_inside_a_second() {
+    let pacer = started(ceilings());
+    let at = grants(&pacer, Bucket::Quote, Priority::Critical, 5).await;
+
+    let spacing = Duration::from_millis(1_000 + QUOTE_GUARD_MILLIS);
+    for pair in at.windows(2) {
+        let gap = pair[1].duration_since(pair[0]);
+        assert!(
+            gap >= spacing,
+            "two quote calls {gap:?} apart; Dhan saw calls up to 110 ms closer than we sent \
+             them, so the window carries a {QUOTE_GUARD_MILLIS} ms guard"
+        );
+    }
+    let span = at
+        .last()
+        .zip(at.first())
+        .map(|(last, first)| last.duration_since(*first))
+        .unwrap_or_default();
+    assert!(
+        span >= spacing * 4,
+        "five guarded quote calls cannot finish in {span:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_quote_guard_does_not_leak_into_another_category() {
+    let pacer = started(ceilings());
+    let at = grants(&pacer, Bucket::Order, Priority::Critical, 10).await;
+
+    let span = at
+        .last()
+        .zip(at.first())
+        .map(|(last, first)| last.duration_since(*first))
+        .unwrap_or_default();
+    assert!(
+        span < Duration::from_secs(1),
+        "ten order legs took {span:?}; the guard belongs to the quote category alone"
+    );
+    assert_eq!(busiest_second(&at), 10);
+}

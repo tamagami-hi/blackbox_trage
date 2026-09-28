@@ -119,7 +119,11 @@ fn a_quote_poll_counts_against_the_quote_cap_without_inflating_the_rest_total() 
     assert_eq!(
         quotes.used.value,
         Some(2),
-        "the spot poll is the only quote consumer, so the cap needs a real reading"
+        "the spot poll and the pre-trade stage both spend this cap, so it needs a real reading"
+    );
+    assert_eq!(
+        quotes.window, "per 1.2 s",
+        "the row must say what the pacer enforces, not the documented 1 a second"
     );
     let non_trading = view
         .rows

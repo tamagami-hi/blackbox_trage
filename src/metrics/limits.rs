@@ -14,6 +14,8 @@ pub(crate) const ORDERS_PER_DAY: u64 = 7_000;
 pub(crate) const DATA_PER_SECOND: u64 = 5;
 pub(crate) const DATA_PER_DAY: u64 = 100_000;
 pub(crate) const QUOTES_PER_SECOND: u64 = 1;
+pub(crate) const QUOTE_GUARD_MILLIS: u64 = 200;
+pub(crate) const QUOTES_WINDOW: &str = "per 1.2 s";
 pub(crate) const NON_TRADING_PER_SECOND: u64 = 20;
 pub(crate) const INSTRUMENTS_PER_CONNECTION: u64 = 5_000;
 pub(crate) const INSTRUMENTS_PER_MESSAGE: u64 = 100;
@@ -228,7 +230,7 @@ impl Limits {
                 label: "quote API calls",
                 used: Metric::measured(self.quotes_this_second.at(now_seconds)),
                 cap: QUOTES_PER_SECOND,
-                window: "per second",
+                window: QUOTES_WINDOW,
                 source: Source::Documented,
                 depletes: true,
             },

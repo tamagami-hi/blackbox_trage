@@ -6,7 +6,7 @@ use tokio::time::{Duration, Instant, sleep_until};
 
 use crate::metrics::limits::{
     DATA_PER_DAY, DATA_PER_SECOND, NON_TRADING_PER_SECOND, ORDERS_PER_DAY, ORDERS_PER_HOUR,
-    ORDERS_PER_MINUTE, ORDERS_PER_SECOND, QUOTES_PER_SECOND,
+    ORDERS_PER_MINUTE, ORDERS_PER_SECOND, QUOTE_GUARD_MILLIS, QUOTES_PER_SECOND,
 };
 
 pub(crate) const TICKET_CAPACITY: usize = 64;
@@ -47,6 +47,7 @@ pub(crate) struct Window {
     per_hour: Option<u64>,
     per_day: Option<u64>,
     background_per_second: u64,
+    guard_millis: u64,
 }
 
 impl Window {
@@ -66,7 +67,19 @@ impl Window {
             per_hour,
             per_day,
             background_per_second,
+            guard_millis: 0,
         })
+    }
+
+    pub(crate) const fn guarded(self, guard_millis: u64) -> Self {
+        Self {
+            guard_millis,
+            ..self
+        }
+    }
+
+    const fn second(&self) -> Duration {
+        Duration::from_millis(1_000 + self.guard_millis)
     }
 
     const fn longest(&self) -> Duration {
@@ -77,7 +90,7 @@ impl Window {
         } else if self.per_minute.is_some() {
             Duration::from_secs(60)
         } else {
-            Duration::from_secs(1)
+            self.second()
         }
     }
 }
@@ -101,7 +114,7 @@ impl Ceilings {
                 ORDERS_PER_SECOND / 2,
             )?,
             data: Window::new(DATA_PER_SECOND, None, None, Some(DATA_PER_DAY), 2)?,
-            quote: Window::new(QUOTES_PER_SECOND, None, None, None, 0)?,
+            quote: Window::new(QUOTES_PER_SECOND, None, None, None, 0)?.guarded(QUOTE_GUARD_MILLIS),
             non_trading: Window::new(NON_TRADING_PER_SECOND, None, None, None, 8)?,
         })
     }
@@ -205,7 +218,7 @@ impl Meter {
         while self
             .background
             .front()
-            .is_some_and(|at| now.duration_since(*at) >= Duration::from_secs(1))
+            .is_some_and(|at| now.duration_since(*at) >= self.window.second())
         {
             self.background.pop_front();
         }
@@ -231,10 +244,10 @@ impl Meter {
             }
         };
 
-        consider(Duration::from_secs(1), self.window.per_second, &self.grants);
+        consider(self.window.second(), self.window.per_second, &self.grants);
         if priority == Priority::Background {
             consider(
-                Duration::from_secs(1),
+                self.window.second(),
                 self.window.background_per_second,
                 &self.background,
             );
