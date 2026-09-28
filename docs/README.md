@@ -33,6 +33,7 @@ they do not move.
 
 | document | status | what it is for |
 | --- | --- | --- |
+| [implementation-prompt-rest-pacing-and-refusal-fixes.md](plans/next/implementation-prompt-rest-pacing-and-refusal-fixes.md) | **decided 2026-09-28, to build** | The build brief for five fixes, in order, after Dhan's quote answered 429: background permits count against the total, a guard on the Quote window, a pause after a 429, a box refused on exact margin held back, one quote per batch. Plan §0a rows 40–44. |
 | [partial-entry-retry-and-loss-failsafe-plan.md](plans/next/partial-entry-retry-and-loss-failsafe-plan.md) | **open: seven decisions** | Retry the failed legs while the box qualifies, rewind when it disappears, and a fail-safe once the filled legs lose more than the expected net. §9 reviews it against the 2026-09-28 session. Plan §0a row 37. |
 
 The live telemetry and manual exit plan was built on 2026-09-28 and moved to
@@ -132,6 +133,7 @@ rewritten: a later finding gets its own report.
 | report | what it covers |
 | --- | --- |
 | [paper-session-morning.md](reports/2026-09-28/paper-session-morning.md) | The 09:15–09:37 paper session on algo_engine: six boxes, +₹5,097.62, all confirmed at Dhan's quote; why Margin Sense blocked (expiry-eve margins); what it does and does not prove. |
+| [quote-429s-and-margin-refusal-loop.md](reports/2026-09-28/quote-429s-and-margin-refusal-loop.md) | Why Dhan's quote answered 429 five times: runs of quotes spaced exactly 1 s apart, three of them a box refused on exact margin and re-proposed every second; four defects in the pacer and the refusals; broker updates sharing the pre-trade stage. |
 
 ### [2026-09-25/](reports/2026-09-25/)
 

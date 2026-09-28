@@ -1789,6 +1789,40 @@ with real exposure. A pre-existing overlap of the long "success rate (establishe
 with its value in Counts and rates is visible at 1600 px; it predates this work and was left
 alone.
 
+## 6t. Dhan's quote answered 429; REST pacing and refusal fixes decided, 2026-09-28
+
+Documentation only. The operator saw "Dhan's quote answered HTTP 429 Too Many Requests" on the
+console and took it for Margin Sense. It came from the pre-trade stage instead: Margin Sense
+calls only the margin calculator. `algo_engine`'s log and journal (read-only) give the numbers in
+[reports/2026-09-28/quote-429s-and-margin-refusal-loop.md](../reports/2026-09-28/quote-429s-and-margin-refusal-loop.md).
+
+- **The day:** 42 boxes entered and exited, about 105 quote calls in all, and 5 answered 429.
+- **The cause:** each 429 came in a run of quotes the pacer spaced exactly 1.000 s apart. Three of
+  the runs were a box refused on exact margin, re-proposed every pass: 11 such refusals in the day.
+- **Four defects:**
+  - a margin refusal holds nothing back;
+  - the quote meter has no margin;
+  - nothing reacts to a 429;
+  - background permits ignore the category's total, a class bug in `dhan/pacing.rs` that lets
+    Non-trading reach 28 a second.
+- **Also recorded:**
+  - broker updates share the one-at-a-time pre-trade stage and the 32-slot line, and a full line
+    drops them;
+  - Margin Sense's one-lot estimate ran under the exact figure by at least 20% to 88% on expiry eve.
+
+The fixes are specified, in order, in
+[plans/next/implementation-prompt-rest-pacing-and-refusal-fixes.md](next/implementation-prompt-rest-pacing-and-refusal-fixes.md):
+
+- A: background permits count against the total;
+- B: a 200 ms guard on the Quote window;
+- C: a 5 s pause after a 429, with the stage never waiting more than 2 s for a quote permit;
+- D: a box refused on exact margin is held until headroom covers it;
+- E: one quote for every waiting command.
+
+Plan §0a rows 40 to 44. The operator's next item is the selector's minimum interval, derived from
+Margin Sense's coverage time (row 43); the brief keeps Margin Sense's pacing out of scope so that
+work starts clean.
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.

@@ -90,6 +90,12 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
       skips the minimum hold and never goes to market; the operator confirms it twice on the page;
     - the execution book keeps the **newest** eight boxes, not the oldest.
   - **The partial-entry loss fail-safe is open:** seven decisions, plan §0a row 37.
+  - **Dhan's quote answered 429 five times** (report `docs/reports/2026-09-28/`). REST pacing and
+    refusal fixes are **decided, not built**:
+    - the build brief is `docs/plans/next/implementation-prompt-rest-pacing-and-refusal-fixes.md`,
+      parts A to E in order (plan §0a row 40);
+    - rows 41–44 are open, among them the selector's minimum interval from Margin Sense's
+      coverage time (row 43).
   - `docs/` is sorted by status; `README.md` became the short rulebook, and its operating
     detail moved to `docs/manual/`.
 - **Servers:**
