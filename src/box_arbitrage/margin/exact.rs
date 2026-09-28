@@ -20,7 +20,7 @@ use crate::dhan::feed_packets::Depth;
 use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::dhan::margin_calculator::{Asking, Holding, MarginKey, fetch};
 use crate::dhan::pacing::{self, Bucket, Pacer, Priority};
-use crate::dhan::quotes::{QuoteAsk, depths};
+use crate::dhan::quotes::{QuoteAsk, Quotes, depths};
 use crate::dhan::rate_limit::Refusal;
 use crate::server::state::now_millis;
 
@@ -138,7 +138,7 @@ pub(crate) trait Measure {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Books {
-    Read(std::collections::BTreeMap<i32, Depth>),
+    Read(Quotes),
     Unquoted(String),
     Held { detail: String, until_ms: i64 },
 }

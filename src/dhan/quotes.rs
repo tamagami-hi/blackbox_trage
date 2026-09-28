@@ -54,10 +54,22 @@ struct Level {
     price: f64,
 }
 
-pub(crate) async fn depths(
-    ask: &QuoteAsk<'_>,
-    security_ids: &[i32],
-) -> Result<BTreeMap<i32, Depth>, Refusal> {
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Quotes {
+    pub(crate) read: BTreeMap<i32, Depth>,
+    pub(crate) unusable: BTreeMap<i32, String>,
+}
+
+impl Quotes {
+    pub(crate) fn why_not(&self, id: i32) -> String {
+        match self.unusable.get(&id) {
+            Some(reason) => format!("Dhan's book for {id} {reason}"),
+            None => format!("Dhan's quote left out {id}"),
+        }
+    }
+}
+
+pub(crate) async fn depths(ask: &QuoteAsk<'_>, security_ids: &[i32]) -> Result<Quotes, Refusal> {
     if security_ids.len() > MAX_CONTRACTS_PER_QUOTE {
         return Err(Refusal::Failed(format!(
             "{} contracts exceeds the {MAX_CONTRACTS_PER_QUOTE} Dhan quotes in one request",
@@ -104,7 +116,7 @@ pub(crate) fn parse(
     bytes: &[u8],
     segment: ExchangeSegment,
     security_ids: &[i32],
-) -> Result<BTreeMap<i32, Depth>, String> {
+) -> Result<Quotes, String> {
     let envelope: Envelope =
         serde_json::from_slice(bytes).map_err(|_| "could not decode Dhan's quote".to_owned())?;
     if envelope.status != "success" {
@@ -114,13 +126,21 @@ pub(crate) fn parse(
         .data
         .get(segment.as_str())
         .ok_or_else(|| format!("Dhan's quote carried no {} rows", segment.as_str()))?;
-    Ok(security_ids
-        .iter()
-        .filter_map(|id| {
-            let sides = rows.get(&id.to_string())?.depth.as_ref()?;
-            depth_of(sides).ok().map(|depth| (*id, depth))
-        })
-        .collect())
+    let mut quotes = Quotes::default();
+    for id in security_ids {
+        let Some(sides) = rows.get(&id.to_string()).and_then(|row| row.depth.as_ref()) else {
+            continue;
+        };
+        match depth_of(sides) {
+            Ok(depth) => {
+                quotes.read.insert(*id, depth);
+            }
+            Err(reason) => {
+                quotes.unusable.insert(*id, reason);
+            }
+        }
+    }
+    Ok(quotes)
 }
 
 fn depth_of(sides: &Sides) -> Result<Depth, String> {

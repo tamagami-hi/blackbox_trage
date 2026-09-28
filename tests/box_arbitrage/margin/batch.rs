@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::Mutex;
 
@@ -10,7 +9,6 @@ use crate::box_arbitrage::execution::walkthrough::order;
 use crate::box_arbitrage::margin::exact::{Books, Exact, Measure, Quote};
 use crate::common::depth::Side;
 use crate::common::money::Money;
-use crate::dhan::feed_packets::Depth;
 use futures_util::future::BoxFuture;
 use tokio::sync::mpsc;
 
@@ -21,6 +19,7 @@ struct Scripted {
     asked: Mutex<Vec<Vec<i32>>>,
     measured: Mutex<u32>,
     leave_out: Option<i32>,
+    crossed: Option<i32>,
     books: Option<Books>,
     measure_pause_ms: u64,
     pacer: Option<crate::dhan::pacing::Pacer>,
@@ -54,20 +53,27 @@ impl Quote for Scripted {
             .push(security_ids.to_vec());
         let scripted = self.books.clone();
         let leave_out = self.leave_out;
+        let crossed = self.crossed;
         let asked = security_ids.to_vec();
         Box::pin(async move {
             if let Some(books) = scripted {
                 return books;
             }
             let book = entry_book();
-            let mut read: BTreeMap<i32, Depth> = BTreeMap::new();
+            let mut quotes = crate::dhan::quotes::Quotes::default();
             for (at, id) in asked.iter().enumerate() {
                 if Some(*id) == leave_out {
                     continue;
                 }
-                read.insert(*id, book[at % BOX_LEGS].depth);
+                if Some(*id) == crossed {
+                    quotes
+                        .unusable
+                        .insert(*id, "is out of price order".to_owned());
+                    continue;
+                }
+                quotes.read.insert(*id, book[at % BOX_LEGS].depth);
             }
-            Books::Read(read)
+            Books::Read(quotes)
         })
     }
 }
@@ -398,5 +404,38 @@ async fn a_command_that_does_not_fit_the_batch_waits_for_the_next_one() {
     assert_eq!(
         *stage.measured.lock().expect("unpoisoned"),
         over_the_ceiling as u32
+    );
+}
+
+#[tokio::test]
+async fn a_crossed_book_refuses_only_its_own_box_and_names_the_price_order() {
+    let ids = admitted(0).proposal.identity.security_ids;
+    let stage = Arc::new(Scripted {
+        crossed: Some(ids[2]),
+        ..Scripted::default()
+    });
+    let seen = through(
+        Arc::clone(&stage),
+        vec![
+            (1, Command::Enter(Box::new(admitted(500_000)))),
+            (2, stream_update()),
+        ],
+    )
+    .await;
+
+    let Command::QuoteRefused(refusal) = &seen[0].command else {
+        panic!("the entry needing the crossed book is refused");
+    };
+    assert!(
+        refusal
+            .detail
+            .contains(&format!("Dhan's book for {} is out of price order", ids[2])),
+        "the refusal must name why the book was unusable, not say Dhan left it out: {}",
+        refusal.detail
+    );
+    assert_eq!(
+        seen[1].command.label(),
+        "broker update",
+        "one unusable book must not refuse a command that needed no quote"
     );
 }

@@ -79,9 +79,9 @@ fn books_for(books: &Books, ids: [i32; BOX_LEGS]) -> Quoted {
     };
     let mut found = [crate::dhan::feed_packets::Depth::default(); BOX_LEGS];
     for (book, id) in found.iter_mut().zip(ids) {
-        match read.get(&id) {
+        match read.read.get(&id) {
             Some(depth) => *book = *depth,
-            None => return Quoted::Unquoted(format!("Dhan's quote left out {id}")),
+            None => return Quoted::Unquoted(read.why_not(id)),
         }
     }
     Quoted::Depths(Box::new(found))
@@ -254,7 +254,7 @@ pub(crate) async fn forward(
         carried = over;
         let ids = gathered.ids();
         let books = if ids.is_empty() {
-            Books::Read(std::collections::BTreeMap::new())
+            Books::Read(crate::dhan::quotes::Quotes::default())
         } else {
             stage.quote_many(&ids).await
         };
