@@ -69,13 +69,6 @@ impl Window {
         })
     }
 
-    const fn cap(&self, priority: Priority) -> u64 {
-        match priority {
-            Priority::Critical => self.per_second,
-            Priority::Background => self.background_per_second,
-        }
-    }
-
     const fn longest(&self) -> Duration {
         if self.per_day.is_some() {
             Duration::from_secs(86_400)
@@ -129,6 +122,10 @@ impl Ceilings {
             Bucket::NonTrading => self.non_trading,
         }
     }
+
+    const fn reserves_none(&self, bucket: Bucket) -> bool {
+        self.window(bucket).background_per_second == 0
+    }
 }
 
 struct Ticket {
@@ -140,6 +137,7 @@ struct Ticket {
 #[derive(Clone, Debug)]
 pub(crate) struct Pacer {
     tickets: mpsc::Sender<Ticket>,
+    ceilings: Ceilings,
 }
 
 impl std::fmt::Debug for Ticket {
@@ -155,10 +153,13 @@ impl std::fmt::Debug for Ticket {
 impl Pacer {
     pub(crate) fn new(ceilings: Ceilings) -> (Self, Scheduler) {
         let (tickets, queue) = mpsc::channel(TICKET_CAPACITY);
-        (Self { tickets }, Scheduler { ceilings, queue })
+        (Self { tickets, ceilings }, Scheduler { ceilings, queue })
     }
 
     pub(crate) async fn permit(&self, bucket: Bucket, priority: Priority) -> bool {
+        if priority == Priority::Background && self.ceilings.reserves_none(bucket) {
+            return false;
+        }
         let (reply, answer) = oneshot::channel();
         if self
             .tickets
@@ -230,14 +231,14 @@ impl Meter {
             }
         };
 
-        consider(
-            Duration::from_secs(1),
-            self.window.cap(priority),
-            match priority {
-                Priority::Critical => &self.grants,
-                Priority::Background => &self.background,
-            },
-        );
+        consider(Duration::from_secs(1), self.window.per_second, &self.grants);
+        if priority == Priority::Background {
+            consider(
+                Duration::from_secs(1),
+                self.window.background_per_second,
+                &self.background,
+            );
+        }
         if let Some(cap) = self.window.per_minute {
             consider(Duration::from_secs(60), cap, &self.grants);
         }

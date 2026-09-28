@@ -24,7 +24,7 @@ pub(crate) async fn last_prices_with_retry(
 ) -> Result<Prices> {
     let mut last_error = None;
     for attempt in 1..=MAX_ATTEMPTS {
-        if !pacer.permit(Bucket::Quote, Priority::Background).await {
+        if !pacer.permit(Bucket::Quote, Priority::Critical).await {
             anyhow::bail!("the rate pacer is gone, so no quote call may be made");
         }
         match last_prices(client_id, access_token, instruments).await {

@@ -153,3 +153,62 @@ async fn a_dropped_scheduler_answers_nothing_rather_than_hanging_a_caller() {
     drop(scheduler);
     assert!(!pacer.permit(Bucket::Order, Priority::Critical).await);
 }
+
+#[tokio::test(start_paused = true)]
+async fn background_calls_count_against_the_category_total_not_only_their_own_share() {
+    let pacer = started(ceilings());
+    let ceiling = NON_TRADING_PER_SECOND as usize;
+
+    let critical = grants(&pacer, Bucket::NonTrading, Priority::Critical, ceiling).await;
+    let background = grants(&pacer, Bucket::NonTrading, Priority::Background, 8).await;
+
+    let mut all = critical.clone();
+    all.extend(background.iter().copied());
+    all.sort_unstable();
+    assert_eq!(all.len(), ceiling + 8);
+    assert!(
+        busiest_second(&all) <= ceiling,
+        "a one-second window saw {} non-trading calls against a ceiling of {ceiling}; a \
+         background ticket must pass the category's total, not only its own share",
+        busiest_second(&all)
+    );
+
+    let saturated = critical.first().copied().expect("the ceiling was reached");
+    assert!(
+        background
+            .iter()
+            .all(|at| at.duration_since(saturated) >= Duration::from_secs(1)),
+        "background work had to wait for the second the critical calls filled to roll over"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_capacity_reserved_for_critical_calls_is_unchanged() {
+    let pacer = started(ceilings());
+    let at = grants(&pacer, Bucket::NonTrading, Priority::Critical, 40).await;
+
+    assert_eq!(
+        busiest_second(&at),
+        NON_TRADING_PER_SECOND as usize,
+        "critical calls alone must still reach the whole ceiling"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_category_that_reserves_no_background_share_refuses_one_at_once() {
+    let pacer = started(ceilings());
+
+    let asked = Instant::now();
+    assert!(
+        !pacer.permit(Bucket::Quote, Priority::Background).await,
+        "a background quote must be refused, not granted one a second"
+    );
+    assert!(
+        Instant::now().duration_since(asked) < Duration::from_millis(5),
+        "the refusal must be immediate rather than a wait that never ends"
+    );
+    assert!(
+        pacer.permit(Bucket::Quote, Priority::Critical).await,
+        "a critical quote on the same category is unaffected"
+    );
+}
