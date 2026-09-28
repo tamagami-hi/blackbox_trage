@@ -8,10 +8,12 @@ use tokio::sync::watch;
 use super::table::{BoxKey, Entry, MarginTable, key_space};
 use crate::box_arbitrage::strategy::box_math::Direction;
 use crate::box_arbitrage::strategy::selection::Selection;
+use crate::common::money::Money;
 use crate::control::profiles::ProductKind;
 use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::dhan::margin_calculator::{Asking, Holding, MarginKey, ROTATION_TIMEOUT, fetch};
 use crate::dhan::pacing::{Bucket, Pacer, Priority};
+use crate::dhan::rate_limit::Refusal;
 use crate::market::clock::{self, elapsed_us};
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::server::state::now_millis;
@@ -63,6 +65,19 @@ pub(crate) fn next(
         }
     }
     oldest.map(|(_, at)| at)
+}
+
+pub(crate) fn measured_entry(fetched: &Result<Money, Refusal>, at_ms: i64) -> Option<Entry> {
+    match fetched {
+        Ok(per_lot) => Some(Entry::Measured {
+            per_lot: *per_lot,
+            observed_at_ms: at_ms,
+        }),
+        Err(refusal) if refusal.throttled() => None,
+        Err(_) => Some(Entry::Failed {
+            attempted_at_ms: at_ms,
+        }),
+    }
 }
 
 fn roll_day(table: &watch::Sender<Arc<MarginTable>>) -> bool {
@@ -145,17 +160,17 @@ pub(crate) async fn run<Measured, Swept, Failed>(
         )
         .await;
         (observers.measured)(elapsed_us(started));
-        let entry = match fetched {
-            Ok(per_lot) => Entry::Measured {
-                per_lot,
-                observed_at_ms: now_millis(),
-            },
-            Err(detail) => {
-                (observers.failed)(format!("{}: {detail}", key.describe()));
-                Entry::Failed {
-                    attempted_at_ms: now_millis(),
-                }
+        if let Err(refusal) = &fetched {
+            (observers.failed)(format!("{}: {}", key.describe(), refusal.detail()));
+            if refusal.throttled() {
+                rotation
+                    .pacer
+                    .note_throttled(Bucket::of_margin_calculator())
+                    .await;
             }
+        }
+        let Some(entry) = measured_entry(&fetched, now_millis()) else {
+            continue;
         };
         let recorded = table.borrow().recorded(key, entry);
         table.send_replace(Arc::new(recorded));

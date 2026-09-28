@@ -7,7 +7,7 @@ use crate::box_arbitrage::execution::orders::Exposure;
 use crate::box_arbitrage::execution::records::Mode;
 use crate::common::money::Money;
 use crate::dhan::funds::{Funds, fetch};
-use crate::dhan::pacing::Pacer;
+use crate::dhan::pacing::{Bucket, Pacer};
 use crate::server::state::now_millis;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -88,7 +88,12 @@ pub(crate) async fn run(
             .await
             {
                 Ok(funds) => before.reconciled(funds, held),
-                Err(detail) => before.failed(detail),
+                Err(refusal) => {
+                    if refusal.throttled() {
+                        reader.pacer.note_throttled(Bucket::NonTrading).await;
+                    }
+                    before.failed(refusal.into_detail())
+                }
             };
             observe(&after, mode);
             shown = Some(mode);

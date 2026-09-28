@@ -179,9 +179,11 @@ impl Executioner {
             return;
         }
         if let Command::QuoteRefused(refusal) = &command {
-            match refusal.refused {
-                Refused::Entry => self.stats.entries_refused_quote += 1,
-                Refused::Exit => self.stats.exits_refused_quote += 1,
+            match (refusal.refused, refusal.unquoted) {
+                (Refused::Entry, false) => self.stats.entries_refused_quote += 1,
+                (Refused::Entry, true) => self.stats.entries_unquoted += 1,
+                (Refused::Exit, false) => self.stats.exits_refused_quote += 1,
+                (Refused::Exit, true) => self.stats.exits_unquoted += 1,
             }
             eprintln!("{}", refusal.detail);
             self.refute(refusal.refutation);

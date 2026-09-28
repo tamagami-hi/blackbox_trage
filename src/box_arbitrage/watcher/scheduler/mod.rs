@@ -234,6 +234,7 @@ impl Watcher {
                     committed: &committed,
                     budget: &self.budget,
                     in_flight: &self.in_flight,
+                    now_ms,
                 };
                 evaluate(
                     snapshot,
@@ -297,6 +298,7 @@ impl Watcher {
                     signal.basis.position.direction,
                     signal.basis.generation,
                     signal.basis.book_revisions,
+                    now_ms,
                 )
         });
         self.stats.exits_refuted = priced - exits.signals.len();

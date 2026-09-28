@@ -259,6 +259,7 @@ pub(crate) fn generous_budget() -> Budget {
 impl Admission {
     pub(crate) fn state(&mut self) -> AdmissionState<'_> {
         AdmissionState {
+            now_ms: 0,
             margin: MarginRead {
                 table: &self.margin,
                 now_ms: 1,

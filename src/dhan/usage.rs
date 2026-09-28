@@ -47,6 +47,7 @@ impl Count {
 struct Tally {
     data: Count,
     order_polls: Count,
+    throttled: [Count; Bucket::ALL.len()],
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -54,6 +55,7 @@ pub(crate) struct Usage {
     pub(crate) data_this_second: u64,
     pub(crate) data_today: u64,
     pub(crate) order_polls_today: u64,
+    pub(crate) throttled_today: [u64; Bucket::ALL.len()],
 }
 
 static TALLY: LazyLock<Mutex<Tally>> = LazyLock::new(Mutex::default);
@@ -72,12 +74,20 @@ pub(crate) fn note_order_poll() {
     tally().order_polls.note(clock::now_seconds());
 }
 
+pub(crate) fn note_throttled(bucket: Bucket) {
+    let at = Bucket::ALL.iter().position(|held| *held == bucket);
+    if let Some(at) = at {
+        tally().throttled[at].note(clock::now_seconds());
+    }
+}
+
 pub(crate) fn usage(now_seconds: i64) -> Usage {
     let tally = *tally();
     Usage {
         data_this_second: tally.data.this_second(now_seconds),
         data_today: tally.data.today(now_seconds),
         order_polls_today: tally.order_polls.today(now_seconds),
+        throttled_today: std::array::from_fn(|at| tally.throttled[at].today(now_seconds)),
     }
 }
 

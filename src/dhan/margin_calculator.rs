@@ -9,6 +9,7 @@ use crate::common::money::{Money, PRICE_UNITS_PER_RUPEE};
 use crate::control::profiles::ProductKind;
 use crate::dhan::dhan_rest_polls::API_BASE;
 use crate::dhan::instruments::segments::ExchangeSegment;
+use crate::dhan::rate_limit::Refusal;
 
 const HTTP_TIMEOUT_SECONDS: u64 = 10;
 
@@ -132,7 +133,7 @@ pub(crate) struct Asking<'parts> {
 
 pub(crate) const ROTATION_TIMEOUT: Duration = Duration::from_secs(HTTP_TIMEOUT_SECONDS);
 
-pub(crate) async fn fetch(asking: &Asking<'_>, key: &MarginKey) -> Result<Money, String> {
+pub(crate) async fn fetch(asking: &Asking<'_>, key: &MarginKey) -> Result<Money, Refusal> {
     let Asking {
         client,
         client_id,
@@ -150,20 +151,24 @@ pub(crate) async fn fetch(asking: &Asking<'_>, key: &MarginKey) -> Result<Money,
         .json(&request)
         .send()
         .await
-        .map_err(|error| format!("the margin request failed: {error}"))?;
+        .map_err(|error| Refusal::Failed(format!("the margin request failed: {error}")))?;
 
     let status = response.status();
-    let body = response
-        .text()
-        .await
-        .map_err(|error| format!("the margin response could not be read: {error}"))?;
+    let body = response.text().await.map_err(|error| {
+        Refusal::Failed(format!("the margin response could not be read: {error}"))
+    })?;
     if body.len() > MAX_RESPONSE_BYTES {
-        return Err("the margin response was larger than expected".to_owned());
+        return Err(Refusal::Failed(
+            "the margin response was larger than expected".to_owned(),
+        ));
     }
     if !status.is_success() {
-        return Err(format!("the margin request answered HTTP {status}"));
+        return Err(Refusal::of_status(
+            status,
+            format!("the margin request answered HTTP {status}"),
+        ));
     }
-    read_total(&body)
+    read_total(&body).map_err(Refusal::Failed)
 }
 
 fn rupees(price_units: i64) -> f64 {

@@ -66,3 +66,27 @@ fn a_failed_key_waits_out_its_backoff_and_an_unpriceable_key_is_skipped() {
     assert_eq!(next(&keys, &table, FAILED_RETRY_MS - 1, None), None);
     assert_eq!(next(&keys, &table, FAILED_RETRY_MS, None), Some(0));
 }
+
+#[test]
+fn a_throttled_measure_records_nothing_so_the_box_is_asked_again_at_once() {
+    use crate::dhan::rate_limit::Refusal;
+
+    assert_eq!(
+        measured_entry(&Ok(Money::from_rupees(40_000)), 7_000),
+        Some(measured(7_000)),
+        "a measured box is recorded with the moment it was read"
+    );
+    assert_eq!(
+        measured_entry(&Err(Refusal::Failed("timed out".to_owned())), 7_000),
+        Some(Entry::Failed {
+            attempted_at_ms: 7_000
+        }),
+        "a real failure blocks the box for its backoff"
+    );
+    assert_eq!(
+        measured_entry(&Err(Refusal::Throttled("HTTP 429".to_owned())), 7_000),
+        None,
+        "a 429 is Dhan refusing the call, not a box that cannot be measured, so nothing is \
+         written and the rotation asks again once the pause has passed"
+    );
+}

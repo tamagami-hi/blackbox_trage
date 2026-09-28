@@ -8,6 +8,7 @@ use super::dhan_rest_polls::API_BASE;
 use super::feed_packets::{Depth, DepthSide};
 use super::instruments::master::to_price_units;
 use super::instruments::segments::ExchangeSegment;
+use super::rate_limit::Refusal;
 
 const MAX_RESPONSE_BYTES: usize = 256 * 1024;
 const CLIPPED_REPLY_CHARS: usize = 160;
@@ -54,7 +55,7 @@ struct Level {
 pub(crate) async fn depths(
     ask: &QuoteAsk<'_>,
     security_ids: &[i32],
-) -> Result<BTreeMap<i32, Depth>, String> {
+) -> Result<BTreeMap<i32, Depth>, Refusal> {
     let body = BTreeMap::from([(ask.segment.as_str(), security_ids.to_vec())]);
     let response = ask
         .client
@@ -67,23 +68,28 @@ pub(crate) async fn depths(
         .json(&body)
         .send()
         .await
-        .map_err(|error| format!("the Dhan quote request failed: {error}"))?;
+        .map_err(|error| Refusal::Failed(format!("the Dhan quote request failed: {error}")))?;
     let status = response.status();
     let bytes = response
         .bytes()
         .await
-        .map_err(|error| format!("could not read Dhan's quote: {error}"))?;
+        .map_err(|error| Refusal::Failed(format!("could not read Dhan's quote: {error}")))?;
     if bytes.len() > MAX_RESPONSE_BYTES {
-        return Err("Dhan's quote exceeded the size limit".to_owned());
+        return Err(Refusal::Failed(
+            "Dhan's quote exceeded the size limit".to_owned(),
+        ));
     }
     if !status.is_success() {
         let clipped: String = String::from_utf8_lossy(&bytes)
             .chars()
             .take(CLIPPED_REPLY_CHARS)
             .collect();
-        return Err(format!("Dhan's quote answered HTTP {status}: {clipped}"));
+        return Err(Refusal::of_status(
+            status,
+            format!("Dhan's quote answered HTTP {status}: {clipped}"),
+        ));
     }
-    parse(&bytes, ask.segment, security_ids)
+    parse(&bytes, ask.segment, security_ids).map_err(Refusal::Failed)
 }
 
 pub(crate) fn parse(

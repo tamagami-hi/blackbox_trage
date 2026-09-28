@@ -45,7 +45,9 @@ export interface ExecutionView {
   entries_refused_duplicate: number;
   entries_refused_exact_margin: number;
   entries_refused_quote: number;
+  entries_unquoted: number;
   exits_refused_quote: number;
+  exits_unquoted: number;
   exits_accepted: number;
   exits_settled: number;
   exits_refused_unknown: number;

@@ -93,6 +93,7 @@ pub(crate) fn run() -> Result<()> {
             committed: &reservations,
             budget: &budget,
             in_flight: &in_flight,
+            now_ms: 0,
         };
         let outcome = evaluate(
             &snapshot,

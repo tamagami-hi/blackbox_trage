@@ -386,6 +386,7 @@ fn a_box_dhans_quote_refuted_gives_way_to_the_next_best_until_its_disputed_book_
                 direction: best.direction,
                 generation: snapshot.generation,
                 stale,
+                until_ms: None,
             }],
             ..nothing_live()
         };
@@ -943,6 +944,7 @@ fn a_detected_row_carries_the_branch_the_pass_took() {
                 direction: proposal.direction,
                 generation: snapshot.generation,
                 stale: [None; BOX_LEGS],
+                until_ms: None,
             }),
             None => break outcome.detected[0].status,
         }
@@ -979,5 +981,71 @@ fn a_detected_row_carries_the_branch_the_pass_took() {
         1,
         "Margin Sense filters a box short of headroom before it is priced, so it never qualifies \
          and never reaches the table; the empty reason is where that block is named"
+    );
+}
+
+#[test]
+fn a_box_held_by_dhans_pause_stays_held_however_its_legs_move() {
+    let snapshot = snapshot_with(5, 40, &box_ladder);
+    let selector = planned(&snapshot, ScanBand::Two);
+    let plan = selector.plan().expect("a plan");
+    let settings = config(ScanBand::Two, true, -1_000_000);
+    let mut scratch = Scratch::default();
+
+    let mut admission = primed_admission(&snapshot, plan, &settings);
+    let open = evaluate(
+        &snapshot,
+        plan,
+        &settings,
+        &mut scratch,
+        &mut admission.state(),
+        &nothing_live(),
+        1_000,
+    );
+    let best = open.proposals.first().expect("a proposal").clone();
+
+    let paused = crate::box_arbitrage::execution::orders::Exposure {
+        refuted: vec![crate::box_arbitrage::execution::orders::Refutation {
+            security_ids: best.contract_ids,
+            direction: best.direction,
+            generation: snapshot.generation.wrapping_add(7),
+            stale: [None; BOX_LEGS],
+            until_ms: Some(5_000),
+        }],
+        ..nothing_live()
+    };
+
+    let mut at = |now_ms: i64| {
+        let mut admission = primed_admission(&snapshot, plan, &settings);
+        let mut state = admission.state();
+        state.now_ms = now_ms;
+        let outcome = evaluate(
+            &snapshot,
+            plan,
+            &settings,
+            &mut scratch,
+            &mut state,
+            &paused,
+            1_000,
+        );
+        (
+            outcome
+                .proposals
+                .iter()
+                .any(|proposal| proposal.contract_ids == best.contract_ids),
+            outcome.duplication.refuted,
+        )
+    };
+
+    assert_eq!(
+        at(4_999),
+        (false, 1),
+        "inside the pause the box is held even though no leg's revision matches and the feed \
+         generation has moved on"
+    );
+    assert_eq!(
+        at(5_000),
+        (true, 0),
+        "at the moment the pause ends the box is proposed again, with no tick needed"
     );
 }

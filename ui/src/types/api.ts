@@ -249,12 +249,20 @@ export interface LimitRow {
   depletes: boolean;
 }
 
+export interface ThrottleRow {
+  category: string;
+  today: number;
+  pauses: boolean;
+}
+
 export interface LimitsView {
   trading_day: string;
   rows: LimitRow[];
   order_polls: Metric<number>;
   total_polls: Metric<number>;
   orders_busiest_second: number;
+  throttled: ThrottleRow[];
+  throttle_pause: string;
   telegram_failure: string | null;
 }
 

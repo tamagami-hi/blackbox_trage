@@ -6,10 +6,12 @@ pub(crate) mod funds;
 pub(crate) mod instrument_dl;
 pub(crate) mod instruments;
 pub(crate) mod margin_calculator;
+pub(crate) mod meters;
 pub(crate) mod order_stream;
 pub(crate) mod orders;
 pub(crate) mod pacing;
 pub(crate) mod quotes;
+pub(crate) mod rate_limit;
 pub(crate) mod usage;
 
 #[cfg(test)]

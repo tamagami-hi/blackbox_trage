@@ -161,10 +161,12 @@ function Refusals({ view }: { view: ExecutionView }) {
         "entries refused, Dhan's quote did not confirm",
         view.entries_refused_quote,
       ],
+      ["entries refused, Dhan's quote could not be read", view.entries_unquoted],
       [
         "exits held, Dhan's quote did not confirm them",
         view.exits_refused_quote,
       ],
+      ["exits held, Dhan's quote could not be read", view.exits_unquoted],
       ["exits for an unknown box", view.exits_refused_unknown],
       ["exits by hand refused", view.exits_refused_request],
       ["unwinds for an unknown box", view.unwinds_refused_unknown],

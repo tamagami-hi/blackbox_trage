@@ -131,6 +131,7 @@ pub(crate) struct Refutation {
     pub(crate) direction: Direction,
     pub(crate) generation: u32,
     pub(crate) stale: [Option<u64>; BOX_LEGS],
+    pub(crate) until_ms: Option<i64>,
 }
 
 impl Refutation {
@@ -140,10 +141,15 @@ impl Refutation {
         direction: Direction,
         generation: u32,
         revisions: [u64; BOX_LEGS],
+        now_ms: i64,
     ) -> bool {
-        self.security_ids == security_ids
-            && self.direction == direction
-            && self.generation == generation
+        if self.security_ids != security_ids || self.direction != direction {
+            return false;
+        }
+        if let Some(until_ms) = self.until_ms {
+            return now_ms < until_ms;
+        }
+        self.generation == generation
             && self
                 .stale
                 .iter()
@@ -164,6 +170,7 @@ pub(crate) struct QuoteRefusal {
     pub(crate) refused: Refused,
     pub(crate) refutation: Refutation,
     pub(crate) detail: String,
+    pub(crate) unquoted: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -338,10 +345,11 @@ impl Exposure {
         direction: Direction,
         generation: u32,
         revisions: [u64; BOX_LEGS],
+        now_ms: i64,
     ) -> bool {
         self.refuted
             .iter()
-            .any(|held| held.still_holds(security_ids, direction, generation, revisions))
+            .any(|held| held.still_holds(security_ids, direction, generation, revisions, now_ms))
     }
 
     pub(crate) fn exposed(&self) -> bool {

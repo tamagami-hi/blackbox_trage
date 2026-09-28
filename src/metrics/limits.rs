@@ -1,6 +1,7 @@
 use serde::Serialize;
 
 use super::Metric;
+use crate::dhan::pacing::Bucket;
 use crate::dhan::usage::Usage as ApiUsage;
 use crate::market::clock;
 use crate::telegram::compose::MAX_MESSAGE_CHARS;
@@ -15,6 +16,8 @@ pub(crate) const DATA_PER_SECOND: u64 = 5;
 pub(crate) const DATA_PER_DAY: u64 = 100_000;
 pub(crate) const QUOTES_PER_SECOND: u64 = 1;
 pub(crate) const QUOTE_GUARD_MILLIS: u64 = 200;
+pub(crate) const THROTTLE_PAUSE_SECONDS: u64 = 5;
+pub(crate) const THROTTLE_PAUSE_EVIDENCE: &str = "dhan-429-cooldown-undocumented-unverified";
 pub(crate) const QUOTES_WINDOW: &str = "per 1.2 s";
 pub(crate) const NON_TRADING_PER_SECOND: u64 = 20;
 pub(crate) const INSTRUMENTS_PER_CONNECTION: u64 = 5_000;
@@ -39,12 +42,21 @@ pub(crate) struct LimitRow {
 }
 
 #[derive(Clone, Debug, Serialize)]
+pub(crate) struct ThrottleRow {
+    pub(crate) category: &'static str,
+    pub(crate) today: u64,
+    pub(crate) pauses: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub(crate) struct LimitsView {
     pub(crate) trading_day: String,
     pub(crate) rows: Vec<LimitRow>,
     pub(crate) order_polls: Metric<u64>,
     pub(crate) total_polls: Metric<u64>,
     pub(crate) orders_busiest_second: u64,
+    pub(crate) throttled: Vec<ThrottleRow>,
+    pub(crate) throttle_pause: String,
     pub(crate) telegram_failure: Option<String>,
 }
 
@@ -91,6 +103,15 @@ impl LimitsView {
             }
         }
         self.order_polls = Metric::measured(usage.order_polls_today);
+        self.throttled = Bucket::ALL
+            .iter()
+            .enumerate()
+            .map(|(at, bucket)| ThrottleRow {
+                category: bucket.label(),
+                today: usage.throttled_today[at],
+                pauses: bucket.pauses_on_throttle(),
+            })
+            .collect();
         self
     }
 }
@@ -275,6 +296,12 @@ impl Limits {
             order_polls: Metric::not_built(),
             total_polls: Metric::measured(rest_calls),
             orders_busiest_second: 0,
+            throttled: Vec::new(),
+            throttle_pause: format!(
+                "{}s, {}",
+                THROTTLE_PAUSE_SECONDS,
+                crate::dhan::pacing::pause_evidence()
+            ),
             telegram_failure: None,
         }
     }

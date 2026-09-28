@@ -73,10 +73,30 @@ pub(crate) fn refused(
                 quoted,
                 order.quoting.book_revisions,
             ),
+            until_ms: None,
         },
         detail: format!("{box_key} was not sent: {detail}"),
         box_key,
+        unquoted: false,
     })
+}
+
+pub(crate) fn unread(order: &EntryOrder, until_ms: Option<i64>, detail: &str) -> Box<QuoteRefusal> {
+    let mut refusal = refused(order, None, detail);
+    refusal.refutation.until_ms = until_ms;
+    refusal.unquoted = true;
+    refusal
+}
+
+pub(crate) fn unread_exit(
+    order: &ExitOrder,
+    until_ms: Option<i64>,
+    detail: &str,
+) -> Box<QuoteRefusal> {
+    let mut refusal = refused_exit(order, None, detail);
+    refusal.refutation.until_ms = until_ms;
+    refusal.unquoted = true;
+    refusal
 }
 
 fn stale_legs(
@@ -128,8 +148,10 @@ pub(crate) fn refused_exit(
             direction: order.basis.position.direction,
             generation: order.basis.generation,
             stale: stale_legs(&feed, quoted, order.basis.book_revisions),
+            until_ms: None,
         },
         detail: format!("{} stays open: {detail}", order.intent),
+        unquoted: false,
     })
 }
 

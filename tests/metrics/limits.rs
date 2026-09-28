@@ -85,6 +85,7 @@ fn data_calls_and_order_polls_read_what_the_pacer_granted() {
     }
 
     let view = bare.with_api(crate::dhan::usage::Usage {
+        throttled_today: [0; 4],
         data_this_second: 2,
         data_today: 40,
         order_polls_today: 7,

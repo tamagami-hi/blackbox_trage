@@ -99,17 +99,17 @@ fn a_refused_box_stays_held_back_until_a_leg_dhan_disagreed_on_moves() {
     let ids = held.security_ids;
     let direction = held.direction;
 
-    assert!(held.still_holds(ids, direction, 3, REVISIONS));
+    assert!(held.still_holds(ids, direction, 3, REVISIONS, 0));
     assert!(
-        held.still_holds(ids, direction, 3, [90, 12, 13, 91]),
+        held.still_holds(ids, direction, 3, [90, 12, 13, 91], 0),
         "the legs that traded normally may move freely"
     );
     assert!(
-        !held.still_holds(ids, direction, 3, [11, 40, 13, 14]),
+        !held.still_holds(ids, direction, 3, [11, 40, 13, 14], 0),
         "a new book on a disputed leg earns a fresh look"
     );
     assert!(
-        !held.still_holds(ids, direction, 4, REVISIONS),
+        !held.still_holds(ids, direction, 4, REVISIONS, 0),
         "a new feed generation starts over"
     );
 }

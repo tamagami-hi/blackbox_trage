@@ -2,9 +2,22 @@ import { memo } from "react";
 import { Panel } from "../components/Panel";
 import { Value, formatInteger } from "../components/Value";
 import { useEngine } from "../stores/engine";
-import type { LimitRow } from "../types/api";
+import type { LimitRow, ThrottleRow } from "../types/api";
 
 const NEAR = 0.8;
+
+export function throttles(rows: ThrottleRow[]): string {
+  const hit = rows.filter((row) => row.today > 0);
+  if (hit.length === 0) {
+    return "none";
+  }
+  return hit
+    .map(
+      (row) =>
+        `${row.category} ${formatInteger(row.today)}${row.pauses ? "" : ", not paused"}`,
+    )
+    .join(" · ");
+}
 
 export function usage(row: LimitRow): number | null {
   if (!row.depletes) {
@@ -78,6 +91,10 @@ export const Limits = memo(function Limits() {
             </dd>
             <dt>busiest order second today</dt>
             <dd>{formatInteger(limits.orders_busiest_second)}</dd>
+            <dt>429s today, by category</dt>
+            <dd>{throttles(limits.throttled)}</dd>
+            <dt>pause after a 429</dt>
+            <dd>{limits.throttle_pause}</dd>
             <dt>trading day</dt>
             <dd>{limits.trading_day}</dd>
             {limits.telegram_failure === null ? null : (

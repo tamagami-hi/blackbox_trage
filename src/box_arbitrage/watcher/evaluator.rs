@@ -28,6 +28,7 @@ pub(crate) struct AdmissionState<'state> {
     pub(crate) committed: &'state Reservations,
     pub(crate) budget: &'state Budget,
     pub(crate) in_flight: &'state InFlight,
+    pub(crate) now_ms: i64,
 }
 
 pub(crate) fn evaluate(
@@ -208,7 +209,13 @@ pub(crate) fn evaluate(
                                 .contract(at)
                                 .map_or(0, |contract| contract.book_revision)
                         });
-                        if live.refutes(contract_ids, *direction, snapshot.generation, revisions) {
+                        if live.refutes(
+                            contract_ids,
+                            *direction,
+                            snapshot.generation,
+                            revisions,
+                            admission.now_ms,
+                        ) {
                             outcome.duplication.refuted += 1;
                             continue;
                         }

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { act, render, screen } from "@testing-library/react";
-import { Limits, usage } from "../../src/panels/Limits";
+import { Limits, throttles, usage } from "../../src/panels/Limits";
 import { resetEngine, useEngine } from "../../src/stores/engine";
 import { metrics, snapshot } from "../support/factories";
 import type { LimitRow } from "../../src/types/api";
@@ -104,6 +104,50 @@ describe("the limits panel", () => {
     expect(screen.getByText("last Telegram failure")).toBeInTheDocument();
     expect(
       screen.getByText("Telegram returned HTTP 429: Too Many Requests"),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("the 429 counts", () => {
+  it("says none until Dhan refuses a call", () => {
+    expect(
+      throttles([
+        { category: "quote", today: 0, pauses: true },
+        { category: "order", today: 0, pauses: false },
+      ]),
+    ).toBe("none");
+  });
+
+  it("names each category that was refused, and which of them is not paused", () => {
+    expect(
+      throttles([
+        { category: "quote", today: 5, pauses: true },
+        { category: "non-trading", today: 0, pauses: true },
+        { category: "order", today: 2, pauses: false },
+      ]),
+    ).toBe("quote 5 · order 2, not paused");
+  });
+
+  it("shows the counts and the pause on the panel", () => {
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          metrics: metrics({
+            limits: {
+              ...metrics().limits,
+              throttled: [{ category: "quote", today: 5, pauses: true }],
+              throttle_pause: "5s, dhan-429-cooldown-undocumented-unverified",
+            },
+          }),
+        }),
+      });
+    });
+    render(<Limits />);
+
+    expect(screen.getByText("quote 5")).toBeInTheDocument();
+    expect(
+      screen.getByText("5s, dhan-429-cooldown-undocumented-unverified"),
+      "the cooldown is Dhan's undocumented one, so the label says so",
     ).toBeInTheDocument();
   });
 });

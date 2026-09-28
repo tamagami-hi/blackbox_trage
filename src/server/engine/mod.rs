@@ -272,7 +272,10 @@ async fn ensure_execution(
         },
         queue,
         staged,
-        move |detail| reporting.note(EventKind::Execution, detail),
+        move |note| match note {
+            exact::Note::Execution(detail) => reporting.note(EventKind::Execution, detail),
+            exact::Note::Problem(detail) => reporting.note(EventKind::Problem, detail),
+        },
     )));
 
     match Executioner::open(

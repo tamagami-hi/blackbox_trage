@@ -1,13 +1,14 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
+use anyhow::Result;
 use reqwest::Client;
 use serde::Deserialize;
 
 use super::instruments::master::to_price_units;
 use super::instruments::subscription::Subscription;
 use super::pacing::{Bucket, Pacer, Priority};
+use super::rate_limit::Refusal;
 
 pub(crate) const API_BASE: &str = "https://api.dhan.co/v2";
 pub(crate) const MAX_PER_REQUEST: usize = 1_000;
@@ -27,7 +28,13 @@ pub(crate) async fn last_prices_with_retry(
         if !pacer.permit(Bucket::Quote, Priority::Critical).await {
             anyhow::bail!("the rate pacer is gone, so no quote call may be made");
         }
-        match last_prices(client_id, access_token, instruments).await {
+        let asked = last_prices(client_id, access_token, instruments).await;
+        if let Err(refusal) = &asked
+            && refusal.throttled()
+        {
+            pacer.note_throttled(Bucket::Quote).await;
+        }
+        match asked.map_err(anyhow::Error::from) {
             Ok(prices) if prices.units.is_empty() && !instruments.is_empty() => {
                 last_error = Some(anyhow::anyhow!(
                     "the market feed priced none of the {} instruments asked for",
@@ -90,21 +97,22 @@ pub(crate) async fn last_prices(
     client_id: &str,
     access_token: &str,
     instruments: &[Subscription],
-) -> Result<Prices> {
+) -> Result<Prices, Refusal> {
     if instruments.is_empty() {
         return Ok(Prices::default());
     }
     if instruments.len() > MAX_PER_REQUEST {
-        bail!(
+        return Err(Refusal::Failed(format!(
             "{} instruments exceeds the {MAX_PER_REQUEST} per market feed request",
             instruments.len()
-        );
+        )));
     }
 
-    let response = Client::builder()
+    let client = Client::builder()
         .timeout(Duration::from_secs(HTTP_TIMEOUT_SECONDS))
         .build()
-        .map_err(|_| anyhow::anyhow!("could not build the market feed client"))?
+        .map_err(|_| Refusal::Failed("could not build the market feed client".to_owned()))?;
+    let response = client
         .post(format!("{API_BASE}/marketfeed/ltp"))
         .header("Accept", "application/json")
         .header("Content-Type", "application/json")
@@ -113,25 +121,37 @@ pub(crate) async fn last_prices(
         .json(&body(instruments))
         .send()
         .await
-        .context("the Dhan market feed request failed")?;
+        .map_err(|error| {
+            Refusal::Failed(format!("the Dhan market feed request failed: {error}"))
+        })?;
 
     let status = response.status();
-    let bytes = response
-        .bytes()
-        .await
-        .context("could not read the Dhan market feed response")?;
+    let bytes = response.bytes().await.map_err(|error| {
+        Refusal::Failed(format!(
+            "could not read the Dhan market feed response: {error}"
+        ))
+    })?;
     if bytes.len() > MAX_RESPONSE_BYTES {
-        bail!("the Dhan market feed response exceeded the size limit");
+        return Err(Refusal::Failed(
+            "the Dhan market feed response exceeded the size limit".to_owned(),
+        ));
     }
     if !status.is_success() {
         let clipped: String = String::from_utf8_lossy(&bytes).chars().take(160).collect();
-        bail!("Dhan market feed answered HTTP {status}: {clipped}");
+        return Err(Refusal::of_status(
+            status,
+            format!("Dhan market feed answered HTTP {status}: {clipped}"),
+        ));
     }
 
-    let envelope: LtpEnvelope = serde_json::from_slice(&bytes)
-        .map_err(|_| anyhow::anyhow!("could not decode the Dhan market feed response"))?;
+    let envelope: LtpEnvelope = serde_json::from_slice(&bytes).map_err(|_| {
+        Refusal::Failed("could not decode the Dhan market feed response".to_owned())
+    })?;
     if envelope.status != "success" {
-        bail!("Dhan market feed returned status {}", envelope.status);
+        return Err(Refusal::Failed(format!(
+            "Dhan market feed returned status {}",
+            envelope.status
+        )));
     }
 
     Ok(collect(instruments, &envelope))

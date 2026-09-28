@@ -6,6 +6,7 @@ use serde_json::Value;
 use super::dhan_rest_polls::API_BASE;
 use super::orders::updates::{present, price_units};
 use super::pacing::{Bucket, Pacer, Priority};
+use super::rate_limit::Refusal;
 use crate::common::money::Money;
 
 const HTTP_TIMEOUT: Duration = Duration::from_secs(10);
@@ -64,9 +65,11 @@ pub(crate) async fn fetch(
     client_id: &str,
     access_token: &str,
     pacer: &Pacer,
-) -> Result<Funds, String> {
+) -> Result<Funds, Refusal> {
     if !pacer.permit(Bucket::NonTrading, Priority::Background).await {
-        return Err("the rate pacer is gone, so the fund limits were not read".to_owned());
+        return Err(Refusal::Failed(
+            "the rate pacer is gone, so the fund limits were not read".to_owned(),
+        ));
     }
     let response = client
         .get(format!("{API_BASE}/fundlimit"))
@@ -76,16 +79,20 @@ pub(crate) async fn fetch(
         .header("client-id", client_id)
         .send()
         .await
-        .map_err(|error| format!("the fund limit read did not complete: {error}"))?;
-    let status = response.status().as_u16();
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|error| format!("the fund limits could not be received: {error}"))?;
+        .map_err(|error| {
+            Refusal::Failed(format!("the fund limit read did not complete: {error}"))
+        })?;
+    let status = response.status();
+    let bytes = response.bytes().await.map_err(|error| {
+        Refusal::Failed(format!("the fund limits could not be received: {error}"))
+    })?;
     if bytes.len() > MAX_RESPONSE_BYTES {
-        return Err("the fund limit reply was larger than expected".to_owned());
+        return Err(Refusal::Failed(
+            "the fund limit reply was larger than expected".to_owned(),
+        ));
     }
-    read_funds(status, &String::from_utf8_lossy(&bytes))
+    read_funds(status.as_u16(), &String::from_utf8_lossy(&bytes))
+        .map_err(|detail| Refusal::of_status(status, detail))
 }
 
 #[cfg(test)]

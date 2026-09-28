@@ -1,5 +1,8 @@
 use super::*;
 
+use crate::dhan::meters::Window;
+use crate::metrics::limits::{NON_TRADING_PER_SECOND, QUOTE_GUARD_MILLIS};
+
 fn ceilings() -> Ceilings {
     Ceilings::documented().expect("the documented ceilings are consistent")
 }
@@ -33,17 +36,6 @@ fn busiest_second(grants: &[Instant]) -> usize {
         })
         .max()
         .unwrap_or(0)
-}
-
-#[test]
-fn a_window_must_leave_the_critical_class_room_that_background_cannot_take() {
-    assert!(Window::new(10, None, None, None, 9).is_some());
-    assert!(
-        Window::new(10, None, None, None, 10).is_none(),
-        "background equal to the ceiling leaves an order nothing reserved"
-    );
-    assert!(Window::new(10, None, None, None, 11).is_none());
-    assert!(Window::new(0, None, None, None, 0).is_none());
 }
 
 #[tokio::test(start_paused = true)]
@@ -253,4 +245,98 @@ async fn the_quote_guard_does_not_leak_into_another_category() {
         "ten order legs took {span:?}; the guard belongs to the quote category alone"
     );
     assert_eq!(busiest_second(&at), 10);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_throttle_pauses_its_own_category_and_leaves_the_others_alone() {
+    let pacer = started(ceilings());
+    assert!(pacer.permit(Bucket::Quote, Priority::Critical).await);
+    let reported = Instant::now();
+    pacer.note_throttled(Bucket::Quote).await;
+
+    let order = tokio::spawn({
+        let pacer = pacer.clone();
+        async move {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            assert!(pacer.permit(Bucket::Order, Priority::Critical).await);
+            Instant::now()
+        }
+    });
+    assert!(pacer.permit(Bucket::Quote, Priority::Critical).await);
+    let quoted = Instant::now();
+    let ordered = order.await.expect("the order task finishes");
+
+    assert!(
+        quoted.duration_since(reported) >= pause(),
+        "the quote category must go quiet for the whole pause, not {:?}",
+        quoted.duration_since(reported)
+    );
+    assert!(
+        ordered.duration_since(reported) < Duration::from_millis(100),
+        "an order waited {:?} for a pause that is not its category's",
+        ordered.duration_since(reported)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_second_throttle_extends_the_pause_from_the_newer_report() {
+    let pacer = started(ceilings());
+    pacer.note_throttled(Bucket::NonTrading).await;
+    let first = Instant::now();
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    pacer.note_throttled(Bucket::NonTrading).await;
+    let second = Instant::now();
+
+    assert!(pacer.permit(Bucket::NonTrading, Priority::Critical).await);
+    let granted = Instant::now();
+
+    assert!(
+        granted.duration_since(second) >= pause(),
+        "the newer report restarts the pause; it was served {:?} after it",
+        granted.duration_since(second)
+    );
+    assert!(
+        granted.duration_since(first) >= pause() + Duration::from_secs(3),
+        "the pause must not expire on the first report's clock"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_bounded_permit_gives_up_on_a_pause_and_takes_a_grant_that_arrives_in_time() {
+    let pacer = started(ceilings());
+    pacer.note_throttled(Bucket::Quote).await;
+
+    let asked = Instant::now();
+    assert!(
+        !pacer
+            .permit_within(Bucket::Quote, Priority::Critical, Duration::from_secs(2))
+            .await,
+        "a pause of five seconds outlasts a two-second wait, so the caller is let go"
+    );
+    let gave_up = Instant::now().duration_since(asked);
+    assert!(
+        gave_up >= Duration::from_secs(2) && gave_up < Duration::from_secs(3),
+        "the caller waited {gave_up:?} rather than its two seconds"
+    );
+
+    tokio::time::sleep(pause()).await;
+    assert!(
+        pacer
+            .permit_within(Bucket::Quote, Priority::Critical, Duration::from_secs(2))
+            .await,
+        "once the pause has passed the same bounded wait is served"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_throttle_on_a_category_that_does_not_pause_is_counted_and_nothing_else() {
+    let pacer = started(ceilings());
+    pacer.note_throttled(Bucket::Order).await;
+
+    let asked = Instant::now();
+    assert!(pacer.permit(Bucket::Order, Priority::Critical).await);
+    assert!(
+        Instant::now().duration_since(asked) < Duration::from_millis(100),
+        "orders are the executioner's and are not paused in this build"
+    );
 }
