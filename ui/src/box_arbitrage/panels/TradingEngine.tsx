@@ -6,6 +6,7 @@ import { rupeesOf } from "../../components/Field";
 import { formatInteger } from "../../components/Value";
 import { useEngine } from "../../stores/engine";
 import { BudgetLedger } from "./BudgetLedger";
+import { RunningTotals } from "../telemetry/Running";
 import { ModeSplit } from "../../components/Mode";
 import type { TradeMode } from "../../components/Mode";
 import type { MissedView, ModeView, StageView, WatcherView } from "../../types/api";
@@ -176,6 +177,9 @@ export const TradingEngine = memo(function TradingEngine() {
                 ))
               }
             />
+          </Group>
+          <Group label="Running now: realised, unrealised and their sum">
+            <RunningTotals />
           </Group>
           <Group label="Authoritative margin, now">
             <BudgetLedger />

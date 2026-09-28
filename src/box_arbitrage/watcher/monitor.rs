@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use crate::box_arbitrage::execution::orders::ExitBasis;
+use crate::box_arbitrage::execution::records::Mode;
 use crate::box_arbitrage::strategy::box_math::{
     BOX_LEGS, ClosingLeg, ExitPolicy, ExitReason, Forced, LegQuote, OpenBox, evaluate_exit,
     plan_exit,
@@ -11,6 +12,11 @@ use crate::common::money::Money;
 use crate::dhan::feed_packets::Depth;
 use crate::market_data::snapshot::EvaluationSnapshot;
 
+const NO_LIVE_BOOK: &str = "a leg's book is not live on this pass";
+const NO_CLOSING_FILL: &str = "the closing book cannot fill every leg";
+const NO_THRESHOLD: &str = "the profile sets no exit threshold at this quantity";
+const NO_EXIT_MATHS: &str = "the exit maths did not fit the money type";
+
 #[derive(Clone, Debug)]
 pub(crate) struct MonitoredBox {
     pub(crate) intent: Arc<str>,
@@ -20,6 +26,36 @@ pub(crate) struct MonitoredBox {
     pub(crate) expiring: bool,
     pub(crate) expires_today: bool,
     pub(crate) stock_option: bool,
+    pub(crate) mode: Mode,
+    pub(crate) opened_at_ms: i64,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Priced {
+    pub(crate) net_pnl: Money,
+    pub(crate) realisable_net: Money,
+    pub(crate) floor_net: Money,
+    pub(crate) remaining_edge: Money,
+    pub(crate) closing_credit: Money,
+    pub(crate) exit_charge_estimate: Money,
+    pub(crate) profit_target: Money,
+    pub(crate) convergence_threshold: Money,
+    pub(crate) minimum_exit_net: Money,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Mark {
+    Priced(Priced),
+    Unpriced(&'static str),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct BoxMark {
+    pub(crate) intent: Arc<str>,
+    pub(crate) mode: Mode,
+    pub(crate) opened_at_ms: i64,
+    pub(crate) book_age_us: Option<u64>,
+    pub(crate) mark: Mark,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -62,6 +98,26 @@ pub(crate) struct MonitorCounts {
 pub(crate) struct MonitorOutcome {
     pub(crate) counts: MonitorCounts,
     pub(crate) signals: Vec<ExitSignal>,
+    pub(crate) marks: Vec<BoxMark>,
+}
+
+fn oldest_book_age_us(snapshot: &EvaluationSnapshot, legs: [usize; BOX_LEGS]) -> Option<u64> {
+    legs.iter().try_fold(0, |oldest: u64, at| {
+        let observed = snapshot
+            .contract(*at)
+            .and_then(|contract| contract.observed_us)?;
+        Some(oldest.max(snapshot.captured_us.saturating_sub(observed)))
+    })
+}
+
+fn marked(held: &MonitoredBox, book_age_us: Option<u64>, mark: Mark) -> BoxMark {
+    BoxMark {
+        intent: Arc::clone(&held.intent),
+        mode: held.mode,
+        opened_at_ms: held.opened_at_ms,
+        book_age_us,
+        mark,
+    }
 }
 
 pub(crate) fn monitor(
@@ -76,12 +132,19 @@ pub(crate) fn monitor(
     outcome.counts.monitored = positions.len();
 
     for held in positions {
+        let book_age_us = oldest_book_age_us(snapshot, held.legs);
         let Some(legs) = leg_quotes(snapshot, held.legs) else {
             outcome.counts.unpriced += 1;
+            outcome
+                .marks
+                .push(marked(held, book_age_us, Mark::Unpriced(NO_LIVE_BOOK)));
             continue;
         };
         let Ok(closing) = plan_exit(&held.position, &legs, card) else {
             outcome.counts.unpriced += 1;
+            outcome
+                .marks
+                .push(marked(held, book_age_us, Mark::Unpriced(NO_CLOSING_FILL)));
             continue;
         };
         let forced = match scope {
@@ -100,12 +163,33 @@ pub(crate) fn monitor(
         };
         let Some(policy) = per_unit.exit(policy, held.position.quantity) else {
             outcome.counts.unpriced += 1;
+            outcome
+                .marks
+                .push(marked(held, book_age_us, Mark::Unpriced(NO_THRESHOLD)));
             continue;
         };
         let Ok(economics) = evaluate_exit(&held.position, &closing, &policy, forced) else {
             outcome.counts.unpriced += 1;
+            outcome
+                .marks
+                .push(marked(held, book_age_us, Mark::Unpriced(NO_EXIT_MATHS)));
             continue;
         };
+        outcome.marks.push(marked(
+            held,
+            book_age_us,
+            Mark::Priced(Priced {
+                net_pnl: economics.net_pnl,
+                realisable_net: economics.realisable_net,
+                floor_net: economics.floor_net,
+                remaining_edge: economics.remaining_edge,
+                closing_credit: economics.closing_credit,
+                exit_charge_estimate: economics.exit_charge_estimate,
+                profit_target: economics.profit_target,
+                convergence_threshold: economics.convergence_threshold,
+                minimum_exit_net: policy.minimum_exit_net,
+            }),
+        ));
         let Some(reason) = economics.reason else {
             continue;
         };

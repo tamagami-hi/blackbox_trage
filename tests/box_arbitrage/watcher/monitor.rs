@@ -30,6 +30,8 @@ fn held(
         expiring: false,
         expires_today: false,
         stock_option: false,
+        mode: crate::box_arbitrage::execution::records::Mode::Paper,
+        opened_at_ms: 1_790_000_000_000,
     }
 }
 
@@ -247,4 +249,107 @@ fn a_session_end_carry_closes_only_the_box_that_expires_today() {
     assert_eq!(outcome.signals.len(), 1);
     assert_eq!(outcome.signals[0].intent.as_ref(), "2026-09-23-000002");
     assert_eq!(outcome.signals[0].reason.label(), "DRAIN");
+}
+
+#[test]
+fn a_box_that_signals_no_exit_is_still_marked_to_the_market() {
+    let snapshot = snapshot_with(5, 500, &box_ladder);
+    let settings = config(ScanBand::Two, true, 1_200);
+    let positions = vec![held(&snapshot, 100_000)];
+
+    let outcome = monitor(
+        &snapshot,
+        &positions,
+        &settings.exit,
+        &settings.per_unit,
+        &DHAN_NSE_OPTIONS,
+        DrainScope::Nothing,
+    );
+
+    assert!(
+        outcome.signals.is_empty(),
+        "a box deep in the red on its charges signals nothing"
+    );
+    assert_eq!(
+        outcome.marks.len(),
+        1,
+        "every open box is marked every pass, whether or not it wants to exit"
+    );
+    let Mark::Priced(priced) = outcome.marks[0].mark else {
+        panic!("a live book prices the mark");
+    };
+    assert!(
+        priced.net_pnl < Money::ZERO,
+        "the unrealised figure is the loss it is carrying: {:?}",
+        priced.net_pnl
+    );
+    assert_eq!(outcome.marks[0].mode, Mode::Paper);
+    assert_eq!(outcome.marks[0].opened_at_ms, 1_790_000_000_000);
+    assert!(
+        priced.profit_target > priced.floor_net,
+        "the gap to the target is still open"
+    );
+}
+
+#[test]
+fn a_leg_with_no_live_book_is_marked_unpriced_rather_than_zero() {
+    let mut snapshot = snapshot_with(5, 500, &box_ladder);
+    let settings = config(ScanBand::Two, true, 1_200);
+    let positions = vec![held(&snapshot, 300)];
+    snapshot.contracts[positions[0].legs[2]].book_live = false;
+
+    let outcome = monitor(
+        &snapshot,
+        &positions,
+        &settings.exit,
+        &settings.per_unit,
+        &DHAN_NSE_OPTIONS,
+        DrainScope::Nothing,
+    );
+
+    assert_eq!(outcome.marks.len(), 1);
+    match outcome.marks[0].mark {
+        Mark::Unpriced(reason) => assert_eq!(reason, "a leg's book is not live on this pass"),
+        Mark::Priced(_) => panic!("a box with a dead leg must not carry a figure"),
+    }
+}
+
+#[test]
+fn a_mark_carries_the_age_of_its_oldest_leg() {
+    let mut snapshot = snapshot_with(5, 500, &box_ladder);
+    let settings = config(ScanBand::Two, true, 1_200);
+    let positions = vec![held(&snapshot, 300)];
+    snapshot.captured_us = 5_000_000;
+    snapshot.contracts[positions[0].legs[0]].observed_us = Some(4_000_000);
+    snapshot.contracts[positions[0].legs[1]].observed_us = Some(1_500_000);
+    snapshot.contracts[positions[0].legs[2]].observed_us = Some(4_500_000);
+    snapshot.contracts[positions[0].legs[3]].observed_us = Some(4_900_000);
+
+    let outcome = monitor(
+        &snapshot,
+        &positions,
+        &settings.exit,
+        &settings.per_unit,
+        &DHAN_NSE_OPTIONS,
+        DrainScope::Nothing,
+    );
+    assert_eq!(
+        outcome.marks[0].book_age_us,
+        Some(3_500_000),
+        "the oldest leg decides the age, not the newest"
+    );
+
+    snapshot.contracts[positions[0].legs[3]].observed_us = None;
+    let unseen = monitor(
+        &snapshot,
+        &positions,
+        &settings.exit,
+        &settings.per_unit,
+        &DHAN_NSE_OPTIONS,
+        DrainScope::Nothing,
+    );
+    assert_eq!(
+        unseen.marks[0].book_age_us, None,
+        "a leg never observed leaves the age unknown rather than young"
+    );
 }

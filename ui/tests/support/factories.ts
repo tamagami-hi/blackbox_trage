@@ -1,9 +1,11 @@
 import type {
+  BoxMarkView,
   CatalogView,
   CollectorView,
   EngineEvent,
   EvaluationView,
   ExecutionView,
+  MarksView,
   ModeDay,
   ModeView,
   OpportunitiesView,
@@ -132,6 +134,37 @@ export function profilesView(
   };
 }
 
+export function boxMark(overrides: Partial<BoxMarkView> = {}): BoxMarkView {
+  return {
+    intent: "2026-09-24-000001",
+    mode: "paper",
+    opened_at_ms: 1_790_000_000_000,
+    held_ms: 60_000,
+    book_age_ms: 120,
+    net_pnl: "1288.50",
+    realisable_net: "1188.50",
+    remaining_edge: "420.00",
+    closing_credit: "49600.00",
+    exit_charge_estimate: "235.18",
+    profit_target: "900.00",
+    gap_to_target: "-288.50",
+    convergence_threshold: "320.00",
+    minimum_exit_net: "100.00",
+    unpriced_reason: null,
+    ...overrides,
+  };
+}
+
+export function marksView(overrides: Partial<MarksView> = {}): MarksView {
+  return {
+    priced: 0,
+    unpriced: 0,
+    unrealised: { paper: "0.00", live: "0.00" },
+    rows: [],
+    ...overrides,
+  };
+}
+
 export function watcherView(overrides: Partial<WatcherView> = {}): WatcherView {
   return {
     configured: false,
@@ -204,6 +237,7 @@ export function watcherView(overrides: Partial<WatcherView> = {}): WatcherView {
     budget_realised_losses: "0.00",
     proposals_detail: [],
     exits_detail: [],
+    marks: marksView(),
     ...overrides,
   };
 }

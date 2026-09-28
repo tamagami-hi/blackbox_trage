@@ -1,20 +1,60 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { Panel } from "../../components/Panel";
 import { formatClock, formatMillis } from "../../components/Value";
-import type { TradeCycle } from "../../types/api";
+import type { BoxMarkView, TradeCycle } from "../../types/api";
 import { CycleDetail } from "./CycleDetail";
 import { failure, group, heldMs } from "./tally";
 import { ModeBadge, modeOf } from "../../components/Mode";
 import { newestFirst } from "./newest";
+import { useEngine, useFeedStale } from "../../stores/engine";
+import { staleNote } from "./Running";
 
 function latestActivity(cycle: TradeCycle): number {
   return cycle.closed_at_ms ?? cycle.established_at_ms ?? cycle.opened_at_ms;
 }
 
+interface Live {
+  marks: BoxMarkView[];
+  stale: boolean;
+  ageMs: number | null;
+}
+
 interface Column {
   heading: string;
   numeric?: boolean;
-  cell: (cycle: TradeCycle) => ReactNode;
+  cell: (cycle: TradeCycle, live: Live) => ReactNode;
+}
+
+const NO_LIVE: Live = { marks: [], stale: false, ageMs: null };
+
+function markOf(live: Live, intent: string): BoxMarkView | null {
+  return live.marks.find((mark) => mark.intent === intent) ?? null;
+}
+
+function LiveCell({
+  live,
+  cycle,
+  render,
+}: {
+  live: Live;
+  cycle: TradeCycle;
+  render: (mark: BoxMarkView) => ReactNode;
+}) {
+  const mark = markOf(live, cycle.intent);
+  if (mark === null) {
+    return <span className="live-unpriced">P&amp;L when flat</span>;
+  }
+  if (mark.unpriced_reason !== null) {
+    return <span className="live-unpriced">{mark.unpriced_reason}</span>;
+  }
+  return (
+    <span className={live.stale ? "live-cell--stale" : undefined}>
+      {render(mark)}
+      {live.stale ? (
+        <span className="live-gap">{staleNote(live.stale, live.ageMs)}</span>
+      ) : null}
+    </span>
+  );
 }
 
 function StatePill({ cycle }: { cycle: TradeCycle }) {
@@ -59,10 +99,12 @@ function Row({
   cycle,
   columns,
   marker,
+  live,
 }: {
   cycle: TradeCycle;
   columns: Column[];
   marker: string;
+  live: Live;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -80,7 +122,7 @@ function Row({
         </td>
         {columns.map((column) => (
           <td key={column.heading} className={column.numeric ? "num" : undefined}>
-            {column.cell(cycle)}
+            {column.cell(cycle, live)}
           </td>
         ))}
       </tr>
@@ -102,6 +144,8 @@ function CycleTable({
   cycles,
   columns,
   marker = "",
+  live = NO_LIVE,
+  aside,
 }: {
   title: string;
   tone: "telemetry" | "ledger" | "control";
@@ -109,13 +153,20 @@ function CycleTable({
   cycles: TradeCycle[];
   columns: Column[];
   marker?: string;
+  live?: Live;
+  aside?: ReactNode;
 }) {
   return (
     <Panel
       title={title}
       span={12}
       tone={tone}
-      aside={<span className="muted">{cycles.length}</span>}
+      aside={
+        <span className="muted">
+          {cycles.length}
+          {aside}
+        </span>
+      }
     >
       {cycles.length === 0 ? (
         <p className="muted">{empty}</p>
@@ -134,7 +185,13 @@ function CycleTable({
             </thead>
             <tbody>
               {newestFirst(cycles, latestActivity).map((cycle) => (
-                <Row key={cycle.intent} cycle={cycle} columns={columns} marker={marker} />
+                <Row
+                  key={cycle.intent}
+                  cycle={cycle}
+                  columns={columns}
+                  marker={marker}
+                  live={live}
+                />
               ))}
             </tbody>
           </table>
@@ -149,13 +206,60 @@ const OPEN_COLUMNS: Column[] = [
   { heading: "box", cell: (cycle) => <Box cycle={cycle} /> },
   { heading: "state", cell: (cycle) => <StatePill cycle={cycle} /> },
   { heading: "margin", numeric: true, cell: (cycle) => cycle.margin },
-  { heading: "gross edge", numeric: true, cell: (cycle) => cycle.gross_edge },
   {
     heading: "expected net",
     numeric: true,
     cell: (cycle) => <Net value={cycle.expected_net} empty="—" />,
   },
-  { heading: "established", cell: (cycle) => clock(cycle.established_at_ms) },
+  {
+    heading: "live P&L",
+    numeric: true,
+    cell: (cycle, live) => (
+      <LiveCell
+        live={live}
+        cycle={cycle}
+        render={(mark) => (
+          <>
+            <span className={`box-net ${pnlClass(mark.net_pnl)}`}>{mark.net_pnl}</span>
+            <span className="live-gap">realisable {mark.realisable_net}</span>
+          </>
+        )}
+      />
+    ),
+  },
+  {
+    heading: "to target",
+    numeric: true,
+    cell: (cycle, live) => (
+      <LiveCell
+        live={live}
+        cycle={cycle}
+        render={(mark) => (
+          <>
+            {mark.gap_to_target}
+            <span className="live-gap">edge left {mark.remaining_edge}</span>
+          </>
+        )}
+      />
+    ),
+  },
+  {
+    heading: "held",
+    cell: (cycle, live) => (
+      <LiveCell
+        live={live}
+        cycle={cycle}
+        render={(mark) => (
+          <>
+            {formatMillis(mark.held_ms)}
+            <span className="live-gap">
+              book {mark.book_age_ms === null ? "age unknown" : `${mark.book_age_ms} ms`}
+            </span>
+          </>
+        )}
+      />
+    ),
+  },
 ];
 
 const COMPLETED_COLUMNS: Column[] = [
@@ -196,6 +300,9 @@ const FAILED_COLUMNS: Column[] = [
 ];
 
 export function OpenTrades({ cycles }: { cycles: TradeCycle[] }) {
+  const marks = useEngine((store) => store.snapshot?.watcher.marks.rows ?? null);
+  const { stale, ageMs } = useFeedStale();
+  const live: Live = { marks: marks ?? [], stale, ageMs };
   return (
     <CycleTable
       title="Open trades"
@@ -204,6 +311,8 @@ export function OpenTrades({ cycles }: { cycles: TradeCycle[] }) {
       cycles={cycles.filter((cycle) => group(cycle) === "open")}
       columns={OPEN_COLUMNS}
       marker="box-row--open"
+      live={live}
+      aside={marks === null ? null : ` · ${marks.length} marked this pass`}
     />
   );
 }

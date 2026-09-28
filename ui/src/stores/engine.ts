@@ -208,6 +208,17 @@ export function useSpectator(): boolean {
   return useEngine((store) => store.snapshot?.telegram.console_master === false);
 }
 
+export interface FeedAge {
+  stale: boolean;
+  ageMs: number | null;
+}
+
+export function useFeedStale(): FeedAge {
+  const ageMs = useEngine((store) => store.feedAgeMs);
+  const limit = useEngine((store) => store.feedSilenceLimitMs);
+  return { stale: ageMs !== null && limit !== null && ageMs > limit, ageMs };
+}
+
 export const resetEngine = () => {
   frontendWindow = [];
   useEngine.setState({ ...INITIAL });

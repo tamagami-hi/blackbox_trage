@@ -66,6 +66,8 @@ impl Watcher {
                     expiring,
                     expires_today,
                     stock_option: held.stock_option,
+                    mode: held.mode,
+                    opened_at_ms: held.opened_at_ms,
                 });
             }
         }

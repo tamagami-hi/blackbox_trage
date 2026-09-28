@@ -11,6 +11,7 @@ pub(crate) mod snapshot;
 pub(crate) mod telegram;
 pub(crate) mod telemetry;
 pub(crate) mod views;
+pub(crate) mod watcher_views;
 
 pub(crate) use profile_views::*;
 pub(crate) use snapshot::Snapshot;

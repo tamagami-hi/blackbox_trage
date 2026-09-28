@@ -328,6 +328,7 @@ impl Watcher {
 
         outcome.newest_update_age_us = self.stats.newest_update_age_us;
         outcome.exits = exits.signals;
+        outcome.marks = exits.marks;
         outcome.settling = self.config.shares.map_or_else(Vec::new, |shares| {
             self.unconfirmed
                 .assess(snapshot, &exposure.unconfirmed, shares)

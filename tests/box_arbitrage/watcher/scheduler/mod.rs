@@ -367,6 +367,7 @@ fn held_at(
         expiry_day: None,
         stock_option: false,
         opened_at_ms: 0,
+        mode: crate::box_arbitrage::execution::records::Mode::Paper,
     }
 }
 

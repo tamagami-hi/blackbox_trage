@@ -296,6 +296,7 @@ pub(crate) struct HeldPosition {
     pub(crate) expiry_day: Option<i64>,
     pub(crate) stock_option: bool,
     pub(crate) opened_at_ms: i64,
+    pub(crate) mode: super::records::Mode,
 }
 
 #[derive(Clone, Debug, Default)]

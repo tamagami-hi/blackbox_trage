@@ -6,6 +6,7 @@ import { MODES, ModeBadge, ModeSplit, modeOf } from "../../components/Mode";
 import type { DayLedger, MissedView, ModeTotals, Realised, TradeDay } from "../../types/api";
 import { percent, tally } from "./tally";
 import { BudgetLedger } from "../panels/BudgetLedger";
+import { RunningTotals } from "./Running";
 import { newestFirst } from "./newest";
 
 function Missed({ missed, today }: { missed: MissedView; today: boolean }) {
@@ -209,6 +210,9 @@ export function ProfitAndLoss({ read }: { read: TradeDay }) {
   const allTime = read.all_time;
   return (
     <Panel title="Profit and loss" span={6} tone="ledger">
+      <Group label="Running today: realised, unrealised and their sum">
+        <RunningTotals />
+      </Group>
       <Group label={`Realised on ${read.day}`}>
         <ModeSplit render={(mode) => <Facts tight rows={realisedRows(read.realised[mode])} />} />
       </Group>

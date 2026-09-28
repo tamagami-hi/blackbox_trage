@@ -107,6 +107,7 @@ fn position_of(held: &BoxRecord) -> Option<HeldPosition> {
         expiry_day: crate::market::clock::day_number_of(&held.entry.expiry).ok(),
         stock_option: held.entry.stock_option,
         opened_at_ms: held.opened_at_ms,
+        mode: held.entry.mode,
     })
 }
 

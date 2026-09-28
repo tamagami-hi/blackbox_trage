@@ -20,6 +20,36 @@ export interface ExitSignalView {
   remaining_edge: string;
 }
 
+export interface BoxMarkView {
+  intent: string;
+  mode: string;
+  opened_at_ms: number;
+  held_ms: number;
+  book_age_ms: number | null;
+  net_pnl: string | null;
+  realisable_net: string | null;
+  remaining_edge: string | null;
+  closing_credit: string | null;
+  exit_charge_estimate: string | null;
+  profit_target: string | null;
+  gap_to_target: string | null;
+  convergence_threshold: string | null;
+  minimum_exit_net: string | null;
+  unpriced_reason: string | null;
+}
+
+export interface UnrealisedView {
+  paper: string | null;
+  live: string | null;
+}
+
+export interface MarksView {
+  priced: number;
+  unpriced: number;
+  unrealised: UnrealisedView;
+  rows: BoxMarkView[];
+}
+
 export interface WatcherView {
   configured: boolean;
   unconfigured_reason: string | null;
@@ -91,6 +121,7 @@ export interface WatcherView {
   budget_realised_losses: string | null;
   proposals_detail: ProposalView[];
   exits_detail: ExitSignalView[];
+  marks: MarksView;
 }
 
 export interface EvaluationView {

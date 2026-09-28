@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::monitor::ExitSignal;
+use super::monitor::{BoxMark, ExitSignal};
 use super::pending::Settling;
 use crate::box_arbitrage::execution::orders::Pricing;
 use crate::box_arbitrage::margin::admission::Blocked;
@@ -134,6 +134,7 @@ pub(crate) struct Evaluation {
     pub(crate) duplication: DuplicationCounts,
     pub(crate) reserved_this_pass: Money,
     pub(crate) exits: Vec<ExitSignal>,
+    pub(crate) marks: Vec<BoxMark>,
     pub(crate) settling: Vec<Settling>,
     pub(crate) missed: Vec<MissedBox>,
     pub(crate) detected: Vec<Detection>,

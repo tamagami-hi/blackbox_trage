@@ -1,0 +1,42 @@
+.live-figures--stale .facts dd,
+.live-cell--stale {
+  color: var(--stale);
+  opacity: 0.65;
+}
+
+.live-cell--stale .box-net {
+  color: inherit;
+}
+
+.live-unpriced {
+  color: var(--dim);
+  font-size: var(--fs-micro);
+}
+
+.live-gap {
+  display: block;
+  color: var(--dim);
+  font-size: var(--fs-micro);
+}
+
+.live-exit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.live-exit-reason {
+  color: var(--dim);
+  font-size: var(--fs-micro);
+  flex-basis: 100%;
+  text-align: right;
+}
+
+.live-exit-confirm {
+  color: var(--live);
+  font-size: var(--fs-micro);
+  flex-basis: 100%;
+  text-align: right;
+}

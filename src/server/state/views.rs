@@ -1,5 +1,9 @@
 use serde::Serialize;
 
+pub(crate) use super::watcher_views::{
+    EvaluationView, ExitSignalView, MarksView, ProposalView, WatcherView,
+};
+
 use crate::box_arbitrage::universe::Catalog;
 use crate::dhan::instruments::{MAX_CONNECTIONS, MAX_PER_CONNECTION};
 use crate::market::session::MarketState;
@@ -118,129 +122,6 @@ impl StalenessView {
             .oldest_at_ms
             .map(|at| now_ms.saturating_sub(at).max(0) as u64);
     }
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub(crate) struct ProposalView {
-    pub(crate) box_id: String,
-    pub(crate) direction: &'static str,
-    pub(crate) quantity: u32,
-    pub(crate) gross_edge: String,
-    pub(crate) expected_net: String,
-    pub(crate) entry_charges: String,
-    pub(crate) exit_charge_estimate: String,
-    pub(crate) levels_used: Vec<usize>,
-    pub(crate) contract_ids: Vec<i32>,
-    pub(crate) margin_required: String,
-    pub(crate) rate_card_version: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub(crate) struct ExitSignalView {
-    pub(crate) intent: String,
-    pub(crate) reason: &'static str,
-    pub(crate) net_pnl: String,
-    pub(crate) realisable_net: String,
-    pub(crate) remaining_edge: String,
-}
-
-#[derive(Clone, Debug, Default, Serialize)]
-pub(crate) struct WatcherView {
-    pub(crate) configured: bool,
-    pub(crate) unconfigured_reason: Option<String>,
-    pub(crate) authorising_arm: &'static str,
-    pub(crate) heartbeat_ms: u64,
-    pub(crate) evaluations: u64,
-    pub(crate) coalesced: u64,
-    pub(crate) heartbeats: u64,
-    pub(crate) last_sequence: u64,
-    pub(crate) last_scan_us: u64,
-    pub(crate) newest_update_age_us: Option<u64>,
-    pub(crate) proposals: usize,
-    pub(crate) touch_evaluated: usize,
-    pub(crate) touch_qualified: usize,
-    pub(crate) touch_unpriced: usize,
-    pub(crate) touch_best_net: Option<String>,
-    pub(crate) depth_evaluated: usize,
-    pub(crate) depth_qualified: usize,
-    pub(crate) depth_unpriced: usize,
-    pub(crate) depth_best_net: Option<String>,
-    pub(crate) open_boxes: usize,
-    pub(crate) exit_signals: usize,
-    pub(crate) generation: u32,
-    pub(crate) admitted: usize,
-    pub(crate) margin_unknown: usize,
-    pub(crate) margin_pending: usize,
-    pub(crate) insufficient_headroom: usize,
-    pub(crate) entries_stopped: bool,
-    pub(crate) entries_stopped_reason: Option<&'static str>,
-    pub(crate) skipped_stopped: u64,
-    pub(crate) entries_drained: u64,
-    pub(crate) run_state: &'static str,
-    pub(crate) run_state_detail: Option<&'static str>,
-    pub(crate) margin_keys: usize,
-    pub(crate) margin_measured: usize,
-    pub(crate) margin_stale: usize,
-    pub(crate) margin_failed: usize,
-    pub(crate) margin_unmeasured: usize,
-    pub(crate) margin_oldest_ms: Option<i64>,
-    pub(crate) margin_last_failure: Option<String>,
-    pub(crate) committed_reservations: usize,
-    pub(crate) base_budget: String,
-    pub(crate) effective_budget: String,
-    pub(crate) authoritative_budget: Option<String>,
-    pub(crate) committed_margin: Option<String>,
-    pub(crate) reserved_this_pass: String,
-    pub(crate) in_flight_entries: usize,
-    pub(crate) in_flight_exits: usize,
-    pub(crate) in_flight_unwinds: usize,
-    pub(crate) in_flight_margin: Option<String>,
-    pub(crate) duplicate_in_flight: usize,
-    pub(crate) duplicate_underlying_held: usize,
-    pub(crate) duplicate_refuted: usize,
-    pub(crate) exits_held: usize,
-    pub(crate) exits_refuted: usize,
-    pub(crate) depth_thinned: usize,
-    pub(crate) depth_pad_percent: u32,
-    pub(crate) minimum_hold_ms: i64,
-    pub(crate) exits_waiting_hold: usize,
-    pub(crate) exits_deferred_by_hold: usize,
-    pub(crate) commands_dropped: u64,
-    pub(crate) past_close_by: bool,
-    pub(crate) held_overnight: usize,
-    pub(crate) expiring_open: usize,
-    pub(crate) entries_after_close_by: u64,
-    pub(crate) revision: Option<u64>,
-    pub(crate) budget_since_ms: Option<i64>,
-    pub(crate) budget_realised_gains: Option<String>,
-    pub(crate) budget_realised_losses: Option<String>,
-    pub(crate) proposals_detail: Vec<ProposalView>,
-    pub(crate) exits_detail: Vec<ExitSignalView>,
-}
-
-#[derive(Clone, Copy, Debug, Default, Serialize)]
-pub(crate) struct EvaluationView {
-    pub(crate) captures: u64,
-    pub(crate) deferred_captures: u64,
-    pub(crate) full_copies: u64,
-    pub(crate) buffer_allocations: u64,
-    pub(crate) buffer_reclamations: u64,
-    pub(crate) idle_buffers: usize,
-    pub(crate) sequence: u64,
-    pub(crate) copied_contracts: usize,
-    pub(crate) tracked_contracts: usize,
-    pub(crate) capture_us: u64,
-    pub(crate) newest_update_age_us: Option<u64>,
-    pub(crate) frame_interval_p50_us: Option<u64>,
-    pub(crate) band: &'static str,
-    pub(crate) selector_rebuilds: u64,
-    pub(crate) recentres: u64,
-    pub(crate) eligible_underlyings: usize,
-    pub(crate) incomplete_windows: usize,
-    pub(crate) unpriced_underlyings: usize,
-    pub(crate) pairs: usize,
-    pub(crate) eligible_strikes: usize,
-    pub(crate) excluded_strikes: usize,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize)]

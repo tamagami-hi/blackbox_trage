@@ -13,7 +13,8 @@ use crate::dhan::instruments::MAX_PER_CONNECTION;
 
 use super::opportunities::{self, OpportunitiesView};
 use super::views::{
-    EventKind, ExitSignalView, MarketDataView, Phase, PostbackOutcome, ProposalView, WatcherView,
+    EventKind, ExitSignalView, MarketDataView, MarksView, Phase, PostbackOutcome, ProposalView,
+    WatcherView,
 };
 use super::{EngineState, PUBLISHED_PROPOSALS, rupee_string, truncate};
 
@@ -147,6 +148,7 @@ impl EngineState {
             })
             .collect();
         let signalled = outcome.signalled_us.clone();
+        let marks = outcome.marks.clone();
         let first_seen = self
             .missed
             .lock()
@@ -263,6 +265,7 @@ impl EngineState {
                     .map(|ledger| format_rupees(ledger.realised_losses)),
                 proposals_detail: proposals_detail.clone(),
                 exits_detail: exits_detail.clone(),
+                marks: MarksView::of(&marks, now),
             };
         });
     }
