@@ -89,6 +89,8 @@ pub(crate) fn run() -> Result<()> {
                 stale_ms: None,
                 lots: config.lot_multiplier,
                 pad_percent: bench_margin_settings().pad_percent,
+                held: &[],
+                hold_ms: None,
             },
             committed: &reservations,
             budget: &budget,

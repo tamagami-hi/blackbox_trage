@@ -77,6 +77,7 @@ export interface WatcherView {
   margin_unknown: number;
   margin_pending: number;
   insufficient_headroom: number;
+  exact_above_headroom: number;
   entries_stopped: boolean;
   entries_stopped_reason: string | null;
   skipped_stopped: number;

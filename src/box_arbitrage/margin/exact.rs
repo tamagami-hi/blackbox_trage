@@ -10,9 +10,10 @@ use super::confirm::{
 };
 use crate::box_arbitrage::execution::line::Ticketed;
 use crate::box_arbitrage::execution::orders::{
-    Command, EntryOrder, ExitOrder, MarginHold, MarginRefusal,
+    Command, EntryOrder, ExitOrder, MarginHeld, MarginHold, MarginRefusal,
 };
 use crate::box_arbitrage::execution::records::MarginBasis;
+use crate::box_arbitrage::margin::table::BoxKey;
 use crate::box_arbitrage::strategy::box_math::{BOX_LEGS, Forced};
 use crate::common::money::Money;
 use crate::dhan::dhan_oauth::cached_credentials;
@@ -189,9 +190,22 @@ pub(crate) fn settle(mut order: EntryOrder, exact: &Exact) -> Command {
         && *amount > headroom
     {
         return Command::MarginRefused(Box::new(MarginRefusal {
-            box_key: order.proposal.identity.box_key,
+            box_key: order.proposal.identity.box_key.clone(),
             exact: *amount,
             headroom,
+            held: MarginHeld {
+                key: BoxKey {
+                    symbol: Arc::from(order.proposal.identity.symbol.as_str()),
+                    expiry: Arc::from(order.proposal.identity.expiry.as_str()),
+                    lower_strike_units: order.proposal.identity.lower_strike_units,
+                    upper_strike_units: order.proposal.identity.upper_strike_units,
+                    direction: order.proposal.direction,
+                    product: order.execution.product,
+                },
+                quantity_units: order.proposal.quantity.units(),
+                exact: *amount,
+                at_ms: now_millis(),
+            },
         }));
     }
     order.margin = MarginHold {

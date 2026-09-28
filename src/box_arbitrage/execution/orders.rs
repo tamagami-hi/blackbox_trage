@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use super::records::MarginBasis;
 use crate::box_arbitrage::margin::admission::Reservations;
+use crate::box_arbitrage::margin::table::BoxKey;
 use crate::box_arbitrage::strategy::box_math::{
     BOX_LEGS, ClosingLeg, Direction, EntryBudgets, EntryEconomics, ExitPolicy, ExitReason, Forced,
     LegQuote, OpenBox, Role,
@@ -39,6 +40,25 @@ pub(crate) struct MarginRefusal {
     pub(crate) box_key: String,
     pub(crate) exact: Money,
     pub(crate) headroom: Money,
+    pub(crate) held: MarginHeld,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct MarginHeld {
+    pub(crate) key: BoxKey,
+    pub(crate) quantity_units: u32,
+    pub(crate) exact: Money,
+    pub(crate) at_ms: i64,
+}
+
+impl MarginHeld {
+    pub(crate) fn names(&self, key: &BoxKey, quantity_units: u32) -> bool {
+        self.quantity_units == quantity_units && self.key == *key
+    }
+
+    pub(crate) fn fresh(&self, now_ms: i64, hold_ms: Option<i64>) -> bool {
+        hold_ms.is_none_or(|every| now_ms.saturating_sub(self.at_ms) < every)
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -326,6 +346,7 @@ pub(crate) struct Exposure {
     pub(crate) live_held: Option<Money>,
     pub(crate) reservations: Arc<Reservations>,
     pub(crate) refuted: Vec<Refutation>,
+    pub(crate) margin_held: Vec<MarginHeld>,
 }
 
 impl Exposure {

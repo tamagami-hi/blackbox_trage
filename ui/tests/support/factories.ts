@@ -193,6 +193,7 @@ export function watcherView(overrides: Partial<WatcherView> = {}): WatcherView {
     margin_unknown: 0,
     margin_pending: 0,
     insufficient_headroom: 0,
+    exact_above_headroom: 0,
     entries_stopped: false,
     entries_stopped_reason: null,
     skipped_stopped: 0,

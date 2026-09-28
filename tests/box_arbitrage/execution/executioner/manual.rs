@@ -144,3 +144,81 @@ async fn a_request_is_refused_while_the_engine_is_stopped() {
     assert_eq!(stats.exits_requested, 0);
     drop(bench.scratch);
 }
+
+#[tokio::test]
+async fn a_box_refused_on_exact_margin_is_published_so_admission_can_block_it() {
+    use crate::box_arbitrage::execution::orders::{MarginHeld, MarginRefusal};
+    use crate::box_arbitrage::margin::table::BoxKey;
+    use crate::box_arbitrage::strategy::box_math::Direction;
+    use crate::common::money::Money;
+    use crate::control::profiles::ProductKind;
+
+    let mut bench = bench().await;
+    let held = |lower: i64, exact_rupees: i64, at_ms: i64| MarginHeld {
+        key: BoxKey {
+            symbol: Arc::from("NYKAA"),
+            expiry: Arc::from("2026-09-29"),
+            lower_strike_units: lower,
+            upper_strike_units: lower + 5_000_000,
+            direction: Direction::Short,
+            product: ProductKind::Margin,
+        },
+        quantity_units: 1_200,
+        exact: Money::from_rupees(exact_rupees),
+        at_ms,
+    };
+
+    for (at, exact) in [(325_000_000, 250_450), (330_000_000, 251_000)] {
+        bench
+            .executioner
+            .accept(Command::MarginRefused(Box::new(MarginRefusal {
+                box_key: format!("NYKAA|{at}"),
+                exact: Money::from_rupees(exact),
+                headroom: Money::from_rupees(132_900),
+                held: held(at, exact, 1_000),
+            })))
+            .await;
+    }
+
+    let exposure = bench.exposure.borrow_and_update().clone();
+    assert_eq!(
+        exposure.margin_held.len(),
+        2,
+        "each refused box is carried to the watcher"
+    );
+    assert_eq!(
+        bench
+            .executioner
+            .report()
+            .stats
+            .entries_refused_exact_margin,
+        2
+    );
+
+    bench
+        .executioner
+        .accept(Command::MarginRefused(Box::new(MarginRefusal {
+            box_key: "NYKAA|325000000".to_owned(),
+            exact: Money::from_rupees(261_029),
+            headroom: Money::from_rupees(132_900),
+            held: held(325_000_000, 261_029, 9_000),
+        })))
+        .await;
+
+    let exposure = bench.exposure.borrow_and_update().clone();
+    assert_eq!(
+        exposure.margin_held.len(),
+        2,
+        "a second refusal of the same box at the same quantity replaces the first"
+    );
+    assert_eq!(
+        exposure
+            .margin_held
+            .iter()
+            .find(|entry| entry.key.lower_strike_units == 325_000_000)
+            .map(|entry| (entry.exact, entry.at_ms)),
+        Some((Money::from_rupees(261_029), 9_000)),
+        "the newest measurement is the one admission reads"
+    );
+    drop(bench.scratch);
+}

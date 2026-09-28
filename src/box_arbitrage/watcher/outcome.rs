@@ -105,6 +105,7 @@ pub(crate) struct AdmissionCounts {
     pub(crate) margin_unknown: usize,
     pub(crate) margin_pending: usize,
     pub(crate) insufficient_headroom: usize,
+    pub(crate) exact_above_headroom: usize,
     pub(crate) no_authoritative_budget: usize,
     pub(crate) entries_stopped: bool,
 }
@@ -115,6 +116,7 @@ impl AdmissionCounts {
             Blocked::MarginUnknown => self.margin_unknown += 1,
             Blocked::MarginPending => self.margin_pending += 1,
             Blocked::InsufficientHeadroom => self.insufficient_headroom += 1,
+            Blocked::ExactAboveHeadroom => self.exact_above_headroom += 1,
             Blocked::NoAuthoritativeBudget => self.no_authoritative_budget += 1,
         }
         if blocked.stops_all_entries() {

@@ -33,6 +33,10 @@ pub(crate) fn stale_after(refresh_seconds: u32) -> Option<i64> {
     (refresh_seconds > 0).then(|| i64::from(refresh_seconds) * 1_000 * STALE_REFRESHES)
 }
 
+pub(crate) fn hold_after(refresh_seconds: u32) -> Option<i64> {
+    (refresh_seconds > 0).then(|| i64::from(refresh_seconds) * 1_000)
+}
+
 #[derive(Debug)]
 pub(crate) struct Watcher {
     config: WatcherConfig,
@@ -230,6 +234,8 @@ impl Watcher {
                         stale_ms,
                         lots: self.config.lot_multiplier,
                         pad_percent: self.margin_settings.pad_percent,
+                        held: &exposure.margin_held,
+                        hold_ms: hold_after(self.margin_settings.refresh_seconds),
                     },
                     committed: &committed,
                     budget: &self.budget,

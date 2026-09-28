@@ -239,6 +239,7 @@ pub(crate) struct Admission {
     pub(crate) reservations: Reservations,
     pub(crate) budget: Budget,
     pub(crate) in_flight: crate::box_arbitrage::execution::line::InFlight,
+    pub(crate) held: Vec<crate::box_arbitrage::execution::orders::MarginHeld>,
 }
 
 pub(crate) fn generous_budget() -> Budget {
@@ -266,6 +267,8 @@ impl Admission {
                 stale_ms: None,
                 lots: self.lots,
                 pad_percent: Some(100),
+                held: &self.held,
+                hold_ms: None,
             },
             committed: &self.reservations,
             budget: &self.budget,
@@ -281,6 +284,7 @@ pub(crate) fn empty_admission() -> Admission {
         reservations: Reservations::default(),
         budget: generous_budget(),
         in_flight: crate::box_arbitrage::execution::line::InFlight::default(),
+        held: Vec::new(),
     }
 }
 
@@ -338,6 +342,7 @@ pub(crate) fn primed_admission_with(
             None,
         ),
         in_flight: crate::box_arbitrage::execution::line::InFlight::default(),
+        held: Vec::new(),
     }
 }
 

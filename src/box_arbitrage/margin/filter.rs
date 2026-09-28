@@ -21,6 +21,7 @@ impl WindowGate {
         headroom: &Headroom,
         directions: &[Direction],
         product: ProductKind,
+        quantity_units: u32,
     ) -> Self {
         let mut verdicts = Vec::with_capacity(window.pairs.len() * directions.len());
         for &(lower, upper) in &window.pairs {
@@ -40,7 +41,7 @@ impl WindowGate {
                     low.strike_units,
                     high.strike_units,
                     *direction,
-                    admit(margin, headroom, &key),
+                    admit(margin, headroom, &key, quantity_units),
                 ));
             }
         }

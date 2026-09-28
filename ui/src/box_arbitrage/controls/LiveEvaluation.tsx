@@ -62,6 +62,10 @@ function Admission({ watcher }: { watcher: WatcherView }) {
           ["margin unknown", String(watcher.margin_unknown)],
           ["margin pending", String(watcher.margin_pending)],
           ["insufficient headroom", String(watcher.insufficient_headroom)],
+          [
+            "held: a measured exact margin over the headroom",
+            String(watcher.exact_above_headroom),
+          ],
           ["base budget", watcher.base_budget],
           ["effective budget", watcher.effective_budget],
           [

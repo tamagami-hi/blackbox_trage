@@ -10,7 +10,7 @@ use super::driver::Session;
 use super::fills::Trail;
 use super::journal::{Journal, Replay};
 use super::line::Ticketed;
-use super::orders::{Command, Exposure, Refused, Refutation};
+use super::orders::{Command, Exposure, MarginHeld, Refused, Refutation};
 use super::records::{Mode, Record};
 use super::recovery::{HeldBox, Recovery};
 pub(crate) use super::stats::{ExecutionReport, ExecutionStats};
@@ -48,6 +48,7 @@ pub(crate) struct Executioner {
     endings: BTreeMap<(String, usize), crate::box_arbitrage::execution::retry::Ending>,
     unpriced: Vec<(String, String)>,
     refuted: VecDeque<Refutation>,
+    margin_held: VecDeque<MarginHeld>,
     processed: u64,
     stats: ExecutionStats,
     faults: Vec<String>,
@@ -112,6 +113,7 @@ impl Executioner {
             endings: BTreeMap::new(),
             unpriced: Vec::new(),
             refuted: VecDeque::new(),
+            margin_held: VecDeque::new(),
             processed: 0,
             stats,
             faults: Vec::new(),
@@ -168,6 +170,7 @@ impl Executioner {
         }
         if let Command::MarginRefused(refusal) = &command {
             self.stats.entries_refused_exact_margin += 1;
+            self.hold_margin(refusal.held.clone());
             eprintln!(
                 "{} was refused before the executioner: its exact margin {} exceeds the {} of \
                  headroom it was admitted against",
@@ -215,6 +218,15 @@ impl Executioner {
             Command::MarginRefused(_) | Command::QuoteRefused(_) => Ok(()),
         };
         self.conclude(began, outcome);
+    }
+
+    fn hold_margin(&mut self, held: MarginHeld) {
+        self.margin_held
+            .retain(|kept| !kept.names(&held.key, held.quantity_units));
+        self.margin_held.push_back(held);
+        while self.margin_held.len() > REFUTATIONS_KEPT {
+            self.margin_held.pop_front();
+        }
     }
 
     pub(super) fn refute(&mut self, refutation: Refutation) {

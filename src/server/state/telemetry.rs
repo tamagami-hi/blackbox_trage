@@ -207,6 +207,7 @@ impl EngineState {
                 margin_unknown: stats.admission.margin_unknown,
                 margin_pending: stats.admission.margin_pending,
                 insufficient_headroom: stats.admission.insufficient_headroom,
+                exact_above_headroom: stats.admission.exact_above_headroom,
                 entries_stopped: stats.admission.entries_stopped || stats.live_needs_depth,
                 entries_stopped_reason: if stats.live_needs_depth {
                     Some(LIVE_NEEDS_DEPTH)

@@ -46,6 +46,8 @@ fn only_a_box_with_its_own_measured_affordable_key_reaches_the_watcher() {
         stale_ms: None,
         lots: 1,
         pad_percent: Some(100),
+        held: &[],
+        hold_ms: None,
     };
 
     let gate = WindowGate::of(
@@ -55,6 +57,7 @@ fn only_a_box_with_its_own_measured_affordable_key_reaches_the_watcher() {
         &headroom,
         &directions,
         ProductKind::Margin,
+        75,
     );
 
     assert_eq!(

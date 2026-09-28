@@ -122,8 +122,11 @@ pub(super) fn margin_sense(snapshot: &Snapshot) -> NodeView {
         (
             "filtered out",
             format!(
-                "{} over headroom, {} pending, {} unknown",
-                view.insufficient_headroom, view.margin_pending, view.margin_unknown
+                "{} over headroom, {} held by an exact figure over it, {} pending, {} unknown",
+                view.insufficient_headroom,
+                view.exact_above_headroom,
+                view.margin_pending,
+                view.margin_unknown
             ),
         ),
     ];

@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use super::budget::Budget;
 use super::table::{BoxKey, Lookup, MarginTable, required};
+use crate::box_arbitrage::execution::orders::MarginHeld;
 use crate::common::money::Money;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -11,6 +12,7 @@ pub(crate) enum Blocked {
     MarginPending,
     NoAuthoritativeBudget,
     InsufficientHeadroom,
+    ExactAboveHeadroom,
 }
 
 impl Blocked {
@@ -20,6 +22,7 @@ impl Blocked {
             Self::MarginPending => "margin_pending",
             Self::NoAuthoritativeBudget => "no_authoritative_budget",
             Self::InsufficientHeadroom => "insufficient_headroom",
+            Self::ExactAboveHeadroom => "exact_above_headroom",
         }
     }
 
@@ -100,12 +103,26 @@ pub(crate) struct MarginRead<'table> {
     pub(crate) stale_ms: Option<i64>,
     pub(crate) lots: u32,
     pub(crate) pad_percent: Option<u32>,
+    pub(crate) held: &'table [MarginHeld],
+    pub(crate) hold_ms: Option<i64>,
+}
+
+impl MarginRead<'_> {
+    fn held_exact(&self, key: &BoxKey, quantity_units: u32) -> Option<Money> {
+        self.held
+            .iter()
+            .filter(|held| held.names(key, quantity_units))
+            .filter(|held| held.fresh(self.now_ms, self.hold_ms))
+            .map(|held| held.exact)
+            .max()
+    }
 }
 
 pub(crate) fn admit(
     margin: &MarginRead,
     headroom: &Headroom,
     key: &BoxKey,
+    quantity_units: u32,
 ) -> Result<Money, Blocked> {
     let Some(remaining) = headroom.remaining() else {
         return Err(Blocked::NoAuthoritativeBudget);
@@ -113,13 +130,20 @@ pub(crate) fn admit(
     let Some(pad_percent) = margin.pad_percent else {
         return Err(Blocked::MarginUnknown);
     };
+    let held = margin.held_exact(key, quantity_units);
+    if let Some(exact) = held
+        && exact > remaining
+    {
+        return Err(Blocked::ExactAboveHeadroom);
+    }
     match margin.table.lookup(key, margin.now_ms, margin.stale_ms) {
         Lookup::Unknown => Err(Blocked::MarginUnknown),
         Lookup::Pending => Err(Blocked::MarginPending),
         Lookup::Known(per_lot) => {
-            let Some(needed) = required(per_lot, margin.lots, pad_percent) else {
+            let Some(estimate) = required(per_lot, margin.lots, pad_percent) else {
                 return Err(Blocked::MarginUnknown);
             };
+            let needed = held.map_or(estimate, |exact| estimate.max(exact));
             if needed > remaining {
                 Err(Blocked::InsufficientHeadroom)
             } else {

@@ -100,6 +100,7 @@ impl Executioner {
                 .try_fold(Money::ZERO, |held, record| held.add(record.reserved)),
             reservations: Arc::new(committed),
             refuted: self.refuted.iter().copied().collect(),
+            margin_held: self.margin_held.iter().cloned().collect(),
         };
         self.exposure.send_replace(Arc::new(exposure));
     }

@@ -74,6 +74,7 @@ pub(crate) fn evaluate(
             &headroom,
             &directions,
             config.product,
+            quantity.units(),
         );
 
         scratch.touch.clear();
