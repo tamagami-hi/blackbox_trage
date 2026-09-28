@@ -31,7 +31,8 @@ Documentation only. [README](2026-09-28/README.md) indexes the day.
 | [partial-entry-retry-and-loss-failsafe-plan.md](2026-09-28/partial-entry-retry-and-loss-failsafe-plan.md) | The operator's plan: retry while the box qualifies, rewind when it disappears, and a loss fail-safe. Not built; decisions listed. |
 | [paper-session-morning.md](2026-09-28/paper-session-morning.md) | The morning paper session: six boxes, Margin Sense blocked by expiry-eve margins, and what it proves. |
 | [order-prices-limit-average-and-dhan-quote.md](2026-09-28/order-prices-limit-average-and-dhan-quote.md) | LIMIT against AVERAGE, and Dhan's quote pricing every order. |
-| [live-trade-telemetry-and-manual-exit-plan.md](2026-09-28/live-trade-telemetry-and-manual-exit-plan.md) | Live marks, a live page and opportunity table, and a manual exit per open trade. Not built; decisions listed. |
+| [live-trade-telemetry-and-manual-exit-plan.md](2026-09-28/live-trade-telemetry-and-manual-exit-plan.md) | Live marks, a live page and opportunity table, and a manual exit per open trade. Decided 2026-09-28; not yet built. |
+| [implementation-prompt-live-telemetry-and-manual-exit.md](2026-09-28/implementation-prompt-live-telemetry-and-manual-exit.md) | The build brief for that plan, for the implementing agent. |
 
 ## reports/ — dated findings
 

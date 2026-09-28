@@ -1,14 +1,19 @@
 # A live Trade Telemetry page and a manual exit per open trade — as built and plan, 2026-09-28
 
-**Status:** documented for the build that follows; nothing is built. The operator's request of
-2026-09-28:
+**Status:** decided by the operator on 2026-09-28 (§3) and ready to build; nothing is built yet.
+The build brief for the implementing agent is
+[implementation-prompt-live-telemetry-and-manual-exit.md](implementation-prompt-live-telemetry-and-manual-exit.md).
+
+The operator's request:
 - the Trade Telemetry page streams with the market, with nothing stuck: running net P&L, the
   open trades with live P&L, and every other metric;
 - the opportunity table holds exactly the boxes qualifying now, each row appearing as it
-  qualifies and leaving as it disappears, live rather than on the next value change;
+  qualifies and leaving as it disappears, live rather than on the next value change, and with no
+  session history (the completed trades table already records what traded);
+- newest rows at the top of the completed trades table and of every other table;
 - a manual exit button on each open trade.
 
-## 1. As built (source at `1e4ba98`, algo_engine `0.1.1-dev.329`)
+## 1. As built (source at `4209b0f`; algo_engine runs `0.1.1-dev.329`, built from `16a9c5a`)
 
 **The stream.** `/api/stream` sends the whole engine snapshot as server-sent events at most every
 250 ms (`BLACKBOX_PUBLISH_INTERVAL_MS`, `server/http/mod.rs:42`). Each frame carries `sequence`,
@@ -36,82 +41,125 @@ one row per underlying and expiry, with a best box, a detection count and first 
 - When Margin Sense leaves no headroom, the watcher evaluates nothing, so nothing can qualify.
   On 2026-09-28 at 09:37 an open YESBANK box held ₹1,87,999.50 of the ₹2,05,097.62 budget and
   the table stayed frozen.
-- The session ledger never removes a row by design; it is history, not a live view.
+
+**Table order.**
+- **Trade Telemetry:** every time-ordered table lists newest first through one helper,
+  `ui/src/box_arbitrage/telemetry/newest.ts`: trades, orders, timeline, postbacks, missed and
+  opportunities (commit `0a64ce2`). That commit is on `main` but **not deployed**: algo_engine's
+  `0.1.1-dev.329` predates it.
+- **Master Control:** the activity log and the timeline are newest first.
+- **Trade Controls, execution book:** the open, unresolved and residual lists come from the book
+  in ascending intent order, and the server keeps only the first 8 of each
+  (`server/state/execution.rs:222`). With more than 8 boxes the newest are the ones dropped.
+- **Trade Controls, live evaluation:** the proposals and exit signals are the current pass only,
+  in the evaluator's order.
+- The limits, latency and tariff tables are fixed rows, not time-ordered.
 
 **Manual exit.** None exists for an open box. `POST /api/execution/{intent}/unwind` and the
 Trade Controls "unwind" button act only on a box awaiting an unwind. They mark it requested, and
 the residual would be unwound anyway. A drain (engine off, close-by) or the kill switch acts
 on every box at once, not one.
 
+**Spectator.** `server/http/spectator.rs:14` refuses every non-GET `/api/` route with 423 while
+the website is in spectator mode; it is a `route_layer`, so any route added to the same router
+before it is covered.
+
 ## 2. The plan
 
 ### 2a. Live marks for open trades
 
-- Publish every open box's mark on every watcher pass: net P&L, realisable net, remaining edge,
-  closing credit, the gap to its exit rules (profit target, convergence threshold, minimum exit
-  net), time held, the mode, and the age of the book it was priced on.
-- The open trades table joins these marks to the journal's rows by intent. It shows live P&L
-  that is coloured, carries its age, and greys out when the feed is older than its silence limit.
+- Publish every open box's mark on every watcher pass, priced on the feed's touch (the same book
+  the exit rules use). Each mark carries:
+  - net P&L, realisable net, remaining edge and closing credit;
+  - the gap to each exit rule: the profit target, the convergence threshold and the minimum
+    exit net;
+  - time held, the mode, and the age of the oldest leg's book.
+- **Unrealised P&L** is the mark's net P&L: the closing credit at the touch, less the filled
+  debit, the entry charges paid and the estimated exit charges. The realisable net (less the
+  exit slippage) is shown beside it.
+- The open trades table joins the marks to the journal's rows by intent. The P&L is coloured,
+  shows its age, and greys out when the feed is older than its silence limit.
+- A box that is legged or awaiting an unwind has no mark: it shows its state ("unwinding") and
+  its P&L arrives when it is flat. The fail-safe plan will add a mark for these boxes.
 
 ### 2b. A live page
 
-- Running net P&L for the day, per mode, is realised (journal) plus unrealised (the live marks),
-  shown as three figures so neither is mistaken for the other. Paper and live are never added.
-- Counts and the per-mode tallies come from the stream's `execution` view (already per mode), so
-  they move without waiting for a refetch. The refetch of `/api/trades` stays for history and
-  order detail.
+- **Running P&L for the day, per mode, as three figures:** realised (the journal, already in the
+  stream's per-mode `execution` view), unrealised (the sum of the live marks), and their sum.
+  Paper and live are never added together.
+- Counts and the per-mode tallies come from the stream, so they move without waiting for a
+  refetch. The refetch of `/api/trades` stays for history and order detail.
 - Every live figure carries its data's age; a stale feed is shown, never hidden.
 
-### 2c. A live opportunity table
+### 2c. A live opportunity table, with no session history
 
 - Publish the current pass's qualifying boxes on **every** pass, including an empty pass. That
   fixes the defect above.
-- The live table holds only what qualifies now: a row appears in the pass it qualifies, updates
-  each pass (net, depth, margin, age) and leaves in the first pass it no longer qualifies. A
-  short fade may mark a row that just left; it is not kept.
-- When nothing can qualify, the table says why, from the runtime: Margin Sense blocked with the
-  headroom figure, entries closed, no profile, the feed stale.
-- The session ledger stays as a second, clearly labelled history table.
-- The published list is capped (50 rows today) to keep each frame small.
+- The table holds only what qualifies now:
+  - a row appears in the pass it qualifies, updates each pass and leaves in the first pass it no
+    longer qualifies;
+  - each row shows the underlying, expiry, box, direction, quantity, expected net now, gross
+    edge, margin required, how many boxes of that underlying qualify, and qualifying since;
+  - each row also shows its status: proposed, in flight, held by its underlying, refuted by
+    Dhan's quote, or short of headroom.
+- **No session history** in this table: the completed trades table records what traded. The
+  session ledger (detections, best net, first and last seen) is removed from the view.
+- Newest qualifying first (latest "qualifying since" at the top), ties by expected net.
+- When nothing can qualify, the table says why, from the runtime: Margin Sense blocked (with the
+  headroom), entries closed, no profile applied, the feed stale, or live trading on the touch arm.
+- The published list stays capped at 50 rows, to keep each frame small.
 
 ### 2d. A manual exit per open trade
 
-- A button on each open trade row, on Trade Telemetry and in Trade Controls' execution book:
-  "exit now", with a confirmation naming the box, its mode and its live P&L. It is locked in
-  spectator mode, and while the kill switch is on.
-- `POST /api/execution/{intent}/exit` → a new command → the executioner marks the box as
-  exit-requested in the published exposure → on its next pass the watcher prices the box's exit
-  as a **forced** exit with a new reason, `MANUAL`:
-  - it goes whatever the P&L;
-  - it does not wait out the minimum hold;
+- An **exit now** button on each open trade, on Trade Telemetry and in Trade Controls' execution
+  book. A confirmation names the box, its mode (LIVE · real money, or PAPER · simulated) and its
+  live P&L.
+- The button is disabled, with the reason shown:
+  - in spectator mode, while the kill switch is on, or while execution is stopped;
+  - for a box that is not open, is already closing, or already has an exit requested.
+- `POST /api/execution/{intent}/exit` sends a new command, and the executioner marks the box as
+  exit-requested in the published exposure.
+- On its next pass the watcher prices that box's exit as a **forced** exit with the new reason
+  `MANUAL`:
+  - it goes whatever the P&L, and **does not wait out the minimum hold**;
+  - it ignores refutations, as every forced exit does;
+  - it uses **the profile's order type** (LIMIT or aggressive limit, IOC), never MARKET;
   - the pre-trade stage prices it on Dhan's quote like any exit.
-- The exit follows the existing path: IOC at the profile's order type, a partial exit's residual
-  unwound a tick deeper per attempt, the journal and the Telegram notice naming `MANUAL`.
-- The request is refused, with the reason shown, for a box that is not open or is already
-  closing, and when execution is stopped or killed.
+- The existing path does the rest: a partial exit's residual is unwound a tick deeper per attempt,
+  and the journal, the collector and the Telegram notice name `MANUAL`.
+- **No "exit all" button:** switching the engine off already drains every box.
 
-## 3. Decisions for the operator
+### 2e. Newest rows first, everywhere a table is time-ordered
 
-1. The live mark's price: the feed's touch every pass (fast, the same book the exit rules use), or
-   Dhan's quote (one a second, shared with every order)? Recommended: the feed, with its age shown.
-2. The running day P&L: realised plus unrealised, or both shown separately? Recommended: both,
-   plus their sum, per mode.
-3. The opportunity table: live only, or live plus the session history below it? Recommended:
-   both, with the history labelled.
-4. The manual exit: bypass the minimum hold? Recommended yes. Offer an "exit all open" beside it?
-   Recommended no; the engine switch already drains everything.
-5. Manual exit order type: the profile's (LIMIT or aggressive limit), or MARKET for index boxes as
-   a drain uses? Recommended: the profile's; stock options may refuse MARKET.
+- Trade Telemetry: already built (`0a64ce2`), on the next deploy. The completed trades table
+  sorts by latest activity, so the latest settled box is at the top.
+- Trade Controls, execution book: the server sorts the open, unresolved and residual lists by
+  intent, newest first, **before** keeping 8 of each, and the console shows them in that order.
+- The live opportunity table: newest qualifying first (§2c).
+- The current-pass lists (proposals, exit signals) have no age within a pass: proposals by
+  expected net, exit signals by net P&L, highest first.
+- Fixed tables (limits, latency, tariffs) keep their order.
+
+## 3. Decisions (operator, 2026-09-28)
+
+1. The live mark is priced on **the feed's touch**, every pass, with its age shown.
+2. Show **realised, unrealised and their sum**, per mode.
+3. **No session history** under the live opportunity table; the completed trades table covers
+   what traded. Newest rows at the top of the completed trades table and of every other table.
+4. A manual exit **skips the minimum hold**. **No "exit all"** button.
+5. A manual exit uses **the profile's order type**, never MARKET.
 
 ## 4. Acceptance
 
-- With the feed live, an open box's P&L on the page changes within one publish interval of the
-  mark changing, without a journal event; with the feed stale, the row shows its age and greys out.
-- A box that stops qualifying leaves the live table in the next frame. With Margin Sense
-  blocked, the table is empty and names the block.
-- Pressing "exit now" on a paper box journals an exit with reason `MANUAL` and settles it; on a
-  box that is not open the request is refused with its reason; in spectator mode the button is
-  locked.
-- Console tests cover the join of live marks to journal rows, a row leaving, and the locked
-  button; engine tests cover the forced manual exit and its refusals; the e2e passes at 375 and
-  1600 px.
+- With the feed live, an open box's P&L changes on the page within one publish interval of its
+  mark changing, with no journal event. With the feed stale, the row shows its age and greys out.
+- The running day P&L shows realised, unrealised and total per mode. Paper and live never share
+  a figure.
+- A box that stops qualifying leaves the live table in the next frame. With Margin Sense blocked
+  the table is empty and names the block. No row survives from an earlier pass.
+- Pressing **exit now** on a paper box journals an exit with reason `MANUAL` inside the minimum
+  hold and settles it. On a box that is not open the request is refused with its reason. In
+  spectator mode the route answers 423 and the button is locked.
+- With more than 8 open boxes, the execution book shows the 8 newest.
+- Engine, console and e2e tests as the build brief lists; every new guard fails with its fix
+  undone.

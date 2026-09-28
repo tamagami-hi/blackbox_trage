@@ -1672,6 +1672,12 @@ Also in `docs/2026-09-28/`, documentation only:
   as a forced `MANUAL` exit. Decisions are plan §0a rows 38 and 39.
 - **Morning session:** six paper boxes, +₹5,097.62, all confirmed at Dhan's quote. Margin Sense
   blocked because tomorrow's-expiry stock options cost ₹1.7 to ₹1.9 lakh of margin a box.
+- **Decided later that day** (plan §0a rows 38, 39): mark on the feed's touch; realised,
+  unrealised and their sum per mode; no session history in the opportunity table; newest rows
+  first in every time-ordered table (Trade Telemetry already has it in `0a64ce2`, not yet
+  deployed; the execution book keeps the oldest 8 today); a forced `MANUAL` exit that skips the
+  minimum hold, uses the profile's order type, with no "exit all". The build brief is
+  `docs/2026-09-28/implementation-prompt-live-telemetry-and-manual-exit.md`.
 
 ## 7. Conventions
 
