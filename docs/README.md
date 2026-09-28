@@ -33,6 +33,7 @@ they do not move.
 
 | document | status | what it is for |
 | --- | --- | --- |
+| [margin-checks-and-selector-interval-plan.md](plans/next/margin-checks-and-selector-interval-plan.md) | **open: six decisions** | Where margin is checked and who shares the Non-trading budget; why the per-entry exact check stays; measuring it alongside the quote; closing the estimate's gap; the selector's minimum interval from Margin Sense's cover time. Plan §0a rows 42, 43, 47, 48. |
 | [partial-entry-retry-and-loss-failsafe-plan.md](plans/next/partial-entry-retry-and-loss-failsafe-plan.md) | **open: seven decisions** | Retry the failed legs while the box qualifies, rewind when it disappears, and a fail-safe once the filled legs lose more than the expected net. §9 reviews it against the 2026-09-28 session. Plan §0a row 37. |
 
 The live telemetry and manual exit plan, and the REST pacing and refusal brief, were both built on

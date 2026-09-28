@@ -41,7 +41,7 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
 | --- | --- |
 | building a plan from `docs/plans/next/` | that plan and its brief first, then the rows it touches below |
 | orders, the executioner, retries, rewinds, unwinds | `docs/completed/execution/` (live-order-cycle, partial-entry-and-rewind-as-built, order-prices-limit-average-and-dhan-quote); `docs/reference/dhan/dhan-order-execution-api.md`; handoff §5c–§5e, §6h–§6j, §6p |
-| margin, budgets, admission | `docs/completed/margin/margin-sense-rotation-and-admission.md`, its §4 itself; handoff §6, §6e–§6g, §6u |
+| margin, budgets, admission | `docs/completed/margin/margin-sense-rotation-and-admission.md`, its §4 itself; handoff §6, §6e–§6g, §6u; open: `docs/plans/next/margin-checks-and-selector-interval-plan.md` |
 | REST pacing, rate limits, a 429 | `docs/completed/pacing/`; `docs/reports/2026-09-28/quote-429s-and-margin-refusal-loop.md`; handoff §6u |
 | the watcher, the maths, thresholds, exits | plan §7; `docs/completed/pipeline/stage-flow-pools-and-latency-universe.md`; handoff §6f |
 | the feed and market data | `docs/reference/dhan/websocket-market-data-and-option-state.md` |
@@ -107,8 +107,15 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
       larger of the table estimate and a held exact figure, blocking it before it is priced;
     - the stage **quotes every waiting command in one call**, up to 250 boxes or 1,000 contracts,
       and measures the confirmed entries' margins together.
-    - Still open: rows 41–46, among them the selector's minimum interval from Margin Sense's
-      coverage time (row 43), which is the operator's next item.
+    - Still open: rows 41–46.
+  - **Margin checks and the selector's minimum interval are planned, not decided**
+    (`docs/plans/next/margin-checks-and-selector-interval-plan.md`, handoff §6v):
+    - the per-entry exact check stays unless the operator decides otherwise (row 47, recommended);
+    - measuring it alongside the quote (row 48) and closing the estimate's gap (row 42) are
+      proposed;
+    - the selector's minimum from Margin Sense's cover time (row 43) is designed at 18 calls a
+      second, and conflicts with the 60 s maximum;
+    - the active profile's margin pad is 100, which is no allowance.
   - `docs/` is sorted by status; `README.md` became the short rulebook, and its operating
     detail moved to `docs/manual/`.
 - **Servers:**

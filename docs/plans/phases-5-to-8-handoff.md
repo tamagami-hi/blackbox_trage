@@ -1928,6 +1928,33 @@ contracts, and a held exact figure surviving a funds rebase. Two order-desk test
 alone and in every run since; they bind `127.0.0.1:0`, so it is not a port clash. Recorded as plan
 §0a row 45 rather than chased.
 
+## 6v. Margin checks, Margin Sense's share and the selector's interval, planned, 2026-09-28
+
+Documentation only, in
+[plans/next/margin-checks-and-selector-interval-plan.md](next/margin-checks-and-selector-interval-plan.md).
+The operator asked who shares the Non-trading budget, whether the executioner checks margin, and
+whether the per-entry exact check can go now that Margin Sense caches every box.
+
+- **Who shares the budget.** Leaving login aside, three callers share it in market hours: Margin
+  Sense (background, all the time), the exact check (critical, once per entry that passes the
+  quote: 53 on the day) and the fund limit read (after each finished box: about 43). The
+  instrument list download is morning only. Margin calls cannot be batched across boxes (margin
+  spec §4), so "20 at once" means twenty single-box calls in flight.
+- **The executioner never calls Dhan for margin.** The pre-trade stage does, after the quote. The
+  margin spec's §8 step 4 still says "the Executioner"; the build's placement is §6g row 9.
+- **The exact check stays unless the operator decides otherwise (row 47, recommended).**
+  - Re-centring does not refresh retained boxes.
+  - The check refused 11 boxes Margin Sense had admitted.
+  - Margin never comes back in a postback, and without the check a live entry can fill its buys
+    and have its sells refused.
+- **Proposed:** F, measuring the exact margin alongside the quote (row 48); G, closing the
+  estimate's gap, starting by recording both figures side by side (row 42). The row 42 causes are
+  narrowed: paper holds nothing at Dhan and `lot_multiplier` was 1.
+- **The selector's minimum (row 43)** is designed with Margin Sense at 18 of the 20, which gives
+  78.1 s for 1,270 boxes. That is past the selector's 60 s maximum, a conflict for the operator.
+- **Found while checking:** the active profile's margin pad is 100. The pad counts from 100 to 500
+  as a total, so 100 means no allowance; +25% is 125.
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.
