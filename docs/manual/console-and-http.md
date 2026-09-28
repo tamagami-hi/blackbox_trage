@@ -81,6 +81,12 @@ The REST pacing work of 2026-09-28 added these:
   `exits_refused_quote`, which stay what they always were: Dhan's prices refusing the box. The
   console shows both in the execution book, so Dhan refusing the call reads apart from Dhan's
   prices refusing the trade.
+- `execution.entries_margin_unmeasured` counts the entries held back because their **exact**
+  pre-trade margin could not be measured at all — a 429, a paused category, no permit within 2 s, a
+  timeout, an error, or no cached session. Added 2026-09-28: such an entry used to go out on Margin
+  Sense's one-lot estimate, and is now refused and held instead, in paper and live alike, until the
+  pause ends after a 429 and for 60 seconds after any other failure. It renders in the execution
+  book's Refused group on Trade Controls, beside the two above.
 - `limits.throttled` is one row per REST category — `category`, `today` (the 429s counted since
   midnight) and `pauses` (whether a 429 pauses that category; Order does not) — and
   `limits.throttle_pause` says in words how long a pause lasts and that the duration is our own,

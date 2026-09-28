@@ -33,13 +33,12 @@ they do not move.
 
 | document | status | what it is for |
 | --- | --- | --- |
-| [implementation-prompt-pacing-review-fixes.md](plans/next/implementation-prompt-pacing-review-fixes.md) | **decided 2026-09-28, to build** | Five fixes from reviewing the REST pacing build, in order: bound the stage's margin permit, hold an entry whose exact margin cannot be measured (row 49), the order-desk test port race (row 45), carry a command that does not fit a batch, keep the reason a book was unusable. |
 | [margin-checks-and-selector-interval-plan.md](plans/next/margin-checks-and-selector-interval-plan.md) | **open: six decisions** | Where margin is checked and who shares the Non-trading budget; why the per-entry exact check stays; measuring it alongside the quote; closing the estimate's gap; the selector's minimum interval from Margin Sense's cover time. Plan §0a rows 42, 43, 47, 48. |
 | [partial-entry-retry-and-loss-failsafe-plan.md](plans/next/partial-entry-retry-and-loss-failsafe-plan.md) | **open: seven decisions** | Retry the failed legs while the box qualifies, rewind when it disappears, and a fail-safe once the filled legs lose more than the expected net. §9 reviews it against the 2026-09-28 session. Plan §0a row 37. |
 
-The live telemetry and manual exit plan, and the REST pacing and refusal brief, were both built on
-2026-09-28 and moved to [completed/telemetry/](#completed--built) and
-[completed/pacing/](#completed--built).
+The live telemetry and manual exit plan moved to [completed/telemetry/](#completed--built) on
+2026-09-28; the REST pacing brief and the review-fixes brief that followed it both moved to
+[completed/pacing/](#completed--built) the same day.
 
 ## manual/ — the engine as operated
 
@@ -85,7 +84,8 @@ differently, the handoff says so.
 
 | document | what it covers |
 | --- | --- |
-| [implementation-prompt-rest-pacing-and-refusal-fixes.md](completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md) | Built 2026-09-28 (`6296ce9`, `5432f17`, `7fc0788`, `e814cf5`, `95bb4b9`), after Dhan's quote answered 429 five times: background permits count against the category's total, a 200 ms guard on the Quote window, a 5 s pause after a 429 with the stage never waiting more than 2 s, a box refused on exact margin held until headroom covers it, and one quote for every waiting command. Handoff §6u has the numbers and the three departures. |
+| [implementation-prompt-rest-pacing-and-refusal-fixes.md](completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md) | Built 2026-09-28 (`6296ce9`, `5432f17`, `7fc0788`, `e814cf5`, `95bb4b9`), after Dhan's quote answered 429 five times: background permits count against the category's total, a 200 ms guard on the Quote window, a 5 s pause after a 429 with the stage never waiting more than 2 s, a box refused on exact margin held until headroom covers it, and one quote for every waiting command. Handoff §6u has the numbers and the four departures. |
+| [implementation-prompt-pacing-review-fixes.md](completed/pacing/implementation-prompt-pacing-review-fixes.md) | Built 2026-09-28 (`d1aec1b`, `7886cf8`, `6d44bc9`, `f10ca27`, `97d0d42`) from a review of the five commits above: the stage's margin permit bounded at 2 s, an entry whose exact margin cannot be measured held rather than sent on the estimate (row 49), row 45's flake traced to a freed test port, a command that does not fit a batch carried to the next, and the reason a quoted book was unusable kept. Handoff §6x. |
 
 **pipeline/**
 

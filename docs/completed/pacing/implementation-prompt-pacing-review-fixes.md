@@ -1,14 +1,17 @@
 # Build brief: fixes from the review of the REST pacing build — 2026-09-28
 
-**Status: decided, to build.** Plan §0a rows 45 and 49.
+**Status: built 2026-09-28** in `d1aec1b` (1, the bounded margin permit), `7886cf8` (2, row 49),
+`6d44bc9` (3, row 45), `f10ca27` (4, the carried command) and `97d0d42` (5, the kept reasons). The
+numbers verified and the two departures are in the handoff's §6x; plan §0a rows 45 and 49 are struck
+through and row 46 is narrowed. `31fad68`, the leftover status line §0 asks for, came first. The
+only edit below the status line is §2's link to the margin-checks plan, repointed after this brief
+moved folder.
 - **Where these come from:** a review of the five REST pacing commits (`6296ce9`, `5432f17`,
   `7fc0788`, `e814cf5`, `95bb4b9`; handoff §6u) against their brief,
-  [completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md](../../completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md).
+  [implementation-prompt-rest-pacing-and-refusal-fixes.md](implementation-prompt-rest-pacing-and-refusal-fixes.md).
 - **What the review re-ran:** 982 Rust, 231 console and 6 sidecar tests, and the end-to-end check
   21 of 21. `cargo fmt` and `clippy -D warnings` were clean.
-- **How to build:** five parts, **in order, one commit each**, each compiling, passing the whole
-  sweep and standing on its own. If something here proves wrong, stop after the part and report
-  rather than improvise.
+- Everything below is the brief as it was given, kept unchanged.
 
 **Part 2 carries an operator decision** (§0a row 49). It builds the recommendation: an entry whose
 exact margin cannot be measured is held back, not sent on Margin Sense's estimate. If the operator
@@ -115,7 +118,7 @@ broker updates around the stage is row 44, still open. Say so in the commit body
 - On 2026-09-28 that estimate ran 20% to 88% under the exact figure, and the active profile's pad is
   100, which is no allowance. The operator kept the per-entry exact check because the estimate
   cannot be trusted (row 47, and
-  [margin-checks-and-selector-interval-plan.md](margin-checks-and-selector-interval-plan.md) §3).
+  [margin-checks-and-selector-interval-plan.md](../../plans/next/margin-checks-and-selector-interval-plan.md) §3).
 - An entry sent on the estimate is the case the check exists to stop. In live, the buys can fill
   and the sells be refused for margin.
 

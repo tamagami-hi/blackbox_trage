@@ -1964,7 +1964,7 @@ here:
 
 The build does what the brief asked, and its four departures stand. The review found five things,
 briefed in order in
-[plans/next/implementation-prompt-pacing-review-fixes.md](next/implementation-prompt-pacing-review-fixes.md):
+[completed/pacing/implementation-prompt-pacing-review-fixes.md](../completed/pacing/implementation-prompt-pacing-review-fixes.md):
 
 1. **The margin permit is unbounded.**
    - The stage's exact margin asks for its Non-trading permit with no bound.
@@ -1980,6 +1980,91 @@ briefed in order in
    keeps this unreachable today.
 5. **`quotes::parse` drops the reason a book was unusable,** so a crossed book reads as one Dhan
    left out.
+
+All five were built the same day — §6x.
+
+## 6x. The five review fixes, built, 2026-09-28
+
+Built from [completed/pacing/implementation-prompt-pacing-review-fixes.md](../completed/pacing/implementation-prompt-pacing-review-fixes.md),
+in order, one commit each: `d1aec1b` (1), `7886cf8` (2), `6d44bc9` (3), `f10ca27` (4) and
+`97d0d42` (5). The whole sweep ran after each. `31fad68` came first, alone: the status line of the
+pacing brief, which `0055a48` had left reading "decided, to build" in `completed/`.
+
+**1 — the margin permit is bounded at 2 s.** The stage asked `permit(NonTrading, Critical)` with no
+bound while its quote permit had one, so a 429 from Margin Sense's rotation or the fund read — not
+from the stage — pauses the category for 5 s and `measured` joins a batch's margin calls before
+forwarding any of it, making every broker update in that batch wait the pause out. The
+permit-then-fetch is now `exact::measured_within(pacer, bucket, call)`, asking `permit_within` with
+`EXACT_PERMIT_WAIT`; no permit in time reads as `Exact::Throttled`, the same as a 429. Taking the
+call as a future keeps it lazy, so a guard proves the call is never made without a permit, with no
+credentials. **Worst case is still 9 s** for an update batched with an entry: quote permit 2 s,
+quote 2 s, margin permit 2 s, margin call 3 s. Routing updates around the stage is row 44.
+
+**2 — an entry whose exact margin cannot be measured is held, not sent (row 49).** Since
+`dev.320`, `settle` sent such an entry on Margin Sense's estimate — a 429, a pause, a timeout, an
+error, or no cached session. That is the case row 47 keeps the check for, and on 2026-09-28 the
+estimate ran 20% to 88% under the exact figure with the active pad at 100, which is no allowance.
+It is now refused and held in **paper and live alike**: until the pause ends after a 429 or no
+permit, and for `FAILED_RETRY_MS` (60 s) otherwise, the wait Margin Sense already uses after a
+failed call. The constant moved to `margin/mod.rs` so both read one. The hold rides
+`Refutation.until_ms`. `QuoteRefusal.unquoted: bool` became
+`Because { Price, Unquoted, MarginUnmeasured }`, and `entries_margin_unmeasured` is counted apart
+through the view, the console types, the factories and the execution book. The note now says the
+reason and the seconds instead of "enters on its cached margin".
+
+- **No new evaluator guard.** The hold uses the same `until_ms` part C added, whose evaluator guard
+  already proves a refutation holds before that time while every leg ticks and clears after it with
+  no tick. A second copy would test the same code.
+- **Departure:** the brief asks to check the counter on Master Control and Trade Telemetry. It
+  renders in the execution book, which is on **Trade Controls** — that is where the brief also says
+  to put it, beside the other refusal counters, and neither of the other two pages carries them.
+- **Corrected while checking it in a browser:** the first label, "entries held, the exact margin
+  could not be measured", cost 37 px of sideways scroll at 375 px. It reads "entries held, exact
+  margin unmeasured" and the page is back to the 1 px the rest of a populated Trade Controls costs.
+
+**3 — row 45 was the tests, not the desk.**
+`a_placement_that_never_reaches_the_broker_is_unknown_not_refused` bound `127.0.0.1:0`, read the
+port and **dropped the listener**, expecting nothing to answer. The parallel
+`a_cancel_withdraws_the_remainder_and_reports_it_cancelled` builds its `mock_dhan` on
+`127.0.0.1:0` too, and Linux hands out 32768–60999, so it can be given the port just freed: the
+placement reaches that mock, and the mock records a POST the cancel test never made. Both fail
+together, which is the signature recorded. A scratch test reproduced it deterministically — the
+outcome came back `Accepted { order_id: "112111182198", stated: Known(Pending) }` where `Unknown`
+was asserted — and was not kept. The port is now held for the test's lifetime by a task that
+accepts each connection and drops it, so the call fails on a closed connection, still
+`Outcome::Unknown`, and nothing can take the port. **Swept for the class:** the four other tests
+binding `:0` (`order_stream.rs`, `dhan_oauth/server_callbacks.rs`, `dhan_oauth/flow_tests.rs`,
+`orders/reads.rs`) all keep and serve their listener; the fixed-port strings aim at 8081 and 9999,
+outside the ephemeral range, or at port 1, and never connect.
+
+**4 — a command that does not fit a batch waits for the next.** `gather` pushed it straight into
+`waiting` without adding its contracts to the quote, so `confirm_one` looked up books the call had
+never asked for and refused it with "Dhan's quote left out {id}" — blaming Dhan for our own
+arithmetic. `gather` now returns the command that did not fit and `forward` carries it into the
+next batch as its first command; ticket order is unaffected, because it is later than everything in
+the batch it left and leads the one it joins. Unreachable today: the 32-slot line cannot reach 250
+boxes or 1,000 contracts.
+
+**5 — the reason a book was unusable is kept.** Part E's `parse` dropped it with `.ok()`, so a
+crossed book, or one whose price will not convert to paise, read exactly like a contract Dhan left
+out. `parse` returns `Quotes`: the books read, and a reason per contract it could not use.
+`Quotes::why_not` gives "Dhan's book for 96649 is out of price order" for those and keeps "Dhan's
+quote left out 96649" for one absent from the reply. The per-command contract is unchanged, so row
+46 stays open.
+
+**Verified:** 990 Rust (from 982), 232 console (from 231) and 6 sidecar tests pass; `cargo fmt
+--check`, `cargo clippy --all-targets --offline -- -D warnings` and the console build are clean;
+the end-to-end check passes 21 of 21. `cargo test --offline dhan::orders` ran **200 times with no
+failure** after part 3. Every guard was watched failing with its own fix reverted: the bounded
+permit ("the batch took 5s", and `Measured` where throttled was due), `settle` sending again (both
+row 49 guards), the reason lumped into `entries_unquoted` (left 2, right 1), the carry undone (the
+251st read "quote refusal" where "enter" was due), and the parse reasons dropped ("Dhan's quote
+left out 96649" where the price order was due). File sizes after the work: `batch.rs` 276,
+`exact.rs` 276, `quotes.rs` 185. No file was added or split.
+
+**Not exercised:** a real 429 during a live batch, a batch that actually reaches Dhan's ceiling
+(the line caps it at 32), a crossed book from Dhan rather than from a stub, and the new counter
+with a non-zero value from a real margin failure rather than an injected frame.
 
 ## 7. Conventions
 
@@ -2181,13 +2266,22 @@ Nothing below has been closed. Do not treat any of it as settled.
     and the rotation measures one box at a time at background priority.
   - **Broker updates still pass through the pre-trade stage and the 32-slot line.** Part C caps
     their wait for a quote permit at 2 s; routing them around the stage is a separate decision.
-    Nothing has been dropped.
+    Nothing has been dropped. **Since `d1aec1b` the margin permit is bounded too**, so the worst
+    an update batched with an entry can wait is 9 s — quote permit 2, quote 2, margin permit 2,
+    margin call 3 — rather than a 5 s pause on top.
 
-- **Two order-desk tests failed once and have not failed since.**
-  `a_placement_that_never_reaches_the_broker_is_unknown_not_refused` and
-  `a_cancel_withdraws_the_remainder_and_reports_it_cancelled` failed together in one full run on
-  2026-09-28, then passed alone and in every run after. They bind `127.0.0.1:0`, so a port clash
-  is ruled out; the cause is unknown. Plan §0a row 45.
+- ~~**An entry whose exact margin could not be measured entered on Margin Sense's estimate.**~~
+  Closed 2026-09-28 in `7886cf8` (row 49): it is refused and held instead, in paper and live, until
+  the pause ends after a 429 or no permit and for 60 s after any other failure. What stays open is
+  **why** the estimate ran 20% to 88% under the exact figure (row 42), and whether the exact figure
+  should ever correct the table.
+
+- ~~**Two order-desk tests failed once and have not failed since.**~~ Closed 2026-09-28 in
+  `6d44bc9`: it was the tests, not the desk.
+  `a_placement_that_never_reaches_the_broker_is_unknown_not_refused` freed its port and expected it
+  dead, and the parallel cancel test's `mock_dhan` could be handed it. The port is now held open by
+  a task that accepts and drops each connection. Reproduced deterministically first, then 200 clean
+  runs of `cargo test --offline dhan::orders`. Plan §0a row 45, §6x.
 
 ## 11. Traps that cost me time
 
