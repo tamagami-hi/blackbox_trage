@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use crate::box_arbitrage::execution::orders::{
-    Command, EntryOrder, EntryProposal, ExitOrder, Pricing, ProposedLeg, QuoteRefusal, Refused,
-    Refutation, RetryLeg, RetryOrder, UnwindLeg, UnwindOrder,
+    Because, Command, EntryOrder, EntryProposal, ExitOrder, Pricing, ProposedLeg, QuoteRefusal,
+    Refused, Refutation, RetryLeg, RetryOrder, UnwindLeg, UnwindOrder,
 };
 use crate::box_arbitrage::execution::plan::priced_limit;
 use crate::box_arbitrage::execution::share::holds;
@@ -64,6 +64,7 @@ pub(crate) fn refused(
     let box_key = order.proposal.identity.box_key.clone();
     Box::new(QuoteRefusal {
         refused: Refused::Entry,
+        because: Because::Price,
         refutation: Refutation {
             security_ids: order.proposal.identity.security_ids,
             direction: order.proposal.direction,
@@ -77,14 +78,20 @@ pub(crate) fn refused(
         },
         detail: format!("{box_key} was not sent: {detail}"),
         box_key,
-        unquoted: false,
     })
 }
 
 pub(crate) fn unread(order: &EntryOrder, until_ms: Option<i64>, detail: &str) -> Box<QuoteRefusal> {
     let mut refusal = refused(order, None, detail);
     refusal.refutation.until_ms = until_ms;
-    refusal.unquoted = true;
+    refusal.because = Because::Unquoted;
+    refusal
+}
+
+pub(crate) fn unmeasured(order: &EntryOrder, until_ms: i64, detail: &str) -> Box<QuoteRefusal> {
+    let mut refusal = refused(order, None, detail);
+    refusal.refutation.until_ms = Some(until_ms);
+    refusal.because = Because::MarginUnmeasured;
     refusal
 }
 
@@ -95,7 +102,7 @@ pub(crate) fn unread_exit(
 ) -> Box<QuoteRefusal> {
     let mut refusal = refused_exit(order, None, detail);
     refusal.refutation.until_ms = until_ms;
-    refusal.unquoted = true;
+    refusal.because = Because::Unquoted;
     refusal
 }
 
@@ -143,6 +150,7 @@ pub(crate) fn refused_exit(
     Box::new(QuoteRefusal {
         box_key: order.intent.to_string(),
         refused: Refused::Exit,
+        because: Because::Price,
         refutation: Refutation {
             security_ids: order.security_ids,
             direction: order.basis.position.direction,
@@ -151,7 +159,6 @@ pub(crate) fn refused_exit(
             until_ms: None,
         },
         detail: format!("{} stays open: {detail}", order.intent),
-        unquoted: false,
     })
 }
 

@@ -19,6 +19,7 @@ pub(crate) struct ExecutionStats {
     pub(crate) entries_refused_exact_margin: u64,
     pub(crate) entries_refused_quote: u64,
     pub(crate) entries_unquoted: u64,
+    pub(crate) entries_margin_unmeasured: u64,
     pub(crate) exits_refused_quote: u64,
     pub(crate) exits_unquoted: u64,
     pub(crate) exits_accepted: u64,

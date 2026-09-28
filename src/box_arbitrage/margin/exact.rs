@@ -8,9 +8,10 @@ use tokio::sync::mpsc;
 
 use crate::box_arbitrage::execution::line::Ticketed;
 use crate::box_arbitrage::execution::orders::{
-    Command, EntryOrder, MarginHeld, MarginHold, MarginRefusal,
+    Command, EntryOrder, MarginHeld, MarginHold, MarginRefusal, QuoteRefusal,
 };
 use crate::box_arbitrage::execution::records::MarginBasis;
+use crate::box_arbitrage::margin::FAILED_RETRY_MS;
 use crate::box_arbitrage::margin::table::BoxKey;
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::common::money::Money;
@@ -78,7 +79,23 @@ pub(crate) fn held_books(detail: String) -> Books {
 }
 
 pub(crate) fn held_until() -> i64 {
-    now_millis() + pacing::pause().as_millis() as i64
+    now_millis() + pause_millis()
+}
+
+pub(crate) fn pause_millis() -> i64 {
+    pacing::pause().as_millis() as i64
+}
+
+fn unmeasured_refusal(order: &EntryOrder, held_ms: i64, detail: &str) -> Box<QuoteRefusal> {
+    super::confirm::unmeasured(
+        order,
+        now_millis() + held_ms,
+        &format!(
+            "its exact margin could not be measured, so it is held back for {}s rather than sent \
+             on Margin Sense's estimate: {detail}",
+            held_ms / 1_000
+        ),
+    )
 }
 
 pub(crate) async fn measured_within(
@@ -206,8 +223,14 @@ pub(crate) fn key_of(order: &EntryOrder) -> MarginKey {
 }
 
 pub(crate) fn settle(mut order: EntryOrder, exact: &Exact) -> Command {
-    let Exact::Measured(amount) = exact else {
-        return Command::Enter(Box::new(order));
+    let amount = match exact {
+        Exact::Measured(amount) => amount,
+        Exact::Throttled(detail) => {
+            return Command::QuoteRefused(unmeasured_refusal(&order, pause_millis(), detail));
+        }
+        Exact::Unmeasured(detail) => {
+            return Command::QuoteRefused(unmeasured_refusal(&order, FAILED_RETRY_MS, detail));
+        }
     };
     if let Some(headroom) = order.margin.headroom
         && *amount > headroom

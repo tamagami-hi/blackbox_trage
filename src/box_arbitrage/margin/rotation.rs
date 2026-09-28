@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use reqwest::Client;
 use tokio::sync::watch;
 
+use super::FAILED_RETRY_MS;
 use super::table::{BoxKey, Entry, MarginTable, key_space};
 use crate::box_arbitrage::strategy::box_math::Direction;
 use crate::box_arbitrage::strategy::selection::Selection;
@@ -18,7 +19,6 @@ use crate::market::clock::{self, elapsed_us};
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::server::state::now_millis;
 
-pub(crate) const FAILED_RETRY_MS: i64 = 60_000;
 const IDLE_WAIT: Duration = Duration::from_millis(500);
 
 pub(crate) struct Rotation {

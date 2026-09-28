@@ -220,14 +220,13 @@ async fn measured(
                         crate::dhan::pacing::Bucket::of_margin_calculator(),
                         detail,
                     )),
-                    Exact::Unmeasured(detail) => report(Note::Execution(format!(
-                        "{} enters on its cached margin; the exact pre-trade figure is \
-                         unmeasured: {detail}",
-                        order.proposal.identity.box_key
-                    ))),
-                    Exact::Measured(_) => {}
+                    Exact::Unmeasured(_) | Exact::Measured(_) => {}
                 }
-                settle(*order, &exact)
+                let settled = settle(*order, &exact);
+                if let Command::QuoteRefused(refusal) = &settled {
+                    report(Note::Execution(refusal.detail.clone()));
+                }
+                settled
             }
         };
         forwarded.push(Ticketed { ticket, command });

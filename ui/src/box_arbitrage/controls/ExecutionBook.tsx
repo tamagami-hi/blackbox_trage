@@ -163,6 +163,10 @@ function Refusals({ view }: { view: ExecutionView }) {
       ],
       ["entries refused, Dhan's quote could not be read", view.entries_unquoted],
       [
+        "entries held, exact margin unmeasured",
+        view.entries_margin_unmeasured,
+      ],
+      [
         "exits held, Dhan's quote did not confirm them",
         view.exits_refused_quote,
       ],

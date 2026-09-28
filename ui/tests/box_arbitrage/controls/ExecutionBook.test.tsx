@@ -137,4 +137,24 @@ describe("the execution book", () => {
     expect(screen.getByText("98440.00")).toBeInTheDocument();
     expect(screen.getByText("143440.00")).toBeInTheDocument();
   });
+
+  it("counts an entry held for an unmeasured margin apart from one the quote refused", () => {
+    publish({
+      entries_refused_quote: 2,
+      entries_unquoted: 3,
+      entries_margin_unmeasured: 4,
+    });
+    render(<ExecutionBook />);
+
+    const held = screen.getByText("entries held, exact margin unmeasured");
+    expect(held.nextElementSibling).toHaveTextContent("4");
+    expect(
+      screen.getByText("entries refused, Dhan's quote did not confirm")
+        .nextElementSibling,
+    ).toHaveTextContent("2");
+    expect(
+      screen.getByText("entries refused, Dhan's quote could not be read")
+        .nextElementSibling,
+    ).toHaveTextContent("3");
+  });
 });

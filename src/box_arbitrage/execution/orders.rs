@@ -184,13 +184,20 @@ pub(crate) enum Refused {
     Exit,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Because {
+    Price,
+    Unquoted,
+    MarginUnmeasured,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct QuoteRefusal {
     pub(crate) box_key: String,
     pub(crate) refused: Refused,
+    pub(crate) because: Because,
     pub(crate) refutation: Refutation,
     pub(crate) detail: String,
-    pub(crate) unquoted: bool,
 }
 
 #[derive(Clone, Copy, Debug)]

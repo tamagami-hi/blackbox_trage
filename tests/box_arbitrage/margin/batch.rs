@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 
 use super::*;
-use crate::box_arbitrage::execution::orders::{Command, RetryCheck, RetryOrder};
+use crate::box_arbitrage::execution::orders::{Because, Command, RetryCheck, RetryOrder};
 use crate::box_arbitrage::execution::share::UnconfirmedBox;
 use crate::box_arbitrage::execution::synthetic::entry_book;
 use crate::box_arbitrage::execution::walkthrough::order;
@@ -206,7 +206,7 @@ async fn a_contract_dhan_left_out_refuses_only_the_commands_that_need_it() {
     let Command::QuoteRefused(refusal) = &seen[0].command else {
         panic!("the entry is refused");
     };
-    assert!(refusal.unquoted);
+    assert_eq!(refusal.because, Because::Unquoted);
     assert_eq!(
         refusal.refutation.until_ms, None,
         "a book Dhan left out is not a rate limit, so it clears when the leg ticks"

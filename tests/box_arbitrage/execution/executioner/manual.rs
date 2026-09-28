@@ -222,3 +222,32 @@ async fn a_box_refused_on_exact_margin_is_published_so_admission_can_block_it() 
     );
     drop(bench.scratch);
 }
+
+#[tokio::test]
+async fn a_refusal_is_counted_by_its_own_reason_not_lumped_with_the_others() {
+    use crate::box_arbitrage::execution::synthetic::entry_book;
+    use crate::box_arbitrage::execution::walkthrough::order;
+    use crate::box_arbitrage::margin::confirm::{refused, unmeasured, unread};
+
+    let mut bench = bench().await;
+    let placed = order(&entry_book()).expect("the fixture prices");
+    for refusal in [
+        refused(&placed, None, "it nets under its gate"),
+        unread(&placed, None, "Dhan's quote could not be read"),
+        unmeasured(&placed, 5_000, "its exact margin could not be measured"),
+    ] {
+        bench
+            .executioner
+            .accept(Command::QuoteRefused(refusal))
+            .await;
+    }
+
+    let stats = bench.executioner.report().stats;
+    assert_eq!(stats.entries_refused_quote, 1, "the price refusal");
+    assert_eq!(stats.entries_unquoted, 1, "Dhan's quote unread");
+    assert_eq!(
+        stats.entries_margin_unmeasured, 1,
+        "row 49: an entry held because its exact margin was not measured is counted apart, so the \
+         console can tell it from a price the quote refused"
+    );
+}

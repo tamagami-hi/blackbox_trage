@@ -10,7 +10,7 @@ use super::driver::Session;
 use super::fills::Trail;
 use super::journal::{Journal, Replay};
 use super::line::Ticketed;
-use super::orders::{Command, Exposure, MarginHeld, Refused, Refutation};
+use super::orders::{Because, Command, Exposure, MarginHeld, Refused, Refutation};
 use super::records::{Mode, Record};
 use super::recovery::{HeldBox, Recovery};
 pub(crate) use super::stats::{ExecutionReport, ExecutionStats};
@@ -182,11 +182,16 @@ impl Executioner {
             return;
         }
         if let Command::QuoteRefused(refusal) = &command {
-            match (refusal.refused, refusal.unquoted) {
-                (Refused::Entry, false) => self.stats.entries_refused_quote += 1,
-                (Refused::Entry, true) => self.stats.entries_unquoted += 1,
-                (Refused::Exit, false) => self.stats.exits_refused_quote += 1,
-                (Refused::Exit, true) => self.stats.exits_unquoted += 1,
+            match (refusal.refused, refusal.because) {
+                (Refused::Entry, Because::Price) => self.stats.entries_refused_quote += 1,
+                (Refused::Entry, Because::Unquoted) => self.stats.entries_unquoted += 1,
+                (Refused::Entry, Because::MarginUnmeasured) => {
+                    self.stats.entries_margin_unmeasured += 1;
+                }
+                (Refused::Exit, Because::Price) => self.stats.exits_refused_quote += 1,
+                (Refused::Exit, Because::Unquoted | Because::MarginUnmeasured) => {
+                    self.stats.exits_unquoted += 1;
+                }
             }
             eprintln!("{}", refusal.detail);
             self.refute(refusal.refutation);

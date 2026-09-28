@@ -7,3 +7,5 @@ pub(crate) mod filter;
 pub(crate) mod funds;
 pub(crate) mod rotation;
 pub(crate) mod table;
+
+pub(crate) const FAILED_RETRY_MS: i64 = 60_000;

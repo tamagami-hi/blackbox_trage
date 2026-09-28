@@ -1,5 +1,5 @@
 use super::*;
-use crate::box_arbitrage::execution::orders::Command;
+use crate::box_arbitrage::execution::orders::{Because, Command};
 use crate::box_arbitrage::execution::synthetic::entry_book;
 use crate::box_arbitrage::execution::walkthrough::order;
 
@@ -39,14 +39,52 @@ fn an_exact_figure_over_the_headroom_aborts_the_box_before_the_executioner() {
 }
 
 #[test]
-fn an_unmeasured_exact_figure_leaves_the_cached_reservation_standing() {
-    let placed = admitted(40_000);
-    let cached = placed.margin.amount;
-    let Command::Enter(entry) = settle(placed, &Exact::Unmeasured("timed out".to_owned())) else {
-        panic!("the cached figure was reserved at the signal and still stands");
+fn a_throttled_measure_holds_the_entry_until_the_pause_ends_rather_than_sending_it() {
+    let before = crate::server::state::now_millis();
+    let command = settle(admitted(40_000), &Exact::Throttled("HTTP 429".to_owned()));
+    let after = crate::server::state::now_millis();
+
+    let Command::QuoteRefused(refusal) = command else {
+        panic!("row 49: an entry whose exact margin was not measured is held back, never sent");
     };
-    assert_eq!(entry.margin.amount, cached);
-    assert_eq!(entry.margin.basis, MarginBasis::Estimated);
+    assert_eq!(refusal.because, Because::MarginUnmeasured);
+    let until_ms = refusal.refutation.until_ms.expect("the hold has an expiry");
+    let pause = crate::dhan::pacing::pause().as_millis() as i64;
+    assert!(
+        until_ms >= before + pause && until_ms <= after + pause,
+        "a 429 holds the box exactly as long as the pacer's pause: {until_ms} against \
+         {before}..{after} plus {pause}"
+    );
+    assert!(
+        refusal.detail.contains("held back for 5s") && refusal.detail.contains("HTTP 429"),
+        "the note must say why it was held and for how long: {}",
+        refusal.detail
+    );
+}
+
+#[test]
+fn a_failed_measure_holds_the_entry_for_a_minute_rather_than_sending_it_on_the_estimate() {
+    for detail in ["timed out", "no Dhan session is cached"] {
+        let before = crate::server::state::now_millis();
+        let command = settle(admitted(40_000), &Exact::Unmeasured(detail.to_owned()));
+        let after = crate::server::state::now_millis();
+
+        let Command::QuoteRefused(refusal) = command else {
+            panic!("row 49: {detail} must hold the box, not send it on Margin Sense's estimate");
+        };
+        assert_eq!(refusal.because, Because::MarginUnmeasured);
+        let until_ms = refusal.refutation.until_ms.expect("the hold has an expiry");
+        assert!(
+            until_ms >= before + FAILED_RETRY_MS && until_ms <= after + FAILED_RETRY_MS,
+            "the wait matches Margin Sense's own after a failed call: {until_ms} against \
+             {before}..{after} plus {FAILED_RETRY_MS}"
+        );
+        assert!(
+            refusal.detail.contains("held back for 60s") && refusal.detail.contains(detail),
+            "the note must carry Dhan's own reason: {}",
+            refusal.detail
+        );
+    }
 }
 
 #[test]

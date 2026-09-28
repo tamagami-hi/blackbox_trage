@@ -87,6 +87,7 @@ pub(crate) struct ExecutionView {
     pub(crate) entries_refused_exact_margin: u64,
     pub(crate) entries_refused_quote: u64,
     pub(crate) entries_unquoted: u64,
+    pub(crate) entries_margin_unmeasured: u64,
     pub(crate) exits_refused_quote: u64,
     pub(crate) exits_unquoted: u64,
     pub(crate) exits_accepted: u64,
@@ -340,6 +341,7 @@ impl EngineState {
             view.entries_refused_exact_margin = stats.entries_refused_exact_margin;
             view.entries_refused_quote = stats.entries_refused_quote;
             view.entries_unquoted = stats.entries_unquoted;
+            view.entries_margin_unmeasured = stats.entries_margin_unmeasured;
             view.exits_refused_quote = stats.exits_refused_quote;
             view.exits_unquoted = stats.exits_unquoted;
             view.exits_accepted = stats.exits_accepted;

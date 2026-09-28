@@ -516,6 +516,7 @@ export function executionView(overrides: Partial<ExecutionView> = {}): Execution
     entries_refused_exact_margin: 0,
     entries_refused_quote: 0,
     entries_unquoted: 0,
+    entries_margin_unmeasured: 0,
     exits_refused_quote: 0,
     exits_unquoted: 0,
     exits_accepted: 0,
