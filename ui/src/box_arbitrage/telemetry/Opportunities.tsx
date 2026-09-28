@@ -2,7 +2,11 @@ import { Panel } from "../../components/Panel";
 import { formatClock, formatInteger } from "../../components/Value";
 import type { OpportunitiesView } from "../../types/api";
 import { pnlClass } from "./Cycles";
-import { newestFirst } from "./newest";
+
+const STATUS_CLASS: Record<string, string> = {
+  proposed: "box-status--eligible",
+  "in flight": "box-status--eligible",
+};
 
 export function Opportunities({
   view,
@@ -11,62 +15,68 @@ export function Opportunities({
   view: OpportunitiesView;
   today: boolean;
 }) {
-  const current = view.rows.filter((row) => row.in_latest_pass).length;
   return (
     <Panel
-      title="Opportunities by underlying"
+      title="Qualifying now"
       span={12}
       tone="telemetry"
       aside={
         <span className="muted">
-          {current} qualifying now · {view.underlyings} this session
+          {view.qualifying} on the latest pass
+          {view.pass_at_ms === 0 ? "" : ` · ${formatClock(view.pass_at_ms)}`}
         </span>
       }
     >
       {!today ? (
         <p className="muted">
-          detections are kept for the running session only; choose today to see them
+          the table holds the boxes qualifying on the engine's latest pass; choose today to see
+          them
         </p>
       ) : view.rows.length === 0 ? (
-        <p className="muted">no box has cleared the entry gate this session</p>
+        <p className="muted">
+          nothing qualifies: {view.empty_reason ?? "the engine has not reported a pass yet"}
+        </p>
       ) : (
         <div className="box-table-wrap">
           <table className="box-table">
             <thead>
               <tr>
                 <th>underlying</th>
-                <th>best box</th>
+                <th>box</th>
+                <th className="num">quantity</th>
                 <th className="num">qualifying</th>
-                <th className="num">detections</th>
-                <th className="num">last net</th>
-                <th className="num">best net</th>
-                <th>first seen</th>
-                <th>last seen</th>
+                <th className="num">expected net</th>
+                <th className="num">gross edge</th>
+                <th className="num">margin</th>
+                <th>qualifying since</th>
                 <th>status</th>
               </tr>
             </thead>
             <tbody>
-              {newestFirst(view.rows, (row) => row.last_seen_ms).map((row) => (
+              {view.rows.map((row) => (
                 <tr
-                  key={`${row.symbol}|${row.expiry}`}
-                  className={row.in_latest_pass ? "box-row--eligible" : undefined}
+                  key={`${row.symbol}|${row.expiry}|${row.best_box}|${row.direction}`}
+                  className={row.status === "proposed" ? "box-row--eligible" : undefined}
                 >
                   <td>
                     <span className="box-sym">{row.symbol}</span>
                     <div className="box-dim">{row.expiry}</div>
                   </td>
-                  <td>{row.best_box}</td>
-                  <td className="num">{formatInteger(row.qualified_last)}</td>
-                  <td className="num box-dim">{formatInteger(row.detections)}</td>
-                  <td className={`num ${pnlClass(row.last_net)}`}>{row.last_net}</td>
-                  <td className={`num box-net ${pnlClass(row.best_net)}`}>{row.best_net}</td>
-                  <td className="box-dim">{formatClock(row.first_seen_ms)}</td>
-                  <td className="box-dim">{formatClock(row.last_seen_ms)}</td>
                   <td>
-                    <span
-                      className={`box-status ${row.in_latest_pass ? "box-status--eligible" : ""}`}
-                    >
-                      {row.in_latest_pass ? "qualifying" : "earlier"}
+                    {row.best_box}
+                    <div className="box-dim">{row.direction}</div>
+                  </td>
+                  <td className="num box-dim">{formatInteger(row.quantity)}</td>
+                  <td className="num">{formatInteger(row.qualified)}</td>
+                  <td className={`num box-net ${pnlClass(row.expected_net)}`}>
+                    {row.expected_net}
+                  </td>
+                  <td className="num box-dim">{row.gross_edge}</td>
+                  <td className="num box-dim">{row.margin_required}</td>
+                  <td className="box-dim">{formatClock(row.qualifying_since_ms)}</td>
+                  <td>
+                    <span className={`box-status ${STATUS_CLASS[row.status] ?? ""}`}>
+                      {row.status}
                     </span>
                   </td>
                 </tr>

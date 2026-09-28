@@ -4,7 +4,15 @@ import userEvent from "@testing-library/user-event";
 import { api } from "../../../src/api/client";
 import { TradeTelemetry } from "../../../src/box_arbitrage/pages/TradeTelemetry";
 import { resetEngine, useEngine } from "../../../src/stores/engine";
-import { collectorView, executionView, snapshot, tradeCycle, tradeDay } from "../../support/factories";
+import {
+  collectorView,
+  executionView,
+  opportunitiesView,
+  opportunityRow,
+  snapshot,
+  tradeCycle,
+  tradeDay,
+} from "../../support/factories";
 
 const NOTHING = { gains: "0.00", losses: "0.00", net: "0.00" };
 
@@ -260,57 +268,67 @@ describe("the trade telemetry page", () => {
       await screen.findByText("15 records wait: Postgres did not answer within five seconds"),
     ).toBeInTheDocument();
   });
-  it("lists where opportunities are detected, above the open trades, and marks the current ones", async () => {
+  it("holds the boxes qualifying on the latest pass, above the open trades", async () => {
     vi.spyOn(api, "trades").mockResolvedValue(tradeDay());
     act(() => {
       useEngine.setState({
         snapshot: snapshot({
-          opportunities: {
-            underlyings: 2,
+          opportunities: opportunitiesView({
+            qualifying: 2,
+            pass_at_ms: 1_790_000_060_000,
             rows: [
-              {
+              opportunityRow({
                 symbol: "NIFTY",
-                expiry: "2026-09-29",
-                detections: 14,
-                qualified_last: 3,
-                best_net: "412.50",
-                last_net: "180.00",
-                best_box: "24500.00/24550.00 long",
-                first_seen_ms: 1_790_000_000_000,
-                last_seen_ms: 1_790_000_060_000,
-                in_latest_pass: true,
-              },
-              {
+                expected_net: "412.50",
+                qualified: 3,
+                qualifying_since_ms: 1_790_000_000_000,
+                status: "proposed",
+              }),
+              opportunityRow({
                 symbol: "RELIANCE",
-                expiry: "2026-09-29",
-                detections: 1,
-                qualified_last: 1,
-                best_net: "90.00",
-                last_net: "90.00",
-                best_box: "2800.00/2820.00 short",
-                first_seen_ms: 1_789_999_000_000,
-                last_seen_ms: 1_789_999_000_000,
-                in_latest_pass: false,
-              },
+                best_box: "2800.00/2820.00",
+                direction: "short",
+                expected_net: "90.00",
+                qualified: 1,
+                qualifying_since_ms: 1_789_999_000_000,
+                status: "underlying held",
+              }),
             ],
-          },
+          }),
         }),
       });
     });
     const { container } = render(<TradeTelemetry />);
 
-    const found = within(await panel("Opportunities by underlying"));
-    expect(found.getByText("1 qualifying now · 2 this session")).toBeInTheDocument();
+    const found = within(await panel("Qualifying now"));
+    expect(found.getByText(/2 on the latest pass/)).toBeInTheDocument();
     expect(found.getByText("412.50")).toHaveClass("pnl-pos");
     expect(found.getByText("NIFTY").closest("tr")).toHaveClass("box-row--eligible");
     expect(found.getByText("RELIANCE").closest("tr")).not.toHaveClass("box-row--eligible");
+    expect(found.getByText("underlying held")).toBeInTheDocument();
 
     const headings = [...container.querySelectorAll(".panel h2")].map((node) => node.textContent);
-    expect(headings.indexOf("Opportunities by underlying")).toBeLessThan(
-      headings.indexOf("Open trades"),
-    );
+    expect(headings.indexOf("Qualifying now")).toBeLessThan(headings.indexOf("Open trades"));
 
     await userEvent.selectOptions(screen.getByLabelText("day"), "2026-09-23");
-    expect(await screen.findByText(/kept for the running session only/)).toBeInTheDocument();
+    expect(await screen.findByText(/choose today to see them/)).toBeInTheDocument();
+  });
+
+  it("names why nothing qualifies instead of holding an earlier pass's rows", async () => {
+    vi.spyOn(api, "trades").mockResolvedValue(tradeDay());
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          opportunities: opportunitiesView({
+            empty_reason: "Margin Sense admitted nothing: 17098.62 of headroom",
+          }),
+        }),
+      });
+    });
+    render(<TradeTelemetry />);
+
+    const found = within(await panel("Qualifying now"));
+    expect(found.getByText(/Margin Sense admitted nothing/)).toBeInTheDocument();
+    expect(found.queryByRole("table")).toBeNull();
   });
 });

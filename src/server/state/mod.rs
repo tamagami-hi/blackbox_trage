@@ -55,7 +55,7 @@ pub(crate) struct EngineState {
     database: Arc<Database>,
     execution_commands: Arc<std::sync::Mutex<Option<CommandLine>>>,
     missed: Arc<std::sync::Mutex<missed::Seen>>,
-    opportunities: Arc<std::sync::Mutex<opportunities::Ledger>>,
+    opportunities: Arc<std::sync::Mutex<opportunities::Streaks>>,
     margin_table: Arc<watch::Sender<Arc<crate::box_arbitrage::margin::table::MarginTable>>>,
 }
 
@@ -113,7 +113,7 @@ impl EngineState {
             database: Arc::new(Database::from_env()),
             execution_commands: Arc::new(std::sync::Mutex::new(None)),
             missed: Arc::new(std::sync::Mutex::new(missed::Seen::default())),
-            opportunities: Arc::new(std::sync::Mutex::new(opportunities::Ledger::default())),
+            opportunities: Arc::new(std::sync::Mutex::new(opportunities::Streaks::default())),
             margin_table: Arc::new(watch::channel(Arc::default()).0),
         }
     }

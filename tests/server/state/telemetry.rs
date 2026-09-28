@@ -154,3 +154,89 @@ fn both_end_to_end_rows_land_in_their_own_rings() {
     assert_eq!(view.tick_to_established.last.value, Some(41_000));
     assert_eq!(view.backend.samples, 0);
 }
+
+fn detection() -> crate::box_arbitrage::watcher::evaluator::Detection {
+    use crate::box_arbitrage::strategy::box_math::Direction;
+    use crate::box_arbitrage::watcher::evaluator::Qualifying;
+    use crate::common::money::Quantity;
+
+    crate::box_arbitrage::watcher::evaluator::Detection {
+        symbol: std::sync::Arc::from("NIFTY"),
+        expiry: std::sync::Arc::from("2026-09-30"),
+        qualified: 2,
+        best_net: Money::from_rupees(310),
+        gross_edge: Money::from_rupees(620),
+        margin_required: Money::from_rupees(45_000),
+        quantity: Quantity::from_lots(75, 1).expect("a usable quantity"),
+        lower_strike_units: 2_400_000_000,
+        upper_strike_units: 2_450_000_000,
+        direction: Direction::Long,
+        status: Qualifying::Proposed,
+    }
+}
+
+#[test]
+fn a_pass_that_qualifies_nothing_empties_the_table_and_says_why() {
+    let engine = EngineState::new();
+    let detected = Evaluation {
+        detected: vec![detection()],
+        ..Evaluation::default()
+    };
+    engine.watcher_evaluated(
+        Arm::DepthAware,
+        WatcherStats::default(),
+        &detected,
+        budget(),
+        None,
+    );
+    let qualifying = engine.snapshot().opportunities;
+    assert_eq!(qualifying.rows.len(), 1);
+    assert_eq!(qualifying.rows[0].status, "proposed");
+    assert!(qualifying.empty_reason.is_none());
+
+    let mut blocked = WatcherStats::default();
+    blocked.admission.insufficient_headroom = 3;
+    engine.watcher_evaluated(
+        Arm::DepthAware,
+        blocked,
+        &Evaluation::default(),
+        budget(),
+        Some(Money::from_rupees(187_999)),
+    );
+
+    let view = engine.snapshot().opportunities;
+    assert!(
+        view.rows.is_empty(),
+        "the table holds the current pass only: a pass that detects nothing clears it"
+    );
+    assert!(
+        view.empty_reason
+            .as_deref()
+            .is_some_and(|reason| reason.contains("Margin Sense")),
+        "{:?}",
+        view.empty_reason
+    );
+}
+
+#[test]
+fn an_unconfigured_watcher_says_no_profile_is_evaluating() {
+    let engine = EngineState::new();
+    engine.watcher_evaluated(
+        Arm::DepthAware,
+        WatcherStats::default(),
+        &Evaluation {
+            detected: vec![detection()],
+            ..Evaluation::default()
+        },
+        budget(),
+        None,
+    );
+    engine.watcher_unconfigured("no profile is applied");
+
+    let view = engine.snapshot().opportunities;
+    assert!(view.rows.is_empty());
+    assert_eq!(
+        view.empty_reason.as_deref(),
+        Some("no profile is applied, so no box is evaluated")
+    );
+}

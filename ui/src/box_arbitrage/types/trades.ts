@@ -134,17 +134,20 @@ export interface MissedView {
 export interface OpportunityRow {
   symbol: string;
   expiry: string;
-  detections: number;
-  qualified_last: number;
-  best_net: string;
-  last_net: string;
   best_box: string;
-  first_seen_ms: number;
-  last_seen_ms: number;
-  in_latest_pass: boolean;
+  direction: string;
+  quantity: number;
+  expected_net: string;
+  gross_edge: string;
+  margin_required: string;
+  qualified: number;
+  qualifying_since_ms: number;
+  status: string;
 }
 
 export interface OpportunitiesView {
-  underlyings: number;
+  qualifying: number;
+  pass_at_ms: number;
+  empty_reason: string | null;
   rows: OpportunityRow[];
 }

@@ -102,6 +102,7 @@ pub(crate) fn evaluate(
 
         let mut best: Option<(Candidate, Money)> = None;
         let mut found: Option<Detection> = None;
+        let refuted_before = outcome.duplication.refuted;
         scratch.touch_qualified.clear();
         for (arm, summaries, counts) in [
             (Arm::TouchOnly, &scratch.touch, &mut outcome.touch),
@@ -134,19 +135,26 @@ pub(crate) fn evaluate(
                         let qualified = net.filter(|net| *net >= budgets.entry_gate);
                         if arm == authorising
                             && let Some(net) = qualified
+                            && let Some(economics) = priced
                         {
                             let seen = found.get_or_insert_with(|| Detection {
                                 symbol: Arc::clone(&underlying.symbol),
                                 expiry: Arc::clone(&underlying.expiry),
                                 qualified: 0,
                                 best_net: net,
+                                gross_edge: economics.gross_edge,
+                                margin_required: required,
+                                quantity,
                                 lower_strike_units: lower.strike_units,
                                 upper_strike_units: upper.strike_units,
                                 direction: *direction,
+                                status: Qualifying::EntriesStopped,
                             });
                             seen.qualified += 1;
                             if net > seen.best_net {
                                 seen.best_net = net;
+                                seen.gross_edge = economics.gross_edge;
+                                seen.margin_required = required;
                                 seen.lower_strike_units = lower.strike_units;
                                 seen.upper_strike_units = upper.strike_units;
                                 seen.direction = *direction;
@@ -245,28 +253,48 @@ pub(crate) fn evaluate(
             }
         }
 
-        outcome.detected.extend(found);
-
-        if let Some((mut proposal, required)) = best {
-            let box_id = proposal.box_id();
-            let one_per_underlying = config.duplication == Duplication::HighestExpectedNet;
-            let underlying_held = live.holds_underlying(&proposal.symbol)
-                || admission.in_flight.holds_underlying(&proposal.symbol);
-            if live.is_live(&box_id) {
-                outcome.duplication.already_live += 1;
-            } else if admission.in_flight.holds_entry(&box_id) {
-                outcome.duplication.in_flight += 1;
-            } else if one_per_underlying && underlying_held {
-                outcome.duplication.underlying_held += 1;
-            } else {
-                proposal.headroom = headroom.remaining();
-                if headroom.reserve_for_proposal(required) {
-                    outcome.admission.admitted += 1;
-                    outcome.proposals.push(proposal);
+        let status = match best {
+            Some((mut proposal, required)) => {
+                let box_id = proposal.box_id();
+                let one_per_underlying = config.duplication == Duplication::HighestExpectedNet;
+                let underlying_held = live.holds_underlying(&proposal.symbol)
+                    || admission.in_flight.holds_underlying(&proposal.symbol);
+                if let Some(seen) = found.as_mut() {
+                    seen.best_net = proposal.economics.expected_net;
+                    seen.gross_edge = proposal.economics.gross_edge;
+                    seen.margin_required = required;
+                    seen.lower_strike_units = proposal.lower_strike_units;
+                    seen.upper_strike_units = proposal.upper_strike_units;
+                    seen.direction = proposal.direction;
+                }
+                if live.is_live(&box_id) {
+                    outcome.duplication.already_live += 1;
+                    Qualifying::AlreadyLive
+                } else if admission.in_flight.holds_entry(&box_id) {
+                    outcome.duplication.in_flight += 1;
+                    Qualifying::InFlight
+                } else if one_per_underlying && underlying_held {
+                    outcome.duplication.underlying_held += 1;
+                    Qualifying::UnderlyingHeld
                 } else {
-                    outcome.admission.record(Blocked::InsufficientHeadroom);
+                    proposal.headroom = headroom.remaining();
+                    if headroom.reserve_for_proposal(required) {
+                        outcome.admission.admitted += 1;
+                        outcome.proposals.push(proposal);
+                        Qualifying::Proposed
+                    } else {
+                        outcome.admission.record(Blocked::InsufficientHeadroom);
+                        Qualifying::ShortOfHeadroom
+                    }
                 }
             }
+            None if outcome.duplication.refuted > refuted_before => Qualifying::Refuted,
+            None => Qualifying::EntriesStopped,
+        };
+
+        if let Some(mut seen) = found {
+            seen.status = status;
+            outcome.detected.push(seen);
         }
     }
 

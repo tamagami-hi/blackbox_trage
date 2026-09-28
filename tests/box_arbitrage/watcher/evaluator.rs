@@ -6,7 +6,8 @@ use crate::box_arbitrage::strategy::box_math::{
 use crate::box_arbitrage::strategy::oracle::evaluate_entry_slowly;
 use crate::box_arbitrage::strategy::selector::ScanBand;
 use crate::box_arbitrage::watcher::support::{
-    LOT, STEP, box_ladder, config, nothing_live, planned, primed_admission, snapshot_with,
+    LOT, STEP, box_ladder, config, nothing_live, planned, primed_admission, primed_admission_at,
+    snapshot_with,
 };
 
 fn legs_for(
@@ -855,5 +856,128 @@ fn margin_filters_boxes_at_their_real_width_before_the_watcher_prices_them() {
             .proposals
             .iter()
             .all(|proposal| { proposal.upper_strike_units - proposal.lower_strike_units == STEP })
+    );
+}
+
+#[test]
+fn a_detected_row_carries_the_branch_the_pass_took() {
+    let snapshot = snapshot_with(5, 40, &box_ladder);
+    let selector = planned(&snapshot, ScanBand::Two);
+    let plan = selector.plan().expect("a plan");
+    let settings = config(ScanBand::Two, true, -1_000_000);
+    let mut scratch = Scratch::default();
+
+    let mut admission = primed_admission(&snapshot, plan, &settings);
+    let proposed = evaluate(
+        &snapshot,
+        plan,
+        &settings,
+        &mut scratch,
+        &mut admission.state(),
+        &nothing_live(),
+        1_000,
+    );
+    let detected = &proposed.detected[0];
+    assert_eq!(detected.status, Qualifying::Proposed);
+    assert_eq!(
+        proposed.proposals[0].box_id(),
+        crate::box_arbitrage::watcher::evaluator::box_key(
+            &detected.symbol,
+            &detected.expiry,
+            detected.lower_strike_units,
+            detected.upper_strike_units,
+            detected.direction,
+        ),
+        "the row names the box the pass proposed"
+    );
+    assert_eq!(
+        detected.margin_required,
+        proposed.proposals[0].margin_required
+    );
+    assert_eq!(
+        detected.gross_edge,
+        proposed.proposals[0].economics.gross_edge
+    );
+    assert!(detected.qualified > 1, "many boxes qualify on this book");
+
+    let held = crate::box_arbitrage::execution::orders::Exposure {
+        live_keys: std::iter::once(std::sync::Arc::from(
+            proposed.proposals[0].box_id().as_str(),
+        ))
+        .collect(),
+        ..crate::box_arbitrage::execution::orders::Exposure::default()
+    };
+    let mut admission = primed_admission(&snapshot, plan, &settings);
+    let again = evaluate(
+        &snapshot,
+        plan,
+        &settings,
+        &mut scratch,
+        &mut admission.state(),
+        &held,
+        1_000,
+    );
+    assert_eq!(again.detected[0].status, Qualifying::AlreadyLive);
+    assert!(again.proposals.is_empty());
+
+    let mut refuted: Vec<crate::box_arbitrage::execution::orders::Refutation> = Vec::new();
+    let mut rounds = 0;
+    let status = loop {
+        let live = crate::box_arbitrage::execution::orders::Exposure {
+            refuted: refuted.clone(),
+            ..crate::box_arbitrage::execution::orders::Exposure::default()
+        };
+        let mut admission = primed_admission(&snapshot, plan, &settings);
+        let outcome = evaluate(
+            &snapshot,
+            plan,
+            &settings,
+            &mut scratch,
+            &mut admission.state(),
+            &live,
+            1_000,
+        );
+        match outcome.proposals.first() {
+            Some(proposal) => refuted.push(crate::box_arbitrage::execution::orders::Refutation {
+                security_ids: proposal.contract_ids,
+                direction: proposal.direction,
+                generation: snapshot.generation,
+                stale: [None; BOX_LEGS],
+            }),
+            None => break outcome.detected[0].status,
+        }
+        rounds += 1;
+        assert!(
+            rounds < 200,
+            "the pass keeps proposing after every refutation"
+        );
+    };
+    assert_eq!(
+        status,
+        Qualifying::Refuted,
+        "with every box Dhan disputed, the row says so rather than disappearing"
+    );
+
+    let crowded = crate::box_arbitrage::watcher::support::snapshot_of(3, 5, 500, &box_ladder);
+    let selector = planned(&crowded, ScanBand::Two);
+    let plan = selector.plan().expect("a plan");
+    let mut poor = primed_admission_at(&crowded, plan, &settings, 60_000, 100_000);
+    let short = evaluate(
+        &crowded,
+        plan,
+        &settings,
+        &mut scratch,
+        &mut poor.state(),
+        &nothing_live(),
+        1_000,
+    );
+    assert_eq!(plan.windows.len(), 3);
+    assert_eq!(short.proposals.len(), 1);
+    assert!(short.admission.insufficient_headroom > 0);
+    assert_eq!(
+        short.detected.len(),
+        1,
+        "Margin Sense filters a box short of headroom before it is priced, so it never qualifies \
+         and never reaches the table; the empty reason is where that block is named"
     );
 }

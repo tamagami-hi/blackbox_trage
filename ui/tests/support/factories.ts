@@ -6,6 +6,8 @@ import type {
   ExecutionView,
   ModeDay,
   ModeView,
+  OpportunitiesView,
+  OpportunityRow,
   WatcherView,
   ProfilesView,
   TariffsView,
@@ -589,6 +591,37 @@ export function collectorView(overrides: Partial<CollectorView> = {}): Collector
   };
 }
 
+export function opportunityRow(
+  overrides: Partial<OpportunityRow> = {},
+): OpportunityRow {
+  return {
+    symbol: "NIFTY",
+    expiry: "2026-09-29",
+    best_box: "24500.00/24550.00",
+    direction: "long",
+    quantity: 75,
+    expected_net: "1288.50",
+    gross_edge: "2362.50",
+    margin_required: "45000.00",
+    qualified: 3,
+    qualifying_since_ms: 1_790_000_000_000,
+    status: "proposed",
+    ...overrides,
+  };
+}
+
+export function opportunitiesView(
+  overrides: Partial<OpportunitiesView> = {},
+): OpportunitiesView {
+  return {
+    qualifying: 0,
+    pass_at_ms: 0,
+    empty_reason: null,
+    rows: [],
+    ...overrides,
+  };
+}
+
 export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
   return {
     version: "0.1.0",
@@ -606,7 +639,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     evaluation: evaluation(),
     watcher: watcherView(),
     missed: { distinct: 0, recent: [] },
-    opportunities: { underlyings: 0, rows: [] },
+    opportunities: opportunitiesView(),
     execution: executionView(),
     collector: collectorView(),
     profiles_view: profilesView(),

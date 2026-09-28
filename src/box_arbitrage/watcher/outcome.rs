@@ -149,13 +149,42 @@ pub(crate) struct DuplicationCounts {
     pub(crate) refuted: usize,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Qualifying {
+    Proposed,
+    InFlight,
+    UnderlyingHeld,
+    AlreadyLive,
+    ShortOfHeadroom,
+    Refuted,
+    EntriesStopped,
+}
+
+impl Qualifying {
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Proposed => "proposed",
+            Self::InFlight => "in flight",
+            Self::UnderlyingHeld => "underlying held",
+            Self::AlreadyLive => "already live",
+            Self::ShortOfHeadroom => "short of headroom",
+            Self::Refuted => "refuted",
+            Self::EntriesStopped => "entries stopped",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Detection {
     pub(crate) symbol: Arc<str>,
     pub(crate) expiry: Arc<str>,
     pub(crate) qualified: usize,
     pub(crate) best_net: Money,
+    pub(crate) gross_edge: Money,
+    pub(crate) margin_required: Money,
+    pub(crate) quantity: Quantity,
     pub(crate) lower_strike_units: i64,
     pub(crate) upper_strike_units: i64,
     pub(crate) direction: Direction,
+    pub(crate) status: Qualifying,
 }

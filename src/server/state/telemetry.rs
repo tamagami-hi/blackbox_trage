@@ -11,6 +11,7 @@ use crate::market_data::snapshot::PublishStats;
 
 use crate::dhan::instruments::MAX_PER_CONNECTION;
 
+use super::opportunities::{self, OpportunitiesView};
 use super::views::{
     EventKind, ExitSignalView, MarketDataView, Phase, PostbackOutcome, ProposalView, WatcherView,
 };
@@ -95,6 +96,10 @@ impl EngineState {
                 authorising_arm: "unconfigured",
                 ..WatcherView::default()
             };
+            snapshot.opportunities = OpportunitiesView {
+                empty_reason: Some(reason.clone()),
+                ..OpportunitiesView::default()
+            };
         });
     }
 
@@ -147,17 +152,23 @@ impl EngineState {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .first_sightings(&outcome.missed, super::now_millis());
-        let opportunities = (!outcome.detected.is_empty()).then(|| {
-            self.opportunities
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .absorb(&outcome.detected, super::now_millis())
-        });
-        self.update(move |snapshot, _| {
+        let opportunities = self
+            .opportunities
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .absorb(&outcome.detected, super::now_millis());
+        self.update(move |snapshot, now| {
             snapshot.missed.absorb(first_seen.clone());
-            if let Some(view) = &opportunities {
-                snapshot.opportunities = view.clone();
+            let mut qualifying = opportunities.clone();
+            if qualifying.rows.is_empty() {
+                qualifying.empty_reason = Some(opportunities::empty_reason(
+                    &stats,
+                    budget,
+                    committed,
+                    snapshot.feed_age_ms(now),
+                ));
             }
+            snapshot.opportunities = qualifying;
             if let Some(micros) = stats.evaluation_us {
                 snapshot.latency.record_universe_scan(micros);
             }
