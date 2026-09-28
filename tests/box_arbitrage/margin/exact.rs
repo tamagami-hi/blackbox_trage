@@ -77,3 +77,57 @@ fn a_throttled_quote_holds_the_box_for_the_pause_the_pacer_will_serve() {
          plus {pause}"
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_paused_margin_category_gives_the_measure_up_rather_than_waiting_it_out() {
+    let pacer = crate::dhan::fixtures::idle();
+    let bucket = Bucket::of_margin_calculator();
+    pacer.note_throttled(bucket).await;
+    let called = std::sync::atomic::AtomicBool::new(false);
+
+    let asked = tokio::time::Instant::now();
+    let measured = measured_within(&pacer, bucket, async {
+        called.store(true, std::sync::atomic::Ordering::SeqCst);
+        Ok(Money::from_rupees(41_250))
+    })
+    .await;
+    let waited = tokio::time::Instant::now().duration_since(asked);
+
+    let Exact::Throttled(detail) = measured else {
+        panic!(
+            "a pause the wait outlasts reads as throttled, not as a plain failure: {measured:?}"
+        );
+    };
+    assert!(
+        detail.contains("within 2s"),
+        "the detail must say the permit never came: {detail}"
+    );
+    assert!(
+        waited >= Duration::from_secs(2) && waited < crate::dhan::pacing::pause(),
+        "the measure waited {waited:?}; the bound is 2s and the pause is {:?}, so a broker update \
+         batched behind it must not wait the pause out",
+        crate::dhan::pacing::pause()
+    );
+    assert!(
+        !called.load(std::sync::atomic::Ordering::SeqCst),
+        "the margin call must not be made without a permit"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_permit_that_comes_in_time_lets_the_margin_call_through() {
+    let pacer = crate::dhan::fixtures::idle();
+    let called = std::sync::atomic::AtomicBool::new(false);
+
+    let measured = measured_within(&pacer, Bucket::of_margin_calculator(), async {
+        called.store(true, std::sync::atomic::Ordering::SeqCst);
+        Ok(Money::from_rupees(41_250))
+    })
+    .await;
+
+    assert_eq!(measured, Exact::Measured(Money::from_rupees(41_250)));
+    assert!(
+        called.load(std::sync::atomic::Ordering::SeqCst),
+        "an unpaused category grants at once and the call is made"
+    );
+}

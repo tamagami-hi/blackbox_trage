@@ -23,12 +23,21 @@ struct Scripted {
     leave_out: Option<i32>,
     books: Option<Books>,
     measure_pause_ms: u64,
+    pacer: Option<crate::dhan::pacing::Pacer>,
 }
 
 impl Measure for Scripted {
     fn measure<'call>(&'call self, _: &'call EntryOrder) -> BoxFuture<'call, Exact> {
         *self.measured.lock().expect("unpoisoned") += 1;
         Box::pin(async move {
+            if let Some(pacer) = &self.pacer {
+                return crate::box_arbitrage::margin::exact::measured_within(
+                    pacer,
+                    crate::dhan::pacing::Bucket::of_margin_calculator(),
+                    async { Ok(Money::from_rupees(1)) },
+                )
+                .await;
+            }
             if self.measure_pause_ms > 0 {
                 tokio::time::sleep(std::time::Duration::from_millis(self.measure_pause_ms)).await;
             }
@@ -288,4 +297,42 @@ fn a_batch_stops_at_the_documented_ceiling_of_boxes_and_contracts() {
     );
     assert_eq!(gathered.ids().len(), MAX_BOXES_PER_QUOTE * BOX_LEGS);
     assert!(gathered.ids().len() <= MAX_CONTRACTS_PER_QUOTE);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_broker_update_batched_with_an_entry_does_not_wait_out_a_margin_pause() {
+    let pacer = crate::dhan::fixtures::idle();
+    pacer
+        .note_throttled(crate::dhan::pacing::Bucket::of_margin_calculator())
+        .await;
+    let stage = Arc::new(Scripted {
+        pacer: Some(pacer),
+        ..Scripted::default()
+    });
+
+    let began = tokio::time::Instant::now();
+    let seen = through(
+        Arc::clone(&stage),
+        vec![
+            (1, Command::Enter(Box::new(admitted(500_000)))),
+            (2, stream_update()),
+        ],
+    )
+    .await;
+    let took = tokio::time::Instant::now().duration_since(began);
+
+    assert_eq!(
+        seen.iter()
+            .map(|queued| queued.ticket)
+            .collect::<Vec<u64>>(),
+        vec![1, 2],
+        "ticket order holds whatever the margin permit does"
+    );
+    assert_eq!(seen[1].command.label(), "broker update");
+    assert!(
+        took >= std::time::Duration::from_secs(2) && took < crate::dhan::pacing::pause(),
+        "the batch took {took:?}; the margin permit is bounded at 2s, so the update must not wait \
+         out the {:?} pause",
+        crate::dhan::pacing::pause()
+    );
 }

@@ -1,3 +1,4 @@
+use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,9 +20,11 @@ use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::dhan::margin_calculator::{Asking, Holding, MarginKey, fetch};
 use crate::dhan::pacing::{self, Bucket, Pacer, Priority};
 use crate::dhan::quotes::{QuoteAsk, depths};
+use crate::dhan::rate_limit::Refusal;
 use crate::server::state::now_millis;
 
 const EXACT_TIMEOUT: Duration = Duration::from_secs(3);
+const EXACT_PERMIT_WAIT: Duration = Duration::from_secs(2);
 const QUOTE_TIMEOUT: Duration = Duration::from_secs(2);
 const QUOTE_PERMIT_WAIT: Duration = Duration::from_secs(2);
 
@@ -78,6 +81,30 @@ pub(crate) fn held_until() -> i64 {
     now_millis() + pacing::pause().as_millis() as i64
 }
 
+pub(crate) async fn measured_within(
+    pacer: &Pacer,
+    bucket: Bucket,
+    call: impl Future<Output = Result<Money, Refusal>>,
+) -> Exact {
+    if !pacer
+        .permit_within(bucket, Priority::Critical, EXACT_PERMIT_WAIT)
+        .await
+    {
+        return Exact::Throttled(format!(
+            "no margin permit came within {}s, so Dhan's rate limit is still in force",
+            EXACT_PERMIT_WAIT.as_secs()
+        ));
+    }
+    match call.await {
+        Ok(total) => Exact::Measured(total),
+        Err(refusal) if refusal.throttled() => {
+            pacer.note_throttled(bucket).await;
+            Exact::Throttled(refusal.into_detail())
+        }
+        Err(refusal) => Exact::Unmeasured(refusal.into_detail()),
+    }
+}
+
 impl Quoted {
     pub(crate) fn unread(&self) -> Option<(&str, Option<i64>)> {
         match self {
@@ -121,13 +148,6 @@ impl ExactStage {
         let Some(credentials) = cached_credentials().await else {
             return Exact::Unmeasured("no Dhan session is cached".to_owned());
         };
-        if !self
-            .pacer
-            .permit(Bucket::of_margin_calculator(), Priority::Critical)
-            .await
-        {
-            return Exact::Unmeasured("the rate pacer is gone".to_owned());
-        }
         let asking = Asking {
             client: &self.client,
             client_id: &credentials.client_id,
@@ -136,16 +156,11 @@ impl ExactStage {
             holding: Holding::WithPositionsAndOrders,
             timeout: EXACT_TIMEOUT,
         };
-        match fetch(&asking, &key_of(order)).await {
-            Ok(total) => Exact::Measured(total),
-            Err(refusal) if refusal.throttled() => {
-                self.pacer
-                    .note_throttled(Bucket::of_margin_calculator())
-                    .await;
-                Exact::Throttled(refusal.into_detail())
-            }
-            Err(refusal) => Exact::Unmeasured(refusal.into_detail()),
-        }
+        let key = key_of(order);
+        measured_within(&self.pacer, Bucket::of_margin_calculator(), async move {
+            fetch(&asking, &key).await
+        })
+        .await
     }
 
     async fn quoted(&self, security_ids: &[i32]) -> Books {
