@@ -4,6 +4,15 @@ What the engine does today when a box's legs do not all fill. Read from the sour
 (the module reshuffle; logic identical to `16a9c5a`, which algo_engine runs as
 `0.1.1-dev.329`). Nothing was changed to write this. Line numbers are at `28e9d0d`.
 
+**Changed later on 2026-09-28** (handoff §6u, §6x). The retry and rewind rules below still hold;
+three things around them moved:
+- **Where the stage lives:** its `confirmed` and `enter` are now `confirm_one` and `measured` in
+  `margin/batch.rs`, which quotes every waiting command in one call.
+- **When a retry rewinds:** also when no quote permit comes within 2 s, which is what a Quote
+  pause after a 429 produces.
+- **An unmeasured margin holds the entry:** an entry whose exact margin cannot be measured is held
+  back, not sent (row 49).
+
 ## 1. Words
 
 - **Ended leg:** filled in full, rejected, cancelled or expired. **Working leg:** sent, not ended.

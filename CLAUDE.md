@@ -65,10 +65,11 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
   - every box stays on the venue it opened on;
   - handoff §6h and `docs/completed/execution/live-order-cycle.md` have the rest.
 - **Dhan's REST quote prices every order** (since `0.1.1-dev.320`, 2026-09-25). The pre-trade
-  stage (`box_arbitrage/margin/exact.rs`, `confirm.rs`) re-prices every entry, retry, unwind and
-  exit on `/v2/marketfeed/quote`, in paper and live alike; the websocket only finds boxes.
-  - Refused boxes, and entries the exchange left unfilled, are held back until the disputed
-    legs' books move.
+  stage (`box_arbitrage/margin/batch.rs`, `exact.rs`, `confirm.rs`) re-prices every entry, retry,
+  unwind and exit on `/v2/marketfeed/quote`, in paper and live alike; the websocket only finds
+  boxes.
+  - Boxes refused at the quote, and entries the exchange left unfilled, are held back until the
+    disputed legs' books move (other holds are in the 2026-09-28 entry below).
   - Unwinds price a tick deeper per attempt.
   - Paper and live are tallied apart everywhere (handoff §6j).
 - **2026-09-26:**
@@ -91,39 +92,16 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
       skips the minimum hold and never goes to market; the operator confirms it twice on the page;
     - the execution book keeps the **newest** eight boxes, not the oldest.
   - **The partial-entry loss fail-safe is open:** seven decisions, plan §0a row 37.
-  - **Dhan's quote answered 429 five times** (report `docs/reports/2026-09-28/`). The REST pacing
-    and refusal fixes are **built** (§6u, plan §0a row 40 struck, brief in
-    `docs/completed/pacing/`), in five commits:
-    - a background permit now passes the **category's per-second total**, not just its own share,
-      so Non-trading can no longer reach 28 against a documented 20; a share of zero means none,
-      and the spot poll is `Critical`;
-    - the Quote window carries a **200 ms guard** — at most one call in any 1.2 s — and the limits
-      view says `per 1.2 s` rather than claiming a second;
-    - an HTTP 429, typed on the status and never on Dhan's words, **pauses that category for 5 s**
-      (our own duration, marked `-unverified`); the stage waits at most 2 s for a quote permit and
-      otherwise takes the existing unquoted path, and the refused box is held until the pause ends
-      via `Refutation.until_ms`;
-    - a box refused on **exact margin** is held until headroom covers it: admission takes the
-      larger of the table estimate and a held exact figure, blocking it before it is priced;
-    - the stage **quotes every waiting command in one call**, up to 250 boxes or 1,000 contracts,
-      and measures the confirmed entries' margins together.
-    - Still open: rows 41–44 and 46–48.
-  - **Five fixes from reviewing that build are also built** (handoff §6x, brief in
-    `docs/completed/pacing/`, in `d1aec1b`, `7886cf8`, `6d44bc9`, `f10ca27`, `97d0d42`):
-    - the stage's margin permit is bounded at 2 s, like its quote permit, so a 429 anywhere in the
-      Non-trading category no longer makes a batch's broker updates wait out the 5 s pause. The
-      worst an update batched with an entry can wait is 9 s (row 44 is still open);
-    - **an entry whose exact margin cannot be measured is refused and held, never sent on Margin
-      Sense's estimate** (row 49), in paper and live alike: until the pause ends after a 429 or no
-      permit, and for 60 s after any other failure. `QuoteRefusal` carries
-      `Because { Price, Unquoted, MarginUnmeasured }` and `entries_margin_unmeasured` is counted
-      apart;
-    - row 45's flake was the tests: one freed its port and a parallel mock could be handed it. The
-      port is held open now, and `dhan::orders` ran 200 times clean;
-    - a command that does not fit a batch is carried into the next instead of being confirmed
-      against a quote that never asked for its contracts;
-    - `quotes::parse` keeps **why** a book was unusable, so a crossed book no longer reads as one
-      Dhan left out.
+  - **REST pacing and refusals were rebuilt** after Dhan's quote answered 429 five times (report in
+    `docs/reports/2026-09-28/`; built in §6u and §6x, briefs in `docs/completed/pacing/`):
+    - every Dhan category is paced against its own per-second total; quotes go at most one per
+      1.2 s; a 429 pauses its category for 5 s (`-unverified`), orders excepted;
+    - the pre-trade stage quotes every waiting command in one call and waits at most 2 s for any
+      permit;
+    - a box refused on price waits for its legs to move; one refused by a 429 waits out the pause;
+      one refused on exact margin is held until headroom covers it; an entry whose exact margin
+      cannot be measured is held, never sent on the estimate (row 49);
+    - still open: rows 41–44 and 46–48.
   - **Margin checks and the selector's minimum interval are planned, not decided**
     (`docs/plans/next/margin-checks-and-selector-interval-plan.md`, handoff §6v):
     - the per-entry exact check stays unless the operator decides otherwise (row 47, recommended);

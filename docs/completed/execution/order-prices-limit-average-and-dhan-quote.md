@@ -22,6 +22,15 @@ Retries, unwinds and exits are re-priced the same way. If Dhan's quote cannot be
 a retry or a merit exit is refused or rewound; a forced exit or an unwind still goes, on the
 feed's prices.
 
+**Since 2026-09-28 (handoff §6u, §6x):** the maths above are unchanged, but the stage now works
+in batches.
+- **One call per batch:** it quotes every command already waiting in one call (`margin/batch.rs`),
+  and each box is still re-priced on its own four books.
+- **Bounded waits:** it waits at most 2 s for a quote permit, or for a margin permit. A 429 pauses
+  the category for 5 s, and a box refused for that is held until the pause ends.
+- **An unmeasured margin holds the entry:** an entry whose exact margin cannot be measured is held
+  back, not sent (row 49).
+
 ## LIMIT
 
 The worst price the leg accepts: the price of the deepest level the walk needed on Dhan's book,

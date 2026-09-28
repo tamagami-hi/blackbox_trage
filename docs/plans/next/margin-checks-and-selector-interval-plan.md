@@ -29,7 +29,9 @@ The exact check's three outcomes:
   it on `Exposure.margin_held`, and admission blocks the box until headroom covers the figure.
 - **It fits:** the order's margin becomes the exact figure (`MarginBasis::Exact`) and goes on to
   the executioner.
-- **The call fails:** the entry goes ahead on Margin Sense's figure, with a note.
+- **No figure:** a 429, no permit within 2 s, a timeout or an error. Since `7886cf8` (row 49) the
+  entry is refused and held: until the pause ends after a 429 or no permit, and for 60 s otherwise.
+  Before that it went ahead on Margin Sense's figure.
 
 - **The pad is a total percentage,** from 100 to 500. At 100 the estimate is used as it stands,
   with no allowance. At 125 it is raised by 25%. The active profile is at **100**.
@@ -193,7 +195,8 @@ What remains:
 
 ## 7. Decisions for the operator
 
-1. **Keep the per-entry exact check?** Recommended: keep it, for the reasons in §3.
+1. **Keep the per-entry exact check?** Recommended: keep it, for the reasons in §3. Row 49's hold
+   (`7886cf8`) now depends on it: dropping the check would drop that hold too.
 2. **Build F**, the exact margin alongside the quote? Recommended: yes. How should
    the premium difference be covered: a higher pad, or a re-measure beyond a set amount?
 3. **Row 42:** start with option a, measuring the gap? And what pad should the profile carry

@@ -61,6 +61,7 @@ the gate is Missed and unwound; an aborted box is refuted; unwinds escalate a ti
 | Poll share reads working legs back (live) | Unchanged |
 | A drain lets a partial entry keep retrying | Decision 7: rewind a partial entry when the engine drains |
 | Paper: retry path only, on Dhan's quote | Same, and the fail-safe applies in paper too, so paper results stay honest |
+| A retry whose Dhan quote cannot be read rewinds. Since `7fc0788` that includes no quote permit within 2 s, which is what a Quote pause after a 429 produces | The box has gone unpriced, not disappeared. Decide with §6 whether a retry should wait out a pause while the fail-safe watches the loss |
 
 ## 5. Where it would live (design notes, not code)
 

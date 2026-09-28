@@ -91,4 +91,5 @@ calls closer together than one second.
 ## 5. What was done
 
 Nothing was changed on the server. The fixes are specified, in order, in
-[implementation-prompt-rest-pacing-and-refusal-fixes.md](../../plans/next/implementation-prompt-rest-pacing-and-refusal-fixes.md).
+[implementation-prompt-rest-pacing-and-refusal-fixes.md](../../completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md),
+built the same day (handoff §6u; the link was repointed when the brief moved).
