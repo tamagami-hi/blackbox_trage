@@ -23,7 +23,7 @@ use serde::Serialize;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeaderLayer;
 
-use self::execution::{api_execution_unwind, dhan_postback};
+use self::execution::{api_execution_exit, api_execution_unwind, dhan_postback};
 use self::login::{api_dhan_login, api_dhan_login_automated, api_dhan_login_cached, dhan_callback};
 use self::profiles::{
     api_control, api_profile_apply, api_profile_latest, api_profile_save, api_profiles,
@@ -84,7 +84,8 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
         .route("/api/profiles/{name}/apply", post(api_profile_apply))
         .route("/api/activity", get(api_activity))
         .route("/api/trades", get(api_trades))
-        .route("/api/execution/{intent}/unwind", post(api_execution_unwind));
+        .route("/api/execution/{intent}/unwind", post(api_execution_unwind))
+        .route("/api/execution/{intent}/exit", post(api_execution_exit));
 
     match callback::callback_path() {
         Ok(path) => {

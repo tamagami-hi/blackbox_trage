@@ -4,7 +4,7 @@ use crate::box_arbitrage::strategy::fixtures::{
     reference_position, terms, two_level_leg,
 };
 use crate::common::fees::DHAN_NSE_OPTIONS;
-use crate::common::money::format_rupees;
+use crate::common::money::{Rate, format_rupees};
 
 fn long_request(legs: &[LegQuote; BOX_LEGS]) -> BoxRequest<'_> {
     BoxRequest {

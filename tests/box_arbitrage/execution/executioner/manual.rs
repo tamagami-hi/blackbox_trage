@@ -1,0 +1,146 @@
+use super::*;
+use crate::box_arbitrage::strategy::box_math::ExitReason;
+
+fn requested(intent: &str) -> Command {
+    Command::RequestExit(Arc::from(intent))
+}
+
+fn open_intent(bench: &mut Bench) -> String {
+    bench
+        .exposure
+        .borrow_and_update()
+        .positions
+        .first()
+        .expect("a box is open")
+        .intent
+        .to_string()
+}
+
+#[tokio::test]
+async fn an_exit_asked_for_on_an_open_box_is_published_for_the_watcher() {
+    let mut bench = bench().await;
+    bench.executioner.accept(entry(&entry_book())).await;
+    let intent = open_intent(&mut bench);
+
+    bench.executioner.accept(requested(&intent)).await;
+
+    let stats = bench.executioner.report().stats;
+    assert_eq!(stats.exits_requested, 1);
+    assert_eq!(stats.exits_refused_request, 0);
+    let exposure = bench.exposure.borrow_and_update().clone();
+    assert!(
+        exposure.exit_requested.iter().any(|held| **held == *intent),
+        "the watcher reads the request from the published exposure, not from the route"
+    );
+    assert_eq!(
+        bench.executioner.report().exit_requested,
+        vec![intent],
+        "the console is told which box is waiting to be closed"
+    );
+    drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn an_exit_asked_for_on_a_box_that_is_not_open_is_refused_and_counted() {
+    let mut bench = bench().await;
+    bench
+        .executioner
+        .accept(requested("2026-09-23-000404"))
+        .await;
+
+    let stats = bench.executioner.report().stats;
+    assert_eq!(stats.exits_refused_request, 1);
+    assert_eq!(stats.exits_requested, 0);
+    assert!(
+        bench.exposure.borrow_and_update().exit_requested.is_empty(),
+        "an unknown intent must never be published as requested"
+    );
+    drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn asking_twice_while_the_box_is_open_holds_one_request_not_two() {
+    let mut bench = bench().await;
+    bench.executioner.accept(entry(&entry_book())).await;
+    let intent = open_intent(&mut bench);
+
+    bench.executioner.accept(requested(&intent)).await;
+    bench.executioner.accept(requested(&intent)).await;
+
+    let stats = bench.executioner.report().stats;
+    assert_eq!(
+        (stats.exits_requested, stats.exits_refused_request),
+        (2, 0),
+        "asking twice is harmless while the box is still open and nothing is in flight"
+    );
+    assert_eq!(
+        bench.exposure.borrow_and_update().exit_requested.len(),
+        1,
+        "the set holds the intent once"
+    );
+    drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn a_requested_exit_journals_manual_settles_and_clears_the_request() {
+    let mut bench = bench().await;
+    bench.executioner.accept(entry(&entry_book())).await;
+    let intent = open_intent(&mut bench);
+    bench.executioner.accept(requested(&intent)).await;
+
+    let position = bench
+        .exposure
+        .borrow_and_update()
+        .positions
+        .first()
+        .expect("a box is open")
+        .position;
+    let mut manual = closing_order(&intent, &position);
+    if let Command::Exit(order) = &mut manual {
+        order.reason = ExitReason::Manual;
+        order.basis.forced = Forced::Manual;
+    }
+    bench.executioner.accept(manual).await;
+
+    let report = bench.executioner.report();
+    assert_eq!(report.stats.exits_accepted, 1);
+    assert_eq!(report.stats.exits_settled, 1);
+    assert_eq!(report.stats.open_boxes, 0);
+    assert!(
+        report.exit_requested.is_empty(),
+        "the request is cleared once the box leaves open, so the button does not stay latched"
+    );
+
+    let written =
+        tokio::fs::read_to_string(bench.scratch.path().join(format!("execution-{DAY}.jsonl")))
+            .await
+            .expect("the journal is readable");
+    assert!(
+        written.contains("\"reason\":\"manual\""),
+        "the journal records the operator's reason: {written}"
+    );
+    drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn a_request_is_refused_while_the_engine_is_stopped() {
+    let mut bench = bench().await;
+    bench.executioner.accept(entry(&entry_book())).await;
+    let intent = open_intent(&mut bench);
+    bench.authority.send_replace(Authority {
+        killed: true,
+        running: false,
+        entries_open: false,
+        live_permitted: false,
+    });
+
+    bench.executioner.accept(requested(&intent)).await;
+
+    let stats = bench.executioner.report().stats;
+    assert_eq!(
+        stats.commands_refused_stopped, 1,
+        "a killed engine refuses the command before it reaches the book"
+    );
+    assert_eq!(stats.exits_requested, 0);
+    drop(bench.scratch);
+}

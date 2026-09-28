@@ -116,6 +116,29 @@ impl Executioner {
         }
     }
 
+    pub(super) fn request_exit(&mut self, intent: &str) {
+        let Some(held) = self.book.get(intent) else {
+            self.stats.exits_refused_request += 1;
+            eprintln!("{intent} cannot be exited by hand: no such box is on the book");
+            return;
+        };
+        if held.state != BoxState::Open {
+            self.stats.exits_refused_request += 1;
+            eprintln!(
+                "{intent} cannot be exited by hand: it is {}, not open",
+                held.state.label()
+            );
+            return;
+        }
+        if held.exit.is_some() || self.pending.contains_key(intent) {
+            self.stats.exits_refused_request += 1;
+            eprintln!("{intent} cannot be exited by hand: an exit is already in flight");
+            return;
+        }
+        self.exit_requested.insert(Arc::from(intent));
+        self.stats.exits_requested += 1;
+    }
+
     pub(super) async fn unfinished(&mut self, order: &ExitOrder) -> Result<()> {
         let intent = order.intent.as_ref();
         let charges = self

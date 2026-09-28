@@ -35,9 +35,10 @@ impl Kind {
     pub(crate) const fn for_exit(reason: ExitReason) -> Self {
         match reason {
             ExitReason::Drain => Self::Drain,
-            ExitReason::EdgeConverged | ExitReason::ProfitCapture | ExitReason::ExpirySafety => {
-                Self::Exit
-            }
+            ExitReason::EdgeConverged
+            | ExitReason::ProfitCapture
+            | ExitReason::ExpirySafety
+            | ExitReason::Manual => Self::Exit,
         }
     }
 }

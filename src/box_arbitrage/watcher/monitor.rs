@@ -28,6 +28,7 @@ pub(crate) struct MonitoredBox {
     pub(crate) stock_option: bool,
     pub(crate) mode: Mode,
     pub(crate) opened_at_ms: i64,
+    pub(crate) requested: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -91,6 +92,7 @@ pub(crate) struct MonitorCounts {
     pub(crate) captured: usize,
     pub(crate) expiry: usize,
     pub(crate) drained: usize,
+    pub(crate) manual: usize,
     pub(crate) carried: usize,
 }
 
@@ -147,14 +149,18 @@ pub(crate) fn monitor(
                 .push(marked(held, book_age_us, Mark::Unpriced(NO_CLOSING_FILL)));
             continue;
         };
-        let forced = match scope {
-            DrainScope::Everything => Forced::Drain,
-            DrainScope::ExpiringToday if held.expires_today => Forced::Drain,
-            DrainScope::ExpiringToday => {
-                outcome.counts.carried += 1;
-                Forced::No
+        let forced = if held.requested {
+            Forced::Manual
+        } else {
+            match scope {
+                DrainScope::Everything => Forced::Drain,
+                DrainScope::ExpiringToday if held.expires_today => Forced::Drain,
+                DrainScope::ExpiringToday => {
+                    outcome.counts.carried += 1;
+                    Forced::No
+                }
+                DrainScope::Nothing => Forced::No,
             }
-            DrainScope::Nothing => Forced::No,
         };
         let forced = if held.expiring && forced == Forced::No {
             Forced::ExpirySafety
@@ -198,6 +204,7 @@ pub(crate) fn monitor(
             ExitReason::ProfitCapture => outcome.counts.captured += 1,
             ExitReason::ExpirySafety => outcome.counts.expiry += 1,
             ExitReason::Drain => outcome.counts.drained += 1,
+            ExitReason::Manual => outcome.counts.manual += 1,
         }
         outcome.signals.push(ExitSignal {
             intent: Arc::clone(&held.intent),

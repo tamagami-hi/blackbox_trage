@@ -89,6 +89,11 @@ export const api = {
       `/api/execution/${encodeURIComponent(intent)}/unwind`,
       { method: "POST" },
     ),
+  exit: (intent: string) =>
+    request<{ requested: boolean; intent: string }>(
+      `/api/execution/${encodeURIComponent(intent)}/exit`,
+      { method: "POST" },
+    ),
   trades: (day?: string) =>
     request<TradeDay>(day === undefined ? "/api/trades" : `/api/trades?day=${day}`),
   activity: (day?: string) =>

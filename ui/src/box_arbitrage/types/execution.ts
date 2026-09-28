@@ -49,6 +49,8 @@ export interface ExecutionView {
   exits_accepted: number;
   exits_settled: number;
   exits_refused_unknown: number;
+  exits_requested: number;
+  exits_refused_request: number;
   unwinds_requested: number;
   unwinds_accepted: number;
   unwinds_flattened: number;
@@ -72,6 +74,7 @@ export interface ExecutionView {
   open: HeldBoxView[];
   unresolved: HeldBoxView[];
   residual: ResidualBoxView[];
+  exit_requested: string[];
   funds: FundsView;
 }
 

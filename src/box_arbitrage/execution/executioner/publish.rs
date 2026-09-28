@@ -28,6 +28,11 @@ impl Executioner {
     }
 
     pub(super) fn publish(&mut self) {
+        self.exit_requested.retain(|intent| {
+            self.book
+                .get(intent)
+                .is_some_and(|held| held.state == BoxState::Open)
+        });
         let committed = self.book.reservations();
         self.stats.journal_records = self.journal.written();
         self.stats.committed = committed.committed_total();
@@ -58,6 +63,7 @@ impl Executioner {
             positions,
             residual,
             live_keys: self.live_keys(),
+            exit_requested: self.exit_requested.clone(),
             held_legs: self.book.held_legs(),
             processed: self.processed,
             unconfirmed: self.unconfirmed(),

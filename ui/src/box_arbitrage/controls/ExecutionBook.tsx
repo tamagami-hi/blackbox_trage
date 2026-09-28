@@ -4,12 +4,31 @@ import { Facts, Group, Panel } from "../../components/Panel";
 import { Pill } from "../../components/Pill";
 import { useEngine, useSpectator } from "../../stores/engine";
 import { ModeSplit } from "../../components/Mode";
-import type { ExecutionView, HeldBoxView, ModeView, ResidualBoxView } from "../../types/api";
+import type {
+  ExecutionView,
+  HeldBoxView,
+  ModeView,
+  ResidualBoxView,
+} from "../../types/api";
 import { FundsGroup } from "./FundsGroup";
+import { ExitNow } from "../telemetry/ExitNow";
 
 const legs = (units: number[]): string => units.join(" / ");
 
-function Held({ label, rows, total }: { label: string; rows: HeldBoxView[]; total: number }) {
+function Held({
+  label,
+  rows,
+  total,
+  closable = false,
+}: {
+  label: string;
+  rows: HeldBoxView[];
+  total: number;
+  closable?: boolean;
+}) {
+  const marks = useEngine(
+    (store) => store.snapshot?.watcher.marks.rows ?? null,
+  );
   if (total === 0) {
     return null;
   }
@@ -24,21 +43,39 @@ function Held({ label, rows, total }: { label: string; rows: HeldBoxView[]; tota
             <th className="n">cached</th>
             <th className="n">exact</th>
             <th className="n">reserved</th>
+            {closable ? <th className="n">live P&amp;L</th> : null}
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr key={row.intent}>
-              <td>{row.intent}</td>
-              <td>{row.state}</td>
-              <td className="n">
-                {legs(row.filled_units)} of {row.requested_units}
-              </td>
-              <td className="n">{row.margin_cached ?? "not recorded"}</td>
-              <td className="n">{row.margin_exact ?? "unmeasured"}</td>
-              <td className="n">{row.margin_held}</td>
-            </tr>
-          ))}
+          {rows.map((row) => {
+            const mark =
+              (marks ?? []).find((held) => held.intent === row.intent) ?? null;
+            return (
+              <tr key={row.intent}>
+                <td>{row.intent}</td>
+                <td>{row.state}</td>
+                <td className="n">
+                  {legs(row.filled_units)} of {row.requested_units}
+                </td>
+                <td className="n">{row.margin_cached ?? "not recorded"}</td>
+                <td className="n">{row.margin_exact ?? "unmeasured"}</td>
+                <td className="n">{row.margin_held}</td>
+                {closable ? (
+                  <td className="n">
+                    {mark === null
+                      ? "no mark"
+                      : (mark.net_pnl ?? mark.unpriced_reason)}
+                    <ExitNow
+                      intent={row.intent}
+                      mode={mark?.mode ?? "paper"}
+                      pnl={mark?.net_pnl ?? null}
+                      open={mark !== null && row.state === "open"}
+                    />
+                  </td>
+                ) : null}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       {rows.length < total ? (
@@ -116,10 +153,20 @@ function Refusals({ view }: { view: ExecutionView }) {
       ["entries refused while draining", view.entries_refused_draining],
       ["refused, day's orders spent", view.commands_refused_order_day],
       ["duplicate entries refused", view.entries_refused_duplicate],
-      ["entries refused, exact margin over headroom", view.entries_refused_exact_margin],
-      ["entries refused, Dhan's quote did not confirm", view.entries_refused_quote],
-      ["exits held, Dhan's quote did not confirm them", view.exits_refused_quote],
+      [
+        "entries refused, exact margin over headroom",
+        view.entries_refused_exact_margin,
+      ],
+      [
+        "entries refused, Dhan's quote did not confirm",
+        view.entries_refused_quote,
+      ],
+      [
+        "exits held, Dhan's quote did not confirm them",
+        view.exits_refused_quote,
+      ],
       ["exits for an unknown box", view.exits_refused_unknown],
+      ["exits by hand refused", view.exits_refused_request],
       ["unwinds for an unknown box", view.unwinds_refused_unknown],
     ] as [string, number][]
   ).filter(([, count]) => count > 0);
@@ -128,7 +175,10 @@ function Refusals({ view }: { view: ExecutionView }) {
   }
   return (
     <Group label="Refused">
-      <Facts tight rows={rows.map(([label, count]) => [label, String(count)])} />
+      <Facts
+        tight
+        rows={rows.map(([label, count]) => [label, String(count)])}
+      />
     </Group>
   );
 }
@@ -148,7 +198,10 @@ function BrokerUpdates({ view }: { view: ExecutionView }) {
         tight
         rows={[
           ["received", String(view.broker_updates)],
-          ["naming no order on the book", String(view.broker_updates_unmatched)],
+          [
+            "naming no order on the book",
+            String(view.broker_updates_unmatched),
+          ],
           ["conflicting, read back before use", String(view.broker_conflicts)],
           ["status reads at the poll share", String(view.status_reads)],
           ["rewinds at the rewind share", String(view.rewinds)],
@@ -183,11 +236,19 @@ function Ledger({ view }: { view: ExecutionView }) {
       <Facts
         tight
         rows={[
-          ["journal", `${view.day ?? "no day"} · ${view.journal_records} records`],
-          ["committed margin, both modes", view.committed_margin ?? "nothing held"],
+          [
+            "journal",
+            `${view.day ?? "no day"} · ${view.journal_records} records`,
+          ],
+          [
+            "committed margin, both modes",
+            view.committed_margin ?? "nothing held",
+          ],
         ]}
       />
-      <ModeSplit render={(mode) => <Facts tight rows={modeLedger(view[mode])} />} />
+      <ModeSplit
+        render={(mode) => <Facts tight rows={modeLedger(view[mode])} />}
+      />
       <Group label="Executioner commands this session, paper and live together">
         <Facts
           tight
@@ -196,7 +257,10 @@ function Ledger({ view }: { view: ExecutionView }) {
               "entries",
               `${view.entries_accepted} accepted · ${view.entries_established} established · ${view.entries_aborted} aborted · ${view.entries_missed} missed after fill`,
             ],
-            ["exits", `${view.exits_accepted} accepted · ${view.exits_settled} settled`],
+            [
+              "exits",
+              `${view.exits_accepted} accepted · ${view.exits_settled} settled · ${view.exits_requested} asked for by hand`,
+            ],
             [
               "unwinds",
               `${view.unwinds_requested} requested · ${view.unwinds_flattened} flat`,
@@ -230,27 +294,44 @@ export const ExecutionBook = memo(function ExecutionBook() {
           <Pill tone={view.mode === "live" ? "live" : "neutral"}>
             {view.mode === "" ? "no mode yet" : view.mode}
           </Pill>
-          <Pill tone={view.recovered ? "good" : view.recovery_failed === null ? "busy" : "bad"}>
-            {view.recovered ? "replayed" : view.recovery_failed === null ? "not replayed" : "unreplayable"}
+          <Pill
+            tone={
+              view.recovered
+                ? "good"
+                : view.recovery_failed === null
+                  ? "busy"
+                  : "bad"
+            }
+          >
+            {view.recovered
+              ? "replayed"
+              : view.recovery_failed === null
+                ? "not replayed"
+                : "unreplayable"}
           </Pill>
         </>
       }
     >
       {view.recovery_failed === null ? null : (
         <p className="error">
-          the execution journal for {view.day ?? "today"} will not replay: {view.recovery_failed}
+          the execution journal for {view.day ?? "today"} will not replay:{" "}
+          {view.recovery_failed}
         </p>
       )}
       {view.torn_tail === null ? null : (
         <p className="muted">
-          a torn tail was cut when the journal opened ({view.discarded_bytes} bytes):{" "}
-          {view.torn_tail}
+          a torn tail was cut when the journal opened ({view.discarded_bytes}{" "}
+          bytes): {view.torn_tail}
         </p>
       )}
       <Ledger view={view} />
-      <Held label="Unresolved exposure" rows={view.unresolved} total={view.unresolved_boxes} />
+      <Held
+        label="Unresolved exposure"
+        rows={view.unresolved}
+        total={view.unresolved_boxes}
+      />
       <Residual rows={view.residual} />
-      <Held label="Open" rows={view.open} total={view.open_boxes} />
+      <Held label="Open" rows={view.open} total={view.open_boxes} closable />
       <FundsGroup funds={view.funds} />
       <BrokerUpdates view={view} />
       <Refusals view={view} />

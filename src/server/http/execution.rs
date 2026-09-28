@@ -24,6 +24,22 @@ pub(super) async fn api_execution_unwind(
     }
 }
 
+pub(super) async fn api_execution_exit(
+    State(state): State<EngineState>,
+    axum::extract::Path(intent): axum::extract::Path<String>,
+) -> Response {
+    match state.request_exit(&intent) {
+        Ok(()) => encoded(
+            StatusCode::ACCEPTED,
+            &serde_json::json!({ "requested": true, "intent": intent }),
+        ),
+        Err(reason) => encoded(
+            StatusCode::CONFLICT,
+            &serde_json::json!({ "requested": false, "detail": reason }),
+        ),
+    }
+}
+
 fn postback_source(headers: &HeaderMap) -> Option<String> {
     const SOURCE_HEADER: &str = "x-forwarded-for";
     const SOURCE_MAX_CHARS: usize = 120;

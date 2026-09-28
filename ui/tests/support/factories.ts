@@ -511,6 +511,8 @@ export function executionView(overrides: Partial<ExecutionView> = {}): Execution
     exits_accepted: 0,
     exits_settled: 0,
     exits_refused_unknown: 0,
+    exits_requested: 0,
+    exits_refused_request: 0,
     unwinds_requested: 0,
     unwinds_accepted: 0,
     unwinds_flattened: 0,
@@ -534,6 +536,7 @@ export function executionView(overrides: Partial<ExecutionView> = {}): Execution
     open: [],
     unresolved: [],
     residual: [],
+    exit_requested: [],
     funds: {
       source: "",
       available: null,

@@ -32,6 +32,7 @@ fn held(
         stock_option: false,
         mode: crate::box_arbitrage::execution::records::Mode::Paper,
         opened_at_ms: 1_790_000_000_000,
+        requested: false,
     }
 }
 

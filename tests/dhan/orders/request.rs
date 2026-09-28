@@ -319,6 +319,7 @@ fn the_kind_and_the_order_type_an_exit_reason_produces_are_always_placeable() {
         ExitReason::ProfitCapture,
         ExitReason::ExpirySafety,
         ExitReason::Drain,
+        ExitReason::Manual,
     ] {
         for (configured, stock_option) in [
             (OrderType::Limit, false),
@@ -357,10 +358,23 @@ fn only_a_drain_on_an_index_option_reaches_the_market() {
         OrderType::AggressiveLimit
     );
     assert_eq!(Kind::for_exit(ExitReason::Drain), Kind::Drain);
+    for stock_option in [false, true] {
+        assert_eq!(
+            exit_order_type(ExitReason::Manual, OrderType::Market, stock_option),
+            OrderType::Limit,
+            "the operator's exit never goes to market, on an index option or a stock one"
+        );
+    }
+    assert_eq!(
+        Kind::for_exit(ExitReason::Manual),
+        Kind::Exit,
+        "a manual exit is an exit, not a drain, so it may not take a market order"
+    );
     for reason in [
         ExitReason::EdgeConverged,
         ExitReason::ProfitCapture,
         ExitReason::ExpirySafety,
+        ExitReason::Manual,
     ] {
         for stock_option in [false, true] {
             assert_eq!(

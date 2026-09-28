@@ -90,6 +90,8 @@ pub(crate) struct ExecutionView {
     pub(crate) exits_accepted: u64,
     pub(crate) exits_settled: u64,
     pub(crate) exits_refused_unknown: u64,
+    pub(crate) exits_requested: u64,
+    pub(crate) exits_refused_request: u64,
     pub(crate) failures: u64,
     pub(crate) unwinds_requested: u64,
     pub(crate) unwinds_accepted: u64,
@@ -113,6 +115,7 @@ pub(crate) struct ExecutionView {
     pub(crate) open: Vec<HeldBoxView>,
     pub(crate) unresolved: Vec<HeldBoxView>,
     pub(crate) residual: Vec<ResidualBoxView>,
+    pub(crate) exit_requested: Vec<String>,
     pub(crate) funds: super::funds::FundsView,
 }
 
@@ -176,6 +179,9 @@ impl EngineState {
     }
 }
 
+const EXIT_REQUEST_REFUSED: &str = "an exit by hand was refused: only an open box with no exit \
+     already in flight can be closed that way, and the box was not in that state";
+
 const ORDER_DAY_SPENT: &str = "the day's orders are nearly spent, so a command was refused rather \
      than sent in part: an entry needs room for its own exit, an exit or unwind for its four legs";
 
@@ -196,6 +202,11 @@ fn announce(snapshot: &mut super::Snapshot, stats: &ExecutionStats, now_ms: i64)
             stats.commands_refused_order_day,
             view.commands_refused_order_day,
             ORDER_DAY_SPENT,
+        ),
+        (
+            stats.exits_refused_request,
+            view.exits_refused_request,
+            EXIT_REQUEST_REFUSED,
         ),
     ];
     let named: Vec<&'static str> = refusals
@@ -239,6 +250,7 @@ impl EngineState {
     pub(crate) fn execution_progress(&self, report: &ExecutionReport) {
         let stats = report.stats;
         let residual = residual_rows(&report.residual);
+        let exit_requested = report.exit_requested.clone();
         let open = held(&report.open);
         let unresolved = held(&report.unresolved);
         let timings = report.timings.clone();
@@ -327,6 +339,9 @@ impl EngineState {
             view.exits_accepted = stats.exits_accepted;
             view.exits_settled = stats.exits_settled;
             view.exits_refused_unknown = stats.exits_refused_unknown;
+            view.exits_requested = stats.exits_requested;
+            view.exits_refused_request = stats.exits_refused_request;
+            view.exit_requested = exit_requested.clone();
             view.failures = stats.failures;
             view.open_boxes = stats.open_boxes;
             view.unresolved_boxes = stats.unresolved_boxes;
@@ -351,6 +366,24 @@ impl EngineState {
             return Err(Authority::KILLED.to_owned());
         }
         self.send_command(Command::RequestUnwind(Arc::from(intent)))
+    }
+
+    pub(crate) fn request_exit(&self, intent: &str) -> Result<(), String> {
+        let authority = *self.authority.borrow();
+        if authority.killed {
+            return Err(Authority::KILLED.to_owned());
+        }
+        if self
+            .sender
+            .borrow()
+            .execution
+            .exit_requested
+            .iter()
+            .any(|held| held == intent)
+        {
+            return Err("an exit for that box is already requested".to_owned());
+        }
+        self.send_command(Command::RequestExit(Arc::from(intent)))
     }
 
     pub(crate) fn forward_update(&self, update: OrderUpdate) -> Result<(), String> {

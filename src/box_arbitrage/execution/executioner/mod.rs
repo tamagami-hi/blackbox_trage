@@ -38,6 +38,7 @@ pub(crate) struct Executioner {
     authority: watch::Receiver<Authority>,
     exposure: watch::Sender<Arc<Exposure>>,
     requested: BTreeSet<Arc<str>>,
+    exit_requested: BTreeSet<Arc<str>>,
     trails: BTreeMap<String, Trail>,
     pending: BTreeMap<String, pending::Pending>,
     withdrawn: BTreeSet<String>,
@@ -101,6 +102,7 @@ impl Executioner {
             authority,
             exposure,
             requested: BTreeSet::new(),
+            exit_requested: BTreeSet::new(),
             trails: BTreeMap::new(),
             pending: BTreeMap::new(),
             withdrawn: BTreeSet::new(),
@@ -140,6 +142,11 @@ impl Executioner {
                 .collect(),
             open: self.book.open().map(HeldBox::of).collect(),
             unresolved: self.book.unresolved().map(HeldBox::of).collect(),
+            exit_requested: self
+                .exit_requested
+                .iter()
+                .map(|intent| intent.to_string())
+                .collect(),
         }
     }
 
@@ -200,6 +207,10 @@ impl Executioner {
             Command::Unwind(order) => self.accept_unwind(&order).await,
             Command::RequestUnwind(intent) => {
                 self.request_unwind(intent.as_ref());
+                Ok(())
+            }
+            Command::RequestExit(intent) => {
+                self.request_exit(intent.as_ref());
                 Ok(())
             }
             Command::BrokerUpdate(update) => self.accept_update(&update).await,

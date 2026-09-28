@@ -8,6 +8,7 @@ import { ModeBadge, modeOf } from "../../components/Mode";
 import { newestFirst } from "./newest";
 import { useEngine, useFeedStale } from "../../stores/engine";
 import { staleNote } from "./Running";
+import { ExitNow } from "./ExitNow";
 
 function latestActivity(cycle: TradeCycle): number {
   return cycle.closed_at_ms ?? cycle.established_at_ms ?? cycle.opened_at_ms;
@@ -259,6 +260,21 @@ const OPEN_COLUMNS: Column[] = [
         )}
       />
     ),
+  },
+  {
+    heading: "",
+    numeric: true,
+    cell: (cycle, live) => {
+      const mark = markOf(live, cycle.intent);
+      return (
+        <ExitNow
+          intent={cycle.intent}
+          mode={cycle.mode}
+          pnl={mark?.net_pnl ?? null}
+          open={mark !== null}
+        />
+      );
+    },
   },
 ];
 

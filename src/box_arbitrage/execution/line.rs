@@ -37,6 +37,7 @@ impl Flight {
             Command::Exit(order) => Self::Exit(Arc::clone(&order.intent)),
             Command::Unwind(order) => Self::Unwind(Arc::clone(&order.intent)),
             Command::RequestUnwind(_)
+            | Command::RequestExit(_)
             | Command::BrokerUpdate(_)
             | Command::Verify(_)
             | Command::Rewind(_)

@@ -200,7 +200,8 @@ impl EngineState {
                 open_boxes: stats.monitor.monitored,
                 exit_signals: stats.monitor.converged
                     + stats.monitor.captured
-                    + stats.monitor.expiry,
+                    + stats.monitor.expiry
+                    + stats.monitor.manual,
                 generation,
                 admitted: stats.admission.admitted,
                 margin_unknown: stats.admission.margin_unknown,
