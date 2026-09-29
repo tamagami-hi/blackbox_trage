@@ -2223,6 +2223,67 @@ must check:
 - updates a second per contract against the main feed (row 57);
 - whether the order socket counts toward Dhan's five (row 58).
 
+## 6ab. Depth sockets, two metrics, trusting the 20-level book, and priority instead of pinning, decided, 2026-09-29
+
+Documented before building, on the operator's instruction:
+[next/twenty-level-sockets-metrics-and-trust-plan.md](next/twenty-level-sockets-metrics-and-trust-plan.md)
+and §6 of [next/twenty-level-depth-and-core-split-plan.md](next/twenty-level-depth-and-core-split-plan.md).
+Plan §0a rows 57, 58 and 61–66. Nothing in this section is built; the core split is being built on
+the amended decision.
+
+**The operator decided:**
+- **Blue/green depth sockets are dropped** (row 62). The operator proposed two sockets serving
+  the 20-level data while two more are prepared with the next list and swapped in. A subscription
+  change on an open socket already leaves the other contracts streaming, so there is no gap to
+  remove. Meanwhile a new socket adds a handshake, four depth sockets and the main feed leave no
+  spare before Dhan drops the main feed, and capacity halves.
+- **Instead:**
+  - warm sockets that open with the main feed and stay open when empty;
+  - contracts that stay on their socket (built);
+  - failover that moves open boxes' legs off a dropped socket at once;
+  - linger against flapping (built).
+- **Two metrics, shown on Trade Controls** (row 64):
+  - is the 20-level feed real time, against the main feed;
+  - does the 20-level book agree with Dhan's quote at every quote call.
+
+  Each appears beside the setting it informs, in the "20-level depth" group, and in full on the
+  engine report's Feed card and in Live evaluation respectively.
+- **Trusting the 20-level book in three steps** (row 65):
+  1. turn on confirmation after a live session;
+  2. let the 20-level evaluation decide alone for a listed box with four live books, the quote
+     still gating (decided);
+  3. skip the quote, which is the operator's call on the metrics, not built until asked.
+
+  Exits and unwinds keep their quote.
+- **Priority, not pinning** (row 61):
+  - two runtimes, unpinned, the background at nice +10 and trading at 0;
+  - no `SYS_NICE`, no real-time scheduling;
+  - container weights stay the operator's deploy setting.
+
+  The core split was amended the same day, before its build was committed.
+
+**Proposed by the build, to confirm:**
+- **Count the order-update socket** toward the ceiling while it is open, until row 58 is
+  answered: two depth sockets during live trading, three otherwise (row 63).
+- **A `--depth-probe` diagnostic,** run by the operator with the engine stopped, answers rows 58
+  and 66 (row 66).
+
+**Found while documenting:**
+- **The order-update socket** (`dhan/order_stream.rs`) is open during live trading and while a
+  live order is in flight. If it counts toward Dhan's five, live trading with three depth sockets
+  holds five and has no spare. That is row 63.
+- **Dhan's Full Market Depth page labels the header's sequence "Message Sequence (to be
+  ignored)".** Metric 1 therefore compares the two feeds' touches rather than counting sequence
+  gaps.
+- **On `algo_engine` at 11:00 IST,** running `0.1.1-dev.329` in market hours:
+  - 4 cores, cgroup v2, all four containers at CPU weight 100;
+  - the engine used about 55% of one core; Postgres, the login browser and Caddy were near zero;
+  - the load average was about 1.
+
+  Priority is insurance for spikes, not a fix for anything measured.
+
+**Open:** rows 57, 58, 60 and 63–66.
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.
@@ -2411,6 +2472,13 @@ Nothing below has been closed. Do not treat any of it as settled.
   2026-09-24 by `npm run e2e`, which saves a profile into a temp home and renders it at 1600px
   and 375px. What remains unwatched is a populated *live evaluation* — with no feed the
   Watcher never reports — and a feed reconnect under a loaded page. §6a.
+- **Live trading may run at Dhan's websocket limit with no spare** (found 2026-09-29, rows 58 and
+  63). During live trading the engine holds the main feed, the order-update socket and up to three
+  20-level depth sockets. If the order-update socket counts toward Dhan's five, that is five, and
+  a reconnect that overlaps a closing socket makes six, which drops the **main feed** with 805.
+  The 805 rule then gives up a depth socket, but only after the main feed has dropped once.
+  Nothing has confirmed or ruled this out. The plan counts the order socket until the depth probe
+  answers it (docs/plans/next/twenty-level-sockets-metrics-and-trust-plan.md §3.3, §7).
 - **A drain has never been exercised with a box open in a real session.** Everything in §5d is
   tested against fixtures. The 15:20 edge, the three alerts and the kill drain have never run
   against a live clock with exposure on the book.

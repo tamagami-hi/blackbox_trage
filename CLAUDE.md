@@ -122,8 +122,20 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
       behind the profile's `twenty_level_confirmation`, off until a live run shows the feed
       carrying options.
     - **Near rows and a watchlist,** from `near_percent` and `near_linger_ms`.
-  - **Not built:** the core split (pinned trading and background runtimes,
-    `docs/plans/next/twenty-level-depth-and-core-split-plan.md` §6).
+  - **Not built:** the core split: two runtimes, unpinned, the background one at nice +10 and
+    trading at the normal 0, with no `SYS_NICE` and no real-time scheduling (row 61,
+    `docs/plans/next/twenty-level-depth-and-core-split-plan.md` §6). Pinning was dropped on
+    2026-09-29.
+  - **Decided 2026-09-29, not built**
+    (`docs/plans/next/twenty-level-sockets-metrics-and-trust-plan.md`, handoff §6ab):
+    - blue/green depth sockets were dropped;
+    - instead, warm sockets, failover of open boxes' legs off a dropped socket, and a ceiling
+      that counts the order-update socket until row 58 is answered (row 63, to confirm);
+    - two metrics on Trade Controls: is the 20-level feed real time, and does it agree with
+      Dhan's quote;
+    - three steps to trusting the 20-level book. The last, skipping Dhan's quote, is the
+      operator's call on those metrics and is not built until asked;
+    - a `--depth-probe` for the operator is proposed (row 66).
   - `docs/` is sorted by status; `README.md` became the short rulebook, and its operating
     detail moved to `docs/manual/`.
 - **Servers:**

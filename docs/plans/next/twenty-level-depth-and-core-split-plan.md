@@ -1,12 +1,15 @@
 # Twenty-level depth, two-stage evaluation, and the core split — plan, 2026-09-29
 
 **Status: decided by the operator on 2026-09-29.** Decisions 1–4 and 6–10 are built, in
-`43696c2` and `a9ce7c5` (handoff §6aa). The core split (decision 5, §6) is not built. §1 lists
-every decision, marking which the operator made and which the build proposes; §7 lists the
-points still to confirm. Plan §0a
-rows 55 to 60. It extends
+`43696c2` and `a9ce7c5` (handoff §6aa). The core split (decision 5, §6) is not built. Later the
+same day the operator replaced its pinning with thread priority (decision 11, row 61, handoff
+§6ab). §1 lists every decision, marking which the operator made and which the build proposes; §7
+lists the points still to confirm. Plan §0a rows 55 to 61. It extends
 [hedge-first-entries-exits-and-open-box-tracking-plan.md](hedge-first-entries-exits-and-open-box-tracking-plan.md)
-§5 and §10.
+§5 and §10. What follows the build is
+[twenty-level-sockets-metrics-and-trust-plan.md](twenty-level-sockets-metrics-and-trust-plan.md):
+warm sockets, failover, a ceiling that counts the order-update socket, two metrics, and the
+steps to trusting the 20-level book.
 
 ## 1. Decisions
 
@@ -16,13 +19,13 @@ rows 55 to 60. It extends
 | 2 | The **open boxes' legs** go on it, so open trades are tracked tick by tick. | operator (row 55) |
 | 3 | **Boxes near qualifying** go on it too, for a view under the 5-level feed, with a metric for "near". | operator (row 56) |
 | 4 | **Two-stage evaluation.** Boxes that qualify on the 5-level feed are evaluated again on the 20-level book, and only a box that passes both stages goes on to Dhan's quote gate. | operator |
-| 5 | **The core split is approved.** Trading work and background work run on separate cores. | operator |
+| 5 | **The core split is approved.** Trading work and background work run in separate runtimes, each with its own threads, so each can have its own priority. | operator |
 | 6 | The 20-level book is kept **separate** from the 5-level book, never merged, so the second stage is an independent read from a separate Dhan service. | build |
-| 7 | **At most 3 depth connections** (150 contracts), with one websocket always left free. | build |
+| 7 | **At most 3 depth connections** (150 contracts), with one websocket always left free. The order-update socket was not counted; the next plan's §3.3 proposes counting it while it is open (row 63). | build |
 | 8 | **Priority for the depth feed's capacity:** open boxes first, then boxes qualifying now, then boxes near qualifying, ranked by nearness. | build |
 | 9 | **"Near"** is the expected net on the 5-level depth arm divided by the entry gate. A box is watched from `watcher.near_percent` and stays for `watcher.near_linger_ms` after it was last near. Both are operator-set; with either unset, only open and qualifying boxes are watched. | build (the values are the operator's) |
 | 10 | **Stage 2 needs a 20-level book on all four legs.** A qualifying box whose legs are not yet on the depth feed waits, shown as "awaiting depth", and is not proposed. **As built:** stage 2 runs only while the profile's `twenty_level_confirmation` is on, and saved profiles load with it off. A feed that did not carry options would otherwise stop every entry, so the operator turns it on once a live run shows the feed working (row 59). | build, to confirm (§7) |
-| 11 | **Pinning happens only on a host with at least 4 cores.** Raising the OS priority needs `SYS_NICE` in the container, which is the operator's deploy setting. | build |
+| 11 | ~~Pinning happens only on a host with at least 4 cores; raising the OS priority needs `SYS_NICE`.~~ **Replaced on 2026-09-29: no pinning.** The background runtime's threads run at nice +10 and the trading runtime's at the normal 0. No thread is raised above normal, so `SYS_NICE` is not needed, and there is no real-time scheduling. How the CPU is shared between containers is their weights (compose `cpu_shares`), the operator's deploy setting. §6 has the reasons. | operator (row 61) |
 
 ## 2. Is the 20-level feed tick by tick?
 
@@ -50,7 +53,7 @@ Row 57 records the result.
   Unsubscribe is code 24. Up to 50 instruments a connection, all in one message.
 - **Packets, little-endian, stacked in one message:**
   - a 12-byte header: length `i16`, response code `u8`, segment `u8`, security id `i32`,
-    sequence `u32`;
+    sequence `u32`, which Dhan labels "to be ignored";
   - then 20 levels of 16 bytes each: price `f64`, quantity `u32`, orders `u32`;
   - the bid (code 41) and the ask (code 51) come in **separate packets**, 332 bytes each;
   - a disconnect is code 50, with an `i16` reason after the header.
@@ -116,19 +119,61 @@ Dhan's.
 ## 6. The core split (decision 5)
 
 The engine runs one tokio runtime today, with 4 worker threads shared by everything. It becomes
-two runtimes, each pinned to its own cores:
+two runtimes of 2 workers each, unpinned, the background one at a lower priority:
 
-| runtime | cores | runs |
+| runtime | priority | runs |
 | --- | --- | --- |
-| **trading** | 2 and 3 | the main feed and the depth feed, the market state and snapshots, the watcher, the pre-trade stage, the executioner, the order stream, and the Dhan pacer |
-| **background** | 0 and 1 | HTTP and the console stream, the collector and its database, Telegram, Margin Sense's rotation, fund reads, and blocking file work |
+| **trading** | nice 0, the normal priority | the main feed and the depth feed, the market state and snapshots, the watcher, the pre-trade stage, the executioner, the order stream, and the Dhan pacer |
+| **background** | nice +10 | HTTP and the console stream, the collector and its database, Telegram, Margin Sense's rotation, fund reads, and blocking file work |
 
-- **Pinning:** on a host with fewer than 4 cores, both runtimes still run but nothing is pinned.
-- **Priority:** raising the trading threads' OS priority needs the container started with
-  `--cap-add SYS_NICE`, which is the operator's deploy setting. Without it the engine runs pinned
-  but at normal priority, and says so at startup.
-- **Evidence to collect:** per-thread CPU and the engine's own latency figures (scan time, gaps
-  between feed frames), before and after, on the first session.
+**Why two runtimes at all.** Priority belongs to an operating-system thread, not to a task. In one
+runtime the same worker runs a feed frame and then an HTTP response, so there is no trading
+thread to give a priority to. Two runtimes are two sets of threads. The start hook that sets a
+runtime's priority runs on its blocking threads too, so the journal's file work on the trading
+runtime runs at trading priority.
+
+**Why no pinning (operator, 2026-09-29, row 61).** Pinning was the first proposal: trading on
+cores 2 and 3, background on 0 and 1. It was dropped because:
+- the server's 4 cores are virtual, and the host moves them over its physical cores anyway;
+- without kernel isolation, pinning keeps nothing else off cores 2 and 3. Postgres, the login
+  browser, Caddy and the kernel still run there; it only fences the engine's own threads in;
+- it wastes capacity: in a burst, trading could not use cores 0 and 1 even when they are idle.
+  With priority, trading runs on any core and wins when two threads want the same one.
+
+**Why lower the background instead of raising trading.**
+- **Any thread may lower its own priority;** only raising one above normal needs `SYS_NICE`.
+- **Priority only competes inside the container.**
+  - The server uses cgroup v2, and each container is its own CPU group; all four had weight 100
+    on 2026-09-29.
+  - Linux shares the CPU between groups by weight first, then between the threads inside a group
+    by priority.
+  - So a thread's priority never reaches Postgres or the login browser.
+- **Lowering the background to +10** gives trading about 9 to 1 when they compete (weights 1024
+  and 110). Raising trading would buy nothing more, so `SYS_NICE` is not needed.
+- **If the engine should also beat the other containers,** raise its weight in compose
+  (`cpu_shares`). That is the operator's deploy setting, and not recommended until a session
+  shows contention.
+
+**No real-time scheduling** (`SCHED_FIFO`, `SCHED_RR`). A real-time thread runs until it yields. A
+spinning worker could starve its core, including the kernel threads that deliver network packets,
+and with them the feed.
+
+**Startup.**
+- One line names the layout: two runtimes of 2 workers on N cores, unpinned, trading at nice 0,
+  background at nice 10.
+- The values are read back from the threads, not assumed.
+- If a priority cannot be set, the engine keeps running and the line says so.
+
+**Measured on `algo_engine` at 11:00 IST on 2026-09-29,** running `0.1.1-dev.329` in market hours:
+- 4 cores;
+- the engine used about 55% of one core; Postgres, the login browser and Caddy were near zero;
+- the load average was about 1.
+
+So threads rarely compete today, and priority is insurance for spikes: the collector writing a
+day to Postgres, a burst on the console stream, the login browser in the morning.
+
+**Evidence to collect:** the gaps between feed frames and the scan time, before and after, on the
+first sessions.
 
 ## 7. To confirm with the operator
 
@@ -138,3 +183,6 @@ two runtimes, each pinned to its own cores:
    says so.
 2. **Decision 9's values:** `near_percent` (80% was the example) and `near_linger_ms`.
 3. **Row 52** (from the hedge-first plan): the exit's own depth rule and its cover multiple.
+
+Rows 57, 58 and 60, and the new rows 62–66, are carried by
+[twenty-level-sockets-metrics-and-trust-plan.md](twenty-level-sockets-metrics-and-trust-plan.md) §9.
