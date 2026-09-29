@@ -21,19 +21,13 @@ fn watched() -> Arc<Vec<Subscription>> {
     }])
 }
 
-fn session(
-    url: &str,
-    token: &str,
-    tail: Duration,
-    exposure: watch::Receiver<Arc<Exposure>>,
-) -> Session {
+fn session(url: &str, token: &str, exposure: watch::Receiver<Arc<Exposure>>) -> Session {
     Session {
         order_endpoint: crate::dhan::order_stream::Endpoint {
             url: format!("{url}/orders"),
             login: r#"{"LoginReq":{"MsgCode":42}}"#.to_owned(),
         },
         depth_url: format!("{url}/depth?token={token}"),
-        order_stream_tail: tail,
         exposure,
     }
 }
@@ -60,12 +54,7 @@ async fn the_depth_sockets_outlive_the_main_feeds_connection_and_follow_only_a_n
         },
     ));
 
-    engine.publish_session(Some(session(
-        &url,
-        "token-one",
-        Duration::from_millis(150),
-        exposure.clone(),
-    )));
+    engine.publish_session(Some(session(&url, "token-one", exposure.clone())));
     let (tcp, _) = listener.accept().await.expect("a depth socket connects");
     let mut first = accept_async(tcp).await.expect("the handshake completes");
     let subscribed = first.next().await.expect("a message").expect("readable");
@@ -80,32 +69,17 @@ async fn the_depth_sockets_outlive_the_main_feeds_connection_and_follow_only_a_n
         "the pool now runs above the main feed's connection"
     );
 
-    engine.publish_session(Some(session(
-        &url,
-        "token-one",
-        Duration::from_millis(150),
-        exposure.clone(),
-    )));
-    engine.publish_session(Some(session(
-        &url,
-        "token-one",
-        Duration::from_millis(9_000),
-        exposure.clone(),
-    )));
+    engine.publish_session(Some(session(&url, "token-one", exposure.clone())));
+    engine.publish_session(Some(session(&url, "token-one", exposure.clone())));
     let again = tokio::time::timeout(PATIENCE, listener.accept()).await;
     assert!(
         again.is_err(),
-        "a main-feed reconnect republishes the same session, and a changed order stream tail is \
-         none of the depth pool's business: an open box keeps its 20-level book through both"
+        "a main-feed reconnect republishes the same session, and an open box must keep its \
+         20-level book through it"
     );
     assert_eq!(engine.snapshot().feed.sockets.rows[1].standing, "open");
 
-    engine.publish_session(Some(session(
-        &url,
-        "token-two",
-        Duration::from_millis(150),
-        exposure,
-    )));
+    engine.publish_session(Some(session(&url, "token-two", exposure)));
     let reopened = tokio::time::timeout(Duration::from_secs(5), listener.accept()).await;
     assert!(
         reopened.is_ok(),

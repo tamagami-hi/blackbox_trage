@@ -144,9 +144,11 @@ pub(super) async fn cycle(
     )
     .await;
     match &ended {
-        Ended::WindowClosed | Ended::Closed(_) => engine.socket_closed_cleanly(Socket::MainFeed),
+        Ended::WindowClosed | Ended::Closed { .. } => {
+            engine.socket_closed_cleanly(Socket::MainFeed);
+        }
         Ended::Disconnected { .. } | Ended::NeverOpened(_) => {}
-        Ended::Lost(detail) => engine.socket_held(Socket::MainFeed, detail),
+        Ended::Lost { detail, .. } => engine.socket_held(Socket::MainFeed, detail),
     }
     Cycled::Feed(ended)
 }
@@ -156,10 +158,10 @@ async fn publish_session(
     credentials: &dhan_oauth::DhanCredentials,
     channels: &ExecutionChannels,
 ) {
+    engine.refresh_order_stream_tail().await;
     engine.publish_session(Some(Session::dhan(
         &credentials.client_id,
         &credentials.access_token,
-        engine.order_stream_tail().await,
         channels.exposure.clone(),
     )));
 }

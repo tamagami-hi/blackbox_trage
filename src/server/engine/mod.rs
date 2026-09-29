@@ -16,7 +16,10 @@ use tokio::sync::watch;
 
 use self::cycle::{Universe, cycle};
 use self::maintenance::{drain_day, ensure_schema};
-use self::recovery::{Cycled, RETRY_STEPS_EVIDENCE, Recovery, recovery_of};
+use self::recovery::{
+    Cycled, LOGIN_LOOP_EVIDENCE, LOGIN_LOOP_MILLIS, RETRY_STEPS_EVIDENCE, Recovery,
+    SETTLED_EVIDENCE, SETTLED_MILLIS, Standing, recovery_of,
+};
 use crate::box_arbitrage::execution::carry;
 use crate::box_arbitrage::execution::executioner::{
     COMMAND_CAPACITY, Executioner, run as run_executioner,
@@ -59,6 +62,7 @@ pub(super) struct Attached<'held> {
 pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -> Result<()> {
     let mut backoff = RETRY_MIN;
     let mut failed_attempts = 0u32;
+    let mut forced_login_at: Option<std::time::Instant> = None;
     let mut loaded_for: Option<String> = None;
     let mut market: Option<MarketState> = None;
     let mut catalog: Option<Catalog> = None;
@@ -172,17 +176,21 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
         };
 
         let now = clock::now_seconds();
-        let market_open = !trading_session::market_closed(now);
-        let recovery = recovery_of(&cycled, failed_attempts, market_open);
+        let standing = Standing {
+            failed_attempts,
+            market_open: !trading_session::market_closed(now),
+            forced_login_ms_ago: forced_login_at
+                .map(|at| at.elapsed().as_millis().min(i64::MAX as u128) as i64),
+        };
+        let recovery = recovery_of(&cycled, &standing);
         if let Cycled::Feed(ended) = &cycled {
-            if ended.opened_the_socket() {
+            if ended.settled() {
                 failed_attempts = 0;
                 backoff = RETRY_MIN;
-                if engine.snapshot().feed.connected {
-                    engine.feed_disconnected(ended.detail());
-                }
             } else {
                 failed_attempts = failed_attempts.saturating_add(1);
+            }
+            if !ended.opened_the_socket() || engine.snapshot().feed.connected {
                 engine.feed_disconnected(ended.detail());
             }
         } else if let Cycled::LoginFailed(detail) | Cycled::UniverseFailed(detail) = &cycled {
@@ -213,6 +221,15 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
                 continue;
             }
             Recovery::FreshLogin => {
+                let detail = format!(
+                    "Dhan refused this session's token, so the engine logs in again before it \
+                     reconnects; a second refusal within {}s stops instead \
+                     ({LOGIN_LOOP_EVIDENCE})",
+                    LOGIN_LOOP_MILLIS / 1_000
+                );
+                println!("{detail}");
+                engine.note(EventKind::Feed, detail);
+                forced_login_at = Some(std::time::Instant::now());
                 engine.request_login(crate::server::state::LoginDrive::Scheduled);
                 engine.feed_recovering();
                 continue;
@@ -227,9 +244,18 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
                 continue;
             }
             Recovery::After(wait) => {
+                let why = if matches!(&cycled, Cycled::Feed(ended) if ended.opened_the_socket()) {
+                    format!(
+                        "the feed opened and dropped before it had run {}s or delivered a frame, \
+                         so it is flapping rather than recovering ({SETTLED_EVIDENCE})",
+                        SETTLED_MILLIS / 1_000
+                    )
+                } else {
+                    "the feed's last attempt did not open".to_owned()
+                };
                 let detail = format!(
-                    "the feed's last attempt did not open, so the next one waits {}s \
-                     ({RETRY_STEPS_EVIDENCE}); attempt {failed_attempts} since it last opened",
+                    "{why}, so the next attempt waits {}s ({RETRY_STEPS_EVIDENCE}); attempt \
+                     {failed_attempts} since it last settled",
                     wait.as_secs()
                 );
                 println!("{detail}");

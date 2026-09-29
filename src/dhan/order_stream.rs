@@ -47,23 +47,14 @@ pub(crate) enum Want {
     Close,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Lifetime {
-    tail: Duration,
     open: bool,
     idle_since: Option<Instant>,
 }
 
 impl Lifetime {
-    pub(crate) const fn new(tail: Duration) -> Self {
-        Self {
-            tail,
-            open: false,
-            idle_since: None,
-        }
-    }
-
-    pub(crate) fn want(&mut self, in_flight: usize, now: Instant) -> Want {
+    pub(crate) fn want(&mut self, in_flight: usize, now: Instant, tail: Duration) -> Want {
         if in_flight > 0 {
             self.open = true;
             self.idle_since = None;
@@ -73,7 +64,7 @@ impl Lifetime {
             return Want::Closed;
         }
         let since = *self.idle_since.get_or_insert(now);
-        match self.tail.checked_sub(now.saturating_duration_since(since)) {
+        match tail.checked_sub(now.saturating_duration_since(since)) {
             Some(left) if !left.is_zero() => Want::Tail(left),
             _ => {
                 self.open = false;
@@ -125,23 +116,43 @@ pub(crate) fn wanted(exposure: &Exposure) -> usize {
 
 pub(crate) async fn run(
     endpoint: Endpoint,
-    tail: Duration,
+    mut tail: watch::Receiver<Duration>,
     mut exposure: watch::Receiver<Arc<Exposure>>,
     forward: impl Fn(OrderUpdate) + Send,
     report: impl Fn(String) + Send,
     standing: impl Fn(Standing) + Send,
 ) {
     let _closing = ClosedOnDrop { report: &standing };
-    let mut lifetime = Lifetime::new(tail);
+    let mut lifetime = Lifetime::default();
     loop {
         let in_flight = wanted(&exposure.borrow_and_update());
-        if lifetime.want(in_flight, Instant::now()) == Want::Closed {
-            if exposure.changed().await.is_err() {
-                return;
+        let honouring = *tail.borrow_and_update();
+        let wanted_now = lifetime.want(in_flight, Instant::now(), honouring);
+        if wanted_now == Want::Closed {
+            tokio::select! {
+                changed = exposure.changed() => {
+                    if changed.is_err() {
+                        return;
+                    }
+                }
+                changed = tail.changed() => {
+                    if changed.is_err() {
+                        return;
+                    }
+                }
             }
             continue;
         }
-        match serve(&endpoint, &mut lifetime, &mut exposure, &forward, &standing).await {
+        match serve(
+            &endpoint,
+            &mut lifetime,
+            &mut exposure,
+            &mut tail,
+            &forward,
+            &standing,
+        )
+        .await
+        {
             Ok(Ended::TailExpired) => standing(Standing::ClosedCleanly),
             Ok(Ended::Gone) => {
                 standing(Standing::ClosedCleanly);
@@ -169,6 +180,7 @@ async fn serve(
     endpoint: &Endpoint,
     lifetime: &mut Lifetime,
     exposure: &mut watch::Receiver<Arc<Exposure>>,
+    tail: &mut watch::Receiver<Duration>,
     forward: &impl Fn(OrderUpdate),
     standing: &impl Fn(Standing),
 ) -> Result<Ended, String> {
@@ -183,7 +195,8 @@ async fn serve(
     let mut heard = exposure.borrow().matched_updates;
     loop {
         let in_flight = wanted(&exposure.borrow());
-        let wait = match lifetime.want(in_flight, Instant::now()) {
+        let honouring = *tail.borrow_and_update();
+        let wait = match lifetime.want(in_flight, Instant::now(), honouring) {
             Want::Close | Want::Closed => {
                 drop(socket.close(None).await);
                 return Ok(Ended::TailExpired);
@@ -211,6 +224,11 @@ async fn serve(
                 if matched != heard {
                     heard = matched;
                     lifetime.heard(Instant::now());
+                }
+            }
+            changed = tail.changed() => {
+                if changed.is_err() {
+                    return Ok(Ended::Gone);
                 }
             }
             () = tokio::time::sleep(wait.unwrap_or(RECONNECT_WAIT)), if wait.is_some() => {}

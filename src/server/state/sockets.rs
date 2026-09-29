@@ -168,23 +168,25 @@ impl EngineState {
         self.order_updates.subscribe()
     }
 
-    pub(crate) async fn order_stream_tail(&self) -> std::time::Duration {
-        self.active_profile()
-            .await
-            .and_then(|profile| profile.execution.order_stream_tail_ms)
-            .map_or(std::time::Duration::ZERO, std::time::Duration::from_millis)
+    pub(crate) fn order_stream_tail(&self) -> tokio::sync::watch::Receiver<std::time::Duration> {
+        self.order_tail.subscribe()
     }
 
     pub(crate) async fn refresh_order_stream_tail(&self) {
-        let tail = self.order_stream_tail().await;
-        self.order_updates.send_if_modified(|current| {
-            let Some(held) = current.as_mut() else {
-                return false;
-            };
-            if held.order_stream_tail == tail {
+        let tail = self
+            .active_profile()
+            .await
+            .and_then(|profile| profile.execution.order_stream_tail_ms)
+            .map_or(std::time::Duration::ZERO, std::time::Duration::from_millis);
+        self.set_order_stream_tail(tail);
+    }
+
+    pub(crate) fn set_order_stream_tail(&self, tail: std::time::Duration) {
+        self.order_tail.send_if_modified(|current| {
+            if *current == tail {
                 return false;
             }
-            held.order_stream_tail = tail;
+            *current = tail;
             true
         });
     }
@@ -193,7 +195,7 @@ impl EngineState {
         self.order_updates.send_if_modified(|current| {
             match (current.as_ref(), session.as_ref()) {
                 (None, None) => return false,
-                (Some(held), Some(next)) if held.serves_the_same(next) => return false,
+                (Some(held), Some(next)) if held.opens_the_same_sockets(next) => return false,
                 _ => {}
             }
             *current = session;

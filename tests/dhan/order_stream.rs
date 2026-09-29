@@ -14,12 +14,12 @@ const TAIL: Duration = Duration::from_millis(150);
 
 #[test]
 fn the_socket_opens_with_an_order_in_flight_and_stays_closed_without_one() {
-    let mut lifetime = Lifetime::new(TAIL);
+    let mut lifetime = Lifetime::default();
     let now = Instant::now();
-    assert_eq!(lifetime.want(0, now), Want::Closed);
-    assert_eq!(lifetime.want(1, now), Want::Open);
+    assert_eq!(lifetime.want(0, now, TAIL), Want::Closed);
+    assert_eq!(lifetime.want(1, now, TAIL), Want::Open);
     assert_eq!(
-        lifetime.want(2, now + TAIL * 10),
+        lifetime.want(2, now + TAIL * 10, TAIL),
         Want::Open,
         "no tail runs while orders work"
     );
@@ -27,44 +27,44 @@ fn the_socket_opens_with_an_order_in_flight_and_stays_closed_without_one() {
 
 #[test]
 fn the_tail_starts_when_the_last_order_ends_and_closes_only_when_it_expires() {
-    let mut lifetime = Lifetime::new(TAIL);
+    let mut lifetime = Lifetime::default();
     let start = Instant::now();
-    lifetime.want(1, start);
+    lifetime.want(1, start, TAIL);
 
-    assert_eq!(lifetime.want(0, start), Want::Tail(TAIL));
+    assert_eq!(lifetime.want(0, start, TAIL), Want::Tail(TAIL));
     assert_eq!(
-        lifetime.want(0, start + TAIL / 2),
+        lifetime.want(0, start + TAIL / 2, TAIL),
         Want::Tail(TAIL - TAIL / 2)
     );
-    assert_eq!(lifetime.want(0, start + TAIL), Want::Close);
-    assert_eq!(lifetime.want(0, start + TAIL * 2), Want::Closed);
+    assert_eq!(lifetime.want(0, start + TAIL, TAIL), Want::Close);
+    assert_eq!(lifetime.want(0, start + TAIL * 2, TAIL), Want::Closed);
 }
 
 #[test]
 fn a_relevant_update_during_the_tail_restarts_it() {
-    let mut lifetime = Lifetime::new(TAIL);
+    let mut lifetime = Lifetime::default();
     let start = Instant::now();
-    lifetime.want(1, start);
-    lifetime.want(0, start);
+    lifetime.want(1, start, TAIL);
+    lifetime.want(0, start, TAIL);
 
     lifetime.heard(start + TAIL / 2);
     assert_eq!(
-        lifetime.want(0, start + TAIL),
+        lifetime.want(0, start + TAIL, TAIL),
         Want::Tail(TAIL / 2),
         "the late update pushed the close out"
     );
-    assert_eq!(lifetime.want(0, start + TAIL / 2 + TAIL), Want::Close);
+    assert_eq!(lifetime.want(0, start + TAIL / 2 + TAIL, TAIL), Want::Close);
 }
 
 #[test]
 fn another_box_in_flight_during_the_tail_keeps_the_same_socket() {
-    let mut lifetime = Lifetime::new(TAIL);
+    let mut lifetime = Lifetime::default();
     let start = Instant::now();
-    lifetime.want(1, start);
-    lifetime.want(0, start);
-    assert_eq!(lifetime.want(3, start + TAIL / 2), Want::Open);
+    lifetime.want(1, start, TAIL);
+    lifetime.want(0, start, TAIL);
+    assert_eq!(lifetime.want(3, start + TAIL / 2, TAIL), Want::Open);
     assert_eq!(
-        lifetime.want(0, start + TAIL),
+        lifetime.want(0, start + TAIL, TAIL),
         Want::Tail(TAIL),
         "the tail restarts from when the second box ended"
     );
@@ -101,9 +101,10 @@ async fn a_local_server_sees_the_login_the_update_reaches_the_executioner_and_th
         url,
         login: r#"{"LoginReq":{"MsgCode":42}}"#.to_owned(),
     };
+    let (_tail, tail) = watch::channel(TAIL);
     let client = tokio::spawn(run(
         endpoint,
-        TAIL,
+        tail,
         watched,
         move |update| drop(forwarded.send(update)),
         |detail| panic!("the stream reported {detail}"),

@@ -21,7 +21,7 @@ use crate::market_data::MarketState;
 use crate::market_data::snapshot::SnapshotPublisher;
 use crate::pipeline::Stage;
 use crate::server::engine::ExecutionChannels;
-use crate::server::engine::recovery::Ended;
+use crate::server::engine::recovery::{Ended, SETTLED_MILLIS};
 use crate::server::state::{EngineState, EventKind, now_millis};
 use crate::telegram::{Notice, Topic};
 
@@ -105,7 +105,7 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
             );
             state.stage_failed(Stage::OptionSubscribe, detail.clone());
             state.feed_subscribed(sent.instruments, sent.messages, sent.largest);
-            return Ended::Lost(detail);
+            return Ended::lost(detail, settled(since, 0));
         }
     };
 
@@ -139,6 +139,7 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
     };
     let mut evaluation = crate::box_arbitrage::watcher::launch::launch(&launch).await;
     market.watch_deep(&watched_ids(&deep_live.borrow_and_update()));
+    let mut frames_seen = 0u64;
     let mut sweeps: Vec<u64> = Vec::with_capacity(8);
     let mut previous_frame_us: Option<u64> = None;
     let mut reported_spot = false;
@@ -191,26 +192,36 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
             }
             _ = keepalive.tick() => {
                 if let Err(error) = ws_stream.send(Message::Ping(Vec::new().into())).await {
-                    return Ended::Lost(format!(
-                        "a keepalive ping could not be sent to Dhan: {error}"
-                    ));
+                    return Ended::lost(
+                        format!("a keepalive ping could not be sent to Dhan: {error}"),
+                        settled(since, frames_seen),
+                    );
                 }
                 continue;
             }
             message = ws_stream.next() => match message {
                 Some(message) => message,
-                None => return Ended::Lost("the Dhan feed socket ended".to_owned()),
+                None => {
+                    return Ended::lost(
+                        "the Dhan feed socket ended",
+                        settled(since, frames_seen),
+                    );
+                }
             },
         };
 
         let message = match message {
             Ok(message) => message,
             Err(error) => {
-                return Ended::Lost(format!("the Dhan feed socket failed: {error}"));
+                return Ended::lost(
+                    format!("the Dhan feed socket failed: {error}"),
+                    settled(since, frames_seen),
+                );
             }
         };
         match message {
             Message::Binary(data) => {
+                frames_seen += 1;
                 let now_us = elapsed_us(since);
                 let gap = frame_gap(previous_frame_us, now_us);
                 previous_frame_us = Some(now_us);
@@ -273,6 +284,7 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
                 }
             }
             Message::Text(text) => {
+                frames_seen += 1;
                 let now_us = elapsed_us(since);
                 let gap = frame_gap(previous_frame_us, now_us);
                 previous_frame_us = Some(now_us);
@@ -281,12 +293,18 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
             }
             Message::Ping(data) => {
                 if let Err(error) = ws_stream.send(Message::Pong(data)).await {
-                    return Ended::Lost(format!("a pong could not be sent to Dhan: {error}"));
+                    return Ended::lost(
+                        format!("a pong could not be sent to Dhan: {error}"),
+                        settled(since, frames_seen),
+                    );
                 }
             }
             Message::Close(frame) => {
                 println!("Dhan feed closed: {frame:?}");
-                return Ended::Closed(format!("Dhan closed the feed socket: {frame:?}"));
+                return Ended::Closed {
+                    detail: format!("Dhan closed the feed socket: {frame:?}"),
+                    settled: settled(since, frames_seen),
+                };
             }
             Message::Pong(_) | Message::Frame(_) => {}
         }
@@ -306,6 +324,10 @@ fn watched_ids(
                 .map(|id| (instrument.segment, id))
         })
         .collect()
+}
+
+fn settled(since: Instant, frames_seen: u64) -> bool {
+    frames_seen > 0 || since.elapsed().as_millis() as i64 >= SETTLED_MILLIS
 }
 
 fn frame_gap(previous_us: Option<u64>, now_us: u64) -> Option<u64> {

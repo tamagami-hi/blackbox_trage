@@ -29,7 +29,6 @@ fn session(url: &str, token: &str, exposure: watch::Receiver<Arc<Exposure>>) -> 
             login: format!(r#"{{"LoginReq":{{"MsgCode":42,"Token":"{token}"}}}}"#),
         },
         depth_url: format!("{url}/depth?token={token}"),
-        order_stream_tail: TAIL,
         exposure,
     }
 }
@@ -37,20 +36,21 @@ fn session(url: &str, token: &str, exposure: watch::Receiver<Arc<Exposure>>) -> 
 #[tokio::test]
 async fn an_unconfigured_tail_keeps_the_socket_while_live_and_closes_it_the_moment_live_ends() {
     let engine = EngineState::new();
+    engine.refresh_order_stream_tail().await;
     assert_eq!(
-        engine.order_stream_tail().await,
+        *engine.order_stream_tail().borrow(),
         Duration::ZERO,
         "no profile sets a tail, so there is no tail to honour, not no socket"
     );
-    let mut lifetime = crate::dhan::order_stream::Lifetime::new(Duration::ZERO);
+    let mut lifetime = crate::dhan::order_stream::Lifetime::default();
     let now = Instant::now();
     assert_eq!(
-        lifetime.want(1, now),
+        lifetime.want(1, now, Duration::ZERO),
         crate::dhan::order_stream::Want::Open,
         "the engine still hears a live order's fills without a configured tail"
     );
     assert_eq!(
-        lifetime.want(0, now),
+        lifetime.want(0, now, Duration::ZERO),
         crate::dhan::order_stream::Want::Close,
         "with no tail the socket closes the moment neither live nor a live order holds it"
     );
@@ -154,6 +154,7 @@ async fn live_off_with_nothing_in_flight_closes_the_socket_after_the_tail() {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
     let url = format!("ws://{}", listener.local_addr().expect("an address"));
     let engine = EngineState::new();
+    engine.set_order_stream_tail(TAIL);
     let (published, exposure) = watch::channel(holding(Mode::Live, 0));
     let task = tokio::spawn(run(engine.clone(), engine.sessions()));
 
@@ -180,5 +181,30 @@ async fn live_off_with_nothing_in_flight_closes_the_socket_after_the_tail() {
         idle.is_err(),
         "live is off and nothing is in flight, so nothing reconnects"
     );
+    task.abort();
+}
+
+#[tokio::test]
+async fn a_profile_apply_that_changes_only_the_tail_leaves_the_socket_open() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+    let url = format!("ws://{}", listener.local_addr().expect("an address"));
+    let engine = EngineState::new();
+    engine.set_order_stream_tail(TAIL);
+    let (_published, exposure) = watch::channel(holding(Mode::Live, 0));
+    let task = tokio::spawn(run(engine.clone(), engine.sessions()));
+
+    engine.publish_session(Some(session(&url, "token-one", exposure)));
+    let (tcp, _) = listener.accept().await.expect("the stream connects");
+    let mut server = accept_async(tcp).await.expect("the handshake completes");
+    drop(login_of(&mut server).await);
+
+    engine.set_order_stream_tail(TAIL * 4);
+    let again = tokio::time::timeout(TAIL * 3, listener.accept()).await;
+    assert!(
+        again.is_err(),
+        "the tail is not part of the session, so changing it must not make a deaf window while a \
+         live order could be filling"
+    );
+    assert_eq!(engine.snapshot().feed.sockets.rows[4].standing, "open");
     task.abort();
 }

@@ -19,7 +19,7 @@ pub(crate) async fn run(engine: EngineState, mut sessions: watch::Receiver<Optio
         let standing = engine.clone();
         let serving = order_stream::run(
             session.order_endpoint,
-            session.order_stream_tail,
+            engine.order_stream_tail(),
             session.exposure,
             move |update| {
                 if let Err(detail) = forwarding.forward_update(update) {
