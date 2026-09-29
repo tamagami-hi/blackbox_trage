@@ -98,8 +98,9 @@ the gate is Missed and unwound; an aborted box is refuted; unwinds escalate a ti
 ## 6a. The operator's answers, 2026-09-29
 
 1. **Qualify floor: the entry gate at Dhan's quote.** Only the unfilled legs are retried, and only
-   while the box stays within the entry's criteria ("under the entry radar"). Whether the
-   `retry_percent` share goes or stays as a second floor is §0a row 53.
+   while the box stays within the entry's criteria ("under the entry radar"). `retry_percent`
+   stays as a second floor (§0a row 53): a retry needs the completion net at Dhan's quote to clear
+   both the entry gate and the retry share of the expected net.
 2. **Loss measure:** the cost of unwinding the filled legs now.
 3. **Limit:** 1× the expected net, on one lot, as configured.
 4. **`retry_attempts` stays the outer cap:** configurable on the control panel, at most 10.

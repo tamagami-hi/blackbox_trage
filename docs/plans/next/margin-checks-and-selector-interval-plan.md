@@ -212,13 +212,13 @@ What remains:
 1. **Keep the exact check:** yes (row 47).
 2. **Proposal F, the exact margin alongside the quote:** yes (row 48).
    - The pad stays at 100, so nothing absorbs the buy legs' premium difference.
-   - Proposed: re-measure whenever the quoted buy limits raise the premium over the feed's. How it
-     is covered is still to confirm with the operator.
+   - **Decided:** re-measure whenever Dhan's quoted buy limits raise the premium above the feed's
+     (operator, 2026-09-29, row 48).
 3. **Row 42:** first record Margin Sense's estimate and its age beside every exact figure. The pad
    option stays, and stays at 100 (none) for now.
 4. **Margin Sense's share: 16 of the 20** calls a second, with 3 reserved for exact margins, fund
-   reads and login, and 1 left free. This is read from "keep it 16, and keep 1 free space"; §0a row
-   54 confirms the reading. It supersedes the 18 of the first answer.
+   reads and login, and 1 left free. The operator confirmed this reading (§0a row 54). It supersedes
+   the 18 of the first answer.
    - A batch is up to 16 single-box calls. The next batch starts no sooner than 1.1 s after the
      last began.
 5. **What sets the minimum: only the boxes a re-centre adds.**

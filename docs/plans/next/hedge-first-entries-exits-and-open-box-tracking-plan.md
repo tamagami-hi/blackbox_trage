@@ -1,6 +1,6 @@
 # Hedge-first entries, exits to the entry's standard, partial exits, and open-box tracking — plan, 2026-09-29
 
-**Status: decided by the operator on 2026-09-29 (§1), with five questions left (§8).** Plan §0a
+**Status: decided by the operator on 2026-09-29 (§1, §8); one proposal awaits approval (§3.2, item 2).** Plan §0a
 rows 26, 36 and 50 to 55. This builds on:
 - [margin-checks-and-selector-interval-plan.md](margin-checks-and-selector-interval-plan.md);
 - [partial-entry-retry-and-loss-failsafe-plan.md](partial-entry-retry-and-loss-failsafe-plan.md).
@@ -57,8 +57,11 @@ before its hedge has filled.
 - **Live:** a buy is confirmed by the order stream or a postback reporting it filled, or by a REST
   read-back.
 - **Paper:** it fills at once against Dhan's book.
-- **No word within the wait:** if neither buy reports within a set time, both are read back from
-  Dhan before anything else is decided (§8, question 2). Never infer.
+- **No separate timer** (operator, §8 question 2). Stage 2 starts as soon as both buys are
+  confirmed, whatever their outcome. A buy that did not fill is the partial-fill case, which the
+  executioner retries.
+- **A buy that stays unconfirmed** is governed as today: by the confirmation-poll and rewind shares
+  of the expected net, never by a timer. Never infer.
 
 **When stage 1 falls short.**
 - **One buy filled, the other not:** retry the missing buy while the box still clears the entry
@@ -70,9 +73,9 @@ before its hedge has filled.
 position is bounded throughout, so the loss limit (1× the expected net, measured as the cost of
 unwinding now) governs, not the risk of a naked future.
 
-**Stage 2's prices.** Send the sells at the limits set by the entry's Dhan quote as soon as the
-buys confirm. If they miss, the retry path re-quotes them on Dhan. Re-quoting before stage 2
-would add up to 1.2 s (§8, question 3).
+**Stage 2's prices** (operator, §8 question 3): the sells go **at once**, at the limits set by the
+entry's Dhan quote, as soon as the buys confirm. If they miss, the retry path re-quotes them on
+Dhan.
 
 **Paper and live alike;** paper confirms at once, so stage 2 follows immediately.
 
@@ -107,10 +110,26 @@ confirmation covers it without an age rule.
      another quote.
    - After the hold, exits are decided on the freshest Dhan quote of the box, which is at most
      1.2 s old (§5), and confirmed as today.
-2. **The same depth pad as entries.**
-   - Entries walk a book thinned by `watcher.depth_pad_percent`; exits walk the book as it stands.
-   - Exits take the same pad, so a closing credit is as cautious as the entry debit it closes.
-   - This is our reading of "every check the same" (§8, question 4).
+2. **An exit's own depth rule** (proposed 2026-09-29, awaiting the operator's approval, row 52).
+   The operator asked for a different approach from the entry's pad. The entry's pad thins every
+   level so a box is not *opened* on liquidity that may not be there. An exit has the opposite
+   problem: it must *finish*, because a half-closed box is the legging risk. So the exit separates
+   the decision from the order.
+   - **Decide on what would really be realised.** The exit is decided on Dhan's book (the pre-quote,
+     then the freshest quote) walked unpadded for the held quantity. The floor basis, convergence
+     and profit capture then judge the credit that closing now would actually get.
+   - **Require cover before a merit exit.** A merit exit goes only if every closing leg's book holds
+     at least `exit_depth_cover` × the held quantity. The walk for that larger quantity must fit
+     the book: 5 levels, or 20 once the depth feed carries the leg.
+     - A merit exit is optional, so it waits for a book that can take it.
+     - A forced exit never waits.
+     - `exit_depth_cover` is a new operator-set multiple, with no default.
+   - **Price the limit for filling.** Each leg's limit is the level the cover walk reaches, so the
+     order has room if the book shifts; it still fills at the best prices available. The floor
+     basis is re-checked at those worst-case limits before sending, so the room never turns a
+     passing exit into a losing one.
+   - **If it still falls short,** the partial exit is completed as in §4: buy-backs first, one tick
+     deeper per attempt.
 3. **Every order is a limit order.**
    - A drain of an index option sends a market order today (`execution/plan.rs:85`). It becomes a
      limit, priced like an unwind: Dhan's book walked for the quantity, one tick deeper per
@@ -252,19 +271,19 @@ Live prices come from the two websockets and the 1-a-second quote.
   one tick deeper each time.
 - **Decision:** plain LIMIT, 0 aggressive ticks. The option stays for later.
 
-## 8. Questions left for the operator
+## 8. The operator's answers to this plan's questions, 2026-09-29
 
-1. **Margin Sense's share** (read from "keep it 16, and keep 1 free space"): 16 calls a second
-   for Margin Sense, 3 reserved for exact margins, fund reads and login, and 1 left free, out of
-   Dhan's 20. This supersedes the 18 accepted earlier. Correct?
-2. **Hedge-first wait:** how long to wait for a buy's fill before reading it back from Dhan? It is
-   a new required setting in milliseconds, with no default.
-3. **Stage 2's prices:** send the sells at once at the entry quote's limits (recommended), or
-   re-quote them first, which is up to 1.2 s slower?
-4. **The exit depth pad:** walk exits on the entry's `depth_pad_percent`? This is our reading of
-   "every check the same".
-5. **The retry floor:** the entry gate at Dhan's quote now decides a retry (fail-safe decision 1).
-   Remove the `retry_percent` share and its validation chain, or keep it as a second floor?
+1. **Margin Sense's share:** confirmed. 16 calls a second for Margin Sense, 3 reserved for exact
+   margins, fund reads and login, 1 left free, of Dhan's 20 (row 54).
+2. **Hedge-first wait:** no separate timer. Stage 2 starts once both buys are confirmed, and a buy
+   that did not fill is the partial-fill case, retried (row 50).
+3. **Stage 2's prices:** at once, at the entry quote's limits (row 51).
+4. **The exit's depth:** a different approach from the entry's pad. Proposed in §3.2 item 2, and
+   awaiting approval (row 52).
+5. **The retry floor:** keep `retry_percent` as a second floor. A retry needs the completion net at
+   Dhan's quote to clear both the entry gate and the retry share of the expected net (row 53).
+6. **The premium difference** (margin plan, proposal F): re-measure the exact margin whenever
+   Dhan's quoted buy limits raise the premium above the feed's (row 48).
 
 ## 9. Build order proposed
 
@@ -284,3 +303,69 @@ The 20-level depth websocket for open boxes' legs is part of step 3. Build it af
 quote poll, so each open box then has three reads: the main feed, its 20-level feed, and Dhan's
 quote. It subscribes a box's four legs when the box opens and drops them when it closes. Its first
 live run must check whether it counts against the market feed's five connections (row 55).
+
+## 10. Proposal under discussion: a 20-level watchlist for boxes near qualifying (§0a row 56)
+
+The operator's idea, 2026-09-29, asked about rather than decided:
+- the opportunity table shows boxes near qualifying, not only those qualifying now;
+- those boxes' legs go on the 20-level depth websocket, for a tick-by-tick view below the
+  5-level feed.
+
+**Dhan's limits:**
+- 50 instruments a 20-level connection (1 at 200 levels). Subscribe with code 23, unsubscribe
+  with 24, all 50 in one message.
+- Bids and asks arrive as separate packets: a 12-byte header, then 20 levels of 16 bytes each
+  (price f64, quantity u32, orders u32).
+- "Only NSE Equity and Derivatives segments are enabled", which should include F&O options.
+  Unverified.
+- "If more than 5 websockets are established, then the first socket will be disconnected with
+  `805`."
+  - A forum report (madefortrade.in, not Dhan staff) found a fifth connection dropping the first,
+    so the market feed very likely counts toward the five.
+  - The **first** socket is the main feed. Going over the limit would cut the engine's main feed.
+
+**Capacity, conservatively:**
+- 1 main feed, plus at most 3 depth connections, with 1 connection always free for a reconnect.
+- That is 150 contracts at 20 levels.
+- Open boxes come first: eight boxes are 32 contracts.
+- The rest, about 118 contracts, is 29 or more candidate boxes. Boxes on one underlying share
+  strikes, so more fit.
+- Whether the order-update socket counts is unknown; the first live run checks it.
+
+**A metric for "near" (proposed):**
+- **Nearness:** the depth arm's expected net at the box's quantity, divided by its entry gate
+  (the larger of the flat gate and the per-unit gate times the quantity).
+  - **Shown** in the opportunity table at `near_percent` of the gate or above (operator-set, for
+    example 80%).
+  - **Eligible** only if Margin Sense admits it and it is not refuted or held.
+  - **Ranked** by nearness.
+- **Watching:** the top-ranked boxes whose legs fit the spare capacity are watched on 20 levels.
+- **Hysteresis,** so subscriptions do not churn every pass: a box leaves only after staying below
+  `near_percent` minus a margin for a set time. Both are operator-set.
+- **Each row shows** its nearness and whether it is on the 20-level feed.
+
+**What it would buy:**
+- **An independent read before spending a quote.** The 20-level feed comes from a separate Dhan
+  service.
+  - A box whose 20-level book disagrees with the main feed at the touch is held back without
+    spending one of the 1.2 s quote calls.
+  - That is the 2026-09-25 dead-strike pattern, caught before the gate.
+  - Counting such disagreements also gives row 35 real numbers.
+- **Depth beyond 5 levels,** for quantities the 5-level walk cannot fill. It matters little at one
+  lot today.
+- **Continuity:** a watched box that qualifies and is entered is already on the depth feed as an
+  open box.
+
+**What it costs:**
+- a second binary parser;
+- a connection manager with priorities (open boxes, then candidates);
+- subscribe and unsubscribe traffic as the watchlist moves;
+- the evaluator reading two books for watched boxes.
+
+**What it does not do:** settle whether Dhan's data matches the exchange (row 35). Both feeds are
+Dhan's. Dhan's REST quote stays the gate before every order.
+
+**Assessment:** worth building. Do it after the open-box depth feed, reusing that feed's parser
+and connection manager. Keep a hard ceiling of 3 depth connections until a live run shows what
+counts toward the five.
+

@@ -2110,8 +2110,24 @@ So REST is not more real-time than the websocket, and the plan uses each for wha
 **Corrected in passing:** the 72 orders the operator remembered were an unwind resending a stale
 limit on 2026-09-25, fixed since `dev.320`, not aggressive limits.
 
-**Open:** rows 50 to 54 (the buy-fill wait, stage 2's prices, the exit pad, the retry floor, the
-16/3/1 reading) and row 48's premium question. The plan's §9 proposes the build order.
+**Answered later the same day:**
+- **Row 50, the buy-fill wait:** no timer. Stage 2 starts on confirmation, and a missed buy is
+  the partial-fill case.
+- **Row 51, stage 2's prices:** at once.
+- **Row 53, the retry floor:** keep `retry_percent` as a second floor.
+- **Row 54, Margin Sense's share:** 16/3/1 confirmed.
+- **Row 48, the premium difference:** re-measure when the quoted buy limits raise the premium.
+
+**Still open:**
+- **Row 52, the exit's depth:** the operator asked for a different approach from the entry's pad.
+  Proposed in the plan's §3.2 item 2 (decide unpadded on Dhan's book, a cover multiple before a
+  merit exit, limits at the cover level) and awaiting approval.
+- **Row 56:** the operator's proposal of a 20-level watchlist for boxes near qualifying, assessed
+  in the plan's §10.
+
+Dhan documents 50 instruments a 20-level connection, and five websockets before the first is
+dropped with 805. The main feed likely counts toward the five, so the plan caps depth connections
+at 3.
 
 ## 7. Conventions
 

@@ -112,7 +112,8 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
       the boxes a re-centre adds.
     - **Also decided:** the broker-update bypass, closing a late fill at once, an alert on a dead
       unwind, and housekeeping.
-    - **Open:** §0a rows 48 and 50–54. The build order is the hedge-first plan's §9.
+    - **Open:** row 52 (an exit's own depth rule) awaits approval; row 56 (a 20-level watchlist for
+      boxes near qualifying) is under discussion. The build order is the hedge-first plan's §9.
   - `docs/` is sorted by status; `README.md` became the short rulebook, and its operating
     detail moved to `docs/manual/`.
 - **Servers:**
