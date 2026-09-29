@@ -26,6 +26,7 @@ export interface BoxMarkView {
   opened_at_ms: number;
   held_ms: number;
   book_age_ms: number | null;
+  book: string;
   net_pnl: string | null;
   realisable_net: string | null;
   remaining_edge: string | null;

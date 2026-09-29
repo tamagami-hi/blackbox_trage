@@ -95,6 +95,53 @@ pub(crate) fn walk(depth: &Depth, side: Side, quantity: Quantity) -> Option<Side
     })
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Walked {
+    pub(crate) side: Side,
+    pub(crate) turnover: Money,
+    pub(crate) worst_price: Price,
+}
+
+impl Walked {
+    pub(crate) fn limit_price(&self, tick_units: i64) -> Option<Price> {
+        match self.side {
+            Side::Buy => self.worst_price.round_up_to_tick(tick_units),
+            Side::Sell => self.worst_price.round_down_to_tick(tick_units),
+        }
+    }
+}
+
+pub(crate) fn walk_resting(
+    resting: &[DepthSide],
+    side: Side,
+    quantity: Quantity,
+) -> Option<Walked> {
+    let mut turnover = Money::ZERO;
+    let mut worst_price = None;
+    let mut outstanding = quantity.units();
+    for level in resting {
+        if outstanding == 0 {
+            break;
+        }
+        if !level.is_available() {
+            continue;
+        }
+        let price = Price::from_units(level.price_units?)?;
+        let taken = Quantity::from_units(level.quantity.min(outstanding))?;
+        turnover = turnover.add(Money::of(price, taken)?)?;
+        worst_price = Some(price);
+        outstanding -= taken.units();
+    }
+    if outstanding != 0 {
+        return None;
+    }
+    Some(Walked {
+        side,
+        turnover,
+        worst_price: worst_price?,
+    })
+}
+
 pub(crate) fn padded(depth: &Depth, pad_percent: u32) -> Depth {
     let keep = u64::from(PERCENT_WHOLE.saturating_sub(pad_percent));
     let shrink = |quantity: u32| {

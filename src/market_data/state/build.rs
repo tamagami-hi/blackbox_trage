@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use super::{MarketState, Retained, Sweep};
@@ -39,6 +39,8 @@ impl MarketState {
             coverage: Coverage::default(),
             tally: SecondTally::default(),
             sweep: Sweep::default(),
+            deep: BTreeMap::new(),
+            deep_watched: BTreeSet::new(),
         };
         let mut report = UniverseReport {
             chains: ladders.len(),

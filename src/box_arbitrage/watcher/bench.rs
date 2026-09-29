@@ -278,6 +278,7 @@ fn synthetic_universe() -> EvaluationSnapshot {
         newest_update_us: Some(0),
         underlyings,
         contracts,
+        deep: Vec::new(),
         stats: CaptureStats::default(),
     }
 }

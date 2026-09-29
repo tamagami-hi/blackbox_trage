@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::dhan::feed_packets::{Frame, Packet, Payload};
 use crate::dhan::instruments::master::OptionType;
@@ -6,6 +6,7 @@ use crate::dhan::instruments::subscription::Subscription;
 
 use super::contract::{ContractState, Stamp, UnderlyingState};
 use super::coverage::{Coverage, SecondTally, Staleness};
+use super::deep::DeepBook;
 use super::routing::{Location, Route};
 
 #[derive(Clone, Debug)]
@@ -28,6 +29,8 @@ pub(crate) struct MarketState {
     coverage: Coverage,
     tally: SecondTally,
     sweep: Sweep,
+    deep: BTreeMap<usize, DeepBook>,
+    deep_watched: BTreeSet<usize>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -55,6 +58,7 @@ impl Default for Sweep {
 
 mod build;
 mod capture;
+mod deep;
 
 impl MarketState {
     pub(crate) fn coverage(&self) -> Coverage {

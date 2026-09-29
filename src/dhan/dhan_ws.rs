@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
@@ -5,7 +6,10 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::json;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
+use super::depth_packets::depth_url;
+use super::depth_ws::{DeepEvent, DepthPool, TOO_MANY_CONNECTIONS};
 use super::feed_packets::decode_frame;
+use super::instruments::segments::ExchangeSegment;
 use super::instruments::subscription::{MAX_PER_MESSAGE, Subscription};
 use super::pacing::Pacer;
 use crate::box_arbitrage::watcher::launch::Launch;
@@ -26,6 +30,7 @@ const REQUEST_FULL: u16 = 21;
 const SUBSCRIBE_GAP: Duration = Duration::from_millis(50);
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
 const CAPTURE_FLOOR_US: u64 = 2_000;
+const DEPTH_EVENTS: usize = 256;
 
 struct Sent {
     messages: usize,
@@ -106,6 +111,14 @@ pub(crate) async fn ws_dhan_connection(
         since,
     };
     let mut evaluation = crate::box_arbitrage::watcher::launch::launch(&launch).await;
+    let (deep_events, mut deep_frames) = tokio::sync::mpsc::channel(DEPTH_EVENTS);
+    let _depth = Aborting(tokio::spawn(super::depth_ws::run(DepthPool {
+        url: depth_url(client_id, access_token),
+        exposure: channels.exposure.clone(),
+        events: deep_events,
+        state: state.clone(),
+    })));
+    let mut deep_live: Vec<BTreeSet<Subscription>> = Vec::new();
     let mut sweeps: Vec<u64> = Vec::with_capacity(8);
     let mut previous_frame_us: Option<u64> = None;
     let mut reported_spot = false;
@@ -138,6 +151,25 @@ pub(crate) async fn ws_dhan_connection(
                 continue;
             }
             () = tokio::time::sleep(held_back.unwrap_or_default()), if held_back.is_some() => {
+                if publisher.capture(market, since) {
+                    state.feed_snapshot(publisher.stats());
+                }
+                continue;
+            }
+            Some(event) = deep_frames.recv() => {
+                let now_us = elapsed_us(since);
+                match event {
+                    DeepEvent::Frame(frame) => {
+                        market.apply_deep(&frame, now_us);
+                    }
+                    DeepEvent::Live { slot, instruments } => {
+                        if deep_live.len() <= slot {
+                            deep_live.resize(slot + 1, BTreeSet::new());
+                        }
+                        deep_live[slot] = instruments;
+                        market.watch_deep(&watched_ids(&deep_live));
+                    }
+                }
                 if publisher.capture(market, since) {
                     state.feed_snapshot(publisher.stats());
                 }
@@ -212,6 +244,9 @@ pub(crate) async fn ws_dhan_connection(
                     reported_depth = true;
                 }
                 if let Some(reason) = disconnect {
+                    if reason == TOO_MANY_CONNECTIONS {
+                        state.depth_shed(reason);
+                    }
                     bail!("Dhan sent disconnect code {reason}");
                 }
             }
@@ -237,6 +272,27 @@ pub(crate) async fn ws_dhan_connection(
     }
 
     Ok(())
+}
+
+struct Aborting(tokio::task::JoinHandle<()>);
+
+impl Drop for Aborting {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+fn watched_ids(live: &[BTreeSet<Subscription>]) -> BTreeSet<(ExchangeSegment, i32)> {
+    live.iter()
+        .flatten()
+        .filter_map(|instrument| {
+            instrument
+                .security_id
+                .parse::<i32>()
+                .ok()
+                .map(|id| (instrument.segment, id))
+        })
+        .collect()
 }
 
 fn frame_gap(previous_us: Option<u64>, now_us: u64) -> Option<u64> {

@@ -95,6 +95,7 @@ fn build_snapshot(
             strikes: slots,
         }],
         contracts,
+        deep: Vec::new(),
         stats: CaptureStats::default(),
     }
 }

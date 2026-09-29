@@ -23,6 +23,7 @@ import type {
   Pipeline,
   Stage,
   StageView,
+  DepthFeedView,
   FeedView,
   LoginView,
   Readiness,
@@ -141,6 +142,7 @@ export function boxMark(overrides: Partial<BoxMarkView> = {}): BoxMarkView {
     opened_at_ms: 1_790_000_000_000,
     held_ms: 60_000,
     book_age_ms: 120,
+    book: "5-level feed",
     net_pnl: "1288.50",
     realisable_net: "1188.50",
     remaining_edge: "420.00",
@@ -267,6 +269,34 @@ export function marketData(
     length_mismatch: 0,
     depth_unordered: 0,
     negative_quantity: 0,
+    deep_packets: 0,
+    deep_routed: 0,
+    deep_unrouted: 0,
+    deep_malformed: 0,
+    deep_unordered: 0,
+    deep_books: 0,
+    ...overrides,
+  };
+}
+
+export function depthFeed(overrides: Partial<DepthFeedView> = {}): DepthFeedView {
+  return {
+    limit: 3,
+    max_connections: 3,
+    wanted: 0,
+    placed: 0,
+    frames: 0,
+    bytes: 0,
+    shed: 0,
+    last_shed_code: null,
+    last_text: null,
+    connections: [0, 1, 2].map(() => ({
+      open: false,
+      instruments: 0,
+      connects: 0,
+      losses: 0,
+      last_error: null,
+    })),
     ...overrides,
   };
 }
@@ -281,6 +311,7 @@ export function feed(overrides: Partial<FeedView> = {}): FeedView {
     last_frame_at_ms: 1_700_000_000_500,
     subscribed: 4945,
     market_data: marketData(),
+    depth: depthFeed(),
     postbacks_stored: 0,
     postbacks_rejected: 0,
     postbacks_failed: 0,

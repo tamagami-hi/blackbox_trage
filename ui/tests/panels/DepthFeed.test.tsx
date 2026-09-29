@@ -1,0 +1,67 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+import { DepthFeed } from "../../src/panels/DepthFeed";
+import { resetEngine, useEngine } from "../../src/stores/engine";
+import { depthFeed, feed, marketData, snapshot } from "../support/factories";
+import type { DepthFeedView } from "../../src/types/api";
+
+function valueOf(label: string): string {
+  const row = screen.getByText(label).parentElement;
+  if (row === null) {
+    throw new Error(`${label} is not rendered inside a row`);
+  }
+  return row.textContent?.slice(label.length) ?? "";
+}
+
+function show(depth: Partial<DepthFeedView>, books = 0) {
+  act(() => {
+    useEngine.setState({
+      snapshot: snapshot({
+        feed: feed({ depth: depthFeed(depth), market_data: marketData({ deep_books: books }) }),
+      }),
+    });
+  });
+  render(<DepthFeed />);
+}
+
+const openOne = depthFeed().connections.map((connection, at) =>
+  at === 0 ? { ...connection, open: true, instruments: 32, connects: 1 } : connection,
+);
+
+describe("the 20-level depth panel", () => {
+  beforeEach(() => {
+    resetEngine();
+  });
+
+  it("waits rather than reporting a feed it has not heard from", () => {
+    render(<DepthFeed />);
+    expect(screen.getByText("waiting for the engine")).toBeInTheDocument();
+  });
+
+  it("is idle with nothing to watch", () => {
+    show({});
+    expect(screen.getByText("idle")).toBeInTheDocument();
+  });
+
+  it("says how many connections are open against the allowance and what they carry", () => {
+    show({ connections: openOne, wanted: 32, placed: 32 }, 32);
+
+    expect(screen.getByText("streaming")).toBeInTheDocument();
+    expect(valueOf("open")).toBe("1 of 3 allowed (3 at most)");
+    expect(valueOf("contracts")).toBe("32 on the feed of 32 wanted");
+    expect(valueOf("books held")).toBe("32");
+  });
+
+  it("shows a connection given up after Dhan's 805, so the main feed is kept", () => {
+    show({ connections: openOne, limit: 2, shed: 1, last_shed_code: 805, wanted: 32 });
+
+    expect(valueOf("given up")).toBe("1 after code 805");
+    expect(valueOf("open")).toBe("1 of 2 allowed (3 at most)");
+  });
+
+  it("reads as given up when no depth connection is allowed any more", () => {
+    show({ limit: 0, shed: 3, last_shed_code: 805, wanted: 32 });
+
+    expect(screen.getByText("off for the session")).toBeInTheDocument();
+  });
+});

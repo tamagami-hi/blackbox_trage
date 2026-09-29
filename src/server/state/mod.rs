@@ -1,4 +1,5 @@
 pub(crate) mod collector;
+pub(crate) mod depth;
 pub(crate) mod execution;
 pub(crate) mod funds;
 pub(crate) mod lifecycle;

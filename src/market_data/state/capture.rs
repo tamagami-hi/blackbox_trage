@@ -26,6 +26,7 @@ impl MarketState {
             self.write_since(buffer, written_at)
         };
 
+        self.write_deep(buffer);
         buffer.sequence = self.sequence;
         buffer.generation = self.generation;
         buffer.universe_version = self.universe_version;

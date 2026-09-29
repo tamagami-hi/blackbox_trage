@@ -166,6 +166,7 @@ pub(crate) fn snapshot_of(
         newest_update_us: Some(900),
         underlyings: books,
         contracts,
+        deep: Vec::new(),
         stats: CaptureStats::default(),
     }
 }

@@ -62,12 +62,12 @@ fn index_spot(symbol: &str, id: i32) -> SpotRow {
     }
 }
 
-struct Fixture {
-    state: MarketState,
+pub(crate) struct Fixture {
+    pub(crate) state: MarketState,
     report: UniverseReport,
 }
 
-fn fixture(prices: &[(&str, i64)]) -> Fixture {
+pub(crate) fn fixture(prices: &[(&str, i64)]) -> Fixture {
     fixture_holding(prices, &[])
 }
 
@@ -121,7 +121,7 @@ fn fixture_holding(prices: &[(&str, i64)], held: &[OptionContract]) -> Fixture {
     Fixture { state, report }
 }
 
-fn nifty_call(state: &MarketState, strike: i64) -> i32 {
+pub(crate) fn nifty_call(state: &MarketState, strike: i64) -> i32 {
     let underlying = state
         .underlyings
         .iter()

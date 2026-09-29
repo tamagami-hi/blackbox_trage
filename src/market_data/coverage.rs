@@ -42,6 +42,12 @@ pub(crate) struct Coverage {
     pub(crate) length_mismatch: u64,
     pub(crate) depth_unordered: u64,
     pub(crate) negative_quantity: u64,
+    pub(crate) deep_packets: u64,
+    pub(crate) deep_routed: u64,
+    pub(crate) deep_unrouted: u64,
+    pub(crate) deep_malformed: u64,
+    pub(crate) deep_unordered: u64,
+    pub(crate) deep_books: usize,
 }
 
 #[derive(Clone, Copy, Debug, Default)]

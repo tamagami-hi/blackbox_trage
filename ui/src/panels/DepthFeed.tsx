@@ -1,0 +1,89 @@
+import { memo } from "react";
+import { Facts, Group, Panel } from "../components/Panel";
+import { Pill, type Tone } from "../components/Pill";
+import { formatBytes, formatInteger } from "../components/Value";
+import { useEngine } from "../stores/engine";
+import type { DepthFeedView } from "../types/api";
+
+function standing(depth: DepthFeedView): [Tone, string] {
+  const open = depth.connections.filter((connection) => connection.open).length;
+  if (depth.limit === 0) {
+    return ["bad", "off for the session"];
+  }
+  if (open > 0) {
+    return [depth.shed > 0 ? "warn" : "good", "streaming"];
+  }
+  return depth.wanted > 0 ? ["busy", "connecting"] : ["neutral", "idle"];
+}
+
+export const DepthFeed = memo(function DepthFeed() {
+  const snapshot = useEngine((store) => store.snapshot);
+
+  if (snapshot === null) {
+    return (
+      <Panel title="20-level depth" span={3}>
+        <p className="muted">waiting for the engine</p>
+      </Panel>
+    );
+  }
+
+  const depth = snapshot.feed.depth;
+  const market = snapshot.feed.market_data;
+  const [tone, label] = standing(depth);
+  const open = depth.connections.filter((connection) => connection.open).length;
+
+  return (
+    <Panel title="20-level depth" span={3} aside={<Pill tone={tone}>{label}</Pill>}>
+      <Group label="Connections">
+        <Facts
+          paired
+          rows={[
+            [
+              "open",
+              `${formatInteger(open)} of ${formatInteger(depth.limit)} allowed (${formatInteger(
+                depth.max_connections,
+              )} at most)`,
+            ],
+            [
+              "contracts",
+              `${formatInteger(depth.placed)} on the feed of ${formatInteger(depth.wanted)} wanted`,
+            ],
+            ["books held", formatInteger(market.deep_books)],
+            ["received", formatBytes(depth.bytes)],
+            [
+              "given up",
+              depth.shed === 0
+                ? "none"
+                : `${formatInteger(depth.shed)} after code ${depth.last_shed_code ?? "?"}`,
+            ],
+          ]}
+        />
+      </Group>
+
+      <Group label="Packets">
+        <Facts
+          paired
+          rows={[
+            ["routed", formatInteger(market.deep_routed)],
+            ["for nothing watched", formatInteger(market.deep_unrouted)],
+            ["malformed", formatInteger(market.deep_malformed)],
+            ["out of price order", formatInteger(market.deep_unordered)],
+          ]}
+        />
+      </Group>
+
+      <Group label="Each connection">
+        <Facts
+          rows={depth.connections.map((connection, at) => [
+            `connection ${at + 1}`,
+            `${connection.open ? "open" : "closed"}, ${formatInteger(
+              connection.instruments,
+            )} contracts, ${formatInteger(connection.connects)} opened, ${formatInteger(
+              connection.losses,
+            )} lost${connection.last_error === null ? "" : `: ${connection.last_error}`}`,
+          ])}
+        />
+      </Group>
+    </Panel>
+  );
+});

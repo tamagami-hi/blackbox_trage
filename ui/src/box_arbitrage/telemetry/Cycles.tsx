@@ -254,7 +254,7 @@ const OPEN_COLUMNS: Column[] = [
           <>
             {formatMillis(mark.held_ms)}
             <span className="live-gap">
-              book {mark.book_age_ms === null ? "age unknown" : `${mark.book_age_ms} ms`}
+              {mark.book} {mark.book_age_ms === null ? "age unknown" : `${mark.book_age_ms} ms`}
             </span>
           </>
         )}

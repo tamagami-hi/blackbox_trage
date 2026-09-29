@@ -74,6 +74,33 @@ export interface MarketDataView {
   depth_unordered: number;
   negative_quantity: number;
   length_mismatch: number;
+  deep_packets: number;
+  deep_routed: number;
+  deep_unrouted: number;
+  deep_malformed: number;
+  deep_unordered: number;
+  deep_books: number;
+}
+
+export interface DepthConnectionView {
+  open: boolean;
+  instruments: number;
+  connects: number;
+  losses: number;
+  last_error: string | null;
+}
+
+export interface DepthFeedView {
+  limit: number;
+  max_connections: number;
+  wanted: number;
+  placed: number;
+  frames: number;
+  bytes: number;
+  shed: number;
+  last_shed_code: number | null;
+  last_text: string | null;
+  connections: DepthConnectionView[];
 }
 
 export interface FeedView {
@@ -85,6 +112,7 @@ export interface FeedView {
   last_frame_at_ms: number | null;
   subscribed: number;
   market_data: MarketDataView;
+  depth: DepthFeedView;
   postbacks_stored: number;
   postbacks_rejected: number;
   postbacks_failed: number;

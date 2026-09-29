@@ -3,8 +3,8 @@ use std::sync::Arc;
 use crate::box_arbitrage::execution::orders::ExitBasis;
 use crate::box_arbitrage::execution::records::Mode;
 use crate::box_arbitrage::strategy::box_math::{
-    BOX_LEGS, ClosingLeg, ExitPolicy, ExitReason, Forced, LegQuote, OpenBox, evaluate_exit,
-    plan_exit,
+    BOX_LEGS, ClosingLeg, DeepLeg, ExitPolicy, ExitReason, Forced, LegQuote, OpenBox,
+    evaluate_exit, plan_exit, plan_exit_deep,
 };
 use crate::box_arbitrage::strategy::thresholds::PerUnit;
 use crate::common::fees::RateCard;
@@ -50,12 +50,28 @@ pub(crate) enum Mark {
     Unpriced(&'static str),
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum MarkBook {
+    Feed,
+    Depth20,
+}
+
+impl MarkBook {
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Feed => "5-level feed",
+            Self::Depth20 => "20-level depth",
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct BoxMark {
     pub(crate) intent: Arc<str>,
     pub(crate) mode: Mode,
     pub(crate) opened_at_ms: i64,
     pub(crate) book_age_us: Option<u64>,
+    pub(crate) book: MarkBook,
     pub(crate) mark: Mark,
 }
 
@@ -112,14 +128,64 @@ fn oldest_book_age_us(snapshot: &EvaluationSnapshot, legs: [usize; BOX_LEGS]) ->
     })
 }
 
-fn marked(held: &MonitoredBox, book_age_us: Option<u64>, mark: Mark) -> BoxMark {
+fn marked(held: &MonitoredBox, read: Read, mark: Mark) -> BoxMark {
     BoxMark {
         intent: Arc::clone(&held.intent),
         mode: held.mode,
         opened_at_ms: held.opened_at_ms,
-        book_age_us,
+        book_age_us: read.age_us,
+        book: read.book,
         mark,
     }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Read {
+    age_us: Option<u64>,
+    book: MarkBook,
+}
+
+fn deep_age_us(snapshot: &EvaluationSnapshot, legs: [usize; BOX_LEGS]) -> Option<u64> {
+    legs.iter().try_fold(0, |oldest: u64, at| {
+        let observed = snapshot.deep_book(*at).and_then(|deep| deep.observed_us)?;
+        Some(oldest.max(snapshot.captured_us.saturating_sub(observed)))
+    })
+}
+
+fn deep_legs(
+    snapshot: &EvaluationSnapshot,
+    legs: [usize; BOX_LEGS],
+) -> Option<[DeepLeg; BOX_LEGS]> {
+    let leg = |at: usize| {
+        let deep = snapshot.deep_book(at).filter(|deep| deep.live)?;
+        let contract = snapshot.contract(at)?;
+        Some(DeepLeg {
+            bids: deep.bids,
+            asks: deep.asks,
+            terms: contract.terms,
+        })
+    };
+    Some([leg(legs[0])?, leg(legs[1])?, leg(legs[2])?, leg(legs[3])?])
+}
+
+fn closing_of(
+    snapshot: &EvaluationSnapshot,
+    held: &MonitoredBox,
+    legs: &[LegQuote; BOX_LEGS],
+    card: &RateCard,
+) -> (Read, Option<[ClosingLeg; BOX_LEGS]>) {
+    if let Some(deep) = deep_legs(snapshot, held.legs) {
+        let read = Read {
+            age_us: deep_age_us(snapshot, held.legs),
+            book: MarkBook::Depth20,
+        };
+        return (read, plan_exit_deep(&held.position, &deep, card).ok());
+    }
+    let read = Read {
+        age_us: oldest_book_age_us(snapshot, held.legs),
+        book: MarkBook::Feed,
+    };
+    (read, plan_exit(&held.position, legs, card).ok())
 }
 
 pub(crate) fn monitor(
@@ -134,19 +200,23 @@ pub(crate) fn monitor(
     outcome.counts.monitored = positions.len();
 
     for held in positions {
-        let book_age_us = oldest_book_age_us(snapshot, held.legs);
         let Some(legs) = leg_quotes(snapshot, held.legs) else {
+            let read = Read {
+                age_us: oldest_book_age_us(snapshot, held.legs),
+                book: MarkBook::Feed,
+            };
             outcome.counts.unpriced += 1;
             outcome
                 .marks
-                .push(marked(held, book_age_us, Mark::Unpriced(NO_LIVE_BOOK)));
+                .push(marked(held, read, Mark::Unpriced(NO_LIVE_BOOK)));
             continue;
         };
-        let Ok(closing) = plan_exit(&held.position, &legs, card) else {
+        let (read, closing) = closing_of(snapshot, held, &legs, card);
+        let Some(closing) = closing else {
             outcome.counts.unpriced += 1;
             outcome
                 .marks
-                .push(marked(held, book_age_us, Mark::Unpriced(NO_CLOSING_FILL)));
+                .push(marked(held, read, Mark::Unpriced(NO_CLOSING_FILL)));
             continue;
         };
         let forced = if held.requested {
@@ -171,19 +241,19 @@ pub(crate) fn monitor(
             outcome.counts.unpriced += 1;
             outcome
                 .marks
-                .push(marked(held, book_age_us, Mark::Unpriced(NO_THRESHOLD)));
+                .push(marked(held, read, Mark::Unpriced(NO_THRESHOLD)));
             continue;
         };
         let Ok(economics) = evaluate_exit(&held.position, &closing, &policy, forced) else {
             outcome.counts.unpriced += 1;
             outcome
                 .marks
-                .push(marked(held, book_age_us, Mark::Unpriced(NO_EXIT_MATHS)));
+                .push(marked(held, read, Mark::Unpriced(NO_EXIT_MATHS)));
             continue;
         };
         outcome.marks.push(marked(
             held,
-            book_age_us,
+            read,
             Mark::Priced(Priced {
                 net_pnl: economics.net_pnl,
                 realisable_net: economics.realisable_net,
