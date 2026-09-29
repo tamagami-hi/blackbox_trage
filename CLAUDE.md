@@ -95,7 +95,8 @@ add the row for the task:
     hands it back;
   - the two depth metrics and the depth feed's health figures (step 4); the telemetry path, taking
     the console off the trading path, and the cuts of 25 unread fields (step 4a, CON-7, CON-8);
-    the console redesign (step 4b, `docs/plans/next/console-redesign-plan.md`, C1–C5 open).
+    the console redesign (step 4b, `docs/plans/next/console-redesign-plan.md`; its 8-row tables and
+    parsed postbacks come early, with step 2).
 - **Servers:**
   - `algo_engine` (console.algogon.xyz) runs `0.1.1-dev.329` (`16a9c5a`). Nothing since is
     deployed, and the operator deploys nothing more until the pre-deploy audit (AUD-1).

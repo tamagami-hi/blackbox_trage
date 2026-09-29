@@ -231,6 +231,10 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | CON-6 | **What stays on the console** (M1): a figure stays only if it informs a decision or a health check the operator acts on, and otherwise goes from the engine, not only from the page; a diagnostic stays only as a near-free counter, shown only when it is not zero; no percentile or formatted string is computed on the trading path. | operator 2026-09-29 | decided; applied by phases B and C |
 | CON-7 | **The cuts** (M2): drop 25 published fields no one reads (the 11 capture statistics and the p50 sort behind them, `unpriced_underlyings`, `excluded_strikes`, the watcher's `coalesced`, `heartbeats`, `newest_update_age_us`, `exit_signals`, `skipped_stopped`, `entries_drained`, `committed_reservations`, the collector's `projections`, `projected_at_ms`, both `exit_charge_estimate`s, `oldest_at_ms`); surface 12 (`held_overnight`, `expiring_open`, `entries_after_close_by`, `margin_unmeasured`, `margin_oldest_ms`, the mark's `profit_target`, `convergence_threshold`, `minimum_exit_net`, `closing_credit`, and `depth_unordered`, `negative_quantity`, `deep_packets` as diagnostics). | operator 2026-09-29 | decided, not built: [metrics plan](next/console-metrics-and-telemetry-plan.md) §4; step 4a |
 | CON-8 | **The telemetry path** (M3, phase B): the trading path never takes the console's lock. It writes atomic counters and swaps `Arc`s of raw outcomes; the background runtime builds every view once per interval; the stream serialises once for every tab; measured before and after. | operator 2026-09-29 | decided, not built: metrics plan §5; step 4a |
+| CON-9 | **One engine flow** (C1), in three lanes with 14 nodes, on both the Engine page and Trade Controls; the 1,880-px boot-sequence SVG becomes a start-of-day stepper. | operator 2026-09-29 | decided, not built: [redesign plan](next/console-redesign-plan.md) §6; step 4b |
+| CON-10 | **Master Control's "Arbitrage engine" panel is removed** (C2); P&L now and headroom move to the status strip. | operator 2026-09-29 | decided, not built: redesign plan §7; step 4b |
+| CON-11 | **Every table in the console shows 8 rows, then scrolls** (C3), with a fixed header, newest first and its row count. | operator 2026-09-29 | decided, not built: redesign plan §1, §8 commit 1; **step 2** (C5) |
+| CON-12 | **Postbacks are parsed into readable columns,** with the raw body one click away (C4) as the only evidence of what Dhan sent. | operator 2026-09-29 | decided, not built: redesign plan §5, §8 commit 2; **step 2** (C5) |
 
 ## 18. Audits
 
@@ -267,11 +271,11 @@ next step is written after the operator and the planning agent have reviewed the
 | --- | --- | --- | --- |
 | 0 | the core split, priority not pinning (RT-1) | [completed/depth](../completed/depth/twenty-level-depth-and-core-split-plan.md) §6 | built, `9d2b206` |
 | 1 | the websocket budget with its review fixes and dynamic depth sockets (FEED-7, FEED-10), the order-update socket always on while live (UPD-3), the main feed's immediate recovery (FEED-14), failover (FEED-9), the depth probe (FEED-11) | sockets plan §3; §7 | **1a half built, `c607b36`;** reviewed 2026-09-29 (handoff §6ae); the rest handed over 2026-09-29 |
-| 2 | broker-update bypass (PRE-5), late fill (ENT-7), limit drains (ORD-1), unwind alert (EXT-5), the day's close (CLK-3 to CLK-5), the charge check (CHG-4), multiple boxes per underlying (EVAL-12) | hedge-first plan §9 step 1; session-close plan; multiple-boxes plan | not started |
+| 2 | broker-update bypass (PRE-5), late fill (ENT-7), limit drains (ORD-1), unwind alert (EXT-5), the day's close (CLK-3 to CLK-5), the charge check (CHG-4), multiple boxes per underlying (EVAL-12), the 8-row tables (CON-11) and parsed postbacks (CON-12) | hedge-first plan §9 step 1; session-close plan; multiple-boxes plan | not started |
 | 3 | hedge-first entries (ENT-2) with the partial-entry fail-safe (ENT-6) | hedge-first plan §2; partial-entry plan | not started |
 | 4 | the two depth metrics (FEED-12) and the depth feed's health figures (FEED-13) | sockets plan §4, §5; FEED-13's plan | not started |
 | 4a | the telemetry path and the cuts (CON-8, CON-7) | [metrics plan](next/console-metrics-and-telemetry-plan.md) §4, §5 | not started |
-| 4b | the console redesign (CON-5, CON-6) | [redesign plan](next/console-redesign-plan.md) | not started |
+| 4b | the console redesign (CON-5, CON-6, CON-9, CON-10) | [redesign plan](next/console-redesign-plan.md) | not started |
 | 5 | exits to the entry's standard (EXT-6, EXT-7), partial exits, the quote poll | hedge-first plan §3–§5 | not started |
 | 6 | Margin Sense's share and batches, the selector's minimum, F, the gap record (MRG-8 to MRG-10, UNI-4) | margin plan | not started |
 | 7 | the 20-level evaluation decides (EVAL-9 step 2) | sockets plan §6 | not started |

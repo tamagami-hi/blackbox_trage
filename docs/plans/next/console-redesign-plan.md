@@ -1,7 +1,8 @@
 # The console redesign — plan, 2026-09-29
 
-**Status: phase C of the [roadmap](audits-and-redesign-roadmap.md), written 2026-09-29 for the
-operator's review; build step 4b (decisions §20).** It carries decisions CON-5 (the redesign), CON-6
+**Status: phase C of the [roadmap](audits-and-redesign-roadmap.md). The operator approved it on
+2026-09-29, answering C1–C5 as recommended (decisions CON-9 to CON-12). Build step 4b, except
+commits 1 and 2 of §8 (the table, the parsed postbacks), which go with step 2 (C5).** It carries decisions CON-5 (the redesign), CON-6
 (what stays) and CON-7 (the cuts), and reads the views that phase B builds (CON-8,
 [metrics plan](console-metrics-and-telemetry-plan.md) §5). §9 lists what the operator decides.
 
@@ -266,12 +267,12 @@ reconnect, both viewports and reduced motion. Its node count (`nodes.length === 
 **Early option (C5):** commits 1 and 2 touch neither the trading path nor phase B's views, so they
 could ship with step 2, ahead of the rest.
 
-## 9. For the operator
+## 9. Answered by the operator, 2026-09-29
 
-- **C1:** one engine flow on both pages, with the boot sequence as a start-of-day stepper instead of
-  the 1,880-px SVG?
-- **C2:** remove Master Control's "Arbitrage engine" panel, which repeats Trade Telemetry and Trade
-  Controls, keeping P&L now and headroom in the status strip?
-- **C3:** the 8-row cap on every table in the console, not only Trade Telemetry's?
-- **C4:** keep the raw postback body one click away, as the only evidence of what Dhan sent?
-- **C5:** build the table cap and the parsed postbacks early, with step 2?
+All five as recommended:
+- **C1:** one engine flow on both pages; the boot sequence becomes a start-of-day stepper (CON-9).
+- **C2:** the "Arbitrage engine" panel is removed; P&L now and headroom go to the status strip
+  (CON-10).
+- **C3:** every table in the console is capped at 8 rows (CON-11).
+- **C4:** the raw postback body stays one click away (CON-12).
+- **C5:** the table and the parsed postbacks are built early, with step 2.
