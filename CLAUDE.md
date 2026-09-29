@@ -76,12 +76,13 @@ add the row for the task:
   - **two runtimes,** trading and background, unpinned, the background 10 nicer (`9d2b206`);
   - **the websocket budget, first half** (`c607b36`): Dhan's five counted in one place. Review
     findings R1–R6 are open (handoff §6ae).
-- **Building now:** step 1 of the build order (decisions §20): the review fixes, **dynamic depth
-  sockets** (two warm as the base, more on demand from 24 boxes), the order-update socket always
-  on while live, the main feed reconnecting at once (FEED-14), the close-first reconnect, failover
-  and the depth probe. The budget: main feed
-  and two depth sockets fixed, the order-update socket fixed while live, the depth pool growing
-  into the free slots; never a sixth, because Dhan warns that 805s may block the account.
+- **Building now:** step 1 of the build order (decisions §20). **Built:** the review fixes
+  (`ccd91b8`), the order-update socket always on while live (`b5b252a`, `6706870`), and the main
+  feed reconnecting at once with the depth pool above its connection (`4de65ec`). **Left:**
+  **dynamic depth sockets** (two warm as the base, more on demand from 24 boxes), failover, the
+  give-way reconnect and the depth probe. The budget: main feed and two depth sockets fixed, the
+  order-update socket fixed while live, the depth pool growing into the free slots; never a sixth,
+  because Dhan warns that 805s may block the account.
 - **Decided, not built** (decisions.md, with the plans in `docs/plans/next/`):
   - hedge-first entries with the partial-entry fail-safe;
   - exits to the entry's standard and the exit's own depth rule (cover 2);
@@ -138,8 +139,11 @@ add the row for the task:
   pacer; **background** runs HTTP and SSE, the schedule, the collector, Telegram, Margin Sense's
   rotation and fund reads, at nice +10.
 - **Websockets:** Dhan allows five, and a sixth drops the first, the main feed. `dhan/sockets.rs`
-  counts one main feed, three 20-level depth sockets and one order-update socket; a socket lost
-  uncleanly counts for 40 s; any 805 gives up a depth socket for the session.
+  counts one main feed, three 20-level depth sockets and one order-update socket; each slot holds a
+  standing and, apart from it, the 40 s window a connection lost without a clean close keeps, so a
+  slot reopened inside its window counts twice. Any 805 gives up a depth socket for the session.
+  The order-update socket and the depth pool run at the engine's level, above the feed's
+  connection, each following the session on one watch channel the cycle publishes.
 - **Feed → Selector → Margin Sense → Watcher (stage 1, then stage 2) → pre-trade stage →
   Executioner.**
   - `dhan/dhan_ws.rs` feeds `market_data/`, which publishes a snapshot. The universe also retains

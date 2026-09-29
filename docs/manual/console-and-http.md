@@ -103,16 +103,34 @@ The REST pacing work of 2026-09-28 added these:
 
 The 20-level depth work of 2026-09-29 added these:
 
+- The main feed's recovery (FEED-14): `lost_at_ms` stamps a loss, `retrying` says the engine is
+  reconnecting rather than waiting, and `recoveries`, `last_recovery_ms` and
+  `slowest_recovery_ms` time each one from the loss to the first frame on the new connection. Feed
+  telemetry's "recovery" line reads them.
 - `feed.depth` is the 20-level depth feed:
   - `limit`, the connections still allowed, at most 3, one fewer after each 805;
   - `wanted` and `placed`, the contracts asked for and those on a connection;
   - `frames` and `bytes`;
+  - `frames_dropped`, depth packets dropped rather than queued while nothing was draining them,
+    which happens only while the main feed's connection is being rebuilt;
   - `shed` and `last_shed_code`;
   - `last_text`, the last text message Dhan sent on a depth socket;
   - `connections`, one row per connection: `open`, `instruments`, `connects`, `losses`,
     `last_error`.
 
   Master Control shows it in the "20-level depth" panel.
+- `feed.sockets` is Dhan's websocket budget, all five counted in one place (FEED-7):
+  - `ceiling` 5, `counted` what the engine believes Dhan counts now, and `waits`, the reconnects
+    that had to wait for a slot;
+  - `held_millis` 40,000 with `held_evidence`
+    `dhan-ping-timeout-40s-documented-unverified`: how long a socket lost without a clean close
+    keeps counting, because Dhan may still hold it open;
+  - `rows`, one per socket — the main feed, each depth slot, then the order update socket — each
+    with `socket`, `standing` (`closed`, `connecting` while its handshake runs, or `open`),
+    `held_ms_left` for a lost connection still counted, and `counts`, which is **2** for a slot
+    reopened inside its own window, since Dhan may count both.
+
+  Master Control's "Dhan's websocket budget" group reads them.
 - `feed.market_data` gained `deep_packets`, `deep_routed`, `deep_unrouted`, `deep_malformed`,
   `deep_unordered` and `deep_books`, the 20-level books held.
 - Each `watcher.marks` row gained `book`, "20-level depth" or "5-level feed": the book its figures

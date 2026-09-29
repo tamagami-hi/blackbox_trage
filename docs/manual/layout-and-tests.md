@@ -47,7 +47,10 @@ src/
   runtime.rs      the two tokio runtimes, trading and background: their named threads, the
                   background one's lower priority, and the startup line read back from them
   server/         HTTP, SSE, engine supervision, and the state every consumer reads;
-                  engine/order_updates.rs runs the order-update socket above the feed,
+                  engine/order_updates.rs and engine/depth_feed.rs run the order-update
+                  socket and the 20-level depth pool above the feed's connection,
+                  engine/session.rs the session both follow, engine/recovery.rs what
+                  follows a feed ending and how long it waits,
                   state/watcher_views.rs holds the evaluation, proposal and mark views,
                   state/opportunities.rs the boxes qualifying on the current pass,
                   state/depth.rs the 20-level depth feed's view,

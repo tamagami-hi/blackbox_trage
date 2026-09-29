@@ -225,6 +225,57 @@ straight back reconnected inside 600 ms against a closed channel.
 **Departure.** A profile apply that changes the tail does reconnect the socket, since the tail is
 part of the session's identity. An apply that leaves it alone does not.
 
+## 6aj. The main feed recovers at once, and the depth pool outlives it, 2026-09-29
+
+**Step 1, commit 3 (`4de65ec`).** FEED-14, sockets plan §3.5.
+
+**Built.**
+- **`server/engine/recovery.rs` decides what follows an ending.** `ws_dhan_connection` returns an
+  `Ended` (`WindowClosed`, `Closed`, `Lost`, `Disconnected { code }`, `NeverOpened`) instead of
+  `Result<()>`, so the cycle frees or holds the main feed's slot from what actually happened rather
+  than from an error string.
+
+  | ending | recovery |
+  | --- | --- |
+  | a loss, close frame or not | **at once**, no wait |
+  | an attempt that never opened | 1 s, then 2 s, then every 5 s while the market is open (`RETRY_STEPS_EVIDENCE`, the build's steps) |
+  | 805 | the depth shed (FEED-8), then at once |
+  | 807, 809 | a forced login, then at once |
+  | 806, 808, 810 | **stop and alert;** the loop waits for a login, a switch change or the day's reset |
+  | 800 or any other code | at once |
+  | a login or universe failure, the feed window ending, parked | the old `RETRY_MIN`–`RETRY_MAX` backoff |
+- **The depth pool is an engine-level task** (`server/engine/depth_feed.rs`) on the same session
+  watch as the order stream, so a main-feed reconnect leaves the 20-level sockets streaming and
+  only a new token reopens them. A changed order stream tail is not its business
+  (`opens_the_same_sockets` ignores it).
+  - The per-slot live subscription lists travel on a **watch** channel the links feed through the
+    pool's report channel, so a list is never lost to a full queue; the connection reads it on
+    change and at startup and calls `market.watch_deep`.
+  - Frames travel on an mpsc the connection drains. The link uses `try_send` and counts a drop
+    (`depth.frames_dropped`, on Master Control) rather than blocking a socket that must answer
+    Dhan's pings while nothing is draining.
+- **Recovery is measured:** `feed_disconnected` stamps the loss, and the first frame on the new
+  connection records `last_recovery_ms`, `slowest_recovery_ms` and `recoveries`, with an event.
+  `retrying` says the engine is coming back rather than showing a stale figure, and `feed_stopped`
+  clears it when a code cannot be retried. Feed telemetry has the line.
+
+**Verified.** 1,069 Rust tests from 1,060, 248 console from 242, 6 sidecar; e2e 21 of 21; fmt and
+clippy clean. Guards watched failing: a loss read `Backoff` for `AtOnce`; flat steps read
+`After(5s)` for `After(1s)`; 807 read `AtOnce` for `FreshLogin`; 806 read `AtOnce` where it must
+stop; with any session change restarting the pool the depth socket closed on a republish; with the
+loss stamp never cleared, recoveries read `left: 0, right: 1`.
+
+**Departures and what is not exercised.**
+- The pool restarts on a new token because the token is in the depth URL. A daily login therefore
+  reopens the depth sockets once, by design.
+- Frames are dropped, not queued, while nothing drains them. The window is `cycle`'s own work
+  before the frame loop starts — a login, the universe on a new day, and about 2.5 s of
+  resubscription. Nothing has measured how many that is on a real session.
+- The retry steps (1 s, 2 s, 5 s) are the build's, not the operator's, and are labelled
+  `-unverified` in name only: they are a choice, not a measurement.
+- No code path here has met a real disconnect packet. Every routing rule is written from Dhan's
+  annexure as quoted in the plan.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
@@ -288,10 +339,10 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
   give-way path is built, a reconnect that needs a slot still has none to take: the depth sockets
   are fixed at three and nothing closes one. The 805 rule (FEED-8) is the backstop. Whether the
   order-update socket counts at all is row 58; the depth probe answers it.
-- **The order-update socket now lives at the engine's level** (UPD-3, `b5b252a`, `6706870`), so a
-  feed reconnect and a profile apply no longer close it. The depth pool still runs inside the
-  main feed's connection, so every main-feed loss still closes the depth sockets (FEED-14, not
-  built).
+- **The order-update socket and the depth pool both live at the engine's level** (UPD-3
+  `b5b252a`, `6706870`; FEED-14 `4de65ec`), so a feed reconnect and a profile apply close neither,
+  and the main feed reconnects with no wait. What is not built is the give-way path: the depth
+  sockets are still fixed at three and none closes to free a slot.
 - **Broker updates still pass through the pre-trade stage and its 32-slot line** (PRE-5, not
   built). The worst an update batched with an entry can wait is 9 s: quote permit 2, quote 2,
   margin permit 2, margin call 3. Nothing has been dropped.
