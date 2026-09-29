@@ -131,6 +131,14 @@ Decisions only; recorded in [decisions.md](decisions.md), where each row now rea
   sockets give way before anything fixed; if nothing can give way, the main feed waits out the 40 s
   window. Dhan describes 805 as "Too many requests or connections. Further requests may result in
   the user being blocked", so the depth probe stops at its first 805.
+- **FEED-14, the main feed recovers at once** (operator, the same evening).
+  - It reconnects immediately after any loss. A failed attempt retries at 1 s, 2 s, then every
+    5 s in market hours.
+  - 805 sheds a depth socket; 807 and 809 log in afresh; 806, 808 and 810 stop and alert.
+  - The depth pool and the order-update socket outlive the main feed's connection, so open boxes
+    keep their 20-level books during a recovery.
+  - Today it waits 5 s, doubling to 300 s, and each reconnect closes the depth sockets.
+  - Added to step 1 (sockets plan §3.5).
 - **Later the same day:**
   - Row 73 was answered: boxes sharing a strike are independent, and both may trade.
   - EVAL-12 gained a rule: a proposed pair leaves the watcher's entry evaluation until the

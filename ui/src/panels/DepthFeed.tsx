@@ -3,7 +3,7 @@ import { Facts, Group, Panel } from "../components/Panel";
 import { Pill, type Tone } from "../components/Pill";
 import { formatBytes, formatInteger } from "../components/Value";
 import { useEngine } from "../stores/engine";
-import type { DepthFeedView } from "../types/api";
+import type { DepthFeedView, SocketRow } from "../types/api";
 
 function standing(depth: DepthFeedView): [Tone, string] {
   const open = depth.connections.filter((connection) => connection.open).length;
@@ -14,6 +14,16 @@ function standing(depth: DepthFeedView): [Tone, string] {
     return [depth.shed > 0 ? "warn" : "good", "streaming"];
   }
   return depth.wanted > 0 ? ["busy", "connecting"] : ["neutral", "idle"];
+}
+
+function describe(row: SocketRow): string {
+  const slot = row.counts === 0 ? "slot free" : `counts ${formatInteger(row.counts)}`;
+  if (row.held_ms_left === null) {
+    return `${row.standing}, ${slot}`;
+  }
+  return `${row.standing}, ${slot}, a lost connection counted for another ${formatInteger(
+    Math.ceil(row.held_ms_left / 1000),
+  )}s`;
 }
 
 export const DepthFeed = memo(function DepthFeed() {
@@ -82,12 +92,7 @@ export const DepthFeed = memo(function DepthFeed() {
                 Math.round(sockets.held_millis / 1000),
               )}s (${sockets.held_evidence})`,
             ],
-            ...sockets.rows.map((row): [string, string] => [
-              row.socket,
-              row.held_ms_left === null
-                ? `${row.standing}, ${row.standing === "closed" ? "slot free" : "counts"}`
-                : `held, ${formatInteger(Math.ceil(row.held_ms_left / 1000))}s left`,
-            ]),
+            ...sockets.rows.map((row): [string, string] => [row.socket, describe(row)]),
             [
               "waits",
               sockets.waits === 0

@@ -193,12 +193,13 @@ impl EngineState {
         snapshot.runtime = runtime::of(snapshot, now_ms);
     }
 
-    fn update(&self, apply: impl FnOnce(&mut Snapshot, i64)) {
+    fn update<Decided>(&self, apply: impl FnOnce(&mut Snapshot, i64) -> Decided) -> Decided {
         let mut journalled = Vec::new();
+        let mut decided = None;
         self.sender.send_modify(|snapshot| {
             let now = now_millis();
             let before = snapshot.events_recorded;
-            apply(snapshot, now);
+            decided = Some(apply(snapshot, now));
             snapshot.sequence += 1;
             snapshot.updated_at_ms = now;
             snapshot.uptime_seconds = (now - snapshot.started_at_ms) / 1_000;
@@ -218,6 +219,7 @@ impl EngineState {
         for record in journalled {
             self.journal.append(record);
         }
+        decided.expect("send_modify always runs the update it is given")
     }
 
     pub(crate) fn set_phase(&self, phase: Phase, detail: impl Into<String>) {

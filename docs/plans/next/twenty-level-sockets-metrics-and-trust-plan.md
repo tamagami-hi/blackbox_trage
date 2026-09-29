@@ -141,6 +141,46 @@ a dropped socket's reconnect. Decisions 2, 3 and 5 address those.
 - `MAX_WATCHED_BOXES` follows the depth sockets in force, not the constant, and the demand that
   opens the third socket is counted before that cap.
 
+### 3.5 The main feed recovers at once (FEED-14)
+
+**Today** (`server/engine/mod.rs`):
+- After any loss the engine waits `RETRY_MIN` (5 s), doubling each time the cycle fails, up to
+  `RETRY_MAX` (300 s), before the next cycle. The wait resets only after a clean close or a login.
+- The depth pool runs inside `ws_dhan_connection`, behind an `Aborting` guard, so every main-feed
+  loss also closes the depth sockets. Open boxes lose their 20-level books exactly when the main
+  feed is gone too.
+- On Dhan's disconnect packet the feed bails with the code. The next cycle reuses the cached
+  session, so a 807 (token expired) is retried with the same token.
+
+**Decided (operator, 2026-09-29: "if anything happens to the main ws it should have recovery
+feature to reconnect, immediately"):**
+1. **Reconnect at once** after any loss. It uses the free slot (one in live, two in paper), or
+   the depth pool gives way first when the five are in use (§3.3). Never a sixth.
+2. **Only a failed attempt waits:** 1 s, then 2 s, then every 5 s while the market is open. A
+   connection that failed to open is not a loss, so it holds no 40 s window (R5). Today's 5 s to
+   300 s backoff stays for login failures and outside market hours. *(The steps are the build's;
+   the operator may overrule them.)*
+3. **Dhan's code decides the path:**
+
+   | code | meaning (Dhan's annexure) | recovery |
+   | --- | --- | --- |
+   | 805 | too many requests or connections | give up a depth socket (FEED-8), reconnect at once |
+   | 807, 809 | access token expired, or invalid | a fresh login, then reconnect |
+   | 806, 808, 810 | data APIs not subscribed; authentication failed; client id invalid | stop retrying and alert: reconnecting cannot fix them, and Dhan warns further requests may block the account |
+   | 800, any other | internal server error | reconnect at once, then the failed-attempt steps |
+
+4. **The depth pool and the order-update socket outlive the main feed's connection.** They run at
+   the engine's level, with the watchlist channel they read, so open boxes keep their 20-level
+   books, marks and exit signals while the main feed recovers.
+5. **The market state stays;** books are live again only on new frames in the new generation, as
+   today. The watcher's launch is relaunched with the connection, as today.
+6. **Recovery time is measured:** from the loss to the first frame on the new connection, per
+   reconnect. It is shown with the feed's figures, and the existing alert after 5 disconnects
+   stays.
+
+A resubscription of today's ~4,945 instruments takes about 51 messages 50 ms apart, about 2.5 s.
+So a recovery is roughly a handshake plus 2.5 s, rather than 5 s to 300 s plus a full relaunch.
+
 ### 3.4 Linger and capacity
 
 - A box leaves the depth feed `near_linger_ms` after it was last on the list. A box that dips

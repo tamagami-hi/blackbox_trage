@@ -105,8 +105,9 @@ export interface DepthFeedView {
 
 export interface SocketRow {
   socket: string;
-  standing: "open" | "closed" | "held";
+  standing: "open" | "closed" | "connecting";
   held_ms_left: number | null;
+  counts: number;
 }
 
 export interface SocketBudgetView {

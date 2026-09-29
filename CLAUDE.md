@@ -78,7 +78,8 @@ add the row for the task:
     findings R1–R6 are open (handoff §6ae).
 - **Building now:** step 1 of the build order (decisions §20): the review fixes, **dynamic depth
   sockets** (two warm as the base, more on demand from 24 boxes), the order-update socket always
-  on while live, the close-first reconnect, failover and the depth probe. The budget: main feed
+  on while live, the main feed reconnecting at once (FEED-14), the close-first reconnect, failover
+  and the depth probe. The budget: main feed
   and two depth sockets fixed, the order-update socket fixed while live, the depth pool growing
   into the free slots; never a sixth, because Dhan warns that 805s may block the account.
 - **Decided, not built** (decisions.md, with the plans in `docs/plans/next/`):

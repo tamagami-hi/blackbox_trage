@@ -109,6 +109,16 @@ pub(crate) enum Standing {
     Held,
 }
 
+struct ClosedOnDrop<'reporter, Report: Fn(Standing)> {
+    report: &'reporter Report,
+}
+
+impl<Report: Fn(Standing)> Drop for ClosedOnDrop<'_, Report> {
+    fn drop(&mut self) {
+        (self.report)(Standing::ClosedCleanly);
+    }
+}
+
 pub(crate) fn wanted(exposure: &Exposure) -> usize {
     exposure.orders_in_flight + usize::from(exposure.mode == Mode::Live)
 }
@@ -121,6 +131,7 @@ pub(crate) async fn run(
     report: impl Fn(String) + Send,
     standing: impl Fn(Standing) + Send,
 ) {
+    let _closing = ClosedOnDrop { report: &standing };
     let mut lifetime = Lifetime::new(tail);
     loop {
         let in_flight = wanted(&exposure.borrow_and_update());

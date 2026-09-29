@@ -259,6 +259,7 @@ pub(crate) async fn ws_dhan_connection(
                     if reason == TOO_MANY_CONNECTIONS {
                         state.depth_shed(reason);
                     }
+                    state.socket_disconnected_by_dhan(Socket::MainFeed, reason);
                     bail!("Dhan sent disconnect code {reason}");
                 }
             }

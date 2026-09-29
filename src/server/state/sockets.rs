@@ -2,7 +2,7 @@ use serde::Serialize;
 
 use super::{EngineState, EventKind, now_millis};
 use crate::dhan::sockets::{
-    Admission, Budget, DHAN_WEBSOCKETS, HELD_EVIDENCE, HELD_MILLIS, Socket, Standing,
+    Admission, Budget, DHAN_WEBSOCKETS, HELD_EVIDENCE, HELD_MILLIS, Slot, Socket,
 };
 
 #[derive(Clone, Debug, Serialize)]
@@ -10,6 +10,7 @@ pub(crate) struct SocketRow {
     pub(crate) socket: String,
     pub(crate) standing: &'static str,
     pub(crate) held_ms_left: Option<i64>,
+    pub(crate) counts: usize,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -23,24 +24,16 @@ pub(crate) struct SocketBudgetView {
     budget: Budget,
 }
 
-fn label(standing: Standing, now_ms: i64) -> &'static str {
-    match standing {
-        Standing::Closed => "closed",
-        Standing::Open => "open",
-        Standing::Held { .. } if standing.counts_at(now_ms) => "held",
-        Standing::Held { .. } => "closed",
-    }
-}
-
 impl SocketBudgetView {
     fn rebuilt(&mut self, now_ms: i64) {
         let budget = &self.budget;
         let mut rows = Vec::with_capacity(DHAN_WEBSOCKETS);
-        let mut push = |socket: Socket, standing: Standing| {
+        let mut push = |socket: Socket, slot: Slot| {
             rows.push(SocketRow {
                 socket: socket.label(),
-                standing: label(standing, now_ms),
-                held_ms_left: standing.held_until(now_ms).map(|until| until - now_ms),
+                standing: slot.standing.label(),
+                held_ms_left: slot.stale_until(now_ms).map(|until| until - now_ms),
+                counts: slot.counts_at(now_ms),
             });
         };
         push(Socket::MainFeed, budget.main_feed);
@@ -69,15 +62,24 @@ impl Default for SocketBudgetView {
     }
 }
 
+pub(crate) struct ClosedOnDrop {
+    state: EngineState,
+    socket: Socket,
+}
+
+impl Drop for ClosedOnDrop {
+    fn drop(&mut self) {
+        self.state.socket_closed_cleanly(self.socket);
+    }
+}
+
 impl EngineState {
     pub(crate) fn socket_admits(&self, socket: Socket) -> Admission {
-        let now_ms = now_millis();
-        self.sender
-            .borrow()
-            .feed
-            .sockets
-            .budget
-            .admits(socket, now_ms)
+        self.update(move |snapshot, now| {
+            let admission = snapshot.feed.sockets.budget.reserve(socket, now);
+            snapshot.feed.sockets.rebuilt(now);
+            admission
+        })
     }
 
     pub(crate) fn socket_opened(&self, socket: Socket) {
@@ -94,21 +96,48 @@ impl EngineState {
         });
     }
 
+    pub(crate) fn socket_closes_on_drop(&self, socket: Socket) -> ClosedOnDrop {
+        ClosedOnDrop {
+            state: self.clone(),
+            socket,
+        }
+    }
+
+    pub(crate) fn socket_disconnected_by_dhan(&self, socket: Socket, code: i16) {
+        let detail = format!(
+            "Dhan disconnected the {} socket with code {code}, which frees its slot at once, so \
+             nothing waits out the {}s window",
+            socket.label(),
+            HELD_MILLIS / 1_000
+        );
+        eprintln!("{detail}");
+        self.update(move |snapshot, now| {
+            snapshot.feed.sockets.budget.closed_cleanly(socket);
+            snapshot.feed.sockets.rebuilt(now);
+            snapshot.record(EventKind::Feed, detail.clone(), now);
+        });
+    }
+
     pub(crate) fn socket_held(&self, socket: Socket, detail: &str) {
         let detail = detail.to_owned();
         self.update(move |snapshot, now| {
-            snapshot.feed.sockets.budget.held(socket, now);
+            let windowed = snapshot.feed.sockets.budget.held(socket, now);
             snapshot.feed.sockets.rebuilt(now);
-            snapshot.record(
-                EventKind::Feed,
+            let text = if windowed {
                 format!(
                     "the {} socket was lost without a clean close, so it counts against Dhan's \
                      {DHAN_WEBSOCKETS} for {}s ({HELD_EVIDENCE}): {detail}",
                     socket.label(),
                     HELD_MILLIS / 1_000
-                ),
-                now,
-            );
+                )
+            } else {
+                format!(
+                    "the {} socket never opened, so no slot is held against Dhan's \
+                     {DHAN_WEBSOCKETS}: {detail}",
+                    socket.label()
+                )
+            };
+            snapshot.record(EventKind::Feed, text, now);
         });
     }
 

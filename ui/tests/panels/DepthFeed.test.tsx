@@ -79,19 +79,25 @@ describe("the 20-level depth panel", () => {
       counted: 5,
       waits: 2,
       rows: [
-        { socket: "main feed", standing: "open", held_ms_left: null },
-        { socket: "20-level depth 0", standing: "open", held_ms_left: null },
-        { socket: "20-level depth 1", standing: "held", held_ms_left: 34_200 },
-        { socket: "20-level depth 2", standing: "closed", held_ms_left: null },
-        { socket: "order update", standing: "open", held_ms_left: null },
+        { socket: "main feed", standing: "open", held_ms_left: null, counts: 1 },
+        { socket: "20-level depth 0", standing: "open", held_ms_left: 39_100, counts: 2 },
+        { socket: "20-level depth 1", standing: "closed", held_ms_left: 34_200, counts: 1 },
+        { socket: "20-level depth 2", standing: "closed", held_ms_left: null, counts: 0 },
+        { socket: "order update", standing: "connecting", held_ms_left: null, counts: 1 },
       ],
     });
 
     expect(valueOf("counted")).toContain("5 of 5");
-    expect(valueOf("counted")).toContain("dhan-ping-timeout-40s-documented");
-    expect(valueOf("20-level depth 1")).toBe("held, 35s left");
+    expect(valueOf("counted")).toContain("dhan-ping-timeout-40s-documented-unverified");
+    expect(valueOf("20-level depth 0")).toBe(
+      "open, counts 2, a lost connection counted for another 40s",
+    );
+    expect(valueOf("20-level depth 1")).toBe(
+      "closed, counts 1, a lost connection counted for another 35s",
+    );
     expect(valueOf("20-level depth 2")).toBe("closed, slot free");
-    expect(valueOf("main feed")).toBe("open, counts");
+    expect(valueOf("main feed")).toBe("open, counts 1");
+    expect(valueOf("order update")).toBe("connecting, counts 1");
     expect(valueOf("waits")).toContain("2 reconnect(s) waited");
   });
 });

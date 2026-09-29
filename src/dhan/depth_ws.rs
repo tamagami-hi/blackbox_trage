@@ -124,6 +124,8 @@ struct Link {
 }
 
 async fn link(mut link: Link) {
+    let socket = Socket::Depth(link.slot);
+    let _closing = link.state.socket_closes_on_drop(socket);
     let mut failures = 0usize;
     loop {
         while link.desired.borrow_and_update().is_empty() {
@@ -131,6 +133,7 @@ async fn link(mut link: Link) {
                 return;
             }
         }
+        hold_for_the_budget(&link.state, socket).await;
         let ended = session(&mut link).await;
         let lost = DeepEvent::Live {
             slot: link.slot,
@@ -139,7 +142,6 @@ async fn link(mut link: Link) {
         if link.events.send(lost).await.is_err() {
             return;
         }
-        let socket = Socket::Depth(link.slot);
         match ended {
             Ended::Emptied => {
                 link.state.socket_closed_cleanly(socket);
@@ -155,7 +157,7 @@ async fn link(mut link: Link) {
                 link.state.depth_lost(link.slot, detail);
             }
             Ended::Refused(code) => {
-                link.state.socket_closed_cleanly(socket);
+                link.state.socket_disconnected_by_dhan(socket, code);
                 link.state.depth_lost(
                     link.slot,
                     format!("Dhan disconnected the depth socket with code {code}"),
@@ -172,7 +174,6 @@ async fn link(mut link: Link) {
         let wait = RETRY_AFTER[failures.min(RETRY_AFTER.len() - 1)];
         failures += 1;
         tokio::time::sleep(wait).await;
-        hold_for_the_budget(&link.state, socket).await;
     }
 }
 

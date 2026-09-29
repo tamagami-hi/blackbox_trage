@@ -1,6 +1,8 @@
 use super::*;
 use crate::dhan::depth_slots::MAX_DEPTH_CONNECTIONS;
 
+const NOW: i64 = 1_790_000_000_000;
+
 #[test]
 fn the_panel_lists_all_five_of_dhans_websockets_from_the_start() {
     let view = SocketBudgetView::default();
@@ -24,28 +26,48 @@ fn the_panel_lists_all_five_of_dhans_websockets_from_the_start() {
 #[test]
 fn a_held_socket_shows_the_time_it_has_left() {
     let mut view = SocketBudgetView::default();
-    let now = 1_790_000_000_000;
     view.budget.opened(Socket::MainFeed);
-    view.budget.held(Socket::Depth(1), now);
-    view.rebuilt(now + 5_000);
+    view.budget.opened(Socket::Depth(1));
+    view.budget.held(Socket::Depth(1), NOW);
+    view.rebuilt(NOW + 5_000);
 
     let depth = &view.rows[2];
     assert_eq!(depth.socket, "20-level depth 1");
-    assert_eq!(depth.standing, "held");
+    assert_eq!(depth.standing, "closed");
     assert_eq!(
         depth.held_ms_left,
         Some(35_000),
-        "the operator needs the time left, not just the word held"
+        "the operator needs the time left, not just the word closed"
     );
-    assert_eq!(view.counted, 2, "a held socket still counts");
+    assert_eq!(depth.counts, 1, "a held slot still counts");
+    assert_eq!(view.counted, 2);
     assert_eq!(
         view.rows[0].held_ms_left, None,
         "an open socket has no window"
     );
 
-    view.rebuilt(now + 40_000);
-    assert_eq!(view.rows[2].standing, "closed");
+    view.rebuilt(NOW + 40_000);
+    assert_eq!(view.rows[2].held_ms_left, None);
+    assert_eq!(view.rows[2].counts, 0);
     assert_eq!(view.counted, 1, "the window passed, so the slot is free");
+}
+
+#[test]
+fn a_slot_reopened_inside_its_window_shows_both_the_connection_and_the_window() {
+    let mut view = SocketBudgetView::default();
+    view.budget.opened(Socket::Depth(0));
+    view.budget.held(Socket::Depth(0), NOW);
+    view.budget.opened(Socket::Depth(0));
+    view.rebuilt(NOW + 1_000);
+
+    let depth = &view.rows[1];
+    assert_eq!(depth.standing, "open");
+    assert_eq!(depth.held_ms_left, Some(39_000));
+    assert_eq!(
+        depth.counts, 2,
+        "Dhan may hold the dead connection while the new one streams, so the slot costs two"
+    );
+    assert_eq!(view.counted, 2);
 }
 
 #[test]
@@ -92,13 +114,80 @@ fn the_engine_state_owns_one_count_that_every_socket_asks() {
         ),
         "a lost main feed never waits on a window: a depth socket goes instead"
     );
+}
 
-    engine.socket_closed_cleanly(Socket::OrderUpdate);
+#[test]
+fn an_admitted_socket_is_reserved_until_it_opens_or_fails() {
+    let engine = EngineState::new();
+    engine.socket_opened(Socket::MainFeed);
+    engine.socket_opened(Socket::OrderUpdate);
+    engine.socket_opened(Socket::Depth(0));
+
+    assert_eq!(engine.socket_admits(Socket::Depth(1)), Admission::Open);
     assert_eq!(
-        engine.socket_admits(Socket::Depth(0)),
-        Admission::Open,
-        "paper, with the order stream closed, leaves a slot free so nothing waits"
+        engine.snapshot().feed.sockets.rows[2].standing,
+        "connecting",
+        "the slot is taken while the handshake runs, so nothing else may take it"
     );
+    assert_eq!(engine.socket_admits(Socket::Depth(2)), Admission::Open);
+    assert_eq!(engine.snapshot().feed.sockets.counted, DHAN_WEBSOCKETS);
+    assert!(
+        matches!(
+            engine.socket_admits(Socket::Depth(1)),
+            Admission::Wait { .. } | Admission::Open
+        ),
+        "the fifth slot is the last; a sixth asker waits"
+    );
+
+    engine.socket_held(Socket::Depth(2), "the depth socket would not open");
+    assert_eq!(
+        engine.snapshot().feed.sockets.counted,
+        DHAN_WEBSOCKETS - 1,
+        "a connect that failed gives its reservation back and holds no window"
+    );
+    assert_eq!(engine.snapshot().feed.sockets.rows[3].held_ms_left, None);
+}
+
+#[test]
+fn dhans_own_disconnect_frees_the_slot_even_though_the_cycle_records_the_loss() {
+    let engine = EngineState::new();
+    engine.socket_opened(Socket::MainFeed);
+    engine.socket_opened(Socket::Depth(0));
+
+    engine.socket_disconnected_by_dhan(Socket::MainFeed, 805);
+    engine.socket_held(Socket::MainFeed, "Dhan sent disconnect code 805");
+
+    let published = engine.snapshot();
+    assert_eq!(published.feed.sockets.rows[0].held_ms_left, None);
+    assert_eq!(
+        published.feed.sockets.counted, 1,
+        "only the depth socket is left; the feed's slot went back at once"
+    );
+    assert_eq!(
+        engine.socket_admits(Socket::MainFeed),
+        Admission::Open,
+        "the feed reconnects without giving up a depth socket for nothing"
+    );
+}
+
+#[test]
+fn a_socket_whose_task_is_aborted_reports_itself_closed() {
+    let engine = EngineState::new();
+    engine.socket_opened(Socket::MainFeed);
+    engine.socket_opened(Socket::Depth(0));
+    engine.socket_opened(Socket::Depth(1));
+
+    {
+        let _closing = engine.socket_closes_on_drop(Socket::Depth(0));
+        assert_eq!(engine.snapshot().feed.sockets.counted, 3);
+    }
+
+    assert_eq!(
+        engine.snapshot().feed.sockets.counted,
+        2,
+        "a task torn down by abort leaves no phantom socket in the count"
+    );
+    assert_eq!(engine.snapshot().feed.sockets.rows[1].standing, "closed");
 }
 
 #[test]

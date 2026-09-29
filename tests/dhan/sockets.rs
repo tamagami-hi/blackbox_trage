@@ -12,6 +12,12 @@ fn full() -> Budget {
     budget
 }
 
+fn paper() -> Budget {
+    let mut budget = full();
+    budget.closed_cleanly(Socket::OrderUpdate);
+    budget
+}
+
 #[test]
 fn the_operators_budget_is_five_and_all_five_are_counted() {
     let budget = full();
@@ -48,6 +54,97 @@ fn a_depth_socket_that_would_make_six_waits_for_the_held_window_to_end() {
 }
 
 #[test]
+fn a_slot_reopened_inside_its_window_keeps_counting_the_connection_dhan_may_still_hold() {
+    let mut budget = paper();
+    budget.held(Socket::Depth(1), NOW);
+    assert_eq!(
+        budget.counted(NOW),
+        4,
+        "paper counts the main feed, two live depth sockets and the lost one's window"
+    );
+    assert_eq!(
+        budget.admits(Socket::Depth(1), NOW),
+        Admission::Open,
+        "with the order socket closed there is a spare, so the slot may reopen at once"
+    );
+
+    budget.opened(Socket::Depth(1));
+
+    assert_eq!(
+        budget.counted(NOW),
+        DHAN_WEBSOCKETS,
+        "the new connection counts beside the one Dhan may still be holding, which is five"
+    );
+    assert_eq!(
+        budget.admits(Socket::OrderUpdate, NOW),
+        Admission::CloseDepthFirst {
+            slot: MAX_DEPTH_CONNECTIONS - 1
+        },
+        "live turning on must not make Dhan's sixth, which would drop the main feed"
+    );
+    assert_eq!(
+        budget.counted(NOW + HELD_MILLIS),
+        4,
+        "once the window ends only the live connections count"
+    );
+}
+
+#[test]
+fn admission_reserves_the_slot_so_two_sockets_cannot_open_into_a_sixth() {
+    let mut budget = paper();
+    budget.closed_cleanly(Socket::Depth(1));
+    budget.closed_cleanly(Socket::Depth(2));
+    budget.opened(Socket::OrderUpdate);
+
+    assert_eq!(budget.counted(NOW), 3);
+    assert_eq!(budget.reserve(Socket::Depth(1), NOW), Admission::Open);
+    assert_eq!(
+        budget.counted(NOW),
+        4,
+        "a slot being connected counts, because Dhan counts the handshake"
+    );
+    assert_eq!(budget.reserve(Socket::Depth(2), NOW), Admission::Open);
+    assert_eq!(budget.counted(NOW), DHAN_WEBSOCKETS);
+
+    budget.closed_cleanly(Socket::Depth(1));
+    budget.opened(Socket::Depth(1));
+    budget.opened(Socket::Depth(2));
+    assert_eq!(
+        budget.counted(NOW),
+        DHAN_WEBSOCKETS,
+        "both reservations became connections, which is five, not six"
+    );
+    assert_eq!(
+        budget.reserve(Socket::MainFeed, NOW),
+        Admission::Open,
+        "the main feed's own slot is not counted against itself"
+    );
+    assert_eq!(
+        budget.slot_of(Socket::MainFeed).standing,
+        Standing::Open,
+        "a socket already open stays open when it asks, so a later loss still holds its slot"
+    );
+}
+
+#[test]
+fn a_connect_that_never_opened_holds_no_slot() {
+    let mut budget = paper();
+    budget.closed_cleanly(Socket::Depth(2));
+    assert_eq!(budget.reserve(Socket::Depth(2), NOW), Admission::Open);
+
+    assert!(
+        !budget.held(Socket::Depth(2), NOW),
+        "a socket that never opened cannot be held: Dhan has nothing to hold open"
+    );
+    assert_eq!(budget.slot_of(Socket::Depth(2)).stale_until(NOW), None);
+    assert_eq!(
+        budget.counted(NOW),
+        3,
+        "the failed reservation is given back at once"
+    );
+}
+
+#[test]
 fn a_clean_close_frees_the_slot_at_once() {
     let mut budget = full();
     budget.closed_cleanly(Socket::Depth(2));
@@ -57,6 +154,23 @@ fn a_clean_close_frees_the_slot_at_once() {
         budget.admits(Socket::Depth(2), NOW),
         Admission::Open,
         "a close frame either way, or Dhan's own disconnect code, means the socket is gone"
+    );
+}
+
+#[test]
+fn dhans_own_disconnect_of_the_main_feed_frees_its_slot_rather_than_holding_it() {
+    let mut budget = full();
+    budget.closed_cleanly(Socket::MainFeed);
+
+    assert!(
+        !budget.held(Socket::MainFeed, NOW),
+        "Dhan said it closed the socket, so the loss that follows must not open a window"
+    );
+    assert_eq!(budget.slot_of(Socket::MainFeed).stale_until(NOW), None);
+    assert_eq!(
+        budget.admits(Socket::MainFeed, NOW),
+        Admission::Open,
+        "the feed reconnects at once and gives up no depth socket for nothing"
     );
 }
 
@@ -88,8 +202,6 @@ fn the_main_feed_and_the_order_socket_never_wait_on_a_window() {
 fn the_depth_socket_given_up_is_the_lowest_ranked_one_still_open() {
     let mut budget = full();
     budget.held(Socket::MainFeed, NOW);
-    budget.closed_cleanly(Socket::Depth(2));
-    budget.opened(Socket::Depth(2));
     budget.held(Socket::Depth(2), NOW);
 
     assert_eq!(
@@ -102,8 +214,7 @@ fn the_depth_socket_given_up_is_the_lowest_ranked_one_still_open() {
 
 #[test]
 fn paper_with_the_order_socket_closed_leaves_a_slot_free_so_nothing_waits() {
-    let mut budget = full();
-    budget.closed_cleanly(Socket::OrderUpdate);
+    let mut budget = paper();
     budget.held(Socket::Depth(0), NOW);
 
     assert_eq!(budget.counted(NOW), DHAN_WEBSOCKETS - 1);
@@ -117,9 +228,11 @@ fn paper_with_the_order_socket_closed_leaves_a_slot_free_so_nothing_waits() {
 #[test]
 fn a_feed_with_nothing_left_to_close_waits_a_bounded_time_rather_than_making_six() {
     let mut budget = Budget::default();
+    budget.opened(Socket::MainFeed);
     budget.held(Socket::MainFeed, NOW);
     budget.opened(Socket::OrderUpdate);
     for slot in 0..MAX_DEPTH_CONNECTIONS {
+        budget.opened(Socket::Depth(slot));
         budget.held(Socket::Depth(slot), NOW);
     }
 
@@ -135,13 +248,20 @@ fn a_feed_with_nothing_left_to_close_waits_a_bounded_time_rather_than_making_six
 
 #[test]
 fn a_socket_asking_for_its_own_slot_does_not_count_itself() {
-    let mut budget = full();
-    budget.closed_cleanly(Socket::Depth(0));
-    budget.opened(Socket::Depth(0));
+    let budget = full();
 
     assert_eq!(
         budget.admits(Socket::Depth(0), NOW),
         Admission::Open,
         "a socket already open in its slot is replacing itself, not adding a sixth"
+    );
+}
+
+#[test]
+fn the_held_window_is_labelled_unverified_like_every_other_undocumented_figure() {
+    assert!(
+        HELD_EVIDENCE.ends_with("-unverified"),
+        "40s is Dhan's documented ping timeout, but that it keeps a lost socket for exactly that \
+         long is not: {HELD_EVIDENCE}"
     );
 }
