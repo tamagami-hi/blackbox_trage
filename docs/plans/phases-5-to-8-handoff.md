@@ -343,6 +343,12 @@ second a box is detected (row 35).
   `format!` and a literal `\n` inside quotes tests the not-JSON branch, not the branch you
   meant. Build such bodies with `serde_json::json!` so they are escaped.
 
+- **Two agents share one working tree, so commit by path.** On 2026-09-29 the planning agent ran
+  `git add <docs> && git commit` while the build agent had its own work staged. The commit
+  (`ccd91b8`, labelled docs) swept in 12 of the build agent's source, test and console files and
+  was pushed. Commit with `git commit -- <paths>`, which records only those paths, and read
+  `git diff --cached --name-only` before any commit.
+
 Carried on 2026-09-24 from the retired `ARCHITECTURE_BUILT.md` §3.7 and §15 and
 `SESSION_HANDOFF.md` §9, because nothing in the code or the tests holds them:
 
