@@ -59,6 +59,9 @@ export function starterProfile(tariffs: Tariffs): SavedProfile {
       duplication: "highest_expected_net",
       quantity_aware: true,
       depth_pad_percent: OPERATOR_DEPTH_PAD_PERCENT,
+      near_percent: null,
+      near_linger_ms: null,
+      twenty_level_confirmation: false,
     },
     execution: {
       box_versus_broker_delta: false,

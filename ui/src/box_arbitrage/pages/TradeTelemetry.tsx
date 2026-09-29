@@ -125,7 +125,7 @@ export function TradeTelemetry() {
       />
       <ProfitAndLoss read={read} />
       <Opportunities
-        view={opportunities ?? { qualifying: 0, pass_at_ms: 0, empty_reason: null, rows: [] }}
+        view={opportunities ?? { qualifying: 0, near: 0, pass_at_ms: 0, empty_reason: null, rows: [] }}
         today={day === TODAY}
       />
       <OpenTrades cycles={read.cycles} />

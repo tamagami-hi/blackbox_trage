@@ -27,6 +27,8 @@ pub(crate) const OPERATOR_MINIMUM_HOLD_MS: u64 = 2_000;
 pub(crate) const MAX_MINIMUM_HOLD_MS: u64 = 300_000;
 pub(crate) const OPERATOR_DEPTH_PAD_PERCENT: u32 = 10;
 pub(crate) const MAX_DEPTH_PAD_PERCENT: u32 = 90;
+pub(crate) const MAX_NEAR_PERCENT: u32 = 99;
+pub(crate) const MAX_NEAR_LINGER_MS: u64 = 300_000;
 pub(crate) const DHAN_INTRADAY_SQUARE_OFF_MINUTE: i64 = 15 * 60 + 18;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -135,6 +137,12 @@ pub(crate) struct WatcherSettings {
     pub(crate) quantity_aware: bool,
     #[serde(default = "operator_depth_pad_percent")]
     pub(crate) depth_pad_percent: u32,
+    #[serde(default)]
+    pub(crate) near_percent: Option<u32>,
+    #[serde(default)]
+    pub(crate) near_linger_ms: Option<u64>,
+    #[serde(default)]
+    pub(crate) twenty_level_confirmation: bool,
 }
 
 const fn operator_depth_pad_percent() -> u32 {

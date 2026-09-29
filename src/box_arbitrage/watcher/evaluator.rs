@@ -1,8 +1,10 @@
 use std::sync::Arc;
 
 use super::config::WatcherConfig;
+use super::deep_stage::{DeepPair, DeepTerms, confirmed};
 use super::pairs::{pair_contract_ids, pair_leg_indices, pair_legs, price_pair};
 use super::summaries::{Arm, StrikeSummary, summarise};
+use super::watchlist::{MAX_WATCHED_BOXES, NearList, nearness};
 use crate::box_arbitrage::execution::line::InFlight;
 use crate::box_arbitrage::execution::orders::{Exposure, Pricing};
 use crate::box_arbitrage::margin::admission::{Blocked, Headroom, MarginRead, Reservations};
@@ -56,6 +58,8 @@ pub(crate) fn evaluate(
     }
     let mut headroom = Headroom::of(admission.budget, admission.committed)
         .less_in_flight(admission.in_flight.margin);
+    let mut qualifying: Vec<WatchBox> = Vec::new();
+    let mut near = NearList::default();
 
     for window in &plan.windows {
         let Some(underlying) = snapshot.underlyings.get(window.underlying) else {
@@ -104,6 +108,8 @@ pub(crate) fn evaluate(
 
         let mut best: Option<(Candidate, Money)> = None;
         let mut found: Option<Detection> = None;
+        let mut nearest: Option<Detection> = None;
+        let mut deep = DeepCounts::default();
         let refuted_before = outcome.duplication.refuted;
         scratch.touch_qualified.clear();
         for (arm, summaries, counts) in [
@@ -132,6 +138,14 @@ pub(crate) fn evaluate(
                             }
                         };
                         let priced = price_pair(lower, upper, *direction, quantity, &budgets);
+                        let sighting = Sighting {
+                            underlying,
+                            lower_strike_units: lower.strike_units,
+                            upper_strike_units: upper.strike_units,
+                            direction: *direction,
+                            quantity,
+                            entry_gate: budgets.entry_gate,
+                        };
                         let net = priced.map(|economics| economics.expected_net);
                         counts.consider(net, budgets.entry_gate);
                         let qualified = net.filter(|net| *net >= budgets.entry_gate);
@@ -139,18 +153,13 @@ pub(crate) fn evaluate(
                             && let Some(net) = qualified
                             && let Some(economics) = priced
                         {
-                            let seen = found.get_or_insert_with(|| Detection {
-                                symbol: Arc::clone(&underlying.symbol),
-                                expiry: Arc::clone(&underlying.expiry),
-                                qualified: 0,
-                                best_net: net,
-                                gross_edge: economics.gross_edge,
-                                margin_required: required,
-                                quantity,
-                                lower_strike_units: lower.strike_units,
-                                upper_strike_units: upper.strike_units,
-                                direction: *direction,
-                                status: Qualifying::EntriesStopped,
+                            let seen = found.get_or_insert_with(|| {
+                                Detection::of(
+                                    &sighting,
+                                    &economics,
+                                    required,
+                                    Qualifying::EntriesStopped,
+                                )
                             });
                             seen.qualified += 1;
                             if net > seen.best_net {
@@ -160,6 +169,31 @@ pub(crate) fn evaluate(
                                 seen.lower_strike_units = lower.strike_units;
                                 seen.upper_strike_units = upper.strike_units;
                                 seen.direction = *direction;
+                            }
+                        }
+                        if arm == authorising
+                            && qualified.is_none()
+                            && let Some(economics) = priced
+                            && let Some(watch) = config.near
+                            && let Some(nearness_bp) =
+                                nearness(economics.expected_net, budgets.entry_gate, watch.percent)
+                            && let Some(contract_ids) =
+                                pair_contract_ids(snapshot, lower, upper, *direction)
+                        {
+                            near.offer(WatchBox {
+                                contract_ids,
+                                rank: WatchRank::Near { nearness_bp },
+                            });
+                            if nearest
+                                .as_ref()
+                                .is_none_or(|held| economics.expected_net > held.best_net)
+                            {
+                                nearest = Some(Detection::of(
+                                    &sighting,
+                                    &economics,
+                                    required,
+                                    Qualifying::Near,
+                                ));
                             }
                         }
                         match arm {
@@ -218,6 +252,26 @@ pub(crate) fn evaluate(
                             admission.now_ms,
                         ) {
                             outcome.duplication.refuted += 1;
+                            continue;
+                        }
+                        qualifying.push(WatchBox {
+                            contract_ids,
+                            rank: WatchRank::Qualifying,
+                        });
+                        let pair = DeepPair {
+                            legs_at,
+                            direction: *direction,
+                            width_units: upper.strike_units - lower.strike_units,
+                            quantity,
+                        };
+                        let terms = DeepTerms {
+                            card: &config.card,
+                            pad_percent: config.depth_pad_percent,
+                            budgets: &budgets,
+                        };
+                        if config.twenty_level_confirmation
+                            && !confirmed(snapshot, pair, terms, &mut deep)
+                        {
                             continue;
                         }
                         let Some(tick_size_units) = snapshot
@@ -297,15 +351,29 @@ pub(crate) fn evaluate(
                 }
             }
             None if outcome.duplication.refuted > refuted_before => Qualifying::Refuted,
+            None if deep.waiting > 0 => Qualifying::AwaitingDepth,
+            None if deep.short > 0 => Qualifying::ShortAtDepth,
             None => Qualifying::EntriesStopped,
         };
 
-        if let Some(mut seen) = found {
-            seen.status = status;
-            outcome.detected.push(seen);
+        outcome.deep.passed += deep.passed;
+        outcome.deep.waiting += deep.waiting;
+        outcome.deep.short += deep.short;
+        match (found, nearest) {
+            (Some(mut seen), _) => {
+                seen.status = status;
+                outcome.detected.push(seen);
+            }
+            (None, Some(close)) => outcome.detected.push(close),
+            (None, None) => {}
         }
     }
 
+    qualifying.dedup_by_key(|held| held.contract_ids);
+    qualifying.truncate(MAX_WATCHED_BOXES);
+    let room = MAX_WATCHED_BOXES - qualifying.len();
+    qualifying.extend(near.ranked().into_iter().take(room));
+    outcome.watch = qualifying;
     outcome.reserved_this_pass = headroom.reserved_this_pass();
     outcome
 }

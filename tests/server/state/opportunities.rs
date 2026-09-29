@@ -21,6 +21,7 @@ fn found(symbol: &str, qualified: usize, net_rupees: i64, lower: i64) -> Detecti
         lower_strike_units: lower,
         upper_strike_units: lower + 10_000_000,
         direction: Direction::Long,
+        entry_gate: Money::from_rupees(700),
         status: Qualifying::Proposed,
     }
 }
@@ -166,4 +167,28 @@ fn each_block_is_named_ahead_of_the_one_it_hides() {
         ..clear
     };
     assert!(empty_reason(&closed, budget(20_509_762), None, Some(900)).contains("close-by minute"));
+}
+
+#[test]
+fn a_row_carries_its_share_of_the_gate_and_near_rows_are_counted_apart() {
+    let mut streaks = Streaks::default();
+    let mut close = found("PAYTM", 0, 630, 16_000_000);
+    close.status = Qualifying::Near;
+
+    let view = streaks.absorb(&[found("NIFTY", 2, 910, 24_000_000), close], 1_000);
+
+    assert_eq!(view.qualifying, 1);
+    assert_eq!(view.near, 1);
+    let share = |symbol: &str| {
+        view.rows
+            .iter()
+            .find(|row| row.symbol == symbol)
+            .and_then(|row| row.share_of_gate_percent)
+    };
+    assert_eq!(share("NIFTY"), Some(130), "₹910 against a ₹700 gate");
+    assert_eq!(
+        share("PAYTM"),
+        Some(90),
+        "₹630 is 90% of the gate: near, not qualifying"
+    );
 }

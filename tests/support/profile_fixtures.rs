@@ -34,6 +34,9 @@ pub(crate) fn sane() -> Profile {
             duplication: Duplication::HighestExpectedNet,
             quantity_aware: true,
             depth_pad_percent: 10,
+            near_percent: None,
+            near_linger_ms: None,
+            twenty_level_confirmation: false,
         },
         execution: ExecutionSettings {
             box_versus_broker_delta: false,

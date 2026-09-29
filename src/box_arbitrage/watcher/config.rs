@@ -29,6 +29,14 @@ pub(crate) struct WatcherConfig {
     pub(crate) minimum_hold_ms: i64,
     pub(crate) depth_pad_percent: u32,
     pub(crate) shares: Option<Shares>,
+    pub(crate) near: Option<NearWatch>,
+    pub(crate) twenty_level_confirmation: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct NearWatch {
+    pub(crate) percent: u32,
+    pub(crate) linger_ms: i64,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -100,6 +108,14 @@ impl WatcherConfig {
             expiry_safety_minutes: exits.expiry_safety_minutes,
             minimum_hold_ms: i64::try_from(exits.minimum_hold_ms).unwrap_or(i64::MAX),
             depth_pad_percent: watcher.depth_pad_percent,
+            near: watcher
+                .near_percent
+                .zip(watcher.near_linger_ms)
+                .map(|(percent, linger_ms)| NearWatch {
+                    percent,
+                    linger_ms: i64::try_from(linger_ms).unwrap_or(i64::MAX),
+                }),
+            twenty_level_confirmation: watcher.twenty_level_confirmation,
             shares: match (
                 profile.execution.retry_percent,
                 profile.execution.confirmation_poll_percent,

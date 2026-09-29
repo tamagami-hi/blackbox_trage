@@ -225,6 +225,9 @@ export function watcherView(overrides: Partial<WatcherView> = {}): WatcherView {
     exits_held: 0,
     exits_refuted: 0,
     depth_thinned: 0,
+    deep_passed: 0,
+    deep_awaiting: 0,
+    deep_short: 0,
     depth_pad_percent: 10,
     minimum_hold_ms: 2000,
     exits_waiting_hold: 0,
@@ -684,6 +687,7 @@ export function opportunityRow(
     margin_required: "45000.00",
     qualified: 3,
     qualifying_since_ms: 1_790_000_000_000,
+    share_of_gate_percent: 184,
     status: "proposed",
     ...overrides,
   };
@@ -694,6 +698,7 @@ export function opportunitiesView(
 ): OpportunitiesView {
   return {
     qualifying: 0,
+    near: 0,
     pass_at_ms: 0,
     empty_reason: null,
     rows: [],

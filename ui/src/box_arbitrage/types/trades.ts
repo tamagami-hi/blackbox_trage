@@ -142,11 +142,13 @@ export interface OpportunityRow {
   margin_required: string;
   qualified: number;
   qualifying_since_ms: number;
+  share_of_gate_percent: number | null;
   status: string;
 }
 
 export interface OpportunitiesView {
   qualifying: number;
+  near: number;
   pass_at_ms: number;
   empty_reason: string | null;
   rows: OpportunityRow[];

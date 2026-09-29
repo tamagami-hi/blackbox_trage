@@ -8,6 +8,7 @@ use crate::box_arbitrage::strategy::box_math::{BOX_LEGS, Direction, EntryBudgets
 use crate::common::depth::SideSummary;
 use crate::common::fees::RateCardVersion;
 use crate::common::money::{Money, Quantity};
+use crate::market_data::snapshot::UnderlyingQuote;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct ArmCounts {
@@ -140,6 +141,8 @@ pub(crate) struct Evaluation {
     pub(crate) settling: Vec<Settling>,
     pub(crate) missed: Vec<MissedBox>,
     pub(crate) detected: Vec<Detection>,
+    pub(crate) deep: DeepCounts,
+    pub(crate) watch: Vec<WatchBox>,
     pub(crate) signalled_us: Vec<u64>,
     pub(crate) newest_update_age_us: Option<u64>,
 }
@@ -152,6 +155,25 @@ pub(crate) struct DuplicationCounts {
     pub(crate) refuted: usize,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct DeepCounts {
+    pub(crate) passed: usize,
+    pub(crate) waiting: usize,
+    pub(crate) short: usize,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) enum WatchRank {
+    Qualifying,
+    Near { nearness_bp: i64 },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct WatchBox {
+    pub(crate) contract_ids: [i32; BOX_LEGS],
+    pub(crate) rank: WatchRank,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Qualifying {
     Proposed,
@@ -161,6 +183,9 @@ pub(crate) enum Qualifying {
     ShortOfHeadroom,
     Refuted,
     EntriesStopped,
+    AwaitingDepth,
+    ShortAtDepth,
+    Near,
 }
 
 impl Qualifying {
@@ -173,6 +198,9 @@ impl Qualifying {
             Self::ShortOfHeadroom => "short of headroom",
             Self::Refuted => "refuted",
             Self::EntriesStopped => "entries stopped",
+            Self::AwaitingDepth => "awaiting depth",
+            Self::ShortAtDepth => "short at 20 levels",
+            Self::Near => "near",
         }
     }
 }
@@ -189,5 +217,40 @@ pub(crate) struct Detection {
     pub(crate) lower_strike_units: i64,
     pub(crate) upper_strike_units: i64,
     pub(crate) direction: Direction,
+    pub(crate) entry_gate: Money,
     pub(crate) status: Qualifying,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Sighting<'quote> {
+    pub(crate) underlying: &'quote UnderlyingQuote,
+    pub(crate) lower_strike_units: i64,
+    pub(crate) upper_strike_units: i64,
+    pub(crate) direction: Direction,
+    pub(crate) quantity: Quantity,
+    pub(crate) entry_gate: Money,
+}
+
+impl Detection {
+    pub(crate) fn of(
+        seen: &Sighting<'_>,
+        economics: &PairEconomics,
+        margin_required: Money,
+        status: Qualifying,
+    ) -> Self {
+        Self {
+            symbol: Arc::clone(&seen.underlying.symbol),
+            expiry: Arc::clone(&seen.underlying.expiry),
+            qualified: 0,
+            best_net: economics.expected_net,
+            gross_edge: economics.gross_edge,
+            margin_required,
+            quantity: seen.quantity,
+            lower_strike_units: seen.lower_strike_units,
+            upper_strike_units: seen.upper_strike_units,
+            direction: seen.direction,
+            entry_gate: seen.entry_gate,
+            status,
+        }
+    }
 }

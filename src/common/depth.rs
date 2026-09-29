@@ -142,20 +142,31 @@ pub(crate) fn walk_resting(
     })
 }
 
-pub(crate) fn padded(depth: &Depth, pad_percent: u32) -> Depth {
+fn shrunk(quantity: u32, pad_percent: u32) -> u32 {
     let keep = u64::from(PERCENT_WHOLE.saturating_sub(pad_percent));
-    let shrink = |quantity: u32| {
-        u32::try_from(u64::from(quantity) * keep / u64::from(PERCENT_WHOLE)).unwrap_or(0)
-    };
+    u32::try_from(u64::from(quantity) * keep / u64::from(PERCENT_WHOLE)).unwrap_or(0)
+}
+
+pub(crate) fn padded(depth: &Depth, pad_percent: u32) -> Depth {
     depth.map(|level| DepthLevel {
         bid: DepthSide {
-            quantity: shrink(level.bid.quantity),
+            quantity: shrunk(level.bid.quantity, pad_percent),
             ..level.bid
         },
         ask: DepthSide {
-            quantity: shrink(level.ask.quantity),
+            quantity: shrunk(level.ask.quantity, pad_percent),
             ..level.ask
         },
+    })
+}
+
+pub(crate) fn thinned<const LEVELS: usize>(
+    resting: &[DepthSide; LEVELS],
+    pad_percent: u32,
+) -> [DepthSide; LEVELS] {
+    resting.map(|level| DepthSide {
+        quantity: shrunk(level.quantity, pad_percent),
+        ..level
     })
 }
 

@@ -174,6 +174,8 @@ fn bench_config() -> WatcherConfig {
         minimum_hold_ms: 0,
         depth_pad_percent: 0,
         shares: None,
+        near: None,
+        twenty_level_confirmation: false,
     }
 }
 

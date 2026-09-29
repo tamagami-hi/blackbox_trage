@@ -75,6 +75,9 @@ export interface WatcherSettings {
   duplication: Duplication;
   quantity_aware: boolean;
   depth_pad_percent: number;
+  near_percent: number | null;
+  near_linger_ms: number | null;
+  twenty_level_confirmation: boolean;
 }
 
 export interface ExecutionSettings {

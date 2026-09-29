@@ -13,6 +13,7 @@ import type {
   WatcherSettings,
 } from "../../types/api";
 import { BudgetLedger } from "../panels/BudgetLedger";
+import { DepthWatchGroup } from "./DepthWatch";
 
 const MIN_HEARTBEAT_MS = 5;
 const MAX_HEARTBEAT_MS = 1_000;
@@ -318,6 +319,7 @@ export const EntryControls = memo(function EntryControls() {
         />
         <DepthPadMetric />
       </Group>
+      <DepthWatchGroup watcher={watcher} setWatcher={setWatcher} />
     </Panel>
   );
 });

@@ -2,10 +2,10 @@ use super::profiles::{
     DHAN_INTRADAY_SQUARE_OFF_MINUTE, Duplication, MAX_AGGRESSIVE_LIMIT_TICKS, MAX_BROKERAGE_PAISE,
     MAX_DEPTH_PAD_PERCENT, MAX_HEARTBEAT_MS, MAX_LEG_GAP_MS, MAX_LOT_MULTIPLIER,
     MAX_MARGIN_PAD_PERCENT, MAX_MARGIN_REFRESH_SECONDS, MAX_MIN_DAYS_TO_EXPIRY,
-    MAX_MINIMUM_HOLD_MS, MAX_NAME_BYTES, MAX_ORDER_STREAM_TAIL_MS, MAX_RETRY_ATTEMPTS,
-    MAX_SELECTOR_REFRESH_MS, MAX_SHARE_PERCENT, MIN_ENTRY_STOP_LEAD_MINUTES, MIN_HEARTBEAT_MS,
-    MIN_MARGIN_PAD_PERCENT, MIN_ORDER_STREAM_TAIL_MS, MIN_SELECTOR_REFRESH_MS, OrderType,
-    ProductKind, Profile,
+    MAX_MINIMUM_HOLD_MS, MAX_NAME_BYTES, MAX_NEAR_LINGER_MS, MAX_NEAR_PERCENT,
+    MAX_ORDER_STREAM_TAIL_MS, MAX_RETRY_ATTEMPTS, MAX_SELECTOR_REFRESH_MS, MAX_SHARE_PERCENT,
+    MIN_ENTRY_STOP_LEAD_MINUTES, MIN_HEARTBEAT_MS, MIN_MARGIN_PAD_PERCENT,
+    MIN_ORDER_STREAM_TAIL_MS, MIN_SELECTOR_REFRESH_MS, OrderType, ProductKind, Profile,
 };
 use crate::common::fees::MAX_MICRO_PERCENT;
 use crate::market::session;
@@ -15,6 +15,8 @@ pub(crate) enum Invalid {
     NameEmpty,
     NameTooLong,
     HeartbeatOutOfRange,
+    NearWatchIncomplete,
+    NearWatchOutOfRange,
     NegativeMoney(&'static str),
     NoDirectionEnabled,
     LotMultiplierOutOfRange,
@@ -51,6 +53,13 @@ impl Invalid {
         match self {
             Self::NameEmpty => "a profile name cannot be empty".to_owned(),
             Self::NameTooLong => format!("a profile name is at most {MAX_NAME_BYTES} bytes"),
+            Self::NearWatchIncomplete => "near_percent and near_linger_ms are set together or \
+                 not at all: a box watched for being near needs both how near and how long"
+                .to_owned(),
+            Self::NearWatchOutOfRange => format!(
+                "near_percent must be between 1 and {MAX_NEAR_PERCENT} (100 is qualifying, not \
+                 near), and near_linger_ms at most {MAX_NEAR_LINGER_MS}"
+            ),
             Self::HeartbeatOutOfRange => {
                 format!("heartbeat_ms must be between {MIN_HEARTBEAT_MS} and {MAX_HEARTBEAT_MS}")
             }
@@ -196,6 +205,15 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
     let watcher = &profile.watcher;
     if !(MIN_HEARTBEAT_MS..=MAX_HEARTBEAT_MS).contains(&watcher.heartbeat_ms) {
         return Err(Invalid::HeartbeatOutOfRange);
+    }
+    match (watcher.near_percent, watcher.near_linger_ms) {
+        (None, None) => {}
+        (Some(percent), Some(linger_ms)) => {
+            if !(1..=MAX_NEAR_PERCENT).contains(&percent) || linger_ms > MAX_NEAR_LINGER_MS {
+                return Err(Invalid::NearWatchOutOfRange);
+            }
+        }
+        _ => return Err(Invalid::NearWatchIncomplete),
     }
     for (field, value) in [
         ("entry_gate_paise", watcher.entry_gate_paise),

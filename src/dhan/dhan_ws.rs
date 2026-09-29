@@ -101,6 +101,7 @@ pub(crate) async fn ws_dhan_connection(
     state.note(EventKind::Feed, detail);
 
     let (mut publisher, snapshots) = SnapshotPublisher::new(CAPTURE_FLOOR_US);
+    let (watchlist, watched) = tokio::sync::watch::channel(std::sync::Arc::new(Vec::new()));
     let launch = Launch {
         state,
         client_id,
@@ -108,6 +109,7 @@ pub(crate) async fn ws_dhan_connection(
         pacer: &pacer,
         channels: &channels,
         snapshots: &snapshots,
+        watchlist: &watchlist,
         since,
     };
     let mut evaluation = crate::box_arbitrage::watcher::launch::launch(&launch).await;
@@ -115,6 +117,7 @@ pub(crate) async fn ws_dhan_connection(
     let _depth = Aborting(tokio::spawn(super::depth_ws::run(DepthPool {
         url: depth_url(client_id, access_token),
         exposure: channels.exposure.clone(),
+        watchlist: watched,
         events: deep_events,
         state: state.clone(),
     })));

@@ -8,6 +8,10 @@ const STATUS_CLASS: Record<string, string> = {
   "in flight": "box-status--eligible",
 };
 
+function share(percent: number | null): string {
+  return percent === null ? "—" : `${percent}%`;
+}
+
 export function Opportunities({
   view,
   today,
@@ -22,7 +26,7 @@ export function Opportunities({
       tone="telemetry"
       aside={
         <span className="muted">
-          {view.qualifying} on the latest pass
+          {view.qualifying} qualifying{view.near > 0 ? `, ${view.near} near` : ""} on the latest pass
           {view.pass_at_ms === 0 ? "" : ` · ${formatClock(view.pass_at_ms)}`}
         </span>
       }
@@ -46,6 +50,7 @@ export function Opportunities({
                 <th className="num">quantity</th>
                 <th className="num">qualifying</th>
                 <th className="num">expected net</th>
+                <th className="num">of gate</th>
                 <th className="num">gross edge</th>
                 <th className="num">margin</th>
                 <th>qualifying since</th>
@@ -71,6 +76,7 @@ export function Opportunities({
                   <td className={`num box-net ${pnlClass(row.expected_net)}`}>
                     {row.expected_net}
                   </td>
+                  <td className="num box-dim">{share(row.share_of_gate_percent)}</td>
                   <td className="num box-dim">{row.gross_edge}</td>
                   <td className="num box-dim">{row.margin_required}</td>
                   <td className="box-dim">{formatClock(row.qualifying_since_ms)}</td>

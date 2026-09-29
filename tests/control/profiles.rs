@@ -403,3 +403,23 @@ fn a_profile_saved_before_the_depth_pad_reads_the_operators_ten_percent() {
     profile.watcher.depth_pad_percent = MAX_DEPTH_PAD_PERCENT + 1;
     assert_eq!(validate(&profile), Err(Invalid::DepthPadOutOfRange));
 }
+
+#[test]
+fn the_near_watch_is_set_whole_or_not_at_all_and_inside_its_range() {
+    let mut profile = sane();
+    profile.watcher.near_percent = Some(80);
+    assert_eq!(validate(&profile), Err(Invalid::NearWatchIncomplete));
+
+    profile.watcher.near_linger_ms = Some(5_000);
+    assert_eq!(validate(&profile), Ok(()));
+
+    profile.watcher.near_percent = Some(100);
+    assert_eq!(
+        validate(&profile),
+        Err(Invalid::NearWatchOutOfRange),
+        "100% is qualifying, not near"
+    );
+    profile.watcher.near_percent = Some(80);
+    profile.watcher.near_linger_ms = Some(MAX_NEAR_LINGER_MS + 1);
+    assert_eq!(validate(&profile), Err(Invalid::NearWatchOutOfRange));
+}

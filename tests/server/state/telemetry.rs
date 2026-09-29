@@ -171,6 +171,7 @@ fn detection() -> crate::box_arbitrage::watcher::evaluator::Detection {
         lower_strike_units: 2_400_000_000,
         upper_strike_units: 2_450_000_000,
         direction: Direction::Long,
+        entry_gate: Money::from_rupees(300),
         status: Qualifying::Proposed,
     }
 }

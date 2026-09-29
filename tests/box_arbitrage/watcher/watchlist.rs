@@ -1,0 +1,86 @@
+use super::*;
+
+fn near(id: i32, nearness_bp: i64) -> WatchBox {
+    WatchBox {
+        contract_ids: [id, id + 1, id + 2, id + 3],
+        rank: WatchRank::Near { nearness_bp },
+    }
+}
+
+fn qualifying(id: i32) -> WatchBox {
+    WatchBox {
+        contract_ids: [id, id + 1, id + 2, id + 3],
+        rank: WatchRank::Qualifying,
+    }
+}
+
+#[test]
+fn qualifying_boxes_come_first_then_near_ones_by_nearness() {
+    let mut list = Watchlist::default();
+
+    let wanted = list.update(
+        &[near(100, 8_500), qualifying(200), near(300, 9_500)],
+        1_000,
+        0,
+    );
+
+    let first: Vec<&str> = wanted
+        .iter()
+        .step_by(4)
+        .map(|leg| leg.security_id.as_str())
+        .collect();
+    assert_eq!(first, vec!["200", "300", "100"]);
+}
+
+#[test]
+fn a_box_lingers_for_the_set_time_after_it_was_last_near_then_leaves() {
+    let mut list = Watchlist::default();
+    list.update(&[near(100, 9_000)], 1_000, 5_000);
+
+    assert_eq!(
+        list.update(&[], 6_000, 5_000).len(),
+        4,
+        "still inside the linger"
+    );
+    assert!(
+        list.update(&[], 6_001, 5_000).is_empty(),
+        "past it, the box leaves"
+    );
+}
+
+#[test]
+fn the_watchlist_never_asks_for_more_than_the_depth_feed_can_carry() {
+    let mut list = Watchlist::default();
+    let many: Vec<WatchBox> = (0..100)
+        .map(|at| near(at * 10, 8_000 + i64::from(at)))
+        .collect();
+
+    let wanted = list.update(&many, 1_000, 5_000);
+
+    assert_eq!(wanted.len(), MAX_WATCHED_BOXES * BOX_LEGS);
+}
+
+#[test]
+fn a_bounded_near_list_keeps_the_nearest_when_it_is_full() {
+    let mut list = NearList::default();
+    for at in 0..(MAX_WATCHED_BOXES as i32 + 10) {
+        list.offer(near(at * 10, 8_000 + i64::from(at)));
+    }
+
+    let ranked = list.ranked();
+
+    assert_eq!(ranked.len(), MAX_WATCHED_BOXES);
+    assert_eq!(
+        ranked[0].rank,
+        WatchRank::Near {
+            nearness_bp: 8_000 + MAX_WATCHED_BOXES as i64 + 9
+        },
+        "the nearest box leads"
+    );
+    assert!(
+        ranked.iter().all(
+            |held| matches!(held.rank, WatchRank::Near { nearness_bp } if nearness_bp >= 8_010)
+        ),
+        "the ten farthest were displaced"
+    );
+}

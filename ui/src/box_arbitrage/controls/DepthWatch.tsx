@@ -1,0 +1,65 @@
+import { NumberField, Toggle } from "../../components/Field";
+import { Group } from "../../components/Panel";
+import { useEngine } from "../../stores/engine";
+import type { WatcherSettings } from "../../types/api";
+
+const MAX_NEAR_PERCENT = 99;
+const MAX_NEAR_LINGER_MS = 300_000;
+
+function DepthStageMetric() {
+  const passed = useEngine((store) => store.snapshot?.watcher.deep_passed ?? 0);
+  const waiting = useEngine((store) => store.snapshot?.watcher.deep_awaiting ?? 0);
+  const short = useEngine((store) => store.snapshot?.watcher.deep_short ?? 0);
+  return (
+    <p className="muted" aria-label="depth stage metric">
+      {`latest pass on 20 levels: ${passed} passed, ${waiting} awaiting depth, ${short} short`}
+    </p>
+  );
+}
+
+export function DepthWatchGroup({
+  watcher,
+  setWatcher,
+}: {
+  watcher: WatcherSettings;
+  setWatcher: (change: Partial<WatcherSettings>) => void;
+}) {
+  return (
+    <Group label="20-level depth">
+      <Toggle
+        label="20-level confirmation"
+        hint="On, a box that qualifies on the 5-level feed is walked again on Dhan's 20-level book, with the same pad, charges and gate, before it goes to Dhan's quote. A box whose legs have no 20-level book yet waits. Off, the 20-level book is watched and shown but does not gate an entry."
+        value={watcher.twenty_level_confirmation ?? false}
+        onChange={(twenty_level_confirmation) => setWatcher({ twenty_level_confirmation })}
+        reason={
+          watcher.twenty_level_confirmation
+            ? "an entry needs the 20-level book to agree"
+            : "the 20-level book does not gate entries"
+        }
+      />
+      <NumberField
+        label="near share"
+        hint="A box whose expected net reaches this share of its entry gate, without clearing it, is shown as near in the opportunity table and its legs are put on the 20-level feed ahead of time. 0 leaves only open and qualifying boxes on the feed."
+        unit="%"
+        value={watcher.near_percent ?? 0}
+        min={0}
+        max={MAX_NEAR_PERCENT}
+        onChange={(near_percent) =>
+          near_percent > 0
+            ? setWatcher({ near_percent })
+            : setWatcher({ near_percent: null, near_linger_ms: null })
+        }
+      />
+      <NumberField
+        label="near linger"
+        hint="How long a box stays on the 20-level feed after it was last near or qualifying, so the subscriptions do not change on every pass. Set it together with the near share."
+        unit="ms"
+        value={watcher.near_linger_ms ?? 0}
+        min={0}
+        max={MAX_NEAR_LINGER_MS}
+        onChange={(near_linger_ms) => setWatcher({ near_linger_ms })}
+      />
+      <DepthStageMetric />
+    </Group>
+  );
+}

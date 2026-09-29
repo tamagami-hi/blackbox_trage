@@ -301,7 +301,7 @@ describe("the trade telemetry page", () => {
     const { container } = render(<TradeTelemetry />);
 
     const found = within(await panel("Qualifying now"));
-    expect(found.getByText(/2 on the latest pass/)).toBeInTheDocument();
+    expect(found.getByText(/2 qualifying on the latest pass/)).toBeInTheDocument();
     expect(found.getByText("412.50")).toHaveClass("pnl-pos");
     expect(found.getByText("NIFTY").closest("tr")).toHaveClass("box-row--eligible");
     expect(found.getByText("RELIANCE").closest("tr")).not.toHaveClass("box-row--eligible");

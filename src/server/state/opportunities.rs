@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use super::FEED_SILENCE_LIMIT_MS;
 use crate::box_arbitrage::margin::budget::Budget;
-use crate::box_arbitrage::watcher::evaluator::Detection;
+use crate::box_arbitrage::watcher::evaluator::{Detection, Qualifying};
 use crate::box_arbitrage::watcher::scheduler::WatcherStats;
 use crate::common::money::{Money, format_rupees, format_units};
 use crate::control::RunState;
@@ -23,12 +23,14 @@ pub(crate) struct OpportunityRow {
     pub(crate) margin_required: String,
     pub(crate) qualified: usize,
     pub(crate) qualifying_since_ms: i64,
+    pub(crate) share_of_gate_percent: Option<i64>,
     pub(crate) status: &'static str,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
 pub(crate) struct OpportunitiesView {
     pub(crate) qualifying: usize,
+    pub(crate) near: usize,
     pub(crate) pass_at_ms: i64,
     pub(crate) empty_reason: Option<String>,
     pub(crate) rows: Vec<OpportunityRow>,
@@ -74,6 +76,7 @@ impl Streaks {
                     margin_required: format_rupees(found.margin_required),
                     qualified: found.qualified,
                     qualifying_since_ms: since,
+                    share_of_gate_percent: share_of_gate(found.best_net, found.entry_gate),
                     status: found.status.label(),
                 },
             ));
@@ -81,8 +84,13 @@ impl Streaks {
         self.since = current;
         ordered.sort_by(|left, right| right.0.cmp(&left.0).then(right.1.cmp(&left.1)));
 
+        let near = detected
+            .iter()
+            .filter(|found| found.status == Qualifying::Near)
+            .count();
         OpportunitiesView {
-            qualifying: ordered.len(),
+            qualifying: detected.len() - near,
+            near,
             pass_at_ms: now_ms,
             empty_reason: None,
             rows: ordered
@@ -96,6 +104,14 @@ impl Streaks {
     pub(crate) fn clear(&mut self) {
         self.since.clear();
     }
+}
+
+fn share_of_gate(net: Money, gate: Money) -> Option<i64> {
+    if !gate.is_positive() {
+        return None;
+    }
+    let share = net.units().checked_mul(100)?.checked_div(gate.units())?;
+    i64::try_from(share).ok()
 }
 
 pub(crate) fn empty_reason(

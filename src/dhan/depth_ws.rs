@@ -40,6 +40,7 @@ enum Ended {
 pub(crate) struct DepthPool {
     pub(crate) url: String,
     pub(crate) exposure: watch::Receiver<Arc<Exposure>>,
+    pub(crate) watchlist: watch::Receiver<Arc<Vec<Subscription>>>,
     pub(crate) events: mpsc::Sender<DeepEvent>,
     pub(crate) state: EngineState,
 }
@@ -48,6 +49,7 @@ pub(crate) async fn run(pool: DepthPool) {
     let DepthPool {
         url,
         mut exposure,
+        mut watchlist,
         events,
         state,
     } = pool;
@@ -70,7 +72,8 @@ pub(crate) async fn run(pool: DepthPool) {
     let mut slots: Slots = Vec::new();
     loop {
         let limit = state.depth_limit();
-        let wanted = open_legs(&exposure.borrow_and_update());
+        let mut wanted = open_legs(&exposure.borrow_and_update());
+        wanted.extend(watchlist.borrow_and_update().iter().cloned());
         slots = plan_slots(&slots, &wanted, limit);
         for (at, sender) in senders.iter().enumerate() {
             let next = slots.get(at).cloned().unwrap_or_default();
@@ -85,6 +88,11 @@ pub(crate) async fn run(pool: DepthPool) {
         state.depth_planned(wanted.len(), &slots, limit);
         tokio::select! {
             changed = exposure.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+            }
+            changed = watchlist.changed() => {
                 if changed.is_err() {
                     return;
                 }

@@ -8,6 +8,7 @@ use super::config::WatcherConfig;
 use super::cycle::run;
 use super::dispatch::Dispatch;
 use super::scheduler::Watcher;
+use super::watchlist::Watchlist;
 use crate::box_arbitrage::execution::orders::Exposure;
 use crate::box_arbitrage::margin::budget::Ledgers;
 use crate::box_arbitrage::margin::funds::{self, FundReader, FundState};
@@ -17,11 +18,12 @@ use crate::box_arbitrage::strategy::selector::{ScanBand, Selector};
 use crate::collector::totals;
 use crate::control::profiles::MarginSettings;
 use crate::dhan::instruments::segments::ExchangeSegment;
+use crate::dhan::instruments::subscription::Subscription;
 use crate::dhan::order_stream::{self, Endpoint};
 use crate::dhan::pacing::Pacer;
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::server::engine::ExecutionChannels;
-use crate::server::state::{EngineState, EventKind};
+use crate::server::state::{EngineState, EventKind, now_millis};
 use crate::telegram::{Notice, Topic};
 
 pub(crate) struct Launch<'parts> {
@@ -31,6 +33,7 @@ pub(crate) struct Launch<'parts> {
     pub(crate) pacer: &'parts Pacer,
     pub(crate) channels: &'parts ExecutionChannels,
     pub(crate) snapshots: &'parts watch::Receiver<Arc<EvaluationSnapshot>>,
+    pub(crate) watchlist: &'parts watch::Sender<Arc<Vec<Subscription>>>,
     pub(crate) since: Instant,
 }
 
@@ -192,6 +195,9 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
     let revision = state.active_revision().await;
     let config = WatcherConfig::from_profile(&profile);
     let observer = state.clone();
+    let watchlist = parts.watchlist.clone();
+    let linger_ms = config.near.map_or(0, |near| near.linger_ms);
+    let mut watched = Watchlist::default();
     let arm = config.authorising_arm();
     let heartbeat = config.heartbeat;
     let (selecting, selections) =
@@ -232,6 +238,14 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
         dispatch,
         move |outcome, stats, budget, committed| {
             observer.watcher_evaluated(arm, stats, outcome, budget, committed);
+            let wanted = watched.update(&outcome.watch, now_millis(), linger_ms);
+            watchlist.send_if_modified(|current| {
+                if current.as_slice() == wanted.as_slice() {
+                    return false;
+                }
+                *current = Arc::new(wanted);
+                true
+            });
         },
     ));
     Some(Running {

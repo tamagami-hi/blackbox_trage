@@ -108,6 +108,9 @@ export interface WatcherView {
   exits_held: number;
   exits_refuted: number;
   depth_thinned: number;
+  deep_passed: number;
+  deep_awaiting: number;
+  deep_short: number;
   depth_pad_percent: number;
   minimum_hold_ms: number;
   exits_waiting_hold: number;
