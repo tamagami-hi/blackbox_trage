@@ -142,23 +142,11 @@ async fn publish_order_updates(
     credentials: &dhan_oauth::DhanCredentials,
     channels: &ExecutionChannels,
 ) {
-    let tail = engine
-        .active_profile()
-        .await
-        .and_then(|profile| profile.execution.order_stream_tail_ms);
-    let session = tail.map(|tail_ms| order_updates::Session {
+    engine.publish_order_update_session(Some(order_updates::Session {
         endpoint: Endpoint::dhan(&credentials.client_id, &credentials.access_token),
-        tail: std::time::Duration::from_millis(tail_ms),
+        tail: engine.order_stream_tail().await,
         exposure: channels.exposure.clone(),
-    });
-    if session.is_none() {
-        engine.note(
-            EventKind::Problem,
-            "the active profile sets no order stream tail, so the order update socket stays \
-             closed and nothing is evaluated either",
-        );
-    }
-    engine.publish_order_update_session(session);
+    }));
 }
 
 async fn hold_until(engine: &EngineState, seconds: i64, stage: Stage, label: &str, what: &str) {

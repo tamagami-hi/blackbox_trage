@@ -170,6 +170,27 @@ impl EngineState {
         self.order_updates.subscribe()
     }
 
+    pub(crate) async fn order_stream_tail(&self) -> std::time::Duration {
+        self.active_profile()
+            .await
+            .and_then(|profile| profile.execution.order_stream_tail_ms)
+            .map_or(std::time::Duration::ZERO, std::time::Duration::from_millis)
+    }
+
+    pub(crate) async fn refresh_order_stream_tail(&self) {
+        let tail = self.order_stream_tail().await;
+        self.order_updates.send_if_modified(|current| {
+            let Some(held) = current.as_mut() else {
+                return false;
+            };
+            if held.tail == tail {
+                return false;
+            }
+            held.tail = tail;
+            true
+        });
+    }
+
     pub(crate) fn publish_order_update_session(&self, session: Option<OrderUpdateSession>) {
         self.order_updates.send_if_modified(|current| {
             match (current.as_ref(), session.as_ref()) {

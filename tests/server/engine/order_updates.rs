@@ -29,6 +29,28 @@ fn session(url: &str, token: &str, exposure: watch::Receiver<Arc<Exposure>>) -> 
     }
 }
 
+#[tokio::test]
+async fn an_unconfigured_tail_keeps_the_socket_while_live_and_closes_it_the_moment_live_ends() {
+    let engine = EngineState::new();
+    assert_eq!(
+        engine.order_stream_tail().await,
+        Duration::ZERO,
+        "no profile sets a tail, so there is no tail to honour, not no socket"
+    );
+    let mut lifetime = crate::dhan::order_stream::Lifetime::new(Duration::ZERO);
+    let now = Instant::now();
+    assert_eq!(
+        lifetime.want(1, now),
+        crate::dhan::order_stream::Want::Open,
+        "the engine still hears a live order's fills without a configured tail"
+    );
+    assert_eq!(
+        lifetime.want(0, now),
+        crate::dhan::order_stream::Want::Close,
+        "with no tail the socket closes the moment neither live nor a live order holds it"
+    );
+}
+
 async fn login_of(
     server: &mut tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,
 ) -> String {
@@ -83,6 +105,41 @@ async fn a_profile_apply_and_a_feed_reconnect_leave_the_socket_open_and_a_new_se
     assert!(
         matches!(ended, None | Some(Err(_)) | Some(Ok(Message::Close(_)))),
         "the socket on the retired token is let go: {ended:?}"
+    );
+    task.abort();
+}
+
+#[tokio::test]
+async fn a_closed_exposure_channel_does_not_end_the_socket_for_the_rest_of_the_engines_life() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+    let url = format!("ws://{}", listener.local_addr().expect("an address"));
+    let engine = EngineState::new();
+    let yesterday = watch::channel(holding(Mode::Live, 0));
+    let task = tokio::spawn(run(engine.clone(), engine.order_update_sessions()));
+
+    engine.publish_order_update_session(Some(session(&url, "token-one", yesterday.1.clone())));
+    let (tcp, _) = listener.accept().await.expect("the stream connects");
+    let mut first = accept_async(tcp).await.expect("the handshake completes");
+    drop(login_of(&mut first).await);
+
+    drop(yesterday);
+    let spinning = tokio::time::timeout(TAIL * 4, listener.accept()).await;
+    assert!(
+        spinning.is_err(),
+        "the day's executioner ended, so the stale session's exposure channel is closed: the \
+         task must wait for the next session rather than spin on the dead one"
+    );
+
+    let (_today, exposure) = watch::channel(holding(Mode::Live, 0));
+    engine.publish_order_update_session(Some(session(&url, "token-two", exposure)));
+    let (tcp, _) = tokio::time::timeout(Duration::from_secs(5), listener.accept())
+        .await
+        .expect("tomorrow's session reconnects the socket")
+        .expect("the stream connects");
+    let mut second = accept_async(tcp).await.expect("the handshake completes");
+    assert!(
+        login_of(&mut second).await.contains("token-two"),
+        "the second trading day's socket carries that day's token"
     );
     task.abort();
 }

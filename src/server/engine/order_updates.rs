@@ -60,18 +60,22 @@ pub(crate) async fn run(engine: EngineState, mut sessions: watch::Receiver<Optio
         );
         tokio::pin!(serving);
         tokio::select! {
-            () = &mut serving => return,
+            () = &mut serving => {
+                if sessions.changed().await.is_err() {
+                    return;
+                }
+            }
             changed = sessions.changed() => {
                 if changed.is_err() {
                     return;
                 }
-                engine.note(
-                    EventKind::Feed,
-                    "the Dhan session changed, so the order update socket reconnects with the new \
-                     credentials rather than keeping a token Dhan has retired",
-                );
             }
         }
+        engine.note(
+            EventKind::Feed,
+            "the Dhan session changed, so the order update socket follows it rather than keeping \
+             a token Dhan has retired or an exposure channel the day has closed",
+        );
     }
 }
 

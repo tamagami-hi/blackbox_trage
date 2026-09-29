@@ -45,6 +45,7 @@ impl EngineState {
         let applied = profiles.apply(&name, revision, expected_active, now_ms)?;
         self.persist_profiles(profiles).await?;
         self.profile_signal.notify_one();
+        self.refresh_order_stream_tail().await;
         Notice::info(
             Topic::Control,
             format!("profile {name} r{revision} is applied"),
