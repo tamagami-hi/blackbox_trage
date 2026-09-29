@@ -112,8 +112,12 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
       the boxes a re-centre adds.
     - **Also decided:** the broker-update bypass, closing a late fill at once, an alert on a dead
       unwind, and housekeeping.
-    - **Open:** row 52 (an exit's own depth rule) awaits approval; row 56 (a 20-level watchlist for
-      boxes near qualifying) is under discussion. The build order is the hedge-first plan's §9.
+    - **Open:** row 52 (an exit's own depth rule) awaits approval. The build order is the
+      hedge-first plan's §9.
+  - **Building (decided 2026-09-29):** the 20-level depth feed for open boxes and for boxes near
+    qualifying, two-stage evaluation (a 5-level pass is re-checked on the 20-level book before
+    Dhan's quote), and the core split onto pinned trading and background runtimes
+    (`docs/plans/next/twenty-level-depth-and-core-split-plan.md`, handoff §6z, rows 55–60).
   - `docs/` is sorted by status; `README.md` became the short rulebook, and its operating
     detail moved to `docs/manual/`.
 - **Servers:**

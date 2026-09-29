@@ -2129,6 +2129,38 @@ Dhan documents 50 instruments a 20-level connection, and five websockets before 
 dropped with 805. The main feed likely counts toward the five, so the plan caps depth connections
 at 3.
 
+## 6z. Twenty-level depth, two-stage evaluation and the core split, decided, 2026-09-29
+
+Documented before building, on the operator's instruction:
+[next/twenty-level-depth-and-core-split-plan.md](next/twenty-level-depth-and-core-split-plan.md).
+
+**The operator decided:**
+- **Build the 20-level depth feed now.** Open boxes' legs go on it, tick by tick, and so do boxes
+  near qualifying.
+- **Two-stage evaluation:** a box that qualifies on the 5-level feed is evaluated again on the
+  20-level book, and only a box that passes both goes to Dhan's quote.
+- **The core split:** trading work on cores 2 and 3, background work on cores 0 and 1.
+
+**The build decided, and marks as such:**
+- the 20-level book is kept separate from the 5-level one, for an independent second read;
+- at most 3 depth connections, with one websocket left free, because an 805 drops the *first*
+  socket, which is the main feed;
+- capacity goes to open boxes, then qualifying boxes, then near boxes by rank;
+- nearness is the 5-level expected net divided by the entry gate;
+- a stage-1 pass without a 20-level book waits (row 59);
+- pinning only on 4 or more cores; OS priority needs `SYS_NICE`, the operator's deploy setting.
+
+**Dhan's protocol:** a 12-byte little-endian header, then 20 levels of 16 bytes. Bids (41) and
+asks (51) come in separate 332-byte packets; subscribe is 23, unsubscribe 24; 50 instruments a
+connection.
+
+**Open:**
+- whether the feed is truly tick by tick (row 57);
+- whether the order socket counts toward the five (row 58);
+- stage 2's wait (row 59);
+- the watchlist's values (row 60);
+- the exit's depth rule (row 52).
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.
