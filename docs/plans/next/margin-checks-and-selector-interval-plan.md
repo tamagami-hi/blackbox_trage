@@ -227,5 +227,4 @@ What remains:
    - The 60 s maximum is unchanged.
 6. **Enforce the minimum when running,** shown beside the setting in Trade Controls: yes.
 
-Build order: step 4 of
-[hedge-first-entries-exits-and-open-box-tracking-plan.md](hedge-first-entries-exits-and-open-box-tracking-plan.md) §9.
+Build order: step 6 of [decisions.md](../decisions.md) §20.

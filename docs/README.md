@@ -3,14 +3,14 @@
 Only documents that describe this engine as it is, or that it was verified against, live here,
 sorted by status. [`README.md`](../README.md) governs the rules, how to prepare context, and how
 these documents are kept (rule 18: update them after every change lands). For the engine itself,
-the handoff comes first, then the `git log` bodies, then the plan, then `completed/`, then
-`manual/`.
+[decisions.md](plans/decisions.md) comes first, then the handoff, the `git log` bodies, the plan,
+`completed/` and `manual/`.
 
 | folder | status | holds |
 | --- | --- | --- |
-| [plans/](#plans--active) | **active** | the two living authorities, and `next/` for work decided or open but not built |
+| [plans/](#plans--active) | **active** | the three living authorities (decisions, handoff, plan), and `next/` for work decided but not built |
 | [manual/](#manual--the-engine-as-operated) | **current** | how the engine is run, configured, deployed, reached and laid out; kept in step with the code |
-| [completed/](#completed--built) | **built** | plans and specs whose work is done, by topic; still accurate |
+| [completed/](#completed--built) | **built** | plans and specs whose work is done, by topic; still accurate. `history/` holds the archived handoff and plan, never rewritten |
 | [reference/](#reference--facts-from-outside-the-engine) | reference | Dhan's order API and feed, and the earlier TypeScript system |
 | [reports/](#reports--dated-findings) | findings | one folder per day: what a server showed; never rewritten |
 
@@ -21,19 +21,22 @@ The operator's `prompts/` folder is untracked and is not part of this index.
 ## plans/ — active
 
 The living authorities. Their paths are cited throughout `CLAUDE.md` and the commit history, so
-they do not move.
+they do not move. On 2026-09-29 the handoff and the plan were archived word for word in
+[completed/history/](#completed--built) and cut down to what is current, and the decisions were
+locked in one place.
 
 | document | what it is for |
 | --- | --- |
-| [phases-5-to-8-handoff.md](plans/phases-5-to-8-handoff.md) | **The source of truth.** What is built, the decisions that override the plan, what is open (§10), and the traps (§11). Its §6 sections are dated, newest last; §6o maps the module paths moved on 2026-09-26. |
-| [depth-aware-watcher-executioner-and-live-console.md](plans/depth-aware-watcher-executioner-and-live-console.md) | The master plan: the exact maths (§7), switch authority (§12a–§12d), phase gates (§18). §0a is the operator's question list, answered rows struck through. |
+| [decisions.md](plans/decisions.md) | **What is decided, locked.** Every decision in force by area, with its source and whether it is built; the operator's values (§19); the build order (§20); decisions replaced (§21); facts that look wrong (§22). Read whole at the start of every session. |
+| [phases-5-to-8-handoff.md](plans/phases-5-to-8-handoff.md) | **What is built.** The build log from §6ae (2026-09-29) on, what is open (§10), the traps (§11), conventions and reporting. A map says where every older section went. |
+| [depth-aware-watcher-executioner-and-live-console.md](plans/depth-aware-watcher-executioner-and-live-console.md) | **The plan:** the open questions (§0a), the exact maths (§7), switch authority (§12a, §12d) and the phase gates (§18). |
 | `plans/assets/` | The operator's blueprint (`Pasted image.png`, a skeleton only, never built from) and the trade-controls drawing the plan's §1 cites. |
 
 ### plans/next/ — decided or open, not built
 
 | document | status | what it is for |
 | --- | --- | --- |
-| [twenty-level-sockets-metrics-and-trust-plan.md](plans/next/twenty-level-sockets-metrics-and-trust-plan.md) | **decided 2026-09-29, not built** | Why blue/green depth sockets were dropped; the socket budget (one main feed, three depth sockets, one order-update socket, never a sixth); warm sockets and failover; two metrics on Trade Controls (is the 20-level feed real time, does it agree with Dhan's quote); three steps to trusting the 20-level book; a depth probe; **the combined build order** (§8) across this plan and the hedge-first plan. Plan §0a rows 57, 58, 60, 62–66. |
+| [twenty-level-sockets-metrics-and-trust-plan.md](plans/next/twenty-level-sockets-metrics-and-trust-plan.md) | **decided 2026-09-29; step 1a half built** (`c607b36`) | Why blue/green depth sockets were dropped; the socket budget (one main feed, three depth sockets, one order-update socket, never a sixth); warm sockets and failover; two metrics on Trade Controls (is the 20-level feed real time, does it agree with Dhan's quote); three steps to trusting the 20-level book; a depth probe; the combined build order it first carried now lives in decisions.md §20. Plan §0a rows 57, 58, 60, 62–66. |
 | [session-close-and-charges-reconciliation-plan.md](plans/next/session-close-and-charges-reconciliation-plan.md) | **decided 2026-09-29, not built** | The day's close: no new entries after 15:10, every box closed by 15:20, before Dhan's 15:25 square-off; NSE's 15:40 close needs no change. Dhan's charges: no rate table in the API, so the card is reconciled against the charges Dhan's Trade History reports on each live trade. Plan §0a rows 1, 33, 67–69. |
 | [hedge-first-entries-exits-and-open-box-tracking-plan.md](plans/next/hedge-first-entries-exits-and-open-box-tracking-plan.md) | **decided 2026-09-29**; row 52 approved with `exit_depth_cover` 2 | Hedge-first entries (buys confirmed before sells), exits to the entry's standard (the 70% pre-quote, limit orders only, buy-backs first), completing a partial exit, tracking open boxes on the feed, a 20-level depth feed and every quote call, what Dhan's Data APIs offer, and the build order. Plan §0a rows 26, 36, 50–55. |
 | [margin-checks-and-selector-interval-plan.md](plans/next/margin-checks-and-selector-interval-plan.md) | **decided 2026-09-29, not built** | Where margin is checked and who shares the Non-trading budget; why the per-entry exact check stays; measuring it alongside the quote; closing the estimate's gap; the selector's minimum interval from Margin Sense's cover time. Plan §0a rows 42, 43, 47, 48. |
@@ -62,6 +65,13 @@ change.
 
 The work each describes is in the code. They stay accurate as references; where the build went
 differently, the handoff says so.
+
+**history/**, archived 2026-09-29 and never rewritten:
+
+| document | what it covers |
+| --- | --- |
+| [handoff-to-2026-09-29.md](completed/history/handoff-to-2026-09-29.md) | The whole handoff as it stood at `c607b36`: the working agreement, the phase record, §5a (why a paper abort releases margin), §5d (the run state and drains), §5e (Dhan's types), §6 (margin) and the dated log §6a–§6ad. "History §N" in `CLAUDE.md` and `decisions.md` means this file. |
+| [master-plan-to-2026-09-29.md](completed/history/master-plan-to-2026-09-29.md) | The whole master plan as it stood at `c607b36`: the design of 2026-09-22 (§1–§20), the switch analysis (§12b, §12c) and every answered §0a row, numbers unchanged. |
 
 **execution/**
 

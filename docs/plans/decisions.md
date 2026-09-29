@@ -1,0 +1,314 @@
+# Decisions in force
+
+**The locked record of what the operator has decided, and of the build choices the operator has
+let stand.** Read it at the start of every session, after `README.md` and `CLAUDE.md`. Every
+build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5–§6ad, the plans in
+`next/` and `CLAUDE.md`, all of which it now replaces as the place a decision is looked up.
+
+**How it is kept:**
+- **Only the operator makes or changes a decision.** A change is written here the day it is made:
+  the new row takes the old row's place, and the old one moves to §21 with the date and the reason.
+  Nothing is dropped silently.
+- **A choice the build made** is marked "build". It stands until the operator overrules it.
+- **Status:**
+  - **in force** means built and running, with the commit;
+  - **decided, not built** names the plan that carries it, and the build-order step (§20);
+  - **open** names the question row in the plan's §0a.
+- **The operator's values** (profile settings) are in §19. They live in the profile, and the code
+  gives them no default.
+- **Where the code and this file disagree,** the code says what runs and this file says what was
+  decided. Correct whichever is wrong in the same change, and say so (README rules 4 and 18).
+
+**Where the rest lives:**
+- the handoff: what is built, the dated log, what is open (§10), the traps (§11);
+- the plan: open questions (§0a), the maths (§7), switch authority (§12a, §12d), the gates (§18);
+- `next/`: how each decided-but-unbuilt piece is to be built;
+- `docs/completed/history/`: the full record up to 2026-09-29. "History §5d" below means
+  §5d of [the archived handoff](../completed/history/handoff-to-2026-09-29.md); "row N" is a row
+  of the plan's §0a, open ones in [the plan](depth-aware-watcher-executioner-and-live-console.md)
+  and answered ones in [its archive](../completed/history/master-plan-to-2026-09-29.md).
+
+## 1. Safety and authority
+
+| id | decision | since | status |
+| --- | --- | --- | --- |
+| SAF-1 | **Live trading is the operator's alone.** The Live Trading switch starts off, and only the operator turns it on. | README rule 1 | in force |
+| SAF-2 | **No agent deploys.** The operator runs `release_manager/`. The servers stay on `0.1.1-dev.329` until the pre-deploy audit (AUD-1) is done. | README rule 2; operator 2026-09-29 | in force |
+| SAF-3 | `.env`, `data/`, `--order-reads`, `--order-stream` and `--depth-probe` are the operator's. An agent never runs a credential-using diagnostic. | README rule 3 | in force |
+| SAF-4 | **Never infer flatness** from one response, a missing update, a timeout or a panic. A refused record never mutates. | README rule 4 | in force |
+| SAF-5 | **No gross-edge gate** (entry needs the expected net only) and **no age-based rejection** of a book. | README rule 6; history §5 | in force |
+| SAF-6 | **No invented defaults.** Tariffs, tick units, the contract multiplier, thresholds and every profile value are the operator's. | README rule 7 | in force |
+| SAF-7 | **Roles.** The operator and the planning agent write the context; a build agent builds from it; both review the build before the next step. The planning agent writes no code. | operator 2026-09-29 | in force |
+
+## 2. The trading day and the clock
+
+| id | decision | since | status |
+| --- | --- | --- | --- |
+| CLK-1 | **Auto start fires on two edges:** 09:15 sets `EngineRun` on, and 15:30 sets it off. The 15:30 edge is unconditional. `EngineRun` is locked outside market hours. | plan §12a; history §5d | in force |
+| CLK-2 | Entries stop at the profile's close-by or 15:20, whichever is earlier; open boxes keep being worked. | row 12 | in force |
+| CLK-3 | **No new entries after 15:10, and every box closed from 15:20,** before Dhan's 15:25 intraday square-off. A new entry-stop setting, at or before the close-by; saved profiles load it equal to their close-by. It replaced a 15:00 close the same hour. | rows 33, 68 | decided, not built: [session-close plan](next/session-close-and-charges-reconciliation-plan.md) §2; step 2e |
+| CLK-4 | `DHAN_INTRADAY_SQUARE_OFF_MINUTE` moves from 15:18 to 15:25, Dhan's documented time. | row 33 | decided, not built: step 2e |
+| CLK-5 | NSE has closed derivatives at 15:40 since 2026-08-03. The engine's own stop stays 15:30; the console's market label shows 09:15–15:40. | row 67 | decided, not built: step 2e |
+| CLK-6 | **Nothing enters a same-day expiry:** `selector.min_days_to_expiry`, in trading days, 1 to 30. | `26e590c` | in force |
+| CLK-7 | **A box may pass overnight, never past its expiry.** At 15:30 the profile's carry-overnight setting decides; a box expiring that day is always closed. | `d264650` | in force |
+| CLK-8 | **A minimum hold** (`exits.minimum_hold_ms`) before a box may close on its merits; a forced exit skips it. | `899c0ea` | in force |
+
+## 3. Universe and selector
+
+| id | decision | since | status |
+| --- | --- | --- | --- |
+| UNI-1 | The feed carries each underlying's front series inside ATM ±5. The selector narrows it to the profile's box around ATM on its own timer (`selector.refresh_ms`, 10 ms to 60 s). A window is used only against the feed generation it was built from. | `e470c36` | in force |
+| UNI-2 | **The selector and Margin Sense filter before the watcher prices anything,** widths counted in strike steps. | `b20ede2` | in force |
+| UNI-3 | A box still holding exposure keeps its contracts in the day's universe, outside the ladders. | `67420fb` | in force |
+| UNI-4 | **The selector's minimum interval** is ⌈boxes a re-centre adds ÷ 16⌉ × 1.1 s, enforced while running and shown in Trade Controls; the 60 s maximum stays. | row 43 | decided, not built: [margin plan](next/margin-checks-and-selector-interval-plan.md) §6, §7a; step 6 |
+
+## 4. Market data: the main feed and the 20-level depth feed
+
+| id | decision | since | status |
+| --- | --- | --- | --- |
+| FEED-1 | **The main feed finds boxes;** Dhan's REST quote prices orders (PRE-1). | `0.1.1-dev.320` | in force |
+| FEED-2 | **Dhan's 20-level book is kept apart** from the 5-level book, never merged, so stage 2 is an independent read. | `43696c2` | in force |
+| FEED-3 | **Open boxes' legs are always on the depth feed.** A mark and its exit signal use 20 levels when all four legs are live, and say which book they used. | `43696c2` | in force |
+| FEED-4 | **Boxes near the gate go on the depth feed before they qualify.** Rank: open, then qualifying, then near by share; a box lingers `near_linger_ms`; capacity follows the depth sockets in force. | `a9ce7c5`, `c607b36` | in force |
+| FEED-5 | **No blue/green depth sockets.** A subscription change on an open socket leaves the other contracts streaming. | row 62 | decided (rejected) |
+| FEED-6 | **Contracts stay on their socket;** a list change is a subscribe or unsubscribe message on the open socket. | `43696c2` | in force |
+| FEED-7 | **The websocket budget is Dhan's five, all counted:** one main feed, three depth sockets, one order-update socket. Never a sixth. A socket lost without a clean close counts for 40 s. A depth socket waits that window out; the main feed and the order-update socket never wait, and close a depth socket first. | row 63 | **half built** (`c607b36`: the count, and the depth socket's wait); the close-first path is step 1a's second half |
+| FEED-8 | **Any 805 gives up one depth socket for the session,** because Dhan drops the first socket, which is the main feed. | `43696c2` | in force |
+| FEED-9 | **Failover:** a dropped depth socket's open-box legs move to a live socket at once. | row 62 | decided, not built: [sockets plan](next/twenty-level-sockets-metrics-and-trust-plan.md) §3.2; step 1b |
+| FEED-10 | **Warm depth sockets:** open with the main feed, stay open when empty. | row 62 | decided, not built: sockets plan §3.1; step 4 |
+| FEED-11 | **A `--depth-probe`,** run by the operator with the engine stopped, answers rows 58 and 66. | row 66 | decided, not built: sockets plan §7; step 1c |
+| FEED-12 | **Two metrics on Trade Controls:** is the depth feed real time against the main feed, and does it agree with Dhan's quote. | row 64 | decided, not built: sockets plan §4, §5; step 4 |
+| FEED-13 | **The depth feed gets latency and health figures like the main feed's** (frames, silence, reconnects, updates a second, gaps). | operator 2026-09-29 | decided, plan to be written |
+
+## 5. The watcher and the maths
+
+| id | decision | since | status |
+| --- | --- | --- | --- |
+| EVAL-1 | **The maths is plan §7:** expected net only, exact integer money, quantity-aware walks, the exit rules and their priority. | plan §7 | in force |
+| EVAL-2 | **Both arms,** touch and depth-aware, are priced every pass and counted; the switch picks which may authorise. | history §5 | in force |
+| EVAL-3 | **A threshold is the larger of its flat value and its per-unit rate × lot size × lots.** | `1adc48b` | in force |
+| EVAL-4 | Both slippage allowances are kept and deducted separately. | history §5 | in force |
+| EVAL-5 | **One lot per box,** as configured; a box is never sized up to the depth. | row 19 | in force |
+| EVAL-6 | **The evaluator is pure:** no broker client, no REST, no clock reads inside it. | README rule 5 | in force |
+| EVAL-7 | **Stage 2:** a stage-1 pass is walked again on its four 20-level books, with the same pad, charges and gate. A pass with no live books waits ("awaiting depth"). It runs only while the profile's `twenty_level_confirmation` is on, and saved profiles load with it off. | `a9ce7c5`; row 59 | in force; off until the operator turns it on (EVAL-9 step 1) |
+| EVAL-8 | **Nearness** is the expected net on the 5-level depth arm divided by the entry gate. | `a9ce7c5` | in force |
+| EVAL-9 | **Trusting the 20-level book, in three steps:** (1) confirmation on, once a live session shows option books; (2) for a listed box with four live 20-level books, the 20-level evaluation alone decides and picks the best box, with quantity and depth awareness, Dhan's quote still gating; (3) skip Dhan's quote for such boxes, with limits from the 20-level walk. The metrics come from a small live test the operator runs. | row 65 | step 1 the operator's action; step 2 decided, not built (step 7); step 3 open |
+| EVAL-10 | **A box whose fills miss the gate** is missed, and whatever filled is unwound at once. | `b076d05`; row 27 | in force |
+| EVAL-11 | Arm counts cover only the widths Margin Sense admits; a filtered box is counted by reason. | row 29 | in force |
+
+## 6. Margin
+
+| id | decision | since | status |
+| --- | --- | --- | --- |
+| MRG-1 | **Margin blocks admission, never ranks it.** An unmeasured box blocks; no box's margin stands in for another's. Margin is never scaled or interpolated across widths. | `4d9fd17`; 2026-09-25 | in force |
+| MRG-2 | **Margin Sense** is a rotating one-lot table per exact box at the touch, padded by `margin.pad_percent`. | `51fd6e3`, `4d9fd17` | in force |
+| MRG-3 | **An exact `/margincalculator/multi` check** (`includePosition`, `includeOrder` true) prices every entry in the pre-trade stage, before the executioner. Kept. | `e824ded`; row 47 | in force |
+| MRG-4 | **An entry whose exact margin cannot be measured is refused and held,** never sent on the estimate: until the pause ends, or 60 s. | `7886cf8`; row 49 | in force |
+| MRG-5 | A box refused on its exact margin is held until the headroom covers it. | `e814cf5` | in force |
+| MRG-6 | **Margin truth comes from `/fundlimit`,** read at launch and after every terminal box; the broker wins; nothing is read from order updates. | `28210cd` | in force |
+| MRG-7 | **Margin releases only on an executioner-confirmed close.** The one explained exception is the paper abort with zero residual (history §5a). | history §5, §5a | in force |
+| MRG-8 | **Margin Sense takes 16 of Dhan's 20 Non-trading calls a second** (3 kept for exact margins, fund reads and login, 1 free), in batches of up to 16, at least 1.1 s apart. | row 54 | decided, not built: margin plan §7a; step 6 |
+| MRG-9 | **Measure the exact margin alongside the quote** (proposal F), and measure again whenever Dhan's quoted buy limits raise the premium above the feed's. | row 48 | decided, not built: step 6 |
+| MRG-10 | Record Margin Sense's estimate and its age beside every exact figure, to learn why they differ (they ran 20% to 88% apart on 2026-09-28). | row 42 | decided, not built: step 6 |
+
+## 7. The pre-trade stage and Dhan's quote
+
+| id | decision | since | status |
+| --- | --- | --- | --- |
+| PRE-1 | **Dhan's REST quote re-prices every entry, retry, unwind and exit,** in paper and live alike; order limits come from it. | `0.1.1-dev.320`; history §6j | in force |
+| PRE-2 | **One quote call covers every waiting command** (at most 1,000 contracts, 250 boxes); a command that does not fit is carried into the next. | `95bb4b9` | in force |
+| PRE-3 | **A box the quote refuted waits until a disputed leg's book moves;** one refused by a 429 waits out the pause. | history §6j, §6u | in force |
+| PRE-4 | The stage waits at most 2 s for a quote permit and 2 s for a margin permit. | `7fc0788`, `d1aec1b` | in force |
+| PRE-5 | **Broker updates bypass the pre-trade stage,** and are never dropped. | row 44 | decided, not built: step 2a |
+| PRE-6 | **If the 20-level book proves reliable,** the quote gate and the quote polling of open boxes can go (EVAL-9 step 3). | row 65 | open |
+
+## 8. Entries
+
+| id | decision | since | status |
+| --- | --- | --- | --- |
+| ENT-1 | **Buy-first dispatch:** both buys are sent before either sell, with an operator-set gap of 0 to 20 ms, and no leg waits for a reply. | history §5 | in force until ENT-2 is built |
+| ENT-2 | **Hedge-first entries:** both buys confirmed filled before either sell. No separate timer; the sells go at once at the entry quote's limits. A legged box can then never hold a synthetic future. | rows 26, 36, 50, 51 | decided, not built: [hedge-first plan](next/hedge-first-entries-exits-and-open-box-tracking-plan.md) §2; step 3 |
+| ENT-3 | **All or none:** a stranded residual is unwound without asking. | `49850f2` | in force |
+| ENT-4 | **An unconfirmed leg is governed by two shares of the expected net,** never a timer: poll, then rewind. `retry_percent` > `confirmation_poll_percent` > `rewind_percent`. | `b9e1d98`; row 30 | in force |
+| ENT-5 | A leg that could not fill is placed again while `retry_percent` holds, up to `retry_attempts`. | `f4feaff` | in force |
+| ENT-6 | **Partial entry:** retry only the unfilled legs while the box clears the entry gate and the retry share at Dhan's quote; rewind once it does not. A fail-safe rewinds once unwinding the filled legs would cost more than 1× the expected net. `retry_attempts` at most 10. A drain rewinds; a Quote pause waits. Paper and DAY legs. | rows 37, 53 | decided, not built: [partial-entry plan](next/partial-entry-retry-and-loss-failsafe-plan.md) §6a; step 3 |
+| ENT-7 | **A late fill after a zero-residual abort is unwound at once,** with no flag. | row 15 | decided, not built: step 2b |
+| ENT-8 | Paper fills stop sharing resting units across boxes. | row 14 | decided, not built: step 8 |
+
+## 9. Exits and unwinds
+
+| id | decision | since | status |
+| --- | --- | --- | --- |
+| EXT-1 | **Exit rules and priority are plan §7.3.** A merit reason outranks a forced one in the journal. | plan §7.3 | in force |
+| EXT-2 | **A forced exit** (drain, kill, expiry safety, manual) always goes; a merit exit refused at Dhan's quote is held. | history §6j | in force |
+| EXT-3 | **A manual exit per open box:** a forced `MANUAL` exit that skips the minimum hold, uses the profile's order type, and is confirmed twice; no "exit all". | `aea73ef`; row 39 | in force |
+| EXT-4 | **An unwind walks Dhan's book one tick deeper per attempt,** re-priced on the quote each time. | history §6j | in force |
+| EXT-5 | **Never stop unwinding;** one Telegram alert after 5 failed attempts. | row 21 | decided, not built: step 2d |
+| EXT-6 | **Exits to the entry's standard:** a Dhan pre-quote at `exits.prequote_percent` of the minimum hold; buy-backs confirmed before the sells; a partial exit completed hedge-first. | hedge-first plan §1, §3, §4 | decided, not built: step 5 |
+| EXT-7 | **The exit's own depth rule:** decided on Dhan's unpadded walk at the held quantity. A merit exit waits until every closing leg's book holds `exit_depth_cover` × the quantity within the levels walked. Limits sit at the level that cover reaches, with the floor checked again there. Forced exits never wait. | row 52 | decided, not built: hedge-first plan §3.2; step 5 |
+
+## 10. Orders
+
+| id | decision | since | status |
+| --- | --- | --- | --- |
+| ORD-1 | **Every order is a limit order.** Index drains still send MARKET today; they become limits priced like unwinds. | row 24 | decided, not built: step 2c |
+| ORD-2 | **LIMIT is the padded walk's deepest level; AVERAGE is the fill.** | settled | in force |
+| ORD-3 | Plain LIMIT, with no aggressive ticks. | row 25 | in force |
+| ORD-4 | **Orders are capped at 10 a second,** as an unregistered retail algo. | history §6h | in force |
+| ORD-5 | **A 429 on an order (`DH-904`) is a retry;** orders are never paused. | row 41 | in force |
+| ORD-6 | **The Live Trading switch decides each new entry only** and never refuses a close; every box stays on the venue it opened on. | 2026-09-25 | in force |
+| ORD-7 | A MARKET order sends a price of `0.0`. | `2f32733`; row 3 | in force (moot once ORD-1 is built) |
+
+## 11. Broker updates and reconciliation
+
+| id | decision | since | status |
+| --- | --- | --- | --- |
+| UPD-1 | **A fill is a rise in cumulative filled quantity,** identified as `order_id:cumulative`; its price is derived from the averages. `exchangeTradeId` is not depended on. | `de31879`; history §6g | in force |
+| UPD-2 | **The order-update socket and postbacks race;** the first valid newer state wins; REST reads are the fallback. | history §6g | in force |
+| UPD-3 | **The order-update socket stays connected the whole time live trading is on,** and does not depend on the main feed or a profile apply. Today it lives inside the watcher's launch, so a feed reconnect or an apply closes and reopens it. | operator 2026-09-29 | decided, plan to be written |
+| UPD-4 | A cancel withdraws the remainder only; filled quantity is reversed separately. | history §6g | in force |
+| UPD-5 | A leg the broker settled at expiry is told apart from one the master lost; neither marks a box flat. | `9a9fff2` | in force |
+
+## 12. REST pacing
+
+| id | decision | since | status |
+| --- | --- | --- | --- |
+| PACE-1 | **One pacer for every Dhan REST call,** four categories: Order 10 a second, Data 5, Quote 1 with a 200 ms guard, Non-trading 20. | `6296ce9`, `5432f17` | in force |
+| PACE-2 | Background tickets count against their category's total. | `6296ce9` | in force |
+| PACE-3 | **A 429 pauses its category for 5 s** (`-unverified`), orders excepted. | `7fc0788` | in force |
+
+## 13. Charges
+
+| id | decision | since | status |
+| --- | --- | --- | --- |
+| CHG-1 | **Charges are local, synchronous and versioned,** inside the watcher's net gate; the card's version is derived from its values. | history §5 | in force |
+| CHG-2 | **The rates are the operator's,** in the profile, in micro-percent: ₹20 an order, STT 0.15% on sales, NSE 0.03503%, IPFT 0.0005%, SEBI 0.0001%, stamp 0.003% on buys, GST 18% on brokerage, exchange and SEBI. | history §5; 2026-09-23 | in force |
+| CHG-3 | Exercise STT is not priced: expiry safety closes a box before settlement. | history §6f | in force |
+| CHG-4 | **Dhan's API has no rate table.** The card is reconciled against the charges Trade History reports on each live trade, after each live box and after 15:30. The engine never rewrites the card. | row 69 | decided, not built: session-close plan §3; step 2f |
+
+## 14. Run state, switches and drains
+
+| id | decision | since | status |
+| --- | --- | --- | --- |
+| RUN-1 | **The run state is derived, never stored:** `Running`, `Draining(Killed \| EntriesClosed \| Halting)` or `Stopped`, from the switches, the clock and what is open. The table is history §5d. | `9643925` onwards | in force |
+| RUN-2 | `EngineRun` off stops evaluation, not the feed; `Kill` releases the feed. | history §5d | in force |
+| RUN-3 | A kill over paper exposure only halts at once. | history §5d | in force |
+| RUN-4 | **A drain exits every box;** overnight carry drains only the boxes expiring today. | `d264650` | in force |
+| RUN-5 | Three alerts escalate if a drain has not finished: 15:30, 15:43 and 15:45. | history §5d | in force |
+| RUN-6 | **One switch value, shown on both pages** (`EngineRun`, `EngineAutoStart`, `LiveTrading`). | plan §12a, §12d | in force |
+| RUN-7 | **Master and spectator are the website's mode.** Spectator refuses every `/api/` change with 423; Telegram obeys the operator's id alone. | history §6k-bis | in force |
+
+## 15. Runtime
+
+| id | decision | since | status |
+| --- | --- | --- | --- |
+| RT-1 | **Two tokio runtimes of two workers, trading and background,** unpinned. Background threads run 10 nicer than the process started; no `SYS_NICE`, no real-time scheduling. | `9d2b206`; row 61 | in force |
+| RT-2 | Container CPU weights (`cpu_shares`) are the operator's deploy setting. | row 61 | in force |
+
+## 16. Journal, collector and notices
+
+| id | decision | since | status |
+| --- | --- | --- | --- |
+| REC-1 | **The execution journal is the source:** `<crc32> <json>` lines, fsynced before the leg they authorise. The book is its validated reducer; recovery replays it before authentication; a box still open is carried into the next day's journal. | `782a43b` and earlier | in force |
+| REC-2 | The collector projects whole days idempotently into PostgreSQL; Telegram notices go at least once, through an outbox. | row 11 | in force |
+| REC-3 | Paper and live outcomes are both announced, each prefixed with its mode. | row 9 | in force |
+| REC-4 | **Paper and live are tallied apart everywhere,** never added. | history §6j | in force |
+| REC-5 | Keep finished attempts' order rows, with the attempt in the key. | row 17 | decided, not built: step 8 |
+| REC-6 | Drop `0001_init`'s four empty tables. | row 10 | decided, not built: step 8 |
+
+## 17. The console
+
+| id | decision | since | status |
+| --- | --- | --- | --- |
+| CON-1 | Three pages: Engine Master Control, Trade Controls, Trade Telemetry. | — | in force |
+| CON-2 | The first profile is posted through the API; there is no About page. | rows 7, 8 | in force |
+| CON-3 | The opportunity table is the current pass only; every open box is marked each pass; P&L is shown per mode. | row 38 | in force |
+| CON-4 | Readiness and its reasons travel in the stream frame. | row 18 | decided, not built: step 8 |
+| CON-5 | **The redesign** (operator, 2026-09-29), for an engine moving to sub-millisecond work: <br>• every page restructured into categorised views of each stage and its health; <br>• every figure that informs no decision removed, with no resources spent on it; <br>• Trade Controls' settings categorised; <br>• the flowchart shows the two-stage watcher and the 20-level sockets; <br>• every Trade Telemetry table shows 8 rows, then scrolls; <br>• the postback table shows parsed, readable fields instead of raw JSON. | operator 2026-09-29 | decided, plan to be written |
+
+## 18. Audits
+
+| id | decision | since | status |
+| --- | --- | --- | --- |
+| AUD-1 | **A detailed, comprehensive audit before any deploy past `0.1.1-dev.329`.** | operator 2026-09-29 | decided |
+| AUD-2 | A Rust system-design audit (the operator's prompt, `docs/prompts/RUST_AUDIT.md`) and an API audit, held until the engine settles. | operator 2026-09-29 | held |
+
+## 19. The operator's values
+
+Stated by the operator. They live in the profile, with no code default; an agent never sets them.
+
+| setting | value | note |
+| --- | --- | --- |
+| lots per box | 1 | EVAL-5 |
+| box around ATM | ±1 | not moving to ±2 yet (2026-09-29) |
+| minimum hold | 2,000 ms | CLK-8 |
+| pre-quote share of the hold | 70% | when EXT-6 is built |
+| near share, near linger | 80%, 3,000 ms | once a build carrying them is deployed |
+| exit depth cover | 2 | when EXT-7 is built |
+| entry stop, close-by | 15:10, 15:20 | the entry stop once CLK-3 is built; until then a close-by of 15:10 |
+| margin pad | 100 (none) | row 42 |
+| aggressive ticks | 0 | ORD-3 |
+| retry attempts | at most 10 | ENT-6 |
+
+## 20. Build order
+
+**Approved by the operator on 2026-09-29.** A step's detail is in its plan; the handover for the
+next step is written after the operator and the planning agent have reviewed the last one.
+
+| step | what | plan | state |
+| --- | --- | --- | --- |
+| 0 | the core split, priority not pinning (RT-1) | [completed/depth](../completed/depth/twenty-level-depth-and-core-split-plan.md) §6 | built, `9d2b206` |
+| 1 | the websocket budget (FEED-7), failover (FEED-9), the depth probe (FEED-11) | sockets plan §3.2, §3.3, §7 | **1a half built, `c607b36`;** reviewed 2026-09-29 (handoff §6ae) |
+| 2 | broker-update bypass (PRE-5), late fill (ENT-7), limit drains (ORD-1), unwind alert (EXT-5), the day's close (CLK-3 to CLK-5), the charge check (CHG-4) | hedge-first plan §9 step 1; session-close plan | not started |
+| 3 | hedge-first entries (ENT-2) with the partial-entry fail-safe (ENT-6) | hedge-first plan §2; partial-entry plan | not started |
+| 4 | warm sockets (FEED-10), the two metrics (FEED-12) | sockets plan §3.1, §4, §5 | not started |
+| 5 | exits to the entry's standard (EXT-6, EXT-7), partial exits, the quote poll | hedge-first plan §3–§5 | not started |
+| 6 | Margin Sense's share and batches, the selector's minimum, F, the gap record (MRG-8 to MRG-10, UNI-4) | margin plan | not started |
+| 7 | the 20-level evaluation decides (EVAL-9 step 2) | sockets plan §6 | not started |
+| 8 | housekeeping (ENT-8, REC-5, REC-6, CON-4) | hedge-first plan §9 step 5 | not started |
+
+**Not yet placed** (decided the same day, plans to be written): UPD-3 (the order-update socket
+always on while live), FEED-13 (the depth feed's health figures) and CON-5 (the redesign). The
+proposed placement, for the operator to confirm: UPD-3 with step 1, since it is socket lifetime;
+FEED-13 with step 4; CON-5 after step 4, once the new figures exist. AUD-1 follows the last step
+the operator wants deployed.
+
+## 21. Replaced
+
+Decisions that no longer stand, with what replaced them. Kept so a stale reading can be recognised.
+
+| was | replaced by | when |
+| --- | --- | --- |
+| §12b's "refuse every `Command`" when stopping | a drain (RUN-1) | 2026-09-23, `9643925` |
+| the static IP assertion | removed; do not reinstate unasked | 2026-09-23, `93504e7` |
+| margin keyed by prices, then by width class | exact box at the touch (MRG-2) | 2026-09-24 to 25, `51fd6e3`, `4d9fd17` |
+| a box missing from the margin table passes the filter | an unmeasured box blocks (MRG-1) | 2026-09-25 |
+| `immediate_partial_unwind` and time-gated settings | the poll and rewind shares (ENT-4) | 2026-09-25, `49850f2` |
+| `--order-wire` and a hand-placed order | removed; the first live session is the capture | 2026-09-25, `1108fe0` |
+| a margin pad starting at 120% | the pad at 100, the option kept | 2026-09-29 |
+| an entry sent on Margin Sense's estimate when the exact margin fails | refused and held (MRG-4) | 2026-09-28, `7886cf8` |
+| the `telegram_control` switch, master and spectator as Telegram modes | the website's mode (RUN-7) | 2026-09-26 |
+| Margin Sense taking 18 of 20 calls | 16 of 20 (MRG-8) | 2026-09-29 |
+| buy-first dispatch as the entry order | hedge-first (ENT-2), once built | 2026-09-29 |
+| a MARKET drain for index options | a limit (ORD-1), once built | 2026-09-29 |
+| the order-update socket's lifetime tied to the watcher | always connected while live (UPD-3), once built | 2026-09-29 |
+| pinning runtimes to cores | priority (RT-1) | 2026-09-29, `9d2b206` |
+| blue/green depth sockets | warm, sticky sockets with failover (FEED-5, FEED-9, FEED-10) | 2026-09-29 |
+| two depth sockets during live trading | the budget of five (FEED-7) | 2026-09-29 |
+| a 15:00 close | 15:10 entry stop, 15:20 close (CLK-3) | 2026-09-29 |
+
+## 22. Facts that look wrong, and are not
+
+Do not "fix" these.
+
+- `TICK_SIZE` in Dhan's detailed master is in **paise**, while `STRIKE_PRICE` is in rupees.
+  Converting the tick to rupees would silently round every limit to five rupees.
+- STT on an option sale is 0.15% from 2026-04-01 (Finance Act 2026).
+- `Event` is externally tagged, because serde's internally tagged enums and `flatten` cannot
+  carry `i128`.
+- Buy-first means dispatch order, not confirmed fills, until ENT-2 is built.
+- `retry_percent` > `confirmation_poll_percent` > `rewind_percent` is required by validation.
+- `averageTradedPrice` is a decimal, whatever Dhan's table says; `availabelBalance` is Dhan's own
+  spelling.
+- Dhan's depth packet header carries a sequence number Dhan labels "to be ignored".
+- The 20-level book is live only when both its sides arrived in the current feed generation.

@@ -11,15 +11,18 @@ are kept.** What the engine is and does lives in the documents it points to.
 
 - **Rules and process:** this file. `CLAUDE.md` and `.kiro/steering/` restate them for agents;
   where they differ, this file wins, and they are corrected.
-- **The engine itself** (what is built, what is decided), highest first:
-  1. [the handoff](docs/plans/phases-5-to-8-handoff.md), the source of truth;
-  2. the `git log` bodies, the design record, since the source has no comments;
-  3. [the master plan](docs/plans/depth-aware-watcher-executioner-and-live-console.md);
-  4. `docs/completed/`: built specs, by topic;
-  5. `docs/manual/`: the operating reference.
+- **The engine itself,** highest first:
+  1. [decisions.md](docs/plans/decisions.md): **what is decided,** locked, with whether each is
+     built, the operator's values and the build order;
+  2. [the handoff](docs/plans/phases-5-to-8-handoff.md): **what is built,** what is open, the traps;
+  3. the `git log` bodies, the design record, since the source has no comments;
+  4. [the plan](docs/plans/depth-aware-watcher-executioner-and-live-console.md): the open
+     questions, the maths, switch authority, the gates;
+  5. `docs/completed/`: built specs, by topic;
+  6. `docs/manual/`: the operating reference.
 
-  The blueprint image is a skeleton only; never build from it. `docs/README.md` indexes
-  everything.
+  Everything up to 2026-09-29 is in `docs/completed/history/`, word for word. The blueprint image
+  is a skeleton only; never build from it. `docs/README.md` indexes everything.
 
 ## Rules
 
@@ -77,12 +80,12 @@ are kept.** What the engine is and does lives in the documents it points to.
 
 ## Preparing context
 
-Load context in this order, and load sections rather than whole files where a document is long
-(the handoff runs past 1,800 lines):
+Load context in this order, and load sections rather than whole files where a document is long:
 
 1. **Always, at the start and after every compaction:**
    - this file;
    - `CLAUDE.md`: where the project stands, and which documents serve which task;
+   - [decisions.md](docs/plans/decisions.md), whole: what is decided and the build order;
    - the last 20 to 30 commit bodies (`git log -30`);
    - the handoff's newest dated §6 sections, §10 (open) and §11 (traps).
 2. **For the task:** the documents `CLAUDE.md`'s task map names. When building a plan from
@@ -97,14 +100,21 @@ Load context in this order, and load sections rather than whole files where a do
 Update the docs in the same commit as the change when it is small, otherwise in a docs commit
 straight after it, before any other work:
 
+- **[decisions.md](docs/plans/decisions.md):** when the operator decides, write the decision the
+  same day. A changed decision takes the old row's place, and the old one moves to "Replaced" with
+  the date and the reason. When a decision is built, set its status to the commit. Only the
+  operator makes or changes a decision; an agent records it.
 - **The handoff:** a new dated §6 section with what was built, what was verified (numbers), what
   was decided and what was corrected. Update §10 when something opens or closes.
-- **The plan's §0a:** strike through answered rows; add a row for each new question.
+- **The plan's §0a:** add a row for each new question, with the conservative behaviour taken
+  meanwhile. When the operator answers, record the decision in decisions.md and move the row, with
+  its answer and number, to the archived plan's table.
 - **A built plan:** `git mv` it from `docs/plans/next/` to `docs/completed/<topic>/`, and set its
   status line to the commits.
 - **`docs/manual/`:** every changed route, environment variable, command, deployment step or
   module path.
-- **`docs/reports/<date>/`:** findings from a server go in a new report. Never rewrite an old one.
+- **`docs/reports/<date>/`:** findings from a server go in a new report. Never rewrite an old one,
+  nor anything in `docs/completed/history/`.
 - **`docs/README.md`:** index every document added, moved or finished.
 - **`CLAUDE.md` "Where the project stands":** update it when the state changes (a phase, a
   server's version, a plan decided or built). The Kiro steering includes `CLAUDE.md`, so it

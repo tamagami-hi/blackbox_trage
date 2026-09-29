@@ -189,3 +189,70 @@ first sessions.
 
 Rows 57, 58 and 60, and the new rows 62–66, are carried by
 [twenty-level-sockets-metrics-and-trust-plan.md](../../plans/next/twenty-level-sockets-metrics-and-trust-plan.md) §9.
+
+## Appendix. The proposal as first written (hedge-first plan §10, 2026-09-29)
+
+Moved here when it was built. Kept as written; the sections above say what was built.
+
+The operator's idea, 2026-09-29, asked about rather than decided:
+- the opportunity table shows boxes near qualifying, not only those qualifying now;
+- those boxes' legs go on the 20-level depth websocket, for a tick-by-tick view below the
+  5-level feed.
+
+**Dhan's limits:**
+- 50 instruments a 20-level connection (1 at 200 levels). Subscribe with code 23, unsubscribe
+  with 24, all 50 in one message.
+- Bids and asks arrive as separate packets: a 12-byte header, then 20 levels of 16 bytes each
+  (price f64, quantity u32, orders u32).
+- "Only NSE Equity and Derivatives segments are enabled", which should include F&O options.
+  Unverified.
+- "If more than 5 websockets are established, then the first socket will be disconnected with
+  `805`."
+  - A forum report (madefortrade.in, not Dhan staff) found a fifth connection dropping the first,
+    so the market feed very likely counts toward the five.
+  - The **first** socket is the main feed. Going over the limit would cut the engine's main feed.
+
+**Capacity, conservatively:**
+- 1 main feed, plus at most 3 depth connections, with 1 connection always free for a reconnect.
+- That is 150 contracts at 20 levels.
+- Open boxes come first: eight boxes are 32 contracts.
+- The rest, about 118 contracts, is 29 or more candidate boxes. Boxes on one underlying share
+  strikes, so more fit.
+- Whether the order-update socket counts is unknown; the first live run checks it.
+
+**A metric for "near" (proposed):**
+- **Nearness:** the depth arm's expected net at the box's quantity, divided by its entry gate
+  (the larger of the flat gate and the per-unit gate times the quantity).
+  - **Shown** in the opportunity table at `near_percent` of the gate or above (operator-set, for
+    example 80%).
+  - **Eligible** only if Margin Sense admits it and it is not refuted or held.
+  - **Ranked** by nearness.
+- **Watching:** the top-ranked boxes whose legs fit the spare capacity are watched on 20 levels.
+- **Hysteresis,** so subscriptions do not churn every pass: a box leaves only after staying below
+  `near_percent` minus a margin for a set time. Both are operator-set.
+- **Each row shows** its nearness and whether it is on the 20-level feed.
+
+**What it would buy:**
+- **An independent read before spending a quote.** The 20-level feed comes from a separate Dhan
+  service.
+  - A box whose 20-level book disagrees with the main feed at the touch is held back without
+    spending one of the 1.2 s quote calls.
+  - That is the 2026-09-25 dead-strike pattern, caught before the gate.
+  - Counting such disagreements also gives row 35 real numbers.
+- **Depth beyond 5 levels,** for quantities the 5-level walk cannot fill. It matters little at one
+  lot today.
+- **Continuity:** a watched box that qualifies and is entered is already on the depth feed as an
+  open box.
+
+**What it costs:**
+- a second binary parser;
+- a connection manager with priorities (open boxes, then candidates);
+- subscribe and unsubscribe traffic as the watchlist moves;
+- the evaluator reading two books for watched boxes.
+
+**What it does not do:** settle whether Dhan's data matches the exchange (row 35). Both feeds are
+Dhan's. Dhan's REST quote stays the gate before every order.
+
+**Assessment:** worth building. Do it after the open-box depth feed, reusing that feed's parser
+and connection manager. Keep a hard ceiling of 3 depth connections until a live run shows what
+counts toward the five.

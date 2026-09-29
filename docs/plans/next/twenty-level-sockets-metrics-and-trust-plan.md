@@ -1,6 +1,7 @@
 # Twenty-level sockets, two metrics, and trusting the 20-level book — plan, 2026-09-29
 
-**Status: decided by the operator on 2026-09-29; not built.** The operator answered the
+**Status: decided by the operator on 2026-09-29. Step 1a's first half is built (`c607b36`, handoff
+§6ae); the rest is not.** The operator answered the
 proposals later the same day: the socket budget is one main feed, three depth sockets and one
 order-update socket; the probe is approved; the build order is §8. It follows
 [completed/depth/twenty-level-depth-and-core-split-plan.md](../../completed/depth/twenty-level-depth-and-core-split-plan.md),
@@ -255,27 +256,10 @@ the operator's session, like `--order-reads`, and is the operator's to run.
 
 ## 8. Build order and tests
 
-**Order, approved by the operator on 2026-09-29,** across this plan and the hedge-first plan:
-0. ~~The core split~~ (two runtimes, the background one at a lower priority): built in `9d2b206`,
-   handoff §6ac.
-1. **The socket budget (§3.3) and the depth probe (§7).** Small, and they protect the main feed.
-2. **The hedge-first plan's safety items** (its §9 step 1): broker updates bypass the pre-trade
-   stage, a late fill after an abort is closed at once, index drains become limit orders, a dead
-   unwind alerts. **With them:** the 15:10 entry stop, the 15:25 square-off constant and the
-   charges reconciliation
-   ([session-close-and-charges-reconciliation-plan.md](session-close-and-charges-reconciliation-plan.md)),
-   the reconciliation before the small live test.
-3. **Hedge-first entries with the partial-entry fail-safe** (its §9 step 2).
-4. **Warm sockets and failover (§3.1, §3.2), then metrics 1 and 2 (§4, §5).**
-5. **Exits to the entry's standard** (its §9 step 3), including the exit's depth rule with
-   `exit_depth_cover` at 2 (row 52), partial-exit completion, and the unified quote poll with
-   the 70% pre-quote.
-6. **Margin Sense's batches and share, the selector's minimum,** the exact margin alongside the
-   quote, and recording the estimate's gap (its §9 step 4).
-7. **Step 2 of §6:** the 20-level evaluation decides for a listed box with four live books.
-8. **Housekeeping** (its §9 step 5): rows 14, 17, 18 and 10.
-
-Step 3 of §6 is not built.
+**Order:** the operator's combined build order, across this plan and the hedge-first plan, is
+[decisions.md](../decisions.md) §20, the one place it is kept. This plan's parts sit in steps 1 (§3.2, §3.3, §7), 4 (§3.1, §4,
+§5) and 7 (§6 step 2). Step 1a's first half is built in `c607b36`; its review findings are handoff
+§6ae. Step 3 of §6 is not built.
 
 **Guards,** each watched failing with its fix undone:
 - the engine never plans a sixth socket;
@@ -297,3 +281,5 @@ Step 3 of §6 is not built.
   runs is the operator's call.
 - **Row 66:** does Dhan close an empty depth socket, and does it send a book on subscribe? The
   probe answers it.
+- **Row 70:** reconnect the main feed after 2 s if the depth socket it asked to close has not
+  confirmed. The build agent and the planning agent both recommend yes.

@@ -2,7 +2,7 @@
 
 **Status: decided by the operator on 2026-09-29 (§6a), not built.** The operator's intent, now with
 its decisions. It is built together with hedge-first entries
-([hedge-first-entries-exits-and-open-box-tracking-plan.md](hedge-first-entries-exits-and-open-box-tracking-plan.md) §2, §9 step 2). The behaviour it
+([hedge-first-entries-exits-and-open-box-tracking-plan.md](hedge-first-entries-exits-and-open-box-tracking-plan.md) §2; step 3 of [decisions.md](../decisions.md) §20). The behaviour it
 changes is in [partial-entry-and-rewind-as-built.md](../../completed/execution/partial-entry-and-rewind-as-built.md). §6
 lists the decisions the build needs first.
 
