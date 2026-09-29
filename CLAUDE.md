@@ -153,8 +153,11 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
     code default:
     - `near_percent` 80 and `near_linger_ms` 3,000 (row 60);
     - `exit_depth_cover` 2, once built (row 52);
-    - **a 15:00 close** through the profile's close-by (row 33). Dhan squares off intraday
-      derivatives from 15:25.
+    - **the day's close:** no new entries after 15:10, every box closed by 15:20, before Dhan's
+      15:25 square-off; an entry-stop setting and the 15:25 constant are to be built
+      (`docs/plans/next/session-close-and-charges-reconciliation-plan.md`, rows 33, 67, 68);
+    - **Dhan's charges:** the API has no rate table, so the card is reconciled against the
+      charges Dhan's Trade History reports on each live trade (rows 1, 69).
   - `docs/` is sorted by status; `README.md` became the short rulebook, and its operating
     detail moved to `docs/manual/`.
 - **Servers:**
@@ -167,8 +170,7 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
 - **Open questions:**
   - whether Dhan's data matches the exchange at the moment a box is detected (row 35);
   - a small live test: agreed on 2026-09-29 (row 65), and when is the operator's call;
-  - the session end: NSE's derivatives market has closed at 15:40 since 2026-08-03, and the
-    engine still stops at 15:30 (row 67); stopping entries before the close-by (row 68);
+  - the charge card, until the first live trades are reconciled (rows 1, 69);
   - the rest of handoff §10 and plan §0a.
 
 ## Rules at a glance (`README.md` governs, by number)
@@ -228,8 +230,9 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
   at least once. Durable `projected-<day>` and `notified-<day>` cursors advance only on success.
 - **Run state** derives from the switches, the clock and what is open.
   - Only engine auto start acts on the clock: entries close at 15:20 and the engine switches off
-    at 15:30. NSE's derivatives market has closed at 15:40 since 2026-08-03 (row 67). The
-    profile's close-by stops entries and closes every box; the operator's is 15:00.
+    at 15:30. NSE's derivatives market has closed at 15:40 since 2026-08-03, which needs no
+    change (row 67). The profile's close-by stops entries and closes every box; the operator's
+    decided day is entries stopping at 15:10 and every box closed by 15:20 (not built yet).
   - A drain exits every box; overnight carry drains only boxes expiring today; nothing is carried
     past its expiry.
   - All or none: a stranded residual is unwound without asking.

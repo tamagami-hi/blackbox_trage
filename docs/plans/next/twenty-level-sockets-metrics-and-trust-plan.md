@@ -261,7 +261,10 @@ the operator's session, like `--order-reads`, and is the operator's to run.
 1. **The socket budget (§3.3) and the depth probe (§7).** Small, and they protect the main feed.
 2. **The hedge-first plan's safety items** (its §9 step 1): broker updates bypass the pre-trade
    stage, a late fill after an abort is closed at once, index drains become limit orders, a dead
-   unwind alerts.
+   unwind alerts. **With them:** the 15:10 entry stop, the 15:25 square-off constant and the
+   charges reconciliation
+   ([session-close-and-charges-reconciliation-plan.md](session-close-and-charges-reconciliation-plan.md)),
+   the reconciliation before the small live test.
 3. **Hedge-first entries with the partial-entry fail-safe** (its §9 step 2).
 4. **Warm sockets and failover (§3.1, §3.2), then metrics 1 and 2 (§4, §5).**
 5. **Exits to the entry's standard** (its §9 step 3), including the exit's depth rule with

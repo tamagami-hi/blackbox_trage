@@ -2349,7 +2349,7 @@ spikes rather than a fix for anything seen. The plan's evidence to collect — f
 time before and after — still wants a real session. The activity journal's own thread is not a
 tokio worker and keeps the process's nice.
 
-## 6ad. The operator's answers: the socket budget, the exit's depth rule, a 15:00 close, 2026-09-29
+## 6ad. The operator's answers: the socket budget, the exit's depth rule, the day's close, Dhan's charges, 2026-09-29
 
 The operator answered the open questions of §6ab and the hedge-first plan after the core split
 landed. Recorded in
@@ -2378,8 +2378,19 @@ and plan §0a. Nothing here is built.
   8. housekeeping.
 - **L1:** trusting the 20-level book further is decided on the metrics from a small live test,
   which the operator runs and turns live trading on for (row 65).
-- **A 15:00 close** (row 33). Dhan squares off intraday derivatives from 15:25, and the operator
-  closes at 15:00 through the profile's close-by, which needs no build.
+- **The day's close** (rows 33, 67, 68; [next/session-close-and-charges-reconciliation-plan.md](next/session-close-and-charges-reconciliation-plan.md)). Dhan squares off intraday derivatives from 15:25.
+  The operator first chose a 15:00 close, then, the same hour, replaced it:
+  - no new entries after 15:10: a new profile setting for the entry stop;
+  - every box closed by 15:20: the profile's close-by starts the drain at 15:20;
+  - NSE's 15:40 close needs no change, because trading ends by 15:20. The engine's own stop stays
+    at 15:30;
+  - `DHAN_INTRADAY_SQUARE_OFF_MINUTE` becomes 15:25, so an intraday close-by of 15:20 validates.
+- **Dhan's charges** (rows 1, 69): use Dhan's official rates if its API provides them.
+  - It does not: DhanHQ has no rate table.
+  - Its Trade History returns what Dhan charged on each trade, head by head.
+  - So pricing stays on the card, and the card is reconciled against those charges after each
+    live box and after 15:30, on the "Statutory charges" panel.
+  - The engine never rewrites the operator's card.
 
 **The build added, to hold the budget without a spare:**
 - The engine never opens a sixth socket.
@@ -2401,17 +2412,16 @@ and plan §0a. Nothing here is built.
   intraday, and 15:10 for equity cash, since NSE's closing auction session began.
   `DHAN_INTRADAY_SQUARE_OFF_MINUTE` stays 15:18, which is stricter.
 - **The market closes at 15:40** (row 67). NSE extended equity derivatives trading to 15:40 from
-  2026-08-03, with the cash market's closing auction. The engine still ends its session at 15:30.
-  That is safe, because every rule fires early, but it is stale.
+  2026-08-03, with the cash market's closing auction. The engine still ends its session at 15:30,
+  which needs no change now that trading ends by 15:20.
 
-**New questions:**
-- row 67: move the session end to 15:40;
-- row 68: stop new entries some minutes before the close-by, so a box entered at 14:59 is not
-  closed at 15:00.
+**Questions raised and answered the same day:** row 67 (the session end: no change), row 68 (an
+entry stop before the close-by: 15:10), row 69 (Dhan's charges: reconcile).
 
 **For the operator to set in the profile:**
 - once a build with the near settings is deployed: `near_percent` 80 and `near_linger_ms` 3,000;
-- now: the close-by at 15:00;
+- once the entry stop is built: entry stop 15:10 and close-by 15:20. Until then, the close-by at
+  15:10 is earlier than decided and never later;
 - once built: `exit_depth_cover` 2.
 
 The server runs `0.1.1-dev.329`, which has none of the near or exit settings.
@@ -2612,9 +2622,9 @@ Nothing below has been closed. Do not treat any of it as settled.
   not built: a socket lost uncleanly counts for 40 s, and the main feed never waits. Until it is
   built, the 805 rule is the only backstop. The depth probe answers whether the order socket counts
   (docs/plans/next/twenty-level-sockets-metrics-and-trust-plan.md §3.3, §7).
-- **The engine's session ends at 15:30; NSE's derivatives market has closed at 15:40 since
-  2026-08-03** (row 67). Safe, because every clock rule fires early, and the operator closes at
-  15:00, but stale.
+- **The charge card has never been reconciled** (rows 1, 69). Dhan's API has no rate table;
+  Trade History reports what Dhan charged on each trade, and the planned reconciliation compares
+  the card with it. Until the first live trades, every net is priced on published rates.
 - **A drain has never been exercised with a box open in a real session.** Everything in §5d is
   tested against fixtures. The 15:20 edge, the three alerts and the kill drain have never run
   against a live clock with exposure on the book.
