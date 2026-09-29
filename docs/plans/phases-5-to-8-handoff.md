@@ -296,6 +296,11 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
   built). The worst an update batched with an entry can wait is 9 s: quote permit 2, quote 2,
   margin permit 2, margin call 3. Nothing has been dropped.
 - **Index drains still send MARKET** (ORD-1, not built).
+- **A changed order-stream tail reconnects the order-update socket** (U4, low, found in review of
+  `6706870`). `refresh_order_stream_tail` republishes the session, and a changed session drops and
+  reopens the socket. So a profile apply that changes `order_stream_tail_ms` makes a brief deaf
+  window, even with a live order in flight. The stream could take the new tail without
+  reconnecting. To fold into the next handover.
 
 **Never exercised live:**
 - **No broker round trip has been timed.** The numbers on the wire today are the engine's own
