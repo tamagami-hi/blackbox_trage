@@ -2066,6 +2066,53 @@ left out 96649" where the price order was due). File sizes after the work: `batc
 (the line caps it at 32), a crossed book from Dhan rather than from a stub, and the new counter
 with a non-zero value from a real margin failure rather than an injected frame.
 
+## 6y. The operator's answers; hedge-first entries and exits planned, 2026-09-29
+
+Documentation only. The operator answered the open questions:
+- 22 plan §0a rows are struck through with their answers;
+- the margin plan and the partial-entry fail-safe plan are now decided (their §7a and §6a);
+- one new plan,
+  [plans/next/hedge-first-entries-exits-and-open-box-tracking-plan.md](next/hedge-first-entries-exits-and-open-box-tracking-plan.md),
+  carries the rest.
+
+**What was decided:**
+- **Hedge-first entries (row 26).** Both buys first, and the sells only once the buys are
+  confirmed filled. Every 2026-09-25 legged box had filled one strike's call and put: a synthetic
+  future, which moves rupee for rupee with the underlying. Under the two stages no state can be
+  one.
+- **Exits to the entry's standard.**
+  - Dhan's quote before every exit, which is already built.
+  - A new pre-quote at 70% of the 2000 ms minimum hold, a setting below it in the exit panel.
+  - The entry's depth pad on exit walks, which is still a question (row 52).
+  - Buy-backs before sells.
+  - Every order a limit: index drains still send MARKET today.
+- **A partial exit is completed, hedge-first,** a tick deeper per attempt. Today it goes to
+  `NeedsIntervention` and is unwound in no particular order.
+- **Open boxes are tracked three ways:**
+  - the main feed;
+  - a 20-level depth websocket for their legs (row 55);
+  - every quote call, which carries every open box's legs (a unified poll).
+- **Margin Sense takes 16 of the 20** Non-trading calls, the selector's minimum counts only the
+  boxes a re-centre adds, and proposal F and the gap record are wanted.
+- **Order 429s stay a retry,** broker updates bypass the stage, a late fill after an abort is
+  closed at once, a dead unwind alerts after 5 attempts, plain LIMIT only, and one lot.
+
+**Dhan's documentation, read for this:**
+- The quote is the only REST source of live depth: 1 a second, 1,000 contracts, 5 levels, a
+  snapshot.
+- The option chain gives the top of book only, one request per underlying every 3 s.
+- Historical and expired data are not live.
+- The market feed is tick-by-tick.
+- The 20-level depth feed carries 50 contracts a connection.
+
+So REST is not more real-time than the websocket, and the plan uses each for what it is good at.
+
+**Corrected in passing:** the 72 orders the operator remembered were an unwind resending a stale
+limit on 2026-09-25, fixed since `dev.320`, not aggressive limits.
+
+**Open:** rows 50 to 54 (the buy-fill wait, stage 2's prices, the exit pad, the retry floor, the
+16/3/1 reading) and row 48's premium question. The plan's §9 proposes the build order.
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.

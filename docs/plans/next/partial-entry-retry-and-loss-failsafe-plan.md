@@ -1,6 +1,8 @@
 # Partial entry: retry while it qualifies, rewind when it disappears, and a loss fail-safe — plan, 2026-09-28
 
-**Status:** the operator's intent, recorded for a later build. Nothing is built. The behaviour it
+**Status: decided by the operator on 2026-09-29 (§6a), not built.** The operator's intent, now with
+its decisions. It is built together with hedge-first entries
+([hedge-first-entries-exits-and-open-box-tracking-plan.md](hedge-first-entries-exits-and-open-box-tracking-plan.md) §2, §9 step 2). The behaviour it
 changes is in [partial-entry-and-rewind-as-built.md](../../completed/execution/partial-entry-and-rewind-as-built.md). §6
 lists the decisions the build needs first.
 
@@ -92,6 +94,26 @@ the gate is Missed and unwound; an aborted box is refuted; unwinds escalate a ti
 5. Should the fail-safe act in paper (recommended) and on DAY-validity working legs (recommended)?
 6. Trip on the feed's touch alone, or confirm on Dhan's quote first (slower by up to a second)?
 7. On a drain or a close-by, should a partial entry rewind instead of retrying? Recommended.
+
+## 6a. The operator's answers, 2026-09-29
+
+1. **Qualify floor: the entry gate at Dhan's quote.** Only the unfilled legs are retried, and only
+   while the box stays within the entry's criteria ("under the entry radar"). Whether the
+   `retry_percent` share goes or stays as a second floor is §0a row 53.
+2. **Loss measure:** the cost of unwinding the filled legs now.
+3. **Limit:** 1× the expected net, on one lot, as configured.
+4. **`retry_attempts` stays the outer cap:** configurable on the control panel, at most 10.
+5. **Scope:** it acts in paper, and on DAY-validity working legs.
+6. **Trigger:** it trips on the feed's touch. The rewind's unwind is priced on Dhan's quote anyway.
+7. **Drains:** on a drain or the close-by, a partial entry rewinds instead of retrying.
+8. **Quote pauses:** once the fail-safe exists, a retry waits out a Quote pause instead of
+   rewinding.
+
+**Hedge-first changes the shape of a partial entry** (the plan's §2):
+- stage 1 can leave one bought leg, a long option;
+- stage 2 can leave both buys and at most one sell, a spread and a long option.
+
+Both are bounded. A synthetic future, the 2026-09-25 loss, can no longer form.
 
 ## 7. Edge cases the build must cover
 

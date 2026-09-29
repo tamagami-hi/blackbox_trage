@@ -91,7 +91,6 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
     - `POST /api/execution/{intent}/exit` closes **one open box** as a forced `MANUAL` exit that
       skips the minimum hold and never goes to market; the operator confirms it twice on the page;
     - the execution book keeps the **newest** eight boxes, not the oldest.
-  - **The partial-entry loss fail-safe is open:** seven decisions, plan §0a row 37.
   - **REST pacing and refusals were rebuilt** after Dhan's quote answered 429 five times (report in
     `docs/reports/2026-09-28/`; built in §6u and §6x, briefs in `docs/completed/pacing/`):
     - every Dhan category is paced against its own per-second total; quotes go at most one per
@@ -101,15 +100,19 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
     - a box refused on price waits for its legs to move; one refused by a 429 waits out the pause;
       one refused on exact margin is held until headroom covers it; an entry whose exact margin
       cannot be measured is held, never sent on the estimate (row 49);
-    - still open: rows 41–44 and 46–48.
-  - **Margin checks and the selector's minimum interval are planned, not decided**
-    (`docs/plans/next/margin-checks-and-selector-interval-plan.md`, handoff §6v):
-    - the per-entry exact check stays unless the operator decides otherwise (row 47, recommended);
-    - measuring it alongside the quote (row 48) and closing the estimate's gap (row 42) are
-      proposed;
-    - the selector's minimum from Margin Sense's cover time (row 43) is designed at 18 calls a
-      second, and conflicts with the 60 s maximum;
-    - the active profile's margin pad is 100, which is no allowance.
+    - row 46 stays open; rows 41–44, 47 and 48 were answered on 2026-09-29.
+  - **Planned (decided on 2026-09-29, none of it built):** `docs/plans/next/`, handoff §6y.
+    - **Hedge-first entries:** both buys confirmed filled before either sell, so a legged box
+      can never hold a synthetic future. The partial-entry fail-safe is decided with it.
+    - **Exits to the entry's standard:** a Dhan pre-quote at 70% of the minimum hold, limit
+      orders only (index drains still send MARKET today), buy-backs before sells, and a partial
+      exit completed hedge-first.
+    - **Open boxes tracked** on the feed, a 20-level depth websocket, and every quote call.
+    - **Margin Sense takes 16 of 20** Non-trading calls, and the selector's minimum comes from
+      the boxes a re-centre adds.
+    - **Also decided:** the broker-update bypass, closing a late fill at once, an alert on a dead
+      unwind, and housekeeping.
+    - **Open:** §0a rows 48 and 50–54. The build order is the hedge-first plan's §9.
   - `docs/` is sorted by status; `README.md` became the short rulebook, and its operating
     detail moved to `docs/manual/`.
 - **Servers:**

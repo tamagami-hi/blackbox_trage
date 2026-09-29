@@ -1,7 +1,7 @@
 # Margin checks, Margin Sense's share and the selector's minimum interval — plan, 2026-09-28
 
-**Status: open.** This records the operator's proposals of 2026-09-28, what the code does today,
-the analysis, and the decisions still to make (§7). Plan §0a rows 42, 43, 47 and 48. **None of it
+**Status: decided by the operator on 2026-09-29 (§7a), not built.** This records the operator's
+proposals of 2026-09-28, what the code does today, the analysis, and the decisions (§7). Plan §0a rows 42, 43, 47 and 48. **None of it
 is in the REST pacing brief**
 ([completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md](../../completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md)),
 whose parts A to E were built the same day (handoff §6u). Once decided, this becomes a brief of
@@ -206,3 +206,26 @@ What remains:
    re-centre adds? And raise the 60 s maximum, or narrow the band?
 6. **Enforce the minimum when running**, shown in Trade Controls? Recommended, because it cannot
    be checked when saving.
+
+## 7a. The operator's answers, 2026-09-29
+
+1. **Keep the exact check:** yes (row 47).
+2. **Proposal F, the exact margin alongside the quote:** yes (row 48).
+   - The pad stays at 100, so nothing absorbs the buy legs' premium difference.
+   - Proposed: re-measure whenever the quoted buy limits raise the premium over the feed's. How it
+     is covered is still to confirm with the operator.
+3. **Row 42:** first record Margin Sense's estimate and its age beside every exact figure. The pad
+   option stays, and stays at 100 (none) for now.
+4. **Margin Sense's share: 16 of the 20** calls a second, with 3 reserved for exact margins, fund
+   reads and login, and 1 left free. This is read from "keep it 16, and keep 1 free space"; §0a row
+   54 confirms the reading. It supersedes the 18 of the first answer.
+   - A batch is up to 16 single-box calls. The next batch starts no sooner than 1.1 s after the
+     last began.
+5. **What sets the minimum: only the boxes a re-centre adds.**
+   - Boxes still in the band keep their figures and are re-measured on `refresh_seconds`.
+   - The minimum is ⌈added boxes ÷ 16⌉ × 1.1 s.
+   - The 60 s maximum is unchanged.
+6. **Enforce the minimum when running,** shown beside the setting in Trade Controls: yes.
+
+Build order: step 4 of
+[hedge-first-entries-exits-and-open-box-tracking-plan.md](hedge-first-entries-exits-and-open-box-tracking-plan.md) §9.
