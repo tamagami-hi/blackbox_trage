@@ -42,7 +42,8 @@ This has not been measured. Phase B measures it before and after.
 ## 2. Published, and read by nobody
 
 Checked on 2026-09-29: neither the console (`ui/src`, excluding type files) nor any view the server
-builds from them (the engine report's nodes, the stream frame) reads these 37 fields. Tests may.
+builds from them (the engine report's nodes, the stream frame) reads these 36 fields. Tests may. (`StalenessView.oldest_at_ms`, listed here at first, is never
+published: it is `skip_serializing` and the basis of the age shown. Corrected 2026-09-29.)
 They also fall foul of README rule 13 ("wire every field to a real reader").
 
 | view | fields no one reads |
@@ -52,7 +53,7 @@ They also fall foul of README rule 13 ("wire every field to a real reader").
 | `BoxMarkView` | `closing_credit`, `exit_charge_estimate`, `profit_target`, `convergence_threshold`, `minimum_exit_net` |
 | `MarketDataView` | `depth_unordered`, `negative_quantity`, `deep_packets` |
 | `CollectorView` | `projections`, `projected_at_ms` |
-| others | `ProposalView.exit_charge_estimate`, `StalenessView.oldest_at_ms` |
+| others | `ProposalView.exit_charge_estimate` |
 
 Also unread by the console, but read by the engine report's cards: `watcher.evaluations`,
 `last_sequence`, `last_scan_us`, `margin_keys`, `margin_measured`, `margin_stale`, `margin_failed`,
@@ -90,15 +91,14 @@ The fields the console reads fall into these groups. They are also the redesign'
    - shown only when it is not zero (decoder faults, unrouted packets, unordered books);
    - so it costs nothing while all is well, and speaks when something is wrong.
 3. **A percentile or a formatted string is never computed on the trading path.**
-4. **Of the 37 fields no one reads (§2):**
-   - **drop 25:**
+4. **Of the 36 fields no one reads (§2):**
+   - **drop 24:**
      - the 11 capture statistics, with the p50 sort behind them;
      - `unpriced_underlyings` and `excluded_strikes`;
      - the watcher's `coalesced`, `heartbeats`, `newest_update_age_us`, `exit_signals`,
        `skipped_stopped`, `entries_drained` and `committed_reservations`;
      - the collector's `projections` and `projected_at_ms`;
      - `exit_charge_estimate` on proposals and on marks;
-     - `oldest_at_ms`;
    - **surface 12** that do inform a decision:
      - `held_overnight`, `expiring_open` and `entries_after_close_by`, for the day's close;
      - `margin_unmeasured` and `margin_oldest_ms`, for Margin Sense;
