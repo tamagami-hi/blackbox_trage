@@ -224,7 +224,7 @@ impl SnapshotPublisher {
         self.held_back = false;
 
         let mut buffer = self.pool.take();
-        market.capture_into(&mut buffer, now_us);
+        market.capture_into(&mut buffer, now_us, Instant::now());
         buffer.stats.capture_us = elapsed_us(since).saturating_sub(now_us);
 
         self.captures += 1;

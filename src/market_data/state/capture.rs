@@ -8,7 +8,12 @@ use crate::market_data::snapshot::{
 };
 
 impl MarketState {
-    pub(crate) fn capture_into(&mut self, buffer: &mut EvaluationSnapshot, now_us: u64) {
+    pub(crate) fn capture_into(
+        &mut self,
+        buffer: &mut EvaluationSnapshot,
+        now_us: u64,
+        now: std::time::Instant,
+    ) {
         let written_at = buffer.sequence;
         let latest = written_at == self.sequence;
         self.sequence += 1;
@@ -26,7 +31,7 @@ impl MarketState {
             self.write_since(buffer, written_at)
         };
 
-        self.write_deep(buffer);
+        self.write_deep(buffer, now);
         buffer.sequence = self.sequence;
         buffer.generation = self.generation;
         buffer.universe_version = self.universe_version;

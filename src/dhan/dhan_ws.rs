@@ -4,10 +4,10 @@ use std::time::{Duration, Instant};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::json;
 use tokio::runtime::Handle;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::watch;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
-use super::depth_packets::DeepFrame;
+use super::depth_waiting::Waiting;
 use super::depth_ws::LiveSlots;
 use super::feed_packets::decode_frame;
 use super::instruments::segments::ExchangeSegment;
@@ -50,7 +50,7 @@ pub(crate) struct Connection<'parts> {
     pub(crate) watchlist: &'parts watch::Sender<Arc<Vec<Subscription>>>,
     pub(crate) depth_sockets: &'parts watch::Receiver<usize>,
     pub(crate) deep_live: &'parts mut watch::Receiver<LiveSlots>,
-    pub(crate) deep_frames: &'parts mut mpsc::Receiver<DeepFrame>,
+    pub(crate) waiting: &'parts Arc<Waiting>,
 }
 
 pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut MarketState) -> Ended {
@@ -64,7 +64,7 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
         watchlist,
         depth_sockets,
         deep_live,
-        deep_frames,
+        waiting,
     } = parts;
     let ws_url = format!(
         "{DHAN_WEBSOCKET_URL}?version=2&token={access_token}&clientId={client_id}&authType=2"
@@ -182,8 +182,8 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
                 }
                 continue;
             }
-            Some(frame) = deep_frames.recv() => {
-                market.apply_deep(&frame, elapsed_us(since));
+            () = waiting.ready() => {
+                market.apply_deep(waiting.take());
                 if publisher.capture(market, since) {
                     state.feed_snapshot(publisher.stats());
                 }

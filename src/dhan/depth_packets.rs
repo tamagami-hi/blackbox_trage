@@ -21,7 +21,7 @@ const CODE_ASK: u8 = 51;
 const REQUEST_SUBSCRIBE: u16 = 23;
 const REQUEST_UNSUBSCRIBE: u16 = 24;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) enum DeepSide {
     Bid,
     Ask,

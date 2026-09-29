@@ -278,6 +278,7 @@ export function marketData(
     deep_unrouted: 0,
     deep_malformed: 0,
     deep_unordered: 0,
+    deep_superseded: 0,
     deep_books: 0,
     ...overrides,
   };
@@ -291,7 +292,6 @@ export function depthFeed(overrides: Partial<DepthFeedView> = {}): DepthFeedView
     placed: 0,
     frames: 0,
     bytes: 0,
-    frames_dropped: 0,
     shed: 0,
     last_shed_code: null,
     last_text: null,

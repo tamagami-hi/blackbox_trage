@@ -382,7 +382,7 @@ fn with_deep_books(
             asks: ladder(touch.ask.price_units, tick),
             live: true,
             revision: 1,
-            observed_us: Some(snapshot.captured_us),
+            age_us: Some(0),
         });
     }
 }

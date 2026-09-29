@@ -7,8 +7,9 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
-use super::depth_packets::{DeepFrame, decode_deep_frame, subscribe_request, unsubscribe_request};
+use super::depth_packets::{decode_deep_frame, subscribe_request, unsubscribe_request};
 use super::depth_slots::{MAX_DEPTH_CONNECTIONS, Slots, changes, open_legs, plan_slots};
+use super::depth_waiting::Waiting;
 use super::instruments::subscription::Subscription;
 use super::sockets::{Admission, Socket};
 use crate::box_arbitrage::execution::orders::Exposure;
@@ -46,7 +47,7 @@ pub(crate) struct DepthPool {
     pub(crate) watchlist: watch::Receiver<Arc<Vec<Subscription>>>,
     pub(crate) sockets_in_force: Arc<watch::Sender<usize>>,
     pub(crate) live: Arc<watch::Sender<LiveSlots>>,
-    pub(crate) frames: mpsc::Sender<DeepFrame>,
+    pub(crate) waiting: Arc<Waiting>,
     pub(crate) state: EngineState,
 }
 
@@ -57,7 +58,7 @@ pub(crate) async fn run(pool: DepthPool) {
         mut watchlist,
         sockets_in_force,
         live,
-        frames,
+        waiting,
         state,
     } = pool;
     let mut links = JoinSet::new();
@@ -70,7 +71,7 @@ pub(crate) async fn run(pool: DepthPool) {
             slot,
             url: url.clone(),
             desired,
-            frames: frames.clone(),
+            waiting: Arc::clone(&waiting),
             reports: report_tx.clone(),
             state: state.clone(),
         }));
@@ -156,7 +157,7 @@ struct Link {
     slot: usize,
     url: String,
     desired: watch::Receiver<BTreeSet<Subscription>>,
-    frames: mpsc::Sender<DeepFrame>,
+    waiting: Arc<Waiting>,
     reports: mpsc::Sender<Report>,
     state: EngineState,
 }
@@ -279,12 +280,7 @@ async fn session(link: &mut Link) -> Ended {
                     if let Some(code) = frame.disconnect {
                         return Ended::Refused(code);
                     }
-                    if let Err(refused) = link.frames.try_send(frame) {
-                        match refused {
-                            mpsc::error::TrySendError::Full(_) => link.state.depth_frame_dropped(),
-                            mpsc::error::TrySendError::Closed(_) => return Ended::Gone,
-                        }
-                    }
+                    link.waiting.offer(frame, std::time::Instant::now());
                 }
                 Some(Ok(Message::Ping(data))) => {
                     if let Err(error) = socket.send(Message::Pong(data)).await {

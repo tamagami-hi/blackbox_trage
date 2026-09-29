@@ -47,6 +47,7 @@ pub(crate) struct Coverage {
     pub(crate) deep_unrouted: u64,
     pub(crate) deep_malformed: u64,
     pub(crate) deep_unordered: u64,
+    pub(crate) deep_superseded: u64,
     pub(crate) deep_books: usize,
 }
 

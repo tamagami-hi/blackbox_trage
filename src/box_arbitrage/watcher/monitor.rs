@@ -147,8 +147,8 @@ struct Read {
 
 fn deep_age_us(snapshot: &EvaluationSnapshot, legs: [usize; BOX_LEGS]) -> Option<u64> {
     legs.iter().try_fold(0, |oldest: u64, at| {
-        let observed = snapshot.deep_book(*at).and_then(|deep| deep.observed_us)?;
-        Some(oldest.max(snapshot.captured_us.saturating_sub(observed)))
+        let age = snapshot.deep_book(*at).and_then(|deep| deep.age_us)?;
+        Some(oldest.max(age))
     })
 }
 

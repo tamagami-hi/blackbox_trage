@@ -138,7 +138,7 @@ pub(super) async fn cycle(
             watchlist: parts.watchlist,
             depth_sockets: parts.depth_sockets,
             deep_live: parts.deep_live,
-            deep_frames: parts.deep_frames,
+            waiting: parts.waiting,
         },
         market,
     )

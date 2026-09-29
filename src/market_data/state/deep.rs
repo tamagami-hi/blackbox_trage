@@ -1,27 +1,24 @@
 use std::collections::BTreeSet;
+use std::time::Instant;
 
 use super::MarketState;
-use crate::dhan::depth_packets::DeepFrame;
+use crate::dhan::depth_waiting::Taken;
 use crate::dhan::instruments::segments::ExchangeSegment;
-use crate::market_data::contract::Stamp;
 use crate::market_data::deep::{DeepBook, DeepQuote};
 use crate::market_data::routing::{Location, Route};
 use crate::market_data::snapshot::EvaluationSnapshot;
 
 impl MarketState {
-    pub(crate) fn apply_deep(&mut self, frame: &DeepFrame, now_us: u64) -> usize {
-        self.coverage.deep_malformed += frame.malformed + frame.length_mismatch;
-        self.coverage.deep_unordered += frame.unordered;
-        self.coverage.deep_unrouted += frame.unknown_segment + frame.unsupported;
-        let stamp = Stamp {
-            monotonic_us: now_us,
-            generation: self.generation,
-        };
+    pub(crate) fn apply_deep(&mut self, taken: Taken) -> usize {
+        self.coverage.deep_malformed += taken.counts.malformed;
+        self.coverage.deep_unordered += taken.counts.unordered;
+        self.coverage.deep_unrouted += taken.counts.unrouted;
+        self.coverage.deep_superseded += taken.superseded;
         let mut routed = 0;
-        for packet in &frame.packets {
+        for (sided, arrived) in taken.packets {
             self.coverage.deep_packets += 1;
             let watched = self
-                .flat_of(packet.segment, packet.security_id)
+                .flat_of(sided.segment, sided.security_id)
                 .filter(|flat| self.deep_watched.contains(flat));
             let Some(flat) = watched else {
                 self.coverage.deep_unrouted += 1;
@@ -31,9 +28,9 @@ impl MarketState {
                 .deep
                 .get(&flat)
                 .copied()
-                .unwrap_or_else(|| DeepBook::empty(packet.security_id));
+                .unwrap_or_else(|| DeepBook::empty(sided.security_id));
             self.deep
-                .insert(flat, book.updated(packet.side, packet.levels, stamp));
+                .insert(flat, book.updated(sided.side, arrived.levels, arrived.at));
             routed += 1;
         }
         self.coverage.deep_routed += routed as u64;
@@ -61,19 +58,17 @@ impl MarketState {
         }
     }
 
-    pub(super) fn write_deep(&self, buffer: &mut EvaluationSnapshot) {
+    pub(super) fn write_deep(&self, buffer: &mut EvaluationSnapshot, now: Instant) {
         buffer.deep.clear();
         for (flat, book) in &self.deep {
-            let bid = book.bid_at.observed_at(self.generation);
-            let ask = book.ask_at.observed_at(self.generation);
             buffer.deep.push(DeepQuote {
                 at: *flat,
                 security_id: book.security_id,
                 bids: book.bids,
                 asks: book.asks,
-                live: bid.is_some() && ask.is_some(),
+                live: book.bid_at.is_some() && book.ask_at.is_some(),
                 revision: book.revision,
-                observed_us: bid.zip(ask).map(|(bid, ask)| bid.min(ask)),
+                age_us: book.age_us(now),
             });
         }
     }

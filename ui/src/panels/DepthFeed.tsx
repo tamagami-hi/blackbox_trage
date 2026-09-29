@@ -67,12 +67,7 @@ export const DepthFeed = memo(function DepthFeed() {
                 ? "none"
                 : `${formatInteger(depth.shed)} after code ${depth.last_shed_code ?? "?"}`,
             ],
-            [
-              "packets dropped",
-              depth.frames_dropped === 0
-                ? "none: every packet reached the book"
-                : `${formatInteger(depth.frames_dropped)} while the main feed was reconnecting`,
-            ],
+
           ]}
         />
       </Group>
@@ -84,6 +79,12 @@ export const DepthFeed = memo(function DepthFeed() {
             ["routed", formatInteger(market.deep_routed)],
             ["for nothing watched", formatInteger(market.deep_unrouted)],
             ["malformed", formatInteger(market.deep_malformed)],
+            [
+              "superseded waiting",
+              market.deep_superseded === 0
+                ? "none: no packet was replaced before the book read it"
+                : `${formatInteger(market.deep_superseded)} replaced by a newer side of the same book`,
+            ],
             ["out of price order", formatInteger(market.deep_unordered)],
           ]}
         />

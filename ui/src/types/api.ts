@@ -79,6 +79,7 @@ export interface MarketDataView {
   deep_unrouted: number;
   deep_malformed: number;
   deep_unordered: number;
+  deep_superseded: number;
   deep_books: number;
 }
 
@@ -97,7 +98,6 @@ export interface DepthFeedView {
   placed: number;
   frames: number;
   bytes: number;
-  frames_dropped: number;
   shed: number;
   last_shed_code: number | null;
   last_text: string | null;

@@ -34,7 +34,7 @@ fn with_twenty_levels(snapshot: &mut EvaluationSnapshot, ask_shift_units: i64) {
                 asks: ladder(touch.ask.price_units.map(|ask| ask + ask_shift_units), tick),
                 live: true,
                 revision: 1,
-                observed_us: Some(snapshot.captured_us),
+                age_us: Some(0),
             }
         })
         .collect();

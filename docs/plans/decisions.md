@@ -326,4 +326,4 @@ Do not "fix" these.
 - `averageTradedPrice` is a decimal, whatever Dhan's table says; `availabelBalance` is Dhan's own
   spelling.
 - Dhan's depth packet header carries a sequence number Dhan labels "to be ignored".
-- The 20-level book is live only when both its sides arrived in the current feed generation.
+- The 20-level book is live when both its sides have arrived on its **own depth socket's** connection, not in the main feed's generation (FEED-14, `4de65ec`, V1). A main-feed recovery leaves it live; its own socket's reconnect drops it until both sides arrive again.

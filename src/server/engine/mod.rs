@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use tokio::runtime::Handle;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::watch;
 
 use self::cycle::{Universe, cycle};
 use self::maintenance::{drain_day, ensure_schema};
@@ -29,7 +29,7 @@ use crate::box_arbitrage::execution::venue::Venue;
 use crate::box_arbitrage::margin::exact::{self, ExactStage};
 use crate::box_arbitrage::universe::Catalog;
 use crate::control::Switch;
-use crate::dhan::depth_packets::DeepFrame;
+use crate::dhan::depth_waiting::Waiting;
 use crate::dhan::depth_ws::LiveSlots;
 use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::dhan::instruments::subscription::Subscription;
@@ -46,7 +46,6 @@ pub(crate) use crate::box_arbitrage::universe::load::load_universe;
 const RETRY_MIN: Duration = Duration::from_secs(5);
 const RETRY_MAX: Duration = Duration::from_secs(300);
 const DISCONNECTS_BEFORE_ALERT: u64 = 5;
-const DEPTH_FRAMES: usize = 256;
 
 pub(super) struct Attached<'held> {
     pub(super) pacer: &'held Pacer,
@@ -54,7 +53,7 @@ pub(super) struct Attached<'held> {
     pub(super) watchlist: &'held watch::Sender<Arc<Vec<Subscription>>>,
     pub(super) depth_sockets: &'held watch::Receiver<usize>,
     pub(super) deep_live: &'held mut watch::Receiver<LiveSlots>,
-    pub(super) deep_frames: &'held mut mpsc::Receiver<DeepFrame>,
+    pub(super) waiting: &'held Arc<Waiting>,
 }
 
 pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -> Result<()> {
@@ -75,7 +74,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
     let depth_sockets = sockets_in_force.subscribe();
     let live_slots = Arc::new(watch::Sender::new(LiveSlots::default()));
     let mut deep_live = live_slots.subscribe();
-    let (frames, mut deep_frames) = mpsc::channel(DEPTH_FRAMES);
+    let waiting = Arc::new(Waiting::default());
     drop(tokio::spawn(depth_feed::run(
         engine.clone(),
         engine.sessions(),
@@ -83,7 +82,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
             watchlist: watched,
             sockets_in_force,
             live: live_slots,
-            frames,
+            waiting: Arc::clone(&waiting),
         },
     )));
 
@@ -126,7 +125,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
                 watchlist: &watchlist,
                 depth_sockets: &depth_sockets,
                 deep_live: &mut deep_live,
-                deep_frames: &mut deep_frames,
+                waiting: &waiting,
             };
             let universe = Universe {
                 loaded_for: &mut loaded_for,

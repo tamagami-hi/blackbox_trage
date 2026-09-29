@@ -22,11 +22,18 @@ function showBudget(sockets: Partial<SocketBudgetView>) {
   render(<DepthFeed />);
 }
 
-function show(depth: Partial<DepthFeedView>, books = 0) {
+function show(
+  depth: Partial<DepthFeedView>,
+  books = 0,
+  market: Parameters<typeof marketData>[0] = {},
+) {
   act(() => {
     useEngine.setState({
       snapshot: snapshot({
-        feed: feed({ depth: depthFeed(depth), market_data: marketData({ deep_books: books }) }),
+        feed: feed({
+          depth: depthFeed(depth),
+          market_data: marketData({ deep_books: books, ...market }),
+        }),
       }),
     });
   });
@@ -68,16 +75,20 @@ describe("the 20-level depth panel", () => {
     expect(valueOf("open")).toBe("1 of 2 allowed (3 at most)");
   });
 
-  it("says nothing was dropped while the pool outlived the main feed", () => {
+  it("says nothing was superseded while the pool outlived the main feed", () => {
     show({ connections: openOne, wanted: 32 });
 
-    expect(valueOf("packets dropped")).toBe("none: every packet reached the book");
+    expect(valueOf("superseded waiting")).toBe(
+      "none: no packet was replaced before the book read it",
+    );
   });
 
-  it("counts the packets dropped while nothing was draining the book", () => {
-    show({ connections: openOne, wanted: 32, frames_dropped: 214 });
+  it("counts the sides superseded while the frame loop was away", () => {
+    show({ connections: openOne, wanted: 32 }, 0, { deep_superseded: 214 });
 
-    expect(valueOf("packets dropped")).toBe("214 while the main feed was reconnecting");
+    expect(valueOf("superseded waiting")).toBe(
+      "214 replaced by a newer side of the same book",
+    );
   });
 
   it("reads as given up when no depth connection is allowed any more", () => {

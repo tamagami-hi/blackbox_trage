@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use tokio::sync::{mpsc, watch};
+use tokio::sync::watch;
 
 use super::session::Session;
-use crate::dhan::depth_packets::DeepFrame;
+use crate::dhan::depth_waiting::Waiting;
 use crate::dhan::depth_ws::{self, DepthPool, LiveSlots};
 use crate::dhan::instruments::subscription::Subscription;
 use crate::server::state::{EngineState, EventKind};
@@ -12,7 +12,7 @@ pub(crate) struct Channels {
     pub(crate) watchlist: watch::Receiver<Arc<Vec<Subscription>>>,
     pub(crate) sockets_in_force: Arc<watch::Sender<usize>>,
     pub(crate) live: Arc<watch::Sender<LiveSlots>>,
-    pub(crate) frames: mpsc::Sender<DeepFrame>,
+    pub(crate) waiting: Arc<Waiting>,
 }
 
 pub(crate) async fn run(
@@ -34,7 +34,7 @@ pub(crate) async fn run(
             watchlist: channels.watchlist.clone(),
             sockets_in_force: Arc::clone(&channels.sockets_in_force),
             live: Arc::clone(&channels.live),
-            frames: channels.frames.clone(),
+            waiting: Arc::clone(&channels.waiting),
             state: engine.clone(),
         });
         tokio::pin!(pooling);

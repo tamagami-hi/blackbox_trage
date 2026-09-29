@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use futures_util::StreamExt;
 use tokio::net::TcpListener;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::watch;
 use tokio_tungstenite::accept_async;
 use tokio_tungstenite::tungstenite::Message;
 
@@ -48,7 +48,7 @@ async fn the_depth_sockets_outlive_the_main_feeds_connection_and_follow_only_a_n
     let sockets_in_force = Arc::new(watch::Sender::new(0));
     let live = Arc::new(watch::Sender::new(LiveSlots::default()));
     let mut live_seen = live.subscribe();
-    let (frames, _received) = mpsc::channel(8);
+    let waiting = Arc::new(crate::dhan::depth_waiting::Waiting::default());
     let task = tokio::spawn(run(
         engine.clone(),
         engine.sessions(),
@@ -56,7 +56,7 @@ async fn the_depth_sockets_outlive_the_main_feeds_connection_and_follow_only_a_n
             watchlist,
             sockets_in_force,
             live: Arc::clone(&live),
-            frames,
+            waiting: Arc::clone(&waiting),
         },
     ));
 

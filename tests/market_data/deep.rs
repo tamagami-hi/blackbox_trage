@@ -9,16 +9,15 @@ fn levels(from_units: i64, step_units: i64) -> DeepLevels {
     })
 }
 
-const STAMP: Stamp = Stamp {
-    monotonic_us: 1_000,
-    generation: 1,
-};
+fn arrived() -> Instant {
+    Instant::now()
+}
 
 #[test]
 fn a_bid_update_replaces_the_bids_and_leaves_the_asks_untouched() {
-    let asked = DeepBook::empty(7).updated(DeepSide::Ask, levels(500_000, 5_000), STAMP);
+    let asked = DeepBook::empty(7).updated(DeepSide::Ask, levels(500_000, 5_000), arrived());
 
-    let both = asked.updated(DeepSide::Bid, levels(495_000, -5_000), STAMP);
+    let both = asked.updated(DeepSide::Bid, levels(495_000, -5_000), arrived());
 
     assert_eq!(
         both.asks, asked.asks,
@@ -26,17 +25,17 @@ fn a_bid_update_replaces_the_bids_and_leaves_the_asks_untouched() {
     );
     assert_eq!(both.bids[0].price_units, Some(495_000));
     assert_eq!(both.bids[DEEP_LEVELS - 1].price_units, Some(400_000));
-    assert!(both.bid_at.is_live(1) && both.ask_at.is_live(1));
+    assert!(both.bid_at.is_some() && both.ask_at.is_some());
     assert_eq!(both.revision, 2);
 }
 
 #[test]
 fn a_book_with_one_side_received_is_half_known_not_live() {
-    let book = DeepBook::empty(7).updated(DeepSide::Bid, levels(495_000, -5_000), STAMP);
+    let book = DeepBook::empty(7).updated(DeepSide::Bid, levels(495_000, -5_000), arrived());
 
-    assert!(book.bid_at.is_live(1));
+    assert!(book.bid_at.is_some());
     assert!(
-        !book.ask_at.ever_received(),
+        book.ask_at.is_none(),
         "the ask side never arrived, so it must not read as known"
     );
 }
