@@ -72,11 +72,11 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | FEED-4 | **Boxes near the gate go on the depth feed before they qualify.** Rank: open, then qualifying, then near by share; a box lingers `near_linger_ms`; capacity follows the depth sockets in force. | `a9ce7c5`, `c607b36` | in force; FEED-7 changes what "in force" means |
 | FEED-5 | **No blue/green depth sockets.** A subscription change on an open socket leaves the other contracts streaming. | row 62 | decided (rejected) |
 | FEED-6 | **Contracts stay on their socket;** a list change is a subscribe or unsubscribe message on the open socket. | `43696c2` | in force |
-| FEED-7 | **The websocket budget is Dhan's five, all counted.** The main feed stays connected; while live trading is on, so does the order-update socket (UPD-3). **The depth sockets are dynamic:** two are the base (50 contracts each, 25 boxes); a third opens when the boxes wanting the depth feed reach 96 contracts (24 boxes), counted before any cap, and closes once it has emptied, as its boxes close or fall off the list. So four sockets is the usual count and five the most. Never a sixth. A socket lost without a clean close counts for 40 s: a depth socket waits that window out; the main feed and the order-update socket never wait, and close a depth socket first. | rows 63, 71; operator 2026-09-29 | **half built** (`c607b36` counts three fixed depth slots); the rest is step 1 |
+| FEED-7 | **The websocket budget is Dhan's five, all counted, and never a sixth.** **Fixed:** the main feed and two base depth sockets; while live is on, also the order-update socket. So live holds four fixed and paper three. **Dynamic:** the depth pool grows into the free slots on demand, up to three depth sockets in live and four in paper. The next depth socket opens when the boxes wanting the depth feed, counted before any cap, come within one box of what the open ones carry: 96 of 100 contracts for the third (the operator's 24 boxes), 146 of 150 for the fourth. A dynamic socket closes once it has emptied. **Giving way:** the main feed and, in live, the order-update socket never give way. When one of them must open or reopen and the five are in use, the depth pool gives up a socket first (dynamic ones before the base two), and its open legs fail over. When live turns on in paper with four depth sockets open, the pool shrinks to three before the order-update socket opens. A socket lost without a clean close counts for 40 s. A depth socket waits that window out; if nothing is left to give way, the main feed waits it out too, 40 s at most (row 70). | rows 63, 70, 71; operator 2026-09-29 | **half built** (`c607b36` counts three fixed depth slots); the rest is step 1 |
 | FEED-8 | **Any 805 gives up one depth socket for the session,** because Dhan drops the first socket, which is the main feed. | `43696c2` | in force |
 | FEED-9 | **Failover:** a dropped depth socket's open-box legs move to a live socket at once. | row 62 | decided, not built: [sockets plan](next/twenty-level-sockets-metrics-and-trust-plan.md) §3.2; step 1b |
-| FEED-10 | **The two base depth sockets are warm:** they open with the main feed and stay open when empty. The third opens and closes on demand (FEED-7). | row 62; operator 2026-09-29 | decided, not built: sockets plan §3.1; moved to step 1 with FEED-7 |
-| FEED-11 | **A `--depth-probe`,** run by the operator with the engine stopped, answers rows 58 and 66. | row 66 | decided, not built: sockets plan §7; step 1c |
+| FEED-10 | **The two base depth sockets are warm:** they open with the main feed and stay open when empty. The dynamic ones open and close on demand (FEED-7). | row 62; operator 2026-09-29 | decided, not built: sockets plan §3.1; moved to step 1 with FEED-7 |
+| FEED-11 | **A `--depth-probe`,** run by the operator with the engine stopped, answers rows 58 and 66. **It stops at the first 805 and opens nothing after it,** because Dhan describes 805 as "Too many requests or connections. Further requests may result in the user being blocked." | row 66; build, 2026-09-29 | decided, not built: sockets plan §7; step 1 |
 | FEED-12 | **Two metrics on Trade Controls:** is the depth feed real time against the main feed, and does it agree with Dhan's quote. | row 64 | decided, not built: sockets plan §4, §5; step 4 |
 | FEED-13 | **The depth feed gets latency and health figures like the main feed's** (frames, silence, reconnects, updates a second, gaps). | operator 2026-09-29 | decided, plan to be written; step 4 (row 71) |
 
@@ -249,7 +249,7 @@ Stated by the operator. They live in the profile, with no code default; an agent
 | exit depth cover | 2 | when EXT-7 is built |
 | entry stop, close-by | 15:10, 15:20 | the entry stop once CLK-3 is built; until then a close-by of 15:10 |
 | margin pad | 100 (none) | row 42 |
-| depth sockets | two as the base, a third at 24 boxes | FEED-7 |
+| depth sockets | two fixed; the pool grows into the free slots, the third at 24 boxes; at most three in live, four in paper | FEED-7 |
 | duplication | multiple per underlying, once EVAL-12 is built | today `highest_expected_net` |
 | aggressive ticks | 0 | ORD-3 |
 | retry attempts | at most 10 | ENT-6 |
@@ -297,7 +297,8 @@ Decisions that no longer stand, with what replaced them. Kept so a stale reading
 | pinning runtimes to cores | priority (RT-1) | 2026-09-29, `9d2b206` |
 | blue/green depth sockets | warm, sticky sockets with failover (FEED-5, FEED-9, FEED-10) | 2026-09-29 |
 | two depth sockets during live trading | the budget of five (FEED-7) | 2026-09-29 |
-| three depth sockets, always | two as the base, a third on demand (FEED-7) | 2026-09-29 |
+| three depth sockets, always | two fixed, the rest dynamic within the free slots (FEED-7) | 2026-09-29 |
+| reconnect the main feed anyway after 2 s if a depth socket will not confirm its close | never a sixth; the depth pool gives way, else the feed waits the window (row 70) | 2026-09-29 |
 | warm sockets in step 4 | the base two warm, in step 1 (FEED-10) | 2026-09-29 |
 | a 15:00 close | 15:10 entry stop, 15:20 close (CLK-3) | 2026-09-29 |
 

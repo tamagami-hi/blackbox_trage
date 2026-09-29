@@ -125,7 +125,12 @@ Decisions only; recorded in [decisions.md](decisions.md), where each row now rea
 
   Plan: [next/multiple-boxes-per-underlying-plan.md](next/multiple-boxes-per-underlying-plan.md);
   step 2. **Row 73 is new:** two boxes sharing a leg double-count its book.
-- **Row 70 is still open;** the step 1 handover assumes the recommended yes.
+- **Row 70, answered later the same day:** never a sixth. The operator settled the budget: fixed
+  are the main feed and two base depth sockets, plus the order-update socket while live; the depth
+  pool grows into the free slots (at most three depth sockets live, four in paper). The dynamic
+  sockets give way before anything fixed; if nothing can give way, the main feed waits out the 40 s
+  window. Dhan describes 805 as "Too many requests or connections. Further requests may result in
+  the user being blocked", so the depth probe stops at its first 805.
 - **Later the same day:**
   - Row 73 was answered: boxes sharing a strike are independent, and both may trade.
   - EVAL-12 gained a rule: a proposed pair leaves the watcher's entry evaluation until the

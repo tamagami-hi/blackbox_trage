@@ -77,8 +77,10 @@ add the row for the task:
   - **the websocket budget, first half** (`c607b36`): Dhan's five counted in one place. Review
     findings R1–R6 are open (handoff §6ae).
 - **Building now:** step 1 of the build order (decisions §20): the review fixes, **dynamic depth
-  sockets** (two warm as the base, a third on demand at 24 boxes), the order-update socket always
-  on while live, the close-first reconnect, failover and the depth probe.
+  sockets** (two warm as the base, more on demand from 24 boxes), the order-update socket always
+  on while live, the close-first reconnect, failover and the depth probe. The budget: main feed
+  and two depth sockets fixed, the order-update socket fixed while live, the depth pool growing
+  into the free slots; never a sixth, because Dhan warns that 805s may block the account.
 - **Decided, not built** (decisions.md, with the plans in `docs/plans/next/`):
   - hedge-first entries with the partial-entry fail-safe;
   - exits to the entry's standard and the exit's own depth rule (cover 2);
@@ -97,7 +99,7 @@ add the row for the task:
     deployed, and the operator deploys nothing more until the pre-deploy audit (AUD-1).
   - `algo_engine_2` is not configured.
   - Check a server's version with `docker ps` or its `engine-version.json`; do not assume it.
-- **Open:** the plan's §0a (row 70 is the newest) and the handoff's §10.
+- **Open:** the plan's §0a and the handoff's §10.
 
 ## Rules at a glance (`README.md` governs, by number)
 
