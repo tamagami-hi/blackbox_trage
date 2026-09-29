@@ -9,7 +9,7 @@ use super::config::WatcherConfig;
 use super::cycle::run;
 use super::dispatch::Dispatch;
 use super::scheduler::Watcher;
-use super::watchlist::Watchlist;
+use super::watchlist::{Watchlist, watched_boxes};
 use crate::box_arbitrage::execution::orders::Exposure;
 use crate::box_arbitrage::margin::budget::Ledgers;
 use crate::box_arbitrage::margin::funds::{self, FundReader, FundState};
@@ -22,6 +22,7 @@ use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::dhan::instruments::subscription::Subscription;
 use crate::dhan::order_stream::{self, Endpoint};
 use crate::dhan::pacing::Pacer;
+use crate::dhan::sockets::Socket;
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::server::engine::ExecutionChannels;
 use crate::server::state::{EngineState, EventKind, now_millis};
@@ -35,6 +36,7 @@ pub(crate) struct Launch<'parts> {
     pub(crate) channels: &'parts ExecutionChannels,
     pub(crate) snapshots: &'parts watch::Receiver<Arc<EvaluationSnapshot>>,
     pub(crate) watchlist: &'parts watch::Sender<Arc<Vec<Subscription>>>,
+    pub(crate) depth_sockets: &'parts watch::Receiver<usize>,
     pub(crate) background: &'parts Handle,
     pub(crate) since: Instant,
 }
@@ -166,6 +168,7 @@ fn read_funds(parts: &Launch<'_>) -> (JoinHandle<()>, watch::Receiver<Arc<FundSt
 fn stream_orders(parts: &Launch<'_>, tail: Duration) -> JoinHandle<()> {
     let forwarding = parts.state.clone();
     let reporting = parts.state.clone();
+    let standing = parts.state.clone();
     tokio::spawn(order_stream::run(
         Endpoint::dhan(parts.client_id, parts.access_token),
         tail,
@@ -178,6 +181,15 @@ fn stream_orders(parts: &Launch<'_>, tail: Duration) -> JoinHandle<()> {
         move |detail| {
             eprintln!("{detail}");
             reporting.note(EventKind::Problem, detail);
+        },
+        move |held| match held {
+            order_stream::Standing::Opened => standing.socket_opened(Socket::OrderUpdate),
+            order_stream::Standing::ClosedCleanly => {
+                standing.socket_closed_cleanly(Socket::OrderUpdate);
+            }
+            order_stream::Standing::Held => {
+                standing.socket_held(Socket::OrderUpdate, "the order update stream dropped")
+            }
         },
     ))
 }
@@ -205,6 +217,7 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
     let watchlist = parts.watchlist.clone();
     let linger_ms = config.near.map_or(0, |near| near.linger_ms);
     let mut watched = Watchlist::default();
+    let sockets = parts.depth_sockets.clone();
     let arm = config.authorising_arm();
     let heartbeat = config.heartbeat;
     let (selecting, selections) =
@@ -222,6 +235,7 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
     )
     .with_margin(state.margin_table().subscribe())
     .with_funds(funds)
+    .with_depth_sockets(parts.depth_sockets.clone())
     .accumulating(
         since_ms,
         realised_before_today(state, parts.background, since_ms).await,
@@ -248,7 +262,12 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
         dispatch,
         move |outcome, stats, budget, committed| {
             observer.watcher_evaluated(arm, stats, outcome, budget, committed);
-            let wanted = watched.update(&outcome.watch, now_millis(), linger_ms);
+            let wanted = watched.update(
+                &outcome.watch,
+                now_millis(),
+                linger_ms,
+                watched_boxes(*sockets.borrow()),
+            );
             watchlist.send_if_modified(|current| {
                 if current.as_slice() == wanted.as_slice() {
                     return false;

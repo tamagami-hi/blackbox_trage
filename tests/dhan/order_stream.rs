@@ -107,6 +107,7 @@ async fn a_local_server_sees_the_login_the_update_reaches_the_executioner_and_th
         watched,
         move |update| drop(forwarded.send(update)),
         |detail| panic!("the stream reported {detail}"),
+        |_| {},
     ));
 
     let (tcp, _) = listener.accept().await.expect("the stream connects");

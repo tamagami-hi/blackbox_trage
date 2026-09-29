@@ -200,6 +200,7 @@ pub(crate) struct FeedView {
     pub(crate) subscribed: usize,
     pub(crate) market_data: MarketDataView,
     pub(crate) depth: super::depth::DepthFeedView,
+    pub(crate) sockets: super::sockets::SocketBudgetView,
     pub(crate) postbacks_stored: u64,
     pub(crate) postbacks_rejected: u64,
     pub(crate) postbacks_failed: u64,

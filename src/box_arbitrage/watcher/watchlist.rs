@@ -11,6 +11,10 @@ use crate::dhan::instruments::subscription::Subscription;
 
 pub(crate) const MAX_WATCHED_BOXES: usize = DEEP_PER_CONNECTION * MAX_DEPTH_CONNECTIONS / BOX_LEGS;
 
+pub(crate) fn watched_boxes(depth_sockets: usize) -> usize {
+    DEEP_PER_CONNECTION * depth_sockets.min(MAX_DEPTH_CONNECTIONS) / BOX_LEGS
+}
+
 fn standing(rank: WatchRank) -> (u8, Reverse<i64>) {
     match rank {
         WatchRank::Qualifying => (0, Reverse(i64::MAX)),
@@ -74,6 +78,7 @@ impl Watchlist {
         watch: &[WatchBox],
         now_ms: i64,
         linger_ms: i64,
+        cap: usize,
     ) -> Vec<Subscription> {
         for seen in watch {
             self.held.insert(seen.contract_ids, (seen.rank, now_ms));
@@ -84,7 +89,7 @@ impl Watchlist {
         ordered.sort_by_key(|(_, (rank, seen_ms))| (standing(*rank), Reverse(*seen_ms)));
         ordered
             .into_iter()
-            .take(MAX_WATCHED_BOXES)
+            .take(cap)
             .flat_map(|(ids, _)| ids.iter())
             .map(|security_id| Subscription {
                 segment: ExchangeSegment::NseFno,

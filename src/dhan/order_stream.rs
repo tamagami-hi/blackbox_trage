@@ -102,6 +102,13 @@ enum Ended {
     Gone,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Standing {
+    Opened,
+    ClosedCleanly,
+    Held,
+}
+
 pub(crate) fn wanted(exposure: &Exposure) -> usize {
     exposure.orders_in_flight + usize::from(exposure.mode == Mode::Live)
 }
@@ -112,6 +119,7 @@ pub(crate) async fn run(
     mut exposure: watch::Receiver<Arc<Exposure>>,
     forward: impl Fn(OrderUpdate) + Send,
     report: impl Fn(String) + Send,
+    standing: impl Fn(Standing) + Send,
 ) {
     let mut lifetime = Lifetime::new(tail);
     loop {
@@ -122,15 +130,20 @@ pub(crate) async fn run(
             }
             continue;
         }
-        match serve(&endpoint, &mut lifetime, &mut exposure, &forward).await {
-            Ok(Ended::TailExpired) => {}
-            Ok(Ended::Gone) => return,
+        match serve(&endpoint, &mut lifetime, &mut exposure, &forward, &standing).await {
+            Ok(Ended::TailExpired) => standing(Standing::ClosedCleanly),
+            Ok(Ended::Gone) => {
+                standing(Standing::ClosedCleanly);
+                return;
+            }
             Ok(Ended::Dropped) => {
+                standing(Standing::Held);
                 lifetime.dropped();
                 report("the order update stream dropped while it was wanted".to_owned());
                 tokio::time::sleep(RECONNECT_WAIT).await;
             }
             Err(detail) => {
+                standing(Standing::Held);
                 lifetime.dropped();
                 report(format!(
                     "the order update stream could not open ({ORDER_STREAM_EVIDENCE}): {detail}"
@@ -146,10 +159,12 @@ async fn serve(
     lifetime: &mut Lifetime,
     exposure: &mut watch::Receiver<Arc<Exposure>>,
     forward: &impl Fn(OrderUpdate),
+    standing: &impl Fn(Standing),
 ) -> Result<Ended, String> {
     let (mut socket, _) = connect_async(endpoint.url.as_str())
         .await
         .map_err(|error| format!("{error}"))?;
+    standing(Standing::Opened);
     socket
         .send(Message::Text(endpoint.login.clone().into()))
         .await

@@ -22,6 +22,7 @@ fn qualifying_boxes_come_first_then_near_ones_by_nearness() {
         &[near(100, 8_500), qualifying(200), near(300, 9_500)],
         1_000,
         0,
+        MAX_WATCHED_BOXES,
     );
 
     let first: Vec<&str> = wanted
@@ -35,15 +36,15 @@ fn qualifying_boxes_come_first_then_near_ones_by_nearness() {
 #[test]
 fn a_box_lingers_for_the_set_time_after_it_was_last_near_then_leaves() {
     let mut list = Watchlist::default();
-    list.update(&[near(100, 9_000)], 1_000, 5_000);
+    list.update(&[near(100, 9_000)], 1_000, 5_000, MAX_WATCHED_BOXES);
 
     assert_eq!(
-        list.update(&[], 6_000, 5_000).len(),
+        list.update(&[], 6_000, 5_000, MAX_WATCHED_BOXES).len(),
         4,
         "still inside the linger"
     );
     assert!(
-        list.update(&[], 6_001, 5_000).is_empty(),
+        list.update(&[], 6_001, 5_000, MAX_WATCHED_BOXES).is_empty(),
         "past it, the box leaves"
     );
 }
@@ -55,7 +56,7 @@ fn the_watchlist_never_asks_for_more_than_the_depth_feed_can_carry() {
         .map(|at| near(at * 10, 8_000 + i64::from(at)))
         .collect();
 
-    let wanted = list.update(&many, 1_000, 5_000);
+    let wanted = list.update(&many, 1_000, 5_000, MAX_WATCHED_BOXES);
 
     assert_eq!(wanted.len(), MAX_WATCHED_BOXES * BOX_LEGS);
 }

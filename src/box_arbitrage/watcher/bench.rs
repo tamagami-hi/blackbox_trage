@@ -5,6 +5,7 @@ use anyhow::{Result, bail};
 
 use super::config::WatcherConfig;
 use super::evaluator::{AdmissionState, Scratch, evaluate};
+use super::watchlist::MAX_WATCHED_BOXES;
 use crate::box_arbitrage::margin::admission::MarginRead;
 use crate::box_arbitrage::margin::admission::Reservations;
 use crate::box_arbitrage::margin::budget::{Ledger, effective};
@@ -96,6 +97,7 @@ pub(crate) fn run() -> Result<()> {
             budget: &budget,
             in_flight: &in_flight,
             now_ms: 0,
+            watched_boxes: MAX_WATCHED_BOXES,
         };
         let outcome = evaluate(
             &snapshot,

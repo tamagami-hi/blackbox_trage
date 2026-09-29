@@ -24,6 +24,7 @@ import type {
   Stage,
   StageView,
   DepthFeedView,
+  SocketBudgetView,
   FeedView,
   LoginView,
   Readiness,
@@ -304,6 +305,26 @@ export function depthFeed(overrides: Partial<DepthFeedView> = {}): DepthFeedView
   };
 }
 
+export function socketBudget(
+  overrides: Partial<SocketBudgetView> = {},
+): SocketBudgetView {
+  return {
+    ceiling: 5,
+    counted: 5,
+    held_millis: 40_000,
+    held_evidence: "dhan-ping-timeout-40s-documented",
+    waits: 0,
+    rows: [
+      { socket: "main feed", standing: "open", held_ms_left: null },
+      { socket: "20-level depth 0", standing: "open", held_ms_left: null },
+      { socket: "20-level depth 1", standing: "open", held_ms_left: null },
+      { socket: "20-level depth 2", standing: "open", held_ms_left: null },
+      { socket: "order update", standing: "open", held_ms_left: null },
+    ],
+    ...overrides,
+  };
+}
+
 export function feed(overrides: Partial<FeedView> = {}): FeedView {
   return {
     connected: true,
@@ -315,6 +336,7 @@ export function feed(overrides: Partial<FeedView> = {}): FeedView {
     subscribed: 4945,
     market_data: marketData(),
     depth: depthFeed(),
+    sockets: socketBudget(),
     postbacks_stored: 0,
     postbacks_rejected: 0,
     postbacks_failed: 0,

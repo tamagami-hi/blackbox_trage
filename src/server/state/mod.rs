@@ -9,6 +9,7 @@ pub(crate) mod profile_views;
 pub(crate) mod profiles;
 pub(crate) mod runtime;
 pub(crate) mod snapshot;
+pub(crate) mod sockets;
 pub(crate) mod telegram;
 pub(crate) mod telemetry;
 pub(crate) mod views;

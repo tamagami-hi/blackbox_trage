@@ -10,6 +10,7 @@ use tokio_tungstenite::{connect_async, tungstenite::Message};
 use super::depth_packets::{DeepFrame, decode_deep_frame, subscribe_request, unsubscribe_request};
 use super::depth_slots::{MAX_DEPTH_CONNECTIONS, Slots, changes, open_legs, plan_slots};
 use super::instruments::subscription::Subscription;
+use super::sockets::{Admission, Socket};
 use crate::box_arbitrage::execution::orders::Exposure;
 use crate::server::state::EngineState;
 
@@ -32,6 +33,7 @@ pub(crate) enum DeepEvent {
 
 enum Ended {
     Emptied,
+    Closed(String),
     Refused(i16),
     Failed(String),
     Gone,
@@ -41,6 +43,7 @@ pub(crate) struct DepthPool {
     pub(crate) url: String,
     pub(crate) exposure: watch::Receiver<Arc<Exposure>>,
     pub(crate) watchlist: watch::Receiver<Arc<Vec<Subscription>>>,
+    pub(crate) sockets_in_force: watch::Sender<usize>,
     pub(crate) events: mpsc::Sender<DeepEvent>,
     pub(crate) state: EngineState,
 }
@@ -50,6 +53,7 @@ pub(crate) async fn run(pool: DepthPool) {
         url,
         mut exposure,
         mut watchlist,
+        sockets_in_force,
         events,
         state,
     } = pool;
@@ -86,6 +90,14 @@ pub(crate) async fn run(pool: DepthPool) {
             });
         }
         state.depth_planned(wanted.len(), &slots, limit);
+        sockets_in_force.send_if_modified(|current| {
+            let next = limit.min(MAX_DEPTH_CONNECTIONS);
+            if *current == next {
+                return false;
+            }
+            *current = next;
+            true
+        });
         tokio::select! {
             changed = exposure.changed() => {
                 if changed.is_err() {
@@ -127,13 +139,23 @@ async fn link(mut link: Link) {
         if link.events.send(lost).await.is_err() {
             return;
         }
+        let socket = Socket::Depth(link.slot);
         match ended {
             Ended::Emptied => {
+                link.state.socket_closed_cleanly(socket);
                 failures = 0;
                 continue;
             }
-            Ended::Gone => return,
+            Ended::Gone => {
+                link.state.socket_closed_cleanly(socket);
+                return;
+            }
+            Ended::Closed(detail) => {
+                link.state.socket_closed_cleanly(socket);
+                link.state.depth_lost(link.slot, detail);
+            }
             Ended::Refused(code) => {
+                link.state.socket_closed_cleanly(socket);
                 link.state.depth_lost(
                     link.slot,
                     format!("Dhan disconnected the depth socket with code {code}"),
@@ -142,11 +164,15 @@ async fn link(mut link: Link) {
                     return;
                 }
             }
-            Ended::Failed(detail) => link.state.depth_lost(link.slot, detail),
+            Ended::Failed(detail) => {
+                link.state.socket_held(socket, &detail);
+                link.state.depth_lost(link.slot, detail);
+            }
         }
         let wait = RETRY_AFTER[failures.min(RETRY_AFTER.len() - 1)];
         failures += 1;
         tokio::time::sleep(wait).await;
+        hold_for_the_budget(&link.state, socket).await;
     }
 }
 
@@ -158,6 +184,7 @@ async fn session(link: &mut Link) -> Ended {
         }
     };
     link.state.depth_connected(link.slot);
+    link.state.socket_opened(Socket::Depth(link.slot));
     let mut live: BTreeSet<Subscription> = BTreeSet::new();
 
     loop {
@@ -217,11 +244,25 @@ async fn session(link: &mut Link) -> Ended {
                     }
                 }
                 Some(Ok(Message::Close(frame))) => {
-                    return Ended::Failed(format!("Dhan closed the depth socket: {frame:?}"));
+                    return Ended::Closed(format!("Dhan closed the depth socket: {frame:?}"));
                 }
                 Some(Ok(Message::Text(text))) => link.state.depth_text(&text),
                 Some(Ok(Message::Pong(_) | Message::Frame(_))) => {}
             },
         }
+    }
+}
+
+async fn hold_for_the_budget(state: &EngineState, socket: Socket) {
+    loop {
+        let Admission::Wait { until_ms } = state.socket_admits(socket) else {
+            return;
+        };
+        let left = until_ms.saturating_sub(crate::server::state::now_millis());
+        if left <= 0 {
+            return;
+        }
+        state.socket_waited(socket, until_ms);
+        tokio::time::sleep(Duration::from_millis(left as u64)).await;
     }
 }

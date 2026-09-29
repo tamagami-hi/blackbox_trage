@@ -28,6 +28,7 @@ export const DepthFeed = memo(function DepthFeed() {
   }
 
   const depth = snapshot.feed.depth;
+  const sockets = snapshot.feed.sockets;
   const market = snapshot.feed.market_data;
   const [tone, label] = standing(depth);
   const open = depth.connections.filter((connection) => connection.open).length;
@@ -68,6 +69,31 @@ export const DepthFeed = memo(function DepthFeed() {
             ["for nothing watched", formatInteger(market.deep_unrouted)],
             ["malformed", formatInteger(market.deep_malformed)],
             ["out of price order", formatInteger(market.deep_unordered)],
+          ]}
+        />
+      </Group>
+
+      <Group label="Dhan's websocket budget">
+        <Facts
+          rows={[
+            [
+              "counted",
+              `${formatInteger(sockets.counted)} of ${formatInteger(sockets.ceiling)}; a socket lost without a clean close counts for ${formatInteger(
+                Math.round(sockets.held_millis / 1000),
+              )}s (${sockets.held_evidence})`,
+            ],
+            ...sockets.rows.map((row): [string, string] => [
+              row.socket,
+              row.held_ms_left === null
+                ? `${row.standing}, ${row.standing === "closed" ? "slot free" : "counts"}`
+                : `held, ${formatInteger(Math.ceil(row.held_ms_left / 1000))}s left`,
+            ]),
+            [
+              "waits",
+              sockets.waits === 0
+                ? "none: no reconnect has had to wait for a slot"
+                : `${formatInteger(sockets.waits)} reconnect(s) waited for a slot`,
+            ],
           ]}
         />
       </Group>

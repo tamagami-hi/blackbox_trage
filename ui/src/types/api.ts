@@ -103,6 +103,21 @@ export interface DepthFeedView {
   connections: DepthConnectionView[];
 }
 
+export interface SocketRow {
+  socket: string;
+  standing: "open" | "closed" | "held";
+  held_ms_left: number | null;
+}
+
+export interface SocketBudgetView {
+  ceiling: number;
+  counted: number;
+  held_millis: number;
+  held_evidence: string;
+  waits: number;
+  rows: SocketRow[];
+}
+
 export interface FeedView {
   connected: boolean;
   connects: number;
@@ -113,6 +128,7 @@ export interface FeedView {
   subscribed: number;
   market_data: MarketDataView;
   depth: DepthFeedView;
+  sockets: SocketBudgetView;
   postbacks_stored: number;
   postbacks_rejected: number;
   postbacks_failed: number;

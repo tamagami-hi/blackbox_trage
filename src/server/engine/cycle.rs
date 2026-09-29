@@ -9,6 +9,7 @@ use crate::box_arbitrage::universe::load::{build_option_universe, load_universe}
 use crate::dhan::dhan_oauth;
 use crate::dhan::dhan_ws::ws_dhan_connection;
 use crate::dhan::pacing::Pacer;
+use crate::dhan::sockets::Socket;
 use crate::market::clock;
 use crate::market::session;
 use crate::market_data::MarketState;
@@ -117,7 +118,7 @@ pub(super) async fn cycle(
     };
 
     engine.set_phase(Phase::Ready, "");
-    ws_dhan_connection(
+    let served = ws_dhan_connection(
         &credentials.client_id,
         &credentials.access_token,
         engine,
@@ -126,7 +127,12 @@ pub(super) async fn cycle(
         pacer.clone(),
         background,
     )
-    .await
+    .await;
+    match &served {
+        Ok(()) => engine.socket_closed_cleanly(Socket::MainFeed),
+        Err(error) => engine.socket_held(Socket::MainFeed, &format!("{error:#}")),
+    }
+    served
 }
 
 async fn hold_until(engine: &EngineState, seconds: i64, stage: Stage, label: &str, what: &str) {

@@ -276,6 +276,7 @@ impl Admission {
             committed: &self.reservations,
             budget: &self.budget,
             in_flight: &self.in_flight,
+            watched_boxes: crate::box_arbitrage::watcher::watchlist::MAX_WATCHED_BOXES,
         }
     }
 }

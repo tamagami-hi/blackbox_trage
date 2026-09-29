@@ -4,7 +4,7 @@ use super::config::WatcherConfig;
 use super::deep_stage::{DeepPair, DeepTerms, confirmed};
 use super::pairs::{pair_contract_ids, pair_leg_indices, pair_legs, price_pair};
 use super::summaries::{Arm, StrikeSummary, summarise};
-use super::watchlist::{MAX_WATCHED_BOXES, NearList, nearness};
+use super::watchlist::{NearList, nearness};
 use crate::box_arbitrage::execution::line::InFlight;
 use crate::box_arbitrage::execution::orders::{Exposure, Pricing};
 use crate::box_arbitrage::margin::admission::{Blocked, Headroom, MarginRead, Reservations};
@@ -31,6 +31,7 @@ pub(crate) struct AdmissionState<'state> {
     pub(crate) budget: &'state Budget,
     pub(crate) in_flight: &'state InFlight,
     pub(crate) now_ms: i64,
+    pub(crate) watched_boxes: usize,
 }
 
 pub(crate) fn evaluate(
@@ -370,8 +371,8 @@ pub(crate) fn evaluate(
     }
 
     qualifying.dedup_by_key(|held| held.contract_ids);
-    qualifying.truncate(MAX_WATCHED_BOXES);
-    let room = MAX_WATCHED_BOXES - qualifying.len();
+    qualifying.truncate(admission.watched_boxes);
+    let room = admission.watched_boxes.saturating_sub(qualifying.len());
     qualifying.extend(near.ranked().into_iter().take(room));
     outcome.watch = qualifying;
     outcome.reserved_this_pass = headroom.reserved_this_pass();

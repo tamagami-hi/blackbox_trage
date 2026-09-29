@@ -13,6 +13,7 @@ use super::feed_packets::decode_frame;
 use super::instruments::segments::ExchangeSegment;
 use super::instruments::subscription::{MAX_PER_MESSAGE, Subscription};
 use super::pacing::Pacer;
+use super::sockets::Socket;
 use crate::box_arbitrage::watcher::launch::Launch;
 use crate::market::clock::elapsed_us;
 use crate::market::{clock, session};
@@ -58,6 +59,7 @@ pub(crate) async fn ws_dhan_connection(
 
     println!("Dhan feed connected: HTTP {}", response.status());
     state.feed_connected();
+    state.socket_opened(Socket::MainFeed);
 
     let generation = market.begin_generation();
     let since = Instant::now();
@@ -104,6 +106,8 @@ pub(crate) async fn ws_dhan_connection(
 
     let (mut publisher, snapshots) = SnapshotPublisher::new(CAPTURE_FLOOR_US);
     let (watchlist, watched) = tokio::sync::watch::channel(std::sync::Arc::new(Vec::new()));
+    let (depth_sockets_now, depth_sockets) =
+        tokio::sync::watch::channel(state.depth_sockets_in_force());
     let launch = Launch {
         state,
         client_id,
@@ -112,6 +116,7 @@ pub(crate) async fn ws_dhan_connection(
         channels: &channels,
         snapshots: &snapshots,
         watchlist: &watchlist,
+        depth_sockets: &depth_sockets,
         background,
         since,
     };
@@ -121,6 +126,7 @@ pub(crate) async fn ws_dhan_connection(
         url: depth_url(client_id, access_token),
         exposure: channels.exposure.clone(),
         watchlist: watched,
+        sockets_in_force: depth_sockets_now,
         events: deep_events,
         state: state.clone(),
     })));

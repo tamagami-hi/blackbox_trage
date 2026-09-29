@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import { DepthFeed } from "../../src/panels/DepthFeed";
 import { resetEngine, useEngine } from "../../src/stores/engine";
-import { depthFeed, feed, marketData, snapshot } from "../support/factories";
-import type { DepthFeedView } from "../../src/types/api";
+import { depthFeed, feed, marketData, snapshot, socketBudget } from "../support/factories";
+import type { DepthFeedView, SocketBudgetView } from "../../src/types/api";
 
 function valueOf(label: string): string {
   const row = screen.getByText(label).parentElement;
@@ -11,6 +11,15 @@ function valueOf(label: string): string {
     throw new Error(`${label} is not rendered inside a row`);
   }
   return row.textContent?.slice(label.length) ?? "";
+}
+
+function showBudget(sockets: Partial<SocketBudgetView>) {
+  act(() => {
+    useEngine.setState({
+      snapshot: snapshot({ feed: feed({ sockets: socketBudget(sockets) }) }),
+    });
+  });
+  render(<DepthFeed />);
 }
 
 function show(depth: Partial<DepthFeedView>, books = 0) {
@@ -63,5 +72,26 @@ describe("the 20-level depth panel", () => {
     show({ limit: 0, shed: 3, last_shed_code: 805, wanted: 32 });
 
     expect(screen.getByText("off for the session")).toBeInTheDocument();
+  });
+
+  it("counts all five of Dhan's websockets and the time a held one has left", () => {
+    showBudget({
+      counted: 5,
+      waits: 2,
+      rows: [
+        { socket: "main feed", standing: "open", held_ms_left: null },
+        { socket: "20-level depth 0", standing: "open", held_ms_left: null },
+        { socket: "20-level depth 1", standing: "held", held_ms_left: 34_200 },
+        { socket: "20-level depth 2", standing: "closed", held_ms_left: null },
+        { socket: "order update", standing: "open", held_ms_left: null },
+      ],
+    });
+
+    expect(valueOf("counted")).toContain("5 of 5");
+    expect(valueOf("counted")).toContain("dhan-ping-timeout-40s-documented");
+    expect(valueOf("20-level depth 1")).toBe("held, 35s left");
+    expect(valueOf("20-level depth 2")).toBe("closed, slot free");
+    expect(valueOf("main feed")).toBe("open, counts");
+    expect(valueOf("waits")).toContain("2 reconnect(s) waited");
   });
 });
