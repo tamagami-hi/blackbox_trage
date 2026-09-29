@@ -159,7 +159,7 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | ORD-3 | Plain LIMIT, with no aggressive ticks. | row 25 | in force |
 | ORD-4 | **Orders are capped at 10 a second,** as an unregistered retail algo. | history §6h | in force |
 | ORD-5 | **A 429 on an order (`DH-904`) is a retry;** orders are never paused. | row 41 | in force |
-| ORD-6 | **The Live Trading switch decides each new entry only** and never refuses a close; every box stays on the venue it opened on. | 2026-09-25 | in force |
+| ORD-6 | **Paper and live are one structure; the Live Trading switch alone decides whether a new entry's orders are real.** Everything else (the quote gate, the holds, hedge-first once built, exits, unwinds) runs the same in both. The switch never refuses a close, and every box stays on the venue it opened on. | 2026-09-25; operator 2026-09-29 | in force |
 | ORD-7 | A MARKET order sends a price of `0.0`. | `2f32733`; row 3 | in force (moot once ORD-1 is built) |
 
 ## 11. Broker updates and reconciliation
@@ -240,7 +240,7 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 
 | id | decision | since | status |
 | --- | --- | --- | --- |
-| AUD-1 | **A detailed, comprehensive audit before any deploy past `0.1.1-dev.329`.** | operator 2026-09-29 | decided; [plan](next/pre-deploy-audit-plan.md) written 2026-09-29, D1–D4 open |
+| AUD-1 | **A detailed, comprehensive audit before any deploy past `0.1.1-dev.329`.** The candidate is cut after step 2; the deploy criteria are the plan's §6; the paper day is the candidate's first day on `algo_engine` with Live off and the rollback ready; `cargo audit` and `npm audit` run. Step 3 gets its own audit before it deploys. | operator 2026-09-29 (D1–D4) | decided; [plan](next/pre-deploy-audit-plan.md) |
 | AUD-2 | A Rust system-design audit (the operator's prompt, `docs/prompts/RUST_AUDIT.md`) and an API audit, held until the engine settles. | operator 2026-09-29 | held |
 
 ## 19. The operator's values

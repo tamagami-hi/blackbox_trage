@@ -99,7 +99,8 @@ add the row for the task:
     parsed postbacks come early, with step 2).
 - **Servers:**
   - `algo_engine` (console.algogon.xyz) runs `0.1.1-dev.329` (`16a9c5a`). Nothing since is
-    deployed, and the operator deploys nothing more until the pre-deploy audit (AUD-1).
+    deployed, and the operator deploys nothing more until the pre-deploy audit (AUD-1). The
+    candidate is cut after build step 2 (`docs/plans/next/pre-deploy-audit-plan.md`).
   - `algo_engine_2` is not configured.
   - Check a server's version with `docker ps` or its `engine-version.json`; do not assume it.
 - **Open:** the plan's §0a and the handoff's §10.

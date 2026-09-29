@@ -1,7 +1,7 @@
 # The pre-deploy audit — plan, 2026-09-29
 
-**Status: phase D of the [roadmap](audits-and-redesign-roadmap.md), written 2026-09-29 for the
-operator.** Decision AUD-1: a detailed, comprehensive audit before anything past `0.1.1-dev.329`
+**Status: phase D of the [roadmap](audits-and-redesign-roadmap.md), written 2026-09-29; the
+operator answered D1–D4 the same day (§8).** Decision AUD-1: a detailed, comprehensive audit before anything past `0.1.1-dev.329`
 is deployed. The servers stay on `0.1.1-dev.329` until then (SAF-2). §8 lists what the operator
 decides.
 
@@ -112,14 +112,15 @@ its own list, not part of this audit:
 - whether Dhan's data matches the exchange (row 35);
 - Telegram control against the real Bot API (handoff §10).
 
-## 8. For the operator
+## 8. Answered by the operator, 2026-09-29
 
-- **D1: the freeze point.** After which build step is the candidate cut? For example, after step 2
-  (the websocket work, the safety items, the day's close, the charge check, multiple boxes per
-  underlying), or after step 3 (hedge-first entries), or later.
-- **D2: the deploy criteria** of §6, as proposed?
-- **D3: the paper day.** Where does it run? `algo_engine_2` is not configured, and a paper day on
-  `algo_engine` means deploying the candidate there first, with Live off. It could also run on this
-  workstation with the operator's session.
-- **D4: dependency audits.** `cargo audit` and `npm audit` need the network to fetch advisory
-  databases. Run them at the candidate?
+- **D1: the candidate is cut after step 2.** Paper and live are one structure: the Live Trading
+  switch alone decides whether a new entry's orders are real. So hedge-first (step 3) changes paper
+  exactly as it changes live. Step 3 gets its own, smaller audit of what it changes before it is
+  deployed.
+- **D2: the deploy criteria of §6,** as proposed.
+- **D3: the paper day is the candidate's first day on `algo_engine`,** with Live Trading off, so
+  every trade is paper, and the rollback to `0.1.1-dev.329` ready. One Dhan account cannot safely
+  serve two running engines (they would share its five websockets, and a second login may end the
+  first's session), so the candidate replaces `0.1.1-dev.329` rather than running beside it.
+- **D4: `cargo audit` and `npm audit`** run at the candidate.
