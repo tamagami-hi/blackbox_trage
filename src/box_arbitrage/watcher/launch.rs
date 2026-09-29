@@ -20,9 +20,7 @@ use crate::collector::totals;
 use crate::control::profiles::MarginSettings;
 use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::dhan::instruments::subscription::Subscription;
-use crate::dhan::order_stream::{self, Endpoint};
 use crate::dhan::pacing::Pacer;
-use crate::dhan::sockets::Socket;
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::server::engine::ExecutionChannels;
 use crate::server::state::{EngineState, EventKind, now_millis};
@@ -165,35 +163,6 @@ fn read_funds(parts: &Launch<'_>) -> (JoinHandle<()>, watch::Receiver<Arc<FundSt
     (task, funds)
 }
 
-fn stream_orders(parts: &Launch<'_>, tail: Duration) -> JoinHandle<()> {
-    let forwarding = parts.state.clone();
-    let reporting = parts.state.clone();
-    let standing = parts.state.clone();
-    tokio::spawn(order_stream::run(
-        Endpoint::dhan(parts.client_id, parts.access_token),
-        tail,
-        parts.channels.exposure.clone(),
-        move |update| {
-            if let Err(detail) = forwarding.forward_update(update) {
-                eprintln!("an order stream update did not reach the executioner: {detail}");
-            }
-        },
-        move |detail| {
-            eprintln!("{detail}");
-            reporting.note(EventKind::Problem, detail);
-        },
-        move |held| match held {
-            order_stream::Standing::Opened => standing.socket_opened(Socket::OrderUpdate),
-            order_stream::Standing::ClosedCleanly => {
-                standing.socket_closed_cleanly(Socket::OrderUpdate);
-            }
-            order_stream::Standing::Held => {
-                standing.socket_held(Socket::OrderUpdate, "the order update stream dropped")
-            }
-        },
-    ))
-}
-
 pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
     let state = parts.state;
     let Some(profile) = state.active_profile().await else {
@@ -206,11 +175,11 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
         println!("Box evaluation is off: the active profile sets no selector refresh");
         return None;
     };
-    let Some(tail_ms) = profile.execution.order_stream_tail_ms else {
+    if profile.execution.order_stream_tail_ms.is_none() {
         state.watcher_unconfigured("the active profile sets no order stream tail");
         println!("Box evaluation is off: the active profile sets no order stream tail");
         return None;
-    };
+    }
     let revision = state.active_revision().await;
     let config = WatcherConfig::from_profile(&profile);
     let observer = state.clone();
@@ -278,13 +247,7 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
         },
     ));
     Some(Running {
-        tasks: vec![
-            selecting,
-            rotating,
-            watching,
-            reading,
-            stream_orders(parts, Duration::from_millis(tail_ms)),
-        ],
+        tasks: vec![selecting, rotating, watching, reading],
     })
 }
 

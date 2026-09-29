@@ -4,6 +4,7 @@ use super::{EngineState, EventKind, now_millis};
 use crate::dhan::sockets::{
     Admission, Budget, DHAN_WEBSOCKETS, HELD_EVIDENCE, HELD_MILLIS, Slot, Socket,
 };
+use crate::server::engine::order_updates::Session as OrderUpdateSession;
 
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct SocketRow {
@@ -161,6 +162,24 @@ impl EngineState {
             .depth
             .limit
             .min(held.feed.sockets.budget.depth.len())
+    }
+
+    pub(crate) fn order_update_sessions(
+        &self,
+    ) -> tokio::sync::watch::Receiver<Option<OrderUpdateSession>> {
+        self.order_updates.subscribe()
+    }
+
+    pub(crate) fn publish_order_update_session(&self, session: Option<OrderUpdateSession>) {
+        self.order_updates.send_if_modified(|current| {
+            match (current.as_ref(), session.as_ref()) {
+                (None, None) => return false,
+                (Some(held), Some(next)) if held.serves_the_same(next) => return false,
+                _ => {}
+            }
+            *current = session;
+            true
+        });
     }
 }
 

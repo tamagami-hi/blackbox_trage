@@ -4,10 +4,12 @@ use anyhow::Result;
 
 use super::ExecutionChannels;
 use super::maintenance::prune_daily_data;
+use super::order_updates;
 use crate::box_arbitrage::universe::Catalog;
 use crate::box_arbitrage::universe::load::{build_option_universe, load_universe};
 use crate::dhan::dhan_oauth;
 use crate::dhan::dhan_ws::ws_dhan_connection;
+use crate::dhan::order_stream::Endpoint;
 use crate::dhan::pacing::Pacer;
 use crate::dhan::sockets::Socket;
 use crate::market::clock;
@@ -56,7 +58,7 @@ pub(super) async fn cycle(
         park_until_tomorrow(engine).await;
         return Ok(());
     }
-
+    publish_order_updates(engine, &credentials, &channels).await;
     let as_of = crate::market::ist_today()?;
     if loaded_for.as_deref() != Some(as_of.as_str()) {
         hold_until(
@@ -133,6 +135,30 @@ pub(super) async fn cycle(
         Err(error) => engine.socket_held(Socket::MainFeed, &format!("{error:#}")),
     }
     served
+}
+
+async fn publish_order_updates(
+    engine: &EngineState,
+    credentials: &dhan_oauth::DhanCredentials,
+    channels: &ExecutionChannels,
+) {
+    let tail = engine
+        .active_profile()
+        .await
+        .and_then(|profile| profile.execution.order_stream_tail_ms);
+    let session = tail.map(|tail_ms| order_updates::Session {
+        endpoint: Endpoint::dhan(&credentials.client_id, &credentials.access_token),
+        tail: std::time::Duration::from_millis(tail_ms),
+        exposure: channels.exposure.clone(),
+    });
+    if session.is_none() {
+        engine.note(
+            EventKind::Problem,
+            "the active profile sets no order stream tail, so the order update socket stays \
+             closed and nothing is evaluated either",
+        );
+    }
+    engine.publish_order_update_session(session);
 }
 
 async fn hold_until(engine: &EngineState, seconds: i64, stage: Stage, label: &str, what: &str) {

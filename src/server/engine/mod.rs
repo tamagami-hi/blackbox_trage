@@ -1,6 +1,7 @@
 pub(crate) mod cycle;
 mod hold;
 pub(crate) mod maintenance;
+pub(crate) mod order_updates;
 pub(crate) mod schedule;
 
 use std::sync::Arc;
@@ -46,6 +47,11 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
     let mut catalog: Option<Catalog> = None;
     let mut reset_day: Option<i64> = None;
     let mut execution: Option<Execution> = None;
+
+    drop(tokio::spawn(order_updates::run(
+        engine.clone(),
+        engine.order_update_sessions(),
+    )));
 
     loop {
         let killed = engine.switch_value(Switch::Kill);
