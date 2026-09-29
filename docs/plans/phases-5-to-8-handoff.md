@@ -152,6 +152,43 @@ Decisions only; recorded in [decisions.md](decisions.md), where each row now rea
 - **Corrected:** README said an answered row moves into the archive, which is never rewritten.
   An answered row now leaves §0a, and its decision cites its number.
 
+## 6ah. The websocket budget's review fixes, R1–R6, built, 2026-09-29
+
+**Step 1, commit 1.** The source landed inside `ccd91b8`, which is labelled
+`docs(decisions): the main feed recovers at once`: the planning agent ran `git add <docs> && git
+commit` while this work was staged in the shared tree, and swept in all 12 files. History was not
+rewritten (§11 carries the trap and the fix: `git commit -- <paths>`). This section is that
+commit's log.
+
+**Built.** A slot in `dhan/sockets.rs` is now a **standing** (`Closed`, `Connecting`, `Open`) and a
+**stale window** side by side, and `counts_at` adds both:
+
+| # | finding | fix |
+| --- | --- | --- |
+| R1 | a slot reopened inside its window forgot the stale connection | `opened()` sets only the standing, so a reopened slot costs **two** until the window ends |
+| R2 | admission was check-then-connect | `Budget::reserve` grants and takes the slot in one step, `Connecting` counts, and every depth connect goes through `hold_for_the_budget`, not only a retry |
+| R3 | a task torn down by abort reported nothing | `EngineState::socket_closes_on_drop` and a local guard in `order_stream::run` report closed when the future is dropped |
+| R4 | Dhan's own disconnect of the main feed was recorded as held | `socket_disconnected_by_dhan` frees the slot at once; the loss `cycle` records after it opens no window |
+| R5 | a connect that never opened was recorded as held | `held()` opens a window only from `Open`, and returns whether it did, so the event text is honest |
+| R6 | `HELD_EVIDENCE` lacked the suffix | `dhan-ping-timeout-40s-documented-unverified` |
+
+`EngineState::update` now returns what its closure decides, so admission reserves inside the same
+`send_modify` that publishes the count. Every socket row carries `counts` (0, 1 or 2) beside its
+standing and the window's remainder, and Master Control's budget group shows all three.
+
+**Verified.** 1,056 Rust tests from 1,047, 242 console, 6 sidecar; e2e 21 of 21; fmt and clippy
+clean. `ccd91b8` itself was only `cargo check`ed; the sweep was run on `40f283a`, which is the same
+source. Each fix was watched failing with it undone: `opened()` clearing the window read `left: 4,
+right: 5`; without the reservation the row read `left: "closed", right: "connecting"`; the drop
+guard emptied read `left: 3, right: 2`; windowing every held slot read
+`left: Some(1790000040000), right: None`.
+
+**Not built here:** T1, the close-frame-to-clean mapping in `depth_ws.rs`, which gets its guard
+from the probe's mock server (step 1, commit 6).
+
+**Departure.** R3 reports an aborted socket **closed**, not held. Dropping the stream closes the
+TCP connection, so Dhan sees EOF; that is not the network drop the 40 s window exists for.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
@@ -210,10 +247,11 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
 [decisions.md](decisions.md). Closed entries were moved to the archive's §10 on 2026-09-29.
 
 **Risks until a decided fix is built:**
-- **The websocket budget is half built** (FEED-7, §6ae). Until review findings R1–R4 are fixed and
-  the close-first path is built, a reconnect can still make a sixth socket, and Dhan then drops
-  the first, the main feed. The 805 rule (FEED-8) is the backstop. Whether the order-update socket
-  counts at all is row 58; the depth probe answers it.
+- **The websocket budget is half built** (FEED-7, §6ae, §6ah). Review findings R1–R6 are fixed
+  (`ccd91b8`), so no reconnect the budget grants can make a sixth socket by miscounting. Until the
+  give-way path is built, a reconnect that needs a slot still has none to take: the depth sockets
+  are fixed at three and nothing closes one. The 805 rule (FEED-8) is the backstop. Whether the
+  order-update socket counts at all is row 58; the depth probe answers it.
 - **The order-update socket closes when the main feed reconnects or a profile is applied,**
   because it runs inside the watcher's launch, even with live trading on (UPD-3, not built).
 - **Broker updates still pass through the pre-trade stage and its 32-slot line** (PRE-5, not
