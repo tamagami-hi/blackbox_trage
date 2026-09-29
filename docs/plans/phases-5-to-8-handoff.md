@@ -347,6 +347,29 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
   built). The worst an update batched with an entry can wait is 9 s: quote permit 2, quote 2,
   margin permit 2, margin call 3. Nothing has been dropped.
 - **Index drains still send MARKET** (ORD-1, not built).
+- **Found reviewing `4de65ec` (FEED-14), 2026-09-29; to fix before step 1's commit 4:**
+  - **V1, medium: stale 20-level books count as live after a main-feed outage.** While the feed
+    loop is away, depth frames wait in the engine's 256-frame channel (`DEPTH_FRAMES`). Once it
+    fills, newer frames are dropped (`depth.frames_dropped`), so the frames kept are the oldest of
+    the gap. On reconnect `apply_deep` stamps them with the new generation and the apply time, so
+    old books read live. Dhan's quote still gates every order (PRE-1), but marks, exit signals and
+    stage 2 read them, and EVAL-9's step 3 would make this high.
+    - **Fix:** while the loop is away, keep only the newest packet per contract and side. Each
+      packet is a whole side of the book, so nothing is lost. Stamp each packet with the time it
+      arrived.
+    - Tie a 20-level book's liveness to its own depth socket's connection, not the main feed's
+      generation. Then a main-feed recovery leaves live books live, which is FEED-14's aim, and a
+      depth socket's own reconnect does not.
+  - **V2, medium: no flap guard on "reconnect at once".** `recovery_of` treats every `Lost` and
+    `Closed` as `AtOnce`. A connection Dhan accepts and then drops at once is re-opened, and
+    resubscribed in full, again and again: the repeated requests Dhan's 805 warns about.
+    - **Fix:** a loss reconnects at once only if the connection delivered frames, or lived past a
+      threshold the build names. Otherwise it joins the failed-attempt steps.
+  - **V3, medium: a 807 or 809 forces a fresh login, with no loop guard.** If Dhan keeps refusing
+    the new token, the engine logs in again and again, and repeated TOTP logins have locked the
+    account out before (the Azure entry below).
+    - **Fix:** a second 807 or 809 soon after a fresh login stops and alerts, rather than logging
+      in again.
 - **A changed order-stream tail reconnects the order-update socket** (U4, low, found in review of
   `6706870`). `refresh_order_stream_tail` republishes the session, and a changed session drops and
   reopens the socket. So a profile apply that changes `order_stream_tail_ms` makes a brief deaf
