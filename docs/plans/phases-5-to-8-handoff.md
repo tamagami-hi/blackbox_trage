@@ -2161,6 +2161,68 @@ connection.
 - the watchlist's values (row 60);
 - the exit's depth rule (row 52).
 
+## 6aa. Twenty-level depth and two-stage evaluation, built, 2026-09-29
+
+Built from
+[plans/next/twenty-level-depth-and-core-split-plan.md](next/twenty-level-depth-and-core-split-plan.md)
+in two commits. The core split (decision 5) is not built, and is handed to the next agent.
+
+**`43696c2`: the feed, the book, and the open boxes.**
+- **The decoder** (`dhan/depth_packets.rs`), from Dhan's documentation and Dhan's Python client:
+  - a 12-byte little-endian header (length, code, segment, security id, sequence);
+  - 20 levels of 16 bytes, bids (41) and asks (51) in separate 332-byte packets, 50 for a
+    disconnect;
+  - a book out of price order is dropped and counted; an empty level reads unavailable, never
+    zero.
+- **At most 3 connections** (`dhan/depth_slots.rs`, `dhan/depth_ws.rs`), filled 50 at a time.
+  - A contract stays on its connection when the wanted list reorders.
+  - Any 805, on a depth socket or on the main feed, gives up one depth connection for the session
+    (`EngineState::depth_shed`), because Dhan drops the first socket and the first is the main
+    feed.
+  - Reconnects back off 2, 5, 15, then 30 s.
+- **The 20-level book** is kept per contract apart from the 5-level book (`market_data/deep.rs`,
+  `state/deep.rs`) and carried into the snapshot for watched contracts only.
+  - It is live only when both sides arrived in the current feed generation.
+  - A test proves a 20-level packet never writes the main feed's book.
+- **Open boxes' legs** always go on the feed. A mark, and its exit signal, is walked on 20 levels
+  when all four legs have a live book, and each mark says which book it used. The guard: 4,000
+  units that five levels of 500 cannot close are priced on twenty.
+- **Master Control** gains the "20-level depth" panel.
+
+**`a9ce7c5`: two-stage evaluation and the near watchlist.**
+- **Stage 2** (`watcher/deep_stage.rs`) reprices a stage-1 pass on its four 20-level books, with
+  the same pad, charges and gate.
+  - A box with no live book waits ("awaiting depth"); one priced under the gate is held ("short at
+    20 levels").
+  - Every ask ₹50 dearer on the depth feed holds the box back without a quote spent.
+- **Near** is the expected net's share of the gate, from `near_percent`, lingering
+  `near_linger_ms`, set together or not at all.
+  - Near rows reach the opportunity table with their share.
+  - The watchlist (`watcher/watchlist.rs`) orders qualifying boxes, then near ones by share,
+    capped at 37 boxes (what three connections carry), and feeds the depth pool.
+
+**Departures from the plan:**
+- **Stage 2 sits behind a profile switch,** `twenty_level_confirmation`, off for saved profiles.
+  Waiting unconditionally would stop every entry if Dhan's depth feed does not carry options,
+  which is unverified (row 57). The operator turns it on after a live run.
+- **The proposal keeps its 5-level walk.** Stage 2 lets it through or holds it back; Dhan's quote
+  re-prices every order as before.
+
+**Verified:**
+- 1029 Rust tests (from 990), 241 console (from 232) and 6 sidecar pass; the end-to-end check
+  passes 21 of 21, fmt and clippy are clean.
+- Guards watched failing: the 20-level mark, the price-order check, the stage-2 wait, and the
+  near list.
+- The evaluator's purity guard caught the word `awaiting` in its source; the counter was renamed
+  to `waiting` rather than the guard weakened.
+- `evaluator.rs` ended at 398 lines, after moving stage 2 and `Detection::of` out.
+
+**Not exercised:** a real depth socket. Credential-free runs open none. The first live session
+must check:
+- that options stream at all;
+- updates a second per contract against the main feed (row 57);
+- whether the order socket counts toward Dhan's five (row 58).
+
 ## 7. Conventions
 
 1. **No comments anywhere in `src/` or `ui/src/`.** No `//`, no `///`, no banners.

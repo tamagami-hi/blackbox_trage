@@ -101,6 +101,34 @@ The REST pacing work of 2026-09-28 added these:
   pre-trade margin already measured for that box at that quantity exceeds the headroom left, so
   they are blocked before they are priced and cost neither a quote nor a margin call.
 
+The 20-level depth work of 2026-09-29 added these:
+
+- `feed.depth` is the 20-level depth feed:
+  - `limit`, the connections still allowed, at most 3, one fewer after each 805;
+  - `wanted` and `placed`, the contracts asked for and those on a connection;
+  - `frames` and `bytes`;
+  - `shed` and `last_shed_code`;
+  - `last_text`, the last text message Dhan sent on a depth socket;
+  - `connections`, one row per connection: `open`, `instruments`, `connects`, `losses`,
+    `last_error`.
+
+  Master Control shows it in the "20-level depth" panel.
+- `feed.market_data` gained `deep_packets`, `deep_routed`, `deep_unrouted`, `deep_malformed`,
+  `deep_unordered` and `deep_books`, the 20-level books held.
+- Each `watcher.marks` row gained `book`, "20-level depth" or "5-level feed": the book its figures
+  were walked on.
+  - A mark uses the 20-level books only when all four legs have one live, and its exit signal uses
+    the same walk.
+  - Dhan's quote still confirms every exit.
+- `watcher.deep_passed`, `deep_awaiting` and `deep_short` count the latest pass's stage-2 results.
+  They are zero while the profile's `twenty_level_confirmation` is off.
+- `opportunities` gained `near`, the rows only near qualifying, counted apart from `qualifying`.
+  Each row gained `share_of_gate_percent`, its expected net as a share of its entry gate. Near rows
+  carry the status `near`; stage 2 adds `awaiting depth` and `short at 20 levels`.
+- The profile's `watcher` gained `twenty_level_confirmation` (off for saved profiles),
+  `near_percent` and `near_linger_ms` (set together or not at all). Trade Controls shows them in
+  the entry panel's "20-level depth" group.
+
 Money crosses the wire as decimal strings and is added in paise, never as a float.
 
 `BLACKBOX_PUBLISH_INTERVAL_MS` caps how often the stream publishes, defaulting to 250 ms.

@@ -11,7 +11,8 @@ src/
     strategy/     box arithmetic: box_math.rs for entry, exit_math.rs for the exit policy,
                   reasons and economics; the selector, thresholds, reports
     watcher/      snapshot evaluation, both measurement arms, scheduling, and the monitor that
-                  marks every open box to the feed each pass
+                  marks every open box to the feed each pass; deep_stage.rs re-checks a pass on
+                  the 20-level book, watchlist.rs the boxes the depth feed should carry
     execution/    the order side: the durable journal, its reducer, paper fills, the Executioner, day carry
     margin/       budget, admission, Margin Sense, the exact stage with margin/batch.rs quoting
                   every waiting command in one call, the fund-limit rebase
@@ -26,6 +27,8 @@ src/
                   subscription pool and per-message and per-connection limits
     orders/       the /orders wire: typed requests, reply parsing, recovery reads, the order desk
     dhan_ws.rs    live feed socket, snapshot capture, watcher supervision
+    depth_ws.rs   the 20-level depth connections, at most three; depth_packets.rs decodes
+                  them, depth_slots.rs plans which contracts ride which connection
     feed_packets.rs  binary feed packet decoding
     dhan_rest_polls.rs  the spot quote poll
     quotes.rs     the quote read every order is confirmed against
@@ -36,13 +39,15 @@ src/
                   windows and per-category meters, rate_limit.rs the typed refusal that tells
                   Dhan's HTTP 429 apart from any other failure
   market/         clock, trading calendar, session windows
-  market_data/    retained option state, routing, coverage, the published snapshot
+  market_data/    retained option state, routing, coverage, the published snapshot, and the
+                  separate 20-level books (deep.rs, state/deep.rs)
   metrics/        latency rings and rate-limit consumption
   otp.rs          RFC 6238 codes, shared by the Dhan login and the Telegram command gate
   pipeline.rs     the ten startup stages and their statuses
   server/         HTTP, SSE, engine supervision, and the state every consumer reads;
                   state/watcher_views.rs holds the evaluation, proposal and mark views,
-                  state/opportunities.rs the boxes qualifying on the current pass
+                  state/opportunities.rs the boxes qualifying on the current pass,
+                  state/depth.rs the 20-level depth feed's view
   storage/        activity journal, end-of-day drain, retention, PostgreSQL and its migrations
   telegram/       outbound notices and inbound operator commands
 data/
@@ -60,10 +65,12 @@ ui/src/           the operator console, served by the engine at its own origin
   box_arbitrage/  the Trade Controls and Trade Telemetry pages, their controls, telemetry
                   tables, runtime flowchart, profile store and box types; telemetry/Running.tsx
                   is the running P&L per mode, telemetry/ExitNow.tsx the two-step manual exit,
-                  telemetry/newest.ts the newest-first and largest-first table ordering
+                  telemetry/newest.ts the newest-first and largest-first table ordering;
+                  controls/DepthWatch.tsx the 20-level confirmation and near watch
   dhan/           the Dhan login panel
   telegram/       the Telegram panel: website mode and authenticator enrolment
-  the rest        shared: App, api client, components, the engine store, generic panels
+  the rest        shared: App, api client, components, the engine store, generic panels,
+                  among them panels/DepthFeed.tsx, the 20-level depth feed
 ui/tests/         console tests mirroring ui/src
 ui/scripts/       e2e, screenshot and layout checks, driven by a local Playwright install
 sidecar/          the Playwright login service that drives Dhan's consent page

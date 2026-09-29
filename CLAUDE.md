@@ -114,10 +114,16 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
       unwind, and housekeeping.
     - **Open:** row 52 (an exit's own depth rule) awaits approval. The build order is the
       hedge-first plan's §9.
-  - **Building (decided 2026-09-29):** the 20-level depth feed for open boxes and for boxes near
-    qualifying, two-stage evaluation (a 5-level pass is re-checked on the 20-level book before
-    Dhan's quote), and the core split onto pinned trading and background runtimes
-    (`docs/plans/next/twenty-level-depth-and-core-split-plan.md`, handoff §6z, rows 55–60).
+  - **Built 2026-09-29** (`43696c2`, `a9ce7c5`, handoff §6aa):
+    - **Dhan's 20-level depth feed:** at most 3 connections, any 805 giving one up.
+    - **Open boxes' legs are always on it,** and marks are walked on 20 levels when all four legs
+      have a live book.
+    - **Stage 2:** a 5-level pass is re-checked on the 20-level book before Dhan's quote. It sits
+      behind the profile's `twenty_level_confirmation`, off until a live run shows the feed
+      carrying options.
+    - **Near rows and a watchlist,** from `near_percent` and `near_linger_ms`.
+  - **Not built:** the core split (pinned trading and background runtimes,
+    `docs/plans/next/twenty-level-depth-and-core-split-plan.md` §6).
   - `docs/` is sorted by status; `README.md` became the short rulebook, and its operating
     detail moved to `docs/manual/`.
 - **Servers:**

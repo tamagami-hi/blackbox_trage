@@ -1,7 +1,9 @@
 # Twenty-level depth, two-stage evaluation, and the core split — plan, 2026-09-29
 
-**Status: decided by the operator on 2026-09-29, building.** §1 lists every decision, marking which
-the operator made and which the build proposes, and §7 the points still to confirm. Plan §0a
+**Status: decided by the operator on 2026-09-29.** Decisions 1–4 and 6–10 are built, in
+`43696c2` and `a9ce7c5` (handoff §6aa). The core split (decision 5, §6) is not built. §1 lists
+every decision, marking which the operator made and which the build proposes; §7 lists the
+points still to confirm. Plan §0a
 rows 55 to 60. It extends
 [hedge-first-entries-exits-and-open-box-tracking-plan.md](hedge-first-entries-exits-and-open-box-tracking-plan.md)
 §5 and §10.
@@ -19,7 +21,7 @@ rows 55 to 60. It extends
 | 7 | **At most 3 depth connections** (150 contracts), with one websocket always left free. | build |
 | 8 | **Priority for the depth feed's capacity:** open boxes first, then boxes qualifying now, then boxes near qualifying, ranked by nearness. | build |
 | 9 | **"Near"** is the expected net on the 5-level depth arm divided by the entry gate. A box is watched from `watcher.near_percent` and stays for `watcher.near_linger_ms` after it was last near. Both are operator-set; with either unset, only open and qualifying boxes are watched. | build (the values are the operator's) |
-| 10 | **Stage 2 needs a 20-level book on all four legs.** A qualifying box whose legs are not yet on the depth feed waits, shown as "awaiting depth", and is not proposed. | build, to confirm (§7) |
+| 10 | **Stage 2 needs a 20-level book on all four legs.** A qualifying box whose legs are not yet on the depth feed waits, shown as "awaiting depth", and is not proposed. **As built:** stage 2 runs only while the profile's `twenty_level_confirmation` is on, and saved profiles load with it off. A feed that did not carry options would otherwise stop every entry, so the operator turns it on once a live run shows the feed working (row 59). | build, to confirm (§7) |
 | 11 | **Pinning happens only on a host with at least 4 cores.** Raising the OS priority needs `SYS_NICE` in the container, which is the operator's deploy setting. | build |
 
 ## 2. Is the 20-level feed tick by tick?
@@ -81,7 +83,8 @@ Row 57 records the result.
    book for the box's quantity:
    - the same maths, the same `depth_pad_percent` and the same gate;
    - only a box that clears the gate there too is proposed to Dhan's quote;
-   - the proposal carries the 20-level walk's limits and expected net.
+   - **as built,** the proposal keeps its 5-level walk; stage 2 only lets it through or holds it
+     back, and Dhan's quote re-prices every order as before.
 3. **Awaiting depth.** A stage-1 pass whose legs have no 20-level book yet waits, and the
    opportunity table says "awaiting depth". Because near boxes are subscribed before they
    qualify, most boxes are already on the depth feed when they pass stage 1.
@@ -96,8 +99,9 @@ Row 57 records the result.
 Dhan's.
 
 **The maths:**
-- The pure walk (`common/depth.rs`) is generalised from a 5-level array to any number of levels,
-  so the same functions walk 5 or 20.
+- **As built,** the 5-level walk is untouched. `common/depth.rs` gained `walk_resting` and
+  `thinned`, which walk and pad one side of a book of any length; stage 2 and the 20-level exit
+  plan (`exit_math::plan_exit_deep`) use them.
 - The evaluator stays pure: the snapshot carries each watched contract's 20-level book beside its
   5-level one.
 
