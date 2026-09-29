@@ -4,18 +4,19 @@ pub(crate) mod report;
 pub(crate) mod state;
 
 use anyhow::{Context, Result};
+use tokio::runtime::Handle;
 
 use crate::control::revisions::{self, Carried};
 use crate::dhan::pacing::{self, Bucket, Ceilings, Pacer};
 
 pub(crate) use state::EngineState;
 
-fn paced() -> Result<Pacer> {
+fn paced(on: &Handle) -> Result<Pacer> {
     let Some(ceilings) = Ceilings::documented() else {
         anyhow::bail!("the documented Dhan ceilings leave no capacity reserved for orders");
     };
     let (pacer, scheduler) = Pacer::new(ceilings);
-    drop(tokio::spawn(pacing::run(scheduler)));
+    drop(on.spawn(pacing::run(scheduler)));
     Ok(pacer)
 }
 
@@ -25,7 +26,7 @@ pub(crate) async fn catalog_only() -> Result<()> {
     let catalog = engine::load_universe(
         &engine,
         &as_of,
-        &paced()?,
+        &paced(&Handle::current())?,
         &std::collections::BTreeMap::new(),
     )
     .await?;
@@ -37,7 +38,7 @@ pub(crate) async fn catalog_only() -> Result<()> {
 
 pub(crate) async fn order_reads_only() -> Result<()> {
     let engine = EngineState::new();
-    let pacer = paced()?;
+    let pacer = paced(&Handle::current())?;
     let credentials =
         crate::dhan::dhan_oauth::get_credentials(&engine, Some(state::LoginDrive::Cached), &pacer)
             .await
@@ -50,7 +51,7 @@ pub(crate) async fn order_reads_only() -> Result<()> {
 
 pub(crate) async fn order_stream_only() -> Result<()> {
     let engine = EngineState::new();
-    let pacer = paced()?;
+    let pacer = paced(&Handle::current())?;
     let credentials =
         crate::dhan::dhan_oauth::get_credentials(&engine, Some(state::LoginDrive::Cached), &pacer)
             .await
@@ -77,7 +78,7 @@ pub(crate) async fn login_only() -> Result<()> {
     let outcome = crate::dhan::dhan_oauth::login(
         &engine,
         crate::server::state::LoginDrive::Scheduled,
-        &paced()?,
+        &paced(&Handle::current())?,
     )
     .await;
     serving.abort();
@@ -109,7 +110,7 @@ fn carry_saved_profiles() {
     }
 }
 
-pub(crate) async fn run() -> Result<()> {
+pub(crate) async fn run(trading: Handle) -> Result<()> {
     carry_saved_profiles();
     let engine = EngineState::new();
     engine.attach_journal();
@@ -129,16 +130,17 @@ pub(crate) async fn run() -> Result<()> {
         async move { http::serve(engine, addr).await }
     });
 
-    let pacer = paced()?;
+    let pacer = paced(&trading)?;
     println!(
         "One scheduler paces every Dhan REST call this process makes. margincalculator is \
          metered as {}, not read from Dhan's page here",
         Bucket::margin_bucket_evidence()
     );
 
-    let running = tokio::spawn({
+    let background = Handle::current();
+    let running = trading.spawn({
         let engine = engine.clone();
-        async move { engine::run(engine, pacer).await }
+        async move { engine::run(engine, pacer, background).await }
     });
 
     drop(tokio::spawn({

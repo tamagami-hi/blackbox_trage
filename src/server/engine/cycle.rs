@@ -1,3 +1,5 @@
+use tokio::runtime::Handle;
+
 use anyhow::Result;
 
 use super::ExecutionChannels;
@@ -22,6 +24,7 @@ pub(super) async fn cycle(
     catalog: &mut Option<Catalog>,
     channels: ExecutionChannels,
     pacer: &Pacer,
+    background: &Handle,
 ) -> Result<()> {
     engine.set_phase(Phase::Authenticating, "");
 
@@ -121,6 +124,7 @@ pub(super) async fn cycle(
         market,
         channels,
         pacer.clone(),
+        background,
     )
     .await
 }

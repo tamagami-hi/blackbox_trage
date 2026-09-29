@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::json;
+use tokio::runtime::Handle;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
 use super::depth_packets::depth_url;
@@ -45,6 +46,7 @@ pub(crate) async fn ws_dhan_connection(
     market: &mut MarketState,
     channels: ExecutionChannels,
     pacer: Pacer,
+    background: &Handle,
 ) -> Result<()> {
     let ws_url = format!(
         "{DHAN_WEBSOCKET_URL}?version=2&token={access_token}&clientId={client_id}&authType=2"
@@ -110,6 +112,7 @@ pub(crate) async fn ws_dhan_connection(
         channels: &channels,
         snapshots: &snapshots,
         watchlist: &watchlist,
+        background,
         since,
     };
     let mut evaluation = crate::box_arbitrage::watcher::launch::launch(&launch).await;

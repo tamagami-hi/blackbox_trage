@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use tokio::runtime::Handle;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
@@ -34,10 +35,15 @@ pub(crate) struct Launch<'parts> {
     pub(crate) channels: &'parts ExecutionChannels,
     pub(crate) snapshots: &'parts watch::Receiver<Arc<EvaluationSnapshot>>,
     pub(crate) watchlist: &'parts watch::Sender<Arc<Vec<Subscription>>>,
+    pub(crate) background: &'parts Handle,
     pub(crate) since: Instant,
 }
 
-async fn realised_before_today(state: &EngineState, since_ms: i64) -> Option<Ledgers> {
+async fn realised_before_today(
+    state: &EngineState,
+    background: &Handle,
+    since_ms: i64,
+) -> Option<Ledgers> {
     let today = match crate::market::ist_today() {
         Ok(today) => today,
         Err(error) => {
@@ -45,7 +51,8 @@ async fn realised_before_today(state: &EngineState, since_ms: i64) -> Option<Led
             return None;
         }
     };
-    let read = tokio::task::spawn_blocking(move || totals::realised_before_today(&today, since_ms))
+    let read = background
+        .spawn_blocking(move || totals::realised_before_today(&today, since_ms))
         .await
         .map_err(|error| format!("the read did not finish: {error}"))
         .and_then(|read| read);
@@ -116,7 +123,7 @@ fn rotate_margin(
     let measuring = state.clone();
     let sweeping = state.clone();
     let failing = state.clone();
-    tokio::spawn(rotation::run(
+    parts.background.spawn(rotation::run(
         Rotation {
             client: reqwest::Client::new(),
             client_id: parts.client_id.to_owned(),
@@ -142,7 +149,7 @@ fn rotate_margin(
 fn read_funds(parts: &Launch<'_>) -> (JoinHandle<()>, watch::Receiver<Arc<FundState>>) {
     let (published, funds) = watch::channel(Arc::new(FundState::default()));
     let observer = parts.state.clone();
-    let task = tokio::spawn(funds::run(
+    let task = parts.background.spawn(funds::run(
         FundReader {
             client: reqwest::Client::new(),
             client_id: parts.client_id.to_owned(),
@@ -215,7 +222,10 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
     )
     .with_margin(state.margin_table().subscribe())
     .with_funds(funds)
-    .accumulating(since_ms, realised_before_today(state, since_ms).await)
+    .accumulating(
+        since_ms,
+        realised_before_today(state, parts.background, since_ms).await,
+    )
     .for_revision(revision);
     println!(
         "Box evaluation is on: r{} band {}, selector every {refresh_ms} ms, {} arm authorising",

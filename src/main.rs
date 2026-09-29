@@ -9,30 +9,43 @@ mod market_data;
 mod metrics;
 mod otp;
 mod pipeline;
+mod runtime;
 mod server;
 mod storage;
 mod telegram;
+
+use std::future::Future;
 
 use anyhow::Result;
 
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
-#[tokio::main]
-async fn main() -> Result<()> {
+fn main() -> Result<()> {
     config::load_env()?;
 
     match std::env::args().nth(1).as_deref() {
-        Some("--dhan-login") => server::login_only().await,
-        Some("--catalog") => server::catalog_only().await,
         Some("--totp") => print_totp(),
         Some("--box-math") => box_arbitrage::strategy::report::print(),
         Some("--box-scan") => box_arbitrage::watcher::bench::run(),
-        Some("--paper-box") => box_arbitrage::execution::report::run().await,
-        Some("--order-reads") => server::order_reads_only().await,
-        Some("--order-stream") => server::order_stream_only().await,
-        _ => server::run().await,
+        Some("--dhan-login") => on_background(server::login_only()),
+        Some("--catalog") => on_background(server::catalog_only()),
+        Some("--paper-box") => on_background(box_arbitrage::execution::report::run()),
+        Some("--order-reads") => on_background(server::order_reads_only()),
+        Some("--order-stream") => on_background(server::order_stream_only()),
+        _ => serve(),
     }
+}
+
+fn on_background(work: impl Future<Output = Result<()>>) -> Result<()> {
+    runtime::build()?.background.block_on(work)
+}
+
+fn serve() -> Result<()> {
+    let runtimes = runtime::build()?;
+    runtime::announce(&runtimes);
+    let trading = runtimes.trading.handle().clone();
+    runtimes.background.block_on(server::run(trading))
 }
 
 fn print_totp() -> Result<()> {

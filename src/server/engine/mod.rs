@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
+use tokio::runtime::Handle;
 use tokio::sync::watch;
 
 use self::cycle::cycle;
@@ -38,7 +39,7 @@ const RETRY_MIN: Duration = Duration::from_secs(5);
 const RETRY_MAX: Duration = Duration::from_secs(300);
 const DISCONNECTS_BEFORE_ALERT: u64 = 5;
 
-pub(crate) async fn run(engine: EngineState, pacer: Pacer) -> Result<()> {
+pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -> Result<()> {
     let mut backoff = RETRY_MIN;
     let mut loaded_for: Option<String> = None;
     let mut market: Option<MarketState> = None;
@@ -79,7 +80,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer) -> Result<()> {
 
         let exposure = channels.exposure.clone();
         let wake = tokio::select! {
-            result = cycle(&engine, &mut loaded_for, &mut market, &mut catalog, channels, &pacer) => Wake::Cycle(result),
+            result = cycle(&engine, &mut loaded_for, &mut market, &mut catalog, channels, &pacer, &background) => Wake::Cycle(result),
             day = wait_for_reset(reset_day) => Wake::Reset(day),
             () = hold::until_halt(&engine, exposure.clone()) => Wake::Halt,
             () = engine.wait_for_login_request() => Wake::Login,
