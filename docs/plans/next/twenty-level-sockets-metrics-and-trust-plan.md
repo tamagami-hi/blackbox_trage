@@ -62,9 +62,10 @@ a dropped socket's reconnect. Decisions 2, 3 and 5 address those.
 
 - **Today** a depth socket closes when its list empties (`Ended::Emptied` in `dhan/depth_ws.rs`),
   and the next box pays a new connection.
-- **Decided:** the pool opens its three sockets (§3.3) when the main feed connects, and closes
-  them only when the main feed stops, the budget needs one (§3.3), an 805 gives one up, or the
-  engine exits. An empty socket stays open and answers Dhan's pings.
+- **Decided:** the pool opens its **two base sockets** (§3.3) when the main feed connects, and
+  closes them only when the main feed stops, the budget needs one (§3.3), an 805 gives one up, or
+  the engine exits. An empty base socket stays open and answers Dhan's pings. The third socket is
+  not warm: it opens and closes on demand (§3.3).
 - **Unknown:** whether Dhan closes a depth socket that carries nothing (row 66). If it does, the
   socket keeps one contract subscribed; which one is decided once the probe (§7) or the first
   session shows the behaviour.
@@ -86,17 +87,28 @@ a dropped socket's reconnect. Decisions 2, 3 and 5 address those.
 
 - **Found on 2026-09-29:** the order-update socket (`dhan/order_stream.rs`) is open while live
   trading is on and while a live order is in flight, and for `order_stream_tail_ms` after.
-- **The operator's budget (2026-09-29):** Dhan's five websockets, all counted whether or not
-  Dhan counts the order-update socket (row 58):
+- **The operator's budget (2026-09-29, revised the same day):** Dhan's five websockets, all
+  counted whether or not Dhan counts the order-update socket (row 58):
 
-  | socket | count |
-  | --- | --- |
-  | main feed | 1 |
-  | 20-level depth | 3 (150 contracts, 37 boxes) |
-  | order update | 1 |
+  | socket | count | when |
+  | --- | --- | --- |
+  | main feed | 1 | always; it never disconnects by choice |
+  | order update | 1 | the whole time live trading is on (UPD-3) |
+  | 20-level depth, base | 2 (100 contracts, 25 boxes) | always, warm (§3.1) |
+  | 20-level depth, third | 1 (50 more contracts) | only on demand |
 
-  Three depth sockets are enough: opportunities are scarce in the ATM ±1 band, and the operator
-  does not plan to widen it to ±2.
+  So four sockets is the usual count, and five the most.
+- **The third depth socket is dynamic** (the operator's rule):
+  - **It opens** when the boxes wanting the depth feed reach **96 contracts, about 24 boxes**.
+    The demand is counted before any cap: the watchlist's full ranked list plus the open boxes'
+    legs, not the list already cut to the sockets in force. Otherwise the cap would hide the
+    demand that should open it.
+  - **It closes once it has emptied.** Contracts stay on their socket (FEED-6), and a new contract
+    fills the base sockets first, so the third holds the overflow. As its boxes close, or fall
+    off the list after `near_linger_ms`, it empties; then it closes. That is the hysteresis:
+    no second threshold is needed, and a box never moves because the socket count changed.
+  - Most of the time two are enough. Opportunities are scarce in the ATM ±1 band, and boxes that
+    trade or fall off the list free their places.
 - **The engine never opens a sixth.** Dhan drops the **first** socket on a sixth, and the first
   is the main feed.
 - **If the order-update socket counts, there is no spare,** so a reconnect is the one way to reach
@@ -111,11 +123,12 @@ a dropped socket's reconnect. Decisions 2, 3 and 5 address those.
       window, the pool first closes its lowest-ranked depth socket, and reopens it once the
       window has passed.
   - A socket closed cleanly (a close frame either way, or an 805) counts as gone at once.
-- **If the probe shows that the order-update socket does not count,** four sockets are counted
-  and one is spare, so reconnects need not wait. The 40 s rule then applies only when a fifth
-  socket would be needed, and the row cites the probe.
+- **With two depth sockets, four are counted and one is spare,** so a reconnect need not wait.
+  The 40 s rule bites only while the third depth socket is open, or if the probe shows that Dhan
+  counts something the engine does not.
 - **The 805 rule stays as the backstop:** any 805 gives up one depth socket for the session.
-- `MAX_WATCHED_BOXES` follows the depth sockets in force, not the constant.
+- `MAX_WATCHED_BOXES` follows the depth sockets in force, not the constant, and the demand that
+  opens the third socket is counted before that cap.
 
 ### 3.4 Linger and capacity
 
@@ -240,8 +253,8 @@ the operator's session, like `--order-reads`, and is the operator's to run.
 - **Connection count:**
   - It opens the main feed, then the order-update socket, then depth sockets one at a time, a
     few seconds apart.
-  - The operator's budget, one main feed, three depth sockets and one order-update socket, must
-    hold for a minute with no 805.
+  - The operator's usual count, the main feed, the order-update socket and two depth sockets,
+    must hold for a minute with no 805; then with the third depth socket, the most (five).
   - It reports which socket Dhan drops with 805, and when.
   - An 805 on the fourth depth socket means the order-update socket counts (row 58). Adding a
     fifth depth socket without the order-update socket confirms that depth sockets and the main

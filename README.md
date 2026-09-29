@@ -107,8 +107,8 @@ straight after it, before any other work:
 - **The handoff:** a new dated §6 section with what was built, what was verified (numbers), what
   was decided and what was corrected. Update §10 when something opens or closes.
 - **The plan's §0a:** add a row for each new question, with the conservative behaviour taken
-  meanwhile. When the operator answers, record the decision in decisions.md and move the row, with
-  its answer and number, to the archived plan's table.
+  meanwhile. When the operator answers, record the decision in decisions.md, citing the row's
+  number, and take the row out of §0a. Numbers are never reused.
 - **A built plan:** `git mv` it from `docs/plans/next/` to `docs/completed/<topic>/`, and set its
   status line to the commits.
 - **`docs/manual/`:** every changed route, environment variable, command, deployment step or

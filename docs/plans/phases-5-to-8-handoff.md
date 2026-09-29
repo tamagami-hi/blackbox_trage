@@ -105,6 +105,30 @@ On the operator's instruction, before any more building:
   - the archive's §5d still said the trade control page carries no switches; it has since
     2026-09-24.
 
+## 6ag. Dynamic depth sockets, the placements of row 71, and multiple boxes per underlying, decided, 2026-09-29
+
+Decisions only; recorded in [decisions.md](decisions.md), where each row now reads as below.
+- **FEED-7, revised:**
+  - the main feed and, while live is on, the order-update socket stay connected;
+  - **two depth sockets are the base and warm; a third opens when the demand reaches 96
+    contracts (24 boxes), counted before the watchlist's cap, and closes once it has emptied;**
+  - four sockets is the usual count, five the most;
+  - warm sockets (FEED-10) moved from step 4 to step 1 with it.
+- **Row 71 answered, as recommended:**
+  - the order-update socket always on while live (UPD-3) in step 1;
+  - the depth feed's health figures (FEED-13) in step 4;
+  - the console redesign (CON-5) as step 4b.
+- **EVAL-12, multiple boxes per underlying:**
+  - every box clearing the gate is eligible;
+  - no strike pair is ever sent twice, in either direction;
+  - a pair qualifying long and short proposes the better one.
+
+  Plan: [next/multiple-boxes-per-underlying-plan.md](next/multiple-boxes-per-underlying-plan.md);
+  step 2. **Row 73 is new:** two boxes sharing a leg double-count its book.
+- **Row 70 is still open;** the step 1 handover assumes the recommended yes.
+- **Corrected:** README said an answered row moves into the archive, which is never rewritten.
+  An answered row now leaves §0a, and its decision cites its number.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

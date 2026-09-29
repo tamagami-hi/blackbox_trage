@@ -22,9 +22,11 @@ reading, recording it here, and adding a row. Nothing in this list may silently 
 an unanswered question either has a safe behaviour that is written down, or it blocks the thing
 that depends on it. This does not extend to anything that would place an order or move money.
 
-**How rows are kept:** a new question takes the next number (the last used is 71). When the operator
-answers, the decision goes into [decisions.md](decisions.md) and the row moves to the archive's
-table with its answer, keeping its number.
+**How rows are kept:** a new question takes the next number (the last used is 73). When the operator
+answers, the decision goes into [decisions.md](decisions.md), citing the row's number, and the row
+leaves this list. Rows answered before 2026-09-29 are in the archive; later ones live on in their
+decision and in `git log`. Row 71 (where UPD-3, FEED-13 and CON-5 go) was answered on 2026-09-29
+and row 72 was not used.
 
 | # | question | conservative behaviour meanwhile |
 | --- | --- | --- |
@@ -44,7 +46,7 @@ table with its answer, keeping its number.
 | 65 | Trust the 20-level book in three steps: (1) turn on `twenty_level_confirmation` after a live session shows option books; (2) for a listed box with four live books, the 20-level evaluation decides alone, the quote still gating; (3) skip Dhan's quote for such boxes, with limits from the 20-level walk. | **Steps 1 and 2 decided 2026-09-29; step 3 open**, the operator's call on metrics 1 and 2, and not built until asked. Step 3 reverses "Dhan's REST quote prices every order" and "order limits come from Dhan's REST quote"; exits and unwinds keep their quote (docs/plans/next/twenty-level-sockets-metrics-and-trust-plan.md §6). **L1, agreed 2026-09-29:** the metrics come from a small live test that the operator runs and turns live trading on for; when is the operator's call. |
 | 66 | Does Dhan close a depth socket that carries nothing, and does it send a contract's book at once on subscribe? ~~And should a credential-using `--depth-probe`, run by the operator with the engine stopped, answer these and row 58?~~ **The probe was approved on 2026-09-29.** | Open until the probe runs (docs/plans/next/twenty-level-sockets-metrics-and-trust-plan.md §7). It also checks that row 63's budget holds for a minute with no 805. Warm sockets keep one contract subscribed only if Dhan closes an empty socket. |
 | 70 | **The main feed's reconnect when a depth socket will not confirm its close** (§6ae of the handoff). `CLOSE_WAIT_MILLIS` is 2 s. If the depth socket the main feed asked to close has not confirmed within it, reconnect the main feed anyway and record that it did? A feed that never returns stops the engine; a sixth socket costs one depth socket through the 805 rule. Dhan drops the oldest socket still open, usually a depth socket, possibly the order-update socket if it opened first. | Open. The build agent's proposal is yes; the planning agent recommends yes. Nothing reconnects that way until the close-first path is built. |
-| 71 | **Where the three decisions of 2026-09-29 without a plan go in the build order:** the order-update socket always on while live (UPD-3), the depth feed's health figures (FEED-13) and the console redesign (CON-5). Proposed: UPD-3 with step 1, FEED-13 with step 4, CON-5 after step 4. | Open. [decisions.md](decisions.md) §20. |
+| 73 | **Two boxes that share a leg,** once multiple boxes per underlying is on (EVAL-12). 18000/18100 and 18100/18200 share the 18100 legs; each box's walk assumes the whole book at that contract, so two proposals in one pass, or one proposed while another's orders still work, count the same resting quantity twice. Walk the later box on what is left (a), allow one proposal per contract per pass (b), or allow it as it is (c)? | Open. Recommended (a) ([multiple-boxes plan](next/multiple-boxes-per-underlying-plan.md) §4). Until EVAL-12 is built, one box per underlying means no leg is shared. |
 
 ## 7. Exact mathematical contract
 

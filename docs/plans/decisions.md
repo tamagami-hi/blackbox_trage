@@ -69,16 +69,16 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | FEED-1 | **The main feed finds boxes;** Dhan's REST quote prices orders (PRE-1). | `0.1.1-dev.320` | in force |
 | FEED-2 | **Dhan's 20-level book is kept apart** from the 5-level book, never merged, so stage 2 is an independent read. | `43696c2` | in force |
 | FEED-3 | **Open boxes' legs are always on the depth feed.** A mark and its exit signal use 20 levels when all four legs are live, and say which book they used. | `43696c2` | in force |
-| FEED-4 | **Boxes near the gate go on the depth feed before they qualify.** Rank: open, then qualifying, then near by share; a box lingers `near_linger_ms`; capacity follows the depth sockets in force. | `a9ce7c5`, `c607b36` | in force |
+| FEED-4 | **Boxes near the gate go on the depth feed before they qualify.** Rank: open, then qualifying, then near by share; a box lingers `near_linger_ms`; capacity follows the depth sockets in force. | `a9ce7c5`, `c607b36` | in force; FEED-7 changes what "in force" means |
 | FEED-5 | **No blue/green depth sockets.** A subscription change on an open socket leaves the other contracts streaming. | row 62 | decided (rejected) |
 | FEED-6 | **Contracts stay on their socket;** a list change is a subscribe or unsubscribe message on the open socket. | `43696c2` | in force |
-| FEED-7 | **The websocket budget is Dhan's five, all counted:** one main feed, three depth sockets, one order-update socket. Never a sixth. A socket lost without a clean close counts for 40 s. A depth socket waits that window out; the main feed and the order-update socket never wait, and close a depth socket first. | row 63 | **half built** (`c607b36`: the count, and the depth socket's wait); the close-first path is step 1a's second half |
+| FEED-7 | **The websocket budget is Dhan's five, all counted.** The main feed stays connected; while live trading is on, so does the order-update socket (UPD-3). **The depth sockets are dynamic:** two are the base (50 contracts each, 25 boxes); a third opens when the boxes wanting the depth feed reach 96 contracts (24 boxes), counted before any cap, and closes once it has emptied, as its boxes close or fall off the list. So four sockets is the usual count and five the most. Never a sixth. A socket lost without a clean close counts for 40 s: a depth socket waits that window out; the main feed and the order-update socket never wait, and close a depth socket first. | rows 63, 71; operator 2026-09-29 | **half built** (`c607b36` counts three fixed depth slots); the rest is step 1 |
 | FEED-8 | **Any 805 gives up one depth socket for the session,** because Dhan drops the first socket, which is the main feed. | `43696c2` | in force |
 | FEED-9 | **Failover:** a dropped depth socket's open-box legs move to a live socket at once. | row 62 | decided, not built: [sockets plan](next/twenty-level-sockets-metrics-and-trust-plan.md) §3.2; step 1b |
-| FEED-10 | **Warm depth sockets:** open with the main feed, stay open when empty. | row 62 | decided, not built: sockets plan §3.1; step 4 |
+| FEED-10 | **The two base depth sockets are warm:** they open with the main feed and stay open when empty. The third opens and closes on demand (FEED-7). | row 62; operator 2026-09-29 | decided, not built: sockets plan §3.1; moved to step 1 with FEED-7 |
 | FEED-11 | **A `--depth-probe`,** run by the operator with the engine stopped, answers rows 58 and 66. | row 66 | decided, not built: sockets plan §7; step 1c |
 | FEED-12 | **Two metrics on Trade Controls:** is the depth feed real time against the main feed, and does it agree with Dhan's quote. | row 64 | decided, not built: sockets plan §4, §5; step 4 |
-| FEED-13 | **The depth feed gets latency and health figures like the main feed's** (frames, silence, reconnects, updates a second, gaps). | operator 2026-09-29 | decided, plan to be written |
+| FEED-13 | **The depth feed gets latency and health figures like the main feed's** (frames, silence, reconnects, updates a second, gaps). | operator 2026-09-29 | decided, plan to be written; step 4 (row 71) |
 
 ## 5. The watcher and the maths
 
@@ -90,11 +90,12 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | EVAL-4 | Both slippage allowances are kept and deducted separately. | history §5 | in force |
 | EVAL-5 | **One lot per box,** as configured; a box is never sized up to the depth. | row 19 | in force |
 | EVAL-6 | **The evaluator is pure:** no broker client, no REST, no clock reads inside it. | README rule 5 | in force |
-| EVAL-7 | **Stage 2:** a stage-1 pass is walked again on its four 20-level books, with the same pad, charges and gate. A pass with no live books waits ("awaiting depth"). It runs only while the profile's `twenty_level_confirmation` is on, and saved profiles load with it off. | `a9ce7c5`; row 59 | in force; off until the operator turns it on (EVAL-9 step 1) |
+| EVAL-7 | **The watcher has two stages.** **Stage 1** runs every pass on the main feed: every box in the band, both arms, the depth-aware arm walking each leg's 5 levels for the box's whole quantity. **Stage 2** walks a stage-1 pass again on its four 20-level books, for the same quantity, with the same pad, charges and gate, so a quantity five levels cannot hold is priced on twenty. A pass with no live books waits ("awaiting depth"); one short on twenty is held ("short at 20 levels"). Stage 2 runs only while the profile's `twenty_level_confirmation` is on, and saved profiles load with it off. The spec is [completed/depth](../completed/depth/twenty-level-depth-and-core-split-plan.md) §4. | `a9ce7c5`; rows 56, 59 | in force; off until the operator turns it on (EVAL-9 step 1) |
 | EVAL-8 | **Nearness** is the expected net on the 5-level depth arm divided by the entry gate. | `a9ce7c5` | in force |
 | EVAL-9 | **Trusting the 20-level book, in three steps:** (1) confirmation on, once a live session shows option books; (2) for a listed box with four live 20-level books, the 20-level evaluation alone decides and picks the best box, with quantity and depth awareness, Dhan's quote still gating; (3) skip Dhan's quote for such boxes, with limits from the 20-level walk. The metrics come from a small live test the operator runs. | row 65 | step 1 the operator's action; step 2 decided, not built (step 7); step 3 open |
 | EVAL-10 | **A box whose fills miss the gate** is missed, and whatever filled is unwound at once. | `b076d05`; row 27 | in force |
 | EVAL-11 | Arm counts cover only the widths Margin Sense admits; a filtered box is counted by reason. | row 29 | in force |
+| EVAL-12 | **Multiple boxes per underlying** (`watcher.duplication: multiple_per_underlying`). Today the evaluator keeps one best box per underlying each pass and validation refuses this setting. With it on: <br>• every box that clears the gate is eligible, and boxes on one underlying no longer compete for the best; <br>• **no two boxes with the same strike pair** (underlying, expiry, lower and upper strike, in either direction) ever reach the executioner, whether in one pass, in flight or open; <br>• **a strike pair that qualifies both long and short** proposes only the direction with the higher expected net. <br>With it off, `highest_expected_net` stays as today. | operator 2026-09-29; row 73 | decided, not built: [multiple-boxes plan](next/multiple-boxes-per-underlying-plan.md); step 2 |
 
 ## 6. Margin
 
@@ -165,7 +166,7 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | --- | --- | --- | --- |
 | UPD-1 | **A fill is a rise in cumulative filled quantity,** identified as `order_id:cumulative`; its price is derived from the averages. `exchangeTradeId` is not depended on. | `de31879`; history §6g | in force |
 | UPD-2 | **The order-update socket and postbacks race;** the first valid newer state wins; REST reads are the fallback. | history §6g | in force |
-| UPD-3 | **The order-update socket stays connected the whole time live trading is on,** and does not depend on the main feed or a profile apply. Today it lives inside the watcher's launch, so a feed reconnect or an apply closes and reopens it. | operator 2026-09-29 | decided, plan to be written |
+| UPD-3 | **The order-update socket stays connected the whole time live trading is on,** and does not depend on the main feed or a profile apply. Today it lives inside the watcher's launch, so a feed reconnect or an apply closes and reopens it. | operator 2026-09-29 | decided, not built: step 1 (row 71) |
 | UPD-4 | A cancel withdraws the remainder only; filled quantity is reversed separately. | history §6g | in force |
 | UPD-5 | A leg the broker settled at expiry is told apart from one the master lost; neither marks a box flat. | `9a9fff2` | in force |
 
@@ -224,7 +225,7 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | CON-2 | The first profile is posted through the API; there is no About page. | rows 7, 8 | in force |
 | CON-3 | The opportunity table is the current pass only; every open box is marked each pass; P&L is shown per mode. | row 38 | in force |
 | CON-4 | Readiness and its reasons travel in the stream frame. | row 18 | decided, not built: step 8 |
-| CON-5 | **The redesign** (operator, 2026-09-29), for an engine moving to sub-millisecond work: <br>• every page restructured into categorised views of each stage and its health; <br>• every figure that informs no decision removed, with no resources spent on it; <br>• Trade Controls' settings categorised; <br>• the flowchart shows the two-stage watcher and the 20-level sockets; <br>• every Trade Telemetry table shows 8 rows, then scrolls; <br>• the postback table shows parsed, readable fields instead of raw JSON. | operator 2026-09-29 | decided, plan to be written |
+| CON-5 | **The redesign** (operator, 2026-09-29; step 4b, row 71), for an engine moving to sub-millisecond work: <br>• every page restructured into categorised views of each stage and its health; <br>• every figure that informs no decision removed, with no resources spent on it; <br>• Trade Controls' settings categorised; <br>• the flowchart shows the two-stage watcher and the 20-level sockets; <br>• every Trade Telemetry table shows 8 rows, then scrolls; <br>• the postback table shows parsed, readable fields instead of raw JSON. | operator 2026-09-29 | decided, plan to be written |
 
 ## 18. Audits
 
@@ -247,6 +248,8 @@ Stated by the operator. They live in the profile, with no code default; an agent
 | exit depth cover | 2 | when EXT-7 is built |
 | entry stop, close-by | 15:10, 15:20 | the entry stop once CLK-3 is built; until then a close-by of 15:10 |
 | margin pad | 100 (none) | row 42 |
+| depth sockets | two as the base, a third at 24 boxes | FEED-7 |
+| duplication | multiple per underlying, once EVAL-12 is built | today `highest_expected_net` |
 | aggressive ticks | 0 | ORD-3 |
 | retry attempts | at most 10 | ENT-6 |
 
@@ -258,20 +261,18 @@ next step is written after the operator and the planning agent have reviewed the
 | step | what | plan | state |
 | --- | --- | --- | --- |
 | 0 | the core split, priority not pinning (RT-1) | [completed/depth](../completed/depth/twenty-level-depth-and-core-split-plan.md) §6 | built, `9d2b206` |
-| 1 | the websocket budget (FEED-7), failover (FEED-9), the depth probe (FEED-11) | sockets plan §3.2, §3.3, §7 | **1a half built, `c607b36`;** reviewed 2026-09-29 (handoff §6ae) |
-| 2 | broker-update bypass (PRE-5), late fill (ENT-7), limit drains (ORD-1), unwind alert (EXT-5), the day's close (CLK-3 to CLK-5), the charge check (CHG-4) | hedge-first plan §9 step 1; session-close plan | not started |
+| 1 | the websocket budget with its review fixes and dynamic depth sockets (FEED-7, FEED-10), the order-update socket always on while live (UPD-3), failover (FEED-9), the depth probe (FEED-11) | sockets plan §3; §7 | **1a half built, `c607b36`;** reviewed 2026-09-29 (handoff §6ae); the rest handed over 2026-09-29 |
+| 2 | broker-update bypass (PRE-5), late fill (ENT-7), limit drains (ORD-1), unwind alert (EXT-5), the day's close (CLK-3 to CLK-5), the charge check (CHG-4), multiple boxes per underlying (EVAL-12) | hedge-first plan §9 step 1; session-close plan; multiple-boxes plan | not started |
 | 3 | hedge-first entries (ENT-2) with the partial-entry fail-safe (ENT-6) | hedge-first plan §2; partial-entry plan | not started |
-| 4 | warm sockets (FEED-10), the two metrics (FEED-12) | sockets plan §3.1, §4, §5 | not started |
+| 4 | the two depth metrics (FEED-12) and the depth feed's health figures (FEED-13) | sockets plan §4, §5; FEED-13's plan | not started |
+| 4b | the console redesign (CON-5) | its plan, to be written | not started |
 | 5 | exits to the entry's standard (EXT-6, EXT-7), partial exits, the quote poll | hedge-first plan §3–§5 | not started |
 | 6 | Margin Sense's share and batches, the selector's minimum, F, the gap record (MRG-8 to MRG-10, UNI-4) | margin plan | not started |
 | 7 | the 20-level evaluation decides (EVAL-9 step 2) | sockets plan §6 | not started |
 | 8 | housekeeping (ENT-8, REC-5, REC-6, CON-4) | hedge-first plan §9 step 5 | not started |
 
-**Not yet placed** (decided the same day, plans to be written): UPD-3 (the order-update socket
-always on while live), FEED-13 (the depth feed's health figures) and CON-5 (the redesign). The
-proposed placement, for the operator to confirm: UPD-3 with step 1, since it is socket lifetime;
-FEED-13 with step 4; CON-5 after step 4, once the new figures exist. AUD-1 follows the last step
-the operator wants deployed.
+Placed on 2026-09-29 (row 71): UPD-3 in step 1, FEED-13 in step 4, CON-5 as step 4b; EVAL-12 in
+step 2. AUD-1 follows the last step the operator wants deployed.
 
 ## 21. Replaced
 
@@ -295,6 +296,8 @@ Decisions that no longer stand, with what replaced them. Kept so a stale reading
 | pinning runtimes to cores | priority (RT-1) | 2026-09-29, `9d2b206` |
 | blue/green depth sockets | warm, sticky sockets with failover (FEED-5, FEED-9, FEED-10) | 2026-09-29 |
 | two depth sockets during live trading | the budget of five (FEED-7) | 2026-09-29 |
+| three depth sockets, always | two as the base, a third on demand (FEED-7) | 2026-09-29 |
+| warm sockets in step 4 | the base two warm, in step 1 (FEED-10) | 2026-09-29 |
 | a 15:00 close | 15:10 entry stop, 15:20 close (CLK-3) | 2026-09-29 |
 
 ## 22. Facts that look wrong, and are not

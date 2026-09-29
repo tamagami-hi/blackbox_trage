@@ -76,8 +76,9 @@ add the row for the task:
   - **two runtimes,** trading and background, unpinned, the background 10 nicer (`9d2b206`);
   - **the websocket budget, first half** (`c607b36`): Dhan's five counted in one place. Review
     findings R1–R6 are open (handoff §6ae).
-- **Building now:** step 1 of the build order (decisions §20): 1a's second half after R1–R4, 1b
-  failover, 1c the depth probe.
+- **Building now:** step 1 of the build order (decisions §20): the review fixes, **dynamic depth
+  sockets** (two warm as the base, a third on demand at 24 boxes), the order-update socket always
+  on while live, the close-first reconnect, failover and the depth probe.
 - **Decided, not built** (decisions.md, with the plans in `docs/plans/next/`):
   - hedge-first entries with the partial-entry fail-safe;
   - exits to the entry's standard and the exit's own depth rule (cover 2);
@@ -85,16 +86,16 @@ add the row for the task:
   - the charge check against Dhan's Trade History;
   - Margin Sense's 16 of 20 calls and the selector's minimum;
   - the broker-update bypass, limit-only drains, the dead-unwind alert;
-  - warm depth sockets, failover, the two depth metrics, the depth probe.
-
-  Three have no plan yet: the order-update socket always on while live (UPD-3), the depth feed's
-  health figures (FEED-13), and the console redesign (CON-5).
+  - **multiple boxes per underlying** (EVAL-12): every qualifying box eligible, no strike pair
+    ever sent twice in either direction, the better direction when a pair qualifies both;
+  - the two depth metrics and the depth feed's health figures (step 4), and the console redesign
+    (step 4b, plan to be written).
 - **Servers:**
   - `algo_engine` (console.algogon.xyz) runs `0.1.1-dev.329` (`16a9c5a`). Nothing since is
     deployed, and the operator deploys nothing more until the pre-deploy audit (AUD-1).
   - `algo_engine_2` is not configured.
   - Check a server's version with `docker ps` or its `engine-version.json`; do not assume it.
-- **Open:** the plan's §0a (rows 70 and 71 are the newest) and the handoff's §10.
+- **Open:** the plan's §0a (rows 70 and 73 are the newest) and the handoff's §10.
 
 ## Rules at a glance (`README.md` governs, by number)
 
