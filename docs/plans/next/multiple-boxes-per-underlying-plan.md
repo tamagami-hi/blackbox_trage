@@ -1,7 +1,7 @@
 # Multiple boxes per underlying — plan, 2026-09-29
 
 **Status: decided by the operator on 2026-09-29; not built.** Decision EVAL-12 in
-[decisions.md](../decisions.md); build order step 2 (§20). Plan §0a row 73 is open.
+[decisions.md](../decisions.md); build order step 2 (§20). Row 73 was answered the same day.
 
 ## 1. Today
 
@@ -29,6 +29,14 @@ With `multiple_per_underlying` on:
    direction.
 3. **A pair that qualifies both long and short** proposes only the direction with the higher
    expected net. Ties follow `better()`'s existing order.
+4. **Boxes that share a strike are independent** (row 73, answered 2026-09-29). 18000/18100 and
+   18100/18200 are two boxes and may both trade. Each is walked on the whole book, as for a single
+   box; Dhan's quote and the fills decide.
+5. **A proposed pair leaves the watcher's entry evaluation** until the executioner has finished
+   with the box: its orders, partial fills, hold, exit, partial exit and any unwind. The
+   executioner then hands the pair back, and it is evaluated again. It is skipped before it is
+   priced, so it costs the pass nothing. Its exit is still monitored as today: the watcher prices
+   the exit, and the executioner executes it.
 
 With `highest_expected_net` on, nothing changes.
 
@@ -54,27 +62,16 @@ These are design notes, not code:
 - **The depth feed:** more boxes can be near or qualifying at once. That is what the third,
   on-demand depth socket is for (FEED-7).
 
-## 4. Open: two boxes that share a leg (row 73)
+## 4. Two boxes that share a leg (row 73, answered)
 
-Two different pairs can share a strike: 18000/18100 and 18100/18200 share the 18100 legs, and
-18000/18200 and 18000/18100 share the 18000 legs.
-
-- **Depth.** Each box's walk assumes the whole book at that contract. Two proposals in one pass,
-  or one proposed while another's orders still work, count the same resting quantity twice.
-- **Positions.** Dhan nets positions per contract. Two long boxes on adjacent pairs buy and sell
-  the 18100 call, which cancel at Dhan. Each box still cleared its own gate, charges included,
-  so this is not a loss, but Dhan's position view no longer matches either box. The engine never
-  infers a box's state from positions (SAF-4), so nothing breaks.
-
-The options for the depth question:
-- **(a) Walk the later box on what is left.** Within a pass, and while another box's orders work,
-  subtract the quantity already taken from the book it is walked on. Exact, but more to build.
-- **(b) One proposal per contract per pass,** so the rest wait for the next pass. Simple, but
-  the next pass may still see the old book while the first box's orders work.
-- **(c) Allow it as it is,** and let Dhan's quote and the fills decide.
-
-**Recommended: (a),** because it is the only one that keeps the quantity-aware walk honest. The
-operator decides.
+The question was whether 18000/18100 and 18100/18200, sharing the 18100 legs, may both trade.
+**The operator's answer: yes, they are independent boxes.** What this accepts:
+- **Depth:** each box is walked on the whole book at the shared contract, so two proposals in one
+  pass can count the same resting quantity. Dhan's quote re-prices each order, and a leg that
+  does not fill is handled as a partial entry.
+- **Positions:** Dhan nets positions per contract, so opposite legs at the shared strike cancel
+  in Dhan's position view. The engine tracks each box by its own orders and never reads its state
+  from positions (SAF-4).
 
 ## 5. Guards for the build
 
@@ -82,6 +79,8 @@ Each is watched failing with its fix undone:
 - two boxes on one underlying with different pairs are both proposed;
 - the same pair never twice: not in one pass, not while one is in flight, not while one is open,
   in either direction;
+- a pair handed to the executioner is not priced again until the executioner hands it back;
+- two boxes sharing a strike are both proposed;
 - a pair qualifying long and short proposes only the higher expected net;
 - with `highest_expected_net`, one best box per underlying and the held-underlying rule, as today;
 - headroom is taken in expected net order;

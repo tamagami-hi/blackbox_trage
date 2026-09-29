@@ -87,7 +87,9 @@ add the row for the task:
   - Margin Sense's 16 of 20 calls and the selector's minimum;
   - the broker-update bypass, limit-only drains, the dead-unwind alert;
   - **multiple boxes per underlying** (EVAL-12): every qualifying box eligible, no strike pair
-    ever sent twice in either direction, the better direction when a pair qualifies both;
+    ever sent twice in either direction, the better direction when a pair qualifies both, boxes
+    sharing a strike independent, and a traded pair out of entry evaluation until the executioner
+    hands it back;
   - the two depth metrics and the depth feed's health figures (step 4), and the console redesign
     (step 4b, plan to be written).
 - **Servers:**
@@ -95,7 +97,7 @@ add the row for the task:
     deployed, and the operator deploys nothing more until the pre-deploy audit (AUD-1).
   - `algo_engine_2` is not configured.
   - Check a server's version with `docker ps` or its `engine-version.json`; do not assume it.
-- **Open:** the plan's §0a (rows 70 and 73 are the newest) and the handoff's §10.
+- **Open:** the plan's §0a (rows 70 and 74 are the newest) and the handoff's §10.
 
 ## Rules at a glance (`README.md` governs, by number)
 

@@ -188,7 +188,10 @@ An exit that has begun is completed, never reversed. Re-opening a closed leg to 
 would pay the spread twice.
 
 1. **Buy-backs short:** only the missing buy-backs are retried, on a fresh Dhan quote, one tick
-   deeper per attempt. No long leg is sold while a short leg is open.
+   deeper per attempt. No long leg is sold while a short leg is open. **Each retry is
+   quantity-aware:** the leg is walked on Dhan's quote for its remaining quantity, as an unwind
+   leg is today (`margin/confirm.rs`, `unwind_leg_at`), at the deepest level when five cannot hold
+   it. Whether the 20-level book may carry the walk past five levels is row 74.
 2. **Sells short** (every buy-back filled, a long leg left): what is held is long options only,
    whose loss is capped at their premium. They are sold on the same escalation.
 3. **No floor after the start:** once an exit has started, completing it is mandatory, and the

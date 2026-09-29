@@ -126,6 +126,14 @@ Decisions only; recorded in [decisions.md](decisions.md), where each row now rea
   Plan: [next/multiple-boxes-per-underlying-plan.md](next/multiple-boxes-per-underlying-plan.md);
   step 2. **Row 73 is new:** two boxes sharing a leg double-count its book.
 - **Row 70 is still open;** the step 1 handover assumes the recommended yes.
+- **Later the same day:**
+  - Row 73 was answered: boxes sharing a strike are independent, and both may trade.
+  - EVAL-12 gained a rule: a proposed pair leaves the watcher's entry evaluation until the
+    executioner hands it back, having finished the box.
+  - Today's partial exit is now written down as EXT-0: `NeedsIntervention`, then an all-or-none
+    unwind in no set order, each leg walked on Dhan's five levels for its remaining quantity.
+  - EXT-6 states that the decided completion is quantity-aware.
+  - **Row 74 is new:** may an exit's walk continue on the 20-level book past Dhan's five levels?
 - **Corrected:** README said an answered row moves into the archive, which is never rewritten.
   An answered row now leaves §0a, and its decision cites its number.
 
