@@ -22,13 +22,14 @@ const RETRY_AFTER: [Duration; 4] = [
     Duration::from_secs(30),
 ];
 
-#[derive(Debug)]
-pub(crate) enum DeepEvent {
-    Frame(DeepFrame),
+pub(crate) type LiveSlots = Arc<Slots>;
+
+enum Report {
     Live {
         slot: usize,
         instruments: BTreeSet<Subscription>,
     },
+    Refused(i16),
 }
 
 enum Ended {
@@ -43,8 +44,9 @@ pub(crate) struct DepthPool {
     pub(crate) url: String,
     pub(crate) exposure: watch::Receiver<Arc<Exposure>>,
     pub(crate) watchlist: watch::Receiver<Arc<Vec<Subscription>>>,
-    pub(crate) sockets_in_force: watch::Sender<usize>,
-    pub(crate) events: mpsc::Sender<DeepEvent>,
+    pub(crate) sockets_in_force: Arc<watch::Sender<usize>>,
+    pub(crate) live: Arc<watch::Sender<LiveSlots>>,
+    pub(crate) frames: mpsc::Sender<DeepFrame>,
     pub(crate) state: EngineState,
 }
 
@@ -54,11 +56,12 @@ pub(crate) async fn run(pool: DepthPool) {
         mut exposure,
         mut watchlist,
         sockets_in_force,
-        events,
+        live,
+        frames,
         state,
     } = pool;
     let mut links = JoinSet::new();
-    let (shed_tx, mut shed_rx) = mpsc::channel::<i16>(MAX_DEPTH_CONNECTIONS);
+    let (report_tx, mut reports) = mpsc::channel::<Report>(MAX_DEPTH_CONNECTIONS * 2);
     let mut senders = Vec::with_capacity(MAX_DEPTH_CONNECTIONS);
     for slot in 0..MAX_DEPTH_CONNECTIONS {
         let (sender, desired) = watch::channel(BTreeSet::new());
@@ -67,11 +70,14 @@ pub(crate) async fn run(pool: DepthPool) {
             slot,
             url: url.clone(),
             desired,
-            events: events.clone(),
-            shed: shed_tx.clone(),
+            frames: frames.clone(),
+            reports: report_tx.clone(),
             state: state.clone(),
         }));
     }
+    let _releasing = ReleasingLiveSlots {
+        live: Arc::clone(&live),
+    };
 
     let mut slots: Slots = Vec::new();
     loop {
@@ -109,8 +115,40 @@ pub(crate) async fn run(pool: DepthPool) {
                     return;
                 }
             }
-            Some(code) = shed_rx.recv() => state.depth_shed(code),
+            Some(report) = reports.recv() => match report {
+                Report::Refused(code) => state.depth_shed(code),
+                Report::Live { slot, instruments } => {
+                    live.send_if_modified(|current| {
+                        let mut next = current.as_ref().clone();
+                        if next.len() <= slot {
+                            next.resize(slot + 1, BTreeSet::new());
+                        }
+                        if next[slot] == instruments {
+                            return false;
+                        }
+                        next[slot] = instruments;
+                        *current = Arc::new(next);
+                        true
+                    });
+                }
+            },
         }
+    }
+}
+
+struct ReleasingLiveSlots {
+    live: Arc<watch::Sender<LiveSlots>>,
+}
+
+impl Drop for ReleasingLiveSlots {
+    fn drop(&mut self) {
+        self.live.send_if_modified(|current| {
+            if current.iter().all(BTreeSet::is_empty) {
+                return false;
+            }
+            *current = Arc::new(Vec::new());
+            true
+        });
     }
 }
 
@@ -118,9 +156,21 @@ struct Link {
     slot: usize,
     url: String,
     desired: watch::Receiver<BTreeSet<Subscription>>,
-    events: mpsc::Sender<DeepEvent>,
-    shed: mpsc::Sender<i16>,
+    frames: mpsc::Sender<DeepFrame>,
+    reports: mpsc::Sender<Report>,
     state: EngineState,
+}
+
+impl Link {
+    async fn publish(&self, instruments: BTreeSet<Subscription>) -> bool {
+        self.reports
+            .send(Report::Live {
+                slot: self.slot,
+                instruments,
+            })
+            .await
+            .is_ok()
+    }
 }
 
 async fn link(mut link: Link) {
@@ -135,11 +185,7 @@ async fn link(mut link: Link) {
         }
         hold_for_the_budget(&link.state, socket).await;
         let ended = session(&mut link).await;
-        let lost = DeepEvent::Live {
-            slot: link.slot,
-            instruments: BTreeSet::new(),
-        };
-        if link.events.send(lost).await.is_err() {
+        if !link.publish(BTreeSet::new()).await {
             return;
         }
         match ended {
@@ -162,7 +208,9 @@ async fn link(mut link: Link) {
                     link.slot,
                     format!("Dhan disconnected the depth socket with code {code}"),
                 );
-                if code == TOO_MANY_CONNECTIONS && link.shed.send(code).await.is_err() {
+                if code == TOO_MANY_CONNECTIONS
+                    && link.reports.send(Report::Refused(code)).await.is_err()
+                {
                     return;
                 }
             }
@@ -210,11 +258,7 @@ async fn session(link: &mut Link) -> Ended {
                 }
             }
             live = next;
-            let event = DeepEvent::Live {
-                slot: link.slot,
-                instruments: live.clone(),
-            };
-            if link.events.send(event).await.is_err() {
+            if !link.publish(live.clone()).await {
                 return Ended::Gone;
             }
         }
@@ -235,8 +279,11 @@ async fn session(link: &mut Link) -> Ended {
                     if let Some(code) = frame.disconnect {
                         return Ended::Refused(code);
                     }
-                    if link.events.send(DeepEvent::Frame(frame)).await.is_err() {
-                        return Ended::Gone;
+                    if let Err(refused) = link.frames.try_send(frame) {
+                        match refused {
+                            mpsc::error::TrySendError::Full(_) => link.state.depth_frame_dropped(),
+                            mpsc::error::TrySendError::Closed(_) => return Ended::Gone,
+                        }
                     }
                 }
                 Some(Ok(Message::Ping(data))) => {

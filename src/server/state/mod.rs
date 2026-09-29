@@ -57,7 +57,7 @@ pub(crate) struct EngineState {
     journal: Arc<Journal>,
     database: Arc<Database>,
     execution_commands: Arc<std::sync::Mutex<Option<CommandLine>>>,
-    order_updates: Arc<watch::Sender<Option<crate::server::engine::order_updates::Session>>>,
+    order_updates: Arc<watch::Sender<Option<crate::server::engine::session::Session>>>,
     missed: Arc<std::sync::Mutex<missed::Seen>>,
     opportunities: Arc<std::sync::Mutex<opportunities::Streaks>>,
     margin_table: Arc<watch::Sender<Arc<crate::box_arbitrage::margin::table::MarginTable>>>,

@@ -31,7 +31,23 @@ impl EngineState {
             snapshot.detail = String::new();
             snapshot.feed.connected = true;
             snapshot.feed.connects += 1;
+            snapshot.feed.retrying = false;
             snapshot.record(EventKind::Feed, "feed connected", now);
+        });
+    }
+
+    pub(crate) fn feed_recovering(&self) {
+        self.update(|snapshot, _| snapshot.feed.retrying = true);
+    }
+
+    pub(crate) fn feed_stopped(&self, detail: &str) {
+        let detail = truncate(detail);
+        self.update(move |snapshot, now| {
+            snapshot.phase = Phase::FeedDisconnected;
+            snapshot.detail = detail.clone();
+            snapshot.feed.connected = false;
+            snapshot.feed.retrying = false;
+            snapshot.record(EventKind::Problem, detail.clone(), now);
         });
     }
 
@@ -43,6 +59,7 @@ impl EngineState {
             snapshot.feed.connected = false;
             snapshot.feed.disconnects += 1;
             snapshot.feed.subscribed = 0;
+            snapshot.feed.lost_at_ms = Some(now);
             snapshot.limits.clear_universe();
             snapshot.record(EventKind::Feed, format!("feed disconnected: {detail}"), now);
         });
@@ -67,6 +84,21 @@ impl EngineState {
             snapshot.feed.bytes += bytes as u64;
             snapshot.feed.last_frame_at_ms = Some(now);
             snapshot.feed.market_data.absorb(coverage, origin_ms);
+            if let Some(lost_at) = snapshot.feed.lost_at_ms.take() {
+                let took = now.saturating_sub(lost_at).max(0);
+                snapshot.feed.recoveries += 1;
+                snapshot.feed.last_recovery_ms = Some(took);
+                snapshot.feed.slowest_recovery_ms =
+                    Some(snapshot.feed.slowest_recovery_ms.unwrap_or(0).max(took));
+                snapshot.record(
+                    EventKind::Feed,
+                    format!(
+                        "the main feed recovered {took}ms after it was lost, counted to the first \
+                         frame on the new connection"
+                    ),
+                    now,
+                );
+            }
         });
     }
 

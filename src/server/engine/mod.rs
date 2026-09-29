@@ -1,18 +1,22 @@
 pub(crate) mod cycle;
+pub(crate) mod depth_feed;
 mod hold;
 pub(crate) mod maintenance;
 pub(crate) mod order_updates;
+pub(crate) mod recovery;
 pub(crate) mod schedule;
+pub(crate) mod session;
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
 use tokio::runtime::Handle;
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 
-use self::cycle::cycle;
+use self::cycle::{Universe, cycle};
 use self::maintenance::{drain_day, ensure_schema};
+use self::recovery::{Cycled, RETRY_STEPS_EVIDENCE, Recovery, recovery_of};
 use crate::box_arbitrage::execution::carry;
 use crate::box_arbitrage::execution::executioner::{
     COMMAND_CAPACITY, Executioner, run as run_executioner,
@@ -25,11 +29,14 @@ use crate::box_arbitrage::execution::venue::Venue;
 use crate::box_arbitrage::margin::exact::{self, ExactStage};
 use crate::box_arbitrage::universe::Catalog;
 use crate::control::Switch;
+use crate::dhan::depth_packets::DeepFrame;
+use crate::dhan::depth_ws::LiveSlots;
 use crate::dhan::instruments::segments::ExchangeSegment;
+use crate::dhan::instruments::subscription::Subscription;
 use crate::dhan::orders::venue::DhanVenue;
 use crate::dhan::pacing::Pacer;
 use crate::market::clock;
-use crate::market::session;
+use crate::market::session as trading_session;
 use crate::market_data::MarketState;
 use crate::server::state::{EngineState, EventKind, Phase};
 use crate::telegram::{Notice, Topic};
@@ -39,9 +46,20 @@ pub(crate) use crate::box_arbitrage::universe::load::load_universe;
 const RETRY_MIN: Duration = Duration::from_secs(5);
 const RETRY_MAX: Duration = Duration::from_secs(300);
 const DISCONNECTS_BEFORE_ALERT: u64 = 5;
+const DEPTH_FRAMES: usize = 256;
+
+pub(super) struct Attached<'held> {
+    pub(super) pacer: &'held Pacer,
+    pub(super) background: &'held Handle,
+    pub(super) watchlist: &'held watch::Sender<Arc<Vec<Subscription>>>,
+    pub(super) depth_sockets: &'held watch::Receiver<usize>,
+    pub(super) deep_live: &'held mut watch::Receiver<LiveSlots>,
+    pub(super) deep_frames: &'held mut mpsc::Receiver<DeepFrame>,
+}
 
 pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -> Result<()> {
     let mut backoff = RETRY_MIN;
+    let mut failed_attempts = 0u32;
     let mut loaded_for: Option<String> = None;
     let mut market: Option<MarketState> = None;
     let mut catalog: Option<Catalog> = None;
@@ -50,7 +68,23 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
 
     drop(tokio::spawn(order_updates::run(
         engine.clone(),
-        engine.order_update_sessions(),
+        engine.sessions(),
+    )));
+    let (watchlist, watched) = watch::channel(Arc::new(Vec::new()));
+    let sockets_in_force = Arc::new(watch::Sender::new(engine.depth_sockets_in_force()));
+    let depth_sockets = sockets_in_force.subscribe();
+    let live_slots = Arc::new(watch::Sender::new(LiveSlots::default()));
+    let mut deep_live = live_slots.subscribe();
+    let (frames, mut deep_frames) = mpsc::channel(DEPTH_FRAMES);
+    drop(tokio::spawn(depth_feed::run(
+        engine.clone(),
+        engine.sessions(),
+        depth_feed::Channels {
+            watchlist: watched,
+            sockets_in_force,
+            live: live_slots,
+            frames,
+        },
     )));
 
     loop {
@@ -85,13 +119,28 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
         };
 
         let exposure = channels.exposure.clone();
-        let wake = tokio::select! {
-            result = cycle(&engine, &mut loaded_for, &mut market, &mut catalog, channels, &pacer, &background) => Wake::Cycle(result),
-            day = wait_for_reset(reset_day) => Wake::Reset(day),
-            () = hold::until_halt(&engine, exposure.clone()) => Wake::Halt,
-            () = engine.wait_for_login_request() => Wake::Login,
+        let wake = {
+            let mut parts = Attached {
+                pacer: &pacer,
+                background: &background,
+                watchlist: &watchlist,
+                depth_sockets: &depth_sockets,
+                deep_live: &mut deep_live,
+                deep_frames: &mut deep_frames,
+            };
+            let universe = Universe {
+                loaded_for: &mut loaded_for,
+                market: &mut market,
+                catalog: &mut catalog,
+            };
+            tokio::select! {
+                cycled = cycle(&engine, universe, channels, &mut parts) => Wake::Cycle(cycled),
+                day = wait_for_reset(reset_day) => Wake::Reset(day),
+                () = hold::until_halt(&engine, exposure.clone()) => Wake::Halt,
+                () = engine.wait_for_login_request() => Wake::Login,
+            }
         };
-        let outcome = match wake {
+        let cycled = match wake {
             Wake::Halt => continue,
             Wake::Login => {
                 println!("A login was requested; releasing the feed and starting it now.");
@@ -100,6 +149,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
                 market = None;
                 catalog = None;
                 backoff = RETRY_MIN;
+                failed_attempts = 0;
                 continue;
             }
             Wake::Reset(day) => {
@@ -116,24 +166,30 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
                 market = None;
                 catalog = None;
                 backoff = RETRY_MIN;
+                failed_attempts = 0;
                 continue;
             }
-            Wake::Cycle(outcome) => outcome,
+            Wake::Cycle(cycled) => cycled,
         };
 
-        match outcome {
-            Ok(()) => {
-                if engine.snapshot().feed.connected {
-                    engine.feed_disconnected("the feed closed cleanly");
-                }
+        let now = clock::now_seconds();
+        let market_open = !trading_session::market_closed(now);
+        let recovery = recovery_of(&cycled, failed_attempts, market_open);
+        if let Cycled::Feed(ended) = &cycled {
+            if ended.opened_the_socket() {
+                failed_attempts = 0;
                 backoff = RETRY_MIN;
-            }
-            Err(error) => {
-                let detail = format!("{error:#}");
-                eprintln!("engine cycle failed: {detail}");
-                if engine.snapshot().phase != Phase::AuthFailed {
-                    engine.feed_disconnected(detail);
+                if engine.snapshot().feed.connected {
+                    engine.feed_disconnected(ended.detail());
                 }
+            } else {
+                failed_attempts = failed_attempts.saturating_add(1);
+                engine.feed_disconnected(ended.detail());
+            }
+        } else if let Cycled::LoginFailed(detail) | Cycled::UniverseFailed(detail) = &cycled {
+            eprintln!("engine cycle failed: {detail}");
+            if engine.snapshot().phase != Phase::AuthFailed {
+                engine.feed_disconnected(detail.clone());
             }
         }
 
@@ -145,24 +201,59 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
                 .fact("disconnects today", snapshot.feed.disconnects)
                 .fact("open boxes", snapshot.execution.open_boxes)
                 .error(snapshot.detail.clone())
-                .next(format!(
-                    "the engine keeps reconnecting, backing off to {}s; an open box cannot be \
-                     priced for an exit while the feed is down",
-                    RETRY_MAX.as_secs()
-                ))
+                .next(
+                    "the engine reconnects at once after a loss, and waits only after an attempt \
+                     that failed to open; an open box keeps its 20-level books meanwhile",
+                )
                 .send();
         }
 
-        let now = clock::now_seconds();
-        let parked = session::feed_window_open(now) && session::market_closed(now);
+        match recovery {
+            Recovery::AtOnce => {
+                engine.feed_recovering();
+                continue;
+            }
+            Recovery::FreshLogin => {
+                engine.request_login(crate::server::state::LoginDrive::Scheduled);
+                engine.feed_recovering();
+                continue;
+            }
+            Recovery::StopAndAlert(detail) => {
+                stop_and_alert(&engine, &detail);
+                tokio::select! {
+                    () = engine.wait_for_login_request() => {}
+                    () = engine.wait_for_control_change() => {}
+                    day = wait_for_reset(reset_day) => reset_day = Some(day),
+                }
+                continue;
+            }
+            Recovery::After(wait) => {
+                let detail = format!(
+                    "the feed's last attempt did not open, so the next one waits {}s \
+                     ({RETRY_STEPS_EVIDENCE}); attempt {failed_attempts} since it last opened",
+                    wait.as_secs()
+                );
+                println!("{detail}");
+                engine.note(EventKind::Feed, detail);
+                tokio::select! {
+                    () = tokio::time::sleep(wait) => {}
+                    () = engine.wait_for_login_request() => failed_attempts = 0,
+                    () = hold::until_halt(&engine, exposure) => {}
+                }
+                continue;
+            }
+            Recovery::Backoff => {}
+        }
+
+        let parked = trading_session::feed_window_open(now) && trading_session::market_closed(now);
         let wait = if parked {
-            let remaining = session::seconds_until_feed_close(now).max(0);
+            let remaining = trading_session::seconds_until_feed_close(now).max(0);
             let detail = format!(
                 "the market closed at {}, so the feed carries nothing worth reconnecting for; \
                  waiting {} for the {} close rather than retrying into a silent socket",
-                session::MARKET_CLOSE_LABEL,
+                trading_session::MARKET_CLOSE_LABEL,
                 clock::describe(remaining),
-                session::FEED_CLOSE_LABEL
+                trading_session::FEED_CLOSE_LABEL
             );
             println!("{detail}");
             engine.note(EventKind::Feed, detail);
@@ -188,10 +279,25 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
 }
 
 enum Wake {
-    Cycle(Result<()>),
+    Cycle(Cycled),
     Reset(i64),
     Halt,
     Login,
+}
+
+fn stop_and_alert(engine: &EngineState, detail: &str) {
+    eprintln!("{detail}");
+    engine.feed_stopped(detail);
+    Notice::problem(
+        Topic::Feed,
+        "the Dhan feed refused the engine and will not be retried",
+    )
+    .error(detail.to_owned())
+    .next(
+        "reconnecting cannot fix this code, so the engine waits for the operator: a login \
+             from the console, or a switch change, starts it again",
+    )
+    .send();
 }
 
 async fn wait_for_reset(already_reset: Option<i64>) -> i64 {

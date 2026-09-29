@@ -133,6 +133,30 @@ describe("the feed telemetry panel", () => {
     expect(screen.getByText("3 (2 dropped)")).toBeInTheDocument();
   });
 
+  it("says nothing has been lost before the first recovery", () => {
+    show();
+
+    expect(valueOf("recovery")).toBe("none: the feed has not been lost");
+  });
+
+  it("times each recovery from the loss to the first frame, and names the worst", () => {
+    show({}, { recoveries: 3, last_recovery_ms: 2_480, slowest_recovery_ms: 9_100 });
+
+    expect(valueOf("recovery")).toBe("3 in 2.48 s, worst 9.10 s");
+  });
+
+  it("says the feed is coming back at once rather than showing a stale figure", () => {
+    show({}, { retrying: true, lost_at_ms: 1_790_000_000_000, last_recovery_ms: 2_480 });
+
+    expect(valueOf("recovery")).toBe("reconnecting now, with no wait");
+  });
+
+  it("says it is waiting for the first frame while a recovery is in flight", () => {
+    show({}, { lost_at_ms: 1_790_000_000_000 });
+
+    expect(valueOf("recovery")).toBe("lost, waiting for the first frame");
+  });
+
   it("leaves the broker session and the universe to their own panels", () => {
     show();
 

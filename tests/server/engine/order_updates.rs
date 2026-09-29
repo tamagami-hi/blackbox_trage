@@ -1,12 +1,16 @@
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
 use tokio::net::TcpListener;
+use tokio::sync::watch;
 use tokio_tungstenite::accept_async;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::*;
+use crate::box_arbitrage::execution::orders::Exposure;
 use crate::box_arbitrage::execution::records::Mode;
+use crate::dhan::order_stream::Endpoint;
 
 const TAIL: Duration = Duration::from_millis(150);
 
@@ -20,11 +24,12 @@ fn holding(mode: Mode, in_flight: usize) -> Arc<Exposure> {
 
 fn session(url: &str, token: &str, exposure: watch::Receiver<Arc<Exposure>>) -> Session {
     Session {
-        endpoint: Endpoint {
+        order_endpoint: Endpoint {
             url: url.to_owned(),
             login: format!(r#"{{"LoginReq":{{"MsgCode":42,"Token":"{token}"}}}}"#),
         },
-        tail: TAIL,
+        depth_url: format!("{url}/depth?token={token}"),
+        order_stream_tail: TAIL,
         exposure,
     }
 }
@@ -66,9 +71,9 @@ async fn a_profile_apply_and_a_feed_reconnect_leave_the_socket_open_and_a_new_se
     let url = format!("ws://{}", listener.local_addr().expect("an address"));
     let engine = EngineState::new();
     let (_published, exposure) = watch::channel(holding(Mode::Live, 0));
-    let task = tokio::spawn(run(engine.clone(), engine.order_update_sessions()));
+    let task = tokio::spawn(run(engine.clone(), engine.sessions()));
 
-    engine.publish_order_update_session(Some(session(&url, "token-one", exposure.clone())));
+    engine.publish_session(Some(session(&url, "token-one", exposure.clone())));
     let (tcp, _) = listener.accept().await.expect("the stream connects");
     let mut first = accept_async(tcp).await.expect("the handshake completes");
     assert!(
@@ -81,8 +86,8 @@ async fn a_profile_apply_and_a_feed_reconnect_leave_the_socket_open_and_a_new_se
         "live trading is on, so the order update socket is up before the first live leg"
     );
 
-    engine.publish_order_update_session(Some(session(&url, "token-one", exposure.clone())));
-    engine.publish_order_update_session(Some(session(&url, "token-one", exposure.clone())));
+    engine.publish_session(Some(session(&url, "token-one", exposure.clone())));
+    engine.publish_session(Some(session(&url, "token-one", exposure.clone())));
     let again = tokio::time::timeout(TAIL * 3, listener.accept()).await;
     assert!(
         again.is_err(),
@@ -91,7 +96,7 @@ async fn a_profile_apply_and_a_feed_reconnect_leave_the_socket_open_and_a_new_se
     );
     assert_eq!(engine.snapshot().feed.sockets.rows[4].standing, "open");
 
-    engine.publish_order_update_session(Some(session(&url, "token-two", exposure.clone())));
+    engine.publish_session(Some(session(&url, "token-two", exposure.clone())));
     let (tcp, _) = tokio::time::timeout(Duration::from_secs(5), listener.accept())
         .await
         .expect("a new session reconnects")
@@ -115,9 +120,9 @@ async fn a_closed_exposure_channel_does_not_end_the_socket_for_the_rest_of_the_e
     let url = format!("ws://{}", listener.local_addr().expect("an address"));
     let engine = EngineState::new();
     let yesterday = watch::channel(holding(Mode::Live, 0));
-    let task = tokio::spawn(run(engine.clone(), engine.order_update_sessions()));
+    let task = tokio::spawn(run(engine.clone(), engine.sessions()));
 
-    engine.publish_order_update_session(Some(session(&url, "token-one", yesterday.1.clone())));
+    engine.publish_session(Some(session(&url, "token-one", yesterday.1.clone())));
     let (tcp, _) = listener.accept().await.expect("the stream connects");
     let mut first = accept_async(tcp).await.expect("the handshake completes");
     drop(login_of(&mut first).await);
@@ -131,7 +136,7 @@ async fn a_closed_exposure_channel_does_not_end_the_socket_for_the_rest_of_the_e
     );
 
     let (_today, exposure) = watch::channel(holding(Mode::Live, 0));
-    engine.publish_order_update_session(Some(session(&url, "token-two", exposure)));
+    engine.publish_session(Some(session(&url, "token-two", exposure)));
     let (tcp, _) = tokio::time::timeout(Duration::from_secs(5), listener.accept())
         .await
         .expect("tomorrow's session reconnects the socket")
@@ -150,9 +155,9 @@ async fn live_off_with_nothing_in_flight_closes_the_socket_after_the_tail() {
     let url = format!("ws://{}", listener.local_addr().expect("an address"));
     let engine = EngineState::new();
     let (published, exposure) = watch::channel(holding(Mode::Live, 0));
-    let task = tokio::spawn(run(engine.clone(), engine.order_update_sessions()));
+    let task = tokio::spawn(run(engine.clone(), engine.sessions()));
 
-    engine.publish_order_update_session(Some(session(&url, "token-one", exposure)));
+    engine.publish_session(Some(session(&url, "token-one", exposure)));
     let (tcp, _) = listener.accept().await.expect("the stream connects");
     let mut server = accept_async(tcp).await.expect("the handshake completes");
     drop(login_of(&mut server).await);

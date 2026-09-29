@@ -3,7 +3,23 @@ import { Facts, Group, Panel } from "../components/Panel";
 import { Pill, booleanTone, databaseTone } from "../components/Pill";
 import { formatBytes, formatInteger, formatMillis } from "../components/Value";
 import { useEngine, useStale } from "../stores/engine";
-import type { StalenessView } from "../types/api";
+import type { FeedView, StalenessView } from "../types/api";
+
+function recovery(feed: FeedView) {
+  if (feed.retrying) {
+    return "reconnecting now, with no wait";
+  }
+  if (feed.last_recovery_ms === null) {
+    return feed.lost_at_ms === null
+      ? "none: the feed has not been lost"
+      : "lost, waiting for the first frame";
+  }
+  const slowest =
+    feed.slowest_recovery_ms === null || feed.slowest_recovery_ms === feed.last_recovery_ms
+      ? ""
+      : `, worst ${formatMillis(feed.slowest_recovery_ms)}`;
+  return `${formatInteger(feed.recoveries)} in ${formatMillis(feed.last_recovery_ms)}${slowest}`;
+}
 
 function staleness(view: StalenessView) {
   if (view.tracked === 0) {
@@ -81,6 +97,7 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
               "connects",
               `${formatInteger(feed.connects)} (${formatInteger(feed.disconnects)} dropped)`,
             ],
+            ["recovery", recovery(feed)],
             [
               "closes in",
               schedule === null || shut ? (

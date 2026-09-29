@@ -67,6 +67,12 @@ export const DepthFeed = memo(function DepthFeed() {
                 ? "none"
                 : `${formatInteger(depth.shed)} after code ${depth.last_shed_code ?? "?"}`,
             ],
+            [
+              "packets dropped",
+              depth.frames_dropped === 0
+                ? "none: every packet reached the book"
+                : `${formatInteger(depth.frames_dropped)} while the main feed was reconnecting`,
+            ],
           ]}
         />
       </Group>

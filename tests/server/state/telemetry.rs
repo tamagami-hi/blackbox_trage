@@ -241,3 +241,59 @@ fn an_unconfigured_watcher_says_no_profile_is_evaluating() {
         Some("no profile is applied, so no box is evaluated")
     );
 }
+
+#[test]
+fn every_recovery_is_measured_from_the_loss_to_the_first_frame_on_the_new_connection() {
+    let engine = EngineState::new();
+    engine.feed_connected();
+    engine.feed_frame(64, Coverage::default(), &[], None, 0);
+    assert_eq!(
+        engine.snapshot().feed.recoveries,
+        0,
+        "nothing was lost, so nothing recovered"
+    );
+
+    engine.feed_disconnected("the Dhan feed socket ended");
+    let lost_at = engine.snapshot().feed.lost_at_ms;
+    assert!(lost_at.is_some(), "the loss is stamped so it can be timed");
+
+    engine.feed_recovering();
+    assert!(
+        engine.snapshot().feed.retrying,
+        "the operator sees that the engine is coming back, not that it gave up"
+    );
+    engine.feed_connected();
+    assert!(!engine.snapshot().feed.retrying);
+    engine.feed_frame(64, Coverage::default(), &[], None, 0);
+
+    let feed = engine.snapshot().feed;
+    assert_eq!(feed.recoveries, 1);
+    assert!(
+        feed.last_recovery_ms.is_some(),
+        "loss to first frame is the figure that matters, not loss to handshake"
+    );
+    assert_eq!(feed.last_recovery_ms, feed.slowest_recovery_ms);
+    assert_eq!(
+        feed.lost_at_ms, None,
+        "the recovery is counted once, not on every frame after it"
+    );
+
+    engine.feed_frame(64, Coverage::default(), &[], None, 0);
+    assert_eq!(engine.snapshot().feed.recoveries, 1);
+}
+
+#[test]
+fn a_refusal_that_cannot_be_retried_stops_without_claiming_the_feed_is_recovering() {
+    let engine = EngineState::new();
+    engine.feed_connected();
+    engine.feed_recovering();
+    engine.feed_stopped("Dhan closed the feed with code 808: authentication failed");
+
+    let snapshot = engine.snapshot();
+    assert!(!snapshot.feed.connected);
+    assert!(
+        !snapshot.feed.retrying,
+        "the engine has stopped retrying, and the panel must not say otherwise"
+    );
+    assert!(snapshot.detail.contains("808"));
+}

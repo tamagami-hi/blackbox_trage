@@ -1,14 +1,14 @@
-use std::collections::BTreeSet;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, bail};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::json;
 use tokio::runtime::Handle;
+use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
-use super::depth_packets::depth_url;
-use super::depth_ws::{DeepEvent, DepthPool, TOO_MANY_CONNECTIONS};
+use super::depth_packets::DeepFrame;
+use super::depth_ws::LiveSlots;
 use super::feed_packets::decode_frame;
 use super::instruments::segments::ExchangeSegment;
 use super::instruments::subscription::{MAX_PER_MESSAGE, Subscription};
@@ -21,6 +21,7 @@ use crate::market_data::MarketState;
 use crate::market_data::snapshot::SnapshotPublisher;
 use crate::pipeline::Stage;
 use crate::server::engine::ExecutionChannels;
+use crate::server::engine::recovery::Ended;
 use crate::server::state::{EngineState, EventKind, now_millis};
 use crate::telegram::{Notice, Topic};
 
@@ -32,7 +33,6 @@ const REQUEST_FULL: u16 = 21;
 const SUBSCRIBE_GAP: Duration = Duration::from_millis(50);
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
 const CAPTURE_FLOOR_US: u64 = 2_000;
-const DEPTH_EVENTS: usize = 256;
 
 struct Sent {
     messages: usize,
@@ -40,22 +40,42 @@ struct Sent {
     largest: usize,
 }
 
-pub(crate) async fn ws_dhan_connection(
-    client_id: &str,
-    access_token: &str,
-    state: &EngineState,
-    market: &mut MarketState,
-    channels: ExecutionChannels,
-    pacer: Pacer,
-    background: &Handle,
-) -> Result<()> {
+pub(crate) struct Connection<'parts> {
+    pub(crate) client_id: &'parts str,
+    pub(crate) access_token: &'parts str,
+    pub(crate) state: &'parts EngineState,
+    pub(crate) channels: ExecutionChannels,
+    pub(crate) pacer: Pacer,
+    pub(crate) background: &'parts Handle,
+    pub(crate) watchlist: &'parts watch::Sender<Arc<Vec<Subscription>>>,
+    pub(crate) depth_sockets: &'parts watch::Receiver<usize>,
+    pub(crate) deep_live: &'parts mut watch::Receiver<LiveSlots>,
+    pub(crate) deep_frames: &'parts mut mpsc::Receiver<DeepFrame>,
+}
+
+pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut MarketState) -> Ended {
+    let Connection {
+        client_id,
+        access_token,
+        state,
+        channels,
+        pacer,
+        background,
+        watchlist,
+        depth_sockets,
+        deep_live,
+        deep_frames,
+    } = parts;
     let ws_url = format!(
         "{DHAN_WEBSOCKET_URL}?version=2&token={access_token}&clientId={client_id}&authType=2"
     );
 
-    let (mut ws_stream, response) = connect_async(&ws_url)
-        .await
-        .context("Failed to connect to Dhan WebSocket")?;
+    let (mut ws_stream, response) = match connect_async(&ws_url).await {
+        Ok(opened) => opened,
+        Err(error) => {
+            return Ended::NeverOpened(format!("the Dhan feed socket would not open: {error}"));
+        }
+    };
 
     println!("Dhan feed connected: HTTP {}", response.status());
     state.feed_connected();
@@ -85,7 +105,7 @@ pub(crate) async fn ws_dhan_connection(
             );
             state.stage_failed(Stage::OptionSubscribe, detail.clone());
             state.feed_subscribed(sent.instruments, sent.messages, sent.largest);
-            bail!(detail);
+            return Ended::Lost(detail);
         }
     };
 
@@ -105,9 +125,6 @@ pub(crate) async fn ws_dhan_connection(
     state.note(EventKind::Feed, detail);
 
     let (mut publisher, snapshots) = SnapshotPublisher::new(CAPTURE_FLOOR_US);
-    let (watchlist, watched) = tokio::sync::watch::channel(std::sync::Arc::new(Vec::new()));
-    let (depth_sockets_now, depth_sockets) =
-        tokio::sync::watch::channel(state.depth_sockets_in_force());
     let launch = Launch {
         state,
         client_id,
@@ -115,22 +132,13 @@ pub(crate) async fn ws_dhan_connection(
         pacer: &pacer,
         channels: &channels,
         snapshots: &snapshots,
-        watchlist: &watchlist,
-        depth_sockets: &depth_sockets,
+        watchlist,
+        depth_sockets,
         background,
         since,
     };
     let mut evaluation = crate::box_arbitrage::watcher::launch::launch(&launch).await;
-    let (deep_events, mut deep_frames) = tokio::sync::mpsc::channel(DEPTH_EVENTS);
-    let _depth = Aborting(tokio::spawn(super::depth_ws::run(DepthPool {
-        url: depth_url(client_id, access_token),
-        exposure: channels.exposure.clone(),
-        watchlist: watched,
-        sockets_in_force: depth_sockets_now,
-        events: deep_events,
-        state: state.clone(),
-    })));
-    let mut deep_live: Vec<BTreeSet<Subscription>> = Vec::new();
+    market.watch_deep(&watched_ids(&deep_live.borrow_and_update()));
     let mut sweeps: Vec<u64> = Vec::with_capacity(8);
     let mut previous_frame_us: Option<u64> = None;
     let mut reported_spot = false;
@@ -154,7 +162,7 @@ pub(crate) async fn ws_dhan_connection(
                 if let Err(error) = ws_stream.close(None).await {
                     eprintln!("the Dhan socket would not close cleanly: {error}");
                 }
-                break;
+                return Ended::WindowClosed;
             }
             () = state.wait_for_profile_applied() => {
                 drop(evaluation.take());
@@ -168,39 +176,40 @@ pub(crate) async fn ws_dhan_connection(
                 }
                 continue;
             }
-            Some(event) = deep_frames.recv() => {
-                let now_us = elapsed_us(since);
-                match event {
-                    DeepEvent::Frame(frame) => {
-                        market.apply_deep(&frame, now_us);
-                    }
-                    DeepEvent::Live { slot, instruments } => {
-                        if deep_live.len() <= slot {
-                            deep_live.resize(slot + 1, BTreeSet::new());
-                        }
-                        deep_live[slot] = instruments;
-                        market.watch_deep(&watched_ids(&deep_live));
-                    }
+            changed = deep_live.changed() => {
+                if changed.is_ok() {
+                    market.watch_deep(&watched_ids(&deep_live.borrow_and_update()));
                 }
+                continue;
+            }
+            Some(frame) = deep_frames.recv() => {
+                market.apply_deep(&frame, elapsed_us(since));
                 if publisher.capture(market, since) {
                     state.feed_snapshot(publisher.stats());
                 }
                 continue;
             }
             _ = keepalive.tick() => {
-                ws_stream
-                    .send(Message::Ping(Vec::new().into()))
-                    .await
-                    .context("could not send a keepalive ping to Dhan")?;
+                if let Err(error) = ws_stream.send(Message::Ping(Vec::new().into())).await {
+                    return Ended::Lost(format!(
+                        "a keepalive ping could not be sent to Dhan: {error}"
+                    ));
+                }
                 continue;
             }
             message = ws_stream.next() => match message {
                 Some(message) => message,
-                None => break,
+                None => return Ended::Lost("the Dhan feed socket ended".to_owned()),
             },
         };
 
-        match message.context("Failed to read Dhan WebSocket message")? {
+        let message = match message {
+            Ok(message) => message,
+            Err(error) => {
+                return Ended::Lost(format!("the Dhan feed socket failed: {error}"));
+            }
+        };
+        match message {
             Message::Binary(data) => {
                 let now_us = elapsed_us(since);
                 let gap = frame_gap(previous_frame_us, now_us);
@@ -255,12 +264,12 @@ pub(crate) async fn ws_dhan_connection(
                     state.note(EventKind::Feed, format!("first option book: {text}"));
                     reported_depth = true;
                 }
-                if let Some(reason) = disconnect {
-                    if reason == TOO_MANY_CONNECTIONS {
-                        state.depth_shed(reason);
-                    }
-                    state.socket_disconnected_by_dhan(Socket::MainFeed, reason);
-                    bail!("Dhan sent disconnect code {reason}");
+                if let Some(code) = disconnect {
+                    state.socket_disconnected_by_dhan(Socket::MainFeed, code);
+                    return Ended::Disconnected {
+                        code,
+                        detail: "the main feed's own frame carried the code".to_owned(),
+                    };
                 }
             }
             Message::Text(text) => {
@@ -271,31 +280,22 @@ pub(crate) async fn ws_dhan_connection(
                 println!("Dhan text message: {text}");
             }
             Message::Ping(data) => {
-                ws_stream
-                    .send(Message::Pong(data))
-                    .await
-                    .context("Failed to reply to Dhan WebSocket ping")?;
+                if let Err(error) = ws_stream.send(Message::Pong(data)).await {
+                    return Ended::Lost(format!("a pong could not be sent to Dhan: {error}"));
+                }
             }
             Message::Close(frame) => {
                 println!("Dhan feed closed: {frame:?}");
-                break;
+                return Ended::Closed(format!("Dhan closed the feed socket: {frame:?}"));
             }
             Message::Pong(_) | Message::Frame(_) => {}
         }
     }
-
-    Ok(())
 }
 
-struct Aborting(tokio::task::JoinHandle<()>);
-
-impl Drop for Aborting {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
-}
-
-fn watched_ids(live: &[BTreeSet<Subscription>]) -> BTreeSet<(ExchangeSegment, i32)> {
+fn watched_ids(
+    live: &[std::collections::BTreeSet<Subscription>],
+) -> std::collections::BTreeSet<(ExchangeSegment, i32)> {
     live.iter()
         .flatten()
         .filter_map(|instrument| {

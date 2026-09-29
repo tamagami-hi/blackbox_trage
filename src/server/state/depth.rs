@@ -22,6 +22,7 @@ pub(crate) struct DepthFeedView {
     pub(crate) placed: usize,
     pub(crate) frames: u64,
     pub(crate) bytes: u64,
+    pub(crate) frames_dropped: u64,
     pub(crate) shed: u64,
     pub(crate) last_shed_code: Option<i16>,
     pub(crate) last_text: Option<String>,
@@ -37,6 +38,7 @@ impl Default for DepthFeedView {
             placed: 0,
             frames: 0,
             bytes: 0,
+            frames_dropped: 0,
             shed: 0,
             last_shed_code: None,
             last_text: None,
@@ -93,6 +95,10 @@ impl EngineState {
             snapshot.feed.depth.frames += 1;
             snapshot.feed.depth.bytes += bytes as u64;
         });
+    }
+
+    pub(crate) fn depth_frame_dropped(&self) {
+        self.update(move |snapshot, _| snapshot.feed.depth.frames_dropped += 1);
     }
 
     pub(crate) fn depth_shed(&self, code: i16) {

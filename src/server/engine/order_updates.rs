@@ -1,27 +1,9 @@
-use std::sync::Arc;
-use std::time::Duration;
-
 use tokio::sync::watch;
 
-use crate::box_arbitrage::execution::orders::Exposure;
-use crate::dhan::order_stream::{self, Endpoint};
+use super::session::Session;
+use crate::dhan::order_stream;
 use crate::dhan::sockets::Socket;
 use crate::server::state::{EngineState, EventKind};
-
-#[derive(Clone)]
-pub(crate) struct Session {
-    pub(crate) endpoint: Endpoint,
-    pub(crate) tail: Duration,
-    pub(crate) exposure: watch::Receiver<Arc<Exposure>>,
-}
-
-impl Session {
-    pub(crate) fn serves_the_same(&self, other: &Self) -> bool {
-        self.endpoint == other.endpoint
-            && self.tail == other.tail
-            && self.exposure.same_channel(&other.exposure)
-    }
-}
 
 pub(crate) async fn run(engine: EngineState, mut sessions: watch::Receiver<Option<Session>>) {
     loop {
@@ -36,8 +18,8 @@ pub(crate) async fn run(engine: EngineState, mut sessions: watch::Receiver<Optio
         let reporting = engine.clone();
         let standing = engine.clone();
         let serving = order_stream::run(
-            session.endpoint,
-            session.tail,
+            session.order_endpoint,
+            session.order_stream_tail,
             session.exposure,
             move |update| {
                 if let Err(detail) = forwarding.forward_update(update) {

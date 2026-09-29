@@ -68,6 +68,18 @@ describe("the 20-level depth panel", () => {
     expect(valueOf("open")).toBe("1 of 2 allowed (3 at most)");
   });
 
+  it("says nothing was dropped while the pool outlived the main feed", () => {
+    show({ connections: openOne, wanted: 32 });
+
+    expect(valueOf("packets dropped")).toBe("none: every packet reached the book");
+  });
+
+  it("counts the packets dropped while nothing was draining the book", () => {
+    show({ connections: openOne, wanted: 32, frames_dropped: 214 });
+
+    expect(valueOf("packets dropped")).toBe("214 while the main feed was reconnecting");
+  });
+
   it("reads as given up when no depth connection is allowed any more", () => {
     show({ limit: 0, shed: 3, last_shed_code: 805, wanted: 32 });
 

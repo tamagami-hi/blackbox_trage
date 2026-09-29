@@ -1,38 +1,41 @@
-use tokio::runtime::Handle;
-
-use anyhow::Result;
-
-use super::ExecutionChannels;
 use super::maintenance::prune_daily_data;
-use super::order_updates;
+use super::recovery::{Cycled, Ended};
+use super::session::Session;
+use super::{Attached, ExecutionChannels};
 use crate::box_arbitrage::universe::Catalog;
 use crate::box_arbitrage::universe::load::{build_option_universe, load_universe};
 use crate::dhan::dhan_oauth;
-use crate::dhan::dhan_ws::ws_dhan_connection;
-use crate::dhan::order_stream::Endpoint;
-use crate::dhan::pacing::Pacer;
+use crate::dhan::dhan_ws::{Connection, ws_dhan_connection};
 use crate::dhan::sockets::Socket;
 use crate::market::clock;
-use crate::market::session;
+use crate::market::session as trading_session;
 use crate::market_data::MarketState;
 use crate::pipeline::Stage;
 use crate::server::report::report_catalog;
 use crate::server::state::{EngineState, EventKind, Phase};
 use crate::telegram::{Notice, Topic};
 
+pub(super) struct Universe<'held> {
+    pub(super) loaded_for: &'held mut Option<String>,
+    pub(super) market: &'held mut Option<MarketState>,
+    pub(super) catalog: &'held mut Option<Catalog>,
+}
+
 pub(super) async fn cycle(
     engine: &EngineState,
-    loaded_for: &mut Option<String>,
-    market: &mut Option<MarketState>,
-    catalog: &mut Option<Catalog>,
+    universe: Universe<'_>,
     channels: ExecutionChannels,
-    pacer: &Pacer,
-    background: &Handle,
-) -> Result<()> {
+    parts: &mut Attached<'_>,
+) -> Cycled {
+    let Universe {
+        loaded_for,
+        market,
+        catalog,
+    } = universe;
     engine.set_phase(Phase::Authenticating, "");
 
     let forced = engine.take_login_request();
-    let credentials = match dhan_oauth::get_credentials(engine, forced, pacer).await {
+    let credentials = match dhan_oauth::get_credentials(engine, forced, parts.pacer).await {
         Ok(credentials) => credentials,
         Err(error) => {
             let detail = format!("{error:#}");
@@ -50,29 +53,33 @@ pub(super) async fn cycle(
                 .send();
             }
             engine.set_phase(Phase::AuthFailed, detail.clone());
-            anyhow::bail!(detail);
+            return Cycled::LoginFailed(detail);
         }
     };
 
-    if !session::feed_window_open(clock::now_seconds()) {
+    if !trading_session::feed_window_open(clock::now_seconds()) {
         park_until_tomorrow(engine).await;
-        return Ok(());
+        return Cycled::Parked;
     }
-    publish_order_updates(engine, &credentials, &channels).await;
-    let as_of = crate::market::ist_today()?;
+    publish_session(engine, &credentials, &channels).await;
+
+    let as_of = match crate::market::ist_today() {
+        Ok(as_of) => as_of,
+        Err(error) => return Cycled::UniverseFailed(format!("{error:#}")),
+    };
     if loaded_for.as_deref() != Some(as_of.as_str()) {
         hold_until(
             engine,
-            session::seconds_until_universe_phase(clock::now_seconds()),
+            trading_session::seconds_until_universe_phase(clock::now_seconds()),
             Stage::InstrumentDownload,
-            session::UNIVERSE_LABEL,
+            trading_session::UNIVERSE_LABEL,
             "the instrument download",
         )
         .await;
 
         engine.set_phase(Phase::LoadingInstruments, format!("trading day {as_of}"));
         let held = channels.exposure.borrow().held_legs.clone();
-        match load_universe(engine, &as_of, pacer, &held).await {
+        match load_universe(engine, &as_of, parts.pacer, &held).await {
             Ok(built) => {
                 report_catalog(&built);
                 match crate::box_arbitrage::universe::write_master_list(&built, &as_of).await {
@@ -82,7 +89,7 @@ pub(super) async fn cycle(
                 prune_daily_data(engine).await;
                 engine.set_catalog(&as_of, &built);
 
-                let overrun = session::universe_overrun_seconds(clock::now_seconds());
+                let overrun = trading_session::universe_overrun_seconds(clock::now_seconds());
                 if overrun > 0 {
                     engine.note(
                         EventKind::Problem,
@@ -96,57 +103,65 @@ pub(super) async fn cycle(
 
                 hold_until(
                     engine,
-                    session::seconds_until_feed_phase(clock::now_seconds()),
+                    trading_session::seconds_until_feed_phase(clock::now_seconds()),
                     Stage::SpotPrices,
-                    session::FEED_LABEL,
+                    trading_session::FEED_LABEL,
                     "the spot price poll",
                 )
                 .await;
 
-                *market = build_option_universe(engine, &credentials, &built, pacer).await;
+                *market = build_option_universe(engine, &credentials, &built, parts.pacer).await;
                 *catalog = Some(built);
                 *loaded_for = Some(as_of.clone());
             }
             Err(error) => {
                 let detail = format!("{error:#}");
                 engine.set_phase(Phase::InstrumentsFailed, detail.clone());
-                anyhow::bail!(detail);
+                return Cycled::UniverseFailed(detail);
             }
         }
     }
 
     let Some(market) = market.as_mut() else {
-        anyhow::bail!("no subscribable universe was built for {as_of}");
+        return Cycled::UniverseFailed(format!("no subscribable universe was built for {as_of}"));
     };
 
     engine.set_phase(Phase::Ready, "");
-    let served = ws_dhan_connection(
-        &credentials.client_id,
-        &credentials.access_token,
-        engine,
+    let ended = ws_dhan_connection(
+        Connection {
+            client_id: &credentials.client_id,
+            access_token: &credentials.access_token,
+            state: engine,
+            channels,
+            pacer: parts.pacer.clone(),
+            background: parts.background,
+            watchlist: parts.watchlist,
+            depth_sockets: parts.depth_sockets,
+            deep_live: parts.deep_live,
+            deep_frames: parts.deep_frames,
+        },
         market,
-        channels,
-        pacer.clone(),
-        background,
     )
     .await;
-    match &served {
-        Ok(()) => engine.socket_closed_cleanly(Socket::MainFeed),
-        Err(error) => engine.socket_held(Socket::MainFeed, &format!("{error:#}")),
+    match &ended {
+        Ended::WindowClosed | Ended::Closed(_) => engine.socket_closed_cleanly(Socket::MainFeed),
+        Ended::Disconnected { .. } | Ended::NeverOpened(_) => {}
+        Ended::Lost(detail) => engine.socket_held(Socket::MainFeed, detail),
     }
-    served
+    Cycled::Feed(ended)
 }
 
-async fn publish_order_updates(
+async fn publish_session(
     engine: &EngineState,
     credentials: &dhan_oauth::DhanCredentials,
     channels: &ExecutionChannels,
 ) {
-    engine.publish_order_update_session(Some(order_updates::Session {
-        endpoint: Endpoint::dhan(&credentials.client_id, &credentials.access_token),
-        tail: engine.order_stream_tail().await,
-        exposure: channels.exposure.clone(),
-    }));
+    engine.publish_session(Some(Session::dhan(
+        &credentials.client_id,
+        &credentials.access_token,
+        engine.order_stream_tail().await,
+        channels.exposure.clone(),
+    )));
 }
 
 async fn hold_until(engine: &EngineState, seconds: i64, stage: Stage, label: &str, what: &str) {
@@ -166,13 +181,13 @@ async fn hold_until(engine: &EngineState, seconds: i64, stage: Stage, label: &st
 }
 
 async fn park_until_tomorrow(engine: &EngineState) {
-    let seconds = session::seconds_until_login_open(clock::now_seconds()).max(0);
+    let seconds = trading_session::seconds_until_login_open(clock::now_seconds()).max(0);
     let detail = format!(
         "the feed window closed at {}; nothing reconnects today, so the engine waits {} for the \
          {} login window",
-        session::FEED_CLOSE_LABEL,
+        trading_session::FEED_CLOSE_LABEL,
         clock::describe(seconds),
-        session::LOGIN_LABEL
+        trading_session::LOGIN_LABEL
     );
     println!("{detail}");
     engine.set_phase(Phase::FeedDisconnected, detail.clone());

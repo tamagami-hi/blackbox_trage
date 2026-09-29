@@ -97,6 +97,7 @@ export interface DepthFeedView {
   placed: number;
   frames: number;
   bytes: number;
+  frames_dropped: number;
   shed: number;
   last_shed_code: number | null;
   last_text: string | null;
@@ -123,6 +124,11 @@ export interface FeedView {
   connected: boolean;
   connects: number;
   disconnects: number;
+  lost_at_ms: number | null;
+  recoveries: number;
+  last_recovery_ms: number | null;
+  slowest_recovery_ms: number | null;
+  retrying: boolean;
   frames: number;
   bytes: number;
   last_frame_at_ms: number | null;
