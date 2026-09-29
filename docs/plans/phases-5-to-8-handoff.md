@@ -2164,7 +2164,7 @@ connection.
 ## 6aa. Twenty-level depth and two-stage evaluation, built, 2026-09-29
 
 Built from
-[plans/next/twenty-level-depth-and-core-split-plan.md](next/twenty-level-depth-and-core-split-plan.md)
+[completed/depth/twenty-level-depth-and-core-split-plan.md](../completed/depth/twenty-level-depth-and-core-split-plan.md)
 in two commits. The core split (decision 5) is not built, and is handed to the next agent.
 
 **`43696c2`: the feed, the book, and the open boxes.**
@@ -2283,6 +2283,71 @@ the amended decision.
   Priority is insurance for spikes, not a fix for anything measured.
 
 **Open:** rows 57, 58, 60 and 63–66.
+
+## 6ac. The core split, built, 2026-09-29
+
+Built from §6 of the depth plan, decision 5 on the operator's amended decision 11, in `9d2b206`.
+The plan is now built end to end and moved to
+[completed/depth/twenty-level-depth-and-core-split-plan.md](../completed/depth/twenty-level-depth-and-core-split-plan.md).
+
+**Two runtimes, not one.** `#[tokio::main]` is gone. `fn main` builds two multi-thread runtimes of
+two workers each, `trading` and `background`, names their threads `trading-N` and `background-N`
+so `top -H` tells them apart, and drives the program with `background.block_on`. `block_on` runs
+the future on the calling thread, so `main` itself is neither runtime's worker — a guard says so,
+because it is the sort of thing a reader assumes the other way.
+
+**What runs where.** `server::run` takes the trading `Handle` and spawns `engine::run` on it, so
+every nested `tokio::spawn` beneath it inherits: the main feed, the depth pool, the market state
+and snapshots, the watcher, the pre-trade stage, the executioner, the order stream, and the
+pacer's scheduler, which `paced()` now spawns on a handle it is given rather than on whatever
+runtime called it. HTTP and SSE, `engine::schedule`, the collector and Telegram stay on
+background. The handle travels `server::run` → `engine::run` → `cycle` → `ws_dhan_connection` →
+`Launch`, both at exactly clippy's seven arguments.
+
+**What had to be moved by hand.** `watcher/launch.rs` runs inside the feed loop, so its spawns
+would have landed on trading. Margin Sense's rotation, the fund read and the ledger's blocking
+read of yesterday's journals take the background handle from `Launch` explicitly.
+
+**Priority, not pinning.** The background runtime's `on_thread_start` lowers its thread by 10;
+trading's leaves it alone. Lowering needs no capability and the hook covers a runtime's blocking
+threads too. `rustix`'s `setpriority_process(None, …)` is `setpriority(PRIO_PROCESS, 0, …)`, which
+on Linux is the calling thread; no `unsafe` was added. No thread is raised, and there is no
+real-time scheduling.
+
+- **Departure, and the reason:** the target is **relative** to the nice the process started at —
+  trading at that value, background 10 above it. The plan's 0 and 10 are what a container gives,
+  and this is the same thing there. It matters because raising a thread back to 0 from a process
+  started niced would need `SYS_NICE`: with an absolute 0 the gap would silently collapse. On this
+  workstation the agent's shell starts the engine at nice 5, and the threads read 5 and 15 — the
+  same 10 points, and the same ratio, since the kernel's weights are 1024 at nice 0 and 110 at
+  nice 10, 335 and 36 at 5 and 15.
+- **The startup line is read back from the threads,** by running a task on each and asking for its
+  own nice value, never assumed. A value that did not take is named rather than hidden: "background
+  at nice 0, not the 10 asked for". As printed here:
+
+  ```
+  Two runtimes of 2 workers on 22 cores, unpinned: trading at nice 5, background at nice 15
+  ```
+
+**Verified:** 1035 Rust tests (from 1029), 241 console and 6 sidecar pass; the end-to-end check
+passes 21 of 21; fmt and clippy are clean. `cargo run --release -- --box-scan` gives p50 4204µs,
+p95 4488µs, p99 4749µs against p50 4201µs, p95 5020µs, p99 5589µs on `a914eb0` — unchanged at the
+median on a 22-core workstation, which is not the two-core target and settles nothing. The guard
+was watched failing with the priority step removed: `left: Some(0), right: Some(10)`.
+
+Live, against an engine in a temporary home, `/proc/<pid>/task/*/stat` read:
+
+```
+trading-0 nice=5   trading-1 nice=5
+background-0 nice=15   background-1 nice=15
+activity-journa nice=5   blackbox_trage nice=5
+```
+
+**Not exercised:** contention. Nothing here was measured under load, on four cores, or in market
+hours; §6ab's reading was 55% of one core with a load average of 1, so priority is insurance for
+spikes rather than a fix for anything seen. The plan's evidence to collect — frame gaps and scan
+time before and after — still wants a real session. The activity journal's own thread is not a
+tokio worker and keeps the process's nice.
 
 ## 7. Conventions
 

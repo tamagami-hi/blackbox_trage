@@ -1,13 +1,14 @@
 # Twenty-level depth, two-stage evaluation, and the core split — plan, 2026-09-29
 
-**Status: decided by the operator on 2026-09-29.** Decisions 1–4 and 6–10 are built, in
-`43696c2` and `a9ce7c5` (handoff §6aa). The core split (decision 5, §6) is not built. Later the
-same day the operator replaced its pinning with thread priority (decision 11, row 61, handoff
-§6ab). §1 lists every decision, marking which the operator made and which the build proposes; §7
-lists the points still to confirm. Plan §0a rows 55 to 61. It extends
-[hedge-first-entries-exits-and-open-box-tracking-plan.md](hedge-first-entries-exits-and-open-box-tracking-plan.md)
+**Status: built 2026-09-29** in `43696c2` (the feed, the book, open boxes), `a9ce7c5` (two-stage
+evaluation and the near watchlist) and `9d2b206` (the core split, decision 5). Handoff §6aa and
+§6ac carry the numbers and the departures. Decision 11's pinning was replaced by thread priority
+the same day, before the split was built (row 61, handoff §6ab), and this document already reads
+that way. §1 lists every decision, marking which the operator made and which the build proposed;
+§7 lists the points still to confirm. Plan §0a rows 55 to 61. It extends
+[hedge-first-entries-exits-and-open-box-tracking-plan.md](../../plans/next/hedge-first-entries-exits-and-open-box-tracking-plan.md)
 §5 and §10. What follows the build is
-[twenty-level-sockets-metrics-and-trust-plan.md](twenty-level-sockets-metrics-and-trust-plan.md):
+[twenty-level-sockets-metrics-and-trust-plan.md](../../plans/next/twenty-level-sockets-metrics-and-trust-plan.md):
 warm sockets, failover, a ceiling that counts the order-update socket, two metrics, and the
 steps to trusting the 20-level book.
 
@@ -185,4 +186,4 @@ first sessions.
 3. **Row 52** (from the hedge-first plan): the exit's own depth rule and its cover multiple.
 
 Rows 57, 58 and 60, and the new rows 62–66, are carried by
-[twenty-level-sockets-metrics-and-trust-plan.md](twenty-level-sockets-metrics-and-trust-plan.md) §9.
+[twenty-level-sockets-metrics-and-trust-plan.md](../../plans/next/twenty-level-sockets-metrics-and-trust-plan.md) §9.

@@ -33,7 +33,6 @@ they do not move.
 
 | document | status | what it is for |
 | --- | --- | --- |
-| [twenty-level-depth-and-core-split-plan.md](plans/next/twenty-level-depth-and-core-split-plan.md) | **mostly built 2026-09-29; the core split is not** | The 20-level depth feed for open boxes and boxes near qualifying, two-stage evaluation (5-level then 20-level before Dhan's quote), the connection budget, and the core split into two runtimes with the background at a lower priority (pinning dropped). Plan §0a rows 55–61. |
 | [twenty-level-sockets-metrics-and-trust-plan.md](plans/next/twenty-level-sockets-metrics-and-trust-plan.md) | **decided 2026-09-29, not built** | Why blue/green depth sockets were dropped; warm sockets, failover, and a ceiling that counts the order-update socket; two metrics on Trade Controls (is the 20-level feed real time, does it agree with Dhan's quote); three steps to trusting the 20-level book; a depth probe. Plan §0a rows 57, 58, 60, 62–66. |
 | [hedge-first-entries-exits-and-open-box-tracking-plan.md](plans/next/hedge-first-entries-exits-and-open-box-tracking-plan.md) | **decided 2026-09-29, five questions left** | Hedge-first entries (buys confirmed before sells), exits to the entry's standard (the 70% pre-quote, limit orders only, buy-backs first), completing a partial exit, tracking open boxes on the feed, a 20-level depth feed and every quote call, what Dhan's Data APIs offer, and the build order. Plan §0a rows 26, 36, 50–55. |
 | [margin-checks-and-selector-interval-plan.md](plans/next/margin-checks-and-selector-interval-plan.md) | **decided 2026-09-29, not built** | Where margin is checked and who shares the Non-trading budget; why the per-entry exact check stays; measuring it alongside the quote; closing the estimate's gap; the selector's minimum interval from Margin Sense's cover time. Plan §0a rows 42, 43, 47, 48. |
@@ -41,7 +40,8 @@ they do not move.
 
 The live telemetry and manual exit plan moved to [completed/telemetry/](#completed--built) on
 2026-09-28; the REST pacing brief and the review-fixes brief that followed it both moved to
-[completed/pacing/](#completed--built) the same day.
+[completed/pacing/](#completed--built) the same day. The 20-level depth and core split
+plan was built on 2026-09-29 and moved to [completed/depth/](#completed--built).
 
 ## manual/ — the engine as operated
 
@@ -76,6 +76,12 @@ differently, the handoff says so.
 | --- | --- |
 | [live-trade-telemetry-and-manual-exit-plan.md](completed/telemetry/live-trade-telemetry-and-manual-exit-plan.md) | Built 2026-09-28 (`8d1a060`, `0b97a61`, `aea73ef`, `33ae443`, `a33808d`): a live opportunity table holding the current pass only, a mark on every open box each pass, running P&L per mode, a manual `MANUAL` exit per open trade, and newest rows first. §4 records what acceptance met and the three departures; handoff §6s has the numbers. |
 | [implementation-prompt-live-telemetry-and-manual-exit.md](completed/telemetry/implementation-prompt-live-telemetry-and-manual-exit.md) | The brief the build followed: files, data shapes, the tests that had to fail with their fix undone, verification and commits. Kept as the record of what was asked for. |
+
+**depth/**
+
+| document | what it covers |
+| --- | --- |
+| [twenty-level-depth-and-core-split-plan.md](completed/depth/twenty-level-depth-and-core-split-plan.md) | Built 2026-09-29 (`43696c2`, `a9ce7c5`, `9d2b206`): Dhan's 20-level depth feed for open boxes' legs and boxes near qualifying, two-stage evaluation (5 levels, then 20 before Dhan's quote), the three-connection budget, and the core split into a trading and a background runtime with the background 10 nicer. §6 records why pinning was dropped for priority; handoff §6aa and §6ac have the numbers and the departures. |
 
 **margin/**
 

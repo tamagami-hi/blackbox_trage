@@ -19,6 +19,33 @@ cargo run -- --order-stream # open the order-update socket for 15 s, needs a cac
 `--box-scan` only means something in a release build; a debug build's timings say
 nothing about the deployed binary.
 
+**Two runtimes, and one line at startup.** The engine runs no single shared runtime. `main` builds
+two multi-thread tokio runtimes of two workers each and drives itself with the background one:
+
+| runtime | threads | priority | runs |
+| --- | --- | --- | --- |
+| `trading` | `trading-0`, `trading-1` | the nice the process started at | the main feed and the 20-level depth pool, the market state and snapshots, the watcher, the pre-trade stage, the executioner, the order stream, the Dhan pacer's scheduler |
+| `background` | `background-0`, `background-1` | 10 nicer | HTTP and the console stream, the day schedule, the collector, Telegram, Margin Sense's rotation, the fund read, and the ledger's blocking file read |
+
+Neither is pinned to a core, deliberately: on a virtual host pinning fences the engine's own
+threads in without keeping anything else out, and it wastes idle cores in a burst. Priority does
+the same job without either cost. Only the background threads are changed, and only downward,
+which needs no capability; nothing is raised and there is no real-time scheduling. The threads are
+named, so `top -H -p $(pgrep -x blackbox_trage)` shows which is which, and
+`/proc/<pid>/task/*/stat` field 19 is each one's nice value.
+
+The first line of a normal start names the layout, with both nice values **read back from the
+threads** rather than assumed:
+
+```
+Two runtimes of 2 workers on 4 cores, unpinned: trading at nice 0, background at nice 10
+```
+
+A value that did not take is named instead of hidden — "background at nice 0, not the 10 asked
+for" — and the engine keeps running either way. The gap is what matters, not the absolute numbers:
+start the process niced and both move together, keeping the same ratio. How the CPU is shared
+between **containers** is their weights, not this, and that is the operator's deploy setting.
+
 `--catalog` needs no credentials and no browser. The instrument master is a public
 download, so the subscription set can be inspected before anything connects.
 

@@ -44,6 +44,8 @@ src/
   metrics/        latency rings and rate-limit consumption
   otp.rs          RFC 6238 codes, shared by the Dhan login and the Telegram command gate
   pipeline.rs     the ten startup stages and their statuses
+  runtime.rs      the two tokio runtimes, trading and background: their named threads, the
+                  background one's lower priority, and the startup line read back from them
   server/         HTTP, SSE, engine supervision, and the state every consumer reads;
                   state/watcher_views.rs holds the evaluation, proposal and mark views,
                   state/opportunities.rs the boxes qualifying on the current pass,
