@@ -189,6 +189,42 @@ from the probe's mock server (step 1, commit 6).
 **Departure.** R3 reports an aborted socket **closed**, not held. Dropping the stream closes the
 TCP connection, so Dhan sees EOF; that is not the network drop the 40 s window exists for.
 
+## 6ai. The order-update socket, always on while live, built and reviewed, 2026-09-29
+
+**Step 1, commit 2 (`b5b252a`), and the review's fix (`6706870`).** UPD-3. The order stream ran
+inside `watcher::launch`, so a main-feed reconnect or a profile apply aborted and reopened it —
+exactly while live legs are in flight.
+
+**Built.** `server/engine/order_updates.rs` is an engine-level task on the trading runtime, started
+once by `engine::run`. It follows a **session** on a watch channel `EngineState` owns, which the
+cycle publishes after every login: Dhan's endpoint from the current client id and token, the
+profile's `order_stream_tail_ms`, and the day's exposure receiver.
+- Publishing an equal session is a no-op (`Session::serves_the_same` compares the endpoint, the
+  tail and the exposure channel by `same_channel`), so a feed reconnect and a profile apply both
+  leave the socket alone.
+- A new token replaces the value; the serving future is dropped, its guard reports the slot closed
+  (R3), and the socket reopens on the new credentials.
+- The want rule is unchanged: connected while the mode is `Live` or a live order is in flight, then
+  the tail.
+
+**Found in review** (the operator and the planning agent, 2026-09-29), and fixed in `6706870`:
+
+| # | finding | severity | fix |
+| --- | --- | --- | --- |
+| U1 | **the task returned for good when its serving future ended.** `order_stream::run` ends when its exposure channel closes, which `ensure_execution` does each morning when it replaces the day's executioner — before the cycle publishes the new session. From the second trading day the socket would never open again | high | it waits for `sessions.changed()` instead of returning, and returns only when the sessions channel itself closes. It must not loop straight back: the stale exposure channel is closed, so `serve()` would connect and drop in a tight spin |
+| U2 | a changed tail waited for the next cycle | low | a profile apply refreshes the published session's tail |
+| U3 | an unconfigured tail closed the socket at once | low | **the reading taken:** no tail, not no socket. It opens while live or a live order is in flight and closes the moment neither holds |
+
+**Verified.** 1,060 Rust tests from 1,056, 242 console, 6 sidecar; e2e 21 of 21; fmt and clippy
+clean. Guards watched failing: replacing the session unconditionally closed the socket on a
+republish; dropping the session watch never reconnected on the new token ("a new session
+reconnects: Elapsed"); with the tail's close removed the socket stayed up after live went off; U1
+both ways — returning read "tomorrow's session reconnects the socket: Elapsed", and looping
+straight back reconnected inside 600 ms against a closed channel.
+
+**Departure.** A profile apply that changes the tail does reconnect the socket, since the tail is
+part of the session's identity. An apply that leaves it alone does not.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
@@ -252,8 +288,10 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
   give-way path is built, a reconnect that needs a slot still has none to take: the depth sockets
   are fixed at three and nothing closes one. The 805 rule (FEED-8) is the backstop. Whether the
   order-update socket counts at all is row 58; the depth probe answers it.
-- **The order-update socket closes when the main feed reconnects or a profile is applied,**
-  because it runs inside the watcher's launch, even with live trading on (UPD-3, not built).
+- **The order-update socket now lives at the engine's level** (UPD-3, `b5b252a`, `6706870`), so a
+  feed reconnect and a profile apply no longer close it. The depth pool still runs inside the
+  main feed's connection, so every main-feed loss still closes the depth sockets (FEED-14, not
+  built).
 - **Broker updates still pass through the pre-trade stage and its 32-slot line** (PRE-5, not
   built). The worst an update batched with an entry can wait is 9 s: quote permit 2, quote 2,
   margin permit 2, margin call 3. Nothing has been dropped.

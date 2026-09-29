@@ -47,9 +47,11 @@ src/
   runtime.rs      the two tokio runtimes, trading and background: their named threads, the
                   background one's lower priority, and the startup line read back from them
   server/         HTTP, SSE, engine supervision, and the state every consumer reads;
+                  engine/order_updates.rs runs the order-update socket above the feed,
                   state/watcher_views.rs holds the evaluation, proposal and mark views,
                   state/opportunities.rs the boxes qualifying on the current pass,
-                  state/depth.rs the 20-level depth feed's view
+                  state/depth.rs the 20-level depth feed's view,
+                  state/sockets.rs Dhan's five-websocket budget and the session channel
   storage/        activity journal, end-of-day drain, retention, PostgreSQL and its migrations
   telegram/       outbound notices and inbound operator commands
 data/
