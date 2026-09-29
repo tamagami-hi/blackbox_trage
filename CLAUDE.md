@@ -93,8 +93,9 @@ add the row for the task:
     ever sent twice in either direction, the better direction when a pair qualifies both, boxes
     sharing a strike independent, and a traded pair out of entry evaluation until the executioner
     hands it back;
-  - the two depth metrics and the depth feed's health figures (step 4), and the console redesign
-    (step 4b, plan to be written).
+  - the two depth metrics and the depth feed's health figures (step 4); the telemetry path, taking
+    the console off the trading path, and the cuts of 25 unread fields (step 4a, CON-7, CON-8);
+    the console redesign (step 4b, `docs/plans/next/console-redesign-plan.md`, C1–C5 open).
 - **Servers:**
   - `algo_engine` (console.algogon.xyz) runs `0.1.1-dev.329` (`16a9c5a`). Nothing since is
     deployed, and the operator deploys nothing more until the pre-deploy audit (AUD-1).

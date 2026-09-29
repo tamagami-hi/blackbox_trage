@@ -1,7 +1,8 @@
 # Console metrics and the telemetry path — inventory and plan, 2026-09-29
 
-**Status: phase A of the [roadmap](audits-and-redesign-roadmap.md), read from `main` at `b07f8f8`;
-proposals for the operator (§4, §5).** The operator wants no resource spent on a figure that
+**Status: phase A of the [roadmap](audits-and-redesign-roadmap.md), read from `main` at `b07f8f8`.
+The operator approved §4 and §5 as recommended on 2026-09-29 (M1–M3; decisions CON-6, CON-7,
+CON-8); phase B is build step 4a.** The operator wants no resource spent on a figure that
 informs nothing, because the engine is moving to sub-millisecond work (decision CON-5). This
 document says what the console receives today, what it costs, who reads it, and what to keep.
 
