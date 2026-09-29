@@ -1,7 +1,10 @@
 # Hedge-first entries, exits to the entry's standard, partial exits, and open-box tracking — plan, 2026-09-29
 
-**Status: decided by the operator on 2026-09-29 (§1, §8); one proposal awaits approval (§3.2, item 2).** Plan §0a
-rows 26, 36 and 50 to 55. This builds on:
+**Status: decided by the operator on 2026-09-29 (§1, §8).** The exit's depth rule (§3.2, item 2)
+was approved later the same day, with `exit_depth_cover` at 2 (row 52). The build order is now
+the combined one in
+[twenty-level-sockets-metrics-and-trust-plan.md](twenty-level-sockets-metrics-and-trust-plan.md)
+§8. Plan §0a rows 26, 36 and 50 to 55. This builds on:
 - [margin-checks-and-selector-interval-plan.md](margin-checks-and-selector-interval-plan.md);
 - [partial-entry-retry-and-loss-failsafe-plan.md](partial-entry-retry-and-loss-failsafe-plan.md).
 
@@ -110,7 +113,8 @@ confirmation covers it without an age rule.
      another quote.
    - After the hold, exits are decided on the freshest Dhan quote of the box, which is at most
      1.2 s old (§5), and confirmed as today.
-2. **An exit's own depth rule** (proposed 2026-09-29, awaiting the operator's approval, row 52).
+2. **An exit's own depth rule** (proposed 2026-09-29 and approved the same day, with
+   `exit_depth_cover` at 2, row 52).
    The operator asked for a different approach from the entry's pad. The entry's pad thins every
    level so a box is not *opened* on liquidity that may not be there. An exit has the opposite
    problem: it must *finish*, because a half-closed box is the legging risk. So the exit separates
@@ -123,7 +127,9 @@ confirmation covers it without an age rule.
      the book: 5 levels, or 20 once the depth feed carries the leg.
      - A merit exit is optional, so it waits for a book that can take it.
      - A forced exit never waits.
-     - `exit_depth_cover` is a new operator-set multiple, with no default.
+     - `exit_depth_cover` is a new operator-set multiple, with no code default. The operator's
+       value is 2, set in the profile: with 100 contracts held, every closing leg's book must
+       hold 200 within the levels walked, and each limit sits at the level 200 reaches.
    - **Price the limit for filling.** Each leg's limit is the level the cover walk reaches, so the
      order has room if the book shifts; it still fills at the best prices available. The floor
      basis is re-checked at those worst-case limits before sending, so the room never turns a
@@ -279,13 +285,17 @@ Live prices come from the two websockets and the 1-a-second quote.
    that did not fill is the partial-fill case, retried (row 50).
 3. **Stage 2's prices:** at once, at the entry quote's limits (row 51).
 4. **The exit's depth:** a different approach from the entry's pad. Proposed in §3.2 item 2, and
-   awaiting approval (row 52).
+   approved later the same day with `exit_depth_cover` at 2 (row 52).
 5. **The retry floor:** keep `retry_percent` as a second floor. A retry needs the completion net at
    Dhan's quote to clear both the entry gate and the retry share of the expected net (row 53).
 6. **The premium difference** (margin plan, proposal F): re-measure the exact margin whenever
    Dhan's quoted buy limits raise the premium above the feed's (row 48).
 
 ## 9. Build order proposed
+
+**Superseded on 2026-09-29** by the combined order the operator approved:
+[twenty-level-sockets-metrics-and-trust-plan.md](twenty-level-sockets-metrics-and-trust-plan.md) §8.
+These steps keep their content there, in this order: 1, 2, the depth work, 3, 4, then 5.
 
 1. **Safety first, small:**
    - broker updates bypass the pre-trade stage (row 44);
@@ -299,10 +309,9 @@ Live prices come from the two websockets and the 1-a-second quote.
 4. **Margin Sense's batches and share, the selector's minimum** (margin plan §6), **the exact
    margin alongside the quote (F), and recording the estimate's gap (G a).**
 5. **Housekeeping:** rows 14, 17, 18 and 10.
-The 20-level depth websocket for open boxes' legs is part of step 3. Build it after the unified
-quote poll, so each open box then has three reads: the main feed, its 20-level feed, and Dhan's
-quote. It subscribes a box's four legs when the box opens and drops them when it closes. Its first
-live run must check whether it counts against the market feed's five connections (row 55).
+The 20-level depth websocket for open boxes' legs was planned as part of step 3. **It was built
+early, on 2026-09-29** (`43696c2`, handoff §6aa), with the near watchlist and two-stage
+evaluation; whether it counts against Dhan's five is rows 58 and 63.
 
 ## 10. Proposal under discussion: a 20-level watchlist for boxes near qualifying (§0a row 56)
 

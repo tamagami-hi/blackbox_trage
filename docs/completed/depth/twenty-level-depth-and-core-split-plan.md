@@ -24,7 +24,7 @@ steps to trusting the 20-level book.
 | 6 | The 20-level book is kept **separate** from the 5-level book, never merged, so the second stage is an independent read from a separate Dhan service. | build |
 | 7 | **At most 3 depth connections** (150 contracts), with one websocket always left free. The order-update socket was not counted; the next plan's §3.3 proposes counting it while it is open (row 63). | build |
 | 8 | **Priority for the depth feed's capacity:** open boxes first, then boxes qualifying now, then boxes near qualifying, ranked by nearness. | build |
-| 9 | **"Near"** is the expected net on the 5-level depth arm divided by the entry gate. A box is watched from `watcher.near_percent` and stays for `watcher.near_linger_ms` after it was last near. Both are operator-set; with either unset, only open and qualifying boxes are watched. | build (the values are the operator's) |
+| 9 | **"Near"** is the expected net on the 5-level depth arm divided by the entry gate. A box is watched from `watcher.near_percent` and stays for `watcher.near_linger_ms` after it was last near. Both are operator-set; with either unset, only open and qualifying boxes are watched. The operator's values (2026-09-29): 80% and 3,000 ms. | build (the values are the operator's, row 60) |
 | 10 | **Stage 2 needs a 20-level book on all four legs.** A qualifying box whose legs are not yet on the depth feed waits, shown as "awaiting depth", and is not proposed. **As built:** stage 2 runs only while the profile's `twenty_level_confirmation` is on, and saved profiles load with it off. A feed that did not carry options would otherwise stop every entry, so the operator turns it on once a live run shows the feed working (row 59). | build, to confirm (§7) |
 | 11 | ~~Pinning happens only on a host with at least 4 cores; raising the OS priority needs `SYS_NICE`.~~ **Replaced on 2026-09-29: no pinning.** The background runtime's threads run at nice +10 and the trading runtime's at the normal 0. No thread is raised above normal, so `SYS_NICE` is not needed, and there is no real-time scheduling. How the CPU is shared between containers is their weights (compose `cpu_shares`), the operator's deploy setting. §6 has the reasons. | operator (row 61) |
 
@@ -182,8 +182,10 @@ first sessions.
    quote on the 5-level evaluation alone? Waiting is the safer reading of "evaluate further". It
    also means entries stop if the depth feed is down or refuses options, and the console then
    says so.
-2. **Decision 9's values:** `near_percent` (80% was the example) and `near_linger_ms`.
-3. **Row 52** (from the hedge-first plan): the exit's own depth rule and its cover multiple.
+2. ~~**Decision 9's values:** `near_percent` (80% was the example) and `near_linger_ms`.~~
+   **Answered 2026-09-29:** 80% and 3,000 ms, set by the operator in the profile (row 60).
+3. ~~**Row 52** (from the hedge-first plan): the exit's own depth rule and its cover multiple.~~
+   **Answered 2026-09-29:** approved, with `exit_depth_cover` at 2.
 
 Rows 57, 58 and 60, and the new rows 62–66, are carried by
 [twenty-level-sockets-metrics-and-trust-plan.md](../../plans/next/twenty-level-sockets-metrics-and-trust-plan.md) §9.

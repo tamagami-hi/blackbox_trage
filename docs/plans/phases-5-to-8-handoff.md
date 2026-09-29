@@ -2132,7 +2132,7 @@ at 3.
 ## 6z. Twenty-level depth, two-stage evaluation and the core split, decided, 2026-09-29
 
 Documented before building, on the operator's instruction:
-[next/twenty-level-depth-and-core-split-plan.md](next/twenty-level-depth-and-core-split-plan.md).
+[completed/depth/twenty-level-depth-and-core-split-plan.md](../completed/depth/twenty-level-depth-and-core-split-plan.md).
 
 **The operator decided:**
 - **Build the 20-level depth feed now.** Open boxes' legs go on it, tick by tick, and so do boxes
@@ -2227,7 +2227,7 @@ must check:
 
 Documented before building, on the operator's instruction:
 [next/twenty-level-sockets-metrics-and-trust-plan.md](next/twenty-level-sockets-metrics-and-trust-plan.md)
-and §6 of [next/twenty-level-depth-and-core-split-plan.md](next/twenty-level-depth-and-core-split-plan.md).
+and §6 of [completed/depth/twenty-level-depth-and-core-split-plan.md](../completed/depth/twenty-level-depth-and-core-split-plan.md).
 Plan §0a rows 57, 58 and 61–66. Nothing in this section is built; the core split is being built on
 the amended decision.
 
@@ -2348,6 +2348,73 @@ hours; §6ab's reading was 55% of one core with a load average of 1, so priority
 spikes rather than a fix for anything seen. The plan's evidence to collect — frame gaps and scan
 time before and after — still wants a real session. The activity journal's own thread is not a
 tokio worker and keeps the process's nice.
+
+## 6ad. The operator's answers: the socket budget, the exit's depth rule, a 15:00 close, 2026-09-29
+
+The operator answered the open questions of §6ab and the hedge-first plan after the core split
+landed. Recorded in
+[next/twenty-level-sockets-metrics-and-trust-plan.md](next/twenty-level-sockets-metrics-and-trust-plan.md),
+[next/hedge-first-entries-exits-and-open-box-tracking-plan.md](next/hedge-first-entries-exits-and-open-box-tracking-plan.md)
+and plan §0a. Nothing here is built.
+
+**The operator decided:**
+- **The socket budget is Dhan's five, all counted** (row 63):
+  - one main feed, three depth sockets and one order-update socket;
+  - three depth sockets are enough, because opportunities are scarce in the ATM ±1 band, and the
+    band is not widening to ±2.
+- **The depth probe is approved** (row 66). The operator runs it with the engine stopped.
+- **The near values:** `near_percent` 80 and `near_linger_ms` 3,000 (row 60).
+- **The exit's depth rule is approved, with `exit_depth_cover` at 2** (row 52). With 100 contracts
+  held, a merit exit waits until every closing leg's book holds 200 within the levels walked, and
+  each limit sits at the level 200 reaches. Forced exits never wait.
+- **The combined build order** is the sockets plan's §8:
+  1. the socket budget and the probe;
+  2. the hedge-first safety items;
+  3. hedge-first entries with the fail-safe;
+  4. warm sockets, failover and the two metrics;
+  5. exits;
+  6. Margin Sense;
+  7. the 20-level evaluation deciding;
+  8. housekeeping.
+- **L1:** trusting the 20-level book further is decided on the metrics from a small live test,
+  which the operator runs and turns live trading on for (row 65).
+- **A 15:00 close** (row 33). Dhan squares off intraday derivatives from 15:25, and the operator
+  closes at 15:00 through the profile's close-by, which needs no build.
+
+**The build added, to hold the budget without a spare:**
+- The engine never opens a sixth socket.
+- A socket lost without a clean close counts for 40 s, Dhan's ping timeout. A depth socket waits
+  it out while its open legs move to the other depth sockets. The main feed or the order-update
+  socket closes a depth socket first rather than wait.
+- If the probe shows that the order-update socket does not count, the wait falls away.
+
+**Found from Dhan and NSE (S1–S3):**
+- **Charges (row 1):**
+  - Dhan's pricing page confirms ₹20 per executed F&O order, SEBI's 0.0001%, and GST on
+    brokerage, transaction charges, SEBI's fee and IPFT, as the card has them. Brokerage is also
+    charged on options that expire, are exercised or are assigned.
+  - The option-specific rows sit behind a tab that is not in the page's source, so STT, the NSE
+    transaction charge, stamp duty and IPFT stay the published rates until a contract note.
+- **Lot size (row 2):** Dhan's instrument list has `LOT_SIZE` and no multiplier column, so
+  multiplier 1 is right.
+- **Square-off (row 33):** Dhan's support page gives 15:25 for index and stock derivatives
+  intraday, and 15:10 for equity cash, since NSE's closing auction session began.
+  `DHAN_INTRADAY_SQUARE_OFF_MINUTE` stays 15:18, which is stricter.
+- **The market closes at 15:40** (row 67). NSE extended equity derivatives trading to 15:40 from
+  2026-08-03, with the cash market's closing auction. The engine still ends its session at 15:30.
+  That is safe, because every rule fires early, but it is stale.
+
+**New questions:**
+- row 67: move the session end to 15:40;
+- row 68: stop new entries some minutes before the close-by, so a box entered at 14:59 is not
+  closed at 15:00.
+
+**For the operator to set in the profile:**
+- once a build with the near settings is deployed: `near_percent` 80 and `near_linger_ms` 3,000;
+- now: the close-by at 15:00;
+- once built: `exit_depth_cover` 2.
+
+The server runs `0.1.1-dev.329`, which has none of the near or exit settings.
 
 ## 7. Conventions
 
@@ -2540,10 +2607,14 @@ Nothing below has been closed. Do not treat any of it as settled.
 - **Live trading may run at Dhan's websocket limit with no spare** (found 2026-09-29, rows 58 and
   63). During live trading the engine holds the main feed, the order-update socket and up to three
   20-level depth sockets. If the order-update socket counts toward Dhan's five, that is five, and
-  a reconnect that overlaps a closing socket makes six, which drops the **main feed** with 805.
-  The 805 rule then gives up a depth socket, but only after the main feed has dropped once.
-  Nothing has confirmed or ruled this out. The plan counts the order socket until the depth probe
-  answers it (docs/plans/next/twenty-level-sockets-metrics-and-trust-plan.md §3.3, §7).
+  a reconnect that overlaps a socket Dhan still holds makes six, which drops the **main feed**
+  with 805. The operator kept this budget on 2026-09-29 (§6ad). The rule that holds it is planned,
+  not built: a socket lost uncleanly counts for 40 s, and the main feed never waits. Until it is
+  built, the 805 rule is the only backstop. The depth probe answers whether the order socket counts
+  (docs/plans/next/twenty-level-sockets-metrics-and-trust-plan.md §3.3, §7).
+- **The engine's session ends at 15:30; NSE's derivatives market has closed at 15:40 since
+  2026-08-03** (row 67). Safe, because every clock rule fires early, and the operator closes at
+  15:00, but stale.
 - **A drain has never been exercised with a box open in a real session.** Everything in §5d is
   tested against fixtures. The 15:20 edge, the three alerts and the kill drain have never run
   against a live clock with exposure on the book.

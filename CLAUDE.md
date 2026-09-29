@@ -112,8 +112,8 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
       the boxes a re-centre adds.
     - **Also decided:** the broker-update bypass, closing a late fill at once, an alert on a dead
       unwind, and housekeeping.
-    - **Open:** row 52 (an exit's own depth rule) awaits approval. The build order is the
-      hedge-first plan's §9.
+    - **The exit's own depth rule** was approved later the same day with `exit_depth_cover` at 2
+      (row 52). The build order is the combined one in the sockets plan's §8 (handoff §6ad).
   - **Built 2026-09-29** (`43696c2`, `a9ce7c5`, handoff §6aa):
     - **Dhan's 20-level depth feed:** at most 3 connections, any 805 giving one up.
     - **Open boxes' legs are always on it,** and marks are walked on 20 levels when all four legs
@@ -137,15 +137,24 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
       started at, so a container's 0 and 10 hold and a niced process keeps the same gap.
     - **One startup line** names the layout with both values **read back from the threads**.
   - **Decided 2026-09-29, not built**
-    (`docs/plans/next/twenty-level-sockets-metrics-and-trust-plan.md`, handoff §6ab):
+    (`docs/plans/next/twenty-level-sockets-metrics-and-trust-plan.md`, handoff §6ab, §6ad):
     - blue/green depth sockets were dropped;
-    - instead, warm sockets, failover of open boxes' legs off a dropped socket, and a ceiling
-      that counts the order-update socket until row 58 is answered (row 63, to confirm);
+    - **the socket budget is Dhan's five, all counted:** one main feed, three depth sockets, one
+      order-update socket. The engine never opens a sixth, and a socket lost uncleanly counts for
+      40 s (row 63);
+    - warm sockets, and failover of open boxes' legs off a dropped socket;
     - two metrics on Trade Controls: is the 20-level feed real time, and does it agree with
       Dhan's quote;
     - three steps to trusting the 20-level book. The last, skipping Dhan's quote, is the
-      operator's call on those metrics and is not built until asked;
-    - a `--depth-probe` for the operator is proposed (row 66).
+      operator's call on those metrics, from a small live test the operator runs (row 65);
+    - a `--depth-probe` the operator runs with the engine stopped (row 66);
+    - **the combined build order** across this plan and the hedge-first plan (its §8).
+  - **The operator's values, answered 2026-09-29** (handoff §6ad), all profile settings with no
+    code default:
+    - `near_percent` 80 and `near_linger_ms` 3,000 (row 60);
+    - `exit_depth_cover` 2, once built (row 52);
+    - **a 15:00 close** through the profile's close-by (row 33). Dhan squares off intraday
+      derivatives from 15:25.
   - `docs/` is sorted by status; `README.md` became the short rulebook, and its operating
     detail moved to `docs/manual/`.
 - **Servers:**
@@ -157,7 +166,9 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
   - Check a server's version with `docker ps` or its `engine-version.json`; do not assume it.
 - **Open questions:**
   - whether Dhan's data matches the exchange at the moment a box is detected (row 35);
-  - a small live test, which is the operator's decision;
+  - a small live test: agreed on 2026-09-29 (row 65), and when is the operator's call;
+  - the session end: NSE's derivatives market has closed at 15:40 since 2026-08-03, and the
+    engine still stops at 15:30 (row 67); stopping entries before the close-by (row 68);
   - the rest of handoff §10 and plan §0a.
 
 ## Rules at a glance (`README.md` governs, by number)
@@ -217,7 +228,8 @@ Always load first what `README.md` "Preparing context" lists: `README.md`, this 
   at least once. Durable `projected-<day>` and `notified-<day>` cursors advance only on success.
 - **Run state** derives from the switches, the clock and what is open.
   - Only engine auto start acts on the clock: entries close at 15:20 and the engine switches off
-    at 15:30.
+    at 15:30. NSE's derivatives market has closed at 15:40 since 2026-08-03 (row 67). The
+    profile's close-by stops entries and closes every box; the operator's is 15:00.
   - A drain exits every box; overnight carry drains only boxes expiring today; nothing is carried
     past its expiry.
   - All or none: a stranded residual is unwound without asking.
