@@ -240,7 +240,7 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 
 | id | decision | since | status |
 | --- | --- | --- | --- |
-| AUD-1 | **A detailed, comprehensive audit before any deploy past `0.1.1-dev.329`.** | operator 2026-09-29 | decided |
+| AUD-1 | **A detailed, comprehensive audit before any deploy past `0.1.1-dev.329`.** | operator 2026-09-29 | decided; [plan](next/pre-deploy-audit-plan.md) written 2026-09-29, D1–D4 open |
 | AUD-2 | A Rust system-design audit (the operator's prompt, `docs/prompts/RUST_AUDIT.md`) and an API audit, held until the engine settles. | operator 2026-09-29 | held |
 
 ## 19. The operator's values
