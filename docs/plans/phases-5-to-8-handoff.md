@@ -134,6 +134,8 @@ Decisions only; recorded in [decisions.md](decisions.md), where each row now rea
     unwind in no set order, each leg walked on Dhan's five levels for its remaining quantity.
   - EXT-6 states that the decided completion is quantity-aware.
   - **Row 74 is new:** may an exit's walk continue on the 20-level book past Dhan's five levels?
+    **Answered as recommended:** yes, while the 20-level book's first five levels agree with
+    Dhan's quote at the touch; otherwise the walk stays within the five (EXT-7).
 - **Corrected:** README said an answered row moves into the archive, which is never rewritten.
   An answered row now leaves §0a, and its decision cites its number.
 

@@ -97,7 +97,7 @@ add the row for the task:
     deployed, and the operator deploys nothing more until the pre-deploy audit (AUD-1).
   - `algo_engine_2` is not configured.
   - Check a server's version with `docker ps` or its `engine-version.json`; do not assume it.
-- **Open:** the plan's §0a (rows 70 and 74 are the newest) and the handoff's §10.
+- **Open:** the plan's §0a (row 70 is the newest) and the handoff's §10.
 
 ## Rules at a glance (`README.md` governs, by number)
 
