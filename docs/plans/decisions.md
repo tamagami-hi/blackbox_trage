@@ -246,7 +246,7 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 
 | id | decision | since | status |
 | --- | --- | --- | --- |
-| AUD-1 | **A detailed, comprehensive audit before any deploy past `0.1.1-dev.329`.** The candidate is cut after step 3 (the operator, 2026-09-30, replacing "after step 2"), and the audit reads `main` at step 3's final commit; the deploy criteria are the plan's §6; the paper day is the candidate's first day on `algo_engine` with Live off and the rollback ready; `cargo audit` and `npm audit` run. | operator 2026-09-29 (D1–D4); D1 again 2026-09-30 | decided; [plan](next/pre-deploy-audit-plan.md) |
+| AUD-1 | **A detailed, comprehensive audit before any deploy past `0.1.1-dev.329`.** The candidate is cut after step 3 (the operator, 2026-09-30, replacing "after step 2"), and the audit reads `main` at step 3's final commit; the deploy criteria are the plan's §6; the paper day is the candidate's first day on `algo_engine` with Live off and the rollback ready; `cargo audit` and `npm audit` run. | operator 2026-09-29 (D1–D4); D1 again 2026-09-30 | **the planning agent's audit closed at the candidate, 2026-09-30** ([report](../reports/2026-09-30/pre-deploy-audit.md)): rustls bumped for RUSTSEC-2026-0285, the rest accepted or open there; the paper day (D3) and the operator's review remain; [plan](next/pre-deploy-audit-plan.md) |
 | AUD-2 | A Rust system-design audit (the operator's prompt, `docs/prompts/RUST_AUDIT.md`) and an API audit, held until the engine settles. | operator 2026-09-29 | held |
 
 ## 19. The operator's values
