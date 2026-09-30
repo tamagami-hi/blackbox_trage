@@ -178,8 +178,8 @@ does not edit `watcher/deep_stage.rs`, `watcher/evaluator.rs`, `margin/rotation.
 - **Dhan's quote still gates every order,** on its own five levels (`Pricing::Depth`). A box whose
   quantity the 20-level walk needs past five levels is refused there. EVAL-9 step 3, skipping the
   quote, is not built.
-- **Waits for step 4b:** the setting's switch on Trade Controls, beside "20-level confirmation";
-  until then it is set through the profile API.
+- **Its switch** (`53c5be5`): "20-level decides" in Trade Controls' "20-level depth" group, under
+  confirmation, locked while confirmation is off; FEED-12's metric-2 line sits under it.
 - **Verified.** Five guards watched failing: no 20-level-only path (no proposal); the 5-level
   economics carried (no proposal above the 5-level best); the underlying read as near; the setting
   accepted alone; a short box falling back to five levels (two tests). `evaluator.rs` is 399 lines.
@@ -209,7 +209,9 @@ does not edit `watcher/deep_stage.rs`, `watcher/evaluator.rs`, `margin/rotation.
   the same evening that the selector waits the full cover, so `265bee6` removed the cap: a first
   band of 1,270 boxes waits its 88 s. The 60 s maximum still bounds the setting. `selection::run`
   keeps its signature, with no cover, for the bench.
-- **Waits for step 4b:** the enforced interval beside `selector.refresh_ms` on Trade Controls.
+- **Shown** (`53c5be5`): each pass reports the interval in force and the cover
+  (`evaluation.selector_interval_ms`, `selector_cover_ms`), and a line under "selector refresh" says
+  why the selector runs slower than set.
 - **Verified.** Five guards watched failing: the cover ignored; no 60 s cap; no batch cap; no
   spacing (`left: 0ns right: 800ms`); the share back at 8. The first pacing test timed the wait on
   the standard clock, which tokio's paused test clock does not move, so the loop seemed stuck; the
