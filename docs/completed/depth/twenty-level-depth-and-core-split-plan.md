@@ -6,7 +6,7 @@ evaluation and the near watchlist) and `9d2b206` (the core split, decision 5). H
 the same day, before the split was built (row 61, handoff §6ab), and this document already reads
 that way. §1 lists every decision, marking which the operator made and which the build proposed;
 §7 lists the points still to confirm. Plan §0a rows 55 to 61. It extends
-[hedge-first-entries-exits-and-open-box-tracking-plan.md](../../plans/next/hedge-first-entries-exits-and-open-box-tracking-plan.md)
+[hedge-first-entries-exits-and-open-box-tracking-plan.md](../execution/hedge-first-entries-exits-and-open-box-tracking-plan.md)
 §5 and §10. What follows the build is
 [twenty-level-sockets-metrics-and-trust-plan.md](../../plans/next/twenty-level-sockets-metrics-and-trust-plan.md):
 warm sockets, failover, a ceiling that counts the order-update socket, two metrics, and the

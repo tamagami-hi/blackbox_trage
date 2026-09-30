@@ -1,13 +1,11 @@
 # Hedge-first entries, exits to the entry's standard, partial exits, and open-box tracking — plan, 2026-09-29
 
-**Status: decided by the operator on 2026-09-29 (§1, §8); §2, hedge-first entries, built in step 3
-(`dcbe600`, handoff §6ba), the rest not built** (§3 to §5 are step 5). The exit's depth rule (§3.2, item 2)
-was approved later the same day, with `exit_depth_cover` at 2 (row 52). The build order is now
-the combined one in
-[twenty-level-sockets-metrics-and-trust-plan.md](twenty-level-sockets-metrics-and-trust-plan.md)
-§8. Plan §0a rows 26, 36 and 50 to 55. This builds on:
-- [margin-checks-and-selector-interval-plan.md](margin-checks-and-selector-interval-plan.md);
-- [partial-entry-retry-and-loss-failsafe-plan.md](../../completed/execution/partial-entry-retry-and-loss-failsafe-plan.md), built in step 3.
+**Status: built.** §2, hedge-first entries, in step 3 (`dcbe600`, handoff §6ba); §3 to §5 in step 5:
+hedge-first exits and unwinds (`bd59e18`, §6bk), the exit's depth cover (`de3e3e0`, §6bl; its walk
+past five levels a switch loaded off, `e303056`, §6bn), the pre-quote and the shared quote poll
+(`13c830c`, §6bo), and the quote at promotion from the later quote plan (`0005f90`, §6bp). Moved
+here from `plans/next/` on 2026-10-01. The exit's depth rule (§3.2, item 2) was approved with
+`exit_depth_cover` at 2 (row 52). Plan §0a rows 26, 36 and 50 to 55.
 
 Both were decided the same day.
 
@@ -299,7 +297,7 @@ Live prices come from the two websockets and the 1-a-second quote.
 
 ## 9. Build order proposed
 
-**Superseded on 2026-09-29** by the combined order the operator approved, kept in [decisions.md](../decisions.md) §20. These
+**Superseded on 2026-09-29** by the combined order the operator approved, kept in [decisions.md](../../plans/decisions.md) §20. These
 steps are its steps 2 (with the day's close and the charge check), 3, 5, 6 and 8.
 
 1. **Safety first, small:**
@@ -322,5 +320,5 @@ evaluation; whether it counts against Dhan's five is rows 58 and 63.
 
 Proposed here on 2026-09-29 and built the same day (`43696c2`, `a9ce7c5`). The proposal as first
 written moved to the built plan,
-[completed/depth/twenty-level-depth-and-core-split-plan.md](../../completed/depth/twenty-level-depth-and-core-split-plan.md),
+[completed/depth/twenty-level-depth-and-core-split-plan.md](../depth/twenty-level-depth-and-core-split-plan.md),
 as its appendix.

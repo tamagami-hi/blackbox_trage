@@ -90,7 +90,7 @@ and the boot SVG go), Trade Controls in eight groups, and Trade Telemetry's rema
 
 ### Step 5: exits to the entry's standard, partial exits, the quote poll (EXT-6, EXT-7)
 
-Plan: `docs/plans/next/hedge-first-entries-exits-and-open-box-tracking-plan.md` §3, §4, §5, with
+Plan: `docs/completed/execution/hedge-first-entries-exits-and-open-box-tracking-plan.md` §3, §4, §5, with
 the operator's answers in its §8 and row 52 (`exit_depth_cover` 2).
 - Exits held to the entry's standard: the pre-quote at `exits.prequote_percent` of the minimum
   hold; buy-backs confirmed before sells; limits only (ORD-1 holds: never MARKET).
@@ -201,7 +201,7 @@ switch, and the delta record. They join the order below.
 
 **Next, in order:**
 1. **Step 5, part 3: the shared quote poll (PRE-8) with the exit pre-quote** (built, `13c830c`,
-   §6bo) **and the quote at promotion (PRE-7)** (next) (hedge-first plan §3.2 item 1 and §5; the quote plan §3, §4). A new
+   §6bo) **and the quote at promotion (PRE-7)** (built, `0005f90`, §6bp). **Step 5 is built.** (hedge-first plan §3.2 item 1 and §5; the quote plan §3, §4). A new
    `exits.prequote_percent` (the operator's 70; unset in saved profiles, so off), the open boxes'
    four legs and the boxes awaiting promotion riding every quote call, a call when nothing waits,
    and exits after the hold decided on the freshest Dhan quote. It rebuilds the pre-trade stage's

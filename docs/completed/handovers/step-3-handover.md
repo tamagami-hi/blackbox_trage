@@ -12,7 +12,7 @@ move it to `docs/completed/`, once step 3 is closed.
 1. `README.md`, `CLAUDE.md`, `docs/plans/decisions.md` whole (ENT-2, ENT-6, UPD-6 matter most).
 2. **This file, whole.**
 3. `git log -15` with bodies. Step 3's first commit is the hedge-first core (§2).
-4. `docs/plans/next/hedge-first-entries-exits-and-open-box-tracking-plan.md` §2, and
+4. `docs/completed/execution/hedge-first-entries-exits-and-open-box-tracking-plan.md` §2, and
    `docs/completed/execution/partial-entry-retry-and-loss-failsafe-plan.md` whole (moved there once built) (§2 terms, §3 order,
    §5 where it lives, §6a the operator's answers, §7 edge cases, §8 proofs).
 5. `docs/completed/execution/partial-entry-and-rewind-as-built.md`, the behaviour being changed.

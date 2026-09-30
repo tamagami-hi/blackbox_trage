@@ -6,7 +6,7 @@ and 6, the loss fail-safe, `6d02930` (§6bc); decision 1, the entry gate and the
 retry's floor, with every aborted entry naming its reason, `15254a9` (§6bd); decision 8, a Quote
 pause waited out, `71feb70` (§6bd); decision 4, `retry_attempts` as the outer cap, was already
 built. It was built with hedge-first entries
-([hedge-first-entries-exits-and-open-box-tracking-plan.md](../../plans/next/hedge-first-entries-exits-and-open-box-tracking-plan.md) §2, `dcbe600`).
+([hedge-first-entries-exits-and-open-box-tracking-plan.md](hedge-first-entries-exits-and-open-box-tracking-plan.md) §2, `dcbe600`).
 The behaviour it changed is in [partial-entry-and-rewind-as-built.md](partial-entry-and-rewind-as-built.md),
 updated for each change. Of the §9 adjustments, the third (a drain rewinds) is decision 7; the
 second, the spread inside the loss, is plan §0a row 82; the first, a retry only on new

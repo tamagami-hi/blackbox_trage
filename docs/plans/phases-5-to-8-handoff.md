@@ -375,6 +375,34 @@ checked for equality with another; only live fills can say which is authoritativ
 - **Only a live session can say** how often a box past its hold waits for its pre-quote, and for
   how long.
 
+## 6bp. The quote at promotion (PRE-7), built, 2026-10-01; step 5 closes
+
+**Built by the planning agent** (`0005f90`). With it step 5 is built, and the hedge-first plan moved
+to `docs/completed/execution/`.
+
+- **The sieve** (`watcher/promotion.rs` `Promotions::sift`, called from the pass in
+  `scheduler/positions.rs` `promote`): with `watcher.quote_before_depth` on, each box the pass lists
+  for the 20-level socket (`outcome.watch`, now carrying its pricing as `WatchAsk`) is first asked
+  for: its legs ride the shared poll (`ride`, after any open box's legs). Once a quote of all four
+  legs taken after the ask arrives, the box is priced exactly as the pre-trade stage prices an entry
+  (`net_at`, through `confirm.rs`'s `summary_of`; a test checks it equals `confirm_entry`'s expected
+  net), and promoted if it reaches its near share of the gate (the gate with near off). A promoted
+  box stays promoted while it stays listed; one that leaves is asked again if it returns.
+- **A refused box** is refuted twice: the watcher keeps it off the list until a disputed leg's feed
+  book moves (`Refutation::still_holds`, kept per listed box), and a `QuoteRefusal` of the new kind
+  `Refused::Promotion` goes to the executioner, which refutes the box on `Exposure` so its entry is
+  held the same way (PRE-3); the executioner counts it under no entry or exit figure.
+- **Settings and console:** `watcher.quote_before_depth` loads on in saved profiles
+  (`OPERATOR_QUOTE_BEFORE_DEPTH`, the operator's decision), first in Trade Controls' 20-level group,
+  with a line: waiting for Dhan's quote, promoted, refused this run.
+- **Verified.** 9 guards watched failing: the list never filtered, a quote from before the ask
+  accepted, a refused box asked again on the same book, pricing unlike the pre-trade stage, every
+  box clearing, a promotion kept after the box left, promotions never carried, saved profiles
+  loading it off, the console line. 1,276 Rust tests, 303 console, 6 sidecar, e2e 23 of 23.
+- **The next session carries it on,** since saved profiles load it on: listed boxes reach the
+  20-level socket one poll window later, after a quote. **Only a live session can say** how many
+  feed boxes the quote refuses, and how much that frees the 20-level slots.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
