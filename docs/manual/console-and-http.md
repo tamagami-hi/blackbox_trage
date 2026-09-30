@@ -238,14 +238,16 @@ Engine report's Feed card carries every figure with the first book, the connect 
 reconnects and the depth sockets open, held for the 40 s window, or given up. Each says why
 while it has no figure.
 
-The second trust metric (FEED-12, metric 2: does the 20-level book agree with Dhan's quote?)
-added `feed.depth.at_quote`, counted since the engine started, at every quote call the pre-trade
-stage makes (entries, retries, exits, unwinds):
+The second trust metric (FEED-12, metric 2: how far does the 20-level book sit from Dhan's
+quote?) is `feed.depth.at_quote`, counted since the engine started, at every call of the shared
+quote poll (commands and carried legs alike). Since 2026-10-01 (PRE-9) it measures gaps and never
+checks the two for equality: they are independent streams in a moving market.
 
-- `compared`, the contracts in a quote call that had a live 20-level book at send or at answer;
-  `touch_agreed` (with `touch_agreed_percent`, a decimal string such as "97.4"), those whose
-  quoted best bid and ask equalled the 20-level book's at either moment; `five_agreed`, those
-  whose five quoted levels, prices and quantities, equalled the 20-level book's first five;
+- `compared`, the contracts in a quote call that had a live 20-level book, the answer's else the
+  send's; `touch_gap`, how far that book's best bid and best ask each sat from the quote's, as
+  `p50`, `p90` (rupee strings such as "₹0.05") and `samples` (sides); `deep_age_ms`, the book's
+  age at the call as a `Lead` (p50, p90, samples); `net_gap`, for each entry both priced, the
+  20-level net less the quote's (negative when the 20-level book was the less generous);
 - for entries only, the 20-level verdict at send against the quote's: `both_passed`,
   `both_refused`, `deep_passed_quote_refused` (the count that matters before trusting the book
   alone), `deep_refused_quote_passed`, and `not_comparable` without four live books;

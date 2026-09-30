@@ -206,7 +206,9 @@ switch, and the delta record. They join the order below.
    four legs and the boxes awaiting promotion riding every quote call, a call when nothing waits,
    and exits after the hold decided on the freshest Dhan quote. It rebuilds the pre-trade stage's
    loop (`margin/batch.rs` `forward`, `exact.rs`), so read those files whole first.
-2. **The delta record (PRE-9)** in place of metric 2's exact matches (the quote plan §6).
+2. **The delta record (PRE-9)** in place of metric 2's exact matches (the quote plan §6): the
+   journalled sources and the gaps built (`f35bed2`, §6bq); the fill deltas per box come with
+   step 4b's tables.
 3. **The quote-before-orders switch (PRE-6)**, EVAL-9 step 3 (the quote plan §5).
 4. **Step 6, MRG-9 and MRG-10** in the same stage: the exact margin measured alongside the quote,
    and again when Dhan's quoted buy limits raise the premium above the feed's (MRG-9, row 48); the

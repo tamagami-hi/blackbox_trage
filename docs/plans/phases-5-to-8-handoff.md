@@ -403,6 +403,31 @@ to `docs/completed/execution/`.
   20-level socket one poll window later, after a quote. **Only a live session can say** how many
   feed boxes the quote refuses, and how much that frees the 20-level slots.
 
+## 6bq. The delta record, first part (PRE-9), built, 2026-10-01
+
+**Built by the planning agent** (`f35bed2`). The three sources are measured, never matched.
+
+- **Per entry, journalled.** The pre-trade stage attaches to every entry the quote confirms what
+  each source priced it at (`agreement::sources_of`, `EntryOrder.sources`, journalled as
+  `EntryIntent.sources`, `records::EntrySources`): the feed's net and per-leg turnover (the
+  watcher's walk), the 20-level book's net, verdict, per-leg turnover and book age (the walk
+  `deep_walk` now shared with the watcher's stage 2), and the quote's net and per-leg turnover. A
+  fill's average times its quantity set against each turnover is that source's delta for the leg.
+  Older journal lines read unchanged (`#[serde(default)]`). The journal's `Event::EntryIntent` is
+  now boxed, since the field pushed it past clippy's variant-size limit; serde writes a box as its
+  contents, so the JSON is the same.
+- **On Trade Controls,** metric 2 measures instead of matching: every poll call, carried legs
+  included, records how far each contract's freshest 20-level touch sits from the quote
+  (`touch_gaps`), the 20-level book's age, and each quoted entry's 20-level net less the quote's
+  (`net_gaps`), shown as medians and 90th percentiles (`LeadRing`) with the verdict counts kept.
+  The tests that encoded the exact-match rule were rewritten for the gaps.
+- **Not built yet:** the fill deltas per box (Trade Telemetry's tables, step 4b), following on the
+  quote the boxes only the 20-level book passed (the selection bias), and the PostgreSQL columns
+  (step 8).
+- **Verified.** 7 guards watched failing: no touch gap, no net gap, no book age, sources never
+  attached, sources not journalled, the ring never fed, the console line. 1,278 Rust tests, 303
+  console, 6 sidecar, e2e 23 of 23.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
