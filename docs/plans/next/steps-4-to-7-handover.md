@@ -36,6 +36,16 @@ move it to `docs/completed/`, once they close.
 
 ## 3. The steps, in this order, one commit per unit, each with its docs
 
+**Re-split by the operator, 2026-09-30, evening.** The planning agent now builds **step 7** and,
+of step 6, **MRG-8** (Margin Sense's 16 of 20 and its batches: `margin/rotation.rs` and the pacer's
+Non-trading share) and **UNI-4** (the selector's minimum: `strategy/selector.rs`, `selection.rs`),
+in its own worktree, landing on `main` by fast-forward. **The build agent's order is step 4, step
+4b, step 5, then step 6's MRG-9 and MRG-10**, which live in the pre-trade stage it owns after step
+5, and it does not edit `watcher/deep_stage.rs`, `watcher/evaluator.rs`, `margin/rotation.rs`,
+`dhan/pacing.rs`, `dhan/meters.rs` or `strategy/selector.rs`. The planning agent adds its settings'
+console rows after 4b lands; its §0a rows start at 120, and its handoff sections take the next free
+letters after the build agent's, announced by the operator.
+
 ### Step 4a: the telemetry path and the cuts (CON-8, CON-7, CON-6)
 
 Plan: `docs/completed/telemetry/console-metrics-and-telemetry-plan.md` §1, §2, §4, §5 (built, `e19503f`).

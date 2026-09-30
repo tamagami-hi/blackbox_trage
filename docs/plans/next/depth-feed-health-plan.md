@@ -1,7 +1,8 @@
 # The 20-level depth feed's health and latency figures — plan, 2026-09-29
 
 **Status: written 2026-09-29 for decision FEED-13** ("the depth feed gets latency and health
-figures like the main feed's"). Build step 4, beside the two trust metrics (FEED-12). It follows
+figures like the main feed's"). **Built in `d66b734`** (handoff §6bg), all but §4's stage-2 card,
+which lands with step 4b's engine flow; the plan moves to `completed/depth/` then. It follows
 CON-6 (only figures that inform a decision; diagnostics only when not zero; nothing computed on the
 trading path) and CON-8 (atomics and pointer swaps on the hot path, views built on the background
 runtime). §6 lists what the operator decides.

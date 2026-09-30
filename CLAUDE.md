@@ -115,11 +115,16 @@ add the row for the task:
   operator can do:** run `--depth-probe` on a live contract from the day's master (51382, NIFTY 27
   OCT 23750 CALL, in the master of 2026-09-30; the old example 43492 expired on 2026-09-29) to
   answer rows 58 and 66 (sockets plan §7.1), and set the entry stop and close-by (15:10, 15:20).
-- **Steps 4a to 7 are being built tonight** (2026-09-30) by the build agent from
+- **Steps 4a to 7 are being built tonight** (2026-09-30) from
   `docs/plans/next/steps-4-to-7-handover.md`; the planning agent reviews them before the next
-  session, and only what it reviews by the operator's cut-off ships. **Step 4a is built** (handoff
+  session, and only what it reviews by the operator's cut-off ships. **Re-split by the operator
+  that evening:** the planning agent builds step 7 and step 6's MRG-8 and UNI-4 in its own
+  worktree; the build agent builds 4, 4b, 5, then MRG-9 and MRG-10, and leaves
+  `watcher/deep_stage.rs`, `watcher/evaluator.rs`, `margin/rotation.rs`, `dhan/pacing.rs`,
+  `dhan/meters.rs` and `strategy/selector.rs` alone (handover §3). **Step 4a is built** (handoff
   §6bf): the telemetry path (CON-8, `e19503f`), the cuts of 24 unread fields and 12 surfaced
-  (CON-7, `934ae78`), and `--telemetry-bench` (`68ac8ff`, `32abcad`).
+  (CON-7, `934ae78`), and `--telemetry-bench` (`68ac8ff`, `32abcad`). **Of step 4, FEED-13 is
+  built** (`d66b734`, §6bg).
 - **Decided, not built** (decisions.md, with the plans in `docs/plans/next/`):
   - exits to the entry's standard and the exit's own depth rule (cover 2);
   - Margin Sense's 16 of 20 calls and the selector's minimum;

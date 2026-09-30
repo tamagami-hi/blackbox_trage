@@ -107,6 +107,58 @@ The sequence test encoded a frame bumping the console's sequence, which CON-8 re
 rewritten; two tests that asserted only a cut counter are gone, and five keep their behaviour and
 drop the counter.
 
+## 6bg. Step 4, FEED-13: the depth feed's health figures, built, 2026-09-30
+
+**Built by the build agent, `d66b734`** ([plan](next/depth-feed-health-plan.md) §2 to §5), on 4a's
+path from the start:
+- **Per socket,** the link writes its own cells (`server/state/depth_cells.rs`): frames, bytes, the
+  last frame's time, connect time, the loss and the first frame after it (a failed retry does not
+  restart the clock; a socket back with nothing to carry, or no longer wanted, has nothing to
+  recover), updates a second (bid and ask packets), frame gaps on one connection, and its decode
+  and hand-over time. The frame loop records its take-and-apply time, each first book, and the
+  contracts updated a second, each book counted once in a wall-clock second.
+- **Books live, waiting and the oldest book's age** are counted from the latest evaluation
+  snapshot, which the state follows from each connection, aged from its capture to now.
+- **The first-book time** runs from the contract's own subscribe, which the link stamps as each
+  subscribe message goes out, to its second side.
+- **Quiet:** open, carrying contracts, nothing heard (frame or connect) for more than 40 s. Shown,
+  never acted on; the link has no silence timeout.
+- **Decode faults** are counted apart: length mismatches, unknown segments and unsupported codes no
+  longer fold into malformed and unrouted, and each shows only when not zero.
+- The panel leads with the key figures; bytes stay in the per-socket rows. `api.ts` and
+  `factories.ts` are split (`types/feed.ts`, `types/metrics.ts`, `support/feed.ts`).
+
+**Verified.** 1,218 Rust tests, 283 console, 6 sidecar, e2e 23 of 23; fmt and clippy clean.
+
+**Guards watched failing,** each with its fix undone:
+- an age that never resets after a frame: `left: Some(9000) right: Some(0)`;
+- one-sided books counted live: `left: 3 right: 2`, "a book with one side is not a book";
+- the first book stamped at each change for every contract on the socket: "the contract added to
+  the open socket waits from its own subscribe"; the first subscribe kept over a later one:
+  `left: [9700000] right: [200000]`; timed to the first side: `left: [100000] right: [300000]`;
+- quiet counted from the last frame only: "30 s of silence is inside the limit"; a 40 s silence
+  timeout in the link: the server saw `Ok(Some(Err(Protocol(ResetWithoutClosingHandshake))))`;
+- each decode fault shown at zero: six tests failed, one a fault;
+- the depth frame, then its apply, through the console's lock: the writer held for the full 2 s;
+- the recovery timed from the retry: `left: Some((…, 2400)) right: Some((…, 4400))`; an empty
+  reconnect's first frame minutes later: `left: Some((…, 89000)) right: None`.
+
+**Corrected.** The panel's "books held" was `deep_books`, the contracts watched whether or not a
+book had arrived; it is now "books live" of watched. `deep_unrouted` had counted unknown segments
+and unsupported codes as well; it now counts only packets for nothing watched.
+
+**Waits for step 4b:** the plan's §4 puts "awaiting depth" beside the first-book time on stage 2's
+card in the engine flow, which 4b builds; the plan moves to `completed/` then. **Only a live session
+can say:** how long a first book takes on Dhan's sockets, how often option books update (row 57),
+whether a socket goes quiet, and what decode and apply cost on the 4-core host.
+
+**The operator re-split the remaining steps (2026-09-30, evening).** The planning agent builds step
+7 (EVAL-9 step 2) and, of step 6, MRG-8 and UNI-4, in its own worktree, landing on `main` by
+fast-forward; the build agent builds step 4, step 4b, step 5, then step 6's MRG-9 and MRG-10, and
+does not edit `watcher/deep_stage.rs`, `watcher/evaluator.rs`, `margin/rotation.rs`,
+`dhan/pacing.rs`, `dhan/meters.rs` or `strategy/selector.rs`. The planning agent's §0a rows start at
+120, and its handoff sections take the next free letters after the build agent's.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
