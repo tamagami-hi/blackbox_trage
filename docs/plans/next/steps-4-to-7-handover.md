@@ -168,3 +168,59 @@ confirm.
 
 Live trading stays off; never deploy; leave docs/prompts/ alone; no credential-using diagnostic.
 ```
+
+## 8. The planning agent's resume notes (written before a context reset, 2026-09-30, late evening)
+
+**The build agent stopped** after `4289141` (its credits ran out); the operator asked the planning
+agent to take over `main` and retire every other branch and worktree. Only `main` remains, plus the
+tag `candidate-2026-10-01` (`63db3dd`). The planning agent now builds alone, directly on `main`.
+
+**`main` is at the docs commit after `de3e3e0`, green:** 1,255 Rust tests, 299 console, 6 sidecar,
+e2e 23 of 23; fmt and clippy clean. **It carries steps 4 to 7 unaudited**, so tomorrow's export is
+the tag, not `main`: from a checkout of `candidate-2026-10-01`, or the export the operator already
+made from it.
+
+**Built tonight, each with its handoff section:**
+- step 4a (§6bf), FEED-13 (§6bg), FEED-12 metrics 1 and 2 (§6bj; metric 2 finished by the planning
+  agent, `0d975a2`): **step 4 built**;
+- step 7, the 20-level book decides (§6bh, `387d4b0`), with its switch (`53c5be5`);
+- step 6's MRG-8 and UNI-4 (§6bi, `6632dc1`, the full cover `265bee6`), the pace shown (`53c5be5`);
+- step 5 part 1, hedge-first exits and unwinds (§6bk, `bd59e18`), which with the existing unwind of
+  a residual completes a partial exit in order; ENT-1 replaced;
+- step 5 part 2, EXT-7's depth cover (§6bl, `de3e3e0`), within Dhan's five levels.
+
+**The operator's order for the rest (2026-09-30):** the rest of step 5, then step 6's MRG-9 and
+MRG-10, then step 4b, then the review and audit.
+
+**Next, in order:**
+1. **Step 5, part 3: the pre-quote and the unified quote poll** (hedge-first plan §3.2 item 1 and
+   §5; EXT-6). A new `exits.prequote_percent` (the operator's 70; unset in saved profiles, so off,
+   with a §0a row), the open boxes' four legs riding every quote call, a poll of them when nothing
+   waits, and exits after the hold decided on the freshest Dhan quote. It rebuilds the pre-trade
+   stage's loop (`margin/batch.rs` `forward`, `exact.rs`), so read §5 and those files whole first.
+2. **Step 6, MRG-9 and MRG-10** in the same stage: the exact margin measured alongside the quote,
+   and again when Dhan's quoted buy limits raise the premium above the feed's (MRG-9, row 48); the
+   estimate and its age recorded beside every exact figure (MRG-10, row 42).
+3. **Step 4b**, the console redesign's items 3 to 6 (`console-redesign-plan.md` §8): the engine
+   flow's 14 nodes in three lanes (e2e node count 10 to 14), the Engine page's status strip, Trade
+   Controls in eight groups, Trade Telemetry's tables; stage 2's card gets FEED-13's first-book
+   time, and the FEED-13 plan then moves to `completed/depth/`.
+4. **The review and audit** of everything after `candidate-2026-10-01`, as for step 3: the sweep,
+   `cargo audit`, `npm audit`, the areas the steps touched; a report in `docs/reports/`.
+5. **The last docs commit:** decisions §20, `CLAUDE.md`'s "where the project stands",
+   `docs/README.md`, the built plans moved to `docs/completed/`, this handover moved to
+   `docs/completed/handovers/`.
+
+**Traps met tonight, keep avoiding them:**
+- Every scripted replace asserts it matched once; an unchecked one left §20's row 7 wrong until
+  `ab38545`.
+- `npx prettier` is not this project's formatter (it wraps at 80); edit console files by hand.
+- Pacing tests run on tokio's paused clock, so pacing code uses `tokio::time::Instant`.
+- In paper, buys fill in the dispatch pass, so a hedge-first guard bites only with
+  `buy_first_dispatch` off.
+- The runtime niceness test is flaky under load (a task chip exists); rerun it alone before
+  believing it.
+- Neutral pronouns for the operator in every commit body and doc (`de3e3e0`'s body slipped).
+
+**Open for the operator:** plan §0a rows 76 to 83 and 91 to 95 (82, the fail-safe's spread, is
+measured on the paper day); the flaky-test task chip.
