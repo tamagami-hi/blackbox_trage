@@ -227,4 +227,4 @@ What remains:
    - The 60 s maximum is unchanged.
 6. **Enforce the minimum when running,** shown beside the setting in Trade Controls: yes.
 
-Build order: step 6 of [decisions.md](../decisions.md) §20.
+Build order: step 6 of [decisions.md](../decisions.md) §20. **Answers 4 to 6 built 2026-09-30** (`6632dc1`, handoff §6bi) by the planning agent; UNI-4's figure in Trade Controls waits for step 4b. Answers 2 and 3 (F and the gap record) are the build agent's, after step 5.

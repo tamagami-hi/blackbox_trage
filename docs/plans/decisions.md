@@ -60,7 +60,7 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | UNI-1 | The feed carries each underlying's front series inside ATM ±5 (±4 on a day FEED-17 narrows it), and, from FEED-16, no spots. The selector narrows it to the profile's box around ATM on its own timer (`selector.refresh_ms`, 10 ms to 60 s). A window is used only against the feed generation it was built from. | `e470c36` | in force |
 | UNI-2 | **The selector and Margin Sense filter before the watcher prices anything,** widths counted in strike steps. | `b20ede2` | in force |
 | UNI-3 | A box still holding exposure keeps its contracts in the day's universe, outside the ladders. | `67420fb` | in force |
-| UNI-4 | **The selector's minimum interval** is ⌈boxes a re-centre adds ÷ 16⌉ × 1.1 s, enforced while running and shown in Trade Controls; the 60 s maximum stays. | row 43 | decided, not built: [margin plan](next/margin-checks-and-selector-interval-plan.md) §6, §7a; step 6 |
+| UNI-4 | **The selector's minimum interval** is ⌈boxes a re-centre adds ÷ 16⌉ × 1.1 s, enforced while running and shown in Trade Controls; the 60 s maximum stays. | row 43 | **enforced** (`6632dc1`, handoff §6bi); capped at the 60 s maximum (row 121); shown in Trade Controls once step 4b lands; [margin plan](next/margin-checks-and-selector-interval-plan.md) §6, §7a |
 
 ## 4. Market data: the main feed and the 20-level depth feed
 
@@ -112,7 +112,7 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | MRG-5 | A box refused on its exact margin is held until the headroom covers it. | `e814cf5` | in force |
 | MRG-6 | **Margin truth comes from `/fundlimit`,** read at launch and after every terminal box; the broker wins; nothing is read from order updates. | `28210cd` | in force |
 | MRG-7 | **Margin releases only on an executioner-confirmed close.** The one explained exception is the paper abort with zero residual (history §5a). | history §5, §5a | in force |
-| MRG-8 | **Margin Sense takes 16 of Dhan's 20 Non-trading calls a second** (3 kept for exact margins, fund reads and login, 1 free), in batches of up to 16, at least 1.1 s apart. | row 54 | decided, not built: margin plan §7a; step 6 |
+| MRG-8 | **Margin Sense takes 16 of Dhan's 20 Non-trading calls a second** (3 kept for exact margins, fund reads and login, 1 free), in batches of up to 16, at least 1.1 s apart. | row 54 | **in force** (`6632dc1`, handoff §6bi): the pacer's Non-trading background share is 16, and Margin Sense sends up to 16 single-box calls together, each batch at least 1.1 s after the last began; fund reads share the 16 (row 120) |
 | MRG-9 | **Measure the exact margin alongside the quote** (proposal F), and measure again whenever Dhan's quoted buy limits raise the premium above the feed's. | row 48 | decided, not built: step 6 |
 | MRG-10 | Record Margin Sense's estimate and its age beside every exact figure, to learn why they differ (they ran 20% to 88% apart on 2026-09-28). | row 42 | decided, not built: step 6 |
 
@@ -284,7 +284,7 @@ next step is written after the operator and the planning agent have reviewed the
 | 4 | the two depth metrics (FEED-12) and the depth feed's health figures (FEED-13) | sockets plan §4, §5; FEED-13's plan | **in progress, 2026-09-30:** FEED-13 built (`d66b734`; handoff §6bg); FEED-12 next |
 | 4b | the console redesign (CON-5, CON-6, CON-9, CON-10) | [redesign plan](next/console-redesign-plan.md) | not started |
 | 5 | exits to the entry's standard (EXT-6, EXT-7), partial exits, the quote poll | hedge-first plan §3–§5 | not started |
-| 6 | Margin Sense's share and batches, the selector's minimum, F, the gap record (MRG-8 to MRG-10, UNI-4) | margin plan | not started; **split by the operator, 2026-09-30:** the planning agent builds MRG-8 and UNI-4, the build agent MRG-9 and MRG-10 after step 5 (handoff §6bg) |
+| 6 | Margin Sense's share and batches, the selector's minimum, F, the gap record (MRG-8 to MRG-10, UNI-4) | margin plan | MRG-8 and UNI-4 **built by the planning agent** (`6632dc1`, handoff §6bi), review pending; UNI-4's Trade Controls figure waits for step 4b; MRG-9 and MRG-10 the build agent's, after step 5 |
 | 7 | the 20-level evaluation decides (EVAL-9 step 2) | sockets plan §6 | not started; **the planning agent builds it** (the operator, 2026-09-30; handoff §6bg) |
 | 8 | housekeeping (ENT-8, REC-5, REC-6, CON-4), and retention with PostgreSQL records (REC-8, placed here by the operator 2026-09-30) | hedge-first plan §9 step 5; [retention plan](next/retention-and-postgres-records-plan.md) | not started |
 

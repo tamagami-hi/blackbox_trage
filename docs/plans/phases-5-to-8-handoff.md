@@ -187,6 +187,34 @@ does not edit `watcher/deep_stage.rs`, `watcher/evaluator.rs`, `margin/rotation.
   23 of 23. **Only a live session can say** how often the 20-level walk and Dhan's quote disagree,
   which FEED-12's metric 2 measures.
 
+## 6bi. Step 6, MRG-8 and UNI-4: Margin Sense in batches, the selector's minimum, built, 2026-09-30
+
+**Built by the planning agent** (`6632dc1`), beside the build agent's step 4.
+
+- **MRG-8, the share.** The pacer's Non-trading background share goes from 8 to 16 a second
+  (`dhan/meters.rs` `NON_TRADING_BACKGROUND_PER_SECOND`), leaving 4 of Dhan's 20: the exact check and
+  login run at critical priority and may use them; the fund read runs at background priority and
+  shares the 16 (row 120).
+- **MRG-8, the batches.** `margin/rotation.rs` no longer measures one box at a time: `due` picks up
+  to 16 boxes (`BATCH`), the never measured first, then the oldest due; the rotation takes a
+  permit for each and sends them together (`join_all`); the next batch starts no sooner than 1.1 s
+  after the last began (`batch_wait`, `BATCH_SPACING`). A 429 pauses the category once per batch.
+  **One box a call still:** Dhan's `/margincalculator/multi` answers one combined total with hedge
+  benefit across everything sent and no per-scrip breakdown (Dhan's funds page, read 2026-09-30),
+  so boxes cannot share a call.
+- **UNI-4, the minimum.** When the band changes, the rotation counts the boxes the re-centre added
+  (`MarginTable::added_by`) and publishes their cover time, ⌈added ÷ 16⌉ × 1.1 s (`cover_time`),
+  on a watch channel. The selector (`selection::run_covered`) runs no sooner than the larger of its
+  setting and that cover, and never later than the 60 s maximum (row 121): a first band of 1,270
+  boxes needs 88 s. `selection::run` keeps its signature, with no cover, for the bench.
+- **Waits for step 4b:** the enforced interval beside `selector.refresh_ms` on Trade Controls.
+- **Verified.** Five guards watched failing: the cover ignored; no 60 s cap; no batch cap; no
+  spacing (`left: 0ns right: 800ms`); the share back at 8. The first pacing test timed the wait on
+  the standard clock, which tokio's paused test clock does not move, so the loop seemed stuck; the
+  selector and rotation now pace on tokio's clock, which runs as the standard one in production.
+  1,229 Rust tests, 283 console, 6 sidecar, e2e 23 of 23. **Only a live session can say** how long
+  a real cover takes and how often Dhan answers a batch of 16 with a 429.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
