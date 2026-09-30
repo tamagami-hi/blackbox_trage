@@ -60,7 +60,7 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | UNI-1 | The feed carries each underlying's front series inside ATM ±5 (±4 on a day FEED-17 narrows it), and, from FEED-16, no spots. The selector narrows it to the profile's box around ATM on its own timer (`selector.refresh_ms`, 10 ms to 60 s). A window is used only against the feed generation it was built from. | `e470c36` | in force |
 | UNI-2 | **The selector and Margin Sense filter before the watcher prices anything,** widths counted in strike steps. | `b20ede2` | in force |
 | UNI-3 | A box still holding exposure keeps its contracts in the day's universe, outside the ladders. | `67420fb` | in force |
-| UNI-4 | **The selector's minimum interval** is ⌈boxes a re-centre adds ÷ 16⌉ × 1.1 s, enforced while running and shown in Trade Controls; the 60 s maximum stays. | row 43 | **enforced** (`6632dc1`, handoff §6bi); capped at the 60 s maximum (row 121); shown in Trade Controls once step 4b lands; [margin plan](next/margin-checks-and-selector-interval-plan.md) §6, §7a |
+| UNI-4 | **The selector's minimum interval** is ⌈boxes a re-centre adds ÷ 16⌉ × 1.1 s, enforced while running and shown in Trade Controls; the 60 s maximum stays. | row 43 | **enforced** (`6632dc1`, `265bee6`, handoff §6bi): the selector waits the full cover, past 60 s if need be (the operator, row 121, 2026-09-30), while the 60 s maximum still bounds the setting; shown in Trade Controls once step 4b lands; [margin plan](next/margin-checks-and-selector-interval-plan.md) §6, §7a |
 
 ## 4. Market data: the main feed and the 20-level depth feed
 
@@ -112,7 +112,7 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | MRG-5 | A box refused on its exact margin is held until the headroom covers it. | `e814cf5` | in force |
 | MRG-6 | **Margin truth comes from `/fundlimit`,** read at launch and after every terminal box; the broker wins; nothing is read from order updates. | `28210cd` | in force |
 | MRG-7 | **Margin releases only on an executioner-confirmed close.** The one explained exception is the paper abort with zero residual (history §5a). | history §5, §5a | in force |
-| MRG-8 | **Margin Sense takes 16 of Dhan's 20 Non-trading calls a second** (3 kept for exact margins, fund reads and login, 1 free), in batches of up to 16, at least 1.1 s apart. | row 54 | **in force** (`6632dc1`, handoff §6bi): the pacer's Non-trading background share is 16, and Margin Sense sends up to 16 single-box calls together, each batch at least 1.1 s after the last began; fund reads share the 16 (row 120) |
+| MRG-8 | **Margin Sense takes 16 of Dhan's 20 Non-trading calls a second** (3 kept for exact margins, fund reads and login, 1 free), in batches of up to 16, at least 1.1 s apart. | row 54 | **in force** (`6632dc1`, handoff §6bi): the pacer's Non-trading background share is 16, and Margin Sense sends up to 16 single-box calls together, each batch at least 1.1 s after the last began; the fund read, the account's own balance, stays at background priority and shares the 16 (the operator, row 120, 2026-09-30) |
 | MRG-9 | **Measure the exact margin alongside the quote** (proposal F), and measure again whenever Dhan's quoted buy limits raise the premium above the feed's. | row 48 | decided, not built: step 6 |
 | MRG-10 | Record Margin Sense's estimate and its age beside every exact figure, to learn why they differ (they ran 20% to 88% apart on 2026-09-28). | row 42 | decided, not built: step 6 |
 

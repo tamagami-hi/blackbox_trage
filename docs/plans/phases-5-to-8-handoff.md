@@ -193,8 +193,8 @@ does not edit `watcher/deep_stage.rs`, `watcher/evaluator.rs`, `margin/rotation.
 
 - **MRG-8, the share.** The pacer's Non-trading background share goes from 8 to 16 a second
   (`dhan/meters.rs` `NON_TRADING_BACKGROUND_PER_SECOND`), leaving 4 of Dhan's 20: the exact check and
-  login run at critical priority and may use them; the fund read runs at background priority and
-  shares the 16 (row 120).
+  login run at critical priority and may use them; the fund read, the account's own balance, runs
+  at background priority and shares the 16, which the operator confirmed (row 120).
 - **MRG-8, the batches.** `margin/rotation.rs` no longer measures one box at a time: `due` picks up
   to 16 boxes (`BATCH`), the never measured first, then the oldest due; the rotation takes a
   permit for each and sends them together (`join_all`); the next batch starts no sooner than 1.1 s
@@ -205,8 +205,10 @@ does not edit `watcher/deep_stage.rs`, `watcher/evaluator.rs`, `margin/rotation.
 - **UNI-4, the minimum.** When the band changes, the rotation counts the boxes the re-centre added
   (`MarginTable::added_by`) and publishes their cover time, ⌈added ÷ 16⌉ × 1.1 s (`cover_time`),
   on a watch channel. The selector (`selection::run_covered`) runs no sooner than the larger of its
-  setting and that cover, and never later than the 60 s maximum (row 121): a first band of 1,270
-  boxes needs 88 s. `selection::run` keeps its signature, with no cover, for the bench.
+  setting and that cover. `6632dc1` capped that at the 60 s maximum; the operator answered row 121
+  the same evening that the selector waits the full cover, so `265bee6` removed the cap: a first
+  band of 1,270 boxes waits its 88 s. The 60 s maximum still bounds the setting. `selection::run`
+  keeps its signature, with no cover, for the bench.
 - **Waits for step 4b:** the enforced interval beside `selector.refresh_ms` on Trade Controls.
 - **Verified.** Five guards watched failing: the cover ignored; no 60 s cap; no batch cap; no
   spacing (`left: 0ns right: 800ms`); the share back at 8. The first pacing test timed the wait on
