@@ -25,7 +25,7 @@ use std::sync::atomic::AtomicU8;
 
 use tokio::sync::{Notify, watch};
 
-use crate::box_arbitrage::execution::line::CommandLine;
+use crate::box_arbitrage::execution::line::{CommandLine, UpdateLine};
 use crate::control::revisions::{self};
 use crate::control::{self, Authority, Environment, Switch};
 use crate::market::calendar::Holidays;
@@ -59,6 +59,7 @@ pub(crate) struct EngineState {
     journal: Arc<Journal>,
     database: Arc<Database>,
     execution_commands: Arc<std::sync::Mutex<Option<CommandLine>>>,
+    execution_updates: Arc<std::sync::Mutex<Option<UpdateLine>>>,
     order_updates: Arc<watch::Sender<Option<crate::server::engine::session::Session>>>,
     order_tail: Arc<watch::Sender<std::time::Duration>>,
     missed: Arc<std::sync::Mutex<missed::Seen>>,
@@ -122,6 +123,7 @@ impl EngineState {
             journal: Arc::new(Journal::detached()),
             database: Arc::new(Database::from_env()),
             execution_commands: Arc::new(std::sync::Mutex::new(None)),
+            execution_updates: Arc::new(std::sync::Mutex::new(None)),
             order_updates: Arc::new(watch::channel(None).0),
             order_tail: Arc::new(watch::Sender::new(std::time::Duration::ZERO)),
             missed: Arc::new(std::sync::Mutex::new(missed::Seen::default())),

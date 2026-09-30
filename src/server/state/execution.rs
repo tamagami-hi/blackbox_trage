@@ -6,7 +6,7 @@ use super::views::EventKind;
 use super::{EngineState, rupee_string};
 use crate::box_arbitrage::execution::executioner::ExecutionReport;
 use crate::box_arbitrage::execution::executioner::ExecutionStats;
-use crate::box_arbitrage::execution::line::{CommandLine, Sent};
+use crate::box_arbitrage::execution::line::{CommandLine, Sent, UpdateLine};
 use crate::box_arbitrage::execution::orders::{Command, ResidualBox};
 use crate::box_arbitrage::execution::recovery::{HeldBox, Recovery};
 use crate::box_arbitrage::execution::tally::ModeTally;
@@ -362,9 +362,12 @@ impl EngineState {
 }
 
 impl EngineState {
-    pub(crate) fn attach_execution_commands(&self, commands: CommandLine) {
+    pub(crate) fn attach_execution(&self, commands: CommandLine, updates: UpdateLine) {
         if let Ok(mut held) = self.execution_commands.lock() {
             *held = Some(commands);
+        }
+        if let Ok(mut held) = self.execution_updates.lock() {
+            *held = Some(updates);
         }
     }
 
@@ -395,7 +398,13 @@ impl EngineState {
     }
 
     pub(crate) fn forward_update(&self, update: OrderUpdate) -> Result<(), String> {
-        self.send_command(Command::BrokerUpdate(Box::new(update)))
+        let updates = self
+            .execution_updates
+            .lock()
+            .ok()
+            .and_then(|held| held.clone())
+            .ok_or_else(|| "no execution owner is running yet".to_owned())?;
+        updates.send(update)
     }
 
     fn send_command(&self, command: Command) -> Result<(), String> {

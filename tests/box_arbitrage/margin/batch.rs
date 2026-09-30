@@ -130,20 +130,8 @@ fn retry_waiting() -> RetryOrder {
     }
 }
 
-fn stream_update() -> Command {
-    Command::BrokerUpdate(Box::new(crate::dhan::orders::updates::OrderUpdate {
-        source: crate::dhan::orders::updates::Source::Stream,
-        order_id: "broker-1".to_owned(),
-        correlation: None,
-        stated: crate::dhan::orders::reply::Stated::Known(
-            crate::dhan::orders::reply::Status::Traded,
-        ),
-        quantity_units: Some(50),
-        filled_units: Some(50),
-        average_price_units: None,
-        reason_code: None,
-        reason: None,
-    }))
+fn status_read() -> Command {
+    Command::Verify(Arc::from("2026-09-23-7"))
 }
 
 async fn through(stage: Arc<Scripted>, commands: Vec<(u64, Command)>) -> Vec<Ticketed> {
@@ -184,7 +172,7 @@ async fn every_waiting_command_is_quoted_in_one_call_and_forwarded_in_ticket_ord
         Arc::clone(&stage),
         vec![
             (1, Command::Enter(Box::new(admitted(500_000)))),
-            (2, stream_update()),
+            (2, status_read()),
             (3, Command::Enter(Box::new(admitted(500_000)))),
             (4, Command::Enter(Box::new(admitted(500_000)))),
         ],
@@ -211,8 +199,8 @@ async fn every_waiting_command_is_quoted_in_one_call_and_forwarded_in_ticket_ord
     );
     assert_eq!(
         seen[1].command.label(),
-        "broker update",
-        "a broker update keeps its place in the middle of a batch"
+        "status read",
+        "a command that needs no quote keeps its place in the middle of a batch"
     );
     assert_eq!(*stage.measured.lock().expect("unpoisoned"), 3);
 }
@@ -228,7 +216,7 @@ async fn a_contract_dhan_left_out_refuses_only_the_commands_that_need_it() {
         Arc::clone(&stage),
         vec![
             (1, Command::Enter(Box::new(admitted(500_000)))),
-            (2, stream_update()),
+            (2, status_read()),
         ],
     )
     .await;
@@ -236,7 +224,7 @@ async fn a_contract_dhan_left_out_refuses_only_the_commands_that_need_it() {
     assert_eq!(seen[0].command.label(), "quote refusal");
     assert_eq!(
         seen[1].command.label(),
-        "broker update",
+        "status read",
         "one unreadable book must not refuse a command that needed no quote"
     );
     let Command::QuoteRefused(refusal) = &seen[0].command else {
@@ -328,7 +316,7 @@ fn a_batch_stops_at_the_documented_ceiling_of_boxes_and_contracts() {
         "the {MAX_BOXES_PER_QUOTE}-box ceiling holds"
     );
     assert!(
-        gathered.room_for(&stream_update()),
+        gathered.room_for(&status_read()),
         "a command that needs no quote always fits, so it is never held back"
     );
     assert_eq!(gathered.ids().len(), MAX_BOXES_PER_QUOTE * BOX_LEGS);
@@ -336,7 +324,7 @@ fn a_batch_stops_at_the_documented_ceiling_of_boxes_and_contracts() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_broker_update_batched_with_an_entry_does_not_wait_out_a_margin_pause() {
+async fn a_command_batched_with_an_entry_does_not_wait_out_a_margin_pause() {
     let pacer = crate::dhan::fixtures::idle();
     pacer
         .note_throttled(crate::dhan::pacing::Bucket::of_margin_calculator())
@@ -351,7 +339,7 @@ async fn a_broker_update_batched_with_an_entry_does_not_wait_out_a_margin_pause(
         Arc::clone(&stage),
         vec![
             (1, Command::Enter(Box::new(admitted(500_000)))),
-            (2, stream_update()),
+            (2, status_read()),
         ],
     )
     .await;
@@ -364,11 +352,11 @@ async fn a_broker_update_batched_with_an_entry_does_not_wait_out_a_margin_pause(
         vec![1, 2],
         "ticket order holds whatever the margin permit does"
     );
-    assert_eq!(seen[1].command.label(), "broker update");
+    assert_eq!(seen[1].command.label(), "status read");
     assert!(
         took >= std::time::Duration::from_secs(2) && took < crate::dhan::pacing::pause(),
-        "the batch took {took:?}; the margin permit is bounded at 2s, so the update must not wait \
-         out the {:?} pause",
+        "the batch took {took:?}; the margin permit is bounded at 2s, so the status read must not \
+         wait out the {:?} pause",
         crate::dhan::pacing::pause()
     );
 }
@@ -446,7 +434,7 @@ async fn a_crossed_book_refuses_only_its_own_box_and_names_the_price_order() {
         Arc::clone(&stage),
         vec![
             (1, Command::Enter(Box::new(admitted(500_000)))),
-            (2, stream_update()),
+            (2, status_read()),
         ],
     )
     .await;
@@ -463,7 +451,7 @@ async fn a_crossed_book_refuses_only_its_own_box_and_names_the_price_order() {
     );
     assert_eq!(
         seen[1].command.label(),
-        "broker update",
+        "status read",
         "one unusable book must not refuse a command that needed no quote"
     );
 }

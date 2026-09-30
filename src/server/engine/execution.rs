@@ -8,7 +8,7 @@ use crate::box_arbitrage::execution::executioner::{
     COMMAND_CAPACITY, Executioner, run as run_executioner,
 };
 use crate::box_arbitrage::execution::journal::journal_path;
-use crate::box_arbitrage::execution::line::CommandLine;
+use crate::box_arbitrage::execution::line::{CommandLine, UpdateLine};
 use crate::box_arbitrage::execution::orders::Exposure;
 use crate::box_arbitrage::execution::records::Record;
 use crate::box_arbitrage::execution::venue::Venue;
@@ -80,6 +80,7 @@ pub(super) async fn ensure_execution(
 
     let (published, exposure) = watch::channel(Arc::new(Exposure::default()));
     let (commands, queue) = CommandLine::new(COMMAND_CAPACITY);
+    let (updates, broker) = UpdateLine::new();
     let (staged, priced) = tokio::sync::mpsc::channel(COMMAND_CAPACITY);
     let reporting = engine.clone();
     let timing = engine.clone();
@@ -140,11 +141,11 @@ pub(super) async fn ensure_execution(
                 .send();
             }
             engine.execution_recovered(&recovery);
-            engine.attach_execution_commands(commands.clone());
+            engine.attach_execution(commands.clone(), updates);
             let observer = engine.clone();
             drop(tokio::spawn(run_executioner(
                 executioner,
-                priced,
+                (priced, broker),
                 move |report| observer.execution_progress(report),
             )));
             let channels = ExecutionChannels { commands, exposure };

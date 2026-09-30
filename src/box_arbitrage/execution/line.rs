@@ -5,6 +5,7 @@ use tokio::sync::mpsc;
 
 use super::orders::Command;
 use crate::common::money::Money;
+use crate::dhan::orders::updates::OrderUpdate;
 
 #[derive(Debug)]
 pub(crate) struct Ticketed {
@@ -162,6 +163,24 @@ impl CommandLine {
             }
         }
         view
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct UpdateLine {
+    sender: mpsc::UnboundedSender<Box<OrderUpdate>>,
+}
+
+impl UpdateLine {
+    pub(crate) fn new() -> (Self, mpsc::UnboundedReceiver<Box<OrderUpdate>>) {
+        let (sender, updates) = mpsc::unbounded_channel();
+        (Self { sender }, updates)
+    }
+
+    pub(crate) fn send(&self, update: OrderUpdate) -> Result<(), String> {
+        self.sender
+            .send(Box::new(update))
+            .map_err(|_| "the executioner has stopped taking broker updates".to_owned())
     }
 }
 

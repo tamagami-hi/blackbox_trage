@@ -17,6 +17,7 @@ pub(crate) use super::stats::{ExecutionReport, ExecutionStats};
 use super::throttle::OrderMeter;
 use super::venue::{Placer, Venue};
 use crate::control::{Authority, RunState};
+use crate::dhan::orders::updates::OrderUpdate;
 use crate::market::clock;
 
 mod accept;
@@ -316,24 +317,34 @@ fn highest_sequence(book: &Book, day: &str) -> u64 {
 
 pub(crate) async fn run(
     mut executioner: Executioner,
-    mut commands: mpsc::Receiver<Ticketed>,
+    inputs: (
+        mpsc::Receiver<Ticketed>,
+        mpsc::UnboundedReceiver<Box<OrderUpdate>>,
+    ),
     mut publish: impl FnMut(&ExecutionReport),
 ) {
+    let (mut commands, mut updates) = inputs;
     publish(&executioner.report());
     let mut switch = executioner.authority.clone();
+    let mut updates_open = true;
     loop {
         tokio::select! {
-            queued = commands.recv() => {
-                let Some(queued) = queued else {
-                    return;
-                };
-                executioner.take(queued).await;
-            }
+            biased;
             changed = switch.changed() => {
                 if changed.is_err() {
                     return;
                 }
                 executioner.follow_switch();
+            }
+            update = updates.recv(), if updates_open => match update {
+                Some(update) => executioner.accept(Command::BrokerUpdate(update)).await,
+                None => updates_open = false,
+            },
+            queued = commands.recv() => {
+                let Some(queued) = queued else {
+                    return;
+                };
+                executioner.take(queued).await;
             }
         }
         publish(&executioner.report());

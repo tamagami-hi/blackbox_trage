@@ -4,7 +4,9 @@ use tokio::sync::watch;
 
 use super::*;
 use crate::box_arbitrage::execution::boxes::BoxState;
+use crate::box_arbitrage::execution::executioner::{COMMAND_CAPACITY, ExecutionReport, run};
 use crate::box_arbitrage::execution::legs::LegStatus;
+use crate::box_arbitrage::execution::line::{CommandLine, Sent, UpdateLine};
 use crate::box_arbitrage::execution::orders::{Command, Exposure};
 use crate::box_arbitrage::execution::records::{Mode, correlation};
 use crate::box_arbitrage::execution::support::{INTENT, QUANTITY, dispatched, entry};
@@ -15,10 +17,16 @@ use crate::dhan::orders::updates::Source;
 const DAY: &str = "2026-09-23";
 
 async fn dispatched_box(authority: Authority) -> (Executioner, tempfile::TempDir) {
+    let (_, guard) = watch::channel(authority);
+    dispatched_box_under(guard).await
+}
+
+async fn dispatched_box_under(
+    guard: watch::Receiver<Authority>,
+) -> (Executioner, tempfile::TempDir) {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
     let (published, _) = watch::channel(Arc::new(Exposure::default()));
-    let (_, guard) = watch::channel(authority);
     let (mut executioner, _) = Executioner::open(DAY, path, None, guard, published, Vec::new())
         .await
         .expect("the executioner opens");
@@ -262,4 +270,62 @@ async fn only_live_legs_still_working_count_as_orders_in_flight() {
         .await;
     assert_eq!(watched.borrow().orders_in_flight, 2);
     assert_eq!(watched.borrow().matched_updates, 2);
+}
+
+#[tokio::test]
+async fn an_update_reaches_the_executioner_while_the_command_line_is_full() {
+    let (switch, guard) = watch::channel(running());
+    let (executioner, _scratch) = dispatched_box_under(guard).await;
+    let engine = crate::server::state::EngineState::new();
+    let (line, _stalled) = CommandLine::new(COMMAND_CAPACITY);
+    let (updates, broker) = UpdateLine::new();
+    engine.attach_execution(line.clone(), updates);
+    let mut queued = 0;
+    while let Sent::Queued(_) = line.send(Command::Verify(Arc::from(INTENT))) {
+        queued += 1;
+    }
+    assert_eq!(
+        queued, COMMAND_CAPACITY,
+        "the pre-trade stage, waiting on its permits, has taken none of them"
+    );
+
+    let (_priced, priced) = tokio::sync::mpsc::channel(COMMAND_CAPACITY);
+    let (reports, mut applied) = tokio::sync::mpsc::unbounded_channel();
+    let serving = tokio::spawn(run(
+        executioner,
+        (priced, broker),
+        move |report: &ExecutionReport| {
+            let _ = reports.send(report.stats.broker_updates);
+        },
+    ));
+    let Command::BrokerUpdate(traded) = update(
+        0,
+        Source::Stream,
+        Status::Traded,
+        QUANTITY,
+        Some(35_100_000),
+    ) else {
+        unreachable!("update builds a broker update");
+    };
+
+    engine
+        .forward_update(*traded)
+        .expect("an update never queues behind the pre-trade stage's 32 slots");
+
+    let reached = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while let Some(applied_so_far) = applied.recv().await {
+            if applied_so_far == 1 {
+                return true;
+            }
+        }
+        false
+    })
+    .await;
+    assert_eq!(
+        reached,
+        Ok(true),
+        "the update reached the executioner past a full command line"
+    );
+    serving.abort();
+    drop(switch);
 }
