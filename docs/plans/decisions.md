@@ -273,8 +273,8 @@ next step is written after the operator and the planning agent have reviewed the
 | 1 | the websocket budget with its review fixes and dynamic depth sockets (FEED-7, FEED-10), the order-update socket always on while live (UPD-3), the main feed's immediate recovery (FEED-14), failover (FEED-9), the depth probe (FEED-11) | sockets plan §3; §7 | **built** (`c607b36`, `ccd91b8`, `b5b252a`, `6706870`, `4de65ec`, `1d92bc6`, `b4b7ae8`, `46e46da`, `d2f5d6d`, `aac0ea7`); handoff §6ah to §6an |
 | 2 | broker-update bypass (PRE-5), late fill (ENT-7), limit drains (ORD-1), unwind alert (EXT-5), the day's close (CLK-3 to CLK-5), the charge check (CHG-4), multiple boxes per underlying (EVAL-12), the 8-row tables (CON-11) and parsed postbacks (CON-12) | hedge-first plan §9 step 1; session-close plan; multiple-boxes plan | not started |
 | 3 | hedge-first entries (ENT-2) with the partial-entry fail-safe (ENT-6) | hedge-first plan §2; partial-entry plan | not started |
-| 4 | the two depth metrics (FEED-12) and the depth feed's health figures (FEED-13) | sockets plan §4, §5; FEED-13's plan | not started |
 | 4a | the telemetry path and the cuts (CON-8, CON-7) | [metrics plan](next/console-metrics-and-telemetry-plan.md) §4, §5 | not started |
+| 4 | the two depth metrics (FEED-12) and the depth feed's health figures (FEED-13) | sockets plan §4, §5; FEED-13's plan | not started |
 | 4b | the console redesign (CON-5, CON-6, CON-9, CON-10) | [redesign plan](next/console-redesign-plan.md) | not started |
 | 5 | exits to the entry's standard (EXT-6, EXT-7), partial exits, the quote poll | hedge-first plan §3–§5 | not started |
 | 6 | Margin Sense's share and batches, the selector's minimum, F, the gap record (MRG-8 to MRG-10, UNI-4) | margin plan | not started |
@@ -282,7 +282,8 @@ next step is written after the operator and the planning agent have reviewed the
 | 8 | housekeeping (ENT-8, REC-5, REC-6, CON-4) | hedge-first plan §9 step 5 | not started |
 
 Placed on 2026-09-29 (row 71): UPD-3 in step 1, FEED-13 in step 4, CON-5 as step 4b; EVAL-12 in
-step 2. AUD-1 follows the last step the operator wants deployed.
+step 2. **Step 4a is built before step 4** (F1, operator 2026-09-30), so the depth metrics and
+health figures are born on the telemetry path rather than moved onto it later. AUD-1 follows the last step the operator wants deployed.
 
 ## 21. Replaced
 

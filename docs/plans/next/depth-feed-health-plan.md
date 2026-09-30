@@ -43,7 +43,7 @@ runtime). §6 lists what the operator decides.
 | --- | --- | --- |
 | **The sockets** | per socket: its standing in the budget; the age of its last frame; connects and losses; the last recovery time (loss to first frame, as FEED-14 measures for the main feed) | Is each depth socket alive, and how fast does it come back? |
 | **The last second** | contracts updated of those watched; updates (a bid or an ask packet each), in total and per socket | Is the feed moving, and on which socket? |
-| **The watched contracts** | books live of those wanted (both sides in the current generation); the oldest live book's age, with how many are missing; contracts waiting for their first book now | Do the boxes stage 2 needs have books, and how stale is the worst? |
+| **The watched contracts** | books live of those wanted (both sides arrived on the book's own depth socket's current connection, since V1); the oldest live book's age, with how many are missing; contracts waiting for their first book now | Do the boxes stage 2 needs have books, and how stale is the worst? |
 | **Latency** | first book after subscribe (p50, worst); connect time (p50, worst); frame gap (p50, p99); the trading path's time to decode and apply a depth frame (p50, p99, in µs) | How long does a box wait for depth, and what does the depth feed cost the trading path? |
 | **Diagnostics,** only when not zero | malformed; length mismatches; unknown segments; unordered books; unrouted; unsupported codes; the last text message | Is Dhan sending something the decoder refuses? |
 
@@ -90,15 +90,14 @@ Until the redesign is built, the figures join today's 20-level depth panel in Ma
 
 Step 4, with FEED-12. Guards, each watched failing with its fix undone:
 - the frame age grows while a socket is silent, and resets on a frame;
-- books live counts a contract only once both its sides have arrived in the current generation;
+- books live counts a contract only once both its sides have arrived on its socket's current
+  connection, and a main-feed reconnect does not reset it (V1);
 - the first-book time is measured from the subscribe, not from the connect;
 - a socket carrying contracts with no frame past 40 s reads "quiet", and nothing reconnects it;
 - a decode fault shows only while its counter is not zero;
 - no depth-path write takes the console's lock (a test that holds the lock while the path runs).
 
-## 6. For the operator
+## 6. Answered by the operator
 
-- **F1: the order of steps 4 and 4a.** Step 4 (the depth metrics and these figures) comes before
-  4a (the telemetry path) in the build order. Built in that order, the new figures must follow
-  CON-8's pattern alone, before the path exists. Swapping them (4a, then 4) builds the path first,
-  and every new figure is born on it. Recommended: swap.
+- **F1, 2026-09-30: swap.** Step 4a (the telemetry path) is built before step 4, so these figures
+  are born on it (decisions §20).

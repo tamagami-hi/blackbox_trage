@@ -314,6 +314,28 @@ the operator's session, like `--order-reads`, and is the operator's to run.
 - **Connect time** for each socket.
 - **Printed only:** it changes nothing and writes nothing.
 
+### 7.1 How the operator runs it (recommended 2026-09-30)
+
+- **After the probe's fixes land** (step 2, item 0: P1 to P4), and are reviewed.
+- **On the workstation,** with the new build: `cargo run --release -- --depth-probe <security_id>`.
+  The server runs `0.1.1-dev.329`, which has no probe.
+- **In the evening, after the 15:45 reset and before the next morning's login.** Then the server's
+  engine holds no Dhan websocket: its feed closed at 15:43, and with Live off it holds no
+  order-update socket. So the probe has the account's five to itself, and nothing the server runs is
+  dropped.
+- **The session:** the probe uses the workstation's Dhan session. If it has to log in, that login
+  may retire the server's token. In the evening that costs nothing, because the server logs in again
+  before the next session.
+- **The contract:** any NSE F&O option id from Dhan's instrument list, for example the front-expiry
+  NIFTY at-the-money call.
+- **It takes about ten minutes:** three 60 s holds, the 300 s empty hold, and up to 60 s waiting for
+  the first book.
+- **Out of market hours,** a first book can only come from a snapshot sent on subscribe, which is
+  itself an answer. Market-hours first-book times come from the engine once it runs (FEED-13), so the
+  probe never needs to run beside a trading engine.
+- **The output is pasted to the planning agent,** which records rows 58 and 66. The budget stays at
+  five either way (P2).
+
 ## 8. Build order and tests
 
 **Order:** the operator's combined build order, across this plan and the hedge-first plan, is
