@@ -7,10 +7,10 @@ use crate::dhan::order_stream::Endpoint;
 
 fn probe(url: &str) -> Probe {
     Probe {
-        feed_url: url.to_owned(),
-        depth_url: url.to_owned(),
+        feed_url: format!("{url}/feed"),
+        depth_url: format!("{url}{}", mock::DEPTH_PATH),
         order: Endpoint {
-            url: url.to_owned(),
+            url: format!("{url}/order"),
             login: r#"{"LoginReq":{"MsgCode":42}}"#.to_owned(),
         },
         security_id: "43492".to_owned(),
@@ -25,10 +25,9 @@ async fn the_probe_stops_at_the_first_805_and_opens_nothing_after_it() {
 
     let outcome = run(&probe(&dhan.url)).await;
 
-    assert!(
-        outcome.is_ok(),
-        "the probe reports row 58 rather than failing: {outcome:?}"
-    );
+    let Ok(findings) = outcome else {
+        panic!("the probe reports row 58 rather than failing: {outcome:?}");
+    };
     assert_eq!(
         dhan.opened(),
         6,
@@ -42,6 +41,12 @@ async fn the_probe_stops_at_the_first_805_and_opens_nothing_after_it() {
          opens nothing after its first 805"
     );
     assert_eq!(dhan.dropped().await, vec![0], "Dhan drops the first socket");
+    let Row58::Counted(dropped) = &findings.row_58 else {
+        panic!("an 805 at six answers row 58: {findings:?}");
+    };
+    assert!(dropped.first, "{dropped:?}");
+    assert_eq!(dropped.ending, Ending::Disconnect(805));
+    assert_eq!(findings.row_66, None, "the probe stopped before row 66");
 }
 
 #[tokio::test]
@@ -50,13 +55,65 @@ async fn with_no_805_the_probe_goes_on_to_the_empty_socket_and_the_first_book() 
 
     let outcome = run(&probe(&dhan.url)).await;
 
-    assert!(outcome.is_ok(), "{outcome:?}");
+    let Ok(findings) = outcome else {
+        panic!("{outcome:?}");
+    };
     assert_eq!(
         dhan.opened(),
         6,
         "with no 805 the order update socket does not count, and the probe carries on"
     );
     assert!(dhan.dropped().await.is_empty());
+    assert_eq!(findings.row_58, Row58::SixHeld);
+    assert_eq!(findings.row_66, Some(Row66::KeptOpen));
+    assert!(
+        findings.summary().contains("two readings")
+            && findings.summary().contains("budget of five is safe"),
+        "six held cannot tell the order socket going uncounted from depth sockets outside the \
+         five, and the budget is safe either way: {}",
+        findings.summary()
+    );
+}
+
+#[tokio::test]
+async fn a_depth_socket_closed_while_empty_is_row_66_not_the_budget() {
+    let dhan = mock::dhan(mock::Behaviour {
+        sixth_drops_the_first: false,
+        closes_an_empty_depth_socket_after: Some(Duration::from_millis(40)),
+    })
+    .await;
+
+    let outcome = run(&probe(&dhan.url)).await;
+
+    let Ok(findings) = outcome else {
+        panic!(
+            "a socket Dhan closes for carrying nothing must not end the probe as the budget: \
+             {outcome:?}"
+        );
+    };
+    assert_eq!(
+        findings.row_58,
+        Row58::SixHeld,
+        "the depth sockets carried the contract through the budget holds, so none was closed there"
+    );
+    let Some(Row66::Closed(dropped)) = &findings.row_66 else {
+        panic!("the socket held empty was closed, which answers row 66: {findings:?}");
+    };
+    assert_eq!(dropped.label, "20-level depth 3");
+    assert_eq!(
+        dropped.ending,
+        Ending::CloseFrame(Some(1000)),
+        "the drop is classified by what ended it"
+    );
+    assert!(!dropped.is_the_budget());
+    assert!(
+        findings
+            .summary()
+            .contains("close frame code 1000, not one of Dhan's"),
+        "a close frame's code is the close frame's, never Dhan's: {}",
+        findings.summary()
+    );
+    assert_eq!(dhan.closed_empty().await, vec![5]);
 }
 
 #[tokio::test]

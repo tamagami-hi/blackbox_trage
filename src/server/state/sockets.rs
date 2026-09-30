@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use super::{EngineState, EventKind, now_millis};
+use super::{EngineState, EventKind};
 use crate::dhan::sockets::{
     Admission, Budget, CLOSE_WAIT_MILLIS, DHAN_WEBSOCKETS, HELD_EVIDENCE, HELD_MILLIS, Slot, Socket,
 };
@@ -25,6 +25,7 @@ pub(crate) struct SocketBudgetView {
     pub(crate) unconfirmed_closes: u64,
     pub(crate) rows: Vec<SocketRow>,
     pub(crate) giving_way: std::collections::BTreeSet<usize>,
+    #[serde(skip)]
     budget: Budget,
 }
 
@@ -123,25 +124,32 @@ impl Drop for GivingWay {
 }
 
 impl EngineState {
-    pub(crate) fn socket_admits(&self, socket: Socket) -> Admission {
-        self.update(move |snapshot, now| {
-            let admission = snapshot.feed.sockets.budget.reserve(socket, now);
-            snapshot.feed.sockets.rebuilt(now);
+    pub(crate) fn socket_clock_ms(&self) -> i64 {
+        i64::try_from(self.socket_clock.elapsed().as_millis()).unwrap_or(i64::MAX)
+    }
+
+    pub(crate) fn reserve_socket_slot(&self, socket: Socket) -> Admission {
+        let at = self.socket_clock_ms();
+        self.update(move |snapshot, _| {
+            let admission = snapshot.feed.sockets.budget.reserve(socket, at);
+            snapshot.feed.sockets.rebuilt(at);
             admission
         })
     }
 
     pub(crate) fn socket_opened(&self, socket: Socket) {
-        self.update(move |snapshot, now| {
+        let at = self.socket_clock_ms();
+        self.update(move |snapshot, _| {
             snapshot.feed.sockets.budget.opened(socket);
-            snapshot.feed.sockets.rebuilt(now);
+            snapshot.feed.sockets.rebuilt(at);
         });
     }
 
     pub(crate) fn socket_closed_cleanly(&self, socket: Socket) {
-        self.update(move |snapshot, now| {
+        let at = self.socket_clock_ms();
+        self.update(move |snapshot, _| {
             snapshot.feed.sockets.budget.closed_cleanly(socket);
-            snapshot.feed.sockets.rebuilt(now);
+            snapshot.feed.sockets.rebuilt(at);
         });
     }
 
@@ -177,10 +185,11 @@ impl EngineState {
             HELD_MILLIS / 1_000
         );
         eprintln!("{detail}");
+        let at = self.socket_clock_ms();
         self.update(move |snapshot, now| {
-            snapshot.feed.sockets.budget.held(socket, now);
+            snapshot.feed.sockets.budget.held(socket, at);
             snapshot.feed.sockets.unconfirmed_closes += 1;
-            snapshot.feed.sockets.rebuilt(now);
+            snapshot.feed.sockets.rebuilt(at);
             snapshot.record(EventKind::Problem, detail.clone(), now);
         });
     }
@@ -200,18 +209,20 @@ impl EngineState {
             HELD_MILLIS / 1_000
         );
         eprintln!("{detail}");
+        let at = self.socket_clock_ms();
         self.update(move |snapshot, now| {
             snapshot.feed.sockets.budget.closed_cleanly(socket);
-            snapshot.feed.sockets.rebuilt(now);
+            snapshot.feed.sockets.rebuilt(at);
             snapshot.record(EventKind::Feed, detail.clone(), now);
         });
     }
 
     pub(crate) fn socket_held(&self, socket: Socket, detail: &str) {
         let detail = detail.to_owned();
+        let at = self.socket_clock_ms();
         self.update(move |snapshot, now| {
-            let windowed = snapshot.feed.sockets.budget.held(socket, now);
-            snapshot.feed.sockets.rebuilt(now);
+            let windowed = snapshot.feed.sockets.budget.held(socket, at);
+            snapshot.feed.sockets.rebuilt(at);
             let text = if windowed {
                 format!(
                     "the {} socket was lost without a clean close, so it counts against Dhan's \
@@ -235,7 +246,7 @@ impl EngineState {
             "the {} socket waits {}ms before reconnecting, so the engine never asks Dhan for a \
              sixth websocket",
             socket.label(),
-            (until_ms - now_millis()).max(0)
+            (until_ms - self.socket_clock_ms()).max(0)
         );
         eprintln!("{detail}");
         self.update(move |snapshot, now| {

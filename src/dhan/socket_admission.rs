@@ -3,7 +3,7 @@ use std::pin::Pin;
 use std::time::Duration;
 
 use super::sockets::{Admission, CLOSE_WAIT_MILLIS, Socket};
-use crate::server::state::{EngineState, GivingWay, now_millis};
+use crate::server::state::{EngineState, GivingWay};
 
 const POLL: Duration = Duration::from_millis(50);
 
@@ -25,11 +25,11 @@ impl Admits for Budgeted {
 pub(crate) async fn wait_for_a_slot(state: &EngineState, socket: Socket) -> GivingWay {
     let mut giving_way = state.gives_way_for(socket);
     loop {
-        match state.socket_admits(socket) {
+        match state.reserve_socket_slot(socket) {
             Admission::Open => return giving_way,
             Admission::Wait { until_ms } => {
                 state.socket_waited(socket, until_ms);
-                let left = until_ms.saturating_sub(now_millis());
+                let left = until_ms.saturating_sub(state.socket_clock_ms());
                 if left > 0 {
                     tokio::time::sleep(Duration::from_millis(left as u64)).await;
                 }
@@ -47,10 +47,10 @@ pub(crate) async fn wait_for_a_slot(state: &EngineState, socket: Socket) -> Givi
 async fn closed_within(state: &EngineState, socket: Socket, slot: usize) -> bool {
     let confirmed = async {
         loop {
-            if state.socket_admits(socket) == Admission::Open
+            if state.reserve_socket_slot(socket) == Admission::Open
                 || state
                     .socket_standing(Socket::Depth(slot))
-                    .counts_at(now_millis())
+                    .counts_at(state.socket_clock_ms())
                     == 0
             {
                 return;

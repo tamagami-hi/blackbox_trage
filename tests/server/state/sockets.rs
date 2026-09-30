@@ -74,7 +74,10 @@ fn a_slot_reopened_inside_its_window_shows_both_the_connection_and_the_window() 
 #[test]
 fn the_engine_state_owns_one_count_that_every_socket_asks() {
     let engine = EngineState::new();
-    assert_eq!(engine.socket_admits(Socket::MainFeed), Admission::Open);
+    assert_eq!(
+        engine.reserve_socket_slot(Socket::MainFeed),
+        Admission::Open
+    );
 
     engine.socket_opened(Socket::MainFeed);
     engine.socket_opened(Socket::OrderUpdate);
@@ -98,13 +101,13 @@ fn the_engine_state_owns_one_count_that_every_socket_asks() {
     engine.socket_held(Socket::Depth(0), "the depth socket ended");
     assert!(
         matches!(
-            engine.socket_admits(Socket::Depth(0)),
+            engine.reserve_socket_slot(Socket::Depth(0)),
             Admission::Wait { .. }
         ),
         "a depth socket lost uncleanly must wait, or the sixth would drop the main feed"
     );
     assert_eq!(
-        engine.socket_admits(Socket::MainFeed),
+        engine.reserve_socket_slot(Socket::MainFeed),
         Admission::Open,
         "a socket still open in its own slot is replacing itself, not adding a sixth"
     );
@@ -112,7 +115,7 @@ fn the_engine_state_owns_one_count_that_every_socket_asks() {
     engine.socket_held(Socket::MainFeed, "the feed ended");
     assert!(
         matches!(
-            engine.socket_admits(Socket::MainFeed),
+            engine.reserve_socket_slot(Socket::MainFeed),
             Admission::CloseDepthFirst { .. }
         ),
         "a lost main feed never waits on a window: a depth socket goes instead"
@@ -126,17 +129,23 @@ fn an_admitted_socket_is_reserved_until_it_opens_or_fails() {
     engine.socket_opened(Socket::OrderUpdate);
     engine.socket_opened(Socket::Depth(0));
 
-    assert_eq!(engine.socket_admits(Socket::Depth(1)), Admission::Open);
+    assert_eq!(
+        engine.reserve_socket_slot(Socket::Depth(1)),
+        Admission::Open
+    );
     assert_eq!(
         engine.snapshot().feed.sockets.rows[2].standing,
         "connecting",
         "the slot is taken while the handshake runs, so nothing else may take it"
     );
-    assert_eq!(engine.socket_admits(Socket::Depth(2)), Admission::Open);
+    assert_eq!(
+        engine.reserve_socket_slot(Socket::Depth(2)),
+        Admission::Open
+    );
     assert_eq!(engine.snapshot().feed.sockets.counted, DHAN_WEBSOCKETS);
     assert!(
         matches!(
-            engine.socket_admits(Socket::Depth(1)),
+            engine.reserve_socket_slot(Socket::Depth(1)),
             Admission::Wait { .. } | Admission::Open
         ),
         "the fifth slot is the last; a sixth asker waits"
@@ -167,7 +176,7 @@ fn dhans_own_disconnect_frees_the_slot_even_though_the_cycle_records_the_loss() 
         "only the depth socket is left; the feed's slot went back at once"
     );
     assert_eq!(
-        engine.socket_admits(Socket::MainFeed),
+        engine.reserve_socket_slot(Socket::MainFeed),
         Admission::Open,
         "the feed reconnects without giving up a depth socket for nothing"
     );
@@ -208,5 +217,35 @@ fn the_depth_ceiling_falls_with_a_shed_and_never_rises_above_the_slots() {
         engine.depth_shed_count(),
         1,
         "the pool reads the sheds to work out the ceiling its mode allows"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_held_window_runs_on_the_monotonic_clock_so_a_wall_clock_step_cannot_shorten_it() {
+    let engine = EngineState::new();
+    engine.socket_opened(Socket::MainFeed);
+    engine.socket_opened(Socket::OrderUpdate);
+    for slot in 0..DEPTH_SOCKETS_WITH_LIVE {
+        engine.socket_opened(Socket::Depth(slot));
+    }
+    engine.socket_held(Socket::Depth(0), "the depth socket ended");
+
+    tokio::time::advance(std::time::Duration::from_millis(HELD_MILLIS as u64 - 1)).await;
+    assert!(
+        matches!(
+            engine.reserve_socket_slot(Socket::Depth(0)),
+            Admission::Wait { .. }
+        ),
+        "one millisecond short of the window, the lost socket may still be held by Dhan"
+    );
+
+    tokio::time::advance(std::time::Duration::from_millis(1)).await;
+    assert_eq!(
+        engine.reserve_socket_slot(Socket::Depth(0)),
+        Admission::Open,
+        "the window ends after exactly 40 s on the monotonic clock, while the wall clock moved \
+         only as long as the test ran: a window read from the wall clock would follow a step of \
+         it, and a forward step would end the window early, which is the one error that makes a \
+         sixth"
     );
 }

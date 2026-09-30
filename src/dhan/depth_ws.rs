@@ -354,10 +354,10 @@ async fn session(link: &mut Link) -> Ended {
 
 async fn hold_for_the_budget(state: &EngineState, socket: Socket) {
     loop {
-        let Admission::Wait { until_ms } = state.socket_admits(socket) else {
+        let Admission::Wait { until_ms } = state.reserve_socket_slot(socket) else {
             return;
         };
-        let left = until_ms.saturating_sub(crate::server::state::now_millis());
+        let left = until_ms.saturating_sub(state.socket_clock_ms());
         if left <= 0 {
             return;
         }

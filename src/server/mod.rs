@@ -66,6 +66,7 @@ pub(crate) async fn order_stream_only() -> Result<()> {
 }
 
 pub(crate) async fn depth_probe_only(security_id: Option<String>) -> Result<()> {
+    println!("{}", crate::dhan::depth_probe::STOP_THE_ENGINE_FIRST);
     let Some(security_id) = security_id else {
         anyhow::bail!("--depth-probe needs a security id: cargo run -- --depth-probe 43492");
     };
@@ -89,9 +90,11 @@ pub(crate) async fn depth_probe_only(security_id: Option<String>) -> Result<()> 
         hold: crate::dhan::depth_probe::HOLD,
         empty_hold: crate::dhan::depth_probe::EMPTY_HOLD,
     };
-    crate::dhan::depth_probe::run(&probe)
+    let findings = crate::dhan::depth_probe::run(&probe)
         .await
-        .map_err(|detail| anyhow::anyhow!(detail))
+        .map_err(|detail| anyhow::anyhow!(detail))?;
+    println!("{}", findings.summary());
+    Ok(())
 }
 
 pub(crate) async fn login_only() -> Result<()> {

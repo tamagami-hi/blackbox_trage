@@ -64,6 +64,7 @@ pub(crate) struct EngineState {
     missed: Arc<std::sync::Mutex<missed::Seen>>,
     opportunities: Arc<std::sync::Mutex<opportunities::Streaks>>,
     margin_table: Arc<watch::Sender<Arc<crate::box_arbitrage::margin::table::MarginTable>>>,
+    socket_clock: tokio::time::Instant,
 }
 
 pub(crate) fn now_millis() -> i64 {
@@ -125,6 +126,7 @@ impl EngineState {
             missed: Arc::new(std::sync::Mutex::new(missed::Seen::default())),
             opportunities: Arc::new(std::sync::Mutex::new(opportunities::Streaks::default())),
             margin_table: Arc::new(watch::channel(Arc::default()).0),
+            socket_clock: tokio::time::Instant::now(),
         }
     }
 
