@@ -107,11 +107,12 @@ pub(crate) fn plan_slots(
     let room = (0..sockets).filter(|slot| usable(*slot)).count() * DEEP_PER_CONNECTION;
 
     let mut kept: Vec<Subscription> = Vec::with_capacity(room);
+    let mut chosen: BTreeSet<&Subscription> = BTreeSet::new();
     for want in wanted {
         if kept.len() == room {
             break;
         }
-        if !kept.contains(&want.instrument) {
+        if chosen.insert(&want.instrument) {
             kept.push(want.instrument.clone());
         }
     }
@@ -124,7 +125,7 @@ pub(crate) fn plan_slots(
             held.get(at)
                 .map(|slot| {
                     slot.iter()
-                        .filter(|instrument| kept.contains(instrument))
+                        .filter(|instrument| chosen.contains(instrument))
                         .cloned()
                         .collect()
                 })
