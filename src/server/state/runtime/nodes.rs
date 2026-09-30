@@ -54,11 +54,18 @@ pub(super) fn feed(snapshot: &Snapshot, now_ms: i64) -> NodeView {
 
 pub(super) fn selector(snapshot: &Snapshot) -> NodeView {
     let view = &snapshot.evaluation;
+    let spots = &snapshot.feed.market_data.spot_quotes;
     let facts = vec![
         ("eligible", view.eligible_underlyings.to_string()),
         ("band", reported(view.band)),
         ("pairs", view.pairs.to_string()),
         ("recentres", view.recentres.to_string()),
+        (
+            "oldest spot",
+            spots
+                .age_ms
+                .map_or_else(|| "none yet".to_owned(), |age| format!("{age} ms")),
+        ),
     ];
     let (state, reason) = if snapshot.catalog.is_none() {
         (

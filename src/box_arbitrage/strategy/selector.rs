@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use crate::market_data::snapshot::{EvaluationSnapshot, StrikeSlot, UnderlyingQuote};
+use crate::market_data::spots::Spots;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ScanBand {
@@ -95,15 +96,25 @@ fn window_bounds(strikes: usize, centre: usize, per_side: usize) -> (usize, usiz
     (first, last)
 }
 
-pub(crate) fn plan(snapshot: &EvaluationSnapshot, band: ScanBand) -> ScanPlan {
+pub(crate) fn plan(snapshot: &EvaluationSnapshot, spots: &Spots, band: ScanBand) -> ScanPlan {
     let per_side = band.per_side();
     let required = per_side * 2 + 1;
     let mut windows = Vec::with_capacity(snapshot.underlyings.len());
     let mut stats = SelectorStats::default();
 
     for (at, underlying) in snapshot.underlyings.iter().enumerate() {
-        let Some(window) = build_window(snapshot, underlying, at, per_side, required, &mut stats)
-        else {
+        let Some(spot_units) = spots.price_of(underlying.spot) else {
+            stats.unpriced_underlyings += 1;
+            continue;
+        };
+        let Some(window) = build_window(
+            snapshot,
+            underlying,
+            (at, spot_units),
+            per_side,
+            required,
+            &mut stats,
+        ) else {
             continue;
         };
         stats.pairs += window.pairs.len();
@@ -128,15 +139,11 @@ pub(crate) fn plan(snapshot: &EvaluationSnapshot, band: ScanBand) -> ScanPlan {
 fn build_window(
     snapshot: &EvaluationSnapshot,
     underlying: &UnderlyingQuote,
-    at: usize,
+    (at, spot_units): (usize, i64),
     per_side: usize,
     required: usize,
     stats: &mut SelectorStats,
 ) -> Option<ScanWindow> {
-    let Some(spot_units) = underlying.spot_units else {
-        stats.unpriced_underlyings += 1;
-        return None;
-    };
     let centre = atm_index(&underlying.strikes, spot_units)?;
     let (first, last) = window_bounds(underlying.strikes.len(), centre, per_side);
 
@@ -225,22 +232,22 @@ impl Selector {
         }
     }
 
-    pub(crate) fn reconcile(&mut self, snapshot: &EvaluationSnapshot) -> bool {
+    pub(crate) fn reconcile(&mut self, snapshot: &EvaluationSnapshot, spots: &Spots) -> bool {
         let Some(band) = self.band else {
             return false;
         };
-        let Some(reason) = self.rebuild_reason(snapshot) else {
+        let Some(reason) = self.rebuild_reason(snapshot, spots) else {
             return false;
         };
         if reason == Rebuild::Recentre {
             self.recentres += 1;
         }
         self.rebuilds += 1;
-        self.plan = Some(Arc::new(plan(snapshot, band)));
+        self.plan = Some(Arc::new(plan(snapshot, spots, band)));
         true
     }
 
-    fn rebuild_reason(&self, snapshot: &EvaluationSnapshot) -> Option<Rebuild> {
+    fn rebuild_reason(&self, snapshot: &EvaluationSnapshot, spots: &Spots) -> Option<Rebuild> {
         let Some(current) = &self.plan else {
             return Some(Rebuild::Fresh);
         };
@@ -255,7 +262,7 @@ impl Selector {
                 .underlyings
                 .get(window.underlying)
                 .and_then(|underlying| {
-                    let spot = underlying.spot_units?;
+                    let spot = spots.price_of(underlying.spot)?;
                     Some(drifted_past_hysteresis(
                         spot,
                         window.centre_units,

@@ -27,10 +27,16 @@ describe("the latency universe", () => {
       "Selector",
       "Margin Sense",
       "Watcher",
+      "Pre-trade quote",
       "Executioner",
       "Console",
       "End to end",
     ]);
+    const quote = screen.getByText("Pre-trade quote").closest("tbody") as HTMLElement;
+    expect(
+      within(quote).getByText("Dhan's quote round trip, spots riding"),
+      "the round trip is measured apart when the spots ride, so their cost shows",
+    ).toBeInTheDocument();
     const ends = screen.getByText("End to end").closest("tbody") as HTMLElement;
     expect(within(ends).getByText("tick to signal")).toBeInTheDocument();
     expect(within(ends).getByText("tick to established")).toBeInTheDocument();

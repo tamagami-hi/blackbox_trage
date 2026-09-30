@@ -21,10 +21,10 @@ describe("the subscription universe panel", () => {
     act(() => {
       useEngine.setState({
         snapshot: snapshot({
-          catalog: catalog({ spot_instruments: 215, band_subscribed: 4730 }),
+          catalog: catalog({ spot_instruments: 218, band_subscribed: 4730 }),
           feed: feed({
             market_data: marketData({
-              spots_live: 215,
+              spot_quotes: { age_ms: 900, missing: 3, tracked: 218 },
               contracts_live: 3900,
               depth_live: 3880,
             }),
@@ -35,7 +35,10 @@ describe("the subscription universe panel", () => {
     render(<SubscriptionTelemetry />);
 
     expect(valueOf("requested")).toBe("4,945 sent in 51 messages");
-    expect(valueOf("spots quoting")).toBe("215 of 215");
+    expect(
+      valueOf("spots priced by REST"),
+      "spots never ride the main feed, so their count comes from the REST store",
+    ).toBe("215 of 218");
     expect(
       valueOf("legs quoting"),
       "subscribing 4,730 legs is not the same as 4,730 legs quoting",
@@ -50,7 +53,6 @@ describe("the subscription universe panel", () => {
           catalog: catalog({ band_subscribed: 4730 }),
           feed: feed({
             market_data: marketData({
-              spots_live: 0,
               contracts_live: 0,
               depth_live: 0,
               packets: 0,

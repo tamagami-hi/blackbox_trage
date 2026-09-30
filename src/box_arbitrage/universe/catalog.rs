@@ -82,11 +82,11 @@ impl Catalog {
     }
 
     pub(crate) fn planned_total(&self) -> usize {
-        self.spot.len() + self.report.band_legs
+        self.report.band_legs
     }
 
     pub(crate) fn planned_messages(&self) -> usize {
-        self.spot.message_count() + self.report.band_legs.div_ceil(MAX_PER_MESSAGE)
+        self.report.band_legs.div_ceil(MAX_PER_MESSAGE)
     }
 
     pub(crate) fn planned_connections(&self) -> usize {
@@ -160,7 +160,6 @@ pub(crate) fn build_catalog(
 
     let catalog = Catalog {
         spot: Pool {
-            label: "spot",
             instruments: spot_seen.into_iter().collect(),
         },
         spots: resolution.resolved,

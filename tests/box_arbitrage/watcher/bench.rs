@@ -4,7 +4,7 @@ use crate::box_arbitrage::watcher::support::{nothing_live, primed_admission};
 
 #[test]
 fn the_synthetic_universe_matches_the_real_subscribed_shape() {
-    let snapshot = synthetic_universe();
+    let (snapshot, spots) = synthetic_universe();
 
     assert_eq!(snapshot.underlyings.len(), UNDERLYINGS);
     assert_eq!(
@@ -15,16 +15,19 @@ fn the_synthetic_universe_matches_the_real_subscribed_shape() {
     assert_eq!(snapshot.contracts.len(), 4_730);
     for underlying in &snapshot.underlyings {
         assert_eq!(underlying.strikes.len(), SUBSCRIBED_STRIKES);
-        assert!(underlying.spot_units.is_some());
+        assert!(
+            spots.price_of(underlying.spot).is_some(),
+            "every synthetic underlying has a REST spot to centre on"
+        );
     }
 }
 
 #[test]
 fn the_benchmark_scan_prices_both_arms_and_reports_rather_than_asserting_a_target() {
-    let snapshot = synthetic_universe();
+    let (snapshot, spots) = synthetic_universe();
     let config = bench_config();
     let mut selector = Selector::new(Some(ScanBand::Three));
-    assert!(selector.reconcile(&snapshot));
+    assert!(selector.reconcile(&snapshot, &spots));
     let plan = selector.plan().expect("a plan");
     let mut scratch = Scratch::default();
     let mut admission = primed_admission(&snapshot, plan, &config);

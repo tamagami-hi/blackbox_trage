@@ -10,6 +10,7 @@ use crate::market::clock::elapsed_us;
 
 use super::contract::ContractTerms;
 use super::deep::DeepQuote;
+use super::spots::SpotKey;
 use super::state::MarketState;
 
 pub(crate) const POOLED_BUFFERS: usize = 3;
@@ -46,9 +47,7 @@ pub(crate) struct UnderlyingQuote {
     pub(crate) expiry: Arc<str>,
     pub(crate) lot_size: u32,
     pub(crate) strike_step_units: i64,
-    pub(crate) subscribed_atm_units: Option<i64>,
-    pub(crate) spot_units: Option<i64>,
-    pub(crate) spot_live: bool,
+    pub(crate) spot: SpotKey,
     pub(crate) stock_option: bool,
     pub(crate) strikes: Vec<StrikeSlot>,
 }

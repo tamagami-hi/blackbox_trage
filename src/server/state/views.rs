@@ -7,6 +7,7 @@ pub(crate) use super::watcher_views::{
 use crate::box_arbitrage::universe::Catalog;
 use crate::dhan::instruments::{MAX_CONNECTIONS, MAX_PER_CONNECTION};
 use crate::market::session::MarketState;
+use crate::market_data::spots::Spots;
 use crate::market_data::{Coverage, Staleness};
 use crate::storage::activity::Severity;
 use crate::storage::db::Health;
@@ -50,7 +51,6 @@ impl Phase {
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct CatalogView {
     pub(crate) spot_instruments: usize,
-    pub(crate) spot_messages: usize,
     pub(crate) index_underlyings: usize,
     pub(crate) stock_underlyings: usize,
     pub(crate) spot_index: usize,
@@ -73,7 +73,6 @@ impl CatalogView {
 
         Self {
             spot_instruments: catalog.spot.len(),
-            spot_messages: catalog.spot.message_count(),
             index_underlyings: report.index_underlyings,
             stock_underlyings: report.stock_underlyings,
             spot_index: report.spot_index,
@@ -117,6 +116,15 @@ impl StalenessView {
         }
     }
 
+    pub(super) fn of_spots(spots: &Spots) -> Self {
+        Self {
+            oldest_at_ms: spots.oldest_ms(),
+            age_ms: None,
+            missing: spots.tracked().saturating_sub(spots.priced()),
+            tracked: spots.tracked(),
+        }
+    }
+
     fn age(&mut self, now_ms: i64) {
         self.age_ms = self
             .oldest_at_ms
@@ -128,7 +136,6 @@ impl StalenessView {
 pub(crate) struct MarketDataView {
     pub(crate) generation: u32,
     pub(crate) messages_sent: usize,
-    pub(crate) spots_live: usize,
     pub(crate) contracts_live: usize,
     pub(crate) depth_live: usize,
     pub(crate) updated_last_second: usize,
@@ -157,7 +164,6 @@ pub(crate) struct MarketDataView {
 
 impl MarketDataView {
     pub(super) fn absorb(&mut self, coverage: Coverage, origin_ms: i64) {
-        self.spots_live = coverage.spots_live;
         self.contracts_live = coverage.contracts_live;
         self.depth_live = coverage.depth_live;
         self.updated_last_second = coverage.updated_last_second;
@@ -167,7 +173,6 @@ impl MarketDataView {
         self.sweeps_completed = coverage.sweeps_completed;
         self.activity = StalenessView::from_staleness(coverage.activity, origin_ms);
         self.books = StalenessView::from_staleness(coverage.books, origin_ms);
-        self.spot_quotes = StalenessView::from_staleness(coverage.spot_quotes, origin_ms);
         self.packets = coverage.packets;
         self.unsupported = coverage.unsupported;
         self.unrouted = coverage.unrouted;

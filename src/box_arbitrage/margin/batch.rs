@@ -8,6 +8,8 @@ use crate::box_arbitrage::execution::line::Ticketed;
 use crate::box_arbitrage::execution::orders::{Command, EntryOrder};
 use crate::box_arbitrage::strategy::box_math::{BOX_LEGS, Forced};
 use crate::dhan::quotes::{MAX_BOXES_PER_QUOTE, MAX_CONTRACTS_PER_QUOTE};
+use crate::market_data::spots::SpotDesk;
+use crate::server::state::now_millis;
 
 pub(crate) fn quote_ids(command: &Command) -> Option<[i32; BOX_LEGS]> {
     match command {
@@ -24,9 +26,25 @@ pub(crate) struct Gathered {
     pub(crate) waiting: Vec<Ticketed>,
     boxes: usize,
     contracts: BTreeSet<i32>,
+    spots: usize,
 }
 
 impl Gathered {
+    pub(crate) fn keeping_room_for(spots: usize) -> Self {
+        Self {
+            spots,
+            ..Self::default()
+        }
+    }
+
+    fn contract_room(&self) -> usize {
+        MAX_CONTRACTS_PER_QUOTE.saturating_sub(self.spots)
+    }
+
+    fn box_room(&self) -> usize {
+        MAX_BOXES_PER_QUOTE.min(self.contract_room() / BOX_LEGS)
+    }
+
     pub(crate) fn take(&mut self, queued: Ticketed) {
         if let Some(ids) = quote_ids(&queued.command) {
             self.boxes += 1;
@@ -39,12 +57,12 @@ impl Gathered {
         let Some(ids) = quote_ids(command) else {
             return true;
         };
-        if self.boxes >= MAX_BOXES_PER_QUOTE {
+        if self.boxes >= self.box_room() {
             return false;
         }
         let mut union = self.contracts.clone();
         union.extend(ids);
-        union.len() <= MAX_CONTRACTS_PER_QUOTE
+        union.len() <= self.contract_room()
     }
 
     pub(crate) fn ids(&self) -> Vec<i32> {
@@ -52,8 +70,12 @@ impl Gathered {
     }
 }
 
-fn gather(first: Ticketed, inbound: &mut mpsc::Receiver<Ticketed>) -> (Gathered, Option<Ticketed>) {
-    let mut gathered = Gathered::default();
+fn gather(
+    first: Ticketed,
+    inbound: &mut mpsc::Receiver<Ticketed>,
+    spots: usize,
+) -> (Gathered, Option<Ticketed>) {
+    let mut gathered = Gathered::keeping_room_for(spots);
     gathered.take(first);
     let mut carried = None;
     while let Ok(next) = inbound.try_recv() {
@@ -235,10 +257,27 @@ async fn measured(
     forwarded
 }
 
+async fn quoted(stage: &impl Quote, ids: &[i32], desk: &SpotDesk, room: usize) -> Books {
+    let riding = desk.claim(tokio::time::Instant::now(), room);
+    let books = stage
+        .quote_many(ids, riding.as_deref().unwrap_or_default())
+        .await;
+    if riding.is_some() {
+        match &books {
+            Books::Read(quotes) => {
+                desk.absorb(&quotes.spots, tokio::time::Instant::now(), now_millis());
+            }
+            Books::Unquoted(_) | Books::Held { .. } => desk.release(),
+        }
+    }
+    books
+}
+
 pub(crate) async fn forward(
     mut inbound: mpsc::Receiver<Ticketed>,
     outbound: mpsc::Sender<Ticketed>,
     stage: &(impl Measure + Quote),
+    desk: &SpotDesk,
     report: impl Fn(Note),
 ) {
     let mut carried: Option<Ticketed> = None;
@@ -250,13 +289,13 @@ pub(crate) async fn forward(
                 None => return,
             },
         };
-        let (gathered, over) = gather(first, &mut inbound);
+        let (gathered, over) = gather(first, &mut inbound, desk.due(tokio::time::Instant::now()));
         carried = over;
         let ids = gathered.ids();
         let books = if ids.is_empty() {
             Books::Read(crate::dhan::quotes::Quotes::default())
         } else {
-            stage.quote_many(&ids).await
+            quoted(stage, &ids, desk, gathered.spots).await
         };
         let staged: Vec<(u64, Staged)> = gathered
             .waiting

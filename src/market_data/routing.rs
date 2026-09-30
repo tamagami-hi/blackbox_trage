@@ -9,9 +9,6 @@ pub(super) struct Route {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Location {
-    Spot {
-        underlying: usize,
-    },
     Contract {
         underlying: usize,
         strike: usize,

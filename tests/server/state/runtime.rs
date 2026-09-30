@@ -272,7 +272,6 @@ fn a_selector_that_never_started_names_why_instead_of_blaming_its_windows() {
     );
     snapshot.catalog = Some(CatalogView {
         spot_instruments: 215,
-        spot_messages: 3,
         index_underlyings: 5,
         stock_underlyings: 210,
         spot_index: 5,

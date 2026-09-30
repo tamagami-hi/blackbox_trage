@@ -248,3 +248,52 @@ fn a_reconnect_drops_the_previous_connections_ages_at_once() {
     );
     assert_eq!(market.activity.missing, 46);
 }
+
+#[test]
+fn the_oldest_spot_is_the_rest_stores_age_on_the_feed_and_the_selector() {
+    use crate::dhan::instruments::segments::ExchangeSegment;
+    use crate::dhan::instruments::subscription::Subscription;
+    use crate::server::state::runtime::Node;
+
+    let engine = engine();
+    let spots: Vec<Subscription> = ["13", "25"]
+        .into_iter()
+        .map(|id| Subscription {
+            segment: ExchangeSegment::IdxI,
+            security_id: id.to_owned(),
+        })
+        .collect();
+    let desk = engine.spot_desk();
+    desk.carry(spots.clone());
+    let arrived_ms = now_millis() - 4_000;
+    desk.absorb(
+        &std::collections::BTreeMap::from([(spots[0].clone(), 2_450_000_000)]),
+        tokio::time::Instant::now(),
+        arrived_ms,
+    );
+
+    let mut snapshot = engine.snapshot();
+    engine.derive_into(&mut snapshot, arrived_ms + 9_000);
+
+    let spot_quotes = snapshot.feed.market_data.spot_quotes;
+    assert_eq!(
+        spot_quotes.age_ms,
+        Some(9_000),
+        "the main feed carries no spot, so the age shown is the REST price's, ageing until the \
+         next carry"
+    );
+    assert_eq!((spot_quotes.missing, spot_quotes.tracked), (1, 2));
+    let selector = snapshot
+        .runtime
+        .nodes
+        .iter()
+        .find(|node| node.node == Node::Selector)
+        .expect("the flow has a selector node");
+    assert!(
+        selector
+            .facts
+            .contains(&("oldest spot", "9000 ms".to_owned())),
+        "the selector shows the age of the spots it centres on: {:?}",
+        selector.facts
+    );
+}

@@ -23,6 +23,7 @@ use crate::market_data::contract::ContractTerms;
 use crate::market_data::snapshot::{
     CaptureStats, ContractQuote, EvaluationSnapshot, StrikeSlot, UnderlyingQuote,
 };
+use crate::market_data::spots::{SpotKey, Spots};
 use crate::metrics::latency::Ring;
 
 const UNDERLYINGS: usize = 215;
@@ -35,10 +36,10 @@ const BENCH_MARGIN_PER_LOT: Money = Money::from_rupees(40_000);
 const BENCH_BUDGET_PAISE: i64 = 100_000_000_000;
 
 pub(crate) fn run() -> Result<()> {
-    let snapshot = synthetic_universe();
+    let (snapshot, spots) = synthetic_universe();
     let config = bench_config();
     let mut selector = Selector::new(Some(ScanBand::Three));
-    if !selector.reconcile(&snapshot) {
+    if !selector.reconcile(&snapshot, &spots) {
         bail!("the synthetic universe produced no scan plan");
     }
     let Some(plan) = selector.plan() else {
@@ -220,9 +221,10 @@ fn five_level(bid_rupees: i64, ask_rupees: i64) -> Depth {
     depth
 }
 
-fn synthetic_universe() -> EvaluationSnapshot {
+fn synthetic_universe() -> (EvaluationSnapshot, Spots) {
     let mut contracts = Vec::with_capacity(UNDERLYINGS * SUBSCRIBED_STRIKES * 2);
     let mut underlyings = Vec::with_capacity(UNDERLYINGS);
+    let mut prices = Vec::with_capacity(UNDERLYINGS);
     let expiry: Arc<str> = Arc::from("2026-09-29");
 
     for underlying in 0..UNDERLYINGS {
@@ -261,20 +263,23 @@ fn synthetic_universe() -> EvaluationSnapshot {
             });
         }
         let centre = (SUBSCRIBED_STRIKES as i64 / 2 + 1) * STRIKE_STEP_UNITS;
+        let spot = SpotKey {
+            segment: ExchangeSegment::IdxI,
+            security_id: underlying as i32 + 1,
+        };
+        prices.push((spot, centre));
         underlyings.push(UnderlyingQuote {
             symbol: Arc::from(format!("SYN{underlying:03}").as_str()),
             expiry: Arc::clone(&expiry),
             lot_size: LOT_SIZE,
             strike_step_units: STRIKE_STEP_UNITS,
-            subscribed_atm_units: Some(centre),
-            spot_units: Some(centre),
-            spot_live: true,
+            spot,
             stock_option: false,
             strikes: slots,
         });
     }
 
-    EvaluationSnapshot {
+    let snapshot = EvaluationSnapshot {
         sequence: 1,
         generation: 1,
         universe_version: 1,
@@ -284,7 +289,11 @@ fn synthetic_universe() -> EvaluationSnapshot {
         contracts,
         deep: Vec::new(),
         stats: CaptureStats::default(),
-    }
+    };
+    (
+        snapshot,
+        Spots::from_prices(prices, tokio::time::Instant::now(), 0),
+    )
 }
 
 #[cfg(test)]

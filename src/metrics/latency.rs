@@ -98,6 +98,8 @@ pub(crate) struct Latency {
     selector_pass: Ring,
     margin_call: Ring,
     margin_sweep: Ring,
+    quote_call: Ring,
+    quote_call_with_spots: Ring,
     universe_scan: Ring,
     order_dispatch: Ring,
     order_acknowledged: Ring,
@@ -127,6 +129,14 @@ impl Latency {
 
     pub(crate) fn record_margin_call(&mut self, micros: u64) {
         self.margin_call.record(micros);
+    }
+
+    pub(crate) fn record_quote_call(&mut self, micros: u64, riding: bool) {
+        if riding {
+            self.quote_call_with_spots.record(micros);
+        } else {
+            self.quote_call.record(micros);
+        }
     }
 
     pub(crate) fn record_universe_scan(&mut self, micros: u64) {
@@ -164,6 +174,8 @@ impl Latency {
         self.selector_pass.clear();
         self.margin_call.clear();
         self.margin_sweep.clear();
+        self.quote_call.clear();
+        self.quote_call_with_spots.clear();
         self.universe_scan.clear();
         self.order_dispatch.clear();
         self.order_acknowledged.clear();
@@ -184,6 +196,11 @@ impl Latency {
             selector_pass: Measurement::from_ring("selector pass", &self.selector_pass),
             margin_sweep: Measurement::from_ring("full sweep", &self.margin_sweep),
             margin_call: Measurement::from_ring("one box round trip", &self.margin_call),
+            quote_call: Measurement::from_ring("Dhan's quote round trip", &self.quote_call),
+            quote_call_with_spots: Measurement::from_ring(
+                "Dhan's quote round trip, spots riding",
+                &self.quote_call_with_spots,
+            ),
             universe_scan: Measurement::from_ring("evaluation pass", &self.universe_scan),
             order_dispatch: Measurement::from_ring(
                 LegStage::Dispatch.label(),
@@ -218,6 +235,8 @@ pub(crate) struct LatencyView {
     pub(crate) selector_pass: Measurement,
     pub(crate) margin_sweep: Measurement,
     pub(crate) margin_call: Measurement,
+    pub(crate) quote_call: Measurement,
+    pub(crate) quote_call_with_spots: Measurement,
     pub(crate) universe_scan: Measurement,
     pub(crate) order_dispatch: Measurement,
     pub(crate) order_acknowledged: Measurement,

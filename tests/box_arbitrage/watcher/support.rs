@@ -144,15 +144,15 @@ pub(crate) fn snapshot_of(
             });
         }
 
-        let centre = (strikes as i64 / 2 + 1) * STEP;
         books.push(UnderlyingQuote {
             symbol: Arc::from(format!("SYN{underlying}").as_str()),
             expiry: Arc::from("2026-09-29"),
             lot_size: LOT,
             strike_step_units: STEP,
-            subscribed_atm_units: Some(centre),
-            spot_units: Some(centre),
-            spot_live: true,
+            spot: crate::market_data::spots::SpotKey {
+                segment: crate::dhan::instruments::segments::ExchangeSegment::IdxI,
+                security_id: i32::try_from(underlying).expect("fixture ids are small") + 1,
+            },
             stock_option: false,
             strikes: slots,
         });
@@ -230,9 +230,20 @@ pub(crate) fn selected(
     tokio::sync::watch::channel(std::sync::Arc::new(selection)).1
 }
 
+pub(crate) fn centred_spots(snapshot: &EvaluationSnapshot) -> crate::market_data::spots::Spots {
+    crate::market_data::spots::Spots::from_prices(
+        snapshot.underlyings.iter().map(|underlying| {
+            let centre = (underlying.strikes.len() as i64 / 2 + 1) * STEP;
+            (underlying.spot, centre)
+        }),
+        tokio::time::Instant::now(),
+        0,
+    )
+}
+
 pub(crate) fn planned(snapshot: &EvaluationSnapshot, band: ScanBand) -> Selector {
     let mut selector = Selector::new(Some(band));
-    selector.reconcile(snapshot);
+    selector.reconcile(snapshot, &centred_spots(snapshot));
     selector
 }
 

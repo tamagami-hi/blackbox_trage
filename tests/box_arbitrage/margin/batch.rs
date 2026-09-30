@@ -17,6 +17,7 @@ const PAUSED_UNTIL: i64 = 1_790_000_005_000;
 #[derive(Default)]
 struct Scripted {
     asked: Mutex<Vec<Vec<i32>>>,
+    asked_spots: Mutex<Vec<usize>>,
     measured: Mutex<u32>,
     leave_out: Option<i32>,
     crossed: Option<i32>,
@@ -46,11 +47,19 @@ impl Measure for Scripted {
 }
 
 impl Quote for Scripted {
-    fn quote_many(&self, security_ids: &[i32]) -> BoxFuture<'_, Books> {
+    fn quote_many<'call>(
+        &'call self,
+        security_ids: &'call [i32],
+        spots: &'call [crate::dhan::instruments::subscription::Subscription],
+    ) -> BoxFuture<'call, Books> {
         self.asked
             .lock()
             .expect("unpoisoned")
             .push(security_ids.to_vec());
+        self.asked_spots
+            .lock()
+            .expect("unpoisoned")
+            .push(spots.len());
         let scripted = self.books.clone();
         let leave_out = self.leave_out;
         let crossed = self.crossed;
@@ -60,7 +69,13 @@ impl Quote for Scripted {
                 return books;
             }
             let book = entry_book();
-            let mut quotes = crate::dhan::quotes::Quotes::default();
+            let mut quotes = crate::dhan::quotes::Quotes {
+                spots: spots
+                    .iter()
+                    .map(|spot| (spot.clone(), 2_450_000_000))
+                    .collect(),
+                ..crate::dhan::quotes::Quotes::default()
+            };
             for (at, id) in asked.iter().enumerate() {
                 if Some(*id) == leave_out {
                     continue;
@@ -127,13 +142,14 @@ fn stream_update() -> Command {
 }
 
 async fn through(stage: Arc<Scripted>, commands: Vec<(u64, Command)>) -> Vec<Ticketed> {
-    through_a_line_of(16, stage, commands).await
+    through_a_line_of(16, stage, commands, SpotDesk::default()).await
 }
 
 async fn through_a_line_of(
     capacity: usize,
     stage: Arc<Scripted>,
     commands: Vec<(u64, Command)>,
+    desk: SpotDesk,
 ) -> Vec<Ticketed> {
     let (inbound_send, inbound) = mpsc::channel(capacity);
     let (outbound, mut received) = mpsc::channel(16);
@@ -145,8 +161,9 @@ async fn through_a_line_of(
     }
     drop(inbound_send);
     let quoting = Arc::clone(&stage);
-    let forwarding =
-        tokio::spawn(async move { forward(inbound, outbound, quoting.as_ref(), |_| {}).await });
+    let forwarding = tokio::spawn(async move {
+        forward(inbound, outbound, quoting.as_ref(), &desk, |_| {}).await;
+    });
     let mut seen = Vec::new();
     while let Some(queued) = received.recv().await {
         seen.push(queued);
@@ -363,7 +380,13 @@ async fn a_command_that_does_not_fit_the_batch_waits_for_the_next_one() {
             (seed as u64 + 1, Command::Enter(Box::new(placed)))
         })
         .collect();
-    let seen = through_a_line_of(over_the_ceiling + 1, Arc::clone(&stage), queued).await;
+    let seen = through_a_line_of(
+        over_the_ceiling + 1,
+        Arc::clone(&stage),
+        queued,
+        SpotDesk::default(),
+    )
+    .await;
 
     let asked = stage.asked.lock().expect("unpoisoned").clone();
     assert_eq!(
@@ -437,5 +460,87 @@ async fn a_crossed_book_refuses_only_its_own_box_and_names_the_price_order() {
         seen[1].command.label(),
         "broker update",
         "one unusable book must not refuse a command that needed no quote"
+    );
+}
+
+fn the_days_spots() -> Vec<crate::dhan::instruments::subscription::Subscription> {
+    (1..=218)
+        .map(|id| crate::dhan::instruments::subscription::Subscription {
+            segment: crate::dhan::instruments::segments::ExchangeSegment::NseEq,
+            security_id: id.to_string(),
+        })
+        .collect()
+}
+
+fn due_desk() -> SpotDesk {
+    let desk = SpotDesk::default();
+    desk.carry(the_days_spots());
+    desk.every(std::time::Duration::from_secs(3_600));
+    desk
+}
+
+fn distinct_entries(count: usize) -> Vec<(u64, Command)> {
+    (0..count)
+        .map(|seed| {
+            let mut placed = admitted(500_000);
+            let base = 90_000 + (seed as i32) * 4;
+            placed.proposal.identity.security_ids = [base, base + 1, base + 2, base + 3];
+            (seed as u64 + 1, Command::Enter(Box::new(placed)))
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn spots_ride_a_quote_call_only_when_due_and_once_an_interval() {
+    let desk = due_desk();
+    let stage = Arc::new(Scripted::default());
+
+    through_a_line_of(4, Arc::clone(&stage), distinct_entries(1), desk.clone()).await;
+    through_a_line_of(4, Arc::clone(&stage), distinct_entries(1), desk.clone()).await;
+
+    assert_eq!(
+        stage.asked_spots.lock().expect("unpoisoned").clone(),
+        vec![218, 0],
+        "the first call carries every spot of the day; the second comes inside the selector's \
+         interval, so it carries none and its order confirmation parses no spot"
+    );
+    assert_eq!(
+        desk.latest().priced(),
+        218,
+        "the riding call's answer reaches the spot store the selector centres on"
+    );
+}
+
+#[tokio::test]
+async fn a_quote_call_with_the_spots_riding_stays_within_a_thousand_instruments() {
+    let stage = Arc::new(Scripted::default());
+    let waiting = MAX_BOXES_PER_QUOTE + 1;
+
+    let seen = through_a_line_of(
+        waiting + 1,
+        Arc::clone(&stage),
+        distinct_entries(waiting),
+        due_desk(),
+    )
+    .await;
+
+    let asked = stage.asked.lock().expect("unpoisoned").clone();
+    let spots = stage.asked_spots.lock().expect("unpoisoned").clone();
+    assert_eq!(seen.len(), waiting, "every command is forwarded");
+    assert_eq!(
+        (asked[0].len(), spots[0]),
+        (780, 218),
+        "with 218 spots riding the call carries (1,000 - 218) / 4 = 195 boxes"
+    );
+    assert!(
+        asked[0].len() + spots[0] <= MAX_CONTRACTS_PER_QUOTE,
+        "{} contracts and {} spots exceed Dhan's {MAX_CONTRACTS_PER_QUOTE}",
+        asked[0].len(),
+        spots[0]
+    );
+    assert_eq!(
+        asked[1..].iter().map(Vec::len).sum::<usize>(),
+        (waiting - 195) * BOX_LEGS,
+        "the boxes that did not fit are quoted next, with no spot, since the spots were carried"
     );
 }

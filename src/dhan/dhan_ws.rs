@@ -30,7 +30,6 @@ use crate::telegram::{Notice, Topic};
 
 const DHAN_WEBSOCKET_URL: &str = "wss://api-feed.dhan.co/";
 
-const REQUEST_TICKER: u16 = 15;
 pub(crate) const REQUEST_FULL: u16 = 21;
 
 const SUBSCRIBE_GAP: Duration = Duration::from_millis(50);
@@ -96,19 +95,18 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
     )));
     tokio::pin!(closing);
     state.feed_generation(generation, market.coverage(), origin_ms);
-    let spots = market.spot_subscriptions();
     let options = market.option_subscriptions();
 
     state.stage_begin(Stage::OptionSubscribe);
-    let sent = match subscribe(&mut ws_stream, &spots, &options).await {
+    let sent = match subscribe(&mut ws_stream, &options).await {
         Ok(sent) => sent,
         Err((error, sent)) => {
             let detail = format!(
                 "sent {} of {} messages covering {} of {} instruments before failing: {error:#}",
                 sent.messages,
-                message_count(&spots) + message_count(&options),
+                message_count(&options),
                 sent.instruments,
-                spots.len() + options.len()
+                options.len()
             );
             state.stage_failed(Stage::OptionSubscribe, detail.clone());
             state.feed_subscribed(sent.instruments, sent.messages, sent.largest);
@@ -117,8 +115,8 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
     };
 
     let detail = format!(
-        "{} spots in Ticker and {} legs in Full, {} instruments in {} messages, generation {generation}",
-        spots.len(),
+        "{} legs in Full and no spots, which come by REST, {} instruments in {} messages, \
+         generation {generation}",
         options.len(),
         sent.instruments,
         sent.messages
@@ -149,7 +147,6 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
     let mut frames_seen = 0u64;
     let mut sweeps: Vec<u64> = Vec::with_capacity(8);
     let mut previous_frame_us: Option<u64> = None;
-    let mut reported_spot = false;
     let mut reported_depth = false;
     let mut delivering = false;
     let mut keepalive = tokio::time::interval(KEEPALIVE_INTERVAL);
@@ -266,14 +263,6 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
                         .send();
                 }
 
-                if !reported_spot
-                    && coverage.spots_live > 0
-                    && let Some(text) = market.first_live_spot(now_us)
-                {
-                    println!("First spot tick decoded: {text}");
-                    state.note(EventKind::Feed, format!("first spot tick: {text}"));
-                    reported_spot = true;
-                }
                 if !reported_depth
                     && coverage.depth_live > 0
                     && let Some(text) = market.first_live_book(now_us)
@@ -347,7 +336,6 @@ fn message_count(instruments: &[Subscription]) -> usize {
 
 async fn subscribe<Socket>(
     socket: &mut Socket,
-    spots: &[Subscription],
     options: &[Subscription],
 ) -> std::result::Result<Sent, (anyhow::Error, Sent)>
 where
@@ -360,25 +348,23 @@ where
         largest: 0,
     };
 
-    for (code, instruments) in [(REQUEST_TICKER, spots), (REQUEST_FULL, options)] {
-        for batch in instruments.chunks(MAX_PER_MESSAGE) {
-            if sent.messages > 0 {
-                tokio::time::sleep(SUBSCRIBE_GAP).await;
-            }
-            let message = Message::Text(subscribe_request(code, batch).into());
-            if let Err(error) = socket.send(message).await {
-                return Err((
-                    anyhow::Error::new(error).context(format!(
-                        "could not send a request code {code} subscription of {} instruments",
-                        batch.len()
-                    )),
-                    sent,
-                ));
-            }
-            sent.messages += 1;
-            sent.instruments += batch.len();
-            sent.largest = sent.largest.max(batch.len());
+    for batch in options.chunks(MAX_PER_MESSAGE) {
+        if sent.messages > 0 {
+            tokio::time::sleep(SUBSCRIBE_GAP).await;
         }
+        let message = Message::Text(subscribe_request(REQUEST_FULL, batch).into());
+        if let Err(error) = socket.send(message).await {
+            return Err((
+                anyhow::Error::new(error).context(format!(
+                    "could not send a request code {REQUEST_FULL} subscription of {} instruments",
+                    batch.len()
+                )),
+                sent,
+            ));
+        }
+        sent.messages += 1;
+        sent.instruments += batch.len();
+        sent.largest = sent.largest.max(batch.len());
     }
 
     Ok(sent)

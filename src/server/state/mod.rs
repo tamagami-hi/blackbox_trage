@@ -65,6 +65,7 @@ pub(crate) struct EngineState {
     opportunities: Arc<std::sync::Mutex<opportunities::Streaks>>,
     margin_table: Arc<watch::Sender<Arc<crate::box_arbitrage::margin::table::MarginTable>>>,
     socket_clock: tokio::time::Instant,
+    spots: crate::market_data::spots::SpotDesk,
 }
 
 pub(crate) fn now_millis() -> i64 {
@@ -127,6 +128,7 @@ impl EngineState {
             opportunities: Arc::new(std::sync::Mutex::new(opportunities::Streaks::default())),
             margin_table: Arc::new(watch::channel(Arc::default()).0),
             socket_clock: tokio::time::Instant::now(),
+            spots: crate::market_data::spots::SpotDesk::default(),
         }
     }
 
@@ -134,6 +136,10 @@ impl EngineState {
         &self,
     ) -> Arc<watch::Sender<Arc<crate::box_arbitrage::margin::table::MarginTable>>> {
         Arc::clone(&self.margin_table)
+    }
+
+    pub(crate) fn spot_desk(&self) -> crate::market_data::spots::SpotDesk {
+        self.spots.clone()
     }
 
     pub(crate) fn database(&self) -> &Database {
@@ -197,6 +203,7 @@ impl EngineState {
     }
 
     pub(crate) fn derive_into(&self, snapshot: &mut Snapshot, now_ms: i64) {
+        snapshot.feed.market_data.spot_quotes = StalenessView::of_spots(&self.spots.latest());
         snapshot.derive(now_ms, &self.holidays);
         snapshot.set_storage(self.journal.is_attached(), self.database.health());
         snapshot.runtime = runtime::of(snapshot, now_ms);

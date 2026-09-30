@@ -26,9 +26,9 @@ impl MarketState {
             self.write_everything(buffer);
             (self.total_contracts, self.underlyings.len())
         } else if latest {
-            (self.write_dirty(buffer), self.dirty_spots.len())
+            (self.write_dirty(buffer), 0)
         } else {
-            self.write_since(buffer, written_at)
+            (self.write_since(buffer, written_at), 0)
         };
 
         self.write_deep(buffer, now);
@@ -76,9 +76,7 @@ impl MarketState {
                 expiry: Arc::clone(&underlying.expiry),
                 lot_size: underlying.lot_size,
                 strike_step_units: underlying.strike_step_units,
-                subscribed_atm_units: underlying.subscribed_atm_units,
-                spot_units: underlying.spot.last_price_units,
-                spot_live: underlying.spot.quote_at.is_live(self.generation),
+                spot: underlying.spot,
                 stock_option: matches!(underlying.kind, ChainKind::Stock),
                 strikes: slots,
             });
@@ -99,13 +97,10 @@ impl MarketState {
                 *slot = self.project(strike_units, contract);
             }
         }
-        for &at in &self.dirty_spots {
-            self.write_spot(buffer, at);
-        }
         self.dirty_contracts.len()
     }
 
-    fn write_since(&self, buffer: &mut EvaluationSnapshot, written_at: u64) -> (usize, usize) {
+    fn write_since(&self, buffer: &mut EvaluationSnapshot, written_at: u64) -> usize {
         let mut contracts = 0;
         for (flat, changed) in self.contract_changed.iter().enumerate() {
             if *changed <= written_at {
@@ -119,25 +114,7 @@ impl MarketState {
                 contracts += 1;
             }
         }
-        let mut spots = 0;
-        for (at, changed) in self.spot_changed.iter().enumerate() {
-            if *changed > written_at {
-                self.write_spot(buffer, at);
-                spots += 1;
-            }
-        }
-        (contracts, spots)
-    }
-
-    fn write_spot(&self, buffer: &mut EvaluationSnapshot, at: usize) {
-        let Some(underlying) = self.underlyings.get(at) else {
-            return;
-        };
-        if let Some(quote) = buffer.underlyings.get_mut(at) {
-            quote.spot_units = underlying.spot.last_price_units;
-            quote.spot_live = underlying.spot.quote_at.is_live(self.generation);
-            quote.subscribed_atm_units = underlying.subscribed_atm_units;
-        }
+        contracts
     }
 
     fn contract_at(&self, flat: usize) -> Option<(i64, &ContractState)> {

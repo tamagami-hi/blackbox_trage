@@ -48,6 +48,7 @@ impl Bucket {
 pub(crate) enum Priority {
     Critical,
     Background,
+    Spare,
 }
 
 struct Ticket {
@@ -213,7 +214,7 @@ pub(crate) async fn run(scheduler: Scheduler) {
 }
 
 fn servable(waiting: &[Ticket], meters: &[(Bucket, Meter)], now: Instant) -> Option<usize> {
-    for priority in [Priority::Critical, Priority::Background] {
+    for priority in [Priority::Critical, Priority::Background, Priority::Spare] {
         let found = waiting.iter().position(|ticket| {
             ticket.priority == priority
                 && meters

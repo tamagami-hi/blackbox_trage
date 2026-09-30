@@ -22,10 +22,7 @@ pub(crate) struct MarketState {
     newest_update_us: Option<u64>,
     dirty_contracts: Vec<usize>,
     contract_marked: Vec<bool>,
-    dirty_spots: Vec<usize>,
-    spot_marked: Vec<bool>,
     contract_changed: Vec<u64>,
-    spot_changed: Vec<u64>,
     coverage: Coverage,
     tally: SecondTally,
     sweep: Sweep,
@@ -71,7 +68,6 @@ impl MarketState {
 
     pub(crate) fn begin_generation(&mut self) -> u32 {
         self.generation += 1;
-        self.coverage.spots_live = 0;
         self.coverage.contracts_live = 0;
         self.coverage.depth_live = 0;
         self.coverage.updated_last_second = 0;
@@ -80,7 +76,6 @@ impl MarketState {
         self.coverage.sweep_seen = 0;
         self.coverage.activity = Staleness::default();
         self.coverage.books = Staleness::default();
-        self.coverage.spot_quotes = Staleness::default();
         self.tally = SecondTally::default();
         self.sweep = Sweep {
             id: self.sweep.id.wrapping_add(1),
@@ -99,23 +94,6 @@ impl MarketState {
                 *marked = false;
             }
         }
-        for underlying in self.dirty_spots.drain(..) {
-            if let Some(marked) = self.spot_marked.get_mut(underlying) {
-                *marked = false;
-            }
-        }
-    }
-
-    pub(crate) fn spot_subscriptions(&self) -> Vec<Subscription> {
-        let unique: BTreeSet<Subscription> = self
-            .underlyings
-            .iter()
-            .map(|underlying| Subscription {
-                segment: underlying.spot.segment,
-                security_id: underlying.spot.security_id.to_string(),
-            })
-            .collect();
-        unique.into_iter().collect()
     }
 
     pub(crate) fn option_subscriptions(&self) -> Vec<Subscription> {
@@ -192,11 +170,8 @@ impl MarketState {
         let generation = self.generation;
         let mut activity = Staleness::default();
         let mut books = Staleness::default();
-        let mut spot_quotes = Staleness::default();
 
         for underlying in &self.underlyings {
-            activity.consider(underlying.spot.last_update_at, generation);
-            spot_quotes.consider(underlying.spot.quote_at, generation);
             for pair in &underlying.strikes {
                 for contract in [&pair.call, &pair.put] {
                     activity.consider(contract.last_update_at, generation);
@@ -207,7 +182,6 @@ impl MarketState {
 
         self.coverage.activity = activity;
         self.coverage.books = books;
-        self.coverage.spot_quotes = spot_quotes;
     }
 
     fn close_sweep(&mut self, now_us: u64, sweeps: &mut Vec<u64>) {
@@ -240,32 +214,8 @@ impl MarketState {
         let Some(location) = self.routes.get(&route).copied() else {
             return false;
         };
-        let generation = self.generation;
-        let sweep = self.sweep.id;
 
         match location {
-            Location::Spot { underlying } => {
-                let Some(state) = self.underlyings.get_mut(underlying) else {
-                    return false;
-                };
-                let was_live = state.spot.quote_at.is_live(generation);
-                let counted = state.spot.last_update_at.counted_in(generation, second);
-                let unswept = state.spot.sweep != sweep;
-                let mut next = state.spot.updated(&packet.payload, stamp);
-                next.last_update_at = next.last_update_at.mark(stamp);
-                next.sweep = sweep;
-                state.spot = next;
-                if !was_live && state.spot.quote_at.is_live(generation) {
-                    self.coverage.spots_live += 1;
-                }
-                if !counted {
-                    self.tally.instruments += 1;
-                }
-                if unswept {
-                    self.mark_swept(stamp.monotonic_us);
-                }
-                self.mark_spot_dirty(underlying);
-            }
             Location::Contract {
                 underlying,
                 strike,
@@ -345,25 +295,6 @@ impl MarketState {
             *marked = true;
             self.dirty_contracts.push(flat);
         }
-    }
-
-    fn mark_spot_dirty(&mut self, underlying: usize) {
-        if let Some(changed) = self.spot_changed.get_mut(underlying) {
-            *changed = self.sequence + 1;
-        }
-        if let Some(marked) = self.spot_marked.get_mut(underlying)
-            && !*marked
-        {
-            *marked = true;
-            self.dirty_spots.push(underlying);
-        }
-    }
-
-    pub(crate) fn first_live_spot(&self, now_us: u64) -> Option<String> {
-        self.underlyings
-            .iter()
-            .find(|underlying| underlying.spot.quote_at.is_live(self.generation))
-            .map(|underlying| underlying.describe(now_us, self.generation))
     }
 
     pub(crate) fn first_live_book(&self, now_us: u64) -> Option<String> {

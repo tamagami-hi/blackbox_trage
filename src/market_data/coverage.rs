@@ -24,7 +24,6 @@ impl Staleness {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Coverage {
-    pub(crate) spots_live: usize,
     pub(crate) contracts_live: usize,
     pub(crate) depth_live: usize,
     pub(crate) updated_last_second: usize,
@@ -34,7 +33,6 @@ pub(crate) struct Coverage {
     pub(crate) sweeps_completed: u64,
     pub(crate) activity: Staleness,
     pub(crate) books: Staleness,
-    pub(crate) spot_quotes: Staleness,
     pub(crate) packets: u64,
     pub(crate) unsupported: u64,
     pub(crate) unrouted: u64,

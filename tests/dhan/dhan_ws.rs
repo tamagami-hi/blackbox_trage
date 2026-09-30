@@ -72,40 +72,28 @@ fn parse(message: &str) -> serde_json::Value {
 }
 
 #[tokio::test]
-async fn the_universe_goes_out_as_ticker_then_full_in_hundreds() {
-    let spots = instruments(ExchangeSegment::IdxI, 215, 1);
-    let options = instruments(ExchangeSegment::NseFno, 4_730, 100_000);
+async fn the_universe_goes_out_in_full_in_hundreds_with_no_spot_among_it() {
+    let options = instruments(ExchangeSegment::NseFno, 4_796, 100_000);
     let mut socket = Recorder::new(usize::MAX);
 
-    let sent = subscribe(&mut socket, &spots, &options)
+    let sent = subscribe(&mut socket, &options)
         .await
         .map_err(|(error, _)| error)
         .expect("a healthy socket accepts every batch");
 
     assert_eq!(
-        sent.messages, 51,
-        "215 spots in 3 messages and 4,730 legs in 48 is the 51 on record"
+        sent.messages, 48,
+        "218 chains of 22 legs at ATM +-5 is 4,796 legs, 48 messages of at most 100"
     );
-    assert_eq!(sent.instruments, 4_945);
-    assert_eq!(socket.sent.len(), 51);
-
-    let codes: Vec<u64> = socket
-        .sent
-        .iter()
-        .map(|message| parse(message)["RequestCode"].as_u64().unwrap_or(0))
-        .collect();
-    assert_eq!(
-        codes[..3],
-        [u64::from(REQUEST_TICKER); 3],
-        "spots subscribe in Ticker because ATM needs only a last price"
-    );
+    assert_eq!(sent.instruments, 4_796);
     assert!(
-        codes[3..]
+        socket
+            .sent
             .iter()
-            .all(|code| *code == u64::from(REQUEST_FULL)),
-        "option legs must be Full or the touch bid and ask never arrive"
+            .all(|message| parse(message)["RequestCode"].as_u64() == Some(u64::from(REQUEST_FULL))),
+        "option legs must be Full or the touch bid and ask never arrive; spots come by REST, so \
+         nothing goes out in Ticker (FEED-16)"
     );
-
     let sizes: Vec<usize> = socket
         .sent
         .iter()
@@ -115,8 +103,7 @@ async fn the_universe_goes_out_as_ticker_then_full_in_hundreds() {
                 .map_or(0, Vec::len)
         })
         .collect();
-    assert_eq!(sizes[..3], [100, 100, 15]);
-    assert_eq!(sizes.iter().sum::<usize>(), 4_945);
+    assert_eq!(sizes.iter().sum::<usize>(), 4_796);
     assert!(
         sizes.iter().all(|size| *size <= MAX_PER_MESSAGE),
         "Dhan refuses a message carrying more than 100 instruments"
@@ -125,19 +112,19 @@ async fn the_universe_goes_out_as_ticker_then_full_in_hundreds() {
 
 #[tokio::test]
 async fn a_request_names_the_segment_and_security_id_dhan_documents() {
-    let spots = vec![Subscription {
+    let options = vec![Subscription {
         segment: ExchangeSegment::NseFno,
         security_id: "65461".to_owned(),
     }];
     let mut socket = Recorder::new(usize::MAX);
 
-    subscribe(&mut socket, &spots, &[])
+    subscribe(&mut socket, &options)
         .await
         .map_err(|(error, _)| error)
         .expect("one batch is sent");
 
     let request = parse(&socket.sent[0]);
-    assert_eq!(request["RequestCode"], 15);
+    assert_eq!(request["RequestCode"], 21);
     assert_eq!(request["InstrumentCount"], 1);
     assert_eq!(request["InstrumentList"][0]["ExchangeSegment"], "NSE_FNO");
     assert_eq!(
@@ -148,11 +135,10 @@ async fn a_request_names_the_segment_and_security_id_dhan_documents() {
 
 #[tokio::test]
 async fn a_failed_write_reports_how_far_the_subscription_actually_got() {
-    let spots = instruments(ExchangeSegment::IdxI, 215, 1);
-    let options = instruments(ExchangeSegment::NseFno, 4_730, 100_000);
+    let options = instruments(ExchangeSegment::NseFno, 4_796, 100_000);
     let mut socket = Recorder::new(4);
 
-    let (error, sent) = subscribe(&mut socket, &spots, &options)
+    let (error, sent) = subscribe(&mut socket, &options)
         .await
         .err()
         .expect("a socket that refuses the fifth write must fail the subscription");
@@ -161,7 +147,7 @@ async fn a_failed_write_reports_how_far_the_subscription_actually_got() {
         sent.messages, 4,
         "progress must be the messages that were accepted, not the ones intended"
     );
-    assert_eq!(sent.instruments, 315);
+    assert_eq!(sent.instruments, 400);
     assert!(
         format!("{error:#}").contains("request code 21"),
         "the failure must name the mode that stopped, got {error:#}"
@@ -172,7 +158,7 @@ async fn a_failed_write_reports_how_far_the_subscription_actually_got() {
 async fn an_empty_universe_sends_nothing_rather_than_an_empty_request() {
     let mut socket = Recorder::new(usize::MAX);
 
-    let sent = subscribe(&mut socket, &[], &[])
+    let sent = subscribe(&mut socket, &[])
         .await
         .map_err(|(error, _)| error)
         .expect("nothing to send is not a failure");

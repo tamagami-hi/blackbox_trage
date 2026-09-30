@@ -19,6 +19,7 @@ function stages(latency: LatencyView, frontend: Measurement): [string, Measureme
     ["Selector", [latency.selector_pass]],
     ["Margin Sense", [latency.margin_sweep, latency.margin_call]],
     ["Watcher", [latency.universe_scan]],
+    ["Pre-trade quote", [latency.quote_call, latency.quote_call_with_spots]],
     [
       "Executioner",
       [

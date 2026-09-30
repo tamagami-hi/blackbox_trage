@@ -25,7 +25,6 @@ export type Phase =
 
 export interface CatalogView {
   spot_instruments: number;
-  spot_messages: number;
   index_underlyings: number;
   stock_underlyings: number;
   spot_index: number;
@@ -56,7 +55,6 @@ export interface StalenessView {
 export interface MarketDataView {
   generation: number;
   messages_sent: number;
-  spots_live: number;
   contracts_live: number;
   depth_live: number;
   updated_last_second: number;
@@ -284,6 +282,8 @@ export interface LatencyView {
   selector_pass: Measurement;
   margin_sweep: Measurement;
   margin_call: Measurement;
+  quote_call: Measurement;
+  quote_call_with_spots: Measurement;
   universe_scan: Measurement;
   order_dispatch: Measurement;
   order_acknowledged: Measurement;

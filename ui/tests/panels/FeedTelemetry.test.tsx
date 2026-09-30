@@ -89,7 +89,10 @@ describe("the feed telemetry panel", () => {
       valueOf("oldest book"),
       "the depth a four-leg box is priced against can be far older than the last packet",
     ).toBe("41.0 s");
-    expect(valueOf("oldest spot")).toBe("900 ms");
+    expect(
+      valueOf("oldest spot (REST)"),
+      "spots come by REST, so their age is the REST store's, not a feed tick's",
+    ).toBe("900 ms");
   });
 
   it("names the instruments it has not heard from rather than hiding them behind an age", () => {
@@ -161,7 +164,7 @@ describe("the feed telemetry panel", () => {
     show();
 
     expect(screen.queryByText("dhan login")).toBeNull();
-    expect(screen.queryByText("spots quoting")).toBeNull();
+    expect(screen.queryByText("spots priced by REST")).toBeNull();
     expect(screen.queryByText("packets refused")).toBeNull();
   });
 

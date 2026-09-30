@@ -340,3 +340,37 @@ async fn a_throttle_on_a_category_that_does_not_pause_is_counted_and_nothing_els
         "orders are the executioner's and are not paused in this build"
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_spare_quote_waits_behind_an_order_confirmation_queued_after_it() {
+    let pacer = started(ceilings());
+    assert!(pacer.permit(Bucket::Quote, Priority::Critical).await);
+
+    let spare = tokio::spawn({
+        let pacer = pacer.clone();
+        async move {
+            assert!(pacer.permit(Bucket::Quote, Priority::Spare).await);
+            Instant::now()
+        }
+    });
+    tokio::time::sleep(Duration::from_millis(10)).await;
+    let confirmation = tokio::spawn({
+        let pacer = pacer.clone();
+        async move {
+            assert!(pacer.permit(Bucket::Quote, Priority::Critical).await);
+            Instant::now()
+        }
+    });
+
+    let confirmed_at = confirmation.await.expect("the confirmation is granted");
+    let spare_at = spare.await.expect("the spare call is granted");
+    assert!(
+        confirmed_at < spare_at,
+        "the selector's own spot call goes below order confirmations: queued first, it is still \
+         served after the confirmation that came 10 ms later"
+    );
+    assert!(
+        spare_at.duration_since(confirmed_at) >= Duration::from_millis(1_000 + QUOTE_GUARD_MILLIS),
+        "it takes the next free quote window rather than a share of its own"
+    );
+}

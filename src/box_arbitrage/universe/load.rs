@@ -13,7 +13,7 @@ use crate::dhan::instruments::subscription::{MAX_PER_CONNECTION, MAX_PER_MESSAGE
 use crate::dhan::pacing::Pacer;
 use crate::market_data::MarketState;
 use crate::pipeline::Stage;
-use crate::server::state::{EngineState, EventKind};
+use crate::server::state::{EngineState, EventKind, now_millis};
 use crate::telegram::{Notice, Topic};
 
 pub(crate) async fn build_option_universe(
@@ -54,6 +54,9 @@ pub(crate) async fn build_option_universe(
             return None;
         }
     };
+    let desk = engine.spot_desk();
+    desk.carry(catalog.spot.instruments.clone());
+    desk.absorb(&prices.units, tokio::time::Instant::now(), now_millis());
     engine.stage_done(
         Stage::SpotPrices,
         format!(
@@ -108,12 +111,11 @@ pub(crate) async fn build_option_universe(
         return None;
     }
 
-    let spots = market.spot_subscriptions().len();
-    let total = spots + legs;
-    let messages = spots.div_ceil(MAX_PER_MESSAGE) + legs.div_ceil(MAX_PER_MESSAGE);
+    let total = legs;
+    let messages = legs.div_ceil(MAX_PER_MESSAGE);
     let detail = format!(
         "{} legs across {} of {} chains, {} retained for boxes still held; {total} instruments \
-         in {messages} messages",
+         in {messages} messages, with no spot, since spots come by REST (FEED-16)",
         report.legs, report.priced, report.chains, report.retained
     );
     engine.stage_done(Stage::AtmBand, detail.clone());

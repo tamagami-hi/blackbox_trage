@@ -311,6 +311,10 @@ impl EngineState {
         self.update(move |snapshot, _| snapshot.latency.record_margin_call(micros));
     }
 
+    pub(crate) fn quote_call_measured(&self, micros: u64, riding: bool) {
+        self.update(move |snapshot, _| snapshot.latency.record_quote_call(micros, riding));
+    }
+
     pub(crate) fn margin_failed(&self, detail: &str) {
         let detail = super::truncate(detail);
         self.update(move |snapshot, _| {

@@ -6,12 +6,14 @@ use serde::Deserialize;
 
 use super::dhan_rest_polls::API_BASE;
 use super::feed_packets::{Depth, DepthSide};
-use super::instruments::master::to_price_units;
+use super::instruments::master::{security_id_of, to_price_units};
 use super::instruments::segments::ExchangeSegment;
+use super::instruments::subscription::Subscription;
 use super::rate_limit::Refusal;
 
 pub(crate) const MAX_CONTRACTS_PER_QUOTE: usize = 1_000;
 pub(crate) const MAX_BOXES_PER_QUOTE: usize = 250;
+pub(crate) const QUOTED_SEGMENT: ExchangeSegment = ExchangeSegment::NseFno;
 const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 const CLIPPED_REPLY_CHARS: usize = 160;
 
@@ -19,7 +21,6 @@ pub(crate) struct QuoteAsk<'call> {
     pub(crate) client: &'call Client,
     pub(crate) client_id: &'call str,
     pub(crate) access_token: &'call str,
-    pub(crate) segment: ExchangeSegment,
     pub(crate) timeout: Duration,
 }
 
@@ -27,7 +28,15 @@ pub(crate) struct QuoteAsk<'call> {
 struct Envelope {
     status: String,
     #[serde(default)]
-    data: BTreeMap<String, BTreeMap<String, Row>>,
+    data: Data,
+}
+
+#[derive(Default, Deserialize)]
+struct Data {
+    #[serde(rename = "NSE_FNO", default)]
+    orders: Option<BTreeMap<String, Row>>,
+    #[serde(flatten)]
+    others: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -58,6 +67,7 @@ struct Level {
 pub(crate) struct Quotes {
     pub(crate) read: BTreeMap<i32, Depth>,
     pub(crate) unusable: BTreeMap<i32, String>,
+    pub(crate) spots: BTreeMap<Subscription, i64>,
 }
 
 impl Quotes {
@@ -69,14 +79,40 @@ impl Quotes {
     }
 }
 
-pub(crate) async fn depths(ask: &QuoteAsk<'_>, security_ids: &[i32]) -> Result<Quotes, Refusal> {
-    if security_ids.len() > MAX_CONTRACTS_PER_QUOTE {
+pub(crate) fn body(
+    security_ids: &[i32],
+    spots: &[Subscription],
+) -> BTreeMap<&'static str, Vec<i64>> {
+    let mut grouped: BTreeMap<&'static str, Vec<i64>> = BTreeMap::new();
+    if !security_ids.is_empty() {
+        grouped.insert(
+            QUOTED_SEGMENT.as_str(),
+            security_ids.iter().copied().map(i64::from).collect(),
+        );
+    }
+    for spot in spots {
+        if let Some(id) = security_id_of(&spot.security_id) {
+            grouped
+                .entry(spot.segment.as_str())
+                .or_default()
+                .push(i64::from(id));
+        }
+    }
+    grouped
+}
+
+pub(crate) async fn depths(
+    ask: &QuoteAsk<'_>,
+    security_ids: &[i32],
+    spots: &[Subscription],
+) -> Result<Quotes, Refusal> {
+    let asked = security_ids.len() + spots.len();
+    if asked > MAX_CONTRACTS_PER_QUOTE {
         return Err(Refusal::Failed(format!(
-            "{} contracts exceeds the {MAX_CONTRACTS_PER_QUOTE} Dhan quotes in one request",
-            security_ids.len()
+            "{asked} instruments exceeds the {MAX_CONTRACTS_PER_QUOTE} Dhan quotes in one request"
         )));
     }
-    let body = BTreeMap::from([(ask.segment.as_str(), security_ids.to_vec())]);
+    let body = body(security_ids, spots);
     let response = ask
         .client
         .post(format!("{API_BASE}/marketfeed/quote"))
@@ -109,24 +145,31 @@ pub(crate) async fn depths(ask: &QuoteAsk<'_>, security_ids: &[i32]) -> Result<Q
             format!("Dhan's quote answered HTTP {status}: {clipped}"),
         ));
     }
-    parse(&bytes, ask.segment, security_ids).map_err(Refusal::Failed)
+    parse(&bytes, security_ids, spots).map_err(Refusal::Failed)
 }
 
 pub(crate) fn parse(
     bytes: &[u8],
-    segment: ExchangeSegment,
     security_ids: &[i32],
+    spots: &[Subscription],
 ) -> Result<Quotes, String> {
     let envelope: Envelope =
         serde_json::from_slice(bytes).map_err(|_| "could not decode Dhan's quote".to_owned())?;
     if envelope.status != "success" {
         return Err(format!("Dhan's quote returned status {}", envelope.status));
     }
+    let mut quotes = Quotes {
+        spots: spot_prices(&envelope.data.others, spots),
+        ..Quotes::default()
+    };
+    if security_ids.is_empty() {
+        return Ok(quotes);
+    }
     let rows = envelope
         .data
-        .get(segment.as_str())
-        .ok_or_else(|| format!("Dhan's quote carried no {} rows", segment.as_str()))?;
-    let mut quotes = Quotes::default();
+        .orders
+        .as_ref()
+        .ok_or_else(|| format!("Dhan's quote carried no {} rows", QUOTED_SEGMENT.as_str()))?;
     for id in security_ids {
         let Some(sides) = rows.get(&id.to_string()).and_then(|row| row.depth.as_ref()) else {
             continue;
@@ -141,6 +184,23 @@ pub(crate) fn parse(
         }
     }
     Ok(quotes)
+}
+
+fn spot_prices(
+    segments: &BTreeMap<String, serde_json::Value>,
+    spots: &[Subscription],
+) -> BTreeMap<Subscription, i64> {
+    spots
+        .iter()
+        .filter_map(|spot| {
+            let price = segments
+                .get(spot.segment.as_str())?
+                .get(spot.security_id.as_str())?
+                .get("last_price")?
+                .as_f64()?;
+            to_price_units(price).map(|units| (spot.clone(), units))
+        })
+        .collect()
 }
 
 fn depth_of(sides: &Sides) -> Result<Depth, String> {

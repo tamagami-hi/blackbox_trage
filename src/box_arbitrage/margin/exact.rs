@@ -18,10 +18,12 @@ use crate::common::money::Money;
 use crate::dhan::dhan_oauth::cached_credentials;
 use crate::dhan::feed_packets::Depth;
 use crate::dhan::instruments::segments::ExchangeSegment;
+use crate::dhan::instruments::subscription::Subscription;
 use crate::dhan::margin_calculator::{Asking, Holding, MarginKey, fetch};
 use crate::dhan::pacing::{self, Bucket, Pacer, Priority};
 use crate::dhan::quotes::{QuoteAsk, Quotes, depths};
 use crate::dhan::rate_limit::Refusal;
+use crate::market_data::spots::SpotDesk;
 use crate::server::state::now_millis;
 
 const EXACT_TIMEOUT: Duration = Duration::from_secs(3);
@@ -58,10 +60,13 @@ pub(crate) fn paused(bucket: Bucket, detail: &str) -> Note {
     ))
 }
 
+pub(crate) type QuoteTimer = Arc<dyn Fn(u64, bool) + Send + Sync>;
+
 pub(crate) struct ExactStage {
     pub(crate) client: Client,
     pub(crate) pacer: Pacer,
     pub(crate) segment: ExchangeSegment,
+    pub(crate) timed: QuoteTimer,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -144,7 +149,11 @@ pub(crate) enum Books {
 }
 
 pub(crate) trait Quote {
-    fn quote_many(&self, security_ids: &[i32]) -> BoxFuture<'_, Books>;
+    fn quote_many<'call>(
+        &'call self,
+        security_ids: &'call [i32],
+        spots: &'call [Subscription],
+    ) -> BoxFuture<'call, Books>;
 }
 
 impl Measure for ExactStage {
@@ -154,9 +163,12 @@ impl Measure for ExactStage {
 }
 
 impl Quote for ExactStage {
-    fn quote_many(&self, security_ids: &[i32]) -> BoxFuture<'_, Books> {
-        let asked = security_ids.to_vec();
-        Box::pin(async move { self.quoted(&asked).await })
+    fn quote_many<'call>(
+        &'call self,
+        security_ids: &'call [i32],
+        spots: &'call [Subscription],
+    ) -> BoxFuture<'call, Books> {
+        Box::pin(self.quoted(security_ids, spots))
     }
 }
 
@@ -180,7 +192,7 @@ impl ExactStage {
         .await
     }
 
-    async fn quoted(&self, security_ids: &[i32]) -> Books {
+    async fn quoted(&self, security_ids: &[i32], spots: &[Subscription]) -> Books {
         let Some(credentials) = cached_credentials().await else {
             return Books::Unquoted("no Dhan session is cached".to_owned());
         };
@@ -198,10 +210,12 @@ impl ExactStage {
             client: &self.client,
             client_id: &credentials.client_id,
             access_token: &credentials.access_token,
-            segment: self.segment,
             timeout: QUOTE_TIMEOUT,
         };
-        match depths(&ask, security_ids).await {
+        let asked = std::time::Instant::now();
+        let answered = depths(&ask, security_ids, spots).await;
+        (self.timed)(crate::market::clock::elapsed_us(asked), !spots.is_empty());
+        match answered {
             Ok(found) => Books::Read(found),
             Err(refusal) if refusal.throttled() => {
                 self.pacer.note_throttled(Bucket::Quote).await;
@@ -264,11 +278,12 @@ pub(crate) fn settle(mut order: EntryOrder, exact: &Exact) -> Command {
 
 pub(crate) async fn run(
     stage: ExactStage,
-    inbound: mpsc::Receiver<Ticketed>,
-    outbound: mpsc::Sender<Ticketed>,
+    lines: (mpsc::Receiver<Ticketed>, mpsc::Sender<Ticketed>),
+    spots: SpotDesk,
     report: impl Fn(Note),
 ) {
-    super::batch::forward(inbound, outbound, &stage, report).await;
+    let (inbound, outbound) = lines;
+    super::batch::forward(inbound, outbound, &stage, &spots, report).await;
 }
 
 #[cfg(test)]

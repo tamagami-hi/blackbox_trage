@@ -20,6 +20,7 @@ pub(crate) mod quotes;
 pub(crate) mod rate_limit;
 pub(crate) mod socket_admission;
 pub(crate) mod sockets;
+pub(crate) mod spot_calls;
 pub(crate) mod usage;
 
 #[cfg(test)]

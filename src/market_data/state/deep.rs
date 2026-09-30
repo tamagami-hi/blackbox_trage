@@ -54,7 +54,6 @@ impl MarketState {
         })? {
             Location::Contract { flat, .. } => Some(*flat),
             Location::Retained { at } => Some(self.ladder_contracts + at),
-            Location::Spot { .. } => None,
         }
     }
 

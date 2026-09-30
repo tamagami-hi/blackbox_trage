@@ -105,23 +105,18 @@ fn document(catalog: &Catalog, as_of: &str) -> Value {
                 }))
                 .collect::<Vec<_>>(),
         },
-        "pools": [pool(&catalog.spot)],
+        "rest_spots": rest_spots(&catalog.spot),
     })
 }
 
-fn pool(pool: &Pool) -> Value {
+fn rest_spots(pool: &Pool) -> Value {
     json!({
-        "label": pool.label,
-        "instruments": pool.len(),
-        "messages": pool.message_count(),
-        "connections_required": pool.connections_required(),
-        "message_batches": pool.messages()
-            .map(|batch| batch.iter()
-                .map(|subscription| json!({
-                    "ExchangeSegment": subscription.segment.as_str(),
-                    "SecurityId": subscription.security_id,
-                }))
-                .collect::<Vec<_>>())
+        "note": "read by REST, never subscribed on the main feed (FEED-16)",
+        "instruments": pool.instruments.iter()
+            .map(|subscription| json!({
+                "ExchangeSegment": subscription.segment.as_str(),
+                "SecurityId": subscription.security_id,
+            }))
             .collect::<Vec<_>>(),
     })
 }

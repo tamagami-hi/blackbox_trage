@@ -88,20 +88,22 @@ fn ladder_expiries(catalog: &Catalog) -> Vec<(&str, &str)> {
 }
 
 #[test]
-fn messages_never_exceed_the_hundred_instrument_limit_and_lose_nothing() {
+fn the_feeds_plan_counts_the_legs_alone_while_every_spot_is_kept_for_rest() {
     let mut options = Vec::new();
     let mut spots = Vec::new();
     for index in 0..250u32 {
         let symbol = format!("IDX{index:03}");
-        options.push(option(
-            ExchangeSegment::NseFno,
-            &symbol,
-            "2026-09-29",
-            2_400_000_000,
-            OptionType::Call,
-            ChainKind::Index,
-            &format!("{}", 100_000 + index),
-        ));
+        for (option_type, offset) in [(OptionType::Call, 0), (OptionType::Put, 1)] {
+            options.push(option(
+                ExchangeSegment::NseFno,
+                &symbol,
+                "2026-09-29",
+                2_400_000_000,
+                option_type,
+                ChainKind::Index,
+                &format!("{}", 100_000 + index * 2 + offset),
+            ));
+        }
         spots.push(spot(
             ExchangeSegment::IdxI,
             "NSE",
@@ -113,23 +115,18 @@ fn messages_never_exceed_the_hundred_instrument_limit_and_lose_nothing() {
 
     let catalog = build_catalog(&master(options, spots), AS_OF, 1, &Holidays::none()).unwrap();
 
-    assert_eq!(catalog.spot.len(), 250);
-    assert_eq!(catalog.spot.message_count(), 3);
-
-    let sizes: Vec<usize> = catalog.spot.messages().map(<[_]>::len).collect();
-    assert_eq!(sizes, vec![100, 100, 50]);
-    for message in catalog.spot.messages() {
-        assert!(message.len() <= MAX_PER_MESSAGE);
-    }
-
-    let flattened: Vec<&Subscription> = catalog.spot.messages().flatten().collect();
-    assert_eq!(flattened.len(), catalog.spot.instruments.len());
-    assert!(
-        flattened
-            .iter()
-            .zip(&catalog.spot.instruments)
-            .all(|(left, right)| *left == right)
+    assert_eq!(
+        catalog.spot.len(),
+        250,
+        "every resolved spot is kept once, for the REST calls that price it"
     );
+    assert_eq!(catalog.report.band_legs, 500);
+    assert_eq!(
+        catalog.planned_total(),
+        500,
+        "no spot rides the main feed (FEED-16), so the feed's plan is its legs alone"
+    );
+    assert_eq!(catalog.planned_messages(), 5);
 }
 
 #[test]

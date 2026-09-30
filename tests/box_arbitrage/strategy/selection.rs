@@ -2,7 +2,7 @@ use std::sync::Mutex;
 
 use super::*;
 use crate::box_arbitrage::strategy::selector::ScanBand;
-use crate::box_arbitrage::watcher::support::{box_ladder, planned, snapshot_with};
+use crate::box_arbitrage::watcher::support::{box_ladder, centred_spots, planned, snapshot_with};
 
 #[test]
 fn a_plan_is_used_only_against_the_feed_generation_it_was_built_from() {
@@ -28,6 +28,7 @@ fn a_plan_is_used_only_against_the_feed_generation_it_was_built_from() {
 #[tokio::test(start_paused = true)]
 async fn the_selector_publishes_on_its_own_timer_with_no_watcher_running() {
     let snapshot = snapshot_with(5, 500, &box_ladder);
+    let (_rest, spots) = watch::channel(Arc::new(centred_spots(&snapshot)));
     let (_feed, snapshots) = watch::channel(Arc::new(snapshot));
     let (published, mut selections) = watch::channel(Arc::new(Selection::default()));
     let passes = Arc::new(Mutex::new(Vec::<SelectorSummary>::new()));
@@ -35,6 +36,7 @@ async fn the_selector_publishes_on_its_own_timer_with_no_watcher_running() {
 
     let task = tokio::spawn(run(
         snapshots,
+        spots,
         Selector::new(Some(ScanBand::Two)),
         Duration::from_millis(100),
         published,

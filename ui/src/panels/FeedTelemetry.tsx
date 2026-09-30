@@ -130,7 +130,7 @@ export const FeedTelemetry = memo(function FeedTelemetry() {
           rows={[
             ["oldest activity", staleness(market.activity)],
             ["oldest book", staleness(market.books)],
-            ["oldest spot", staleness(market.spot_quotes)],
+            ["oldest spot (REST)", staleness(market.spot_quotes)],
             [
               "seen this sweep",
               `${formatInteger(market.sweep_seen)} of ${formatInteger(feed.subscribed)}`,

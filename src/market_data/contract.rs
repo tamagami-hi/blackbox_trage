@@ -1,11 +1,9 @@
 use std::sync::Arc;
 
 use crate::dhan::feed_packets::{Depth, OpenInterest, Payload, Quote};
-use crate::dhan::instruments::master::{
-    ChainKind, OptionType, STRIKE_SCALE, SpotKind, UnderlyingKey,
-};
+use crate::dhan::instruments::master::{ChainKind, OptionType, STRIKE_SCALE, UnderlyingKey};
 use crate::dhan::instruments::segments::ExchangeSegment;
-use crate::dhan::instruments::spot::SpotInstrument;
+use crate::market_data::spots::SpotKey;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Stamp {
@@ -48,123 +46,6 @@ impl Freshness {
         self.stamp
             .filter(|stamp| stamp.generation == generation)
             .map(|stamp| now_us.saturating_sub(stamp.monotonic_us))
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum PriceSource {
-    RestSeed,
-    Feed,
-}
-
-impl PriceSource {
-    const fn label(self) -> &'static str {
-        match self {
-            Self::RestSeed => "rest",
-            Self::Feed => "feed",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct SpotState {
-    pub(crate) segment: ExchangeSegment,
-    pub(crate) security_id: i32,
-    pub(crate) kind: SpotKind,
-    pub(crate) last_price_units: Option<i64>,
-    pub(crate) last_trade_at: Option<i32>,
-    pub(crate) previous_close_units: Option<i64>,
-    pub(crate) previous_open_interest: u32,
-    pub(crate) source: PriceSource,
-    pub(crate) quote_at: Freshness,
-    pub(crate) supplemental_at: Freshness,
-    pub(crate) last_update_at: Freshness,
-    pub(crate) sweep: u32,
-}
-
-impl SpotState {
-    pub(super) fn seeded(
-        instrument: &SpotInstrument,
-        security_id: i32,
-        price_units: Option<i64>,
-    ) -> Self {
-        Self {
-            segment: instrument.segment,
-            security_id,
-            kind: instrument.kind,
-            last_price_units: price_units,
-            last_trade_at: None,
-            previous_close_units: None,
-            previous_open_interest: 0,
-            source: PriceSource::RestSeed,
-            quote_at: Freshness::default(),
-            supplemental_at: Freshness::default(),
-            last_update_at: Freshness::default(),
-            sweep: 0,
-        }
-    }
-
-    pub(super) fn updated(self, payload: &Payload, stamp: Stamp) -> Self {
-        match payload {
-            Payload::Ticker {
-                last_price_units,
-                last_trade_at,
-            } => Self {
-                last_price_units: last_price_units.or(self.last_price_units),
-                last_trade_at: Some(*last_trade_at),
-                source: PriceSource::Feed,
-                quote_at: self.quote_at.mark(stamp),
-                ..self
-            },
-            Payload::Quote(quote) => Self {
-                last_price_units: quote.last_price_units.or(self.last_price_units),
-                last_trade_at: Some(quote.last_trade_at),
-                source: PriceSource::Feed,
-                quote_at: self.quote_at.mark(stamp),
-                ..self
-            },
-            Payload::Full(book) => Self {
-                last_price_units: book.quote.last_price_units.or(self.last_price_units),
-                last_trade_at: Some(book.quote.last_trade_at),
-                source: PriceSource::Feed,
-                quote_at: self.quote_at.mark(stamp),
-                ..self
-            },
-            Payload::PreviousClose {
-                close_units,
-                previous_open_interest,
-            } => Self {
-                previous_close_units: close_units.or(self.previous_close_units),
-                previous_open_interest: *previous_open_interest,
-                supplemental_at: self.supplemental_at.mark(stamp),
-                ..self
-            },
-            Payload::OpenInterest(open_interest) => Self {
-                previous_open_interest: *open_interest,
-                supplemental_at: self.supplemental_at.mark(stamp),
-                ..self
-            },
-            Payload::Disconnect { .. } => self,
-        }
-    }
-
-    pub(crate) fn describe(&self, now_us: u64, generation: u32) -> String {
-        format!(
-            "{} spot id {} {} ltp {} ({}, {}) ltt {} prev close {} prev oi {}",
-            self.segment.as_str(),
-            self.security_id,
-            match self.kind {
-                SpotKind::Index => "index",
-                SpotKind::Equity => "equity",
-            },
-            rupees(self.last_price_units),
-            self.source.label(),
-            age(self.quote_at, now_us, generation),
-            self.last_trade_at
-                .map_or_else(|| "none".to_owned(), |at| at.to_string()),
-            rupees(self.previous_close_units),
-            self.previous_open_interest
-        )
     }
 }
 
@@ -366,32 +247,7 @@ pub(crate) struct UnderlyingState {
     pub(crate) kind: ChainKind,
     pub(crate) lot_size: u32,
     pub(crate) strike_step_units: i64,
-    pub(crate) subscribed_atm_units: Option<i64>,
     pub(crate) contract_base: usize,
-    pub(crate) spot: SpotState,
+    pub(crate) spot: SpotKey,
     pub(crate) strikes: Vec<StrikePair>,
-}
-
-impl UnderlyingState {
-    pub(crate) fn describe(&self, now_us: u64, generation: u32) -> String {
-        format!(
-            "{} {} {} expiry {} lot {} step {} atm {} strikes {} · {}",
-            self.key.segment.as_str(),
-            self.key.symbol,
-            match self.kind {
-                ChainKind::Index => "index",
-                ChainKind::Stock => "stock",
-            },
-            if self.expiry.is_empty() {
-                "none"
-            } else {
-                &self.expiry
-            },
-            self.lot_size,
-            rupees(Some(self.strike_step_units)),
-            rupees(self.subscribed_atm_units),
-            self.strikes.len(),
-            self.spot.describe(now_us, generation)
-        )
-    }
 }

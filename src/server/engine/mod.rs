@@ -403,14 +403,16 @@ async fn ensure_execution(
     let (commands, queue) = CommandLine::new(COMMAND_CAPACITY);
     let (staged, priced) = tokio::sync::mpsc::channel(COMMAND_CAPACITY);
     let reporting = engine.clone();
+    let timing = engine.clone();
     drop(tokio::spawn(exact::run(
         ExactStage {
             client: reqwest::Client::new(),
             pacer: pacer.clone(),
             segment: ExchangeSegment::NseFno,
+            timed: Arc::new(move |micros, riding| timing.quote_call_measured(micros, riding)),
         },
-        queue,
-        staged,
+        (queue, staged),
+        engine.spot_desk(),
         move |note| match note {
             exact::Note::Execution(detail) => reporting.note(EventKind::Execution, detail),
             exact::Note::Problem(detail) => reporting.note(EventKind::Problem, detail),

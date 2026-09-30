@@ -41,7 +41,6 @@ import type {
 export function catalog(overrides: Partial<CatalogView> = {}): CatalogView {
   return {
     spot_instruments: 215,
-    spot_messages: 3,
     index_underlyings: 5,
     stock_underlyings: 210,
     spot_index: 5,
@@ -255,7 +254,6 @@ export function marketData(
   return {
     generation: 1,
     messages_sent: 51,
-    spots_live: 215,
     contracts_live: 4730,
     depth_live: 4730,
     updated_last_second: 4901,
@@ -460,6 +458,8 @@ export function metrics(overrides: Partial<MetricsView> = {}): MetricsView {
       selector_pass: measurement("selector pass"),
       margin_sweep: measurement("full sweep"),
       margin_call: measurement("one box round trip"),
+      quote_call: measurement("Dhan's quote round trip"),
+      quote_call_with_spots: measurement("Dhan's quote round trip, spots riding"),
       universe_scan: measurement("evaluation pass"),
       order_dispatch: measurement("leg dispatch"),
       order_acknowledged: measurement("leg acknowledgement"),

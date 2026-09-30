@@ -210,9 +210,9 @@ function Edge({
 
 export function pollLabel(catalog: CatalogView | null): string {
   if (catalog === null) {
-    return "REST poll · one call";
+    return "REST · spots ride the quotes";
   }
-  return `REST poll · ${catalog.spot_instruments} spots · one call`;
+  return `REST · ${catalog.spot_instruments} spots · ride the quotes`;
 }
 
 export function subscribeLabel(catalog: CatalogView | null): string {

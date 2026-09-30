@@ -12,7 +12,6 @@ use crate::dhan::instruments::master::{
 };
 use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::dhan::instruments::spot::resolve_spots;
-use crate::market_data::contract::PriceSource;
 use crate::market_data::coverage::UniverseReport;
 use crate::market_data::snapshot::{ContractQuote, EvaluationSnapshot};
 
@@ -202,12 +201,18 @@ fn the_band_is_eleven_strikes_and_twenty_two_legs_per_priced_chain() {
         assert_eq!(&*underlying.expiry, EXPIRY);
         assert_eq!(underlying.lot_size, 75);
     }
-    assert_eq!(built.state.spot_subscriptions().len(), 2);
-    assert_eq!(built.state.option_subscriptions().len(), 44);
+    let subscribed = built.state.option_subscriptions();
+    assert_eq!(subscribed.len(), 44);
+    assert!(
+        subscribed
+            .iter()
+            .all(|instrument| instrument.segment == ExchangeSegment::NseFno),
+        "no spot is in the main feed's subscription: spots come by REST (FEED-16)"
+    );
 }
 
 #[test]
-fn an_unpriced_chain_keeps_its_spot_and_contributes_no_legs() {
+fn an_unpriced_chain_contributes_no_legs_and_keeps_only_its_spots_identity() {
     let built = fixture(&[("NIFTY", 25_000)]);
     let dark = UnderlyingKey::new(ExchangeSegment::NseFno, "BANKNIFTY");
 
@@ -215,9 +220,9 @@ fn an_unpriced_chain_keeps_its_spot_and_contributes_no_legs() {
     assert_eq!(built.report.legs, 22);
     assert_eq!(built.report.unpriced, vec![dark]);
     assert_eq!(
-        built.state.spot_subscriptions().len(),
-        2,
-        "an unpriced underlying still needs its spot subscribed, or its price can never arrive"
+        built.state.option_subscriptions().len(),
+        22,
+        "an unpriced chain subscribes nothing; its spot is read by REST, not the feed"
     );
     let unpriced = built
         .state
@@ -226,29 +231,17 @@ fn an_unpriced_chain_keeps_its_spot_and_contributes_no_legs() {
         .find(|underlying| underlying.key.symbol == "BANKNIFTY")
         .expect("the underlying stays in the universe");
     assert!(unpriced.strikes.is_empty());
-    assert_eq!(unpriced.subscribed_atm_units, None);
-    assert_eq!(unpriced.spot.last_price_units, None);
+    assert_eq!(
+        (unpriced.spot.segment, unpriced.spot.security_id),
+        (ExchangeSegment::IdxI, 25),
+        "the spot's identity stays, so the selector can find its REST price"
+    );
 }
 
 #[test]
-fn a_rest_seeded_spot_is_never_mistaken_for_a_live_feed_price() {
+fn a_spot_tick_reaches_nothing_because_spots_come_by_rest() {
     let mut built = fixture(&[("NIFTY", 25_000)]);
-    let generation = built.state.begin_generation();
-    let nifty = &built.state.underlyings[1];
-
-    assert_eq!(nifty.key.symbol, "NIFTY");
-    assert_eq!(nifty.spot.source, PriceSource::RestSeed);
-    assert_eq!(
-        nifty.spot.last_price_units,
-        Some(to_strike_units(25_000.0)),
-        "the REST seed is the price the band was centred on and must be retained"
-    );
-    assert!(
-        !nifty.spot.quote_at.is_live(generation),
-        "a REST seed is not feed coverage and must not count as a live quote"
-    );
-    assert!(!nifty.spot.quote_at.ever_received());
-    assert_eq!(built.state.coverage().spots_live, 0);
+    built.state.begin_generation();
 
     let frame = decode_frame(&ticker(IDX_I, 13, 25_012.5));
     assert_eq!(
@@ -256,14 +249,12 @@ fn a_rest_seeded_spot_is_never_mistaken_for_a_live_feed_price() {
         None
     );
 
-    let nifty = &built.state.underlyings[1];
-    assert_eq!(nifty.spot.source, PriceSource::Feed);
+    let coverage = built.state.coverage();
     assert_eq!(
-        nifty.spot.last_price_units,
-        to_price_units(f64::from(25_012.5f32))
+        coverage.unrouted, 1,
+        "the feed subscribes no spot, so a spot packet has no route and is counted as unrouted"
     );
-    assert!(nifty.spot.quote_at.is_live(generation));
-    assert_eq!(built.state.coverage().spots_live, 1);
+    assert_eq!(coverage.updates_this_tick, 0);
 }
 
 #[test]
@@ -374,14 +365,8 @@ fn reconnecting_keeps_the_last_values_and_drops_their_live_eligibility() {
         100_000,
         &mut Vec::new(),
     );
-    built.state.apply_frame(
-        &decode_frame(&ticker(IDX_I, 13, 25_010.0)),
-        100_000,
-        &mut Vec::new(),
-    );
 
     assert_eq!(built.state.coverage().contracts_live, 1);
-    assert_eq!(built.state.coverage().spots_live, 1);
 
     let second = built.state.begin_generation();
     assert_ne!(first, second);
@@ -399,7 +384,6 @@ fn reconnecting_keeps_the_last_values_and_drops_their_live_eligibility() {
     );
     assert_eq!(contract.quote_at.age_us(200_000, second), None);
     assert_eq!(built.state.coverage().contracts_live, 0);
-    assert_eq!(built.state.coverage().spots_live, 0);
     assert_eq!(built.state.coverage().depth_live, 0);
 }
 
@@ -541,11 +525,6 @@ fn an_instrument_counts_once_a_second_however_many_updates_it_sends() {
         1_400_000,
         &mut Vec::new(),
     );
-    built.state.apply_frame(
-        &decode_frame(&ticker(IDX_I, 13, 25_010.0)),
-        1_500_000,
-        &mut Vec::new(),
-    );
 
     built.state.apply_frame(
         &decode_frame(&full(call, 305.0, 304.0, 900)),
@@ -555,9 +534,9 @@ fn an_instrument_counts_once_a_second_however_many_updates_it_sends() {
 
     assert_eq!(
         built.state.coverage().updated_last_second,
-        3,
-        "forty updates to one leg, one to its put and one spot tick is three instruments in that \
-         second, not forty-two"
+        2,
+        "forty updates to one leg and one to its put is two instruments in that second, not \
+         forty-one"
     );
 }
 
@@ -598,17 +577,16 @@ fn the_tick_count_is_the_instruments_in_the_frame_just_applied() {
     let call = nifty_call(&built.state, 25_000);
 
     let mut batch = Vec::new();
-    batch.extend_from_slice(&ticker(IDX_I, 13, 25_010.0));
     batch.extend_from_slice(&full(call, 300.0, 299.0, 800));
     batch.extend_from_slice(&full(call + 1, 120.0, 119.0, 400));
     built
         .state
         .apply_frame(&decode_frame(&batch), 1_000_000, &mut Vec::new());
 
-    assert_eq!(built.state.coverage().updates_this_tick, 3);
+    assert_eq!(built.state.coverage().updates_this_tick, 2);
 
     built.state.apply_frame(
-        &decode_frame(&ticker(IDX_I, 13, 25_011.0)),
+        &decode_frame(&full(call, 301.0, 300.0, 800)),
         1_100_000,
         &mut Vec::new(),
     );
@@ -669,7 +647,7 @@ fn updates_and_instruments_are_counted_apart_for_the_same_second() {
         );
     }
     built.state.apply_frame(
-        &decode_frame(&ticker(IDX_I, 13, 25_010.0)),
+        &decode_frame(&full(999_999, 1.0, 0.5, 10)),
         2_000_000,
         &mut sweeps,
     );
@@ -685,30 +663,28 @@ fn updates_and_instruments_are_counted_apart_for_the_same_second() {
     );
 }
 
-fn every_security_id(state: &MarketState) -> Vec<(u8, i32)> {
+fn every_security_id(state: &MarketState) -> Vec<i32> {
     let mut ids = Vec::new();
     for underlying in &state.underlyings {
-        ids.push((IDX_I, underlying.spot.security_id));
         for pair in &underlying.strikes {
-            ids.push((NSE_FNO, pair.call.security_id));
-            ids.push((NSE_FNO, pair.put.security_id));
+            ids.push(pair.call.security_id);
+            ids.push(pair.put.security_id);
         }
     }
     ids
 }
 
-fn drive(state: &mut MarketState, ids: &[(u8, i32)], from_us: u64, sweeps: &mut Vec<u64>) -> u64 {
+fn drive(state: &mut MarketState, ids: &[i32], from_us: u64, sweeps: &mut Vec<u64>) -> u64 {
     let mut at = from_us;
-    for (segment, id) in ids {
-        let bytes = if *segment == IDX_I {
-            ticker(IDX_I, *id, 25_000.0)
-        } else {
-            full(*id, 100.0, 99.5, 500)
-        };
-        state.apply_frame(&decode_frame(&bytes), at, sweeps);
+    for id in ids {
+        state.apply_frame(&decode_frame(&full(*id, 100.0, 99.5, 500)), at, sweeps);
         at += 1_000;
     }
     at
+}
+
+fn a_second_rolls(state: &mut MarketState, at_us: u64, sweeps: &mut Vec<u64>) {
+    state.apply_frame(&decode_frame(&full(999_999, 1.0, 0.5, 10)), at_us, sweeps);
 }
 
 #[test]
@@ -720,20 +696,20 @@ fn a_sweep_completes_only_when_every_instrument_has_updated_once() {
 
     assert_eq!(
         ids.len(),
-        46,
-        "two chains of eleven strikes plus their spots"
+        44,
+        "two chains of eleven strikes, and no spot, since spots come by REST"
     );
 
     let at = drive(&mut built.state, &ids[..ids.len() - 1], 0, &mut sweeps);
     assert!(
         sweeps.is_empty(),
-        "forty-five of forty-six is not a swept universe"
+        "forty-three of forty-four is not a swept universe"
     );
-    assert_eq!(built.state.coverage().sweep_seen, 45);
+    assert_eq!(built.state.coverage().sweep_seen, 43);
 
     let last = ids[ids.len() - 1];
     built.state.apply_frame(
-        &decode_frame(&full(last.1, 100.0, 99.5, 500)),
+        &decode_frame(&full(last, 100.0, 99.5, 500)),
         at,
         &mut sweeps,
     );
@@ -841,11 +817,7 @@ fn the_oldest_activity_is_the_worst_in_the_whole_universe() {
     assert_eq!(activity.tracked, ids.len());
 
     drive(&mut built.state, &ids, 1_000_000, &mut sweeps);
-    built.state.apply_frame(
-        &decode_frame(&ticker(IDX_I, 13, 25_000.0)),
-        3_000_000,
-        &mut sweeps,
-    );
+    a_second_rolls(&mut built.state, 3_000_000, &mut sweeps);
 
     let activity = built.state.coverage().activity;
     assert_eq!(activity.missing, 0, "every instrument has spoken once");
@@ -870,11 +842,7 @@ fn an_instrument_that_never_speaks_is_counted_rather_than_hidden() {
         1_000_000,
         &mut sweeps,
     );
-    built.state.apply_frame(
-        &decode_frame(&ticker(IDX_I, 13, 25_000.0)),
-        4_000_000,
-        &mut sweeps,
-    );
+    a_second_rolls(&mut built.state, 4_000_000, &mut sweeps);
 
     let activity = built.state.coverage().activity;
     assert_eq!(
@@ -893,11 +861,7 @@ fn a_reconnect_makes_every_instrument_unheard_from_again() {
     let mut sweeps = Vec::new();
 
     drive(&mut built.state, &ids, 1_000_000, &mut sweeps);
-    built.state.apply_frame(
-        &decode_frame(&ticker(IDX_I, 13, 25_000.0)),
-        3_000_000,
-        &mut sweeps,
-    );
+    a_second_rolls(&mut built.state, 3_000_000, &mut sweeps);
     assert_eq!(built.state.coverage().activity.missing, 0);
 
     built.state.begin_generation();
@@ -909,7 +873,6 @@ fn a_reconnect_makes_every_instrument_unheard_from_again() {
     );
     assert_eq!(coverage.activity.missing, ids.len());
     assert_eq!(coverage.books.oldest_at_us, None);
-    assert_eq!(coverage.spot_quotes.oldest_at_us, None);
 }
 
 #[test]
@@ -942,15 +905,10 @@ fn a_supplemental_packet_is_activity_and_not_book_freshness() {
         "it carries no book, so executable depth is still as old as the full packet that did"
     );
     assert_eq!(
-        coverage.activity.tracked, 24,
-        "two spots and twenty-two legs"
+        coverage.activity.tracked, 22,
+        "twenty-two legs and no spot, whose age the REST store keeps"
     );
     assert_eq!(coverage.books.tracked, 22, "only option legs have a book");
-    assert_eq!(coverage.spot_quotes.tracked, 2);
-    assert_eq!(
-        coverage.spot_quotes.missing, 2,
-        "a REST seed is not a feed quote, so neither spot has quoted in this generation"
-    );
 }
 
 #[test]
@@ -961,12 +919,8 @@ fn the_scan_reflects_the_frame_that_triggered_it() {
     let mut sweeps = Vec::new();
 
     let mut batch = Vec::new();
-    for (segment, id) in &ids {
-        if *segment == IDX_I {
-            batch.extend_from_slice(&ticker(IDX_I, *id, 25_000.0));
-        } else {
-            batch.extend_from_slice(&full(*id, 100.0, 99.5, 500));
-        }
+    for id in &ids {
+        batch.extend_from_slice(&full(*id, 100.0, 99.5, 500));
     }
     built
         .state

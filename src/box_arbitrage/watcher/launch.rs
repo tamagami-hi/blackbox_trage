@@ -21,6 +21,7 @@ use crate::control::profiles::MarginSettings;
 use crate::dhan::depth_slots::Capacity;
 use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::dhan::pacing::Pacer;
+use crate::dhan::spot_calls::{self, SpotCall};
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::server::engine::ExecutionChannels;
 use crate::server::state::{EngineState, EventKind, now_millis};
@@ -105,12 +106,32 @@ fn select_on_a_timer(
     let observer = parts.state.clone();
     let task = tokio::spawn(selection::run(
         parts.snapshots.clone(),
+        parts.state.spot_desk().subscribe(),
         Selector::new(Some(band)),
         every,
         published,
         move |summary, micros| observer.selector_ran(summary, micros),
     ));
     (task, selections)
+}
+
+fn call_for_spots(parts: &Launch<'_>, every: Duration) -> JoinHandle<()> {
+    let desk = parts.state.spot_desk();
+    desk.every(every);
+    let observer = parts.state.clone();
+    parts.background.spawn(spot_calls::run(
+        SpotCall {
+            client_id: parts.client_id.to_owned(),
+            access_token: parts.access_token.to_owned(),
+            pacer: parts.pacer.clone(),
+            desk,
+        },
+        every,
+        move |detail| {
+            eprintln!("{detail}");
+            observer.note(EventKind::Problem, detail);
+        },
+    ))
 }
 
 fn rotate_margin(
@@ -189,8 +210,9 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
     let sockets = parts.depth_sockets.clone();
     let arm = config.authorising_arm();
     let heartbeat = config.heartbeat;
-    let (selecting, selections) =
-        select_on_a_timer(parts, config.band, Duration::from_millis(refresh_ms));
+    let every = Duration::from_millis(refresh_ms);
+    let (selecting, selections) = select_on_a_timer(parts, config.band, every);
+    let spotting = call_for_spots(parts, every);
     let rotating = rotate_margin(parts, &config, &profile.margin, selections.clone());
     let (reading, funds) = read_funds(parts);
     let since_ms = state.budget_since_ms().await.unwrap_or(i64::MIN);
@@ -247,7 +269,7 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
         },
     ));
     Some(Running {
-        tasks: vec![selecting, rotating, watching, reading],
+        tasks: vec![selecting, spotting, rotating, watching, reading],
     })
 }
 

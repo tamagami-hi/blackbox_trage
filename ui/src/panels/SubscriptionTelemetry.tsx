@@ -4,14 +4,12 @@ import { Pill } from "../components/Pill";
 import { formatInteger } from "../components/Value";
 import { useEngine } from "../stores/engine";
 
-const EXPECTED_SPOT = 215;
-
 export function loadedTone(
   spot: number,
   selected: number,
   planned: number,
 ): { tone: "good" | "warn" | "off"; label: string } {
-  if (spot >= EXPECTED_SPOT && planned > 0 && selected >= planned) {
+  if (spot > 0 && planned > 0 && selected >= planned) {
     return { tone: "good", label: "full" };
   }
   if (spot > 0 || selected > 0) {
@@ -33,7 +31,7 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
       >
         <Facts
           rows={[
-            ["spot / equity", <span className="value waiting">—</span>],
+            ["spots by REST", <span className="value waiting">—</span>],
             ["ATM ±5 band", <span className="value waiting">—</span>],
             ["to subscribe", <span className="value waiting">—</span>],
             ["connections", <span className="value waiting">—</span>],
@@ -55,10 +53,10 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
   );
   const ready = catalog.planned_total > 0;
   const overCapacity = ready && catalog.planned_total > catalog.per_connection;
+  const spots = feed?.market_data.spot_quotes ?? null;
   const market = feed?.market_data ?? {
     generation: 0,
     messages_sent: 0,
-    spots_live: 0,
     contracts_live: 0,
     depth_live: 0,
     updated_last_second: 0,
@@ -80,10 +78,7 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
     >
       <Facts
         rows={[
-          [
-            "spot / equity",
-            `${formatInteger(catalog.spot_instruments)} of ${formatInteger(EXPECTED_SPOT)}`,
-          ],
+          ["spots by REST", formatInteger(catalog.spot_instruments)],
           [
             "ATM ±5 band",
             catalog.band_subscribed > 0
@@ -135,8 +130,10 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
                 )} messages`,
           ],
           [
-            "spots quoting",
-            `${formatInteger(market.spots_live)} of ${formatInteger(catalog.spot_instruments)}`,
+            "spots priced by REST",
+            spots === null
+              ? "—"
+              : `${formatInteger(spots.tracked - spots.missing)} of ${formatInteger(spots.tracked)}`,
           ],
           [
             "legs quoting",

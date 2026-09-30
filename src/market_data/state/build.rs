@@ -5,11 +5,10 @@ use super::{MarketState, Retained, Sweep};
 use crate::box_arbitrage::universe::band::Ladder;
 use crate::dhan::instruments::master::{ChainKind, OptionContract, OptionType, UnderlyingKey};
 use crate::dhan::instruments::spot::SpotInstrument;
-use crate::market_data::contract::{
-    ContractState, ContractTerms, SpotState, StrikePair, UnderlyingState,
-};
+use crate::market_data::contract::{ContractState, ContractTerms, StrikePair, UnderlyingState};
 use crate::market_data::coverage::{Coverage, SecondTally, UniverseReport};
 use crate::market_data::routing::{Location, Route, wire_id};
+use crate::market_data::spots::SpotKey;
 
 impl MarketState {
     pub(crate) fn build(
@@ -24,7 +23,7 @@ impl MarketState {
             underlyings: Vec::with_capacity(spots.len()),
             retained: Vec::new(),
             ladder_contracts: 0,
-            routes: HashMap::with_capacity(spots.len() * (full * 2 + 1)),
+            routes: HashMap::with_capacity(spots.len() * full * 2),
             generation: 0,
             universe_version: 1,
             sequence: 0,
@@ -32,10 +31,7 @@ impl MarketState {
             newest_update_us: None,
             dirty_contracts: Vec::new(),
             contract_marked: Vec::new(),
-            dirty_spots: Vec::new(),
-            spot_marked: Vec::new(),
             contract_changed: Vec::new(),
-            spot_changed: Vec::new(),
             coverage: Coverage::default(),
             tally: SecondTally::default(),
             sweep: Sweep::default(),
@@ -58,10 +54,8 @@ impl MarketState {
             let at = state.underlyings.len();
 
             let mut strikes = Vec::new();
-            let mut atm = None;
             if let (Some(ladder), Some(spot)) = (ladder, priced) {
                 report.priced += 1;
-                atm = ladder.atm(spot);
                 let selected = ladder.band(spot, per_side);
                 if selected.len() < full {
                     report.short.push((key.clone(), selected.len()));
@@ -117,14 +111,6 @@ impl MarketState {
 
             let strike_count = strikes.len();
             report.legs += strike_count * 2;
-            state.register(
-                Route {
-                    segment: instrument.segment,
-                    security_id: spot_id,
-                },
-                Location::Spot { underlying: at },
-                &mut report,
-            );
             state.underlyings.push(UnderlyingState {
                 key: key.clone(),
                 symbol: Arc::from(key.symbol.as_str()),
@@ -133,9 +119,11 @@ impl MarketState {
                 kind: ladder.map_or(ChainKind::Index, |ladder| ladder.kind),
                 lot_size: ladder.map_or(0, |ladder| ladder.lot_size),
                 strike_step_units: ladder.map_or(0, |ladder| ladder.step_units),
-                subscribed_atm_units: atm,
                 contract_base,
-                spot: SpotState::seeded(instrument, spot_id, priced),
+                spot: SpotKey {
+                    segment: instrument.segment,
+                    security_id: spot_id,
+                },
                 strikes,
             });
             contract_base += strike_count * 2;
@@ -146,11 +134,8 @@ impl MarketState {
         contract_base += state.retained.len();
         state.total_contracts = contract_base;
         state.contract_marked = vec![false; contract_base];
-        state.spot_marked = vec![false; state.underlyings.len()];
         state.dirty_contracts = Vec::with_capacity(contract_base);
-        state.dirty_spots = Vec::with_capacity(state.underlyings.len());
         state.contract_changed = vec![0; contract_base];
-        state.spot_changed = vec![0; state.underlyings.len()];
 
         (state, report)
     }

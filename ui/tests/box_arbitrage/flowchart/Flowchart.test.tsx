@@ -61,7 +61,7 @@ describe("the pipeline flowchart", () => {
 
 describe("the flowchart rail labels", () => {
   it("names a REST poll for spots, never a WebSocket connection", () => {
-    expect(pollLabel(catalog())).toBe("REST poll · 215 spots · one call");
+    expect(pollLabel(catalog())).toBe("REST · 215 spots · ride the quotes");
     expect(
       pollLabel(catalog()),
       "spot prices come from one REST call now, so the label must not claim a socket",
@@ -81,6 +81,6 @@ describe("the flowchart rail labels", () => {
       "one WS conn · awaiting the band",
     );
     expect(subscribeLabel(null)).toBe("one WS conn · awaiting the band");
-    expect(pollLabel(null)).toBe("REST poll · one call");
+    expect(pollLabel(null)).toBe("REST · spots ride the quotes");
   });
 });

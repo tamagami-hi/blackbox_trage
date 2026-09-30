@@ -15,9 +15,9 @@ pub(crate) fn report_catalog(catalog: &Catalog) {
     );
 
     println!(
-        "  spot           {:>6} instruments  {:>3} messages   ({} index, {} equity)",
+        "  spot by REST   {:>6} instruments                  ({} index, {} equity; none on \
+         the feed)",
         catalog.spot.len(),
-        catalog.spot.message_count(),
         report.spot_index,
         report.spot_equity
     );
