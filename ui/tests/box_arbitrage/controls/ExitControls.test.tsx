@@ -39,4 +39,17 @@ describe("the exit's depth cover (EXT-7)", () => {
     await userEvent.tab();
     expect(useProfile.getState().draft?.exits?.exit_depth_cover).toBeNull();
   });
+
+  it("takes a cover past ten to test against the market, with no console ceiling", async () => {
+    withCover(2);
+    render(<ExitControls />);
+    const field = screen.getByLabelText("exit depth cover");
+
+    await userEvent.clear(field);
+    await userEvent.type(field, "25");
+    await userEvent.tab();
+
+    expect(useProfile.getState().draft?.exits?.exit_depth_cover).toBe(25);
+    expect(field).not.toHaveAttribute("aria-invalid", "true");
+  });
 });

@@ -173,3 +173,34 @@ fn a_contract_with_no_live_twenty_level_book_is_not_compared() {
     let agreement = contracts(&quoted(&[(7, depth)]), &Held::new(), &Held::new(), AT_MS);
     assert!(agreement.is_empty());
 }
+
+#[test]
+fn an_exit_walks_only_a_twenty_level_book_whose_first_five_levels_agree_with_the_quote() {
+    let depth = entry_book()[0].depth;
+    let quoted = [depth; BOX_LEGS];
+    let ids = [11, 12, 13, 14];
+    let agreeing = |revision| DeepQuote {
+        revision,
+        ..book_of(0, 11, &depth, 0)
+    };
+    let dearer = book_of(0, 12, &depth, 100_000);
+    let at_send: Held = [(11, agreeing(1)), (12, book_of(0, 12, &depth, 0))].into();
+    let at_answer: Held = [(11, agreeing(2)), (12, dearer), (13, dearer)].into();
+
+    let deeper = deeper(&quoted, ids, (&at_send, &at_answer));
+
+    assert_eq!(
+        deeper[0].map(|book| book.revision),
+        Some(2),
+        "the book at the answer first"
+    );
+    assert!(
+        deeper[1].is_some(),
+        "the book at send when the answer's disagrees"
+    );
+    assert!(
+        deeper[2].is_none(),
+        "a book a rupee dearer at the ask is never walked"
+    );
+    assert!(deeper[3].is_none(), "no live book, the five levels only");
+}

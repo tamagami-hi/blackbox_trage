@@ -26,6 +26,7 @@ struct Scripted {
     spots_answer: Option<Books>,
     measure_pause_ms: u64,
     pacer: Option<crate::dhan::pacing::Pacer>,
+    snapshot: Option<Arc<crate::market_data::snapshot::EvaluationSnapshot>>,
 }
 
 impl Measure for Scripted {
@@ -48,7 +49,11 @@ impl Measure for Scripted {
     }
 }
 
-impl Compare for Scripted {}
+impl Compare for Scripted {
+    fn latest(&self) -> Option<Arc<crate::market_data::snapshot::EvaluationSnapshot>> {
+        self.snapshot.clone()
+    }
+}
 
 impl Quote for Scripted {
     fn quote_many<'call>(
@@ -685,5 +690,90 @@ fn the_alert_says_the_spots_stopped_riding_and_who_carries_them_now() {
             && text.contains("the selector's own spot call carries them each interval instead")
             && text.contains("the day's reset lets them ride again"),
         "{text}"
+    );
+}
+
+#[tokio::test]
+async fn an_unwind_too_big_for_dhans_five_levels_walks_the_agreeing_twenty_level_book() {
+    use crate::box_arbitrage::execution::orders::{UnwindLeg, UnwindOrder};
+    use crate::box_arbitrage::strategy::box_math::Role;
+    use crate::dhan::feed_packets::{DEPTH_LEVELS, DepthSide};
+    let depth = entry_book()[1].depth;
+    let selling = UnwindLeg {
+        role: Role::UpperCall,
+        side: Side::Sell,
+        security_id: 57_100,
+        quantity_units: 150,
+        limit: None,
+        reference_turnover: Money::ZERO,
+        depth,
+        tick_units: 5_000,
+    };
+    let idle = |security_id| UnwindLeg {
+        security_id,
+        quantity_units: 0,
+        ..selling
+    };
+    let unwind = Command::Unwind(Box::new(UnwindOrder {
+        intent: Arc::from("2026-09-30-000001"),
+        legs: [idle(57_101), selling, idle(57_102), idle(57_103)],
+        reference_credit: Money::ZERO,
+        card: crate::common::fees::DHAN_NSE_OPTIONS,
+    }));
+    let quotes = Books::Read(crate::dhan::quotes::Quotes {
+        read: [57_100, 57_101, 57_102, 57_103]
+            .map(|id| (id, depth))
+            .into_iter()
+            .collect(),
+        ..crate::dhan::quotes::Quotes::default()
+    });
+    let rupee = crate::common::money::PRICE_UNITS_PER_RUPEE as i64;
+    let bids = std::array::from_fn(|level| match level.checked_sub(DEPTH_LEVELS) {
+        None => depth[level].bid,
+        Some(_) => DepthSide {
+            price_units: Some(98 * rupee),
+            quantity: 60,
+            orders: 1,
+        },
+    });
+    let mut snapshot = crate::box_arbitrage::watcher::support::snapshot_with(
+        5,
+        500,
+        &crate::box_arbitrage::watcher::support::box_ladder,
+    );
+    snapshot.deep = vec![crate::market_data::deep::DeepQuote {
+        at: 0,
+        security_id: 57_100,
+        bids,
+        asks: std::array::from_fn(|level| {
+            depth
+                .get(level)
+                .map_or_else(DepthSide::default, |five| five.ask)
+        }),
+        live: true,
+        revision: 1,
+        age_us: Some(0),
+    }];
+    let stage = Arc::new(Scripted {
+        books: Some(quotes),
+        snapshot: Some(Arc::new(snapshot)),
+        ..Scripted::default()
+    });
+
+    let seen = through(stage, vec![(1, unwind)]).await;
+
+    let [
+        Ticketed {
+            command: Command::Unwind(order),
+            ..
+        },
+    ] = seen.as_slice()
+    else {
+        panic!("the unwind is forwarded: {seen:?}");
+    };
+    assert_eq!(
+        order.legs[1].limit.map(crate::common::money::Price::units),
+        Some(98 * rupee),
+        "150 units walk past the five levels' 100 onto the twenty's 98 bid"
     );
 }

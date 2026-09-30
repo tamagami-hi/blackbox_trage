@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use tokio::sync::mpsc;
 
-use super::agreement::{self, Compare, Verdict};
+use super::agreement::{self, Compare, Held, Verdict};
 use super::confirm::{confirm_entry, confirm_unwind, refused_exit, unread_exit};
 use super::exact::{Books, Exact, Measure, Note, Quote, Quoted, settle, unquoted_note};
 use super::retry::confirm_retry;
@@ -120,7 +120,12 @@ enum Staged {
     Measuring(Box<EntryOrder>),
 }
 
-fn confirm_one(queued: Command, books: &Books, report: &impl Fn(Note)) -> Staged {
+fn confirm_one(
+    queued: Command,
+    books: &Books,
+    held: (&Held, &Held),
+    report: &impl Fn(Note),
+) -> Staged {
     let Some(ids) = quote_ids(&queued) else {
         return Staged::Ready(queued);
     };
@@ -187,7 +192,10 @@ fn confirm_one(queued: Command, books: &Books, report: &impl Fn(Note)) -> Staged
         },
         Command::Unwind(order) => match quoted {
             Quoted::Depths(read) => {
-                Staged::Ready(Command::Unwind(Box::new(confirm_unwind(*order, &read))))
+                let deeper = agreement::deeper(&read, ids, held);
+                Staged::Ready(Command::Unwind(Box::new(confirm_unwind(
+                    *order, &read, &deeper,
+                ))))
             }
             unread => {
                 if let Some((detail, until_ms)) = unread.unread() {
@@ -203,7 +211,10 @@ fn confirm_one(queued: Command, books: &Books, report: &impl Fn(Note)) -> Staged
         Command::Exit(order) => {
             let confirmed = match quoted.unread() {
                 None => match quoted {
-                    Quoted::Depths(read) => super::confirm::confirm_exit(*order, &read),
+                    Quoted::Depths(read) => {
+                        let deeper = agreement::deeper(&read, ids, held);
+                        super::confirm::confirm_exit(*order, &read, &deeper)
+                    }
                     _ => Err(refused_exit(&order, None, "Dhan's quote could not be read")),
                 },
                 Some((detail, until_ms)) if order.basis.forced != Forced::No => {
@@ -367,7 +378,7 @@ pub(crate) async fn forward(
             .map(|(queued, verdict)| {
                 let read = quote_ids(&queued.command)
                     .is_some_and(|ids| matches!(books_for(&books, ids), Quoted::Depths(_)));
-                let staged = confirm_one(queued.command, &books, &report);
+                let staged = confirm_one(queued.command, &books, (&at_send, &at_answer), &report);
                 if read {
                     agreed.entry(verdict, matches!(staged, Staged::Measuring(_)));
                 }

@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use super::cover::Deeper;
 use super::exact::Books;
 use crate::box_arbitrage::execution::orders::{Command, EntryOrder, Pricing};
 use crate::box_arbitrage::strategy::box_math::{BOX_LEGS, Role};
@@ -78,6 +79,20 @@ fn five_agree(depth: &Depth, book: &DeepQuote) -> bool {
         let (deep_bid, deep_ask) = (book.bids[level], book.asks[level]);
         (bid.price_units, bid.quantity) == (deep_bid.price_units, deep_bid.quantity)
             && (ask.price_units, ask.quantity) == (deep_ask.price_units, deep_ask.quantity)
+    })
+}
+
+pub(crate) fn deeper(
+    quoted: &[Depth; BOX_LEGS],
+    ids: [i32; BOX_LEGS],
+    (at_send, at_answer): (&Held, &Held),
+) -> Deeper {
+    std::array::from_fn(|at| {
+        [at_answer.get(&ids[at]), at_send.get(&ids[at])]
+            .into_iter()
+            .flatten()
+            .find(|book| five_agree(&quoted[at], book))
+            .copied()
     })
 }
 
