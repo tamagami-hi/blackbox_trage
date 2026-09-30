@@ -2,7 +2,7 @@ import { NumberField, Toggle } from "../../components/Field";
 import { Group } from "../../components/Panel";
 import { formatInteger } from "../../components/Value";
 import { useEngine } from "../../stores/engine";
-import type { RealTimeView, WatcherSettings } from "../../types/api";
+import type { AtQuoteView, RealTimeView, WatcherSettings } from "../../types/api";
 
 const MAX_NEAR_PERCENT = 99;
 const MAX_NEAR_LINGER_MS = 300_000;
@@ -51,6 +51,26 @@ function DepthRealTimeMetric() {
   );
 }
 
+export function atQuoteLine(quote: AtQuoteView): string {
+  if (quote.compared === 0 && quote.touch_agreed_percent === null) {
+    return "at Dhan's quote: no quote call has covered a 20-level book yet";
+  }
+  return `at Dhan's quote: touch agreed on ${quote.touch_agreed_percent ?? "0.0"}% of ${formatInteger(
+    quote.compared,
+  )} contracts compared; 20-level passed, quote refused: ${formatInteger(
+    quote.deep_passed_quote_refused,
+  )}`;
+}
+
+function DepthQuoteMetric() {
+  const quote = useEngine((store) => store.snapshot?.feed.depth.at_quote ?? null);
+  return (
+    <p className="muted" aria-label="depth quote agreement metric">
+      {quote === null ? "at Dhan's quote: waiting for the engine" : atQuoteLine(quote)}
+    </p>
+  );
+}
+
 export function DepthWatchGroup({
   watcher,
   setWatcher,
@@ -95,6 +115,7 @@ export function DepthWatchGroup({
         onChange={(near_linger_ms) => setWatcher({ near_linger_ms })}
       />
       <DepthStageMetric />
+      <DepthQuoteMetric />
     </Group>
   );
 }

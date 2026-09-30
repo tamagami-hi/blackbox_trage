@@ -5,7 +5,7 @@ use serde::Serialize;
 use tokio::sync::watch;
 
 use super::depth_cells::{DepthFrame, DepthLatencyView};
-use super::trust::RealTimeView;
+use super::trust::{AtQuoteView, RealTimeView};
 use super::views::FeedView;
 use super::{EngineState, EventKind, FEED_SILENCE_LIMIT_MS, now_millis};
 use crate::dhan::depth_slots::{
@@ -53,6 +53,7 @@ pub(crate) struct DepthFeedView {
     pub(crate) last_recovery_ms: Option<i64>,
     pub(crate) latency: DepthLatencyView,
     pub(crate) real_time: RealTimeView,
+    pub(crate) at_quote: AtQuoteView,
     pub(crate) connections: Vec<DepthConnectionView>,
 }
 
@@ -79,6 +80,7 @@ impl Default for DepthFeedView {
             last_recovery_ms: None,
             latency: DepthLatencyView::default(),
             real_time: RealTimeView::default(),
+            at_quote: AtQuoteView::default(),
             connections: vec![DepthConnectionView::default(); MAX_DEPTH_CONNECTIONS],
         }
     }
@@ -224,6 +226,7 @@ impl EngineState {
             .wire
             .touches
             .view(second, self.wire.feed.coverage().deep_compared);
+        depth.at_quote = self.wire.agreement.view();
     }
 }
 

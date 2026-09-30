@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use tokio::sync::watch;
 
 use super::depth_cells::DepthCells;
-use super::trust::TouchCells;
+use super::trust::{AgreementCells, TouchCells};
 use super::watcher_pass::WatcherReport;
 use crate::box_arbitrage::execution::executioner::ExecutionReport;
 use crate::box_arbitrage::strategy::selector::SelectorSummary;
@@ -208,6 +208,7 @@ pub(crate) struct Wire {
     pub(crate) feed: FeedCells,
     pub(crate) depth: DepthCells,
     pub(crate) touches: TouchCells,
+    pub(crate) agreement: AgreementCells,
     pub(crate) latency: Latency,
     pub(crate) orders: OrderSecond,
     pub(crate) watcher: watch::Sender<Arc<WatcherReport>>,
@@ -227,6 +228,7 @@ impl Default for Wire {
             feed: FeedCells::default(),
             depth: DepthCells::default(),
             touches: TouchCells::default(),
+            agreement: AgreementCells::default(),
             latency: Latency::default(),
             orders: OrderSecond::default(),
             watcher: watch::Sender::new(Arc::new(WatcherReport::Idle)),

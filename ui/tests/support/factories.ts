@@ -34,6 +34,7 @@ import type {
 import { feed, metrics } from "./feed";
 
 export {
+  atQuote,
   depthConnection,
   depthFeed,
   feed,

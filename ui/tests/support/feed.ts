@@ -1,4 +1,5 @@
 import type {
+  AtQuoteView,
   DepthConnectionView,
   DepthFeedView,
   FeedView,
@@ -12,6 +13,22 @@ import type {
 
 export function spread(overrides: Partial<Spread> = {}): Spread {
   return { p50: null, p99: null, worst: null, samples: 0, ...overrides };
+}
+
+export function atQuote(overrides: Partial<AtQuoteView> = {}): AtQuoteView {
+  return {
+    compared: 0,
+    touch_agreed: 0,
+    touch_agreed_percent: null,
+    five_agreed: 0,
+    both_passed: 0,
+    both_refused: 0,
+    deep_passed_quote_refused: 0,
+    deep_refused_quote_passed: 0,
+    not_comparable: 0,
+    last_disagreement: null,
+    ...overrides,
+  };
 }
 
 export function realTime(overrides: Partial<RealTimeView> = {}): RealTimeView {
@@ -113,6 +130,7 @@ export function depthFeed(overrides: Partial<DepthFeedView> = {}): DepthFeedView
       apply: spread(),
     },
     real_time: realTime(),
+    at_quote: atQuote(),
     connections: [0, 1, 2, 3].map(() => depthConnection()),
     ...overrides,
   };

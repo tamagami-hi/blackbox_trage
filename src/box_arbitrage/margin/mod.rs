@@ -1,4 +1,5 @@
 pub(crate) mod admission;
+pub(crate) mod agreement;
 pub(crate) mod batch;
 pub(crate) mod budget;
 pub(crate) mod confirm;

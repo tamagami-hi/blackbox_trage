@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use tokio::sync::mpsc;
 
+use super::agreement::{self, Compare, Verdict};
 use super::confirm::{confirm_entry, confirm_unwind, refused_exit, unread_exit};
 use super::exact::{Books, Exact, Measure, Note, Quote, Quoted, settle, unquoted_note};
 use super::retry::confirm_retry;
@@ -322,7 +323,7 @@ async fn quoted(
 pub(crate) async fn forward(
     mut inbound: mpsc::Receiver<Ticketed>,
     outbound: mpsc::Sender<Ticketed>,
-    stage: &(impl Measure + Quote),
+    stage: &(impl Measure + Quote + Compare),
     desk: &SpotDesk,
     report: impl Fn(Note),
 ) {
@@ -342,16 +343,40 @@ pub(crate) async fn forward(
         );
         carried = over;
         let ids = gathered.ids();
+        let sent = (!ids.is_empty()).then(|| stage.latest()).flatten();
+        let verdicts: Vec<Verdict> = gathered
+            .waiting
+            .iter()
+            .map(|queued| agreement::verdict(&queued.command, sent.as_deref()))
+            .collect();
+        let at_send = agreement::held(sent.as_deref(), &ids);
+        drop(sent);
         let books = if ids.is_empty() {
             Books::Read(crate::dhan::quotes::Quotes::default())
         } else {
             quoted(stage, (&ids, gathered.spots), desk, &report).await
         };
+        let answered = (!ids.is_empty()).then(|| stage.latest()).flatten();
+        let at_answer = agreement::held(answered.as_deref(), &ids);
+        drop(answered);
+        let mut agreed = agreement::contracts(&books, &at_send, &at_answer, now_millis());
         let staged: Vec<(u64, Staged)> = gathered
             .waiting
             .into_iter()
-            .map(|queued| (queued.ticket, confirm_one(queued.command, &books, &report)))
+            .zip(verdicts)
+            .map(|(queued, verdict)| {
+                let read = quote_ids(&queued.command)
+                    .is_some_and(|ids| matches!(books_for(&books, ids), Quoted::Depths(_)));
+                let staged = confirm_one(queued.command, &books, &report);
+                if read {
+                    agreed.entry(verdict, matches!(staged, Staged::Measuring(_)));
+                }
+                (queued.ticket, staged)
+            })
             .collect();
+        if !agreed.is_empty() {
+            stage.compared(&agreed);
+        }
         for queued in measured(staged, stage, &report).await {
             if outbound.send(queued).await.is_err() {
                 return;

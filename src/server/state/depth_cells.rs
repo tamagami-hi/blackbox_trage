@@ -184,6 +184,14 @@ impl DepthCells {
         *self.followed.lock().unwrap_or_else(PoisonError::into_inner) = Some((snapshots, since));
     }
 
+    pub(crate) fn latest(&self) -> Option<Arc<EvaluationSnapshot>> {
+        self.followed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .map(|(snapshots, _)| Arc::clone(&snapshots.borrow()))
+    }
+
     pub(crate) fn books(&self) -> Books {
         let followed = self.followed.lock().unwrap_or_else(PoisonError::into_inner);
         let Some((snapshots, since)) = &*followed else {

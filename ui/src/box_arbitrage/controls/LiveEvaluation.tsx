@@ -7,6 +7,7 @@ import type { ExitSignalView, ProposalView, WatcherView } from "../../types/api"
 import { largestFirst } from "../telemetry/newest";
 import { paiseOf } from "../panels/BudgetLedger";
 import { ScrollTable } from "../../components/ScrollTable";
+import { QuoteAgreement } from "./QuoteAgreement";
 
 const RUN_TONE = {
   running: "good",
@@ -244,6 +245,7 @@ function Exits({ rows }: { rows: ExitSignalView[] }) {
 
 export const LiveEvaluation = memo(function LiveEvaluation() {
   const watcher = useEngine((store) => store.snapshot?.watcher ?? null);
+  const quote = useEngine((store) => store.snapshot?.feed.depth.at_quote ?? null);
   const activeRevision = useEngine(
     (store) => store.snapshot?.profiles_view?.active_revision ?? null,
   );
@@ -311,6 +313,7 @@ export const LiveEvaluation = memo(function LiveEvaluation() {
       <Admission watcher={watcher} />
       <DayClose watcher={watcher} />
       <InFlight watcher={watcher} />
+      <QuoteAgreement quote={quote} />
       <Proposals rows={watcher.proposals_detail} />
       <Exits rows={watcher.exits_detail} />
     </Panel>

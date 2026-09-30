@@ -64,6 +64,28 @@ export interface RealTimeView {
   lead_us: Lead;
 }
 
+export interface DisagreementView {
+  security_id: number;
+  quote_bid: string | null;
+  quote_ask: string | null;
+  deep_bid: string | null;
+  deep_ask: string | null;
+  at_ms: number;
+}
+
+export interface AtQuoteView {
+  compared: number;
+  touch_agreed: number;
+  touch_agreed_percent: string | null;
+  five_agreed: number;
+  both_passed: number;
+  both_refused: number;
+  deep_passed_quote_refused: number;
+  deep_refused_quote_passed: number;
+  not_comparable: number;
+  last_disagreement: DisagreementView | null;
+}
+
 export interface DepthLatencyView {
   first_book: Spread;
   connect: Spread;
@@ -93,6 +115,7 @@ export interface DepthFeedView {
   last_recovery_ms: number | null;
   latency: DepthLatencyView;
   real_time: RealTimeView;
+  at_quote: AtQuoteView;
   connections: DepthConnectionView[];
 }
 

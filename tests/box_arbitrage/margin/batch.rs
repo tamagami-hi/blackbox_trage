@@ -6,6 +6,7 @@ use crate::box_arbitrage::execution::orders::{Because, Command, RetryCheck, Retr
 use crate::box_arbitrage::execution::share::UnconfirmedBox;
 use crate::box_arbitrage::execution::synthetic::entry_book;
 use crate::box_arbitrage::execution::walkthrough::order;
+use crate::box_arbitrage::margin::agreement::Compare;
 use crate::box_arbitrage::margin::exact::{Books, Exact, Measure, Quote};
 use crate::common::depth::Side;
 use crate::common::money::Money;
@@ -46,6 +47,8 @@ impl Measure for Scripted {
         })
     }
 }
+
+impl Compare for Scripted {}
 
 impl Quote for Scripted {
     fn quote_many<'call>(

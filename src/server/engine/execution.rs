@@ -84,12 +84,16 @@ pub(super) async fn ensure_execution(
     let (staged, priced) = tokio::sync::mpsc::channel(COMMAND_CAPACITY);
     let reporting = engine.clone();
     let timing = engine.clone();
+    let following = engine.clone();
+    let agreeing = engine.clone();
     drop(tokio::spawn(exact::run(
         ExactStage {
             client: reqwest::Client::new(),
             pacer: pacer.clone(),
             segment: ExchangeSegment::NseFno,
             timed: Arc::new(move |micros, riding| timing.quote_call_measured(micros, riding)),
+            latest: Arc::new(move || following.latest_snapshot()),
+            agreed: Arc::new(move |agreement| agreeing.agreed(agreement)),
         },
         (queue, staged),
         engine.spot_desk(),

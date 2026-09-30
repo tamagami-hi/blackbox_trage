@@ -3,8 +3,15 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { DepthWatchGroup } from "../../../src/box_arbitrage/controls/DepthWatch";
 import { resetEngine, useEngine } from "../../../src/stores/engine";
-import type { RealTimeView, WatcherSettings } from "../../../src/types/api";
-import { depthFeed, feed, marketData, realTime, snapshot } from "../../support/factories";
+import type { AtQuoteView, RealTimeView, WatcherSettings } from "../../../src/types/api";
+import {
+  atQuote,
+  depthFeed,
+  feed,
+  marketData,
+  realTime,
+  snapshot,
+} from "../../support/factories";
 
 function watcher(change: Partial<WatcherSettings> = {}): WatcherSettings {
   return {
@@ -123,6 +130,41 @@ describe("is the 20-level feed real time (FEED-12, metric 1)", () => {
     render(<DepthWatchGroup watcher={watcher()} setWatcher={vi.fn()} />);
     expect(lineIn("depth real time metric")).toBe(
       "real time: 418 updates a second on 20 levels against the main feed's 390; touches missed 3 by 20 levels, 12 by the main feed; median lead -1.5 ms",
+    );
+  });
+});
+
+function engineQuoted(quote: Partial<AtQuoteView>) {
+  act(() => {
+    useEngine.setState({
+      snapshot: snapshot({ feed: feed({ depth: depthFeed({ at_quote: atQuote(quote) }) }) }),
+    });
+  });
+}
+
+describe("does the 20-level book agree with Dhan's quote (FEED-12, metric 2)", () => {
+  beforeEach(() => {
+    resetEngine();
+  });
+
+  it("says why before any quote call has covered a 20-level book", () => {
+    engineQuoted({});
+    render(<DepthWatchGroup watcher={watcher()} setWatcher={vi.fn()} />);
+    expect(lineIn("depth quote agreement metric")).toBe(
+      "at Dhan's quote: no quote call has covered a 20-level book yet",
+    );
+  });
+
+  it("sits in the 20-level depth group with the touch agreement and the count that matters", () => {
+    engineQuoted({
+      compared: 1_240,
+      touch_agreed: 1_208,
+      touch_agreed_percent: "97.4",
+      deep_passed_quote_refused: 3,
+    });
+    render(<DepthWatchGroup watcher={watcher()} setWatcher={vi.fn()} />);
+    expect(lineIn("depth quote agreement metric")).toBe(
+      "at Dhan's quote: touch agreed on 97.4% of 1,240 contracts compared; 20-level passed, quote refused: 3",
     );
   });
 });
