@@ -187,6 +187,8 @@ So a recovery is roughly a handshake plus 2.5 s, rather than 5 s to 300 s plus a
 
 ## 4. The two metrics
 
+**Built 2026-09-30:** metric 1 `4289141`, metric 2 `0d975a2`, placed as §5 says (handoff §6bj).
+
 Both are counted per session, since the engine started, and reset on a restart. They measure
 data, not trades, so paper and live are counted together.
 

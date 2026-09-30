@@ -234,6 +234,24 @@ Engine report's Feed card carries every figure with the first book, the connect 
 reconnects and the depth sockets open, held for the 40 s window, or given up. Each says why
 while it has no figure.
 
+The second trust metric (FEED-12, metric 2: does the 20-level book agree with Dhan's quote?)
+added `feed.depth.at_quote`, counted since the engine started, at every quote call the pre-trade
+stage makes (entries, retries, exits, unwinds):
+
+- `compared`, the contracts in a quote call that had a live 20-level book at send or at answer;
+  `touch_agreed` (with `touch_agreed_percent`, a decimal string such as "97.4"), those whose
+  quoted best bid and ask equalled the 20-level book's at either moment; `five_agreed`, those
+  whose five quoted levels, prices and quantities, equalled the 20-level book's first five;
+- for entries only, the 20-level verdict at send against the quote's: `both_passed`,
+  `both_refused`, `deep_passed_quote_refused` (the count that matters before trusting the book
+  alone), `deep_refused_quote_passed`, and `not_comparable` without four live books;
+- `last_disagreement`: the contract, both touches as decimal strings (null for an empty side),
+  and when.
+
+Trade Controls' "20-level depth" group shows the summary line, and Live evaluation's group
+"20-level book at Dhan's quote" every figure; each says why before a quote call has covered a
+20-level book.
+
 Money crosses the wire as decimal strings and is added in paise, never as a float.
 
 `BLACKBOX_PUBLISH_INTERVAL_MS` caps how often the stream publishes, defaulting to 250 ms.

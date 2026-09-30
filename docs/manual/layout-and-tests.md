@@ -20,7 +20,8 @@ src/
                   rewind.rs why a partial entry is rewound, the reason its Aborted record names
     margin/       budget, admission, Margin Sense, the exact stage with margin/batch.rs quoting
                   every waiting command in one call, margin/retry.rs judging a retry at Dhan's
-                  quote, the fund-limit rebase
+                  quote, margin/agreement.rs the 20-level book against each quote (FEED-12's
+                  metric 2), the fund-limit rebase
     universe/     which securities box arbitrage watches: the catalog of underlyings and front
                   expiries, the ATM strike ladders, fit.rs the day's band (±5, or ±4 when ±5
                   overflows one connection), the saved subscription list, the loader
@@ -80,7 +81,8 @@ src/
                   state/opportunities.rs the boxes qualifying on the current pass,
                   state/depth.rs the 20-level depth feed's view and state/depth_cells.rs
                   the per-socket atomics, rings and followed snapshot it is built from,
-                  state/trust.rs the two feeds' touch counts, kept since the engine started,
+                  state/trust.rs the two feeds' touch counts and the quote agreement, kept since
+                  the engine started,
                   state/runtime/ the engine flow's nodes (feed_node.rs the Feed card),
                   state/sockets.rs Dhan's five-websocket budget and the session channel;
                   bench/ the credential-free --telemetry-bench

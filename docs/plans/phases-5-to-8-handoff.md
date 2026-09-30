@@ -217,6 +217,39 @@ does not edit `watcher/deep_stage.rs`, `watcher/evaluator.rs`, `margin/rotation.
   1,229 Rust tests, 283 console, 6 sidecar, e2e 23 of 23. **Only a live session can say** how long
   a real cover takes and how often Dhan answers a batch of 16 with a 429.
 
+## 6bj. Step 4, FEED-12: the two trust metrics, built, 2026-09-30
+
+**Metric 1 by the build agent** (`4289141`); **metric 2 begun by the build agent and finished by the
+planning agent** (`0d975a2`) after the build agent's credits ran out mid-step. Step 4 is built.
+
+- **Metric 1, is the 20-level feed real time?** `market_data/state/touches.rs` keeps each feed's
+  last 16 touches a side (a change of best bid or ask price) for every contract whose two books are
+  live, on the main feed's clock. A touch matches the other feed's newest unmatched one at its
+  price and never reaches past a match; one that leaves the window unmatched was missed by the
+  other feed. The frame loop drains the counts into `state/trust.rs` after each frame and each
+  depth apply. Only contracts flagged live on both feeds (`Vec<bool>`) reach the matcher.
+- **Metric 2, does it agree with Dhan's quote?** `margin/agreement.rs` copies the live 20-level
+  books for a quote call's contracts at send and at answer, so no snapshot is held across the round
+  trip, and counts touch and five-level agreement per contract and the four entry verdicts (the
+  same `deep_check`, read-only) plus "not comparable". The pre-trade stage reads the snapshot
+  through the depth cells' own mutex, never the console's lock.
+- **Where:** each summary line in Trade Controls' "20-level depth" group; metric 1 in full on the
+  Engine report's Feed card (`runtime/feed_node.rs`), metric 2 in Live evaluation's group
+  "20-level book at Dhan's quote" (`controls/QuoteAgreement.tsx`). Each says why before a figure.
+- **Guards watched failing.** Metric 1: a skipped touch never counted (`left: 0 right: 1`); the
+  lead's sign dropped (`left: [3000, 500] right: [-3000, 500]`); matching past a match (`left:
+  [1000, 9999000] right: [1000]`, re-run by the planning agent); comparison begun without the main
+  book (`left: 1 right: 0`); the line out of its group (4 console tests); the say-why lines removed
+  (2). Metric 2: a verdict arm swapped (`left: (1, 1, 0, 3, 1)`); the answer moment dropped
+  (`left: (1, 0)`); the line out of its group (2 console tests).
+- **Found on the way:** the walkthrough entry fixture nets ₹1,190.21 at its own quote, under its
+  ₹1,200 gate, which nothing had re-checked; the agreement tests set its gate to ₹1,000. The
+  runtime niceness test failed once in a loaded full run and passed on every rerun; it is flaky,
+  not broken, and has a task of its own.
+- 1,244 Rust tests, 291 console, 6 sidecar, e2e 23 of 23 at `0d975a2`. **Only a live session can
+  say** the leads and misses between the feeds, the agreement rate, and how often "20-level
+  passed, quote refused" happens. Row 92 asks how an entry the touch arm authorised is walked.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
