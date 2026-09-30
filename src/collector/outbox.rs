@@ -64,7 +64,26 @@ pub(crate) fn write_cursor(cursor: Cursor, day: &str, seq: u64) -> Result<()> {
         .with_context(|| format!("cannot move the cursor into {}", path.display()))
 }
 
-use crate::common::money::format_units as rupees;
+use crate::common::money::{Money, format_inr, format_units};
+
+fn rupees(units: i128) -> String {
+    format_inr(Money::from_units(units))
+}
+
+fn strike(units: i64) -> String {
+    let price = format_units(i128::from(units));
+    price
+        .strip_suffix(".00")
+        .map_or_else(|| price.clone(), str::to_owned)
+}
+
+fn legs(units: &[u32]) -> String {
+    units
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
 
 fn subject(book: &Book, intent: &str) -> String {
     book.get(intent).map_or_else(
@@ -72,14 +91,14 @@ fn subject(book: &Book, intent: &str) -> String {
         |held| {
             let entry = &held.entry;
             format!(
-                "{} box {} {}/{} {} x {}",
+                "{} box {} {}/{} {} × {}",
                 match entry.mode {
                     Mode::Live => "LIVE",
                     Mode::Paper => "paper",
                 },
                 entry.symbol,
-                rupees(i128::from(entry.lower_strike_units)),
-                rupees(i128::from(entry.upper_strike_units)),
+                strike(entry.lower_strike_units),
+                strike(entry.upper_strike_units),
                 entry.direction.label(),
                 entry.quantity_units
             )
@@ -119,7 +138,7 @@ fn outcome(subject: &str, event: &Event) -> Option<Message> {
                 .next("the residual is unwound, or waits for an unwind request on Trade Telemetry")
             };
             message
-                .fact("residual per leg", format!("{:?}", record.residual_units))
+                .fact("residual per leg", legs(&record.residual_units))
                 .fact("charges", rupees(record.charges_units))
                 .error(record.detail.clone())
         }
@@ -130,7 +149,7 @@ fn outcome(subject: &str, event: &Event) -> Option<Message> {
                     "{subject} still holds a residual after {DEAD_UNWIND_ATTEMPT} unwind attempts"
                 ),
             )
-            .fact("residual per leg", format!("{:?}", record.residual_units))
+            .fact("residual per leg", legs(&record.residual_units))
             .fact("charges so far", rupees(record.charges_units))
             .next(
                 "the engine never stops unwinding: each attempt goes one tick deeper; check the \
@@ -180,7 +199,7 @@ pub(crate) fn pending(records: &[Record], book: &Book, after: u64, opened_ms: i6
         .filter_map(|record| {
             outcome(&subject(book, record.event.intent()), &record.event).map(|message| Notice {
                 seq: record.seq,
-                text: message.render(record.at_ms.div_euclid(1_000)),
+                text: message.html(record.at_ms.div_euclid(1_000)),
             })
         })
         .collect()

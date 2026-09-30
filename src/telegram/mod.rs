@@ -1,5 +1,6 @@
 pub(crate) mod channel;
 pub(crate) mod compose;
+pub(crate) mod html;
 pub(crate) mod inbound;
 pub(crate) mod message;
 pub(crate) mod notify;

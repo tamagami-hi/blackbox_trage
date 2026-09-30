@@ -131,3 +131,14 @@ fn a_sum_reports_overflow_rather_than_wrapping() {
         Some(Money::from_rupees(3))
     );
 }
+
+#[test]
+fn rupees_for_reading_carry_the_sign_the_symbol_and_indian_grouping() {
+    let rupees = |units: i128| format_inr(Money::from_units(units));
+    assert_eq!(rupees(123_456_789_000), "₹12,34,567.89");
+    assert_eq!(rupees(999_000_000), "₹9,990.00");
+    assert_eq!(rupees(99_900_000), "₹999.00");
+    assert_eq!(rupees(-45_000_000), "-₹450.00");
+    assert_eq!(rupees(0), "₹0.00");
+    assert_eq!(rupees(100_000_000_000_000), "₹1,00,00,00,000.00");
+}

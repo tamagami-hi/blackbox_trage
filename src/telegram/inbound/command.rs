@@ -138,13 +138,16 @@ pub(crate) fn parse(text: &str) -> Parsed {
 }
 
 pub(crate) fn help() -> String {
-    let lines: Vec<&str> = ACTIONS.iter().map(|action| action.usage()).collect();
+    let lines: Vec<String> = ACTIONS
+        .iter()
+        .map(|action| format!("• <code>{}</code>", action.usage()))
+        .collect();
     format!(
-        "commands:\n{}\n\n123456 is the code from the enrolled authenticator; only commands that \
-         add risk need one. /master and /spectator set the website: in spectator it shows \
-         everything and changes nothing. /activate and /deactivate take any switch: engine, \
+        "📖 <b>Commands</b>\n\n{}\n\n<i>123456 is the code from the enrolled authenticator; only \
+         commands that add risk need one. /master and /spectator set the website: in spectator it \
+         shows everything and changes nothing. /activate and /deactivate take any switch: engine, \
          autostart, login, updates, live or kill. A deactivated switch is locked on the console \
-         and here, except in its safe direction.",
+         and here, except in its safe direction.</i>",
         lines.join("\n")
     )
 }

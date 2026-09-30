@@ -1,3 +1,4 @@
+use super::html::{capitalised, escape};
 use crate::market::clock;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -35,7 +36,26 @@ impl Topic {
             Self::Session => "session",
         }
     }
+
+    pub(crate) const fn icon(self) -> &'static str {
+        match self {
+            Self::Engine => "🖥",
+            Self::Control => "🎛",
+            Self::Login => "🔑",
+            Self::Universe => "🌐",
+            Self::Feed => "📡",
+            Self::Execution => "⚙️",
+            Self::Trade => "💹",
+            Self::Margin => "🏦",
+            Self::Collector => "🗄",
+            Self::Session => "🕒",
+        }
+    }
 }
+
+const PROBLEM_ICON: &str = "🚨";
+const ERROR_ICON: &str = "⚠️";
+const NEXT_ICON: &str = "➡️";
 
 #[derive(Clone, Debug)]
 pub(crate) struct Notice {
@@ -82,18 +102,52 @@ impl Notice {
         self
     }
 
+    pub(crate) fn html(&self, unix_seconds: i64) -> String {
+        let (icon, title) = match self.severity {
+            Severity::Info => (self.topic.icon(), self.topic.label().to_uppercase()),
+            Severity::Problem => (
+                PROBLEM_ICON,
+                format!("{} · PROBLEM", self.topic.label().to_uppercase()),
+            ),
+        };
+        let mut lines = vec![
+            format!("{icon} <b>{title}</b> · <i>{} IST</i>", ist(unix_seconds)),
+            format!("<b>{}</b>", escape(&capitalised(&self.headline))),
+        ];
+        if !self.facts.is_empty() {
+            lines.push(String::new());
+            lines.extend(self.facts.iter().map(|(label, value)| {
+                format!(
+                    "• {}: <b>{}</b>",
+                    escape(&capitalised(label)),
+                    escape(value)
+                )
+            }));
+        }
+        if let Some(error) = &self.error {
+            lines.push(String::new());
+            lines.push(format!("{ERROR_ICON} <b>Error</b>"));
+            lines.push(format!(
+                "<blockquote expandable>{}</blockquote>",
+                escape(error)
+            ));
+        }
+        if let Some(next) = &self.next {
+            lines.push(String::new());
+            lines.push(format!("{NEXT_ICON} <i>{}</i>", escape(&capitalised(next))));
+        }
+        lines.join("\n")
+    }
+
     pub(crate) fn render(&self, unix_seconds: i64) -> String {
-        let second = clock::second_of_ist_day(unix_seconds);
         let mut lines = vec![format!(
-            "{}{} · {:02}:{:02}:{:02} IST",
+            "{}{} · {} IST",
             match self.severity {
                 Severity::Info => "",
                 Severity::Problem => "PROBLEM · ",
             },
             self.topic.label(),
-            second / 3600,
-            second / 60 % 60,
-            second % 60
+            ist(unix_seconds)
         )];
         lines.push(self.headline.clone());
         lines.extend(
@@ -111,8 +165,18 @@ impl Notice {
     }
 
     pub(crate) fn send(self) {
-        super::notify::enqueue(self.render(clock::now_seconds()));
+        super::notify::enqueue(self.html(clock::now_seconds()));
     }
+}
+
+fn ist(unix_seconds: i64) -> String {
+    let second = clock::second_of_ist_day(unix_seconds);
+    format!(
+        "{:02}:{:02}:{:02}",
+        second / 3600,
+        second / 60 % 60,
+        second % 60
+    )
 }
 
 #[cfg(test)]

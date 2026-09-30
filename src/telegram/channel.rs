@@ -3,13 +3,14 @@ use std::time::Duration;
 use anyhow::{Result, bail};
 use serde::Deserialize;
 
-use super::{compose, pacing};
+use super::{compose, html, pacing};
 
 const TOKEN_VARIABLE: &str = "TELEGRAM_BOT_TOKEN";
 const CHAT_VARIABLE: &str = "TELEGRAM_CHAT_ID";
 const HTTP_TIMEOUT: Duration = Duration::from_secs(15);
 pub(crate) const MAX_SENDS: u32 = 3;
 pub(crate) const MAX_RETRY_AFTER_SECONDS: u64 = 60;
+const UNPARSABLE: &str = "can't parse entities";
 
 #[derive(Deserialize)]
 struct SendError {
@@ -25,6 +26,10 @@ struct RetryParameters {
 pub(crate) struct Channel {
     token: String,
     chat_id: String,
+}
+
+pub(crate) fn unparsable(detail: &str) -> bool {
+    detail.contains(UNPARSABLE)
 }
 
 pub(crate) fn refusal(status: u16, description: Option<&str>) -> String {
@@ -67,7 +72,16 @@ impl Channel {
         let parts = compose::parts(text);
         let total = parts.len();
         for (at, part) in parts.iter().enumerate() {
-            if let Err(detail) = self.send_one(&client, part).await {
+            let sent = match self.send_one(&client, part, true).await {
+                Err(detail) if unparsable(&detail) => {
+                    eprintln!(
+                        "Telegram could not read a message's markup, so it goes plain: {detail}"
+                    );
+                    self.send_one(&client, &html::plain(part), false).await
+                }
+                other => other,
+            };
+            if let Err(detail) = sent {
                 let detail = if total > 1 {
                     format!("{detail} (part {} of {total})", at + 1)
                 } else {
@@ -76,23 +90,24 @@ impl Channel {
                 pacing::failed(detail.clone());
                 bail!(detail);
             }
-            pacing::delivered(compose::length(part) as u64);
+            pacing::delivered(compose::visible(part) as u64);
         }
         Ok(())
     }
 
-    async fn send_one(&self, client: &reqwest::Client, text: &str) -> Result<(), String> {
+    async fn send_one(
+        &self,
+        client: &reqwest::Client,
+        text: &str,
+        marked_up: bool,
+    ) -> Result<(), String> {
         let url = format!("https://api.telegram.org/bot{}/sendMessage", self.token);
         let mut last = String::new();
         for attempt in 1..=MAX_SENDS {
             pacing::permit().await;
             let response = client
                 .post(&url)
-                .json(&serde_json::json!({
-                    "chat_id": self.chat_id,
-                    "text": text,
-                    "disable_web_page_preview": true,
-                }))
+                .json(&body(&self.chat_id, text, marked_up))
                 .send()
                 .await;
 
@@ -127,6 +142,18 @@ impl Channel {
         }
         Err(format!("{last}, after {MAX_SENDS} attempts"))
     }
+}
+
+pub(crate) fn body(chat_id: &str, text: &str, marked_up: bool) -> serde_json::Value {
+    let mut body = serde_json::json!({
+        "chat_id": chat_id,
+        "text": text,
+        "link_preview_options": { "is_disabled": true },
+    });
+    if marked_up {
+        body["parse_mode"] = serde_json::Value::from("HTML");
+    }
+    body
 }
 
 #[cfg(test)]

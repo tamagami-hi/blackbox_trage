@@ -234,7 +234,7 @@ fn telegrams_caps_sit_beside_the_brokers() {
     let minute = row("telegram_per_minute");
     assert_eq!((minute.used.value, minute.cap), (Some(7), 20));
     let longest = row("telegram_message_chars");
-    assert_eq!((longest.used.value, longest.cap), (Some(812), 4096));
+    assert_eq!((longest.used.value, longest.cap), (Some(812), 4094));
     assert!(view.telegram_failure.is_some());
 }
 

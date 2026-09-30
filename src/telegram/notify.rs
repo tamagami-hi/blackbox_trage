@@ -42,8 +42,8 @@ fn gather(queue: &mut mpsc::Receiver<String>, pending: &mut VecDeque<String>) {
     let dropped = DROPPED.swap(0, Ordering::Relaxed);
     if dropped > 0 {
         pending.push_back(format!(
-            "{dropped} notice(s) were dropped because {QUEUE_CAPACITY} were already waiting for \
-             Telegram"
+            "⚠️ <i>{dropped} notice(s) were dropped because {QUEUE_CAPACITY} were already waiting \
+             for Telegram</i>"
         ));
     }
 }

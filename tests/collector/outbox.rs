@@ -30,10 +30,14 @@ fn an_outcome_is_announced_once_and_only_after_the_cursor() {
     let first = pending(&records, &book, 0, 0);
     assert_eq!(first.len(), 1);
     assert_eq!(first[0].seq, 3);
-    assert!(first[0].text.starts_with("trade · "));
-    assert!(first[0].text.contains("\npaper box"));
-    assert!(first[0].text.contains("aborted flat"));
-    assert!(first[0].text.contains("error: every leg was rejected"));
+    let text = &first[0].text;
+    assert!(text.starts_with("💹 <b>TRADE</b> · "), "{text}");
+    assert!(text.contains("\n<b>Paper box"), "{text}");
+    assert!(text.contains("aborted flat"), "{text}");
+    assert!(
+        text.contains("<blockquote expandable>every leg was rejected"),
+        "{text}"
+    );
 
     assert!(
         pending(&records, &book, 3, 0).is_empty(),
@@ -53,8 +57,16 @@ fn intents_and_fills_are_not_announcements_but_an_opened_box_is() {
     let opened = pending(&records, &book, 0, 0);
     assert_eq!(opened.len(), 1, "one notice per box, never one per leg");
     assert_eq!(opened[0].seq, next);
-    assert!(opened[0].text.contains(" opened\n"), "{}", opened[0].text);
-    assert!(opened[0].text.contains("expected net: "));
+    assert!(
+        opened[0].text.contains(" opened</b>\n"),
+        "{}",
+        opened[0].text
+    );
+    assert!(
+        opened[0].text.contains("• Expected net: <b>₹"),
+        "{}",
+        opened[0].text
+    );
 }
 
 #[test]
@@ -112,7 +124,7 @@ fn a_live_box_is_marked_live_and_a_missed_one_says_it_is_being_unwound() {
     let notice = pending(&records, &book, 0, 0);
     assert_eq!(notice.len(), 1);
     let text = &notice[0].text;
-    assert!(text.contains("\nLIVE box"), "{text}");
+    assert!(text.contains("\n<b>LIVE box"), "{text}");
     assert!(text.contains("missed after fill"), "{text}");
     assert!(text.contains("unwound at once, at limits"), "{text}");
     assert!(
@@ -154,7 +166,10 @@ fn a_residual_still_held_after_its_fifth_unwind_attempt_alerts_once() {
         text.contains("still holds a residual after 5 unwind attempts"),
         "{text}"
     );
-    assert!(text.contains("residual per leg: [0, 75, 0, 0]"), "{text}");
+    assert!(
+        text.contains("• Residual per leg: <b>0 · 75 · 0 · 0</b>"),
+        "{text}"
+    );
     assert!(text.contains("never stops unwinding"), "{text}");
 }
 

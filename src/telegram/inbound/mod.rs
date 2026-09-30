@@ -1,3 +1,4 @@
+pub(crate) mod answers;
 pub(crate) mod code;
 pub(crate) mod command;
 pub(crate) mod gate;
@@ -235,7 +236,7 @@ async fn act(state: &EngineState, guard: &mut CodeGuard, request: Request) -> St
     if request.action.needs_code()
         && let Err(reason) = authorise(guard, request.code.clone()).await
     {
-        return reason;
+        return answers::refused(&reason);
     }
     perform(state, request).await
 }
@@ -283,17 +284,17 @@ fn on_off(value: bool) -> &'static str {
 
 async fn switch(state: &EngineState, switch: Switch, value: bool) -> String {
     match state.switch_set(switch, value).await {
-        Ok(view) => format!("done: {} is {}", view.label, on_off(view.value)),
-        Err(reason) => format!("refused: {reason}"),
+        Ok(view) => answers::done(&format!("{} is {}", view.label, on_off(view.value))),
+        Err(reason) => answers::refused(&reason),
     }
 }
 
 async fn master(state: &EngineState, master: bool) -> String {
     let name = if master { "master" } else { "spectator" };
     match state.console_master_set(master).await {
-        Ok(true) => format!("done: the website is {name}"),
-        Ok(false) => format!("the website was already {name}"),
-        Err(reason) => format!("refused: {reason}"),
+        Ok(true) => answers::done(&format!("the website is {name}")),
+        Ok(false) => answers::unchanged(&format!("the website was already {name}")),
+        Err(reason) => answers::refused(&reason),
     }
 }
 
@@ -307,9 +308,9 @@ async fn activation(state: &EngineState, target: Option<Switch>, deactivated: bo
         "activated"
     };
     match state.telegram_deactivate_set(target, deactivated).await {
-        Ok(true) => format!("done: {} is {name}", target.label()),
-        Ok(false) => format!("{} was already {name}", target.label()),
-        Err(reason) => format!("refused: {reason}"),
+        Ok(true) => answers::done(&format!("{} is {name}", target.label())),
+        Ok(false) => answers::unchanged(&format!("{} was already {name}", target.label())),
+        Err(reason) => answers::refused(&reason),
     }
 }
 

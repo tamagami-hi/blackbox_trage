@@ -1,6 +1,7 @@
 use serde::Serialize;
 
 use crate::control::{ORDER, Switch};
+use crate::telegram::{Notice, Topic};
 
 use super::{EngineState, now_millis};
 
@@ -80,34 +81,36 @@ impl EngineState {
         let feed = snapshot
             .feed_age_ms(now_millis())
             .map_or_else(|| "no frame yet".to_owned(), |age| format!("{age} ms old"));
-        [
-            format!("engine run: {}", switched(settings.engine_run)),
-            format!("live trading: {}", switched(settings.live_trading)),
-            format!("kill switch: {}", switched(settings.kill_switch)),
-            format!("auto start: {}", switched(settings.engine_auto_start)),
-            format!(
-                "website: {}",
+        Notice::info(Topic::Engine, "status")
+            .fact("engine run", switched(settings.engine_run))
+            .fact("live trading", switched(settings.live_trading))
+            .fact("kill switch", switched(settings.kill_switch))
+            .fact("auto start", switched(settings.engine_auto_start))
+            .fact(
+                "website",
                 if settings.console_master {
                     "master"
                 } else {
                     "spectator"
-                }
-            ),
-            format!(
-                "open boxes: {} live, {} paper",
-                snapshot.execution.live.open, snapshot.execution.paper.open
-            ),
-            format!(
-                "deactivated: {}",
+                },
+            )
+            .fact(
+                "open boxes",
+                format!(
+                    "{} live, {} paper",
+                    snapshot.execution.live.open, snapshot.execution.paper.open
+                ),
+            )
+            .fact(
+                "deactivated",
                 if deactivated.is_empty() {
                     "none".to_owned()
                 } else {
                     deactivated.join(", ")
-                }
-            ),
-            format!("run state: {}", snapshot.watcher.run_state),
-            format!("feed: {feed}"),
-        ]
-        .join("\n")
+                },
+            )
+            .fact("run state", snapshot.watcher.run_state)
+            .fact("feed", feed)
+            .html(crate::market::clock::now_seconds())
     }
 }

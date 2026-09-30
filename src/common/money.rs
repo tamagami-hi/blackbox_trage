@@ -197,6 +197,33 @@ pub(crate) fn format_rupees(amount: Money) -> String {
     format!("{sign}{}.{:02}", paise / 100, paise % 100)
 }
 
+pub(crate) fn format_inr(amount: Money) -> String {
+    let plain = format_rupees(amount);
+    let (sign, digits) = plain
+        .strip_prefix('-')
+        .map_or(("", plain.as_str()), |digits| ("-", digits));
+    let (whole, paise) = digits.split_once('.').unwrap_or((digits, "00"));
+    format!("{sign}₹{}.{paise}", indian_grouping(whole))
+}
+
+fn indian_grouping(whole: &str) -> String {
+    if whole.len() <= 3 {
+        return whole.to_owned();
+    }
+    let (mut rest, last) = whole.split_at(whole.len() - 3);
+    let mut groups = vec![last];
+    while rest.len() > 2 {
+        let (head, pair) = rest.split_at(rest.len() - 2);
+        groups.push(pair);
+        rest = head;
+    }
+    if !rest.is_empty() {
+        groups.push(rest);
+    }
+    groups.reverse();
+    groups.join(",")
+}
+
 const PERCENT_DECIMALS: i128 = 100_000;
 
 pub(crate) fn format_rate(rate: Rate) -> String {
