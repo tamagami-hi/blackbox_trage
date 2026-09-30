@@ -25,7 +25,7 @@ the browser talks to a single origin and no CORS or second web server is involve
 | `/api/execution/{intent}/unwind` | POST, asks the Executioner to offset a box's residual legs; the SSE frame carries the result back |
 | `/api/execution/{intent}/exit` | POST, asks the Executioner to close one open box by hand: 202 `{"requested":true}`, or 409 with the reason when the kill switch is on, a request already stands, or no executioner is running. The Executioner accepts it only for an `Open` box with no exit in flight, publishes the intent in `execution.exit_requested`, and clears it when the box leaves `Open`; the watcher then prices a forced `MANUAL` exit at the profile's order type, never at market |
 | `/dhan/callback` | the OAuth callback, at the path taken from `DHAN_REDIRECT_URL` |
-| `/dhan/order-updates` | POST, journals Dhan order postbacks verbatim, at the path taken from `DHAN_POSTBACK_URL` |
+| `/dhan/order-updates` | POST, journals Dhan order postbacks verbatim, at the path taken from `DHAN_POSTBACK_URL`; the trade day's `postbacks.rows` read each body into `box_intent`, `leg`, `contract`, `side`, `status`, `quantity`, `filled`, `price`, `average` and `error`, each optional, beside the raw `body` |
 | `/robots.txt` | disallows everything, naming the AI crawlers that ignore wildcards |
 | anything else | the built console from `ui/dist`, falling back to `index.html` |
 

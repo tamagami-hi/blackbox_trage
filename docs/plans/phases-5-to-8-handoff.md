@@ -751,6 +751,33 @@ entry stop and warns on 15:25.
 **Not changed:** auto start's own 15:20 entry stop and the engine's 15:30 stop (CLK-3 keeps both);
 the market state machine still reads 15:30 as the close for the engine's phases.
 
+## 6ay. Postbacks parsed, built, 2026-09-30
+
+**Step 2, item 9 (`5bef85e`), CON-12 (redesign plan §5, §8 commit 2), built by the planning
+agent** at the operator's request (step-2-resume.md §9).
+
+- **`collector/postbacks.rs` reads each body into Dhan's documented fields,** every one optional
+  and read as text whether Dhan sends a string or a number: the contract from `tradingSymbol`,
+  `drvStrikePrice`, `drvOptionType` and `drvExpiryDate`; `transactionType`; `orderStatus` (as
+  before); `filled_qty` of `quantity`; `price`, and `averageTradedPrice` when present (a name taken
+  from Dhan's order book, **unverified** for postbacks); `omsErrorDescription` when not empty.
+- **The box and the leg come from the journal:** `collector/day.rs` maps every `Dispatched`
+  record's correlation id to its intent and "phase role" (for example "entry K2 CE"), and a
+  postback takes the entry its correlation id names. An id the journal never dispatched is not
+  parsed from its text; the table shows the raw correlation instead.
+- **Trade Telemetry's table:** received, box and leg, contract, side, status, filled of total,
+  price (the average when present), error; an unreadable body reads "unreadable, N bytes"; the raw
+  body, now headed by the order id, stays behind its disclosure (C4).
+- **Not built:** the 8-row cap on this table is item 8's (CON-11), which moves every table at once.
+
+**Verified.** 1,132 Rust tests, 255 console, 6 sidecar; e2e 21 of 21; fmt, clippy and typecheck
+clean. Guards watched failing: with no journal match, `left: None right:
+Some("2026-09-23-000001")`; with the contract unread, `left: None right: Some("NIFTY 25100 CALL
+2026-10-06")`.
+
+**Only a live session can confirm** the body's field names and shapes; no live postback has been
+captured (§10).
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

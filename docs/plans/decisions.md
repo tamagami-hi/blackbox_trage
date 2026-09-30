@@ -237,7 +237,7 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | CON-9 | **One engine flow** (C1), in three lanes with 14 nodes, on both the Engine page and Trade Controls; the 1,880-px boot-sequence SVG becomes a start-of-day stepper. | operator 2026-09-29 | decided, not built: [redesign plan](next/console-redesign-plan.md) §6; step 4b |
 | CON-10 | **Master Control's "Arbitrage engine" panel is removed** (C2); P&L now and headroom move to the status strip. | operator 2026-09-29 | decided, not built: redesign plan §7; step 4b |
 | CON-11 | **Every table in the console shows 8 rows, then scrolls** (C3), with a fixed header, newest first and its row count. | operator 2026-09-29 | decided, not built: redesign plan §1, §8 commit 1; **step 2** (C5) |
-| CON-12 | **Postbacks are parsed into readable columns,** with the raw body one click away (C4) as the only evidence of what Dhan sent. | operator 2026-09-29 | decided, not built: redesign plan §5, §8 commit 2; **step 2** (C5) |
+| CON-12 | **Postbacks are parsed into readable columns,** with the raw body one click away (C4) as the only evidence of what Dhan sent. | operator 2026-09-29 | in force (`5bef85e`): box and leg matched through the journal's dispatched legs; every field optional |
 
 ## 18. Audits
 
