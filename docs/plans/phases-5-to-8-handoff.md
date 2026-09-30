@@ -337,6 +337,48 @@ closed the socket.
 not measurements. The depth packets' arrival clock is `Instant`, so a book's age is honest across a
 reconnect, but nothing has measured how long a real gap is or how many sides it supersedes.
 
+## 6al. Dynamic depth sockets, the warm base and failover, built, 2026-09-29
+
+**Step 1, commit B (`46e46da`).** FEED-7, FEED-9, FEED-10.
+
+**Built.**
+- **Two base sockets are fixed and warm.** They open with the feed and stay open carrying nothing;
+  `Ended::Emptied` became `Ended::Released`, which only the pool asks for. If Dhan closes an empty
+  one (row 66) it is a clean close and the link reopens it.
+- **The pool grows into Dhan's free slots.** `MAX_DEPTH_CONNECTIONS` is **4**, and the ceiling
+  follows the mode: `DEPTH_SOCKETS_WITH_LIVE` = 3 in live, where the order-update socket takes the
+  fifth, and 4 in paper. Each 805 lowers it for the session (FEED-8).
+- **The next socket opens one box short of what the open ones carry:**
+  `THIRD_SOCKET_CONTRACTS` = 96 of 100 (the operator's 24 boxes) and `FOURTH_SOCKET_CONTRACTS` = 146
+  of 150, both defined as `one_box_short_of(open)` and pinned to 96 and 146 by a test.
+- **The demand is counted before any cap.** `Watchlist::update` returns `Watched { ranked,
+  beyond_the_cap }`, so the contracts its cap hid still count toward the trigger.
+- **A dynamic socket closes once it has emptied,** never on the demand alone: `sockets_wanted` keeps
+  a slot while it carries anything. The base two never close by choice.
+- **`plan_slots` takes each slot's availability and each contract's tier.** A socket down or held is
+  unavailable, so its open legs move to a live socket **in the same plan**, displacing the
+  lowest-ranked near boxes, which wait. Rank order is open legs, then qualifying, then near.
+- **The watched-box ceiling follows the mode** (37 boxes live, 50 in paper) while the cap in force
+  follows the sockets open — the operator's answer of 2026-09-29.
+- Master Control gains the mode's ceiling, the sockets planned and what demand opens the next one.
+
+**Verified.** 1,085 Rust tests from 1,077, 250 console from 248, 6 sidecar; e2e 21 of 21; fmt and
+clippy clean. Guards watched failing: a full-socket trigger read `left: 100, right: 96`; a
+mode-blind ceiling read `left: 4, right: 3`; closing on the demand alone read `left: 2, right: 3`; a
+down socket keeping its contracts stranded them; placing in reverse rank left an open box's legs out
+in favour of near ones.
+
+**Departures and what is not exercised.**
+- **The demand may be counted high by an overlap.** It is the distinct open legs and capped
+  watchlist contracts plus `beyond_the_cap`. A box both open and beyond the cap would count twice,
+  which needs 25 or more watched boxes and errs toward opening a socket early.
+- **"Live turning on with four open shrinks to three before the order socket opens" is guarded at
+  the plan level only.** The pool plans three and closes the fourth; the interlock that makes the
+  order-update socket *wait* for that close is the give-way path, step 1 commit C.
+- A slot the pool has just decided to open is not available for placement until its link reports
+  open, so its contracts land one plan pass later. Nothing waits on Dhan for that pass.
+- No socket in this commit has met a real Dhan depth feed.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

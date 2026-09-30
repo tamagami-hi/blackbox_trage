@@ -108,7 +108,12 @@ The 20-level depth work of 2026-09-29 added these:
   `slowest_recovery_ms` time each one from the loss to the first frame on the new connection. Feed
   telemetry's "recovery" line reads them.
 - `feed.depth` is the 20-level depth feed:
-  - `limit`, the connections still allowed, at most 3, one fewer after each 805;
+  - `ceiling`, the connections this mode allows: 3 while live trading is on, since the order-update
+    socket takes Dhan's fifth, 4 in paper, one fewer after each 805; `max_connections` is 4, the
+    absolute ceiling;
+  - `sockets`, how many the pool has planned, and `base_sockets`, the two that are fixed and warm;
+  - `next_socket_at`, the contracts wanted that would open another: 96 with two open, 146 with
+    three, one box short of what the open ones carry (FEED-7);
   - `wanted` and `placed`, the contracts asked for and those on a connection;
   - `frames` and `bytes`;
   - `shed` and `last_shed_code`;
