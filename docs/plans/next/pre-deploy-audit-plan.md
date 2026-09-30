@@ -114,7 +114,10 @@ its own list, not part of this audit:
 
 ## 8. Answered by the operator, 2026-09-29
 
-- **D1: the candidate is cut after step 2.** Paper and live are one structure: the Live Trading
+- **D1: the candidate is cut after step 3** (the operator, 2026-09-30, replacing "after step 2":
+  everything is built, reviewed and merged into `main` before the first paper day, and `export.sh`
+  builds from `main` only; step-3-handover.md).
+- **D1 as first answered: the candidate is cut after step 2.** Paper and live are one structure: the Live Trading
   switch alone decides whether a new entry's orders are real. So hedge-first (step 3) changes paper
   exactly as it changes live. Step 3 gets its own, smaller audit of what it changes before it is
   deployed.
