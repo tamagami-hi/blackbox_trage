@@ -84,10 +84,12 @@ add the row for the task:
     once, only a failed attempt or a flap waits (1 s, 2 s, then 5 s in market hours), Dhan's
     disconnect code decides the path, and the depth pool outlives the feed's connection.
 - **Step 1 is built** (handoff §6ah to §6an).
-- **Step 2 is being built** (handoff §6ao on). Item 0, the depth probe's fixes and monotonic
-  socket windows, is built (`0df7a45`, `74541cd`). **What only the operator can do, once it is
-  reviewed:** run `--depth-probe` to answer rows 58 and 66 (sockets plan §7.1). Next: item 0b,
-  spots by REST and the capacity guard (FEED-16, FEED-17), before the rest of step 2.
+- **Step 2 is being built** (handoff §6ao on). **Resume from
+  `docs/plans/next/step-2-resume.md`**, which says what is built and what is next. Item 0, the
+  depth probe's fixes and monotonic socket windows, is built (`0df7a45`, `74541cd`). **What only
+  the operator can do, once it is reviewed:** run `--depth-probe` to answer rows 58 and 66 (sockets
+  plan §7.1). Item 0b is half built: FEED-16, spots by REST, is in (`01c2883`, reviewed, with its
+  fixes in `40cf5e5`); FEED-17, the day's band and the `loaded_for` fix, and 0b's docs, are next.
 - **Decided, not built** (decisions.md, with the plans in `docs/plans/next/`):
   - hedge-first entries with the partial-entry fail-safe;
   - exits to the entry's standard and the exit's own depth rule (cover 2);
