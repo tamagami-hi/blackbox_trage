@@ -239,3 +239,72 @@ switch, and the delta record. They join the order below.
 
 **Open for the operator:** plan §0a rows 76 to 83, 91 and 92 (82, the fail-safe's spread, is
 measured on the paper day); the flaky-test task chip.
+
+## 9. Resume notes for the 05:20 IST run, 2026-10-01 (written 01:56 IST)
+
+**The operator stopped the planning agent at 01:55 IST (credit limit) and scheduled it to resume at
+05:20 IST today** and carry on until everything below is finished: the remaining build, then the
+verifications, then the production export and **the deploy to `algo_engine`**, which the operator
+authorised in chat at 01:55 IST on 2026-10-01 for this one run (README rule 2 is waived for it, by
+the operator, and for nothing else). Live Trading stays **off**: never touch the switch.
+
+**`main` at `6c552c9`, green:** 1,291 Rust tests, 307 console, 6 sidecar, e2e 23 of 23; fmt and
+clippy clean. Pushed by the operator up to `126601c`; everything after is local.
+
+**Built since §8 (all committed, each with its guards unless noted):**
+- step 5 complete: PRE-8 poll and EXT-6 pre-quote `13c830c`; PRE-7 promotion `0005f90`;
+- step 7 complete: PRE-6 quote-before-orders switch `0c1e0cf`;
+- step 4: PRE-9 first part `f35bed2` (journalled sources, gaps on Trade Controls);
+- step 6 complete: MRG-9, MRG-10 `5101c03`;
+- step 8 so far: REC-5 and REC-6 `1d90d6d` (migration `0003_attempts`, tested on postgres:17-alpine),
+  ENT-10 `f6a05e9`, ENT-8 `19b5511`, CON-4 `6c552c9` (**its guards not yet watched failing**).
+- Docs are written through §6bs (step 6). **Not yet written:** handoff sections and decision
+  statuses for REC-5, REC-6, ENT-10, ENT-8, CON-4 (set each "in force" with its commit).
+
+**Remaining, in the operator's order:**
+1. **CON-4's guards:** undo `ready`/`ready_reasons` in `stream_frame` (Rust test must fail) and the
+   frame-driven `link` in `ui/src/stores/engine.ts` `applyFrame` (vitest must fail); restore.
+2. **Docs for step 8 so far:** handoff §6bt onward (one section per commit above), decisions
+   ENT-8, ENT-10, REC-5, REC-6, CON-4 in force; §20 row 8. One unguarded path to note: a new exit
+   attempt archiving the previous one (`book/mod.rs` `begin_exit`) has no test yet.
+3. **REC-8, retention** (`docs/plans/next/retention-and-postgres-records-plan.md` §3): migration
+   `0004_records` (`broker_message` live only, `box_figures`, `charge_check`, `activity_record`,
+   `engine_log`, each with a day column); writers on the background runtime only, through the
+   collector's outbox pattern, never on the trading path; one daily prune in
+   `server/engine/maintenance.rs` (7 days for all but the kept-forever tables, which get no delete
+   path; subscriptions 14 → 7 days; postbacks files join the 7-day sweep; execution journals are
+   never pruned); the engine's stdout and stderr lines into `engine_log`. Test every migration on
+   `docker run postgres:17-alpine` (0001 → 0004, then 0004 again). If time is short, build the
+   tables, writers and prune first and leave the stdout capture as a §0a row.
+4. **Step 4b** (`console-redesign-plan.md` §8 items 3 to 6; e2e node count 10 → 14). **The operator's
+   placement (01:50 IST):** every arbitrage switch stays on the arbitrage Trade Controls page, in
+   the plan's eight groups in flow order: quantity awareness in group 3; "quote before 20-level",
+   then 20-level confirmation and decides in group 4; "quote before orders" first in group 5;
+   pre-quote share, exit depth cover and the 20-level exit walk in group 6; Live Trading stays in
+   the Run switches at the top. Also: PRE-9's per-box fill deltas on Trade Telemetry's tables
+   (fill turnover against each source's journalled turnover, signed so positive is worse), and
+   FEED-13's first-book time on stage 2's card; then move the FEED-13 plan to `completed/depth/`.
+5. **Final docs:** decisions §20 rows 4 to 8, `CLAUDE.md`'s "where the project stands",
+   `docs/README.md`, built plans to `docs/completed/`, this handover to `docs/completed/handovers/`.
+6. **Verification:** the full sweep (README); `cargo audit` (`rustls` 0.23.43 has RUSTSEC-2026-0285:
+   upgrade to ≥ 0.23.45 with `cargo update -p rustls`, then re-run everything; `dotenv` stays
+   accepted); `npm audit` (vite and vitest advisories are dev-only: record, do not force-upgrade
+   majors); the credential-free diagnostics `--box-math`, `--paper-box`, `--box-scan` (release);
+   a report in `docs/reports/2026-10-01/`.
+7. **Export and deploy to `algo_engine`:** follow `release_manager/README.md` and
+   `docs/manual/containers-and-deployment.md` exactly. Conditions, each a hard stop that leaves the
+   operator a report instead:
+   - only from a clean, green `main` after step 6;
+   - **finish the deploy before 08:45 IST**; if it cannot start by 08:15 IST, do not deploy during
+     market hours: stop and report;
+   - never change `.env`, credentials or the Live Trading switch; never run `--order-reads`,
+     `--order-stream` or `--depth-probe`;
+   - if the pipeline needs anything the agent does not have (a push, a key, a login), stop and
+     report exactly what is missing rather than working around it;
+   - after the deploy, check the version (`docker ps`, `engine-version.json`), `/health` and
+     `/ready`, and that saved profiles loaded (the new switches load: quote before 20-level on,
+     quote before orders on, 20-level exit walk off, pre-quote unset).
+
+**Rules unchanged:** commits in the operator's identity only, **no Co-Authored-By or any other
+trailer**; commit by path, never `git add docs` (it would take `docs/prompts/`); chain with `&&`;
+every scripted replace asserts it matched; `cargo fmt` reflows lines, so re-read before replacing.
