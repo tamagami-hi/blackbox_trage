@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use super::config::WatcherConfig;
-use super::deep_stage::{DeepPair, DeepTerms, confirmed};
+use super::deep_stage::{DeepCheck, DeepPair, DeepTerms, StageTwo, confirmed, decided, deep_check};
 use super::duplication::{Deferred, Picks, Taken, settle_best, settle_every};
 use super::pairs::{pair_contract_ids, pair_leg_indices, pair_legs, price_pair};
 use super::summaries::{Arm, StrikeSummary, summarise};
@@ -165,26 +165,10 @@ pub(crate) fn evaluate(
                         counts.consider(net, budgets.entry_gate);
                         let qualified = net.filter(|net| *net >= budgets.entry_gate);
                         if arm == authorising
-                            && let Some(net) = qualified
+                            && qualified.is_some()
                             && let Some(economics) = priced
                         {
-                            let seen = found.get_or_insert_with(|| {
-                                Detection::of(
-                                    &sighting,
-                                    &economics,
-                                    required,
-                                    Qualifying::EntriesStopped,
-                                )
-                            });
-                            seen.qualified += 1;
-                            if net > seen.best_net {
-                                seen.best_net = net;
-                                seen.gross_edge = economics.gross_edge;
-                                seen.margin_required = required;
-                                seen.lower_strike_units = lower.strike_units;
-                                seen.upper_strike_units = upper.strike_units;
-                                seen.direction = *direction;
-                            }
+                            note_found(&mut found, &sighting, &economics, required);
                         }
                         if arm == authorising
                             && qualified.is_none()
@@ -235,14 +219,27 @@ pub(crate) fn evaluate(
                         }
                         position += 1;
 
-                        if arm != authorising {
+                        if arm != authorising || outcome.admission.entries_stopped {
                             continue;
                         }
-                        let Some(economics) = priced else { continue };
-                        if economics.expected_net < budgets.entry_gate {
-                            continue;
-                        }
-                        if outcome.admission.entries_stopped {
+                        let legs_at = pair_leg_indices(lower, upper);
+                        let pair = DeepPair {
+                            legs_at,
+                            direction: *direction,
+                            width_units: upper.strike_units - lower.strike_units,
+                            quantity,
+                        };
+                        let terms = DeepTerms {
+                            card: &config.card,
+                            pad_percent: config.depth_pad_percent,
+                            budgets: &budgets,
+                        };
+                        let five_level = qualified.and(priced);
+                        let verdict = (config.stage_two == StageTwo::Decides)
+                            .then(|| deep_check(snapshot, pair, terms));
+                        let deep_only =
+                            five_level.is_none() && matches!(verdict, Some(DeepCheck::Passed(_)));
+                        if five_level.is_none() && !deep_only {
                             continue;
                         }
                         let Some(legs) = pair_legs(lower, upper, *direction) else {
@@ -253,7 +250,6 @@ pub(crate) fn evaluate(
                         else {
                             continue;
                         };
-                        let legs_at = pair_leg_indices(lower, upper);
                         let revisions = legs_at.map(|at| {
                             snapshot
                                 .contract(at)
@@ -273,21 +269,20 @@ pub(crate) fn evaluate(
                             contract_ids,
                             rank: WatchRank::Qualifying,
                         });
-                        let pair = DeepPair {
-                            legs_at,
-                            direction: *direction,
-                            width_units: upper.strike_units - lower.strike_units,
-                            quantity,
+                        let authorised = match (config.stage_two, verdict) {
+                            (StageTwo::Decides, Some(verdict)) => {
+                                decided(verdict, five_level.is_some(), &mut deep)
+                            }
+                            (StageTwo::Confirms, _) => {
+                                five_level.filter(|_| confirmed(snapshot, pair, terms, &mut deep))
+                            }
+                            _ => five_level,
                         };
-                        let terms = DeepTerms {
-                            card: &config.card,
-                            pad_percent: config.depth_pad_percent,
-                            budgets: &budgets,
-                        };
-                        if config.twenty_level_confirmation
-                            && !confirmed(snapshot, pair, terms, &mut deep)
-                        {
+                        let Some(economics) = authorised else {
                             continue;
+                        };
+                        if deep_only {
+                            note_found(&mut found, &sighting, &economics, required);
                         }
                         let Some(tick_size_units) = snapshot
                             .contract(legs_at[0])
@@ -378,6 +373,26 @@ pub(crate) fn evaluate(
     outcome.watch = qualifying;
     outcome.reserved_this_pass = headroom.reserved_this_pass();
     outcome
+}
+
+fn note_found(
+    found: &mut Option<Detection>,
+    sighting: &Sighting<'_>,
+    economics: &PairEconomics,
+    required: Money,
+) {
+    let seen = found.get_or_insert_with(|| {
+        Detection::of(sighting, economics, required, Qualifying::EntriesStopped)
+    });
+    seen.qualified += 1;
+    if economics.expected_net > seen.best_net {
+        seen.best_net = economics.expected_net;
+        seen.gross_edge = economics.gross_edge;
+        seen.margin_required = required;
+        seen.lower_strike_units = sighting.lower_strike_units;
+        seen.upper_strike_units = sighting.upper_strike_units;
+        seen.direction = sighting.direction;
+    }
 }
 
 #[cfg(test)]

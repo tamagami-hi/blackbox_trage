@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use super::deep_stage::StageTwo;
 use super::pending::Shares;
 use super::summaries::Arm;
 use crate::box_arbitrage::strategy::box_math::{Direction, EntryBudgets, ExitPolicy, FloorBasis};
@@ -31,7 +32,7 @@ pub(crate) struct WatcherConfig {
     pub(crate) depth_pad_percent: u32,
     pub(crate) shares: Option<Shares>,
     pub(crate) near: Option<NearWatch>,
-    pub(crate) twenty_level_confirmation: bool,
+    pub(crate) stage_two: StageTwo,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -117,7 +118,10 @@ impl WatcherConfig {
                     percent,
                     linger_ms: i64::try_from(linger_ms).unwrap_or(i64::MAX),
                 }),
-            twenty_level_confirmation: watcher.twenty_level_confirmation,
+            stage_two: StageTwo::of(
+                watcher.twenty_level_confirmation,
+                watcher.twenty_level_decides,
+            ),
             shares: match (
                 profile.execution.retry_percent,
                 profile.execution.confirmation_poll_percent,

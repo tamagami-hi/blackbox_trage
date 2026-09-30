@@ -143,6 +143,8 @@ pub(crate) struct WatcherSettings {
     pub(crate) near_linger_ms: Option<u64>,
     #[serde(default)]
     pub(crate) twenty_level_confirmation: bool,
+    #[serde(default)]
+    pub(crate) twenty_level_decides: bool,
 }
 
 const fn operator_depth_pad_percent() -> u32 {

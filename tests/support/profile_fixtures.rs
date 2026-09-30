@@ -37,6 +37,7 @@ pub(crate) fn sane() -> Profile {
             near_percent: None,
             near_linger_ms: None,
             twenty_level_confirmation: false,
+            twenty_level_decides: false,
         },
         execution: ExecutionSettings {
             box_versus_broker_delta: false,

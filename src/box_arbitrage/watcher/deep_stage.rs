@@ -15,6 +15,23 @@ pub(crate) enum DeepCheck {
     AwaitingDepth,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum StageTwo {
+    Off,
+    Confirms,
+    Decides,
+}
+
+impl StageTwo {
+    pub(crate) const fn of(confirmation: bool, decides: bool) -> Self {
+        match (confirmation, decides) {
+            (false, _) => Self::Off,
+            (true, false) => Self::Confirms,
+            (true, true) => Self::Decides,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct DeepPair {
     pub(crate) legs_at: [usize; BOX_LEGS],
@@ -81,6 +98,31 @@ pub(crate) fn confirmed(
         DeepCheck::Short(_) | DeepCheck::Unfilled => {
             counts.short += 1;
             false
+        }
+    }
+}
+
+pub(crate) fn decided(
+    verdict: DeepCheck,
+    five_level_passed: bool,
+    counts: &mut DeepCounts,
+) -> Option<PairEconomics> {
+    match verdict {
+        DeepCheck::Passed(economics) => {
+            counts.passed += 1;
+            Some(economics)
+        }
+        DeepCheck::AwaitingDepth => {
+            if five_level_passed {
+                counts.waiting += 1;
+            }
+            None
+        }
+        DeepCheck::Short(_) | DeepCheck::Unfilled => {
+            if five_level_passed {
+                counts.short += 1;
+            }
+            None
         }
     }
 }

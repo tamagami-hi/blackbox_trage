@@ -1,5 +1,6 @@
 use crate::box_arbitrage::strategy::selector::ScanBand;
 use crate::box_arbitrage::watcher::config::{NearWatch, WatcherConfig};
+use crate::box_arbitrage::watcher::deep_stage::StageTwo;
 use crate::box_arbitrage::watcher::evaluator::{
     Evaluation, Qualifying, Scratch, WatchRank, evaluate,
 };
@@ -57,7 +58,7 @@ fn pass(snapshot: &EvaluationSnapshot, settings: &WatcherConfig) -> Evaluation {
 
 fn confirming() -> WatcherConfig {
     WatcherConfig {
-        twenty_level_confirmation: true,
+        stage_two: StageTwo::Confirms,
         ..config(ScanBand::Two, true, -1_000_000)
     }
 }
@@ -191,4 +192,86 @@ fn a_box_near_the_gate_is_listed_and_watched_and_one_below_the_share_is_not() {
     let stricter = pass(&snapshot, &settings);
     assert!(stricter.watch.is_empty(), "nothing reaches 95% of the gate");
     assert!(stricter.detected.is_empty());
+}
+
+fn deciding() -> WatcherConfig {
+    WatcherConfig {
+        stage_two: StageTwo::Decides,
+        ..config(ScanBand::Two, true, -1_000_000)
+    }
+}
+
+fn five_level_best(snapshot: &EvaluationSnapshot) -> i128 {
+    pass(snapshot, &config(ScanBand::Two, true, -1_000_000))
+        .depth
+        .best_net_units
+        .expect("the 5-level book prices boxes")
+}
+
+#[test]
+fn a_box_only_the_twenty_level_book_clears_is_proposed_when_it_decides_and_not_when_it_confirms() {
+    let mut snapshot = snapshot_with(5, 500, &box_ladder);
+    let five = five_level_best(&snapshot);
+    with_twenty_levels(&mut snapshot, -50_000);
+    let gate = Money::from_units(five + 1);
+
+    let mut confirms = confirming();
+    confirms.budgets.entry_gate = gate;
+    assert!(
+        pass(&snapshot, &confirms).proposals.is_empty(),
+        "confirming, the 5-level book must pass first"
+    );
+
+    let mut decides = deciding();
+    decides.budgets.entry_gate = gate;
+    let outcome = pass(&snapshot, &decides);
+    let proposal = outcome
+        .proposals
+        .first()
+        .expect("the 20-level book alone decides it");
+    assert!(
+        proposal.economics.expected_net.units() > five,
+        "the proposal carries the 20-level walk's economics, not the 5-level's"
+    );
+    assert!(outcome.deep.passed > 0);
+    assert!(
+        outcome
+            .detected
+            .iter()
+            .any(|found| found.status == Qualifying::Proposed),
+        "the underlying reads as proposed, not near"
+    );
+}
+
+#[test]
+fn a_box_short_on_the_twenty_level_book_is_held_back_when_it_decides() {
+    let mut snapshot = snapshot_with(5, 500, &box_ladder);
+    let mut settings = deciding();
+    settings.budgets.entry_gate = Money::from_units(five_level_best(&snapshot));
+    with_twenty_levels(&mut snapshot, 50 * 100_000);
+
+    let outcome = pass(&snapshot, &settings);
+
+    assert!(outcome.proposals.is_empty());
+    assert!(outcome.deep.short > 0);
+}
+
+#[test]
+fn a_box_without_four_twenty_level_books_waits_on_the_five_level_feed_when_it_decides() {
+    let snapshot = snapshot_with(5, 500, &box_ladder);
+
+    let outcome = pass(&snapshot, &deciding());
+
+    assert!(
+        outcome.proposals.is_empty(),
+        "Dhan's quote never sees it yet"
+    );
+    assert!(outcome.deep.waiting > 0);
+    assert!(
+        outcome
+            .watch
+            .iter()
+            .any(|watched| watched.rank == WatchRank::Qualifying),
+        "it is still watched, so its 20-level books are asked for"
+    );
 }

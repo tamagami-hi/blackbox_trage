@@ -35,6 +35,7 @@ pub(crate) enum Invalid {
     ExpirySafetyOutOfRange,
     MinimumHoldOutOfRange,
     DepthPadOutOfRange,
+    TwentyLevelDecidesUnconfirmed,
     IntradayCarried,
     IntradayCloseByTooLate,
     MarketEntryRefused,
@@ -128,6 +129,9 @@ impl Invalid {
             Self::DepthPadOutOfRange => {
                 format!("depth_pad_percent must be between 0 and {MAX_DEPTH_PAD_PERCENT}")
             }
+            Self::TwentyLevelDecidesUnconfirmed => "twenty_level_decides needs \
+                 twenty_level_confirmation on: the 20-level book decides only where it confirms"
+                .to_owned(),
             Self::IntradayCarried => "an intraday position is squared off by Dhan the same \
                  day, so an intraday profile cannot carry boxes overnight"
                 .to_owned(),
@@ -331,6 +335,9 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
     }
     if profile.watcher.depth_pad_percent > MAX_DEPTH_PAD_PERCENT {
         return Err(Invalid::DepthPadOutOfRange);
+    }
+    if profile.watcher.twenty_level_decides && !profile.watcher.twenty_level_confirmation {
+        return Err(Invalid::TwentyLevelDecidesUnconfirmed);
     }
     if exits.minimum_hold_ms > MAX_MINIMUM_HOLD_MS {
         return Err(Invalid::MinimumHoldOutOfRange);

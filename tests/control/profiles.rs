@@ -154,6 +154,7 @@ fn every_refusal_explains_itself_in_words() {
         Invalid::ExpirySafetyOutOfRange,
         Invalid::MinimumHoldOutOfRange,
         Invalid::DepthPadOutOfRange,
+        Invalid::TwentyLevelDecidesUnconfirmed,
         Invalid::IntradayCarried,
         Invalid::IntradayCloseByTooLate,
         Invalid::MarketEntryRefused,
@@ -444,6 +445,26 @@ fn a_profile_saved_before_the_depth_pad_reads_the_operators_ten_percent() {
     assert_eq!(validate(&profile), Ok(()));
     profile.watcher.depth_pad_percent = MAX_DEPTH_PAD_PERCENT + 1;
     assert_eq!(validate(&profile), Err(Invalid::DepthPadOutOfRange));
+}
+
+#[test]
+fn the_twenty_level_book_decides_only_where_it_confirms_and_older_profiles_load_it_off() {
+    let mut saved = serde_json::to_value(sane()).expect("the fixture serialises");
+    saved["watcher"]
+        .as_object_mut()
+        .expect("watcher is an object")
+        .remove("twenty_level_decides");
+    let read: Profile = serde_json::from_value(saved).expect("an older profile still reads");
+    assert!(!read.watcher.twenty_level_decides);
+
+    let mut profile = sane();
+    profile.watcher.twenty_level_decides = true;
+    assert_eq!(
+        validate(&profile),
+        Err(Invalid::TwentyLevelDecidesUnconfirmed)
+    );
+    profile.watcher.twenty_level_confirmation = true;
+    assert_eq!(validate(&profile), Ok(()));
 }
 
 #[test]
