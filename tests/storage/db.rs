@@ -37,16 +37,29 @@ fn the_schema_defines_the_tables_the_plan_names() {
         "limit_usage",
         "setting_change",
         "market_holiday",
-        "box_candidate",
-        "box_order",
-        "box_fill",
-        "pnl_day",
+        "execution_order",
     ] {
         assert!(
             sql.contains(&format!("CREATE TABLE IF NOT EXISTS {table}")),
             "{table} is missing from the schema"
         );
     }
+}
+
+#[test]
+fn the_empty_tables_are_dropped_and_orders_are_keyed_by_their_attempt() {
+    let (id, sql) = MIGRATIONS.last().expect("migrations exist");
+    assert_eq!(*id, "0003_attempts");
+    for table in ["box_fill", "box_order", "box_candidate", "pnl_day"] {
+        assert!(
+            sql.contains(&format!("DROP TABLE IF EXISTS {table};")),
+            "{table} is dropped (REC-6)"
+        );
+    }
+    assert!(
+        sql.contains("ADD PRIMARY KEY (intent, phase, attempt, leg)"),
+        "finished attempts keep their own rows (REC-5)"
+    );
 }
 
 #[test]

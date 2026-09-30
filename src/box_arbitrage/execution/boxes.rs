@@ -113,11 +113,19 @@ pub(crate) struct UnwindAttempt {
 }
 
 #[derive(Clone, Debug)]
+pub(crate) struct FinishedAttempt {
+    pub(crate) phase: BoxPhase,
+    pub(crate) attempt: u32,
+    pub(crate) legs: [LegRecord; BOX_LEGS],
+}
+
+#[derive(Clone, Debug)]
 pub(crate) struct BoxRecord {
     pub(crate) entry: EntryIntent,
     pub(crate) legs: [LegRecord; BOX_LEGS],
     pub(crate) exit: Option<ExitAttempt>,
     pub(crate) unwind: Option<UnwindAttempt>,
+    pub(crate) finished: Vec<FinishedAttempt>,
     pub(crate) unwind_attempts: u32,
     pub(crate) entry_round: u32,
     pub(crate) unwind_credit: Money,
@@ -141,6 +149,7 @@ impl BoxRecord {
             legs: entry.legs.map(LegRecord::planned),
             exit: None,
             unwind: None,
+            finished: Vec::new(),
             unwind_attempts: 0,
             entry_round: 0,
             unwind_credit: Money::ZERO,

@@ -366,3 +366,51 @@ pub(crate) fn broker_says(
         reason: None,
     }
 }
+
+pub(crate) fn twice_unwound() -> Vec<crate::box_arbitrage::execution::records::Record> {
+    let mut records = vec![
+        record(1, Event::EntryIntent(Box::new(entry(45_000)))),
+        record(2, dispatched(0, BoxPhase::Entry)),
+        record(3, fill(0, BoxPhase::Entry, 0, 351, 40)),
+        record(
+            4,
+            Event::Aborted(crate::box_arbitrage::execution::records::Aborted {
+                intent: INTENT.to_owned(),
+                detail: "one leg filled".to_owned(),
+                residual_units: [40, 0, 0, 0],
+                charges_units: 2_000_000,
+            }),
+        ),
+    ];
+    for (seq, event) in [
+        Event::UnwindIntent(crate::box_arbitrage::execution::records::UnwindIntent {
+            intent: INTENT.to_owned(),
+            attempt: 1,
+            legs: unwind_legs([40, 0, 0, 0]),
+            reference_credit_units: 0,
+        }),
+        dispatched(0, BoxPhase::Unwind),
+        fill(0, BoxPhase::Unwind, 0, 340, 20),
+        Event::Unwound(crate::box_arbitrage::execution::records::Unwound {
+            intent: INTENT.to_owned(),
+            attempt: 1,
+            offset_units: [20, 0, 0, 0],
+            residual_units: [20, 0, 0, 0],
+            credit_units: i128::from(340 * 100_000) * 20,
+            charges_units: 0,
+            realised_net_units: None,
+        }),
+        Event::UnwindIntent(crate::box_arbitrage::execution::records::UnwindIntent {
+            intent: INTENT.to_owned(),
+            attempt: 2,
+            legs: unwind_legs([20, 0, 0, 0]),
+            reference_credit_units: 0,
+        }),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        records.push(record(5 + seq as u64, event));
+    }
+    records
+}

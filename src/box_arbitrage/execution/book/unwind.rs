@@ -1,9 +1,9 @@
 use super::{Book, accumulate};
 use crate::box_arbitrage::execution::boxes::{
-    BoxState, Refusal, UnwindAttempt, exit_credit, filled_debit,
+    BoxState, FinishedAttempt, Refusal, UnwindAttempt, exit_credit, filled_debit,
 };
 use crate::box_arbitrage::execution::legs::LegRecord;
-use crate::box_arbitrage::execution::records::{UnwindIntent, Unwound};
+use crate::box_arbitrage::execution::records::{BoxPhase, UnwindIntent, Unwound};
 use crate::box_arbitrage::strategy::box_math::{BOX_LEGS, realised_net};
 use crate::common::money::Money;
 
@@ -55,6 +55,13 @@ impl Book {
             });
         }
         held.unwind_attempts = unwind.attempt;
+        if let Some(previous) = held.unwind.take() {
+            held.finished.push(FinishedAttempt {
+                phase: BoxPhase::Unwind,
+                attempt: previous.intent.attempt,
+                legs: previous.legs,
+            });
+        }
         held.unwind = Some(UnwindAttempt {
             intent: unwind.clone(),
             legs: unwind.legs.map(LegRecord::planned),
@@ -167,7 +174,13 @@ impl Book {
         held.offset = settled_offset;
         held.unwind_credit = credit_total;
         held.unwind_charges = charges_total;
-        held.unwind = None;
+        if let Some(done) = held.unwind.take() {
+            held.finished.push(FinishedAttempt {
+                phase: BoxPhase::Unwind,
+                attempt: done.intent.attempt,
+                legs: done.legs,
+            });
+        }
         held.resolved_at_ms = Some(at_ms);
         if flat {
             held.state = BoxState::Unwound;

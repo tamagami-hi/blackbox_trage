@@ -826,3 +826,6 @@ fn every_leg_of_a_box_still_holding_exposure_is_held_and_a_closed_box_holds_none
 
     assert!(book.held_legs().is_empty());
 }
+
+#[path = "book/finished.rs"]
+mod finished;

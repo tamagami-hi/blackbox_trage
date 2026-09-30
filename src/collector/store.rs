@@ -18,9 +18,9 @@ const UPSERT_BOX: &str = "INSERT INTO execution_box (intent, trading_day, box_ke
 
 const UPSERT_ORDER: &str = "INSERT INTO execution_order (intent, phase, leg, role, side, \
      security_id, limit_units, quantity_units, correlation, broker_ref, dispatched_at, \
-     acknowledged_at, filled_units, turnover_units, status, rejection, projected_day) \
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) \
-     ON CONFLICT (intent, phase, leg) DO UPDATE SET limit_units = EXCLUDED.limit_units, \
+     acknowledged_at, filled_units, turnover_units, status, rejection, projected_day, attempt) \
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) \
+     ON CONFLICT (intent, phase, attempt, leg) DO UPDATE SET limit_units = EXCLUDED.limit_units, \
      quantity_units = EXCLUDED.quantity_units, correlation = EXCLUDED.correlation, \
      broker_ref = EXCLUDED.broker_ref, dispatched_at = EXCLUDED.dispatched_at, \
      acknowledged_at = EXCLUDED.acknowledged_at, filled_units = EXCLUDED.filled_units, \
@@ -125,6 +125,7 @@ async fn put_order(
                 &row.status,
                 &row.rejection,
                 &day,
+                &row.attempt,
             ],
         )
         .await

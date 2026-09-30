@@ -37,6 +37,30 @@ fn a_box_mid_exit_projects_its_box_its_orders_its_fills_and_every_event() {
 }
 
 #[test]
+fn every_attempt_projects_its_own_order_rows_keyed_by_its_attempt() {
+    let records = crate::box_arbitrage::execution::support::twice_unwound();
+    let rows = projected(FIXTURE_DAY, &records).expect("it projects");
+
+    let unwinds: Vec<(i32, i16)> = rows
+        .orders
+        .iter()
+        .filter(|row| row.phase == "unwind")
+        .map(|row| (row.attempt, row.leg))
+        .collect();
+    assert_eq!(
+        unwinds,
+        vec![(2, 0), (1, 0)],
+        "the finished attempt's leg is kept beside the working one"
+    );
+    assert!(
+        rows.orders
+            .iter()
+            .filter(|row| row.phase == "entry")
+            .all(|row| row.attempt == 0)
+    );
+}
+
+#[test]
 fn records_carried_from_an_earlier_day_are_not_projected_twice() {
     let records = closing_journal();
     let rows = projected("2026-09-22", &records).expect("it projects");

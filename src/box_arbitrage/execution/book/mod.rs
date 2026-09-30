@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use super::boxes::{
-    BoxRecord, BoxState, ExitAttempt, Refusal, check_legs, exit_credit, fault_of, filled_debit,
+    BoxRecord, BoxState, ExitAttempt, FinishedAttempt, Refusal, check_legs, exit_credit, fault_of,
+    filled_debit,
 };
 use super::legs::LegRecord;
 use super::records::{
@@ -158,6 +159,13 @@ impl Book {
             return Err(Refusal::Inconsistent {
                 intent: exit.intent.clone(),
                 detail: format!("exit attempt {} does not advance", exit.attempt),
+            });
+        }
+        if let Some(previous) = held.exit.take() {
+            held.finished.push(FinishedAttempt {
+                phase: BoxPhase::Exit,
+                attempt: previous.intent.attempt,
+                legs: previous.legs,
             });
         }
         held.exit = Some(ExitAttempt {

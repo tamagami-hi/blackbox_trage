@@ -37,6 +37,7 @@ pub(crate) struct BoxRow {
 pub(crate) struct OrderRow {
     pub(crate) intent: String,
     pub(crate) phase: &'static str,
+    pub(crate) attempt: i32,
     pub(crate) leg: i16,
     pub(crate) role: &'static str,
     pub(crate) side: &'static str,
@@ -143,10 +144,16 @@ fn box_row(record: &BoxRecord, journal: &[Record]) -> Result<BoxRow> {
     })
 }
 
-fn order_row(intent: &str, phase: BoxPhase, at: usize, leg: &LegRecord) -> Result<OrderRow> {
+fn order_row(
+    intent: &str,
+    (phase, attempt): (BoxPhase, u32),
+    at: usize,
+    leg: &LegRecord,
+) -> Result<OrderRow> {
     Ok(OrderRow {
         intent: intent.to_owned(),
         phase: phase.label(),
+        attempt: int("attempt", intent, attempt)?,
         leg: small(at),
         role: leg.intent.role.label(),
         side: leg.intent.side.label(),
@@ -166,22 +173,32 @@ fn order_row(intent: &str, phase: BoxPhase, at: usize, leg: &LegRecord) -> Resul
 
 fn order_rows(record: &BoxRecord) -> Result<Vec<OrderRow>> {
     let intent = record.intent();
-    let phases = [
-        (BoxPhase::Entry, Some(&record.legs)),
+    let current = [
+        ((BoxPhase::Entry, 0), Some(&record.legs)),
         (
-            BoxPhase::Exit,
-            record.exit.as_ref().map(|attempt| &attempt.legs),
+            (
+                BoxPhase::Exit,
+                record.exit.as_ref().map_or(0, |held| held.intent.attempt),
+            ),
+            record.exit.as_ref().map(|held| &held.legs),
         ),
         (
-            BoxPhase::Unwind,
-            record.unwind.as_ref().map(|attempt| &attempt.legs),
+            (
+                BoxPhase::Unwind,
+                record.unwind.as_ref().map_or(0, |held| held.intent.attempt),
+            ),
+            record.unwind.as_ref().map(|held| &held.legs),
         ),
     ];
+    let finished = record
+        .finished
+        .iter()
+        .map(|done| ((done.phase, done.attempt), Some(&done.legs)));
     let mut rows = Vec::new();
-    for (phase, legs) in phases {
+    for (attempt, legs) in current.into_iter().chain(finished) {
         for (at, leg) in legs.into_iter().flatten().enumerate() {
             if leg.intent.quantity_units > 0 {
-                rows.push(order_row(intent, phase, at, leg)?);
+                rows.push(order_row(intent, attempt, at, leg)?);
             }
         }
     }
