@@ -100,3 +100,38 @@ failing with what it printed, and what only a live session can confirm.
 
 Live trading stays off; never deploy; leave docs/prompts/ alone; no credential-using diagnostic.
 ```
+
+## 8. The planning agent's resume notes (written before a context reset, 2026-09-30 ~15:30)
+
+**State at `dc45cfb`:**
+- **Step 2 is built and reviewed.** Every commit re-run and accepted (report
+  `docs/reports/2026-09-30/pre-deploy-audit.md` §1; item 6 `4d1461d` accepted too, still to be
+  added to the report's table). The build agent's §0a rows 76–81 wait for the operator; each runs
+  on its conservative reading.
+- **Step 3 so far:** the hedge-first core `dcbe600` (§2), this handover `1687979`, P1 `dc45cfb`
+  (buy-first and the gap relabelled exit-only; the stale market-drain hint fixed). 1,149 Rust, 258
+  console, 6 sidecar, e2e 23 of 23 at `dc45cfb`.
+- **The planning agent's worktree** is `../blackbox_trage-step3` on `planner/step3`, level with
+  `main`. It is removed, with its branch, once step 3 is merged (the operator's rule). No other
+  worktree or branch remains; `dev/agents` was deleted at the operator's request (`e153562`).
+
+**Next, in order:**
+1. P2 (a drain or the close-by rewinds a partial entry instead of retrying; `executioner/retry.rs`
+   `retry_due`, and where the executioner knows it is draining) and P3 (rebuild `rounds` from the
+   journal's `rN` tags when the executioner opens; `executioner/mod.rs`). Each with guards watched
+   failing, then the docs: handoff §6ba (the core and P1) and §6bb (P2, P3), ENT-2 in force in
+   decisions.md, the partial-entry as-built note.
+2. Review F1–F3 as they land (re-run the tests in isolation; check each against §3 and the
+   partial-entry plan §3, §6a, §7).
+3. Close the audit at the final commit: re-read everything after `e298ca4` (step 2's items 2, 6, 7
+   and all of step 3); area 6 (journal, carry file, collector cursors); the full sweep;
+   `cargo audit` and `npm audit` (D4); finish the report (draft notes in the planning agent's
+   scratchpad `audit-draft.md`, already folded into the report). Note in it: `git_dirty` counts the
+   untracked `docs/prompts/`, so every export reads "dirty" though `docs/` is excluded from the
+   image; an uncommitted source file would be baked in, so export from a clean `main`.
+4. Tell the operator, in the order they happen: run `--depth-probe` (engine stopped, or after
+   15:45); export from a clean `main` (`export.sh --engine --centrum`); ship before 09:14
+   (`deploy.sh --engine --centrum --ship-only` stages it); after the deploy, in Trade Controls set
+   the entry stop 15:10 and close-by 15:20 (the saved profile has close-by 15:00, no entry stop);
+   duplication stays `highest_expected_net` until the operator changes it.
+5. Merge, then remove `../blackbox_trage-step3` and `planner/step3`.
