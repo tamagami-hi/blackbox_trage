@@ -281,6 +281,29 @@ then step 5, then MRG-9 and MRG-10, then step 4b.
   unified quote poll, and EXT-7's depth cover (`exit_depth_cover`). **Only a live session can say**
   how long a buy-back takes to fill, and so how long a sell now waits.
 
+## 6bl. Step 5, part 2: the exit's depth cover (EXT-7), built, 2026-09-30
+
+**Built by the planning agent** (`de3e3e0`).
+
+- **The setting:** `exits.exit_depth_cover`, a `NonZeroU32` so a saved 0 is refused when a profile
+  is read, unset in every saved profile and so off until the operator sets their value of 2 on
+  Trade Controls' exit panel, where 0 clears it (a console-only cap of 10, row 95). It reaches the
+  pre-trade stage as `ExitPolicy.depth_cover`.
+- **The rule** (`margin/confirm.rs` `reprice_exit`, `margin/cover.rs`): a merit exit that holds at
+  Dhan's quote also needs every closing leg's five quoted levels to hold the cover × the held
+  quantity (`covered_limits`); otherwise it is refused with "EXT-7" in the detail and waits for the
+  book to move. Its limits sit at the level the cover's walk reaches, and the floor is checked
+  again as if every unit filled there (`at_limits`, then `evaluate_exit`); an exit that fails it
+  stays open. **A forced exit never waits** and keeps the held quantity's limits.
+- **Not built:** the walk past five levels on the 20-level book (row 94); every cover walk stays
+  within the five, the rule's own fallback.
+- **Verified.** Guards watched failing: no cover at all (3 tests); limits left at the held quantity;
+  no floor re-check; forced exits covered too (which bit only once its test used a deep book, since
+  a thin one falls back to the forced path anyway); the console saving a cover of 0. 1,255 Rust
+  tests, 299 console, 6 sidecar, e2e 23 of 23.
+- **Still to build in step 5:** the pre-quote at `exits.prequote_percent` of the minimum hold and
+  the unified quote poll (hedge-first plan §3.2 item 1, §5).
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
