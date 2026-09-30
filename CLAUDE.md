@@ -48,7 +48,7 @@ add the row for the task:
 | margin, budgets, admission | `docs/completed/margin/margin-sense-rotation-and-admission.md`, its §4 itself; history §6, §6e–§6g, §6u; open: `docs/plans/next/margin-checks-and-selector-interval-plan.md` |
 | REST pacing, rate limits, a 429 | `docs/completed/pacing/`; `docs/reports/2026-09-28/quote-429s-and-margin-refusal-loop.md`; history §6u, §6x |
 | the watcher, the maths, thresholds, exits | plan §7; `docs/completed/pipeline/stage-flow-pools-and-latency-universe.md`; history §6f |
-| the feed, the 20-level depth feed, the websocket budget | `docs/reference/dhan/websocket-market-data-and-option-state.md`; `docs/completed/depth/`; `docs/plans/next/twenty-level-sockets-metrics-and-trust-plan.md`; history §6aa; handoff §6ae |
+| the feed, the 20-level depth feed, the websocket budget | `docs/reference/dhan/websocket-market-data-and-option-state.md`; `docs/completed/depth/`; `docs/plans/next/twenty-level-sockets-metrics-and-trust-plan.md`; history §6aa; handoff §6ae, §6ah–§6an |
 | the console, routes, the stream | `docs/manual/console-and-http.md`; §4 of `docs/completed/superseded/phases-2-to-8-handoff.md`; the stage-flow document's telemetry layout; history §6a, §6q, §6s |
 | live telemetry, marks, the manual exit | `docs/completed/telemetry/`; history §6s |
 | switches, run state, the day's close | plan §12a, §12d; history §5d, §6e; `docs/plans/next/session-close-and-charges-reconciliation-plan.md` |
@@ -74,15 +74,18 @@ add the row for the task:
     (a 5-level pass walked again on 20 levels) behind `twenty_level_confirmation`, off until the
     operator turns it on (2026-09-29);
   - **two runtimes,** trading and background, unpinned, the background 10 nicer (`9d2b206`);
-  - **the websocket budget, first half** (`c607b36`): Dhan's five counted in one place. Review
-    findings R1–R6 are open (handoff §6ae).
-- **Building now:** step 1 of the build order (decisions §20). **Built:** the review fixes
-  (`ccd91b8`), the order-update socket always on while live (`b5b252a`, `6706870`), and the main
-  feed reconnecting at once with the depth pool above its connection (`4de65ec`). **Left:**
-  **dynamic depth sockets** (two warm as the base, more on demand from 24 boxes), failover, the
-  give-way reconnect and the depth probe. The budget: main feed and two depth sockets fixed, the
-  order-update socket fixed while live, the depth pool growing into the free slots; never a sixth,
-  because Dhan warns that 805s may block the account.
+  - **the websocket budget** (FEED-7, `c607b36` through `aac0ea7`): Dhan's five counted in one
+    place, two warm base depth sockets, the pool growing into the free slots (three depth in live,
+    four in paper), failover, giving way rather than asking for a sixth, and the operator's
+    `--depth-probe`;
+  - **the order-update socket above the feed** (UPD-3, `b5b252a`, `6706870`): an engine-level task
+    that a feed reconnect and a profile apply both leave alone;
+  - **the main feed's immediate recovery** (FEED-14, `4de65ec`, `b4b7ae8`): a loss reconnects at
+    once, only a failed attempt or a flap waits (1 s, 2 s, then 5 s in market hours), Dhan's
+    disconnect code decides the path, and the depth pool outlives the feed's connection.
+- **Step 1 is built** (handoff §6ah to §6an). **What only the operator can do now:** run
+  `--depth-probe` to answer rows 58 and 66.
+- **Building next:** step 2.
 - **Decided, not built** (decisions.md, with the plans in `docs/plans/next/`):
   - hedge-first entries with the partial-entry fail-safe;
   - exits to the entry's standard and the exit's own depth rule (cover 2);

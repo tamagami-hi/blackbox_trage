@@ -1,14 +1,8 @@
-# Twenty-level sockets, two metrics, and trusting the 20-level book — plan, 2026-09-29
-
-**Status: decided by the operator on 2026-09-29. Step 1a's first half is built (`c607b36`, handoff
-§6ae); the rest is not.** The operator answered the
-proposals later the same day: the socket budget is one main feed, three depth sockets and one
-order-update socket; the probe is approved; the build order is §8. It follows
-[completed/depth/twenty-level-depth-and-core-split-plan.md](../../completed/depth/twenty-level-depth-and-core-split-plan.md),
-which is built end to end: the feed, stage 2 and the watchlist in `43696c2` and `a9ce7c5`
-(handoff §6aa), the core split in `9d2b206` (§6ac). Plan §0a rows 57, 58,
-60 and 62–66; handoff §6ab. §1 marks which decisions the operator made and which the build
-proposes; §9 lists what is still open.
+**Status: §3 and §7 are built (step 1, 2026-09-29): `c607b36`, `ccd91b8`, `b5b252a`, `6706870`,
+`4de65ec`, `1d92bc6`, `b4b7ae8`, `46e46da`, `d2f5d6d`, `aac0ea7`, recorded in handoff §6ae and §6ah
+to §6an. §4, §5 and §6 are not built: the two metrics are step 4 and the 20-level evaluation is
+step 7.** The operator answered the proposals on 2026-09-29: the budget is Dhan's five, never a
+sixth; the probe is approved and stops at its first 805; the build order is decisions §20.
 
 ## 1. Decisions
 

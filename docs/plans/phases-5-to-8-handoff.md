@@ -418,6 +418,42 @@ right: 1`; with the pool ignoring the set, "the socket asked to give way closes:
 - **Nothing here has met Dhan.** Whether a socket the engine closes frees Dhan's count at once, and
   whether the order-update socket counts at all (row 58), are what the depth probe answers.
 
+## 6an. The depth probe, built, 2026-09-29
+
+**Step 1, commit D (`aac0ea7`).** FEED-11, sockets plan §7. **The operator runs it; no agent does.**
+
+`cargo run -- --depth-probe <security_id>` uses the session already on disk, like `--order-reads`,
+prints only and writes nothing.
+
+| step | what it answers |
+| --- | --- |
+| the main feed, the order-update socket and two depth sockets, held a minute | the usual four hold with no 805 |
+| a third depth socket, held again | five hold: the most the engine ever opens |
+| one more depth socket | **row 58:** an 805 means Dhan counts the order-update socket. It reports which socket Dhan dropped and after how long |
+| **it stops at that 805** | Dhan's annexure: "Further requests may result in the user being blocked", so the probe causes at most one |
+| a depth socket held empty for five minutes | **row 66:** does Dhan close a socket carrying nothing |
+| a subscribe of the security id given | the time to its first bid and its first ask |
+| every socket | its connect time |
+
+A refusal *before* the budget is reached stops the probe with the reason, rather than asking again.
+
+**The mock server,** `tests/support/dhan_socket_mock.rs`, counts connections and sends Dhan's 805
+packet to the **first** connection when a sixth opens, which is what Dhan does. It asserts the probe
+opens nothing after that 805. It also closes **T1**, the test gap open since `c607b36`: a close frame
+on a depth socket frees its slot at once instead of holding it for 40 s.
+
+**Verified.** 1,093 Rust tests from 1,089, 252 console, 6 sidecar; e2e 21 of 21; fmt and clippy
+clean. Guard watched failing: with `Message::Close` mapped back to a failure the slot read
+`left: Some(40000), right: None`.
+
+**Departures and what is not exercised.**
+- The probe was **never run against Dhan** (SAF-3). Every step is exercised against the mock only.
+- The holds are a minute and five minutes as constants (`HOLD`, `EMPTY_HOLD`); the tests drive them
+  at 120 ms.
+- It decodes a disconnect by trying the depth header first and the main feed's packet second, so one
+  helper covers both socket kinds.
+- Rows 58 and 66 stay open in the plan's §0a until the operator runs it.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

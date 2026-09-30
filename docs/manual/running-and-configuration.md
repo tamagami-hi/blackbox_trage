@@ -14,10 +14,33 @@ cargo run --release -- --box-scan  # benchmark a full band scan; target 5 ms on 
 cargo run -- --paper-box   # walk one paper box through the execution journal, no login
 cargo run -- --order-reads # read today's order and trade books, needs a cached session
 cargo run -- --order-stream # open the order-update socket for 15 s, needs a cached session
+cargo run -- --depth-probe 43492  # Dhan's websocket budget, live, with the engine stopped
 ```
 
 `--box-scan` only means something in a release build; a debug build's timings say
 nothing about the deployed binary.
+
+**`--depth-probe <security_id>` is the operator's websocket diagnostic.** Run it with the engine
+stopped: its sockets count against the same Dhan account, and a sixth drops the first, which would
+be a running engine's main feed. It prints only and writes nothing.
+
+- It opens the main feed, the order-update socket and two 20-level depth sockets and holds a minute;
+  then a third and holds again; then one more.
+- An 805 on that last one means Dhan counts the order-update socket among its five (plan row 58). It
+  names the socket Dhan dropped and **stops there** — Dhan's annexure warns that further requests
+  may block the account, so the probe causes at most one 805.
+- With no 805 it holds a depth socket empty for five minutes (row 66), then subscribes the security
+  id and times its first bid and first ask.
+- Every socket's connect time is printed.
+
+**The websocket budget it measures.** Dhan allows five. Fixed are the main feed, two warm base depth
+sockets and, while live trading is on, the order-update socket. The depth pool grows into whatever
+is free — three depth sockets in live, four in paper — opening the next one box short of what the
+open ones carry, at 96 contracts wanted with two open and 146 with three, and closing a dynamic
+socket once it has emptied. Any 805 gives one up for the session. When the main feed or the
+order-update socket must reconnect and the five are in use, a depth socket gives way first, dynamic
+before base; a close that does not confirm in two seconds counts as held and the next one gives way;
+only when nothing is left does the feed wait out a 40 s window. The engine never opens a sixth.
 
 **Two runtimes, and one line at startup.** The engine runs no single shared runtime. `main` builds
 two multi-thread tokio runtimes of two workers each and drives itself with the background one:
