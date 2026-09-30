@@ -170,7 +170,11 @@ The 20-level depth work of 2026-09-29 added these:
   the entry panel's "20-level depth" group.
 - Since 2026-09-30 (EVAL-9 step 2) the `watcher` also carries `twenty_level_decides`, off for saved
   profiles and refused unless `twenty_level_confirmation` is on: a box with four live 20-level
-  books is then decided on them alone, and Dhan's quote still gates the order.
+  books is then decided on them alone, and Dhan's quote still gates the order. Trade Controls shows
+  it as "20-level decides", locked while confirmation is off.
+- `evaluation.selector_interval_ms` and `selector_cover_ms` (UNI-4): the interval the selector
+  runs at, the larger of its setting and Margin Sense's cover of the boxes the last re-centre
+  added; Trade Controls explains it under "selector refresh".
 
 The spots by REST and the capacity guard of 2026-09-30 (FEED-16, FEED-17) changed these:
 
