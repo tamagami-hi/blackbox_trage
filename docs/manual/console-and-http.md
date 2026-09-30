@@ -72,6 +72,9 @@ Three parts of the snapshot move with the market rather than with a journal even
   age of its oldest leg's book — or it carries `unpriced_reason` and no figures. A mode's
   `unrealised` is `null` when any of its marks is unpriced, rather than a partial sum.
 - `execution.exit_requested` lists the intents an operator has asked to close by hand.
+- `charges` is the charge check against Dhan's Trade History (CHG-4): the day, when it was checked,
+  the live orders, how many were compared and how many wait, each head (engine, Dhan, difference,
+  `matches`, the implied rate) and the last failure; `null` until the first check.
 
 The REST pacing work of 2026-09-28 added these:
 

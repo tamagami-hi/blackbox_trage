@@ -191,7 +191,7 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | CHG-1 | **Charges are local, synchronous and versioned,** inside the watcher's net gate; the card's version is derived from its values. | history §5 | in force |
 | CHG-2 | **The rates are the operator's,** in the profile, in micro-percent: ₹20 an order, STT 0.15% on sales, NSE 0.03503%, IPFT 0.0005%, SEBI 0.0001%, stamp 0.003% on buys, GST 18% on brokerage, exchange and SEBI. | history §5; 2026-09-23 | in force |
 | CHG-3 | Exercise STT is not priced: expiry safety closes a box before settlement. | history §6f | in force |
-| CHG-4 | **Dhan's API has no rate table.** The card is reconciled against the charges Trade History reports on each live trade, after each live box and after 15:30. The engine never rewrites the card. | row 69 | decided, not built: session-close plan §3; step 2f |
+| CHG-4 | **Dhan's API has no rate table.** The card is reconciled against the charges Trade History reports on each live trade, after each live box and after 15:30. The engine never rewrites the card. | row 69 | in force (`3ab1d1d`): after each box resolves and once after 15:30; the Statutory charges panel shows each head |
 
 ## 14. Run state, switches and drains
 

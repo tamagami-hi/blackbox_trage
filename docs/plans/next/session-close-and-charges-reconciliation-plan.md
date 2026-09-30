@@ -1,6 +1,6 @@
 # The day's close and Dhan's charges — plan, 2026-09-29
 
-**Status: decided by the operator on 2026-09-29. §2, the close, built on 2026-09-30 (`b79a892`, handoff §6au); §3, the charge check, not built (step 2 item 7).** Plan §0a rows 1, 33, 67, 68 and 69;
+**Status: decided by the operator on 2026-09-29. §2, the close, built on 2026-09-30 (`b79a892`, handoff §6au); §3, the charge check, built the same day (`3ab1d1d`, handoff §6aw).** Plan §0a rows 1, 33, 67, 68 and 69;
 handoff §6ad. It replaces the 15:00 close recorded earlier the same day.
 
 ## 1. Decisions

@@ -801,6 +801,39 @@ entry stop and warns on 15:25.
 **Not changed:** auto start's own 15:20 entry stop and the engine's 15:30 stop (CLK-3 keeps both);
 the market state machine still reads 15:30 as the close for the engine's phases.
 
+## 6aw. The charge check against Dhan's Trade History, built, 2026-09-30
+
+**Step 2, item 7 (`3ab1d1d`), CHG-4 (row 69, session-close plan §3), built by the planning agent**
+at the operator's request, in parallel with item 6 (step-2-resume.md §9).
+
+- **`dhan/trades.rs`:** `GET /trades/{day}/{day}/{page}` (`TRADE_HISTORY_UNVERIFIED`), a Non-trading
+  call at background priority, page by page until an empty page (`MAX_PAGES` 50). Each trade's
+  `orderId` and six heads (`brokerageCharges`, `stt`, `exchangeTransactionCharges`, `sebiTax`,
+  `stampDuty`, `serviceTax`) are read as text from a number or a string; a missing head is nought; a
+  row with no order is skipped; a refusal or unreadable reply is an error, never an empty day.
+- **`collector/charges.rs`:** the day's live orders come from the journal, not the book, because the
+  book keeps only each leg's latest order: a live fill's id is `{order_id}:{filled}` (UPD-1), so
+  fills are summed per order with the leg's side, including orders a retry replaced. Each order is
+  priced on the active card (`LegCharges::of`) and compared with the sum of its trades. A head
+  matches within rounding, STT to the rupee (`STT_TOLERANCE`) and the rest to the paise
+  (`HEAD_TOLERANCE`); beyond it the view carries the rate Dhan implies (STT on sales, exchange with
+  IPFT and SEBI on turnover, stamp duty on purchases, GST on brokerage + exchange + SEBI, brokerage
+  per order). An order with no trade yet waits and is read again next time.
+- **`server/engine/charges.rs`:** an engine-level task on the background runtime, above the feed.
+  It looks once a minute and checks when the session's `resolved` count moves (a box resolved) and
+  once after 15:31 IST. A day with no live order publishes that and calls nothing, so paper never
+  reaches Dhan. The card is never rewritten.
+- **The console:** `snapshot.charges` (day, checked at, live orders, compared, waiting, heads,
+  failure); the Statutory charges panel says what was compared and lists each head (engine, Dhan,
+  difference, "matches" or the implied rate). The unread `contract_note_verified` flag is gone.
+
+**Verified.** 1,142 Rust tests, 258 console, 6 sidecar; e2e 23 of 23; fmt, clippy and typecheck
+clean. Guards watched failing: only the last trade of an order counted, the split order no longer
+matched; STT held to the paise, fifty paise failed; an unreported order read as nought, `left: 2
+right: 1` compared; a check at every look after 15:30.
+
+**Only a live session can confirm** the path, the field names, and when Dhan lists a day's trades.
+
 ## 6ax. One table, eight rows then a scroll, built, 2026-09-30
 
 **Step 2, item 8 (`87ac8f6`), CON-11 (redesign plan §1 rule 4, §8 commit 1), built by the planning
@@ -980,8 +1013,12 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
   and the kill drain have only met fixtures.
 - **The 20-level depth feed has never met a real socket:** whether it carries options, how often
   it updates (row 57), and whether Dhan closes an empty socket (row 66).
-- **The charge card has never been reconciled** (rows 1, 69). Every net is priced on published
-  rates until the first live trades are checked against Dhan's Trade History (CHG-4).
+- **The charge card has never met a live trade** (rows 1, 69). The check is built (CHG-4,
+  `3ab1d1d`, §6aw): the first live trades are compared with Dhan's Trade History within a minute of
+  their box resolving. Unknown until then: whether Trade History lists today's trades before the day
+  ends (an unreported order waits), whether brokerage is booked on one trade or spread across an
+  order's fills (compared per order, so either reads alike), and the endpoint's exact path
+  (`TRADE_HISTORY_UNVERIFIED`).
 - **No order has met a 429 yet.** `DH-904` stays a retry (ORD-5).
 - **Telegram control has not met the real Bot API.** The first live check: `/status` from the
   operator; a message from another group member, which must be ignored and journalled; `/master`
