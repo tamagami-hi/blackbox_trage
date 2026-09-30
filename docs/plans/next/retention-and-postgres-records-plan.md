@@ -1,8 +1,7 @@
 # Retention: what goes to PostgreSQL and how long it stays — plan, 2026-09-30
 
-**Status: decided by the operator on 2026-09-30 (REC-8), not built.** To be built after the
-candidate's paper day; the operator places it in the build order (decisions §20). The candidate
-audited at `130d4fe` ships without it.
+**Status: decided by the operator on 2026-09-30 (REC-8), not built; step 8, housekeeping** (the
+operator placed it there the same day). The candidate audited at `130d4fe` ships without it.
 
 ## 1. The rule, in the operator's words
 
@@ -48,14 +47,21 @@ the activity log and the process's own log.
 - **One daily prune** in `maintenance.rs`: delete rows older than 7 days from every table not kept
   forever, and set subscriptions to 7 days. The kept-forever tables have no delete path at all, so a
   test can prove none exists.
-- **The process's log:** either the engine tees its own lines into the activity path, or Docker's
-  log stays as it is and only the engine's structured records go to PostgreSQL; the operator
-  chooses (§4).
+- **The process's log:** every line the engine writes to stdout and stderr goes to PostgreSQL too
+  (§4 answer 1), kept 7 days, through the same background writer; Docker's own log stays as it is.
+- **The files on disk stay as they are,** each kept 7 days (§4 answer 2): the activity log already
+  is; postbacks, today never pruned, join the 7-day sweep; subscriptions go from 14 days to 7.
 
-## 4. Open
+## 4. Answered by the operator, 2026-09-30
 
-1. "Every logs": the engine's stdout lines too, or its structured records (activity, alerts,
-   problems) only? Meanwhile: nothing changes.
-2. Paper's raw broker messages do not exist (paper has no broker); nothing to keep.
-3. Do the disk files that PostgreSQL then holds (postbacks, activity) stay on disk as a second copy,
-   and for how long?
+1. **"Every log" means every log:** the engine's stdout and stderr lines as well as its structured
+   records.
+2. **PostgreSQL is the backup, and the disk stays as it is,** each file kept 7 days.
+3. **Build it in step 8, housekeeping.**
+
+Paper has no broker, so it has no raw broker messages to keep.
+
+**The reading taken on the execution journals:** the question was about the files PostgreSQL would
+also hold, so the journals (`data/execution/execution-<day>.jsonl`) are left as they are, never
+pruned. They are the trade history's source and the carry reads the newest earlier one; pruning
+them at 7 days would need the operator's word.
