@@ -104,7 +104,8 @@ add the row for the task:
   candidate is cut next** (AUD-1, D1). **What only the operator can do:** run `--depth-probe` to
   answer rows 58 and 66 (sockets plan §7.1), and set the entry stop and close-by (15:10, 15:20).
 - **Decided, not built** (decisions.md, with the plans in `docs/plans/next/`):
-  - hedge-first entries with the partial-entry fail-safe;
+  - the partial-entry fail-safe (step 3, with the build agent; hedge-first entries, ENT-2, are
+    built, `dcbe600`, and a drain or the close-by rewinds a partial entry, `db3aaee`);
   - exits to the entry's standard and the exit's own depth rule (cover 2);
   - Margin Sense's 16 of 20 calls and the selector's minimum;
   - the two depth metrics and the depth feed's health figures (step 4); the telemetry path, taking
@@ -252,8 +253,9 @@ The full list is `docs/plans/decisions.md` §22.
   is a fingerprint of the values.
 - `Event` is externally tagged, because serde's internally tagged enums and `flatten` cannot
   carry `i128`.
-- Buy-first means dispatch order, not confirmed fills, until hedge-first (ENT-2) is built. Both
-  buys go before either sell with an operator-set gap of 0 to 20 ms, and no leg waits for a reply.
+- Buy-first means dispatch order, not confirmed fills, and since hedge-first (ENT-2, `dcbe600`)
+  it governs exits and unwinds only: both buys go before either sell with an operator-set gap of
+  0 to 20 ms, and no leg waits for a reply. An entry's sells wait for both buys to fill.
 - Margin releases only on an executioner-confirmed close (history §5a has the one exception).
 - The profile requires `retry_percent > confirmation_poll_percent > rewind_percent`.
 - Order limits come from Dhan's REST quote, not the websocket. LIMIT is the padded walk's

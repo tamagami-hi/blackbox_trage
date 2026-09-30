@@ -116,7 +116,7 @@ Live trading stays off; never deploy; leave docs/prompts/ alone; no credential-u
   worktree or branch remains; `dev/agents` was deleted at the operator's request (`e153562`).
 
 **Next, in order:**
-1. P2 (a drain or the close-by rewinds a partial entry instead of retrying; `executioner/retry.rs`
+1. **Done: `db3aaee` and its docs (§6ba, §6bb, ENT-2 in force, §0a row 90).** P2 (a drain or the close-by rewinds a partial entry instead of retrying; `executioner/retry.rs`
    `retry_due`, and where the executioner knows it is draining) and P3 (rebuild `rounds` from the
    journal's `rN` tags when the executioner opens; `executioner/mod.rs`). Each with guards watched
    failing, then the docs: handoff §6ba (the core and P1) and §6bb (P2, P3), ENT-2 in force in

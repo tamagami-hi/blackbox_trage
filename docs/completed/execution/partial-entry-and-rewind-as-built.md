@@ -13,6 +13,15 @@ three things around them moved:
 - **An unmeasured margin holds the entry:** an entry whose exact margin cannot be measured is held
   back, not sent (row 49).
 
+**Changed on 2026-09-30, step 3** (handoff §6ba, §6bb):
+- **Hedge-first entries (ENT-2, `dcbe600`):** the sells are held back until both buys are
+  confirmed filled (`driver/hedge.rs` `held_back`), then sent at once at the entry quote's limits
+  (`stage_two`: in `enter()` for paper, in `settle` for live). A rewind never sends them; a retry
+  of a missing buy keeps them back. So §4 step 1 now sends the two buys, and a partial entry can
+  hold only long options, or a vertical spread and a long option.
+- **A drain or the close-by rewinds (ENT-6 decision 7, `db3aaee`):** §6 item 6 no longer holds.
+- **A restart mid-retry never retries (`db3aaee`):** §6 item 7, made exact.
+
 ## 1. Words
 
 - **Ended leg:** filled in full, rejected, cancelled or expired. **Working leg:** sent, not ended.
@@ -31,12 +40,12 @@ three things around them moved:
 | decision | where | rule |
 | --- | --- | --- |
 | A leg's ending is classed | `execution/retry.rs:86` `classify` | Retry, Rewind or ReadFirst (§3) |
-| Rewind at once on a refusal | `executioner/retry.rs:28` `rewind_due` | any ended, unfilled leg classed Rewind |
+| Rewind at once on a refusal | `executioner/retry.rs:28` `rewind_due` | any ended, unfilled leg classed Rewind; since `db3aaee`, any ended unfilled leg at all while the engine drains or past the entry's close-by |
 | Unexplained rejection | `executioner/retry.rs:64` `confirm_rejections` | live only: read the order back from Dhan; still unexplained → Rewind |
-| A retry is due | `executioner/retry.rs:36` `retry_due` | retry configured; box not rewinding; rounds so far < `retry_attempts`; every short leg either unsent or ended Retry-class. The box is published as awaiting a retry |
+| A retry is due | `executioner/retry.rs:36` `retry_due` | retry configured; box not rewinding; rounds so far < `retry_attempts`; not draining and not past the entry's `close_by_ist_minute` (since `db3aaee`); every short leg either unsent or ended Retry-class. The box is published as awaiting a retry |
 | Retry or rewind | `watcher/pending.rs:94` `retry_or_rewind` | once per round: walk each short leg's remaining units on the watcher's snapshot (the book must be live); completion net ≥ `retry_percent` % of the expected net → Retry, else Rewind |
 | The retry is confirmed | `margin/confirm.rs:244` `confirm_retry` | the pre-trade stage re-prices the short legs on Dhan's quote; the share must still hold, else Rewind; an unreadable quote → Rewind |
-| The retry is placed | `executioner/retry.rs:141` `retry_legs` | a stale round is ignored; a live box whose day order budget cannot cover the legs rewinds; otherwise only the short legs go again, for their remaining units, at the confirmed limits plus any aggressive ticks |
+| The retry is placed | `executioner/retry.rs:141` `retry_legs` | a stale round is ignored; a drain or a passed close-by rewinds (`retries_wound_down`, since `db3aaee`); a live box whose day order budget cannot cover the legs rewinds; otherwise only the short legs go again, for their remaining units, at the confirmed limits plus any aggressive ticks |
 | Working legs: rewind share | `watcher/pending.rs:63` | every watcher pass while a leg is working: completion net at the touch ≤ `rewind_percent` % of expected → Rewind, sent once |
 | Working legs: poll share | `watcher/pending.rs:68` | ≤ `confirmation_poll_percent` % → Verify: every working leg is read back from Dhan (live only), once per crossing |
 | The entry finishes | `executioner/pending.rs:31` `settle` → `driver/finish.rs:14` `finish_entry` | every leg filled → Established, or Missed if the fills miss the gate; otherwise Aborted with the filled units as residual |
@@ -119,11 +128,15 @@ leg with no live book, the day's order budget, or a completion net below the ret
 4. **The rewind share needs a working leg,** so under IOC it almost never runs.
 5. **A stale or missing book** on the watcher's snapshot makes the retry decision rewind, and
    leaves the rewind share uncomputed for that pass.
-6. **A drain does not stop a retry.** Only a new entry is refused while draining
-   (`executioner/mod.rs:244`); a partial entry keeps retrying until its rounds or share run out.
-   A stop or kill refuses every command.
-7. **A restart forgets the round count** (it lives in memory); reconcile reads the working legs
-   back, and an entry left partial is named for the operator.
+6. ~~A drain does not stop a retry.~~ **Since `db3aaee` a drain or the close-by rewinds a
+   partial entry** instead of retrying it: no retry is due, a Retry already on its way rewinds,
+   and a live leg that ends short cancels the others at once. A stop or kill still refuses every
+   command.
+7. **A restart never resumes a retry.** The round count lives in memory, and so does the entry
+   order that allows a retry, so after a restart a Retry reads as stale and nothing is placed;
+   reconcile reads the working legs back, and an entry left partial is named for the operator
+   (`winding.rs`, `a_restart_mid_retry_never_retries_and_leaves_the_box_to_the_operator`; §0a row
+   90).
 
 ## 7. Settings rules (`control/validation.rs:255–282`)
 

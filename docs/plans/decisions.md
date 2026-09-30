@@ -131,8 +131,8 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 
 | id | decision | since | status |
 | --- | --- | --- | --- |
-| ENT-1 | **Buy-first dispatch:** both buys are sent before either sell, with an operator-set gap of 0 to 20 ms, and no leg waits for a reply. | history §5 | in force until ENT-2 is built |
-| ENT-2 | **Hedge-first entries:** both buys confirmed filled before either sell. No separate timer; the sells go at once at the entry quote's limits. A legged box can then never hold a synthetic future. | rows 26, 36, 50, 51 | decided, not built: [hedge-first plan](next/hedge-first-entries-exits-and-open-box-tracking-plan.md) §2; step 3 |
+| ENT-1 | **Buy-first dispatch:** both buys are sent before either sell, with an operator-set gap of 0 to 20 ms, and no leg waits for a reply. | history §5 | in force for exits and unwinds only; entries are hedge-first since `dcbe600` (ENT-2), and Trade Controls says so (`dc45cfb`) |
+| ENT-2 | **Hedge-first entries:** both buys confirmed filled before either sell. No separate timer; the sells go at once at the entry quote's limits. A legged box can then never hold a synthetic future. | rows 26, 36, 50, 51 | **in force**, built `dcbe600` (handoff §6ba); [hedge-first plan](next/hedge-first-entries-exits-and-open-box-tracking-plan.md) §2 |
 | ENT-3 | **All or none:** a stranded residual is unwound without asking. | `49850f2` | in force |
 | ENT-4 | **An unconfirmed leg is governed by two shares of the expected net,** never a timer: poll, then rewind. `retry_percent` > `confirmation_poll_percent` > `rewind_percent`. | `b9e1d98`; row 30 | in force |
 | ENT-5 | A leg that could not fill is placed again while `retry_percent` holds, up to `retry_attempts`. | `f4feaff` | in force |
@@ -276,7 +276,7 @@ next step is written after the operator and the planning agent have reviewed the
 | 0 | the core split, priority not pinning (RT-1) | [completed/depth](../completed/depth/twenty-level-depth-and-core-split-plan.md) §6 | built, `9d2b206` |
 | 1 | the websocket budget with its review fixes and dynamic depth sockets (FEED-7, FEED-10), the order-update socket always on while live (UPD-3), the main feed's immediate recovery (FEED-14), failover (FEED-9), the depth probe (FEED-11) | sockets plan §3; §7 | **built** (`c607b36`, `ccd91b8`, `b5b252a`, `6706870`, `4de65ec`, `1d92bc6`, `b4b7ae8`, `46e46da`, `d2f5d6d`, `aac0ea7`); handoff §6ah to §6an |
 | 2 | **spots by REST and the capacity guard (FEED-16, FEED-17), first, since no real session can start without them**; broker-update bypass (PRE-5), late fill (ENT-7), limit drains (ORD-1), unwind alert (EXT-5), the day's close (CLK-3 to CLK-5), the charge check (CHG-4), multiple boxes per underlying (EVAL-12), the 8-row tables (CON-11) and parsed postbacks (CON-12) | hedge-first plan §9 step 1; [session-close plan](../completed/execution/session-close-and-charges-reconciliation-plan.md); [multiple-boxes plan](../completed/pipeline/multiple-boxes-per-underlying-plan.md) | **built, 2026-09-30; review pending** (the operator and the planning agent), split with the planning agent (step-2-resume.md §9): item 0, the probe's fixes and monotonic windows (`0df7a45`, `74541cd`; handoff §6ao); item 0b, FEED-16 and FEED-17 (`01c2883`, `f1beea6`, `40cf5e5`, `7486f49`; §6ap); item 1, PRE-5 (`f0af385`; §6aq); item 2, ENT-7 (`4ba7762`; §6ar); item 6, EVAL-12 (`4d1461d`; §6av); by the planning agent, item 3, ORD-1 (`1f17775`; §6as), item 4, EXT-5 (`7f996f5`; §6at), item 5, CLK-3 to CLK-5 (`b79a892`; §6au), item 7, CHG-4 (`3ab1d1d`; §6aw), item 8, CON-11 (`87ac8f6`; §6ax), item 9, CON-12 (`5bef85e`; §6ay), and its audit fixes (§6az); the pre-deploy audit so far is `docs/reports/2026-09-30/pre-deploy-audit.md` |
-| 3 | hedge-first entries (ENT-2) with the partial-entry fail-safe (ENT-6) | hedge-first plan §2; partial-entry plan | not started |
+| 3 | hedge-first entries (ENT-2) with the partial-entry fail-safe (ENT-6) | hedge-first plan §2; partial-entry plan | in progress, split in `next/step-3-handover.md`: the core `dcbe600`, P1 `dc45cfb`, P2 and P3 `db3aaee` built; F1 to F3 building |
 | 4a | the telemetry path and the cuts (CON-8, CON-7) | [metrics plan](next/console-metrics-and-telemetry-plan.md) §4, §5 | not started |
 | 4 | the two depth metrics (FEED-12) and the depth feed's health figures (FEED-13) | sockets plan §4, §5; FEED-13's plan | not started |
 | 4b | the console redesign (CON-5, CON-6, CON-9, CON-10) | [redesign plan](next/console-redesign-plan.md) | not started |
@@ -305,7 +305,7 @@ Decisions that no longer stand, with what replaced them. Kept so a stale reading
 | an entry sent on Margin Sense's estimate when the exact margin fails | refused and held (MRG-4) | 2026-09-28, `7886cf8` |
 | the `telegram_control` switch, master and spectator as Telegram modes | the website's mode (RUN-7) | 2026-09-26 |
 | Margin Sense taking 18 of 20 calls | 16 of 20 (MRG-8) | 2026-09-29 |
-| buy-first dispatch as the entry order | hedge-first (ENT-2), once built | 2026-09-29 |
+| buy-first dispatch as the entry order | hedge-first (ENT-2), `dcbe600` | 2026-09-29, built 2026-09-30 |
 | a MARKET drain for index options | a limit (ORD-1), `1f17775` | 2026-09-29, built 2026-09-30 |
 | the order-update socket's lifetime tied to the watcher | always connected while live (UPD-3), once built | 2026-09-29 |
 | pinning runtimes to cores | priority (RT-1) | 2026-09-29, `9d2b206` |
@@ -327,7 +327,8 @@ Do not "fix" these.
 - STT on an option sale is 0.15% from 2026-04-01 (Finance Act 2026).
 - `Event` is externally tagged, because serde's internally tagged enums and `flatten` cannot
   carry `i128`.
-- Buy-first means dispatch order, not confirmed fills, until ENT-2 is built.
+- Buy-first means dispatch order, not confirmed fills, and since ENT-2 (`dcbe600`) it governs
+  exits and unwinds only; an entry's sells wait for both buys' confirmed fills.
 - `retry_percent` > `confirmation_poll_percent` > `rewind_percent` is required by validation.
 - `averageTradedPrice` is a decimal, whatever Dhan's table says; `availabelBalance` is Dhan's own
   spelling.

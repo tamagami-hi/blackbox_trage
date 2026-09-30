@@ -967,6 +967,56 @@ with reqwest's error text on both paths.
 watched failing: with forwarding restored, the update lane received the forged TRADED; with the
 count restored, one failed cycle read `left: 1 right: 0` disconnects.
 
+## 6ba. Hedge-first entries, built, 2026-09-30
+
+**Built by the planning agent,** step 3's core (ENT-2, now in force), split with the build agent in
+`docs/plans/next/step-3-handover.md`.
+
+- **`dcbe600`: no sell before both buys fill.** `driver/hedge.rs` holds an entry's sell legs back
+  while either buy is unfilled (`held_back`, checked in `driver/dispatch.rs` and `driver/live.rs`).
+  `stage_two` sends them once both buys are confirmed filled, at the limits the entry's Dhan quote
+  set: in `enter()` for paper, and in `executioner/pending.rs` `settle()` for live, before the entry
+  can be read as finished. A rewind never sends them. A retry of a missing buy keeps them back
+  (`retry_due` already counted a never-sent leg as retryable), and they go in the round in which it
+  fills. A partial entry can now hold only long options, or a vertical spread and a long option; the
+  synthetic future of 2026-09-25 cannot form.
+- **`dc45cfb`, P1: buy-first and the gap govern exits and unwinds only.** Trade Controls labels
+  them so, and the stale hint that index drains send MARKET is gone (ORD-1).
+- **Tests.** The tests that assumed four legs placed at once now assert the two stages (the
+  rejection, rewind and status-read tests in `executioner/live.rs`, and `orders.rs`, `retrying.rs`);
+  `both_buys_go_out_before_any_reply_and_no_sell_goes_until_they_fill` and the paper journal-order
+  test in `executioner/hedge.rs`, which bit only once `buy_first_dispatch` was off. 1,149 Rust
+  tests, 258 console, 6 sidecar, e2e 23 of 23 at `dc45cfb`.
+
+## 6bb. A drain or the close-by rewinds; a restart never retries, built, 2026-09-30
+
+**Built by the planning agent** (`db3aaee`), P2 and P3 of the step-3 split; ENT-6 decision 7.
+
+- **P2: a drain or the close-by rewinds a partial entry.** Once the run state stops admitting
+  entries (entries closed, halting or killed) or the IST minute reaches the entry's
+  `close_by_ist_minute`, three places in `executioner/retry.rs` rewind instead of retrying:
+  - `retry_due` no longer parks the box awaiting a retry;
+  - a Retry already on its way rewinds, counted in `retries_wound_down` (Trade Controls, "retries
+    rewound by a drain or the close-by");
+  - `rewind_due` treats any ended unfilled leg as a refusal, so a live entry's other working legs
+    are cancelled at once rather than left to fill.
+  The close-by is read from the entry order's own settings, so an entry made before the operator
+  changes it keeps the old minute; entries last seconds.
+- **The clock seam.** The executioner reads the time through `now_seconds` (`clock::now_seconds` in
+  production); the tests set 10:00 IST on the fixture day, so they no longer depend on the hour
+  they run (the synthetic close-by is 15:15).
+- **P3: a restart mid-retry.** The plan (§7) feared the in-memory round count could overrun
+  `retry_attempts` after a restart. It cannot: the entry order that allows a retry is in memory too,
+  so after a restart no retry is due, a Retry reads as stale, nothing is placed, and the box is
+  reported unresolved for the operator, as `reconcile` already does for a live one. A test pins that
+  rather than rebuilding a count nothing reads. Whether a restart should rewind such a box itself is
+  §0a row 90.
+- **Verified.** Six guards in `executioner/winding.rs`, each watched failing with its piece undone:
+  `retry_due` without the check, `left: 0 right: 1` aborted; `retry_legs` without it, `left: 1
+  right: 0` retries, for the drain and for the close-by; `rewind_due` without it, `left: 0 right: 1`
+  cancels; the stale check removed, `left: 0 right: 1` stale. 1,155 Rust tests, 258 console, 6
+  sidecar, e2e 23 of 23; fmt and clippy clean.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
