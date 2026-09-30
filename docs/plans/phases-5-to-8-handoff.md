@@ -715,6 +715,42 @@ clean. Guards watched failing: with no alert, `left: 0 right: 1` ("one alert, no
 the 6th"); alerting at every attempt from the 5th, `left: 3 right: 1`. A flat unwind on its 5th
 attempt is announced as "unwound flat", not as the alert.
 
+## 6au. The day's close: the entry stop and 15:25, built, 2026-09-30
+
+**Step 2, item 5 (`b79a892`), CLK-3 to CLK-5 (rows 33, 67, 68), built by the planning agent** at
+the operator's request (step-2-resume.md §9). Session-close plan §2.
+
+- **CLK-3, the entry stop:** `execution.entries_stop_ist_minute` (`Option<i64>`). From that minute
+  the watcher proposes no new box (`past_entries_stop` in the scheduler's gate); an open box keeps
+  its retries, rewinds, unwinds and exits on their merits until the close-by, which still starts
+  the drain (`past_close_by`, unchanged). Validation: inside the session
+  (`EntriesStopOutsideSession`) and at or before the close-by (`EntriesStopAfterCloseBy`).
+- **A profile saved without it** reads `None`, and `ExecutionSettings::entries_stop_minute()` gives
+  the profile's own close-by, today's behaviour; no minute is invented, and the starter leaves it
+  unset. The operator's 15:10 and 15:20 are set in Trade Controls.
+- **The watcher's stats:** `past_entries_stop` is new; `entries_after_close_by` became
+  `entries_after_entry_stop`, since the gate now trips at the entry stop and the old counter could
+  no longer move. The console says "entries closed" at the entry stop and "boxes closing" at the
+  close-by; the empty-opportunities reason names the entry stop.
+- **CLK-4:** `DHAN_INTRADAY_SQUARE_OFF_MINUTE` is 15:25 (was 15:18). With the 5-minute lead an
+  intraday close-by of 15:20 passes and 15:21 is refused; the refusal names the minute from the
+  constant.
+- **CLK-5:** `session::MARKET_LABEL` reads NSE's 09:15-15:40; the market view gains
+  `engine_stops_at` (the engine's 15:30, unchanged), shown as "engine stops at" beside "NSE
+  derivatives session" on the Engine page.
+- **Trade Controls:** "entries stop" sits beside "close by", showing the close-by when unset and an
+  error when after it; the close-by's hint says 15:25 and "at limits on Dhan's quote".
+
+**Verified.** 1,130 Rust tests at `b79a892`, 255 console, 6 sidecar; e2e 21 of 21; fmt, clippy
+and typecheck clean. Guards watched failing: the gate on the close-by, a proposal came at the entry
+stop; the legacy load at the session open, `left: 555 right: 915`; at 15:18, a 15:20 close-by was
+refused, `left: Err(IntradayCloseByTooLate) right: Ok(())`; an entry stop after the close-by passed,
+`left: Ok(()) right: Err(EntriesStopAfterCloseBy)`. Console: the control shows 15:20 for an unset
+entry stop and warns on 15:25.
+
+**Not changed:** auto start's own 15:20 entry stop and the engine's 15:30 stop (CLK-3 keeps both);
+the market state machine still reads 15:30 as the close for the engine's phases.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

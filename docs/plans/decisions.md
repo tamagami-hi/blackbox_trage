@@ -46,9 +46,9 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | --- | --- | --- | --- |
 | CLK-1 | **Auto start fires on two edges:** 09:15 sets `EngineRun` on, and 15:30 sets it off. The 15:30 edge is unconditional. `EngineRun` is locked outside market hours. | plan §12a; history §5d | in force |
 | CLK-2 | Entries stop at the profile's close-by or 15:20, whichever is earlier; open boxes keep being worked. | row 12 | in force |
-| CLK-3 | **No new entries after 15:10, and every box closed from 15:20,** before Dhan's 15:25 intraday square-off. A new entry-stop setting, at or before the close-by; saved profiles load it equal to their close-by. It replaced a 15:00 close the same hour. | rows 33, 68 | decided, not built: [session-close plan](next/session-close-and-charges-reconciliation-plan.md) §2; step 2e |
-| CLK-4 | `DHAN_INTRADAY_SQUARE_OFF_MINUTE` moves from 15:18 to 15:25, Dhan's documented time. | row 33 | decided, not built: step 2e |
-| CLK-5 | NSE has closed derivatives at 15:40 since 2026-08-03. The engine's own stop stays 15:30; the console's market label shows 09:15–15:40. | row 67 | decided, not built: step 2e |
+| CLK-3 | **No new entries after 15:10, and every box closed from 15:20,** before Dhan's 15:25 intraday square-off. A new entry-stop setting, at or before the close-by; saved profiles load it equal to their close-by. It replaced a 15:00 close the same hour. | rows 33, 68 | in force (`b79a892`) |
+| CLK-4 | `DHAN_INTRADAY_SQUARE_OFF_MINUTE` moves from 15:18 to 15:25, Dhan's documented time. | row 33 | in force (`b79a892`) |
+| CLK-5 | NSE has closed derivatives at 15:40 since 2026-08-03. The engine's own stop stays 15:30; the console's market label shows 09:15–15:40. | row 67 | in force (`b79a892`) |
 | CLK-6 | **Nothing enters a same-day expiry:** `selector.min_days_to_expiry`, in trading days, 1 to 30. | `26e590c` | in force |
 | CLK-7 | **A box may pass overnight, never past its expiry.** At 15:30 the profile's carry-overnight setting decides; a box expiring that day is always closed. | `d264650` | in force |
 | CLK-8 | **A minimum hold** (`exits.minimum_hold_ms`) before a box may close on its merits; a forced exit skips it. | `899c0ea` | in force |
@@ -258,7 +258,7 @@ Stated by the operator. They live in the profile, with no code default; an agent
 | pre-quote share of the hold | 70% | when EXT-6 is built |
 | near share, near linger | 80%, 3,000 ms | once a build carrying them is deployed |
 | exit depth cover | 2 | when EXT-7 is built |
-| entry stop, close-by | 15:10, 15:20 | the entry stop once CLK-3 is built; until then a close-by of 15:10 |
+| entry stop, close-by | 15:10, 15:20 | `execution.entries_stop_ist_minute` and `close_by_ist_minute`, set by the operator in Trade Controls (CLK-3, `b79a892`); unset, the entry stop is the close-by |
 | margin pad | 100 (none) | row 42 |
 | depth sockets | two fixed; the pool grows into the free slots, the third at 24 boxes; at most three in live, four in paper | FEED-7 |
 | duplication | multiple per underlying, once EVAL-12 is built | today `highest_expected_net` |
