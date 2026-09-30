@@ -64,6 +64,7 @@ pub(crate) struct Candidate {
     pub(crate) stock_option: bool,
     pub(crate) rate_card_version: RateCardVersion,
     pub(crate) pricing: Pricing,
+    pub(crate) twenty_decided: bool,
 }
 
 impl Candidate {

@@ -36,6 +36,7 @@ pub(crate) enum Invalid {
     MinimumHoldOutOfRange,
     DepthPadOutOfRange,
     TwentyLevelDecidesUnconfirmed,
+    QuoteOffUndecided,
     IntradayCarried,
     IntradayCloseByTooLate,
     MarketEntryRefused,
@@ -131,6 +132,10 @@ impl Invalid {
             }
             Self::TwentyLevelDecidesUnconfirmed => "twenty_level_decides needs \
                  twenty_level_confirmation on: the 20-level book decides only where it confirms"
+                .to_owned(),
+            Self::QuoteOffUndecided => "quote_before_orders off needs twenty_level_decides on: \
+                 without Dhan's quote an order is priced only on the 20-level book, never on the \
+                 5-level feed"
                 .to_owned(),
             Self::IntradayCarried => "an intraday position is squared off by Dhan the same \
                  day, so an intraday profile cannot carry boxes overnight"
@@ -338,6 +343,9 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
     }
     if profile.watcher.twenty_level_decides && !profile.watcher.twenty_level_confirmation {
         return Err(Invalid::TwentyLevelDecidesUnconfirmed);
+    }
+    if !profile.execution.quote_before_orders && !profile.watcher.twenty_level_decides {
+        return Err(Invalid::QuoteOffUndecided);
     }
     if exits.minimum_hold_ms > MAX_MINIMUM_HOLD_MS {
         return Err(Invalid::MinimumHoldOutOfRange);

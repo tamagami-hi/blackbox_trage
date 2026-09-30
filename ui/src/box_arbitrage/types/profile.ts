@@ -99,6 +99,7 @@ export interface ExecutionSettings {
   aggressive_limit_ticks: number;
   validity: Validity;
   product: ProductKind;
+  quote_before_orders: boolean;
 }
 
 export interface ExitSettings {

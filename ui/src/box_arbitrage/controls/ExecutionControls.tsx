@@ -8,6 +8,7 @@ import type {
   OrderType,
   ProductKind,
   Validity,
+  WatcherSettings,
 } from "../../types/api";
 
 const MAX_SHARE_PERCENT = 100;
@@ -49,12 +50,28 @@ export const ExecutionControls = memo(function ExecutionControls() {
   const set = (change: Partial<ExecutionSettings>) =>
     edit((held) => ({ ...held, execution: { ...execution, ...change } }));
 
+  const decides = (draft.watcher as WatcherSettings | undefined)?.twenty_level_decides ?? false;
+  const quoted = execution.quote_before_orders ?? true;
   const lead = CLOSE_MINUTE - execution.close_by_ist_minute;
   const entriesStop = execution.entries_stop_ist_minute ?? execution.close_by_ist_minute;
 
   return (
     <Panel title="Execution" span={6} tone="control">
       <Group label="Executioner">
+        <Toggle
+          label="quote before orders"
+          hint="On, every entry, retry, exit and unwind is priced on Dhan's quote before any order: the broker's own figure, at one quote call a window. Off, an entry the 20-level book decided (20-level decides, four live books) goes to the margin check and the executioner at once, its limits from the 20-level walk; every other order is still quoted. Turn it off only once the fills show the 20-level book as good as the quote. Needs 20-level decides on."
+          value={quoted}
+          onChange={(quote_before_orders) => set({ quote_before_orders })}
+          disabled={quoted && !decides}
+          reason={
+            quoted
+              ? decides
+                ? "every order is priced on Dhan's quote"
+                : "needs 20-level decides on before it can go off"
+              : "entries the 20-level book decided go without Dhan's quote"
+          }
+        />
         <Toggle
           label="box versus broker delta"
           hint="Reconcile this engine's view of a box against the broker's positions. Only meaningful once orders are live."

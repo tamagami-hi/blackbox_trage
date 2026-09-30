@@ -68,6 +68,7 @@ pub(crate) fn order(quotes: &[LegQuote; BOX_LEGS]) -> Result<EntryOrder> {
         quoting: Quoting {
             tick_size_units: quotes[0].terms.tick_size_units,
             pricing: Pricing::Depth { pad_percent: 0 },
+            twenty_decided: false,
             generation: 0,
             book_revisions: [0; BOX_LEGS],
         },

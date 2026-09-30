@@ -27,6 +27,7 @@ pub(crate) const OPERATOR_MINIMUM_HOLD_MS: u64 = 2_000;
 pub(crate) const MAX_MINIMUM_HOLD_MS: u64 = 300_000;
 pub(crate) const OPERATOR_DEPTH_PAD_PERCENT: u32 = 10;
 pub(crate) const OPERATOR_QUOTE_BEFORE_DEPTH: bool = true;
+pub(crate) const OPERATOR_QUOTE_BEFORE_ORDERS: bool = true;
 pub(crate) const MAX_DEPTH_PAD_PERCENT: u32 = 90;
 pub(crate) const MAX_NEAR_PERCENT: u32 = 99;
 pub(crate) const MAX_NEAR_LINGER_MS: u64 = 300_000;
@@ -160,6 +161,10 @@ const fn operator_quote_before_depth() -> bool {
     OPERATOR_QUOTE_BEFORE_DEPTH
 }
 
+const fn operator_quote_before_orders() -> bool {
+    OPERATOR_QUOTE_BEFORE_ORDERS
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct ExecutionSettings {
     pub(crate) box_versus_broker_delta: bool,
@@ -186,6 +191,8 @@ pub(crate) struct ExecutionSettings {
     pub(crate) aggressive_limit_ticks: u32,
     pub(crate) validity: Validity,
     pub(crate) product: ProductKind,
+    #[serde(default = "operator_quote_before_orders")]
+    pub(crate) quote_before_orders: bool,
 }
 
 impl ExecutionSettings {

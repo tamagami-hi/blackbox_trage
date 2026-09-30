@@ -53,6 +53,7 @@ pub(crate) fn settings() -> ExecutionSettings {
         aggressive_limit_ticks: 0,
         validity: Validity::Day,
         product: ProductKind::Margin,
+        quote_before_orders: true,
     }
 }
 

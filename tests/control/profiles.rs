@@ -467,6 +467,16 @@ fn the_twenty_level_book_decides_only_where_it_confirms_and_older_profiles_load_
     );
     profile.watcher.twenty_level_confirmation = true;
     assert_eq!(validate(&profile), Ok(()));
+
+    profile.watcher.twenty_level_decides = false;
+    profile.execution.quote_before_orders = false;
+    assert_eq!(
+        validate(&profile),
+        Err(Invalid::QuoteOffUndecided),
+        "no order goes out on the 5-level feed's prices alone"
+    );
+    profile.watcher.twenty_level_decides = true;
+    assert_eq!(validate(&profile), Ok(()));
 }
 
 #[test]
@@ -477,6 +487,10 @@ fn older_profiles_load_the_quote_before_20_level_on_and_the_other_new_switches_o
         .expect("watcher is an object");
     watcher.remove("quote_before_depth");
     watcher.remove("twenty_level_exits");
+    saved["execution"]
+        .as_object_mut()
+        .expect("execution is an object")
+        .remove("quote_before_orders");
     saved["exits"]
         .as_object_mut()
         .expect("exits is an object")
@@ -486,6 +500,10 @@ fn older_profiles_load_the_quote_before_20_level_on_and_the_other_new_switches_o
 
     assert!(
         read.watcher.quote_before_depth,
+        "the operator decided it on"
+    );
+    assert!(
+        read.execution.quote_before_orders,
         "the operator decided it on"
     );
     assert!(!read.watcher.twenty_level_exits);

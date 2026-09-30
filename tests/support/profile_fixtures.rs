@@ -58,6 +58,7 @@ pub(crate) fn sane() -> Profile {
             aggressive_limit_ticks: 0,
             validity: Validity::Day,
             product: ProductKind::Margin,
+            quote_before_orders: true,
         },
         exits: ExitSettings {
             convergence_floor_paise: 20_000,

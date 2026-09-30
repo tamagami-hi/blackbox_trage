@@ -221,6 +221,15 @@ fn a_box_only_the_twenty_level_book_clears_is_proposed_when_it_decides_and_not_w
         pass(&snapshot, &confirms).proposals.is_empty(),
         "confirming, the 5-level book must pass first"
     );
+    confirms.budgets.entry_gate = Money::from_units(five);
+    let confirmed = pass(&snapshot, &confirms);
+    assert!(
+        confirmed
+            .proposals
+            .iter()
+            .all(|proposal| !proposal.twenty_decided),
+        "a box the 5-level feed decided is never sent without the quote"
+    );
 
     let mut decides = deciding();
     decides.budgets.entry_gate = gate;
@@ -232,6 +241,10 @@ fn a_box_only_the_twenty_level_book_clears_is_proposed_when_it_decides_and_not_w
     assert!(
         proposal.economics.expected_net.units() > five,
         "the proposal carries the 20-level walk's economics, not the 5-level's"
+    );
+    assert!(
+        proposal.twenty_decided,
+        "marked, so a quote-off profile sends it on the 20-level walk"
     );
     assert!(outcome.deep.passed > 0);
     assert!(

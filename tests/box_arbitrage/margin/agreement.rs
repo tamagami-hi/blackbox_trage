@@ -210,13 +210,13 @@ fn an_entry_records_what_each_source_priced_it_at_leg_by_leg() {
     assert_eq!(sources.feed_net_units, entry.proposal.expected_net.units());
     assert_eq!(
         sources.quote_net_units,
-        quoted.proposal.expected_net.units()
+        Some(quoted.proposal.expected_net.units())
     );
     assert_eq!(sources.deep_passed, Some(true));
     for (at, leg) in sources.legs.iter().enumerate() {
         assert_eq!(
             leg.quote_turnover_units,
-            quoted.proposal.legs[at].reference_turnover.units()
+            Some(quoted.proposal.legs[at].reference_turnover.units())
         );
         assert!(leg.deep_turnover_units.is_some(), "leg {at}");
         assert_eq!(leg.deep_age_us, Some(0));

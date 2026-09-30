@@ -2,7 +2,7 @@ use super::outcome::{DeepCounts, PairEconomics};
 use crate::box_arbitrage::strategy::box_math::{
     BOX_LEGS, Direction, EntryBudgets, Role, expected_net, net_debit, signed_payoff,
 };
-use crate::common::depth::{Side, thinned, walk_resting};
+use crate::common::depth::{Side, Walked, thinned, walk_resting};
 use crate::common::fees::{LegCharges, RateCard};
 use crate::common::money::{Money, Quantity};
 use crate::market_data::snapshot::EvaluationSnapshot;
@@ -51,8 +51,8 @@ pub(crate) fn deep_walk(
     snapshot: &EvaluationSnapshot,
     pair: DeepPair,
     pad_percent: u32,
-) -> Result<[(Side, Money); BOX_LEGS], DeepCheck> {
-    let mut walked: [(Side, Money); BOX_LEGS] = [(Side::Buy, Money::ZERO); BOX_LEGS];
+) -> Result<[Walked; BOX_LEGS], DeepCheck> {
+    let mut walked: [Option<Walked>; BOX_LEGS] = [None; BOX_LEGS];
     for (at, role) in Role::ORDER.into_iter().enumerate() {
         let Some(deep) = snapshot
             .deep_book(pair.legs_at[at])
@@ -68,9 +68,16 @@ pub(crate) fn deep_walk(
         let Some(leg) = walk_resting(&thinned(resting, pad_percent), side, pair.quantity) else {
             return Err(DeepCheck::Unfilled);
         };
-        walked[at] = (side, leg.turnover);
+        walked[at] = Some(leg);
     }
-    Ok(walked)
+    let [Some(a), Some(b), Some(c), Some(d)] = walked else {
+        return Err(DeepCheck::Unfilled);
+    };
+    Ok([a, b, c, d])
+}
+
+pub(crate) fn turnovers(walked: &[Walked; BOX_LEGS]) -> [(Side, Money); BOX_LEGS] {
+    walked.map(|leg| (leg.side, leg.turnover))
 }
 
 pub(crate) fn deep_check(
@@ -82,7 +89,7 @@ pub(crate) fn deep_check(
         Ok(walked) => walked,
         Err(check) => return check,
     };
-    priced(pair, terms, walked).map_or(DeepCheck::Unfilled, |economics| {
+    priced(pair, terms, turnovers(&walked)).map_or(DeepCheck::Unfilled, |economics| {
         if economics.expected_net >= terms.budgets.entry_gate {
             DeepCheck::Passed(economics)
         } else {

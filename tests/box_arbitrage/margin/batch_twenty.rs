@@ -215,7 +215,10 @@ async fn a_confirmed_entry_carries_what_the_feed_the_20_level_book_and_the_quote
     let sources = order
         .sources
         .expect("the pre-trade stage records its sources");
-    assert_eq!(sources.quote_net_units, order.proposal.expected_net.units());
+    assert_eq!(
+        sources.quote_net_units,
+        Some(order.proposal.expected_net.units())
+    );
     assert!(
         sources.deep_passed.is_some(),
         "four live 20-level books were read"
@@ -225,5 +228,115 @@ async fn a_confirmed_entry_carries_what_the_feed_the_20_level_book_and_the_quote
             .legs
             .iter()
             .all(|leg| leg.deep_turnover_units.is_some())
+    );
+}
+
+fn skipping_with_books() -> (EntryOrder, EvaluationSnapshot) {
+    let mut skipping = admitted(1_000_000);
+    skipping.execution.quote_before_orders = false;
+    skipping.quoting.twenty_decided = true;
+    skipping.budgets.entry_gate = Money::from_rupees(-1_000_000);
+    let mut snapshot = crate::box_arbitrage::watcher::support::snapshot_with(
+        5,
+        500,
+        &crate::box_arbitrage::watcher::support::box_ladder,
+    );
+    snapshot.deep = skipping
+        .proposal
+        .legs
+        .iter()
+        .enumerate()
+        .map(|(at, leg)| DeepQuote {
+            at,
+            ..own_book(leg.security_id, &leg.depth)
+        })
+        .collect();
+    (skipping, snapshot)
+}
+
+#[tokio::test]
+async fn a_quoted_batch_stops_before_a_quote_free_entry_so_it_is_never_quoted() {
+    let (skipping, snapshot) = skipping_with_books();
+    let stage = Arc::new(Scripted {
+        snapshot: Some(Arc::new(snapshot)),
+        ..Scripted::default()
+    });
+
+    let seen = through(
+        stage,
+        vec![
+            (1, Command::Enter(Box::new(admitted(1_000_000)))),
+            (2, Command::Enter(Box::new(skipping))),
+        ],
+    )
+    .await;
+
+    assert_eq!(
+        seen.iter().map(|queued| queued.ticket).collect::<Vec<_>>(),
+        vec![1, 2]
+    );
+    let Command::Enter(second) = &seen[1].command else {
+        panic!("the 20-level entry is forwarded: {:?}", seen[1].command);
+    };
+    assert_eq!(
+        second
+            .sources
+            .as_deref()
+            .map(|sources| sources.quote_net_units),
+        Some(None),
+        "it went on its 20-level walk, not on the quote the first entry asked for"
+    );
+}
+
+#[tokio::test]
+async fn with_the_quote_off_a_20_level_entry_goes_without_a_call_and_ticket_order_holds() {
+    let mut skipping = admitted(1_000_000);
+    skipping.execution.quote_before_orders = false;
+    skipping.quoting.twenty_decided = true;
+    skipping.budgets.entry_gate = Money::from_rupees(-1_000_000);
+    let deep = skipping
+        .proposal
+        .legs
+        .iter()
+        .enumerate()
+        .map(|(at, leg)| DeepQuote {
+            at,
+            ..own_book(leg.security_id, &leg.depth)
+        })
+        .collect();
+    let mut snapshot = crate::box_arbitrage::watcher::support::snapshot_with(
+        5,
+        500,
+        &crate::box_arbitrage::watcher::support::box_ladder,
+    );
+    snapshot.deep = deep;
+    let stage = Arc::new(Scripted {
+        snapshot: Some(Arc::new(snapshot)),
+        ..Scripted::default()
+    });
+
+    let seen = through(
+        Arc::clone(&stage),
+        vec![
+            (1, Command::Enter(Box::new(skipping))),
+            (2, Command::Enter(Box::new(admitted(1_000_000)))),
+        ],
+    )
+    .await;
+
+    assert_eq!(
+        seen.iter().map(|queued| queued.ticket).collect::<Vec<_>>(),
+        vec![1, 2],
+        "the executioner still sees the tickets in order"
+    );
+    let Command::Enter(first) = &seen[0].command else {
+        panic!("the 20-level entry is forwarded: {:?}", seen[0].command);
+    };
+    let sources = first.sources.as_deref().expect("its sources are recorded");
+    assert_eq!(sources.quote_net_units, None);
+    assert_eq!(
+        stage.asked.lock().expect("unpoisoned").len(),
+        1,
+        "only the second entry, decided on the feed, asked Dhan's quote"
     );
 }

@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { ExecutionControls } from "../../../src/box_arbitrage/controls/ExecutionControls";
 import { resetProfileStore, useProfile } from "../../../src/box_arbitrage/stores/profile";
 import { starterProfile } from "../../../src/box_arbitrage/stores/starter";
-import type { ExecutionSettings } from "../../../src/types/api";
+import type { ExecutionSettings, WatcherSettings } from "../../../src/types/api";
 
 type Tariffs = Parameters<typeof starterProfile>[0];
 
@@ -35,5 +36,35 @@ describe("the day's close in the execution controls", () => {
     withExecution({ close_by_ist_minute: 15 * 60 + 20, entries_stop_ist_minute: 15 * 60 + 25 });
     render(<ExecutionControls />);
     expect(screen.getByText("after the close-by, which the engine will refuse")).toBeInTheDocument();
+  });
+});
+
+describe("the quote before orders (PRE-6)", () => {
+  beforeEach(() => resetProfileStore());
+
+  function withDecides(decides: boolean) {
+    const draft = starterProfile({ brokerage_per_order_paise: 2_000 } as Tariffs);
+    useProfile.setState({
+      draft: {
+        ...draft,
+        watcher: { ...draft.watcher, twenty_level_decides: decides } as WatcherSettings,
+      },
+    });
+  }
+
+  it("loads on, and is locked on while the 20-level book does not decide", () => {
+    withDecides(false);
+    render(<ExecutionControls />);
+    const toggle = screen.getByLabelText("quote before orders on") as HTMLButtonElement;
+    expect(toggle.disabled).toBe(true);
+  });
+
+  it("turns off once the 20-level book decides", async () => {
+    withDecides(true);
+    render(<ExecutionControls />);
+    await userEvent.click(screen.getByLabelText("quote before orders on"));
+    expect(
+      (useProfile.getState().draft?.execution as ExecutionSettings).quote_before_orders,
+    ).toBe(false);
   });
 });

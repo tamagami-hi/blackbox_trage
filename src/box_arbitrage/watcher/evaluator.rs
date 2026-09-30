@@ -324,6 +324,7 @@ pub(crate) fn evaluate(
                             stock_option: underlying.stock_option,
                             rate_card_version: config.card.version,
                             pricing: pricing_of(authorising, config.depth_pad_percent),
+                            twenty_decided: config.stage_two == StageTwo::Decides,
                         };
                         picks.offer(candidate, required);
                     }

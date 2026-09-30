@@ -132,6 +132,7 @@ pub(crate) struct Quoting {
     pub(crate) pricing: Pricing,
     pub(crate) generation: u32,
     pub(crate) book_revisions: [u64; BOX_LEGS],
+    pub(crate) twenty_decided: bool,
 }
 
 #[derive(Clone, Debug)]

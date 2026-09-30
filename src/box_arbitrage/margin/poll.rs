@@ -5,8 +5,9 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use super::agreement::Compare;
-use super::batch::{Gathered, priced};
+use super::batch::{Gathered, priced, unquoted};
 use super::exact::{Measure, Note, Quote};
+use super::twenty::skips_quote;
 use crate::box_arbitrage::execution::line::Ticketed;
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::dhan::feed_packets::Depth;
@@ -59,6 +60,20 @@ pub(crate) fn merged(
     kept
 }
 
+fn gather_unquoted(
+    first: Ticketed,
+    inbound: &mut mpsc::Receiver<Ticketed>,
+) -> (Vec<Ticketed>, Option<Ticketed>) {
+    let mut batch = vec![first];
+    while let Ok(next) = inbound.try_recv() {
+        if !skips_quote(&next.command) {
+            return (batch, Some(next));
+        }
+        batch.push(next);
+    }
+    (batch, None)
+}
+
 fn gather(
     first: Option<Ticketed>,
     inbound: &mut mpsc::Receiver<Ticketed>,
@@ -70,7 +85,7 @@ fn gather(
     if let Some(first) = first {
         gathered.take(first);
         while let Ok(next) = inbound.try_recv() {
-            if !gathered.room_for(&next.command) {
+            if skips_quote(&next.command) || !gathered.room_for(&next.command) {
                 carried = Some(next);
                 break;
             }
@@ -95,7 +110,7 @@ pub(crate) async fn forward(
     let mut carried: Option<Ticketed> = None;
     let mut due = Instant::now() + POLL_EVERY;
     loop {
-        let first = match carried.take() {
+        let mut first = match carried.take() {
             Some(queued) => Some(queued),
             None => tokio::select! {
                 received = inbound.recv() => match received {
@@ -105,6 +120,16 @@ pub(crate) async fn forward(
                 () = tokio::time::sleep_until(due) => None,
             },
         };
+        if let Some(queued) = first.take_if(|queued| skips_quote(&queued.command)) {
+            let (batch, over) = gather_unquoted(queued, &mut inbound);
+            carried = over;
+            for queued in unquoted(batch, stage, &report).await {
+                if outbound.send(queued).await.is_err() {
+                    return;
+                }
+            }
+            continue;
+        }
         let riders = stage.riders();
         if first.is_none() && riders.is_empty() {
             due = Instant::now() + POLL_EVERY;

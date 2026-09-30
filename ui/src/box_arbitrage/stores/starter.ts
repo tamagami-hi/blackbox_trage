@@ -83,6 +83,7 @@ export function starterProfile(tariffs: Tariffs): SavedProfile {
       aggressive_limit_ticks: 0,
       validity: "day",
       product: "margin",
+      quote_before_orders: true,
     },
     exits: {
       convergence_floor_paise: 0,

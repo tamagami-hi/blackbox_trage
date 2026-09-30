@@ -86,6 +86,7 @@ impl Dispatch {
             quoting: Quoting {
                 tick_size_units: candidate.tick_size_units,
                 pricing: candidate.pricing,
+                twenty_decided: candidate.twenty_decided,
                 generation: snapshot.generation,
                 book_revisions: candidate.legs_at.map(|at| {
                     snapshot

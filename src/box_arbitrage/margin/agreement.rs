@@ -7,7 +7,7 @@ use crate::box_arbitrage::execution::orders::{Command, EntryOrder, Pricing};
 use crate::box_arbitrage::execution::records::{EntrySources, SourcedLeg};
 use crate::box_arbitrage::strategy::box_math::{BOX_LEGS, Role};
 use crate::box_arbitrage::watcher::deep_stage::{
-    DeepCheck, DeepPair, DeepTerms, deep_walk, priced,
+    DeepCheck, DeepPair, DeepTerms, deep_walk, priced, turnovers,
 };
 use crate::common::money::Money;
 use crate::dhan::feed_packets::Depth;
@@ -181,11 +181,11 @@ fn deep_verdict(order: &EntryOrder, snapshot: &EvaluationSnapshot) -> Verdict {
         pad_percent,
         budgets: &order.budgets,
     };
-    let net = priced(pair, terms, walked).map(|economics| economics.expected_net);
+    let net = priced(pair, terms, turnovers(&walked)).map(|economics| economics.expected_net);
     Verdict::Deep(DeepRead {
         passed: net.is_some_and(|net| net >= order.budgets.entry_gate),
         net,
-        turnovers: Some(walked.map(|(_, turnover)| turnover)),
+        turnovers: Some(walked.map(|leg| leg.turnover)),
         ages_us,
     })
 }
@@ -204,7 +204,7 @@ pub(crate) fn sources_of(
         feed_net_units: feed_net.units(),
         deep_net_units: deep.and_then(|read| read.net).map(Money::units),
         deep_passed: deep.map(|read| read.passed),
-        quote_net_units: quoted.proposal.expected_net.units(),
+        quote_net_units: Some(quoted.proposal.expected_net.units()),
         legs: std::array::from_fn(|at| {
             let by_role = Role::ORDER
                 .iter()
@@ -216,7 +216,7 @@ pub(crate) fn sources_of(
                     .and_then(|read| read.turnovers)
                     .map(|turnovers| turnovers[by_role].units()),
                 deep_age_us: deep.and_then(|read| read.ages_us[by_role]),
-                quote_turnover_units: legs[at].reference_turnover.units(),
+                quote_turnover_units: Some(legs[at].reference_turnover.units()),
             }
         }),
     }

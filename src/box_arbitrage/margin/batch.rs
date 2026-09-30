@@ -5,6 +5,7 @@ use super::confirm::{confirm_entry, confirm_unwind, refused_exit, unread_exit};
 use super::exact::{Books, Exact, Measure, Note, Quote, Quoted, settle, unquoted_note};
 use super::poll::Track;
 use super::retry::confirm_retry;
+use super::twenty::{confirm_on_twenty, sources_on_twenty};
 use crate::box_arbitrage::execution::line::Ticketed;
 use crate::box_arbitrage::execution::orders::{Command, EntryOrder, RetryPaused};
 use crate::box_arbitrage::execution::rewind::RewindReason;
@@ -313,6 +314,38 @@ async fn quoted(
         }
     }
     books
+}
+
+pub(crate) async fn unquoted(
+    batch: Vec<Ticketed>,
+    stage: &(impl Measure + Compare),
+    report: &impl Fn(Note),
+) -> Vec<Ticketed> {
+    let sent = stage.latest();
+    let staged: Vec<(u64, Staged)> = batch
+        .into_iter()
+        .map(|queued| {
+            let Command::Enter(order) = queued.command else {
+                return (queued.ticket, Staged::Ready(queued.command));
+            };
+            let fed = (
+                order.proposal.legs.map(|leg| leg.reference_turnover),
+                order.proposal.expected_net,
+            );
+            match confirm_on_twenty(*order, sent.as_deref()) {
+                Ok((mut order, read)) => {
+                    order.sources = Some(Box::new(sources_on_twenty(fed, &read, &order)));
+                    (queued.ticket, Staged::Measuring(Box::new(order)))
+                }
+                Err(refusal) => {
+                    report(Note::Execution(refusal.detail.clone()));
+                    (queued.ticket, Staged::Ready(Command::QuoteRefused(refusal)))
+                }
+            }
+        })
+        .collect();
+    drop(sent);
+    measured(staged, stage, report).await
 }
 
 pub(crate) async fn priced(
