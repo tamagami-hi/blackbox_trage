@@ -109,6 +109,10 @@ function InFlight({ watcher }: { watcher: WatcherView }) {
             String(watcher.duplicate_underlying_held),
           ],
           [
+            "boxes held back, their strike pair is open or in flight",
+            String(watcher.duplicate_pair_taken),
+          ],
+          [
             "boxes held back, Dhan's quote refuted them and their book has not moved",
             String(watcher.duplicate_refuted),
           ],

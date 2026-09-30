@@ -221,6 +221,7 @@ export function watcherView(overrides: Partial<WatcherView> = {}): WatcherView {
     in_flight_margin: "0.00",
     duplicate_in_flight: 0,
     duplicate_underlying_held: 0,
+    duplicate_pair_taken: 0,
     duplicate_refuted: 0,
     exits_held: 0,
     exits_refuted: 0,

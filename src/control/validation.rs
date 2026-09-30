@@ -1,5 +1,5 @@
 use super::profiles::{
-    DHAN_INTRADAY_SQUARE_OFF_MINUTE, Duplication, MAX_AGGRESSIVE_LIMIT_TICKS, MAX_BROKERAGE_PAISE,
+    DHAN_INTRADAY_SQUARE_OFF_MINUTE, MAX_AGGRESSIVE_LIMIT_TICKS, MAX_BROKERAGE_PAISE,
     MAX_DEPTH_PAD_PERCENT, MAX_HEARTBEAT_MS, MAX_LEG_GAP_MS, MAX_LOT_MULTIPLIER,
     MAX_MARGIN_PAD_PERCENT, MAX_MARGIN_REFRESH_SECONDS, MAX_MIN_DAYS_TO_EXPIRY,
     MAX_MINIMUM_HOLD_MS, MAX_NAME_BYTES, MAX_NEAR_LINGER_MS, MAX_NEAR_PERCENT,
@@ -37,7 +37,6 @@ pub(crate) enum Invalid {
     DepthPadOutOfRange,
     IntradayCarried,
     IntradayCloseByTooLate,
-    DuplicationNotBuilt,
     MarketEntryRefused,
     TariffOutOfRange(&'static str),
     MarginRefreshOutOfRange,
@@ -69,14 +68,8 @@ impl Invalid {
             Self::MarketEntryRefused => {
                 "order_type market is refused for entries: a box depends on four legs at known \
                  prices and the entry gate prices the limit it walked, so a market fill \
-                 surrenders the only thing the strategy earns. A drain exit may use one, \
-                 because getting out matters more than the price there"
-                    .to_owned()
-            }
-            Self::DuplicationNotBuilt => {
-                "multiple_per_underlying is not built: the evaluator keeps one best box per \
-                 underlying and no document specifies the per-underlying cap the other mode \
-                 needs, so accepting it would be a control nothing honours"
+                 surrenders the only thing the strategy earns. Drains go at limits too, walked \
+                 on Dhan's quote (ORD-1)"
                     .to_owned()
             }
             Self::NoDirectionEnabled => {
@@ -276,9 +269,6 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
     }
     if !watcher.long_boxes && !watcher.short_boxes {
         return Err(Invalid::NoDirectionEnabled);
-    }
-    if watcher.duplication == Duplication::MultiplePerUnderlying {
-        return Err(Invalid::DuplicationNotBuilt);
     }
 
     let execution = &profile.execution;

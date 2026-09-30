@@ -284,16 +284,11 @@ export const EntryControls = memo(function EntryControls() {
       <Group label="Admission">
         <Choice<Duplication>
           label="duplication"
-          hint="One box per underlying, the one with the highest expected net (the most profit after every charge, slippage allowance and the safety buffer). While a box on that underlying is open, closing, unwinding or in flight, no other box on it is entered."
+          hint="One per underlying: only the box with the highest expected net (the most profit after every charge, slippage allowance and the safety buffer) may enter, and none while a box on that underlying is open, closing, unwinding or in flight. Multiple per underlying: every box that clears the gate may enter, one per strike pair in its better direction, and a pair already open or in flight in either direction is not priced again until that box is finished; headroom goes to the highest expected nets first."
           value={watcher.duplication}
           options={[
             { value: "highest_expected_net", label: "one per underlying, max profit" },
-            {
-              value: "multiple_per_underlying",
-              label: "multiple per underlying",
-              unavailable:
-                "not built: no document specifies the per-underlying cap this mode needs",
-            },
+            { value: "multiple_per_underlying", label: "multiple per underlying" },
           ]}
           onChange={(duplication) => setWatcher({ duplication })}
         />

@@ -162,6 +162,34 @@ async fn a_second_entry_for_the_same_box_is_refused_rather_than_doubled() {
 }
 
 #[tokio::test]
+async fn an_entry_on_a_pair_open_the_other_way_is_refused_too() {
+    let mut bench = bench().await;
+    bench.executioner.accept(entry(&entry_book())).await;
+    let mut reversed = order(&entry_book()).expect("the fixture prices");
+    let (pair, direction) = reversed
+        .proposal
+        .identity
+        .box_key
+        .rsplit_once('|')
+        .map(|(pair, direction)| (pair.to_owned(), direction.to_owned()))
+        .expect("a box key ends with its direction");
+    let other = if direction == "long" { "short" } else { "long" };
+    reversed.proposal.identity.box_key = format!("{pair}|{other}");
+    bench
+        .executioner
+        .accept(Command::Enter(Box::new(reversed)))
+        .await;
+
+    let stats = bench.executioner.report().stats;
+    assert_eq!(stats.entries_accepted, 1);
+    assert_eq!(
+        stats.entries_refused_duplicate, 1,
+        "a strike pair never trades twice at once, in either direction"
+    );
+    drop(bench.scratch);
+}
+
+#[tokio::test]
 async fn a_thin_book_aborts_and_keeps_the_margin_it_reserved() {
     let mut bench = bench().await;
     let mut placed = order(&entry_book()).expect("the fixture prices");

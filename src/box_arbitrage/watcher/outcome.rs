@@ -152,6 +152,7 @@ pub(crate) struct DuplicationCounts {
     pub(crate) already_live: usize,
     pub(crate) in_flight: usize,
     pub(crate) underlying_held: usize,
+    pub(crate) pair_taken: usize,
     pub(crate) refuted: usize,
 }
 

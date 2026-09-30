@@ -2,12 +2,13 @@ use std::sync::Arc;
 
 use super::config::WatcherConfig;
 use super::deep_stage::{DeepPair, DeepTerms, confirmed};
+use super::duplication::{Deferred, Picks, Taken, settle_best, settle_every};
 use super::pairs::{pair_contract_ids, pair_leg_indices, pair_legs, price_pair};
 use super::summaries::{Arm, StrikeSummary, summarise};
 use super::watchlist::{NearList, nearness};
 use crate::box_arbitrage::execution::line::InFlight;
 use crate::box_arbitrage::execution::orders::{Exposure, Pricing};
-use crate::box_arbitrage::margin::admission::{Blocked, Headroom, MarginRead, Reservations};
+use crate::box_arbitrage::margin::admission::{Headroom, MarginRead, Reservations};
 use crate::box_arbitrage::margin::budget::Budget;
 use crate::box_arbitrage::margin::filter::WindowGate;
 use crate::box_arbitrage::strategy::selector::ScanPlan;
@@ -61,6 +62,8 @@ pub(crate) fn evaluate(
         .less_in_flight(admission.in_flight.margin);
     let mut qualifying: Vec<WatchBox> = Vec::new();
     let mut near = NearList::default();
+    let taken = Taken::of(config.duplication, live, admission.in_flight);
+    let mut deferred: Vec<Deferred> = Vec::new();
 
     for window in &plan.windows {
         let Some(underlying) = snapshot.underlyings.get(window.underlying) else {
@@ -107,7 +110,7 @@ pub(crate) fn evaluate(
             scratch.depth.push(depth);
         }
 
-        let mut best: Option<(Candidate, Money)> = None;
+        let mut picks = Picks::of(config.duplication);
         let mut found: Option<Detection> = None;
         let mut nearest: Option<Detection> = None;
         let mut deep = DeepCounts::default();
@@ -121,6 +124,21 @@ pub(crate) fn evaluate(
             for (at, lower) in summaries.iter().enumerate() {
                 for upper in summaries.iter().skip(at + 1) {
                     for direction in &directions {
+                        if taken.holds(
+                            &underlying.symbol,
+                            &underlying.expiry,
+                            lower.strike_units,
+                            upper.strike_units,
+                        ) {
+                            if arm == authorising {
+                                outcome.duplication.pair_taken += 1;
+                            }
+                            if arm == Arm::TouchOnly {
+                                scratch.touch_qualified.push(None);
+                            }
+                            position += 1;
+                            continue;
+                        }
                         let required = match gate.verdict(
                             lower.strike_units,
                             upper.strike_units,
@@ -305,56 +323,40 @@ pub(crate) fn evaluate(
                                 },
                             },
                         };
-                        if best
-                            .as_ref()
-                            .is_none_or(|(current, _)| better(&candidate, current))
-                        {
-                            best = Some((candidate, required));
-                        }
+                        picks.offer(candidate, required);
                     }
                 }
             }
         }
 
-        let status = match best {
-            Some((mut proposal, required)) => {
-                let box_id = proposal.box_id();
-                let one_per_underlying = config.duplication == Duplication::HighestExpectedNet;
-                let underlying_held = live.holds_underlying(&proposal.symbol)
-                    || admission.in_flight.holds_underlying(&proposal.symbol);
-                if let Some(seen) = found.as_mut() {
-                    seen.best_net = proposal.economics.expected_net;
-                    seen.gross_edge = proposal.economics.gross_edge;
-                    seen.margin_required = required;
-                    seen.lower_strike_units = proposal.lower_strike_units;
-                    seen.upper_strike_units = proposal.upper_strike_units;
-                    seen.direction = proposal.direction;
-                }
-                if live.is_live(&box_id) {
-                    outcome.duplication.already_live += 1;
-                    Qualifying::AlreadyLive
-                } else if admission.in_flight.holds_entry(&box_id) {
-                    outcome.duplication.in_flight += 1;
-                    Qualifying::InFlight
-                } else if one_per_underlying && underlying_held {
-                    outcome.duplication.underlying_held += 1;
-                    Qualifying::UnderlyingHeld
-                } else {
-                    proposal.headroom = headroom.remaining();
-                    if headroom.reserve_for_proposal(required) {
-                        outcome.admission.admitted += 1;
-                        outcome.proposals.push(proposal);
-                        Qualifying::Proposed
-                    } else {
-                        outcome.admission.record(Blocked::InsufficientHeadroom);
-                        Qualifying::ShortOfHeadroom
-                    }
-                }
+        let mut picked = picks.into_held();
+        let status = if picked.is_empty() {
+            if outcome.duplication.refuted > refuted_before {
+                Qualifying::Refuted
+            } else if deep.waiting > 0 {
+                Qualifying::AwaitingDepth
+            } else if deep.short > 0 {
+                Qualifying::ShortAtDepth
+            } else {
+                Qualifying::EntriesStopped
             }
-            None if outcome.duplication.refuted > refuted_before => Qualifying::Refuted,
-            None if deep.waiting > 0 => Qualifying::AwaitingDepth,
-            None if deep.short > 0 => Qualifying::ShortAtDepth,
-            None => Qualifying::EntriesStopped,
+        } else if config.duplication == Duplication::MultiplePerUnderlying {
+            let detection = outcome.detected.len();
+            deferred.extend(picked.into_iter().map(|(candidate, required)| Deferred {
+                candidate,
+                required,
+                detection,
+            }));
+            Qualifying::Proposed
+        } else {
+            let (proposal, required) = picked.swap_remove(0);
+            settle_best(
+                &mut outcome,
+                &mut headroom,
+                (live, admission.in_flight),
+                found.as_mut(),
+                (proposal, required),
+            )
         };
 
         outcome.deep.passed += deep.passed;
@@ -370,6 +372,9 @@ pub(crate) fn evaluate(
         }
     }
 
+    if !deferred.is_empty() {
+        settle_every(&mut outcome, &mut headroom, deferred);
+    }
     qualifying.dedup_by_key(|held| held.contract_ids);
     qualifying.truncate(admission.watched_boxes);
     let room = admission.watched_boxes.saturating_sub(qualifying.len());
@@ -377,21 +382,6 @@ pub(crate) fn evaluate(
     outcome.watch = qualifying;
     outcome.reserved_this_pass = headroom.reserved_this_pass();
     outcome
-}
-
-fn better(candidate: &Candidate, current: &Candidate) -> bool {
-    match candidate
-        .economics
-        .expected_net
-        .cmp(&current.economics.expected_net)
-    {
-        std::cmp::Ordering::Greater => true,
-        std::cmp::Ordering::Less => false,
-        std::cmp::Ordering::Equal => {
-            (candidate.lower_strike_units, candidate.upper_strike_units)
-                < (current.lower_strike_units, current.upper_strike_units)
-        }
-    }
 }
 
 #[cfg(test)]

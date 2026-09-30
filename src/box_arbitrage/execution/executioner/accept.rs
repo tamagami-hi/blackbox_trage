@@ -7,15 +7,19 @@ use super::Executioner;
 use super::pending::Pending;
 use crate::box_arbitrage::execution::boxes::BoxState;
 use crate::box_arbitrage::execution::driver::{enter, exit, unwind};
+use crate::box_arbitrage::execution::line::pair_of;
 use crate::box_arbitrage::execution::orders::{EntryOrder, ExitOrder, UnwindOrder};
 use crate::box_arbitrage::execution::records::{Event, Intervention};
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 
 impl Executioner {
     pub(super) async fn accept_entry(&mut self, order: &EntryOrder) -> Result<()> {
+        let box_key = order.proposal.identity.box_key.as_str();
+        let pair = pair_of(box_key);
         if self
             .live_keys()
-            .contains(order.proposal.identity.box_key.as_str())
+            .iter()
+            .any(|live| live.as_ref() == box_key || (pair.is_some() && pair_of(live) == pair))
         {
             self.stats.entries_refused_duplicate += 1;
             return Ok(());

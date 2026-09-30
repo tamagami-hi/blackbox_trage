@@ -104,6 +104,7 @@ export interface WatcherView {
   in_flight_margin: string | null;
   duplicate_in_flight: number;
   duplicate_underlying_held: number;
+  duplicate_pair_taken: number;
   duplicate_refuted: number;
   exits_held: number;
   exits_refuted: number;

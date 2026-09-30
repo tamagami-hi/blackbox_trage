@@ -156,11 +156,21 @@ fn every_refusal_explains_itself_in_words() {
         Invalid::DepthPadOutOfRange,
         Invalid::IntradayCarried,
         Invalid::IntradayCloseByTooLate,
-        Invalid::DuplicationNotBuilt,
         Invalid::MarketEntryRefused,
     ] {
         assert!(!invalid.detail().is_empty());
     }
+}
+
+#[test]
+fn multiple_boxes_per_underlying_is_accepted_now_that_it_is_built() {
+    let mut profile = sane();
+    profile.watcher.duplication = Duplication::MultiplePerUnderlying;
+    assert_eq!(
+        validate(&profile),
+        Ok(()),
+        "EVAL-12 is built, so the setting is a control the evaluator honours"
+    );
 }
 
 #[test]
@@ -171,8 +181,8 @@ fn a_market_order_type_is_refused_on_the_profile_that_prices_entries() {
     let detail = Invalid::MarketEntryRefused.detail();
     assert!(detail.contains("entries"), "{detail}");
     assert!(
-        detail.contains("drain exit"),
-        "the refusal must name where a market order is allowed: {detail}"
+        detail.contains("Drains go at limits too"),
+        "no order goes at market since ORD-1, so the refusal must not offer a drain one: {detail}"
     );
 
     profile.execution.order_type = OrderType::Limit;

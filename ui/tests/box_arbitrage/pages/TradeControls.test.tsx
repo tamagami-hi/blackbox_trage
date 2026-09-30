@@ -329,10 +329,18 @@ describe("the trade controls page", () => {
     expect(screen.getByLabelText("aggressive allowance")).toBeInTheDocument();
   });
 
-  it("disables the duplication mode that is not built and says so", async () => {
+  it("offers multiple boxes per underlying now that it is built", async () => {
     await openPage();
 
-    expect(screen.getByLabelText("duplication multiple per underlying")).toBeDisabled();
+    const multiple = screen.getByLabelText("duplication multiple per underlying");
+    expect(multiple).toBeEnabled();
+    await act(async () => {
+      multiple.click();
+    });
+    expect(screen.getByLabelText("duplication multiple per underlying")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
   });
 
   it("offers the account-margin source only in live, where the broker's funds decide", async () => {

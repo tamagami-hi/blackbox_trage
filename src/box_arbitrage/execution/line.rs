@@ -197,6 +197,17 @@ pub(crate) fn names_underlying(box_key: &str, symbol: &str) -> bool {
         .is_some_and(|(underlying, _)| underlying == symbol)
 }
 
+pub(crate) type Pair<'key> = (&'key str, &'key str, i64, i64);
+
+pub(crate) fn pair_of(box_key: &str) -> Option<Pair<'_>> {
+    let mut parts = box_key.split('|');
+    let symbol = parts.next()?;
+    let expiry = parts.next()?;
+    let lower = parts.next()?.parse().ok()?;
+    let upper = parts.next()?.parse().ok()?;
+    Some((symbol, expiry, lower, upper))
+}
+
 #[cfg(test)]
 #[path = "../../../tests/box_arbitrage/execution/line.rs"]
 mod tests;
