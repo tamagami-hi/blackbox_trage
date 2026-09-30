@@ -88,6 +88,7 @@ pub(crate) fn entry(margin_rupees: i64) -> EntryIntent {
         rate_card_version: "test-card".to_owned(),
         profile_revision: Some(7),
         sources: None,
+        margin_estimate: None,
     }
 }
 

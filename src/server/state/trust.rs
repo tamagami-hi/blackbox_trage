@@ -83,6 +83,10 @@ impl EngineState {
         self.wire.agreement.counted(agreement);
     }
 
+    pub(crate) fn margin_gapped(&self, basis_points: i64) {
+        self.wire.margin_gaps.record(basis_points);
+    }
+
     pub(crate) fn latest_snapshot(&self) -> Option<Arc<EvaluationSnapshot>> {
         self.wire.depth.latest()
     }
@@ -163,6 +167,23 @@ fn gap(ring: &LeadRing) -> GapView {
     GapView {
         p50: inr(lead.p50),
         p90: inr(lead.p90),
+        samples: lead.samples,
+    }
+}
+
+fn percent(basis_points: Option<i64>) -> Option<String> {
+    basis_points.map(|basis_points| {
+        let sign = if basis_points < 0 { "-" } else { "+" };
+        let whole = basis_points.unsigned_abs();
+        format!("{sign}{}.{:02}%", whole / 100, whole % 100)
+    })
+}
+
+pub(crate) fn percent_gap(ring: &LeadRing) -> GapView {
+    let lead = ring.lead();
+    GapView {
+        p50: percent(lead.p50),
+        p90: percent(lead.p90),
         samples: lead.samples,
     }
 }

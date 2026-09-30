@@ -54,6 +54,7 @@ fn order(direction: Direction) -> EntryOrder {
             basis: MarginBasis::Estimated,
             cached: Money::from_rupees(45_000),
             headroom: None,
+            estimate: None,
         },
         budgets: budgets(),
         execution: settings(),
@@ -315,9 +316,20 @@ fn the_entry_intent_journals_what_each_source_priced_the_box_at() {
         }; BOX_LEGS],
     };
     sourced.sources = Some(Box::new(sources));
+    sourced.margin.estimate = Some(crate::box_arbitrage::execution::orders::MarginEstimate {
+        amount: Money::from_rupees(40_000),
+        observed_at_ms: 1_790_000_000_000,
+    });
 
     let journalled = entry_intent("2026-10-01-000001".to_owned(), Mode::Paper, &sourced);
     assert_eq!(journalled.sources.as_deref(), Some(&sources));
+    assert_eq!(
+        journalled
+            .margin_estimate
+            .map(|estimate| (estimate.units, estimate.observed_at_ms)),
+        Some((Money::from_rupees(40_000).units(), 1_790_000_000_000)),
+        "Margin Sense's estimate and its age beside the exact figure (MRG-10)"
+    );
 
     let line = serde_json::to_value(&journalled).expect("serialises");
     let mut older = line.clone();

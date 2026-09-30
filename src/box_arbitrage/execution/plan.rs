@@ -1,5 +1,5 @@
 use super::orders::{EntryOrder, ExitOrder};
-use super::records::{EntryIntent, ExitIntent, LegIntent, Mode};
+use super::records::{EntryIntent, ExitIntent, JournalledEstimate, LegIntent, Mode};
 use crate::box_arbitrage::strategy::box_math::{BOX_LEGS, ExitReason, Role};
 use crate::common::depth::Side;
 use crate::common::money::{Price, Quantity};
@@ -47,6 +47,10 @@ pub(crate) fn entry_intent(intent: String, mode: Mode, order: &EntryOrder) -> En
         rate_card_version: proposal.rate_card_version.label(),
         profile_revision: order.profile_revision,
         sources: order.sources.clone(),
+        margin_estimate: order.margin.estimate.map(|estimate| JournalledEstimate {
+            units: estimate.amount.units(),
+            observed_at_ms: estimate.observed_at_ms,
+        }),
     }
 }
 

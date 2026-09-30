@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 
 use super::agreement::{self, Compare, Held, Verdict};
 use super::confirm::{confirm_entry, confirm_unwind, refused_exit, unread_exit};
-use super::exact::{Books, Exact, Measure, Note, Quote, Quoted, settle, unquoted_note};
+use super::exact::{Books, Measure, Note, Quote, Quoted, unquoted_note};
+use super::measure::{Early, measured, measured_early};
 use super::poll::Track;
 use super::retry::confirm_retry;
 use super::twenty::{confirm_on_twenty, sources_on_twenty};
@@ -103,7 +104,7 @@ fn books_for(books: &Books, ids: [i32; BOX_LEGS]) -> Quoted {
     Quoted::Depths(Box::new(found))
 }
 
-enum Staged {
+pub(crate) enum Staged {
     Ready(Command),
     Measuring(Box<EntryOrder>),
 }
@@ -231,49 +232,6 @@ fn confirm_one(
     }
 }
 
-async fn measured(
-    staged: Vec<(u64, Staged)>,
-    stage: &impl Measure,
-    report: &impl Fn(Note),
-) -> Vec<Ticketed> {
-    let mut entries = Vec::new();
-    for (_, item) in &staged {
-        if let Staged::Measuring(order) = item {
-            entries.push(order.as_ref());
-        }
-    }
-    let exact = futures_util::future::join_all(entries.iter().map(|order| stage.measure(order)))
-        .await
-        .into_iter();
-    let mut exact = exact.collect::<Vec<Exact>>().into_iter();
-
-    let mut forwarded = Vec::with_capacity(staged.len());
-    for (ticket, item) in staged {
-        let command = match item {
-            Staged::Ready(command) => command,
-            Staged::Measuring(order) => {
-                let exact = exact.next().unwrap_or_else(|| {
-                    Exact::Unmeasured("the margin measure was not answered".to_owned())
-                });
-                match &exact {
-                    Exact::Throttled(detail) => report(super::exact::paused(
-                        crate::dhan::pacing::Bucket::of_margin_calculator(),
-                        detail,
-                    )),
-                    Exact::Unmeasured(_) | Exact::Measured(_) => {}
-                }
-                let settled = settle(*order, &exact);
-                if let Command::QuoteRefused(refusal) = &settled {
-                    report(Note::Execution(refusal.detail.clone()));
-                }
-                settled
-            }
-        };
-        forwarded.push(Ticketed { ticket, command });
-    }
-    forwarded
-}
-
 pub(crate) fn riding_stopped(detail: &str) -> Notice {
     Notice::problem(
         Topic::Feed,
@@ -345,7 +303,7 @@ pub(crate) async fn unquoted(
         })
         .collect();
     drop(sent);
-    measured(staged, stage, report).await
+    measured(staged, stage, report, &Early::new()).await
 }
 
 pub(crate) async fn priced(
@@ -363,11 +321,24 @@ pub(crate) async fn priced(
         .collect();
     let at_send = agreement::held(sent.as_deref(), &ids);
     drop(sent);
-    let books = if ids.is_empty() {
-        Books::Read(crate::dhan::quotes::Quotes::default())
-    } else {
-        quoted(stage, (&ids, gathered.spots), desk, report).await
-    };
+    let early_orders: Vec<(u64, EntryOrder)> = gathered
+        .waiting
+        .iter()
+        .filter_map(|queued| match &queued.command {
+            Command::Enter(order) => Some((queued.ticket, (**order).clone())),
+            _ => None,
+        })
+        .collect();
+    let (books, early) = tokio::join!(
+        async {
+            if ids.is_empty() {
+                Books::Read(crate::dhan::quotes::Quotes::default())
+            } else {
+                quoted(stage, (&ids, gathered.spots), desk, report).await
+            }
+        },
+        measured_early(early_orders, stage)
+    );
     if let Books::Read(read) = &books
         && !read.read.is_empty()
     {
@@ -410,7 +381,7 @@ pub(crate) async fn priced(
     if !agreed.is_empty() {
         stage.compared(&agreed);
     }
-    measured(staged, stage, report).await
+    measured(staged, stage, report, &early).await
 }
 
 #[cfg(test)]

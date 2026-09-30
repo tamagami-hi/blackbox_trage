@@ -398,6 +398,7 @@ export function executionView(overrides: Partial<ExecutionView> = {}): Execution
     entries_aborted: 0,
     entries_missed: 0,
     fastest_round_trip_ms: null,
+    margin_gap: { p50: null, p90: null, samples: 0 },
     entries_refused_duplicate: 0,
     entries_refused_exact_margin: 0,
     entries_refused_quote: 0,

@@ -76,6 +76,7 @@ impl Dispatch {
                 basis: MarginBasis::Estimated,
                 cached: candidate.margin_required,
                 headroom: candidate.headroom,
+                estimate: None,
             },
             budgets: candidate.budgets,
             execution: self.execution,

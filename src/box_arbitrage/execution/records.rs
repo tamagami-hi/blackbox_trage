@@ -76,6 +76,12 @@ pub(crate) struct SourcedLeg {
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct JournalledEstimate {
+    pub(crate) units: i128,
+    pub(crate) observed_at_ms: i64,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct EntrySources {
     pub(crate) feed_net_units: i128,
     pub(crate) deep_net_units: Option<i128>,
@@ -118,6 +124,8 @@ pub(crate) struct EntryIntent {
     pub(crate) profile_revision: Option<u64>,
     #[serde(default)]
     pub(crate) sources: Option<Box<EntrySources>>,
+    #[serde(default)]
+    pub(crate) margin_estimate: Option<JournalledEstimate>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

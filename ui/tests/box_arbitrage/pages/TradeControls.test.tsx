@@ -280,6 +280,32 @@ describe("the trade controls page", () => {
     );
   });
 
+  it("shows how far exact margins sat from Margin Sense's estimates (MRG-10)", async () => {
+    await openPage();
+    expect(screen.getByLabelText("margin gap metric")).toHaveTextContent(
+      "exact margin against Margin Sense: no entry measured yet",
+    );
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          profiles_view: profilesView({
+            names: ["default", "cautious"],
+            active_name: "default",
+            last_used: "default",
+            active_revision: 11,
+            tariffs: tariffsView(),
+          }),
+          execution: executionView({
+            margin_gap: { p50: "+20.00%", p90: "+88.00%", samples: 9 },
+          }),
+        }),
+      });
+    });
+    expect(screen.getByLabelText("margin gap metric")).toHaveTextContent(
+      "exact margin against Margin Sense: median +20.00% · 90th +88.00% · 9 entries",
+    );
+  });
+
   it("shows the depth pad and how many strikes it thinned out", async () => {
     await openPage();
     act(() => {

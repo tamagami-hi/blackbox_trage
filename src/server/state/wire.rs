@@ -1,3 +1,4 @@
+use crate::metrics::leads::LeadRing;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
@@ -209,6 +210,7 @@ pub(crate) struct Wire {
     pub(crate) depth: DepthCells,
     pub(crate) touches: TouchCells,
     pub(crate) agreement: AgreementCells,
+    pub(crate) margin_gaps: LeadRing,
     pub(crate) latency: Latency,
     pub(crate) orders: OrderSecond,
     pub(crate) watcher: watch::Sender<Arc<WatcherReport>>,
@@ -229,6 +231,7 @@ impl Default for Wire {
             depth: DepthCells::default(),
             touches: TouchCells::default(),
             agreement: AgreementCells::default(),
+            margin_gaps: LeadRing::default(),
             latency: Latency::default(),
             orders: OrderSecond::default(),
             watcher: watch::Sender::new(Arc::new(WatcherReport::Idle)),

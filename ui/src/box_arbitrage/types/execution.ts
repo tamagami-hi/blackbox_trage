@@ -1,3 +1,4 @@
+import type { GapView } from "../../types/feed";
 export interface HeldBoxView {
   intent: string;
   state: string;
@@ -42,6 +43,7 @@ export interface ExecutionView {
   entries_aborted: number;
   entries_missed: number;
   fastest_round_trip_ms: number | null;
+  margin_gap: GapView;
   entries_refused_duplicate: number;
   entries_refused_exact_margin: number;
   entries_refused_quote: number;

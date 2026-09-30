@@ -34,6 +34,13 @@ pub(crate) struct MarginHold {
     pub(crate) basis: MarginBasis,
     pub(crate) cached: Money,
     pub(crate) headroom: Option<Money>,
+    pub(crate) estimate: Option<MarginEstimate>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct MarginEstimate {
+    pub(crate) amount: Money,
+    pub(crate) observed_at_ms: i64,
 }
 
 #[derive(Clone, Debug)]

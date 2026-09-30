@@ -79,6 +79,8 @@ pub(crate) struct ExactStage {
     pub(crate) agreed: Agreed,
     pub(crate) riders: Riders,
     pub(crate) tracked: Tracked,
+    pub(crate) estimates: Estimates,
+    pub(crate) gapped: Gapped,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -151,7 +153,16 @@ impl Quoted {
 
 pub(crate) trait Measure {
     fn measure<'call>(&'call self, order: &'call EntryOrder) -> BoxFuture<'call, Exact>;
+
+    fn estimate(&self, _key: &BoxKey) -> Option<(Money, i64)> {
+        None
+    }
+
+    fn gapped(&self, _basis_points: i64) {}
 }
+
+pub(crate) type Estimates = Arc<dyn Fn(&BoxKey) -> Option<(Money, i64)> + Send + Sync>;
+pub(crate) type Gapped = Arc<dyn Fn(i64) + Send + Sync>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Books {
@@ -172,6 +183,14 @@ pub(crate) trait Quote {
 impl Measure for ExactStage {
     fn measure<'call>(&'call self, order: &'call EntryOrder) -> BoxFuture<'call, Exact> {
         Box::pin(self.exact(order))
+    }
+
+    fn estimate(&self, key: &BoxKey) -> Option<(Money, i64)> {
+        (self.estimates)(key)
+    }
+
+    fn gapped(&self, basis_points: i64) {
+        (self.gapped)(basis_points);
     }
 }
 
@@ -274,6 +293,17 @@ pub(crate) fn key_of(order: &EntryOrder) -> MarginKey {
     }
 }
 
+pub(crate) fn box_key_of(order: &EntryOrder) -> BoxKey {
+    BoxKey {
+        symbol: Arc::from(order.proposal.identity.symbol.as_str()),
+        expiry: Arc::from(order.proposal.identity.expiry.as_str()),
+        lower_strike_units: order.proposal.identity.lower_strike_units,
+        upper_strike_units: order.proposal.identity.upper_strike_units,
+        direction: order.proposal.direction,
+        product: order.execution.product,
+    }
+}
+
 pub(crate) fn settle(mut order: EntryOrder, exact: &Exact) -> Command {
     let amount = match exact {
         Exact::Measured(amount) => amount,
@@ -292,14 +322,7 @@ pub(crate) fn settle(mut order: EntryOrder, exact: &Exact) -> Command {
             exact: *amount,
             headroom,
             held: MarginHeld {
-                key: BoxKey {
-                    symbol: Arc::from(order.proposal.identity.symbol.as_str()),
-                    expiry: Arc::from(order.proposal.identity.expiry.as_str()),
-                    lower_strike_units: order.proposal.identity.lower_strike_units,
-                    upper_strike_units: order.proposal.identity.upper_strike_units,
-                    direction: order.proposal.direction,
-                    product: order.execution.product,
-                },
+                key: box_key_of(&order),
                 quantity_units: order.proposal.quantity.units(),
                 exact: *amount,
                 at_ms: now_millis(),

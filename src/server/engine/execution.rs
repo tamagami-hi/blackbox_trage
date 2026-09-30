@@ -12,8 +12,9 @@ use crate::box_arbitrage::execution::line::{CommandLine, UpdateLine};
 use crate::box_arbitrage::execution::orders::Exposure;
 use crate::box_arbitrage::execution::records::Record;
 use crate::box_arbitrage::execution::venue::Venue;
-use crate::box_arbitrage::margin::exact::{self, ExactStage, Riders, Tracked};
+use crate::box_arbitrage::margin::exact::{self, Estimates, ExactStage, Riders, Tracked};
 use crate::box_arbitrage::margin::poll::{Legs, QuotedLegs, merged};
+use crate::box_arbitrage::margin::table::{Entry, MarginTable};
 use crate::box_arbitrage::watcher::scheduler::Riding;
 use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::dhan::orders::venue::DhanVenue;
@@ -53,6 +54,16 @@ fn venue_for(pacer: &Pacer) -> Option<Arc<dyn Venue>> {
     crate::server::state::environment()
         .live_execution_built
         .then(|| Arc::new(DhanVenue::new(pacer.clone())) as Arc<dyn Venue>)
+}
+
+fn estimates_of(table: watch::Receiver<Arc<MarginTable>>) -> Estimates {
+    Arc::new(move |key| match table.borrow().entry(key) {
+        Some(Entry::Measured {
+            per_lot,
+            observed_at_ms,
+        }) => Some((*per_lot, *observed_at_ms)),
+        Some(Entry::Failed { .. }) | None => None,
+    })
 }
 
 fn riders_of(ridden: watch::Receiver<Arc<Vec<Legs>>>) -> Riders {
@@ -107,6 +118,7 @@ pub(super) async fn ensure_execution(
     let timing = engine.clone();
     let following = engine.clone();
     let agreeing = engine.clone();
+    let gapping = engine.clone();
     drop(tokio::spawn(exact::run(
         ExactStage {
             client: reqwest::Client::new(),
@@ -117,6 +129,8 @@ pub(super) async fn ensure_execution(
             agreed: Arc::new(move |agreement| agreeing.agreed(agreement)),
             riders: riders_of(ridden.clone()),
             tracked: tracked_into(quoting, ridden),
+            estimates: estimates_of(engine.margin_table().subscribe()),
+            gapped: Arc::new(move |basis_points| gapping.margin_gapped(basis_points)),
         },
         (queue, staged),
         engine.spot_desk(),

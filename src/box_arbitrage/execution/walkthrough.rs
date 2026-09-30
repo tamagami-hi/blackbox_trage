@@ -58,6 +58,7 @@ pub(crate) fn order(quotes: &[LegQuote; BOX_LEGS]) -> Result<EntryOrder> {
             basis: MarginBasis::Estimated,
             cached: Money::from_rupees(MARGIN_RUPEES),
             headroom: None,
+            estimate: None,
         },
         budgets,
         execution: execution(),

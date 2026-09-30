@@ -61,6 +61,19 @@ function DepthPadMetric() {
   );
 }
 
+function MarginGapLine() {
+  const gap = useEngine((store) => store.snapshot?.execution.margin_gap ?? null);
+  return (
+    <p className="muted" aria-label="margin gap metric">
+      {gap === null || gap.samples === 0
+        ? "exact margin against Margin Sense: no entry measured yet"
+        : `exact margin against Margin Sense: median ${gap.p50 ?? "+0.00%"} · 90th ${
+            gap.p90 ?? "+0.00%"
+          } · ${gap.samples} entries`}
+    </p>
+  );
+}
+
 export const EntryControls = memo(function EntryControls() {
   const draft = useProfile((store) => store.draft);
   const edit = useProfile((store) => store.edit);
@@ -219,6 +232,7 @@ export const EntryControls = memo(function EntryControls() {
           max={MAX_MARGIN_PAD_PERCENT}
           onChange={(pad_percent) => setMargin({ pad_percent })}
         />
+        <MarginGapLine />
       </Group>
 
       <Group label="Watcher">

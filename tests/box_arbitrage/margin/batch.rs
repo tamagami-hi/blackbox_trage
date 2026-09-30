@@ -284,8 +284,9 @@ async fn a_whole_call_held_by_a_pause_refuses_the_entry_and_pauses_the_retry() {
     assert_eq!(refusal.refutation.until_ms, Some(PAUSED_UNTIL));
     assert_eq!(
         *stage.measured.lock().expect("unpoisoned"),
-        0,
-        "nothing is measured when the quote never came"
+        1,
+        "the margin call starts alongside the quote (MRG-9), and its figure is discarded when the \
+         quote never came"
     );
 }
 
