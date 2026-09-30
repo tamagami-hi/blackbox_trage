@@ -1081,6 +1081,45 @@ count restored, one failed cycle read `left: 1 right: 0` disconnects.
 - Whether it trips on real partial fills, and how often, only a paper and then a live session can
   show.
 
+## 6bd. The retry floor and named rewinds, built, 2026-09-30
+
+**Built by the build agent,** F2 of the step-3 split; ENT-6 decision 1 (row 53).
+
+- **The floor** (`execution/share.rs` `clears_retry_floor`): a retry needs the completion net to
+  clear both the entry gate and `retry_percent` of the expected net, on the feed's walk in
+  `watcher/pending.rs` `retry_or_rewind` and again at Dhan's quote in `confirm_retry`, now
+  `margin/retry.rs` (moved out of `margin/confirm.rs`, which it would have taken past 400 lines).
+  The gate is the entry's own, `EntryOrder.budgets.entry_gate` (the larger of the flat gate and
+  the per-unit rate at its quantity), published on `UnconfirmedBox`. A retry at the gate itself
+  goes; one unit under it rewinds.
+- **The fail-safe at Dhan's quote** (build, plan §7): `confirm_retry` measures the loss on Dhan's
+  touch before anything else, so the plan's order, the fail-safe before the floor, holds at the
+  quote too, and a filled leg whose feed book was stale is priced on Dhan whenever a retry is
+  confirmed. Journalled "at Dhan's quote".
+- **Every aborted entry names its reason** (`execution/rewind.rs`). A rewind someone orders carries
+  it: the fail-safe (on the feed or at the quote, with the loss); "box disappeared", the floor
+  missed (with the net) or a leg it still needs unpriceable, on the feed or at the quote; the
+  rewind share (with the net); an unreadable quote; and, from `retry_legs`, a drain or the
+  close-by, the day's order budget, or a retry that could not be priced into orders. An abort
+  nobody ordered is named when it finishes (`why_short` in `executioner/retry.rs`): draining or
+  past the close-by first, since P2's `rewind_due` reads such a leg as a refusal; then "refused";
+  then "retries spent", with the count allowed; otherwise the old text. The first reason recorded
+  wins. ENT-9's restart keeps its own `REWOUND_AFTER_RESTART`.
+- **Verified.** 1,195 Rust tests (1,183 at F1), 258 console, 6 sidecar, e2e 23 of 23; fmt and
+  clippy clean. At Dhan's quote the walkthrough box's upper call ₹1 lower on 100 units nets
+  ₹1,090.21: over half its ₹1,190.21, under a gate of all of it, so it is rewound as disappeared.
+  On the feed, 70 units sold ₹1 lower leave ₹930: over the 90% share, under a ₹950 gate, rewound;
+  at a ₹930 gate, retried. Guards watched failing: the floor without the gate, three tests
+  (`left: Some(true) right: Some(false)`; `left: None right: Some(Disappeared { net:
+  Money(109021000), on: Quote })`; a Retry for `Rewind(…, Disappeared { net: Money(93000000),
+  on: Feed })`); the quote's fail-safe off, a Retry where a ₹30 fall on the bought call should
+  rewind; the drain check off at the finish, `left: "refused: …" right: "the engine is draining
+  …"`; the refusal check off, the old text for "refused: …"; the retries check off, two tests;
+  `retry_legs`' drain as the old text; the rewind share's reason as `Unfilled`.
+
+**Not changed:** a remaining leg with no live feed book still rewinds at the watcher, now named;
+an unreadable quote still rewinds a retry until F3.
+
 ## 6be. Telegram messages redecorated, built, 2026-09-30
 
 **Built by the planning agent at the operator's request** ("they deliver proper intent and info but

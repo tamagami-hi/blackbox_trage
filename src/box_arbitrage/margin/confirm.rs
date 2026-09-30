@@ -1,12 +1,8 @@
-use std::sync::Arc;
-
 use crate::box_arbitrage::execution::orders::{
-    Because, Command, EntryOrder, EntryProposal, ExitOrder, Pricing, ProposedLeg, QuoteRefusal,
-    Refused, Refutation, RetryLeg, RetryOrder, UnwindLeg, UnwindOrder,
+    Because, EntryOrder, EntryProposal, ExitOrder, Pricing, ProposedLeg, QuoteRefusal, Refused,
+    Refutation, UnwindLeg, UnwindOrder,
 };
 use crate::box_arbitrage::execution::plan::priced_limit;
-use crate::box_arbitrage::execution::rewind::RewindReason;
-use crate::box_arbitrage::execution::share::holds;
 use crate::box_arbitrage::strategy::box_math::{
     BOX_LEGS, Forced, LegQuote, evaluate_exit, expected_net, net_debit, plan_exit, signed_payoff,
 };
@@ -300,41 +296,6 @@ fn summary_of(
     }
 }
 
-pub(crate) fn confirm_retry(order: RetryOrder, quoted: &[Depth; BOX_LEGS]) -> Command {
-    let rewind = Command::Rewind(Arc::clone(&order.intent), RewindReason::Unfilled);
-    let held = &order.check.held;
-    let mut legs = order.legs;
-    let mut walked: [Option<Money>; BOX_LEGS] = [None; BOX_LEGS];
-    for at in 0..BOX_LEGS {
-        let remaining = held.remaining_units(at);
-        if remaining == 0 {
-            continue;
-        }
-        let Some(leg) = order.legs[at] else {
-            return rewind;
-        };
-        let priced = Quantity::from_units(remaining)
-            .and_then(|quantity| walk(&quoted[at], held.sides[at], quantity))
-            .and_then(|summary| Some((summary.limit_price(leg.tick_units)?, summary.turnover)));
-        let Some((limit, turnover)) = priced else {
-            return rewind;
-        };
-        legs[at] = Some(RetryLeg {
-            limit,
-            depth: quoted[at],
-            ..leg
-        });
-        walked[at] = Some(turnover);
-    }
-    let still_holds = held
-        .retry_net(walked)
-        .and_then(|net| holds(net, held.expected_net, order.check.retry_percent));
-    match still_holds {
-        Some(true) => Command::Retry(Box::new(RetryOrder { legs, ..order })),
-        Some(false) | None => rewind,
-    }
-}
-
 pub(crate) fn confirm_unwind(order: UnwindOrder, quoted: &[Depth; BOX_LEGS]) -> UnwindOrder {
     let legs: [UnwindLeg; BOX_LEGS] =
         std::array::from_fn(|at| unwind_leg_at(order.legs[at], &quoted[at]));
@@ -379,7 +340,7 @@ fn resting(depth: &Depth, side: Side) -> impl DoubleEndedIterator<Item = DepthSi
     })
 }
 
-fn touch_price(depth: &Depth, side: Side) -> Option<i64> {
+pub(super) fn touch_price(depth: &Depth, side: Side) -> Option<i64> {
     resting(depth, side)
         .find(DepthSide::is_available)
         .and_then(|found| found.price_units)

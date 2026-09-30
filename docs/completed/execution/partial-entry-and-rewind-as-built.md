@@ -25,6 +25,9 @@ three things around them moved:
   On every watcher pass, before any other rule, an unfinished entry whose filled legs would lose
   more than its expected net if unwound at the feed's touch now is rewound at once, journalled
   "fail-safe" with the loss, and counted in `rewinds_fail_safe`.
+- **The retry floor and named reasons (ENT-6 decision 1; handoff §6bd):** §6 item 2 no longer
+  holds. A retry needs the entry gate as well as the retry share, on the feed and at Dhan's quote,
+  where the fail-safe is measured first too; every Aborted record names why (§2's last rows).
 
 ## 1. Words
 
@@ -49,12 +52,12 @@ three things around them moved:
 | Rewind at once on a refusal | `executioner/retry.rs:28` `rewind_due` | any ended, unfilled leg classed Rewind; since `db3aaee`, any ended unfilled leg at all while the engine drains or past the entry's close-by |
 | Unexplained rejection | `executioner/retry.rs:64` `confirm_rejections` | live only: read the order back from Dhan; still unexplained → Rewind |
 | A retry is due | `executioner/retry.rs:36` `retry_due` | retry configured; box not rewinding; rounds so far < `retry_attempts`; not draining and not past the entry's `close_by_ist_minute` (since `db3aaee`); every short leg either unsent or ended Retry-class. The box is published as awaiting a retry |
-| Retry or rewind | `watcher/pending.rs:94` `retry_or_rewind` | once per round: walk each short leg's remaining units on the watcher's snapshot (the book must be live); completion net ≥ `retry_percent` % of the expected net → Retry, else Rewind |
-| The retry is confirmed | `margin/confirm.rs:244` `confirm_retry` | the pre-trade stage re-prices the short legs on Dhan's quote; the share must still hold, else Rewind; an unreadable quote → Rewind |
+| Retry or rewind | `watcher/pending.rs:94` `retry_or_rewind` | once per round: walk each short leg's remaining units on the watcher's snapshot (the book must be live); completion net ≥ the entry gate and ≥ `retry_percent` % of the expected net → Retry (since step 3's F2; the share alone before), else Rewind "box disappeared" |
+| The retry is confirmed | `margin/retry.rs` `confirm_retry` (in `margin/confirm.rs` until step 3) | the pre-trade stage re-prices the short legs on Dhan's quote; since F2 the fail-safe is measured there first, then the gate and the share must both still hold, else Rewind; an unreadable quote → Rewind |
 | The retry is placed | `executioner/retry.rs:141` `retry_legs` | a stale round is ignored; a drain or a passed close-by rewinds (`retries_wound_down`, since `db3aaee`); a live box whose day order budget cannot cover the legs rewinds; otherwise only the short legs go again, for their remaining units, at the confirmed limits plus any aggressive ticks |
 | Working legs: rewind share | `watcher/pending.rs:63` | every watcher pass while a leg is working: completion net at the touch ≤ `rewind_percent` % of expected → Rewind, sent once |
 | Working legs: poll share | `watcher/pending.rs:68` | ≤ `confirmation_poll_percent` % → Verify: every working leg is read back from Dhan (live only), once per crossing |
-| The entry finishes | `executioner/pending.rs:31` `settle` → `driver/finish.rs:14` `finish_entry` | every leg filled → Established, or Missed if the fills miss the gate; otherwise Aborted with the filled units as residual |
+| The entry finishes | `executioner/pending.rs:31` `settle` → `driver/finish.rs:14` `finish_entry` | every leg filled → Established, or Missed if the fills miss the gate; otherwise Aborted with the filled units as residual (`abort_entry`), its detail the reason: the one the rewind was ordered with, else draining or past the close-by, a refusal, or retries spent (`executioner/retry.rs` `why_short`, since F2) |
 | The residual is unwound | `watcher/scheduler/positions.rs:35` → `watcher/dispatch.rs:155` → `margin/confirm.rs:279` → driver `unwind` | without asking: priced on the snapshot, re-priced on Dhan's quote, each attempt a tick deeper (`execution/plan.rs:122`) |
 | The box is held back | `executioner/pending.rs:107` `refute_unfilled` | an aborted entry is not proposed again until the unfilled legs' books move |
 
@@ -129,9 +132,10 @@ leg with no live book, the day's order budget, or a completion net below the ret
    filled units reversed at the feed's touch, less their cost, plus the charges both ways, more
    than 1× the expected net rewinds at once (`watcher/pending.rs` `assess`, paper and live). A
    filled leg with no live book leaves the loss unknown, and nothing trips on it.
-2. **Retries stop at `retry_attempts`** (0 to 10) even while the box still pays, and continue only
-   while the completion net holds the retry share of the original expected net, not the entry
-   gate.
+2. **Retries stop at `retry_attempts`** (0 to 10) even while the box still pays, the operator's
+   outer cap (ENT-6 decision 4). ~~They continue only while the completion net holds the retry
+   share, not the entry gate.~~ **Since F2 of step 3 (handoff §6bd)** they need the entry's gate
+   as well as the retry share, on the feed and again at Dhan's quote.
 3. **Nothing re-checks between rounds**, and there is no timer, by design.
 4. **The rewind share needs a working leg,** so under IOC it almost never runs.
 5. **A stale or missing book** on the watcher's snapshot makes the retry decision rewind, and

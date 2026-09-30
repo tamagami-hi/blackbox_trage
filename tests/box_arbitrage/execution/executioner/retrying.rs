@@ -58,6 +58,7 @@ fn unchecked(intent: &Arc<str>) -> RetryCheck {
             turnover: [Money::ZERO; BOX_LEGS],
             reference_turnover: [Money::ZERO; BOX_LEGS],
             expected_net: Money::ZERO,
+            entry_gate: Money::ZERO,
             card: crate::common::fees::DHAN_NSE_OPTIONS,
             rewinding: false,
             awaiting_retry: true,

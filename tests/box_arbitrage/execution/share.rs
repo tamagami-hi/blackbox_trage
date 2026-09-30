@@ -21,6 +21,7 @@ fn long_box(expected_rupees: i64) -> UnconfirmedBox {
             Money::from_rupees(10_300),
         ],
         expected_net: Money::from_rupees(expected_rupees),
+        entry_gate: Money::ZERO,
         card: DHAN_NSE_OPTIONS,
         rewinding: false,
         awaiting_retry: false,
@@ -229,5 +230,49 @@ fn a_filled_leg_with_no_price_to_leave_on_leaves_the_loss_unknown() {
     assert_eq!(
         held.rewind_loss([None, units(99), units(329), units(105)]),
         None
+    );
+}
+
+#[test]
+fn a_retry_floor_needs_both_the_entry_gate_and_the_retry_share() {
+    let gated = UnconfirmedBox {
+        entry_gate: Money::from_rupees(950),
+        ..long_box(1_000)
+    };
+    assert_eq!(
+        gated.clears_retry_floor(Money::from_rupees(950), 90),
+        Some(true),
+        "₹950 is the gate itself and 95% of the net"
+    );
+    assert_eq!(
+        gated.clears_retry_floor(Money::from_units(950 * RUPEE - 1), 90),
+        Some(false),
+        "one unit under the gate rewinds though the share holds"
+    );
+    assert_eq!(
+        gated.clears_retry_floor(Money::from_rupees(960), 97),
+        Some(false),
+        "over the gate, but under a 97% share"
+    );
+    let unpriced = UnconfirmedBox {
+        expected_net: Money::ZERO,
+        ..gated
+    };
+    assert_eq!(
+        unpriced.clears_retry_floor(Money::from_rupees(960), 90),
+        None,
+        "no share of a non-positive net exists"
+    );
+}
+
+#[test]
+fn the_fail_safe_loss_is_over_the_limit_only_when_more_than_the_expected_net() {
+    let mut held = long_box(200);
+    held.card = brokerage_only(0);
+    filled(&mut held, 0, 100, 351);
+    assert_eq!(held.loss_over_limit([units(349), None, None, None]), None);
+    assert_eq!(
+        held.loss_over_limit([units(348), None, None, None]),
+        Some(Money::from_rupees(300))
     );
 }

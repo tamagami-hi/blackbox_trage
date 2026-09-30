@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use super::monitor::locate;
 use crate::box_arbitrage::execution::orders::{RetryCheck, RetryLeg, RetryOrder};
-use crate::box_arbitrage::execution::rewind::RewindReason;
-use crate::box_arbitrage::execution::share::{UnconfirmedBox, at_or_below, holds};
+use crate::box_arbitrage::execution::rewind::{PricedOn, RewindReason};
+use crate::box_arbitrage::execution::share::{UnconfirmedBox, at_or_below};
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::common::depth::{Side, walk};
 use crate::common::money::{Money, Quantity};
@@ -48,8 +48,8 @@ impl Unconfirmed {
                 continue;
             }
             let legs = locate(snapshot, held.security_ids);
-            if let Some(loss) = legs.and_then(|legs| held.rewind_loss(exits(snapshot, legs, held)))
-                && loss > held.expected_net
+            if let Some(loss) =
+                legs.and_then(|legs| held.loss_over_limit(exits(snapshot, legs, held)))
             {
                 self.rewound.insert(Arc::clone(&held.intent));
                 settling.push(Settling::Rewind(
@@ -57,6 +57,7 @@ impl Unconfirmed {
                     RewindReason::FailSafe {
                         loss,
                         expected_net: held.expected_net,
+                        on: PricedOn::Feed,
                     },
                 ));
                 continue;
@@ -79,7 +80,7 @@ impl Unconfirmed {
                 self.rewound.insert(Arc::clone(&held.intent));
                 settling.push(Settling::Rewind(
                     Arc::clone(&held.intent),
-                    RewindReason::Unfilled,
+                    RewindReason::RewindShare { net },
                 ));
                 continue;
             }
@@ -114,9 +115,10 @@ fn retry_or_rewind(
     held: &UnconfirmedBox,
     retry_percent: u32,
 ) -> Settling {
-    let rewind = Settling::Rewind(Arc::clone(&held.intent), RewindReason::Unfilled);
+    let rewind = |reason| Settling::Rewind(Arc::clone(&held.intent), reason);
+    let unpriced = rewind(RewindReason::Unpriced(PricedOn::Feed));
     let Some(legs) = locate(snapshot, held.security_ids) else {
-        return rewind;
+        return unpriced;
     };
     let mut fresh: [Option<RetryLeg>; BOX_LEGS] = [None; BOX_LEGS];
     let mut walked: [Option<Money>; BOX_LEGS] = [None; BOX_LEGS];
@@ -140,15 +142,15 @@ fn retry_or_rewind(
                 ))
             });
         let Some((leg, turnover)) = priced else {
-            return rewind;
+            return unpriced;
         };
         fresh[at] = Some(leg);
         walked[at] = Some(turnover);
     }
-    match held
-        .retry_net(walked)
-        .and_then(|net| holds(net, held.expected_net, retry_percent))
-    {
+    let Some(net) = held.retry_net(walked) else {
+        return unpriced;
+    };
+    match held.clears_retry_floor(net, retry_percent) {
         Some(true) => Settling::Retry(Box::new(RetryOrder {
             intent: Arc::clone(&held.intent),
             attempt: held.retries + 1,
@@ -158,7 +160,10 @@ fn retry_or_rewind(
                 retry_percent,
             },
         })),
-        Some(false) | None => rewind,
+        Some(false) | None => rewind(RewindReason::Disappeared {
+            net,
+            on: PricedOn::Feed,
+        }),
     }
 }
 

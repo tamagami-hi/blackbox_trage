@@ -19,7 +19,8 @@ src/
                   share.rs an unfinished entry's completion net and the fail-safe's rewind loss,
                   rewind.rs why a partial entry is rewound, the reason its Aborted record names
     margin/       budget, admission, Margin Sense, the exact stage with margin/batch.rs quoting
-                  every waiting command in one call, the fund-limit rebase
+                  every waiting command in one call, margin/retry.rs judging a retry at Dhan's
+                  quote, the fund-limit rebase
     universe/     which securities box arbitrage watches: the catalog of underlyings and front
                   expiries, the ATM strike ladders, fit.rs the day's band (±5, or ±4 when ±5
                   overflows one connection), the saved subscription list, the loader

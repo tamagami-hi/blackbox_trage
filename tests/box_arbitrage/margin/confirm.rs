@@ -1,6 +1,6 @@
+use std::sync::Arc;
+
 use super::*;
-use crate::box_arbitrage::execution::orders::RetryCheck;
-use crate::box_arbitrage::execution::share::UnconfirmedBox;
 use crate::box_arbitrage::execution::synthetic::entry_book;
 use crate::box_arbitrage::execution::walkthrough::order;
 use crate::box_arbitrage::strategy::box_math::Role;
@@ -119,73 +119,6 @@ fn an_unreadable_quote_holds_the_box_back_on_every_leg() {
     let placed = feed_order();
     let refusal = refused(&placed, None, "timed out");
     assert_eq!(refusal.refutation.stale, REVISIONS.map(Some));
-}
-
-fn waiting_on_upper_call(placed: &EntryOrder) -> UnconfirmedBox {
-    let legs = &placed.proposal.legs;
-    let quantity = placed.proposal.quantity.units();
-    UnconfirmedBox {
-        intent: Arc::from("2026-09-25-000117"),
-        security_ids: placed.proposal.identity.security_ids,
-        sides: legs.map(|leg| leg.side),
-        quantity_units: quantity,
-        filled_units: std::array::from_fn(|at| if at == UPPER_CALL { 0 } else { quantity }),
-        turnover: std::array::from_fn(|at| {
-            if at == UPPER_CALL {
-                Money::ZERO
-            } else {
-                legs[at].reference_turnover
-            }
-        }),
-        reference_turnover: legs.map(|leg| leg.reference_turnover),
-        expected_net: placed.proposal.expected_net,
-        card: placed.card,
-        rewinding: false,
-        awaiting_retry: true,
-        retries: 0,
-    }
-}
-
-fn retry_on(placed: &EntryOrder) -> RetryOrder {
-    let held = waiting_on_upper_call(placed);
-    let mut legs = [None; BOX_LEGS];
-    legs[UPPER_CALL] = Some(RetryLeg {
-        limit: placed.proposal.legs[UPPER_CALL].limit,
-        tick_units: placed.quoting.tick_size_units,
-        depth: placed.proposal.legs[UPPER_CALL].depth,
-    });
-    RetryOrder {
-        intent: Arc::clone(&held.intent),
-        attempt: 1,
-        legs,
-        check: RetryCheck {
-            held,
-            retry_percent: 95,
-        },
-    }
-}
-
-#[test]
-fn a_retry_goes_out_at_dhans_price_while_it_still_holds_its_share() {
-    let placed = feed_order();
-    let books = feed_books();
-
-    let Command::Retry(retried) = confirm_retry(retry_on(&placed), &books) else {
-        panic!("the leg is still there at Dhan, so it is retried");
-    };
-    let leg = retried.legs[UPPER_CALL].expect("the short leg");
-    assert_eq!(leg.limit, placed.proposal.legs[UPPER_CALL].limit);
-    assert_eq!(leg.depth, books[UPPER_CALL]);
-}
-
-#[test]
-fn a_retry_rewinds_when_dhans_book_no_longer_holds_the_share() {
-    let placed = feed_order();
-    let decided = confirm_retry(retry_on(&placed), &dead_upper_strike());
-    assert!(
-        matches!(decided, Command::Rewind(..)),
-        "retrying at the stale 100 is what sent ADANIENT's 19.70 five times"
-    );
 }
 
 fn selling(quantity: u32, limit_rupees: i64) -> UnwindLeg {

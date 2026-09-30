@@ -69,26 +69,26 @@ impl Executioner {
             self.awaiting.insert(intent.to_owned());
             return Ok(());
         }
+        let short = self.why_short(intent);
         let Some(pending) = self.pending.remove(intent) else {
             return Ok(());
         };
-        let rewound = self.rewinding.remove(intent);
+        self.rewinding.remove(intent);
         self.awaiting.remove(intent);
         self.rounds.remove(intent);
         match pending {
             Pending::Entry(order) => {
-                let outcome = match rewound {
-                    Some(reason) if !entry_filled(&self.book, intent) => {
-                        abort_entry(
-                            &mut self.journal,
-                            &mut self.book,
-                            intent,
-                            &order.card,
-                            reason.detail(),
-                        )
-                        .await?
-                    }
-                    _ => finish_entry(&mut self.journal, &mut self.book, intent, &order).await?,
+                let outcome = if entry_filled(&self.book, intent) {
+                    finish_entry(&mut self.journal, &mut self.book, intent, &order).await?
+                } else {
+                    abort_entry(
+                        &mut self.journal,
+                        &mut self.book,
+                        intent,
+                        &order.card,
+                        short.detail(),
+                    )
+                    .await?
                 };
                 self.entered(intent, &order, outcome);
             }

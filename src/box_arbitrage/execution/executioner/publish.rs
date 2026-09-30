@@ -141,6 +141,7 @@ fn unconfirmed_of(held: &BoxRecord, order: &EntryOrder) -> UnconfirmedBox {
             Money::from_units(held.legs[at].intent.reference_turnover_units)
         }),
         expected_net: Money::from_units(held.entry.expected_net_units),
+        entry_gate: order.budgets.entry_gate,
         card: order.card,
         rewinding: false,
         awaiting_retry: false,

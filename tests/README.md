@@ -19,7 +19,7 @@ strike arithmetic, order construction and execution, and telling live data from 
   checked against the slow oracle in `src/box_arbitrage/strategy/oracle.rs`.
 - Execution: `box_arbitrage/execution/`: the journal, the reducer (`book.rs`), day carry,
   paper fills, the Executioner and the per-mode tallies. The pre-trade stage's Dhan quote
-  confirmation is in `box_arbitrage/margin/confirm.rs`.
+  confirmation is in `box_arbitrage/margin/confirm.rs`, a retry's in `box_arbitrage/margin/retry.rs`.
 - Order wire: `dhan/orders/`; the quote read in `dhan/quotes.rs`.
 - The login sidecar's node tests: `sidecar/` (`node --test tests/sidecar/*.test.mjs`).
 

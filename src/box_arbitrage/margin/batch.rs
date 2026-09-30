@@ -2,8 +2,9 @@ use std::collections::BTreeSet;
 
 use tokio::sync::mpsc;
 
-use super::confirm::{confirm_entry, confirm_retry, confirm_unwind, refused_exit, unread_exit};
+use super::confirm::{confirm_entry, confirm_unwind, refused_exit, unread_exit};
 use super::exact::{Books, Exact, Measure, Note, Quote, Quoted, settle, unquoted_note};
+use super::retry::confirm_retry;
 use crate::box_arbitrage::execution::line::Ticketed;
 use crate::box_arbitrage::execution::orders::{Command, EntryOrder};
 use crate::box_arbitrage::execution::rewind::RewindReason;
@@ -149,10 +150,10 @@ fn confirm_one(queued: Command, books: &Books, report: &impl Fn(Note)) -> Staged
         Command::Retry(order) => match quoted {
             Quoted::Depths(read) => {
                 let decided = confirm_retry(*order, &read);
-                if let Command::Rewind(intent, _) = &decided {
+                if let Command::Rewind(intent, reason) = &decided {
                     report(Note::Execution(format!(
-                        "{intent} rewinds instead of retrying: at Dhan's quote the retry no \
-                         longer holds its share of the expected net"
+                        "{intent} rewinds instead of retrying: {}",
+                        reason.detail()
                     )));
                 }
                 Staged::Ready(decided)
@@ -162,12 +163,13 @@ fn confirm_one(queued: Command, books: &Books, report: &impl Fn(Note)) -> Staged
                     report(unquoted_note(until_ms, detail));
                 }
                 report(Note::Execution(format!(
-                    "{} rewinds instead of retrying: Dhan's quote could not be read",
-                    order.intent
+                    "{} rewinds instead of retrying: {}",
+                    order.intent,
+                    RewindReason::Unquoted.detail()
                 )));
                 Staged::Ready(Command::Rewind(
                     std::sync::Arc::clone(&order.intent),
-                    RewindReason::Unfilled,
+                    RewindReason::Unquoted,
                 ))
             }
         },

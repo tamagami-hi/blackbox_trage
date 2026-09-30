@@ -115,6 +115,7 @@ fn retry_waiting() -> RetryOrder {
         turnover: [Money::ZERO; BOX_LEGS],
         reference_turnover: [Money::from_rupees(1); BOX_LEGS],
         expected_net: Money::from_rupees(1_200),
+        entry_gate: Money::from_rupees(1_200),
         card: crate::common::fees::DHAN_NSE_OPTIONS,
         rewinding: false,
         awaiting_retry: true,

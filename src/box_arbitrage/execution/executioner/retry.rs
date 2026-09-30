@@ -149,6 +149,27 @@ impl Executioner {
         )
     }
 
+    pub(super) fn why_short(&self, intent: &str) -> RewindReason {
+        if let Some(ordered) = self.rewinding.get(intent) {
+            return *ordered;
+        }
+        if self.wound_down(intent) {
+            return RewindReason::WoundDown;
+        }
+        if self.rewind_due(intent) {
+            return RewindReason::Refused;
+        }
+        match self.pending.get(intent) {
+            Some(Pending::Entry(order)) => match order.execution.retry_attempts {
+                Some(allowed) if self.rounds_of(intent) >= allowed => {
+                    RewindReason::RetriesSpent { allowed }
+                }
+                _ => RewindReason::Unfilled,
+            },
+            _ => RewindReason::Unfilled,
+        }
+    }
+
     pub(super) fn rounds_of(&self, intent: &str) -> u32 {
         self.rounds.get(intent).copied().unwrap_or(0)
     }
@@ -169,13 +190,13 @@ impl Executioner {
         if self.wound_down(intent) {
             self.stats.retries_wound_down += 1;
             self.rewinding
-                .insert(intent.to_owned(), RewindReason::Unfilled);
+                .insert(intent.to_owned(), RewindReason::WoundDown);
             self.awaiting.remove(intent);
             return self.settle(intent).await;
         }
         let Some(plan) = self.plan_of(order, round) else {
             self.rewinding
-                .insert(intent.to_owned(), RewindReason::Unfilled);
+                .insert(intent.to_owned(), RewindReason::RetryUnpriced);
             self.awaiting.remove(intent);
             return self.settle(intent).await;
         };
@@ -186,7 +207,7 @@ impl Executioner {
             .count();
         if self.orders_spent(legs, self.mode_of(intent)) {
             self.rewinding
-                .insert(intent.to_owned(), RewindReason::Unfilled);
+                .insert(intent.to_owned(), RewindReason::OrderBudget);
             self.awaiting.remove(intent);
             return self.settle(intent).await;
         }

@@ -44,6 +44,7 @@ fn waiting() -> UnconfirmedBox {
             Money::from_rupees(10_300),
         ],
         expected_net: Money::from_rupees(1_000),
+        entry_gate: Money::from_rupees(900),
         card: crate::common::fees::DHAN_NSE_OPTIONS,
         rewinding: false,
         awaiting_retry: false,
@@ -103,7 +104,9 @@ fn the_box_is_rewound_once_when_the_net_falls_to_the_rewind_share() {
         unconfirmed.assess(&book(360), &[waiting()], SHARES),
         vec![Settling::Rewind(
             Arc::clone(&intent),
-            RewindReason::Unfilled
+            RewindReason::RewindShare {
+                net: Money::from_rupees(100)
+            }
         )],
         "₹100 left is 10%"
     );
@@ -212,7 +215,10 @@ fn a_short_box_that_no_longer_holds_the_retry_share_is_rewound() {
         unconfirmed.assess(&deep_book(97), &[short_of_seventy()], SHARES),
         vec![Settling::Rewind(
             Arc::from("2026-09-23-000001"),
-            RewindReason::Unfilled
+            RewindReason::Disappeared {
+                net: Money::from_rupees(860),
+                on: PricedOn::Feed
+            }
         )],
         "70 sold ₹2 lower costs ₹140, leaving ₹860, under 90% of ₹1,000"
     );
@@ -227,7 +233,7 @@ fn a_short_box_whose_leg_cannot_be_priced_is_rewound_rather_than_retried_blind()
         unconfirmed.assess(&deep_book(99), &[elsewhere], SHARES),
         vec![Settling::Rewind(
             Arc::from("2026-09-23-000001"),
-            RewindReason::Unfilled
+            RewindReason::Unpriced(PricedOn::Feed)
         )]
     );
 }
@@ -283,6 +289,7 @@ fn fail_safe(loss_rupees: i64) -> Settling {
         RewindReason::FailSafe {
             loss: Money::from_rupees(loss_rupees),
             expected_net: Money::from_rupees(1_000),
+            on: PricedOn::Feed,
         },
     )
 }
@@ -357,10 +364,45 @@ fn the_charges_paid_and_the_unwinds_charges_count_toward_the_limit() {
     );
     let mut charged = Unconfirmed::default();
     let decided = charged.assess(&falling(342), &[priced], SHARES);
-    let [Settling::Rewind(_, RewindReason::FailSafe { loss, expected_net })] = decided.as_slice()
+    let [
+        Settling::Rewind(
+            _,
+            RewindReason::FailSafe {
+                loss, expected_net, ..
+            },
+        ),
+    ] = decided.as_slice()
     else {
         panic!("the ₹900 and the charges both ways pass ₹1,000: {decided:?}");
     };
     assert!(*loss > *expected_net);
     assert!(*loss > Money::from_rupees(900));
+}
+
+#[test]
+fn a_retry_must_clear_the_entry_gate_as_well_as_the_retry_share() {
+    let gated_at = |gate_rupees| UnconfirmedBox {
+        entry_gate: Money::from_rupees(gate_rupees),
+        ..short_of_seventy()
+    };
+
+    let mut above_the_gate = Unconfirmed::default();
+    assert_eq!(
+        above_the_gate.assess(&deep_book(98), &[gated_at(950)], SHARES),
+        vec![Settling::Rewind(
+            Arc::from("2026-09-23-000001"),
+            RewindReason::Disappeared {
+                net: Money::from_rupees(930),
+                on: PricedOn::Feed
+            }
+        )],
+        "70 sold ₹1 lower leave ₹930: 93% holds the 90% share, but not a ₹950 entry gate"
+    );
+
+    let mut at_the_gate = Unconfirmed::default();
+    let decided = at_the_gate.assess(&deep_book(98), &[gated_at(930)], SHARES);
+    assert!(
+        matches!(decided.as_slice(), [Settling::Retry(_)]),
+        "at the gate itself the box still qualifies: {decided:?}"
+    );
 }

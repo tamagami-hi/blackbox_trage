@@ -104,10 +104,10 @@ add the row for the task:
   candidate is cut next** (AUD-1, D1). **What only the operator can do:** run `--depth-probe` to
   answer rows 58 and 66 (sockets plan §7.1), and set the entry stop and close-by (15:10, 15:20).
 - **Decided, not built** (decisions.md, with the plans in `docs/plans/next/`):
-  - the partial-entry retry floor and the wait through a Quote pause (step 3, F2 and F3, with the
-    build agent; hedge-first entries, ENT-2, are built, `dcbe600`; a drain or the close-by rewinds
-    a partial entry, `db3aaee`; a restart rewinds an entry it cannot finish, ENT-9, `11b0f8f`; the
-    loss fail-safe is built, handoff §6bc);
+  - a partial entry's retry waiting out a Quote pause (step 3, F3, with the build agent;
+    hedge-first entries, ENT-2, are built, `dcbe600`; a drain or the close-by rewinds a partial
+    entry, `db3aaee`; a restart rewinds an entry it cannot finish, ENT-9, `11b0f8f`; the loss
+    fail-safe and the retry floor are built, handoff §6bc, §6bd);
   - exits to the entry's standard and the exit's own depth rule (cover 2);
   - Margin Sense's 16 of 20 calls and the selector's minimum;
   - the two depth metrics and the depth feed's health figures (step 4); the telemetry path, taking

@@ -17,6 +17,7 @@ pub(crate) struct UnconfirmedBox {
     pub(crate) turnover: [Money; BOX_LEGS],
     pub(crate) reference_turnover: [Money; BOX_LEGS],
     pub(crate) expected_net: Money,
+    pub(crate) entry_gate: Money,
     pub(crate) card: RateCard,
     pub(crate) rewinding: bool,
     pub(crate) awaiting_retry: bool,
@@ -64,6 +65,15 @@ impl UnconfirmedBox {
             let unwound = LegCharges::of(&self.card, side.reversed(), reversed)?.total;
             loss.add(moved)?.add(entered)?.add(unwound)
         })
+    }
+
+    pub(crate) fn loss_over_limit(&self, exits: [Option<i64>; BOX_LEGS]) -> Option<Money> {
+        self.rewind_loss(exits)
+            .filter(|loss| *loss > self.expected_net)
+    }
+
+    pub(crate) fn clears_retry_floor(&self, net: Money, retry_percent: u32) -> Option<bool> {
+        Some(holds(net, self.expected_net, retry_percent)? && net >= self.entry_gate)
     }
 
     fn net_with(&self, rest: [Option<Money>; BOX_LEGS]) -> Option<Money> {
