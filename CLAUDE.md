@@ -282,7 +282,7 @@ Credential-free diagnostics exercise paths no test reaches in the same order:
 cargo run -- --box-math            # charge card, entry and exit fixtures, one walked box
 cargo run -- --paper-box           # best single read of the execution half
 cargo run --release -- --box-scan  # scan benchmark; target 5 ms on a two-core host
-cargo run --release -- --telemetry-bench  # feed loop, watcher, stream: 0, 1, 2 tabs
+cargo run --release -- --telemetry-bench [master.csv]  # feed loop, watcher, stream: 0-2 tabs
 ```
 
 The verification sweep is in `README.md`. Playwright is a local, undeclared install: `npm ci`

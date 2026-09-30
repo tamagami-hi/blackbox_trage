@@ -74,7 +74,10 @@ pub(crate) async fn order_stream_only() -> Result<()> {
 pub(crate) async fn depth_probe_only(security_id: Option<String>) -> Result<()> {
     println!("{}", crate::dhan::depth_probe::STOP_THE_ENGINE_FIRST);
     let Some(security_id) = security_id else {
-        anyhow::bail!("--depth-probe needs a security id: cargo run -- --depth-probe 43492");
+        anyhow::bail!(
+            "--depth-probe needs a live contract's security id from today's instrument master: \
+             cargo run -- --depth-probe 51382"
+        );
     };
     let engine = EngineState::new();
     let pacer = paced(&Handle::current())?;

@@ -1,3 +1,5 @@
+mod frames;
+mod profile;
 mod synthetic;
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -239,21 +241,32 @@ fn scenario(runtimes: &Runtimes, universe: &Universe, subscribers: usize) -> Res
     })
 }
 
-pub(crate) fn run() -> Result<()> {
-    let runtimes = crate::runtime::build()?;
-    let universe = Universe::build()?;
-    println!(
-        "telemetry bench: {} underlyings, {} legs at ATM ±5, one box in {} mispriced to qualify; \
-         {} packets a frame, a frame every {} ms, {} s measured after {} s; credential-free, \
-         nothing leaves the process",
-        synthetic::UNDERLYINGS,
+fn describe(universe: &Universe) -> String {
+    let expiries: Vec<String> = universe
+        .expiries
+        .iter()
+        .map(|(expiry, chains)| format!("{expiry} ({chains})"))
+        .collect();
+    format!(
+        "telemetry bench on {}: {} chains, {} legs at ATM ±5 about each chain's middle strike, \
+         nearest expiries {}; one chain in {} mispriced to qualify; {} packets a frame, a frame \
+         every {} ms, {} s measured after {} s; credential-free, nothing leaves the process",
+        universe.source,
+        universe.chains,
         universe.legs,
-        synthetic::MISPRICED_EVERY,
-        synthetic::PACKETS_PER_FRAME,
+        expiries.join(", "),
+        frames::MISPRICED_EVERY,
+        frames::PACKETS_PER_FRAME,
         FRAME_EVERY.as_millis(),
         MEASURED.as_secs(),
         WARM_UP.as_secs()
-    );
+    )
+}
+
+pub(crate) fn run(master: Option<String>) -> Result<()> {
+    let runtimes = crate::runtime::build()?;
+    let universe = Universe::build(master.as_deref())?;
+    println!("{}", describe(&universe));
     for subscribers in SUBSCRIBERS {
         let figures = scenario(&runtimes, &universe, subscribers)?;
         println!(

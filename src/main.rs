@@ -28,7 +28,7 @@ fn main() -> Result<()> {
         Some("--totp") => print_totp(),
         Some("--box-math") => box_arbitrage::strategy::report::print(),
         Some("--box-scan") => box_arbitrage::watcher::bench::run(),
-        Some("--telemetry-bench") => server::bench::run(),
+        Some("--telemetry-bench") => server::bench::run(std::env::args().nth(2)),
         Some("--dhan-login") => on_background(server::login_only()),
         Some("--catalog") => on_background(server::catalog_only()),
         Some("--paper-box") => on_background(box_arbitrage::execution::report::run()),

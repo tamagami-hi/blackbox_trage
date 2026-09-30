@@ -11,28 +11,44 @@ cargo run -- --dhan-login  # force a fresh login
 cargo run -- --totp        # print the current 2FA code and its remaining validity
 cargo run -- --box-math    # print the charge card and the box arithmetic, no login
 cargo run --release -- --box-scan  # benchmark a full band scan; target 5 ms on two cores
-cargo run --release -- --telemetry-bench  # feed loop, watcher and stream, 0 to 2 tabs
+cargo run --release -- --telemetry-bench [master.csv]  # feed loop, watcher, stream, 0-2 tabs
 cargo run -- --paper-box   # walk one paper box through the execution journal, no login
 cargo run -- --order-reads # read today's order and trade books, needs a cached session
 cargo run -- --order-stream # open the order-update socket for 15 s, needs a cached session
-cargo run -- --depth-probe 43492  # Dhan's websocket budget, live, with the engine stopped
+cargo run -- --depth-probe 51382  # Dhan's websocket budget, live, with the engine stopped
 ```
 
 `--box-scan` only means something in a release build; a debug build's timings say
 nothing about the deployed binary.
 
-**`--telemetry-bench` measures what the console costs the trading path,** credential-free and
-in-process (step 4a, CON-8). It builds a synthetic universe of 218 chains at ATM ±5 (4,796 legs,
-one box in 50 mispriced so the watcher signals), drives the real feed loop with Full packets, four
-a frame, one frame a millisecond, under the real watcher, selector and stream, on the engine's two
-runtimes, and prints, for 0, 1 and 2 stream subscribers: the feed loop's time per frame, the
-watcher's publish per pass, its scan, and tick to signal (p50, p99, p99.9, max). It reads no
-credential and connects to nothing; run it with `BLACKBOX_HOME` pointing at an empty temporary
-directory so the operator's settings play no part. A release build only, like `--box-scan`.
+**`--telemetry-bench [master.csv]` measures what the console costs the trading path,** credential-free
+and in-process (step 4a, CON-8). It drives the real feed loop with Full packets, four a frame, one
+frame a millisecond, under the real watcher, selector and stream, on the engine's two runtimes, and
+prints, for 0, 1 and 2 stream subscribers: the feed loop's time per frame, the watcher's publish
+per pass, its scan, and tick to signal (p50, p99, p99.9, max).
+- **With no argument** the universe is synthetic: 218 chains of 21 strikes, 4,796 legs at ATM ±5.
+- **Given a day's instrument master** (a `data/instruments/<day>.csv`, or a copy of the server's),
+  it is built from that master with the engine's own loader, catalog and band: the day's real
+  chains, security ids, lot sizes, strike steps and nearest expiries, each chain centred on its
+  ladder's middle strike, since the master carries no spot. Prices are synthetic and fair, with one
+  chain in 50 mispriced so the watcher signals. The master of 2026-09-30 gives 218 chains and 4,796
+  legs, NIFTY on its weekly expiry of 2026-10-06 and the rest on 2026-10-27.
+
+It reads no credential and connects to nothing; run it with `BLACKBOX_HOME` pointing at an empty
+temporary directory so the operator's settings play no part. A release build only, like
+`--box-scan`.
 
 **`--depth-probe <security_id>` is the operator's websocket diagnostic.** Its first line says to stop
 the engine first: its sockets count against the same Dhan account, and a sixth drops the first,
 which would be a running engine's main feed. It prints only and writes nothing.
+
+**The security id must be a live contract in the day's instrument master.** Every socket
+subscribes it and carries it through the holds, so an expired id leaves each socket carrying
+nothing, which is exactly the reading the probe must not confuse with the budget. The example
+used to be 43492, MAXHEALTH 29 SEP 500 PUT, which expired on 2026-09-29 and is not in the master
+of 2026-09-30. 51382 is NIFTY 27 OCT 23750 CALL in that master, live until 2026-10-27; a contract
+near the money gives the first-book reading a busy book, so check the day's master and pick one
+there.
 
 - It opens the main feed, the order-update socket and two 20-level depth sockets and holds a minute;
   then a third and holds again; then one more. **The main feed and every depth socket subscribe the
