@@ -127,6 +127,8 @@ export interface EvaluationView {
   band: string;
   selector_rebuilds: number;
   recentres: number;
+  selector_interval_ms: number;
+  selector_cover_ms: number;
   eligible_underlyings: number;
   incomplete_windows: number;
   pairs: number;

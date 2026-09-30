@@ -15,6 +15,29 @@ import type {
 import { BudgetLedger } from "../panels/BudgetLedger";
 import { DepthWatchGroup } from "./DepthWatch";
 
+export function paceLine(intervalMs: number, coverMs: number): string {
+  if (intervalMs === 0) {
+    return "the selector has not run yet";
+  }
+  const seconds = (millis: number) => `${(millis / 1_000).toFixed(1)} s`;
+  if (coverMs > 0 && coverMs >= intervalMs) {
+    return `running every ${seconds(intervalMs)}: Margin Sense needs ${seconds(
+      coverMs,
+    )} to measure the boxes the last re-centre added`;
+  }
+  return `running every ${seconds(intervalMs)}, as set`;
+}
+
+function SelectorPace() {
+  const interval = useEngine((store) => store.snapshot?.evaluation.selector_interval_ms ?? 0);
+  const cover = useEngine((store) => store.snapshot?.evaluation.selector_cover_ms ?? 0);
+  return (
+    <p className="muted" aria-label="selector pace">
+      {paceLine(interval, cover)}
+    </p>
+  );
+}
+
 const MIN_HEARTBEAT_MS = 5;
 const MAX_HEARTBEAT_MS = 1_000;
 const MAX_MARGIN_REFRESH_SECONDS = 22_500;
@@ -120,6 +143,7 @@ export const EntryControls = memo(function EntryControls() {
           max={MAX_SELECTOR_REFRESH_MS}
           onChange={(refresh_ms) => setSelector({ refresh_ms })}
         />
+        <SelectorPace />
         <NumberField
           label="min days to expiry"
           hint="The front series must be at least this many trading days away, counting weekends and listed holidays out. A nearer series is skipped for the next one. 1 keeps today's expiry out, which matters because most F&O underlyings are physically settled stock options. Takes effect when the universe is next built, each trading morning or on an engine restart; the running feed is not resubscribed."

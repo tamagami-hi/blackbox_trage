@@ -216,6 +216,8 @@ pub(crate) struct EvaluationView {
     pub(crate) band: &'static str,
     pub(crate) selector_rebuilds: u64,
     pub(crate) recentres: u64,
+    pub(crate) selector_interval_ms: u64,
+    pub(crate) selector_cover_ms: u64,
     pub(crate) eligible_underlyings: usize,
     pub(crate) incomplete_windows: usize,
     pub(crate) pairs: usize,

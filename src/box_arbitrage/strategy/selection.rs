@@ -86,8 +86,20 @@ pub(crate) async fn run_covered<Ran>(
         published.send_replace(Arc::new(Selection {
             plan: selector.shared_plan(),
         }));
-        ran(selector.summary(), micros);
+        let cover = *pace.cover.borrow();
+        ran(
+            SelectorSummary {
+                interval_ms: millis(pace.every.max(cover)),
+                cover_ms: millis(cover),
+                ..selector.summary()
+            },
+            micros,
+        );
     }
+}
+
+fn millis(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]

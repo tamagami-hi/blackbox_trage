@@ -32,6 +32,7 @@ function watcher(change: Partial<WatcherSettings> = {}): WatcherSettings {
     near_percent: 80,
     near_linger_ms: 5_000,
     twenty_level_confirmation: false,
+    twenty_level_decides: false,
     ...change,
   };
 }
@@ -166,5 +167,47 @@ describe("does the 20-level book agree with Dhan's quote (FEED-12, metric 2)", (
     expect(lineIn("depth quote agreement metric")).toBe(
       "at Dhan's quote: touch agreed on 97.4% of 1,240 contracts compared; 20-level passed, quote refused: 3",
     );
+  });
+});
+
+describe("the 20-level book decides (EVAL-9 step 2)", () => {
+  beforeEach(() => {
+    resetEngine();
+  });
+
+  it("is locked while confirmation is off, since the engine refuses it alone", () => {
+    render(<DepthWatchGroup watcher={watcher()} setWatcher={vi.fn()} />);
+    const toggle = screen.getByLabelText("20-level decides off") as HTMLButtonElement;
+    expect(toggle.disabled).toBe(true);
+  });
+
+  it("turns on once confirmation is on, and turning confirmation off turns it off too", async () => {
+    const setWatcher = vi.fn();
+    render(
+      <DepthWatchGroup
+        watcher={watcher({ twenty_level_confirmation: true })}
+        setWatcher={setWatcher}
+      />,
+    );
+    await userEvent.click(screen.getByLabelText("20-level decides off"));
+    expect(setWatcher).toHaveBeenLastCalledWith({ twenty_level_decides: true });
+
+    await userEvent.click(screen.getByLabelText("20-level confirmation on"));
+    expect(setWatcher).toHaveBeenLastCalledWith({
+      twenty_level_confirmation: false,
+      twenty_level_decides: false,
+    });
+  });
+
+  it("carries the quote agreement line that justifies it, in the same group", () => {
+    engineQuoted({});
+    render(<DepthWatchGroup watcher={watcher()} setWatcher={vi.fn()} />);
+    const decides = screen.getByLabelText("20-level decides off");
+    const line = screen.getByLabelText("depth quote agreement metric");
+    const near = screen.getByText("near share");
+    const follows = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(decides.compareDocumentPosition(line) & follows).toBe(follows);
+    expect(line.compareDocumentPosition(near) & follows).toBe(follows);
+    expect(lineIn("depth quote agreement metric")).toContain("no quote call");
   });
 });

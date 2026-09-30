@@ -207,6 +207,8 @@ pub(crate) struct SelectorSummary {
     pub(crate) rebuilds: u64,
     pub(crate) recentres: u64,
     pub(crate) stats: SelectorStats,
+    pub(crate) interval_ms: u64,
+    pub(crate) cover_ms: u64,
 }
 
 #[derive(Debug)]
@@ -298,6 +300,8 @@ impl Selector {
                 .as_ref()
                 .map(|plan| plan.stats)
                 .unwrap_or_default(),
+            interval_ms: 0,
+            cover_ms: 0,
         }
     }
 }

@@ -77,6 +77,7 @@ export interface WatcherSettings {
   near_percent: number | null;
   near_linger_ms: number | null;
   twenty_level_confirmation: boolean;
+  twenty_level_decides: boolean;
 }
 
 export interface ExecutionSettings {

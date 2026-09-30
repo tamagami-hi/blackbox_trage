@@ -120,3 +120,34 @@ async fn the_selector_waits_the_full_cover_even_past_its_sixty_second_setting_ma
         2
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn each_pass_reports_the_interval_in_force_and_margin_senses_cover() {
+    let snapshot = snapshot_with(5, 500, &box_ladder);
+    let (_rest, spots) = watch::channel(Arc::new(centred_spots(&snapshot)));
+    let (_feed, snapshots) = watch::channel(Arc::new(snapshot));
+    let (published, _selections) = watch::channel(Arc::new(Selection::default()));
+    let (_covering, covered) = watch::channel(Duration::from_millis(2_200));
+    let reported = Arc::new(Mutex::new(Vec::<SelectorSummary>::new()));
+    let kept = Arc::clone(&reported);
+    let task = tokio::spawn(run_covered(
+        snapshots,
+        spots,
+        Selector::new(Some(ScanBand::Two)),
+        Pace {
+            every: Duration::from_millis(1_000),
+            cover: covered,
+        },
+        published,
+        move |summary, _| kept.lock().unwrap().push(summary),
+    ));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    task.abort();
+
+    let first = *reported.lock().unwrap().first().expect("one pass ran");
+    assert_eq!(
+        (first.interval_ms, first.cover_ms),
+        (2_200, 2_200),
+        "the console shows what the selector actually waits, and why"
+    );
+}

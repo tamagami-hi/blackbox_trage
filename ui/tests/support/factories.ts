@@ -76,6 +76,8 @@ export function evaluation(
     band: "unconfigured",
     selector_rebuilds: 0,
     recentres: 0,
+    selector_interval_ms: 0,
+    selector_cover_ms: 0,
     eligible_underlyings: 0,
     incomplete_windows: 0,
     pairs: 0,

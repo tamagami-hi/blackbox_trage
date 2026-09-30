@@ -77,6 +77,8 @@ impl EngineState {
         view.band = selector.band;
         view.selector_rebuilds = selector.rebuilds;
         view.recentres = selector.recentres;
+        view.selector_interval_ms = selector.interval_ms;
+        view.selector_cover_ms = selector.cover_ms;
         view.eligible_underlyings = selector.stats.eligible_underlyings;
         view.incomplete_windows = selector.stats.incomplete_windows;
         view.pairs = selector.stats.pairs;
