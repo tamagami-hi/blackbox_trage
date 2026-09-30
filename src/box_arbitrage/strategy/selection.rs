@@ -4,12 +4,9 @@ use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
 use super::selector::{ScanPlan, Selector, SelectorSummary};
-use crate::control::profiles::MAX_SELECTOR_REFRESH_MS;
 use crate::market::clock::elapsed_us;
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::market_data::spots::Spots;
-
-const LONGEST_INTERVAL: Duration = Duration::from_millis(MAX_SELECTOR_REFRESH_MS);
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Selection {
@@ -33,7 +30,7 @@ pub(crate) struct Pace {
 
 impl Pace {
     pub(crate) fn interval(&self) -> Duration {
-        self.every.max((*self.cover.borrow()).min(LONGEST_INTERVAL))
+        self.every.max(*self.cover.borrow())
     }
 }
 

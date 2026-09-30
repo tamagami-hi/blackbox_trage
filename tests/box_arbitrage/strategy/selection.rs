@@ -108,15 +108,15 @@ async fn the_selector_waits_for_margin_sense_to_cover_what_a_recentre_added() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_cover_never_stretches_the_selector_past_its_sixty_second_maximum() {
+async fn the_selector_waits_the_full_cover_even_past_its_sixty_second_setting_maximum() {
+    let (cover, every) = (Duration::from_secs(88), Duration::from_secs(12));
     assert_eq!(
-        passes_within(
-            Duration::from_secs(88),
-            Duration::from_secs(12),
-            Duration::from_millis(60_050)
-        )
-        .await,
-        2,
-        "a first band of 1,270 boxes would take 88 s to cover; the selector re-centres at 60 s"
+        passes_within(cover, every, Duration::from_millis(87_950)).await,
+        1,
+        "a first band of 1,270 boxes takes 88 s to cover, and the selector waits all of it"
+    );
+    assert_eq!(
+        passes_within(cover, every, Duration::from_millis(88_050)).await,
+        2
     );
 }
