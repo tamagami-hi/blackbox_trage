@@ -366,6 +366,25 @@ export interface Pipeline {
   stages: StageView[];
 }
 
+export interface HeadCheck {
+  head: string;
+  engine: string;
+  dhan: string;
+  difference: string;
+  matches: boolean;
+  implied: string | null;
+}
+
+export interface ChargeCheck {
+  day: string;
+  checked_at_ms: number;
+  live_orders: number;
+  orders_compared: number;
+  orders_waiting: number;
+  heads: HeadCheck[];
+  failure: string | null;
+}
+
 export interface Snapshot {
   version: string;
   profile: string;
@@ -385,6 +404,7 @@ export interface Snapshot {
   opportunities: OpportunitiesView;
   execution: ExecutionView;
   collector: CollectorView;
+  charges: ChargeCheck | null;
   profiles_view: ProfilesView;
   login: LoginView;
   market: MarketView | null;

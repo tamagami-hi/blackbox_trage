@@ -1,3 +1,4 @@
+pub(crate) mod charges;
 pub(crate) mod day;
 pub(crate) mod history;
 pub(crate) mod outbox;

@@ -12,7 +12,6 @@ export interface TariffsView {
   brokerage_per_order: string;
   brokerage_per_order_paise: number;
   rows: TariffRowView[];
-  contract_note_verified: boolean;
 }
 
 export interface ProfilesView {

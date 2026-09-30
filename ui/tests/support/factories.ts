@@ -96,7 +96,6 @@ export function tariffsView(
     version: "tariff-0000000000000000",
     brokerage_per_order: "20.00",
     brokerage_per_order_paise: 2_000,
-    contract_note_verified: false,
     rows: [
       {
         key: "sell_securities_transaction_tax",
@@ -764,6 +763,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     opportunities: opportunitiesView(),
     execution: executionView(),
     collector: collectorView(),
+    charges: null,
     profiles_view: profilesView(),
     login: login(),
     market: market(),

@@ -4,7 +4,8 @@ import { Group, Panel } from "../../components/Panel";
 import { TypedInput, paiseOf, rupeesOf } from "../../components/Field";
 import { useEngine } from "../../stores/engine";
 import { useProfile } from "../stores/profile";
-import type { Tariffs, TariffRowView } from "../../types/api";
+import type { ChargeCheck, Tariffs, TariffRowView } from "../../types/api";
+import { formatClock } from "../../components/Value";
 import { ScrollTable } from "../../components/ScrollTable";
 
 const MICRO_PER_PERCENT = 1_000_000;
@@ -47,6 +48,57 @@ function describe(
     return { label: known.label, basis: known.basis, source: known.source };
   }
   return { label: key.replace(/_/g, " "), basis: "", source: "" };
+}
+
+export function checkSummary(check: ChargeCheck | null): string {
+  if (check === null) {
+    return "published rates, not yet reconciled: no live trade has been checked against Dhan's Trade History";
+  }
+  if (check.live_orders === 0) {
+    return `published rates: no live order on ${check.day}, so there is nothing to check; paper has none`;
+  }
+  if (check.orders_compared === 0) {
+    return `${check.orders_waiting} live orders wait for Dhan's Trade History; read again after the next box closes or after 15:30`;
+  }
+  const waiting =
+    check.orders_waiting === 0 ? "" : `; ${check.orders_waiting} still wait for Dhan's Trade History`;
+  return `${check.orders_compared} of ${check.live_orders} live orders on ${check.day} compared with Dhan's Trade History at ${formatClock(check.checked_at_ms)}${waiting}`;
+}
+
+function ChargeCheckLine() {
+  const check = useEngine((store) => store.snapshot?.charges ?? null);
+  return (
+    <>
+      <p className="muted">{checkSummary(check)}</p>
+      {check?.failure === null || check === null ? null : (
+        <p className="error">the last check failed: {check.failure}</p>
+      )}
+      {check === null || check.heads.length === 0 ? null : (
+        <ScrollTable className="tariffs" rows={check.heads.length}>
+          <thead>
+            <tr>
+              <th>charge</th>
+              <th>engine</th>
+              <th>Dhan</th>
+              <th>difference</th>
+              <th>Dhan implies</th>
+            </tr>
+          </thead>
+          <tbody>
+            {check.heads.map((head) => (
+              <tr key={head.head}>
+                <td>{head.head}</td>
+                <td>{head.engine}</td>
+                <td>{head.dhan}</td>
+                <td className={head.matches ? undefined : "error"}>{head.difference}</td>
+                <td>{head.matches ? "matches" : (head.implied ?? "—")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </ScrollTable>
+      )}
+    </>
+  );
 }
 
 export const TariffControls = memo(function TariffControls() {
@@ -143,11 +195,7 @@ export const TariffControls = memo(function TariffControls() {
         </ScrollTable>
       </Group>
 
-      <p className="muted">
-        {active?.contract_note_verified === true
-          ? "reconciled against a real contract note"
-          : "published rates, not yet reconciled against a contract note — a real fill may carry a head not modelled here"}
-      </p>
+      <ChargeCheckLine />
     </Panel>
   );
 });

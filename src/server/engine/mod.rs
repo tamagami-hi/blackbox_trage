@@ -1,3 +1,4 @@
+pub(crate) mod charges;
 pub(crate) mod cycle;
 pub(crate) mod depth_feed;
 mod execution;
@@ -62,6 +63,11 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
     drop(tokio::spawn(order_updates::run(
         engine.clone(),
         engine.sessions(),
+    )));
+    drop(background.spawn(charges::run(
+        engine.clone(),
+        engine.sessions(),
+        pacer.clone(),
     )));
     let (watchlist, watched) = watch::channel(Arc::new(Watched::default()));
     let capacity = Arc::new(watch::Sender::new(engine.depth_capacity()));

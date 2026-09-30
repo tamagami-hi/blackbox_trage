@@ -69,7 +69,6 @@ pub(crate) struct TariffsView {
     pub(crate) brokerage_per_order: String,
     pub(crate) brokerage_per_order_paise: i64,
     pub(crate) rows: Vec<TariffRowView>,
-    pub(crate) contract_note_verified: bool,
 }
 
 impl TariffsView {
@@ -124,7 +123,6 @@ impl TariffsView {
                     "GST Council",
                 ),
             ],
-            contract_note_verified: false,
         }
     }
 }
