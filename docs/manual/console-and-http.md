@@ -128,6 +128,9 @@ The 20-level depth work of 2026-09-29 added these:
   - `held_millis` 40,000 with `held_evidence`
     `dhan-ping-timeout-40s-documented-unverified`: how long a socket lost without a clean close
     keeps counting, because Dhan may still hold it open;
+  - `gave_way`, the depth sockets asked to close so the main feed or the order-update socket could
+    reconnect, with `giving_way` naming the slots doing so now, and `unconfirmed_closes`, the closes
+    that did not confirm inside `CLOSE_WAIT_MILLIS` and so count as held instead;
   - `rows`, one per socket — the main feed, each depth slot, then the order update socket — each
     with `socket`, `standing` (`closed`, `connecting` while its handshake runs, or `open`),
     `held_ms_left` for a lost connection still counted, and `counts`, which is **2** for a slot

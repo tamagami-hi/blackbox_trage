@@ -379,6 +379,45 @@ in favour of near ones.
   open, so its contracts land one plan pass later. Nothing waits on Dhan for that pass.
 - No socket in this commit has met a real Dhan depth feed.
 
+## 6am. The give-way reconnect, built, 2026-09-29
+
+**Step 1, commit C (`d2f5d6d`).** FEED-7's last rule; row 70 answered.
+
+**Built.** The budget could already answer `CloseDepthFirst`, but nothing acted on it: the main feed
+and the order-update socket connected without asking. `dhan/socket_admission.rs` now walks the
+answer for both, before `connect_async`:
+
+| answer | what happens |
+| --- | --- |
+| `Open` | the slot is reserved (R2) and the connect proceeds |
+| `CloseDepthFirst { slot }` | the slot joins a **giving-way set** the pool watches; the pool marks it unavailable, so it closes cleanly and its open legs fail over (FEED-9) |
+| a close unconfirmed within `CLOSE_WAIT_MILLIS` (2 s) | the slot **counts as held** for the 40 s window, and the next depth socket gives way |
+| `Wait { until_ms }` | only when nothing is left to give way: the wait is recorded and the window is slept out |
+
+- **Dynamic sockets give way before the base two,** because the budget names the lowest-ranked open
+  depth slot and the pool fills the lowest slots first.
+- **A `GivingWay` guard withdraws the request** when the reconnect is done or its task is dropped,
+  so the pool may reopen the slot once the budget admits it.
+- **Reconnecting anyway after 2 s was rejected.** Dhan's annexure says of 805: "Too many requests or
+  connections. Further requests may result in the user being blocked."
+- The order-update socket asks through the same path, so turning live on in paper with four depth
+  sockets open cannot make a sixth: the pool shrinks to three (commit B) and the order socket waits
+  for the slot rather than racing it.
+- Master Control gains the depth sockets asked to close, which are giving way now, and the closes
+  that did not confirm.
+
+**Verified.** 1,089 Rust tests from 1,085, 252 console from 250, 6 sidecar; e2e 21 of 21; fmt and
+clippy clean. Guards watched failing: without the held mark, the unconfirmed close read `left: 0,
+right: 1`; with the pool ignoring the set, "the socket asked to give way closes: Elapsed".
+
+**Departures and what is not exercised.**
+- The close is confirmed by polling the budget every 50 ms, not by a reply from the link. The link
+  reports `socket_closed_cleanly` when its session ends, which is the same fact one hop later.
+- `CLOSE_WAIT_MILLIS` is measured on tokio's clock, so a paused test can exercise it; the wall clock
+  is used only for the 40 s windows.
+- **Nothing here has met Dhan.** Whether a socket the engine closes frees Dhan's count at once, and
+  whether the order-update socket counts at all (row 58), are what the depth probe answers.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
