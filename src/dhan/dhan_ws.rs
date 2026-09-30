@@ -89,6 +89,7 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
 
     let generation = market.begin_generation();
     let since = Instant::now();
+    market.timed_from(since);
     let origin_ms = now_millis();
     let closing = tokio::time::sleep(clock::wait_of(session::seconds_until_feed_close(
         clock::now_seconds(),
@@ -191,6 +192,7 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
                 let second = now_millis().div_euclid(1_000);
                 let applied = market.apply_deep(waiting.take(), second);
                 state.depth_applied(&applied, elapsed_us(applying), second);
+                market.drain_touches(|tally| state.touched(tally));
                 if publisher.capture(market, since) {
                     state.feed_snapshot(publisher.sequence());
                 }

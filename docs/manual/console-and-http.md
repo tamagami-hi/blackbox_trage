@@ -215,6 +215,25 @@ Master Control's "20-level depth" panel leads with the key figures, then the con
 per socket, the latency, and the packets; each decode fault and the last text message show only
 once there is one.
 
+The first of the two trust metrics (FEED-12, metric 1: is the 20-level feed real time?) added
+`feed.depth.real_time`, counted since the engine started and not at the day's reset, for the
+contracts on the depth feed whose 20-level book and main-feed book are both live:
+
+- `compared`, those contracts now; `depth_updates_last_second` and `main_updates_last_second`, a
+  bid or ask packet on the one and a packet carrying the book on the other;
+- `depth_touches` and `main_touches`, changes of the best bid or ask price on each feed;
+  `matched`, the touches both showed;
+- `missed_by_depth` and `missed_by_main`: each feed keeps its last 16 touches a side, and a touch
+  that leaves them unmatched was missed by the other feed. Matching keeps the order, so a price
+  seen again after both feeds moved past it is a new touch, not an old one;
+- `lead_us`, the 20-level feed's lead on the touches both showed, `p50` and `p90` in µs, negative
+  when it is behind.
+
+Trade Controls' entry panel shows the summary under the "20-level confirmation" switch, and the
+Engine report's Feed card carries every figure with the first book, the connect times, the
+reconnects and the depth sockets open, held for the 40 s window, or given up. Each says why
+while it has no figure.
+
 Money crosses the wire as decimal strings and is added in paise, never as a float.
 
 `BLACKBOX_PUBLISH_INTERVAL_MS` caps how often the stream publishes, defaulting to 250 ms.

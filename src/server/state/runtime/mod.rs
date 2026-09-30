@@ -1,10 +1,11 @@
+mod feed_node;
 mod nodes;
 
 use serde::Serialize;
 
+use self::feed_node::feed;
 use self::nodes::{
-    broker, collector, database, executioner, feed, margin_sense, selector, session, telegram,
-    watcher,
+    broker, collector, database, executioner, margin_sense, selector, session, telegram, watcher,
 };
 use super::Snapshot;
 

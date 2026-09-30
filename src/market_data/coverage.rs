@@ -50,6 +50,7 @@ pub(crate) struct Coverage {
     pub(crate) deep_unordered: u64,
     pub(crate) deep_superseded: u64,
     pub(crate) deep_books: usize,
+    pub(crate) deep_compared: usize,
 }
 
 #[derive(Clone, Copy, Debug, Default)]

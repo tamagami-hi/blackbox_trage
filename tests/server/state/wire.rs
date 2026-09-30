@@ -36,6 +36,7 @@ fn distinct() -> Coverage {
         deep_length_mismatch: 27,
         deep_unknown_segment: 28,
         deep_unsupported: 29,
+        deep_compared: 30,
     }
 }
 

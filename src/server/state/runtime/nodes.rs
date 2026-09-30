@@ -1,5 +1,4 @@
-use super::super::views::Phase;
-use super::super::{FEED_SILENCE_LIMIT_MS, Snapshot, environment};
+use super::super::{Snapshot, environment};
 use super::{Node, NodeState, NodeView, node};
 use crate::control::Switch;
 use crate::market::session::MarketState;
@@ -11,45 +10,6 @@ fn reported(value: &str) -> String {
     } else {
         value.to_owned()
     }
-}
-
-pub(super) fn feed(snapshot: &Snapshot, now_ms: i64) -> NodeView {
-    let view = &snapshot.feed;
-    let facts = vec![
-        ("frames", view.frames.to_string()),
-        ("generation", view.market_data.generation.to_string()),
-        (
-            "updates last second",
-            view.market_data.updates_last_second.to_string(),
-        ),
-        ("books missing", view.market_data.books.missing.to_string()),
-    ];
-    let (state, reason) = if snapshot.settings.kill_switch {
-        (NodeState::Halted, "the kill switch is engaged".to_owned())
-    } else if snapshot.phase == Phase::Halted {
-        (NodeState::Halted, snapshot.detail.clone())
-    } else if view.connected {
-        match snapshot.feed_age_ms(now_ms) {
-            Some(age) if age <= FEED_SILENCE_LIMIT_MS => {
-                (NodeState::Active, "frames are arriving".to_owned())
-            }
-            Some(age) => (
-                NodeState::Degraded,
-                format!("connected, but no frame for {} s", age / 1_000),
-            ),
-            None => (NodeState::Waiting, "connected, no frame yet".to_owned()),
-        }
-    } else if snapshot.phase == Phase::FeedDisconnected {
-        (
-            NodeState::Recovering,
-            "the feed dropped and is reconnecting".to_owned(),
-        )
-    } else if matches!(snapshot.phase, Phase::AuthFailed | Phase::InstrumentsFailed) {
-        (NodeState::Blocked, snapshot.detail.clone())
-    } else {
-        (NodeState::Waiting, snapshot.phase.label().to_owned())
-    };
-    node(Node::Feed, "Feed", state, reason, facts)
 }
 
 pub(super) fn selector(snapshot: &Snapshot) -> NodeView {

@@ -54,9 +54,11 @@ src/
                   Dhan's HTTP 429 apart from any other failure
   market/         clock, trading calendar, session windows
   market_data/    retained option state, routing, coverage, the published snapshot, the
-                  separate 20-level books (deep.rs, state/deep.rs), and spots.rs, the spot
+                  separate 20-level books (deep.rs, state/deep.rs), state/touches.rs, which
+                  compares each contract's touches on the two feeds, and spots.rs, the spot
                   desk: every spot's latest REST price and when it arrived
-  metrics/        latency rings and rate-limit consumption; rates.rs counts a second at a time
+  metrics/        latency rings and rate-limit consumption; rates.rs counts a second at a time,
+                  leads.rs keeps signed leads
   otp.rs          RFC 6238 codes, shared by the Dhan login and the Telegram command gate
   pipeline.rs     the ten startup stages and their statuses
   runtime.rs      the two tokio runtimes, trading and background: their named threads, the
@@ -78,6 +80,8 @@ src/
                   state/opportunities.rs the boxes qualifying on the current pass,
                   state/depth.rs the 20-level depth feed's view and state/depth_cells.rs
                   the per-socket atomics, rings and followed snapshot it is built from,
+                  state/trust.rs the two feeds' touch counts, kept since the engine started,
+                  state/runtime/ the engine flow's nodes (feed_node.rs the Feed card),
                   state/sockets.rs Dhan's five-websocket budget and the session channel;
                   bench/ the credential-free --telemetry-bench
   storage/        activity journal, end-of-day drain, retention, PostgreSQL and its migrations

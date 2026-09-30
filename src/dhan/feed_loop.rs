@@ -54,6 +54,7 @@ impl FrameClock {
         let frame = decode_frame(data);
         self.sweeps.clear();
         let disconnect = market.apply_frame(&frame, now_us, &mut self.sweeps);
+        market.drain_touches(|tally| state.touched(tally));
         let coverage = market.coverage();
         state.feed_frame(data.len(), coverage, &self.sweeps, gap, self.origin_ms);
         if publisher.capture(market, self.since) {

@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use tokio::sync::watch;
 
 use super::depth_cells::DepthCells;
+use super::trust::TouchCells;
 use super::watcher_pass::WatcherReport;
 use crate::box_arbitrage::execution::executioner::ExecutionReport;
 use crate::box_arbitrage::strategy::selector::SelectorSummary;
@@ -12,7 +13,7 @@ use crate::market_data::{Coverage, Staleness};
 use crate::metrics::latency::Latency;
 use crate::metrics::limits::OrderSecond;
 
-const COVERAGE_CELLS: usize = 30;
+const COVERAGE_CELLS: usize = 31;
 const NO_TIME: u64 = u64::MAX;
 
 #[derive(Debug)]
@@ -78,6 +79,7 @@ fn flattened(coverage: &Coverage) -> [u64; COVERAGE_CELLS] {
         coverage.deep_length_mismatch,
         coverage.deep_unknown_segment,
         coverage.deep_unsupported,
+        coverage.deep_compared as u64,
     ]
 }
 
@@ -109,6 +111,7 @@ fn coverage_of(cells: &[u64; COVERAGE_CELLS]) -> Coverage {
         deep_length_mismatch: cells[27],
         deep_unknown_segment: cells[28],
         deep_unsupported: cells[29],
+        deep_compared: cells[30] as usize,
     }
 }
 
@@ -204,6 +207,7 @@ pub(crate) struct Sighted {
 pub(crate) struct Wire {
     pub(crate) feed: FeedCells,
     pub(crate) depth: DepthCells,
+    pub(crate) touches: TouchCells,
     pub(crate) latency: Latency,
     pub(crate) orders: OrderSecond,
     pub(crate) watcher: watch::Sender<Arc<WatcherReport>>,
@@ -222,6 +226,7 @@ impl Default for Wire {
         Self {
             feed: FeedCells::default(),
             depth: DepthCells::default(),
+            touches: TouchCells::default(),
             latency: Latency::default(),
             orders: OrderSecond::default(),
             watcher: watch::Sender::new(Arc::new(WatcherReport::Idle)),

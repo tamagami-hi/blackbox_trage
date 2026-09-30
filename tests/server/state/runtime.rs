@@ -308,3 +308,79 @@ fn a_selector_that_never_started_names_why_instead_of_blaming_its_windows() {
         "a selector the watcher never started must not read as short of scan windows"
     );
 }
+
+fn feed_fact(view: &RuntimeView, label: &str) -> String {
+    view.nodes
+        .iter()
+        .find(|entry| entry.node == Node::Feed)
+        .and_then(|feed| feed.facts.iter().find(|(named, _)| *named == label))
+        .map(|(_, value)| value.clone())
+        .unwrap_or_else(|| panic!("the feed card has no {label} fact"))
+}
+
+#[test]
+fn the_feed_card_says_why_before_the_depth_feed_has_been_compared() {
+    let (snapshot, now) = derived();
+    let view = of(&snapshot, now);
+
+    assert_eq!(
+        feed_fact(&view, "20-level updates a second"),
+        "no contract has both its books live yet, so the feeds are not compared"
+    );
+    assert_eq!(
+        feed_fact(&view, "20-level lead"),
+        "no touch shown by both feeds yet"
+    );
+    assert_eq!(
+        feed_fact(&view, "20-level first book"),
+        "no book has completed yet"
+    );
+    assert_eq!(
+        feed_fact(&view, "20-level connect"),
+        "no depth socket has opened yet, 0 reconnects"
+    );
+}
+
+#[test]
+fn the_feed_card_carries_every_real_time_figure_once_they_exist() {
+    let (mut snapshot, now) = derived();
+    let real = &mut snapshot.feed.depth.real_time;
+    real.compared = 12;
+    real.depth_updates_last_second = 418;
+    real.main_updates_last_second = 390;
+    real.depth_touches = 1_204;
+    real.main_touches = 1_190;
+    real.matched = 1_150;
+    real.missed_by_depth = 3;
+    real.missed_by_main = 12;
+    real.lead_us = crate::metrics::leads::Lead {
+        p50: Some(-1_500),
+        p90: Some(4_200),
+        samples: 256,
+    };
+    snapshot.feed.depth.connections[0].open = true;
+    snapshot.feed.depth.connections[0].connects = 3;
+    let view = of(&snapshot, now);
+
+    assert_eq!(
+        feed_fact(&view, "20-level updates a second"),
+        "418 against the main feed's 390, on 12 contracts with both books live"
+    );
+    assert_eq!(
+        feed_fact(&view, "touch changes"),
+        "1204 on 20 levels, 1190 on the main feed, 1150 shown by both"
+    );
+    assert_eq!(
+        feed_fact(&view, "20-level lead"),
+        "median -1.5 ms, 90th percentile +4.2 ms, over 256 touches shown by both"
+    );
+    assert_eq!(
+        feed_fact(&view, "touches missed"),
+        "3 by the 20-level feed, 12 by the main feed"
+    );
+    assert_eq!(
+        feed_fact(&view, "depth sockets"),
+        "1 open, 0 held for the 40 s window, 0 given up"
+    );
+    assert!(feed_fact(&view, "20-level connect").ends_with("2 reconnects"));
+}

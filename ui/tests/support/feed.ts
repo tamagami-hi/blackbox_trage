@@ -5,12 +5,28 @@ import type {
   MarketDataView,
   Measurement,
   MetricsView,
+  RealTimeView,
   SocketBudgetView,
   Spread,
 } from "../../src/types/api";
 
 export function spread(overrides: Partial<Spread> = {}): Spread {
   return { p50: null, p99: null, worst: null, samples: 0, ...overrides };
+}
+
+export function realTime(overrides: Partial<RealTimeView> = {}): RealTimeView {
+  return {
+    compared: 0,
+    depth_updates_last_second: 0,
+    main_updates_last_second: 0,
+    depth_touches: 0,
+    main_touches: 0,
+    matched: 0,
+    missed_by_depth: 0,
+    missed_by_main: 0,
+    lead_us: { p50: null, p90: null, samples: 0 },
+    ...overrides,
+  };
 }
 
 export function depthConnection(
@@ -96,6 +112,7 @@ export function depthFeed(overrides: Partial<DepthFeedView> = {}): DepthFeedView
       decode: spread(),
       apply: spread(),
     },
+    real_time: realTime(),
     connections: [0, 1, 2, 3].map(() => depthConnection()),
     ...overrides,
   };

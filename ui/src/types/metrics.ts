@@ -22,6 +22,12 @@ export interface Spread {
   samples: number;
 }
 
+export interface Lead {
+  p50: number | null;
+  p90: number | null;
+  samples: number;
+}
+
 export interface LatencyView {
   sweep_interval: Measurement;
   frame_interval: Measurement;

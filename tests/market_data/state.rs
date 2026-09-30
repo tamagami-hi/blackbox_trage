@@ -145,7 +145,7 @@ fn ticker(segment: u8, security_id: i32, price: f32) -> Vec<u8> {
     bytes
 }
 
-fn full(security_id: i32, last_price: f32, bid: f32, bid_quantity: i32) -> Vec<u8> {
+pub(crate) fn full(security_id: i32, last_price: f32, bid: f32, bid_quantity: i32) -> Vec<u8> {
     let mut bytes = vec![8u8];
     bytes.extend_from_slice(&162i16.to_le_bytes());
     bytes.push(NSE_FNO);

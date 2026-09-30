@@ -1,8 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { DepthWatchGroup } from "../../../src/box_arbitrage/controls/DepthWatch";
-import type { WatcherSettings } from "../../../src/types/api";
+import { resetEngine, useEngine } from "../../../src/stores/engine";
+import type { RealTimeView, WatcherSettings } from "../../../src/types/api";
+import { depthFeed, feed, marketData, realTime, snapshot } from "../../support/factories";
 
 function watcher(change: Partial<WatcherSettings> = {}): WatcherSettings {
   return {
@@ -57,5 +59,70 @@ describe("the 20-level depth controls", () => {
     await userEvent.type(share, "85");
 
     expect(setWatcher).toHaveBeenLastCalledWith({ near_percent: 85 });
+  });
+});
+
+function engineWith(real: Partial<RealTimeView>, watched: number) {
+  act(() => {
+    useEngine.setState({
+      snapshot: snapshot({
+        feed: feed({
+          depth: depthFeed({ real_time: realTime(real) }),
+          market_data: marketData({ deep_books: watched }),
+        }),
+      }),
+    });
+  });
+}
+
+function lineIn(label: string): string {
+  const line = screen.getByLabelText(label);
+  const group = line.closest(".group");
+  expect(group?.querySelector(".group-label")?.textContent).toBe("20-level depth");
+  return line.textContent ?? "";
+}
+
+describe("is the 20-level feed real time (FEED-12, metric 1)", () => {
+  beforeEach(() => {
+    resetEngine();
+  });
+
+  it("says it waits for the engine before any snapshot", () => {
+    render(<DepthWatchGroup watcher={watcher()} setWatcher={vi.fn()} />);
+    expect(lineIn("depth real time metric")).toBe("real time: waiting for the engine");
+  });
+
+  it("says why before any figure exists", () => {
+    engineWith({}, 0);
+    render(<DepthWatchGroup watcher={watcher()} setWatcher={vi.fn()} />);
+    expect(lineIn("depth real time metric")).toBe("real time: no contract on the depth feed yet");
+  });
+
+  it("says the feeds are not compared while no contract has both books live", () => {
+    engineWith({}, 12);
+    render(<DepthWatchGroup watcher={watcher()} setWatcher={vi.fn()} />);
+    expect(lineIn("depth real time metric")).toBe(
+      "real time: no contract has both its books live yet, so the feeds are not compared",
+    );
+  });
+
+  it("sits in the 20-level depth group with the rates, the misses each way and the median lead", () => {
+    engineWith(
+      {
+        compared: 12,
+        depth_updates_last_second: 418,
+        main_updates_last_second: 390,
+        depth_touches: 1_204,
+        main_touches: 1_190,
+        missed_by_depth: 3,
+        missed_by_main: 12,
+        lead_us: { p50: -1_500, p90: 4_200, samples: 256 },
+      },
+      12,
+    );
+    render(<DepthWatchGroup watcher={watcher()} setWatcher={vi.fn()} />);
+    expect(lineIn("depth real time metric")).toBe(
+      "real time: 418 updates a second on 20 levels against the main feed's 390; touches missed 3 by 20 levels, 12 by the main feed; median lead -1.5 ms",
+    );
   });
 });

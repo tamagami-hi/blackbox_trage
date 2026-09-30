@@ -1,4 +1,4 @@
-import type { Spread } from "./metrics";
+import type { Lead, Spread } from "./metrics";
 
 export interface StalenessView {
   age_ms: number | null;
@@ -52,6 +52,18 @@ export interface DepthConnectionView {
   last_recovery_ms: number | null;
 }
 
+export interface RealTimeView {
+  compared: number;
+  depth_updates_last_second: number;
+  main_updates_last_second: number;
+  depth_touches: number;
+  main_touches: number;
+  matched: number;
+  missed_by_depth: number;
+  missed_by_main: number;
+  lead_us: Lead;
+}
+
 export interface DepthLatencyView {
   first_book: Spread;
   connect: Spread;
@@ -80,6 +92,7 @@ export interface DepthFeedView {
   oldest_book_age_ms: number | null;
   last_recovery_ms: number | null;
   latency: DepthLatencyView;
+  real_time: RealTimeView;
   connections: DepthConnectionView[];
 }
 

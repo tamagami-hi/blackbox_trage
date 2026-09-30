@@ -114,7 +114,7 @@ impl MarketState {
         contracts
     }
 
-    fn contract_at(&self, flat: usize) -> Option<(i64, &ContractState)> {
+    pub(super) fn contract_at(&self, flat: usize) -> Option<(i64, &ContractState)> {
         if let Some(at) = flat.checked_sub(self.ladder_contracts) {
             return self
                 .retained

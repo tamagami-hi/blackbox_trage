@@ -2,8 +2,12 @@ use std::collections::BTreeSet;
 use std::time::Instant;
 
 use super::MarketState;
+use super::touches::{ASK, BID, Sides};
+use crate::dhan::depth_packets::DeepSide;
 use crate::dhan::depth_waiting::Taken;
+use crate::dhan::feed_packets::{Packet, Payload};
 use crate::dhan::instruments::segments::ExchangeSegment;
+use crate::market_data::contract::ContractState;
 use crate::market_data::deep::{DeepBook, DeepQuote};
 use crate::market_data::routing::{Location, Route};
 use crate::market_data::snapshot::EvaluationSnapshot;
@@ -13,6 +17,17 @@ pub(crate) struct DeepApplied {
     pub(crate) routed: usize,
     pub(crate) fresh: usize,
     pub(crate) first_books: Vec<u64>,
+}
+
+fn main_touch(contract: &ContractState) -> Sides {
+    [
+        contract.depth[0].bid.price_units,
+        contract.depth[0].ask.price_units,
+    ]
+}
+
+fn deep_touch(book: &DeepBook) -> Sides {
+    [book.bids[0].price_units, book.asks[0].price_units]
 }
 
 impl MarketState {
@@ -59,9 +74,68 @@ impl MarketState {
             }
             self.deep.insert(flat, next);
             applied.routed += 1;
+            self.compare_deep(flat, sided.side, arrived.at, book.is_live(), &next);
         }
         self.coverage.deep_routed += applied.routed as u64;
         applied
+    }
+
+    fn compare_deep(
+        &mut self,
+        flat: usize,
+        side: DeepSide,
+        at: Instant,
+        was_live: bool,
+        book: &DeepBook,
+    ) {
+        if self.touches.compared(flat) {
+            let (side, levels) = match side {
+                DeepSide::Bid => (BID, book.bids),
+                DeepSide::Ask => (ASK, book.asks),
+            };
+            self.touches
+                .depth_side(flat, side, levels[0].price_units, at);
+            return;
+        }
+        if was_live || !book.is_live() {
+            return;
+        }
+        let generation = self.generation;
+        if let Some(main) = self
+            .contract_at(flat)
+            .map(|(_, contract)| contract)
+            .filter(|contract| contract.depth_at.is_live(generation))
+            .map(main_touch)
+        {
+            self.touches.begin(flat, main, deep_touch(book));
+        }
+    }
+
+    pub(super) fn touched(
+        &mut self,
+        flat: usize,
+        previous: &ContractState,
+        next: &ContractState,
+        packet: &Packet,
+        at_us: u64,
+    ) {
+        if self.touches.compared(flat) {
+            if matches!(packet.payload, Payload::Full(_)) {
+                self.touches.main_book(flat, main_touch(next), at_us);
+            }
+            return;
+        }
+        let generation = self.generation;
+        if !previous.depth_at.is_live(generation)
+            && next.depth_at.is_live(generation)
+            && let Some(depth) = self
+                .deep
+                .get(&flat)
+                .filter(|book| book.is_live())
+                .map(deep_touch)
+        {
+            self.touches.begin(flat, main_touch(next), depth);
+        }
     }
 
     pub(crate) fn watch_deep(&mut self, subscribed: &BTreeSet<(ExchangeSegment, i32)>) {
@@ -70,6 +144,7 @@ impl MarketState {
             .filter_map(|(segment, security_id)| self.flat_of(*segment, *security_id))
             .collect();
         self.deep.retain(|flat, _| watched.contains(flat));
+        self.touches.retain(|flat| watched.contains(&flat));
         self.deep_watched = watched;
         self.coverage.deep_books = self.deep_watched.len();
     }

@@ -1,7 +1,8 @@
 import { NumberField, Toggle } from "../../components/Field";
 import { Group } from "../../components/Panel";
+import { formatInteger } from "../../components/Value";
 import { useEngine } from "../../stores/engine";
-import type { WatcherSettings } from "../../types/api";
+import type { RealTimeView, WatcherSettings } from "../../types/api";
 
 const MAX_NEAR_PERCENT = 99;
 const MAX_NEAR_LINGER_MS = 300_000;
@@ -13,6 +14,39 @@ function DepthStageMetric() {
   return (
     <p className="muted" aria-label="depth stage metric">
       {`latest pass on 20 levels: ${passed} passed, ${waiting} awaiting depth, ${short} short`}
+    </p>
+  );
+}
+
+function signedMillis(micros: number): string {
+  const millis = micros / 1_000;
+  return `${millis > 0 ? "+" : ""}${millis.toFixed(1)} ms`;
+}
+
+function realTimeLine(real: RealTimeView, watched: number): string {
+  if (watched === 0) {
+    return "real time: no contract on the depth feed yet";
+  }
+  if (real.compared === 0 && real.depth_touches + real.main_touches === 0) {
+    return "real time: no contract has both its books live yet, so the feeds are not compared";
+  }
+  const lead =
+    real.lead_us.p50 === null
+      ? "no touch shown by both yet"
+      : `median lead ${signedMillis(real.lead_us.p50)}`;
+  return `real time: ${formatInteger(real.depth_updates_last_second)} updates a second on 20 levels against the main feed's ${formatInteger(
+    real.main_updates_last_second,
+  )}; touches missed ${formatInteger(real.missed_by_depth)} by 20 levels, ${formatInteger(
+    real.missed_by_main,
+  )} by the main feed; ${lead}`;
+}
+
+function DepthRealTimeMetric() {
+  const real = useEngine((store) => store.snapshot?.feed.depth.real_time ?? null);
+  const watched = useEngine((store) => store.snapshot?.feed.market_data.deep_books ?? 0);
+  return (
+    <p className="muted" aria-label="depth real time metric">
+      {real === null ? "real time: waiting for the engine" : realTimeLine(real, watched)}
     </p>
   );
 }
@@ -37,6 +71,7 @@ export function DepthWatchGroup({
             : "the 20-level book does not gate entries"
         }
       />
+      <DepthRealTimeMetric />
       <NumberField
         label="near share"
         hint="A box whose expected net reaches this share of its entry gate, without clearing it, is shown as near in the opportunity table and its legs are put on the 20-level feed ahead of time. 0 leaves only open and qualifying boxes on the feed."

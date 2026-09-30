@@ -30,6 +30,7 @@ pub(crate) struct MarketState {
     deep: BTreeMap<usize, DeepBook>,
     deep_watched: BTreeSet<usize>,
     deep_subscribed: BTreeMap<usize, std::time::Instant>,
+    touches: touches::Touches,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -58,12 +59,25 @@ impl Default for Sweep {
 mod build;
 mod capture;
 mod deep;
+mod touches;
 
 pub(crate) use deep::DeepApplied;
+pub(crate) use touches::TouchTally;
 
 impl MarketState {
     pub(crate) fn coverage(&self) -> Coverage {
-        self.coverage
+        Coverage {
+            deep_compared: self.touches.count(),
+            ..self.coverage
+        }
+    }
+
+    pub(crate) fn timed_from(&mut self, since: std::time::Instant) {
+        self.touches.timed_from(since);
+    }
+
+    pub(crate) fn drain_touches(&mut self, record: impl FnOnce(&TouchTally)) {
+        self.touches.drain(record);
     }
 
     pub(crate) const fn contracts(&self) -> usize {
@@ -91,6 +105,7 @@ impl MarketState {
             started_us: None,
         };
         self.newest_update_us = None;
+        self.touches.retain(|_| false);
         self.clear_dirty();
         self.refresh_staleness();
         self.generation
@@ -247,16 +262,20 @@ impl MarketState {
                     *pair.side_mut(option_type) = next;
                 }
                 self.mark_contract_dirty(flat);
+                self.touched(flat, &previous, &next, packet, stamp.monotonic_us);
             }
             Location::Retained { at } => {
                 let Some(held) = self.retained.get(at) else {
                     return false;
                 };
-                let next = self.advanced(held.contract, packet, stamp, second);
+                let previous = held.contract;
+                let next = self.advanced(previous, packet, stamp, second);
                 if let Some(held) = self.retained.get_mut(at) {
                     held.contract = next;
                 }
-                self.mark_contract_dirty(self.ladder_contracts + at);
+                let flat = self.ladder_contracts + at;
+                self.mark_contract_dirty(flat);
+                self.touched(flat, &previous, &next, packet, stamp.monotonic_us);
             }
         }
         self.newest_update_us = Some(

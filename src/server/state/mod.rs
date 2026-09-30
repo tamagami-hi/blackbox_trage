@@ -18,6 +18,7 @@ pub(crate) mod snapshot;
 pub(crate) mod sockets;
 pub(crate) mod telegram;
 pub(crate) mod telemetry;
+pub(crate) mod trust;
 pub(crate) mod views;
 pub(crate) mod watcher_pass;
 pub(crate) mod watcher_views;

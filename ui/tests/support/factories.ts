@@ -40,6 +40,7 @@ export {
   marketData,
   measurement,
   metrics,
+  realTime,
   socketBudget,
   spread,
 } from "./feed";

@@ -5,6 +5,7 @@ use serde::Serialize;
 use tokio::sync::watch;
 
 use super::depth_cells::{DepthFrame, DepthLatencyView};
+use super::trust::RealTimeView;
 use super::views::FeedView;
 use super::{EngineState, EventKind, FEED_SILENCE_LIMIT_MS, now_millis};
 use crate::dhan::depth_slots::{
@@ -51,6 +52,7 @@ pub(crate) struct DepthFeedView {
     pub(crate) oldest_book_age_ms: Option<u64>,
     pub(crate) last_recovery_ms: Option<i64>,
     pub(crate) latency: DepthLatencyView,
+    pub(crate) real_time: RealTimeView,
     pub(crate) connections: Vec<DepthConnectionView>,
 }
 
@@ -76,6 +78,7 @@ impl Default for DepthFeedView {
             oldest_book_age_ms: None,
             last_recovery_ms: None,
             latency: DepthLatencyView::default(),
+            real_time: RealTimeView::default(),
             connections: vec![DepthConnectionView::default(); MAX_DEPTH_CONNECTIONS],
         }
     }
@@ -217,6 +220,10 @@ impl EngineState {
         depth.oldest_book_age_ms = books.oldest_age_ms;
         depth.books_waiting = feed.market_data.deep_books.saturating_sub(books.live);
         depth.latency = cells.latency();
+        depth.real_time = self
+            .wire
+            .touches
+            .view(second, self.wire.feed.coverage().deep_compared);
     }
 }
 
