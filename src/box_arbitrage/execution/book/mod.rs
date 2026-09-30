@@ -17,6 +17,9 @@ mod intervention;
 mod tracking;
 mod unwind;
 
+pub(crate) const FILLED_AFTER_A_FLAT_ABORT: &str =
+    "a leg filled after the entry was aborted flat, so that fill is unwound at once (ENT-7)";
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Book {
     boxes: BTreeMap<String, BoxRecord>,
@@ -166,10 +169,19 @@ impl Book {
     }
 
     fn fill(&mut self, event: &Fill) -> Result<(), Refusal> {
-        let held = self.leg(&event.intent, event.phase, event.leg)?;
-        held.fill(&event.fill_id, event.price_units, event.quantity_units)
-            .map(|_| ())
-            .map_err(|fault| fault_of(&event.intent, event.leg, fault))
+        let held = self.expect(&event.intent)?;
+        let late = held.state == BoxState::Aborted && event.phase == BoxPhase::Entry;
+        let leg = self.leg(&event.intent, event.phase, event.leg)?;
+        let applied = leg
+            .fill(&event.fill_id, event.price_units, event.quantity_units)
+            .map_err(|fault| fault_of(&event.intent, event.leg, fault))?;
+        if late && applied {
+            let held = self.expect(&event.intent)?;
+            held.state = BoxState::NeedsIntervention;
+            held.reserved = Money::from_units(held.entry.margin_units);
+            held.detail = Some(FILLED_AFTER_A_FLAT_ABORT.to_owned());
+        }
+        Ok(())
     }
 
     fn establish(&mut self, at_ms: i64, event: &Established) -> Result<(), Refusal> {

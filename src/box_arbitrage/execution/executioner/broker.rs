@@ -2,7 +2,9 @@ use anyhow::Result;
 
 use super::Executioner;
 use crate::box_arbitrage::execution::book::Book;
+use crate::box_arbitrage::execution::boxes::BoxState;
 use crate::box_arbitrage::execution::driver::commit;
+use crate::box_arbitrage::execution::fills::Observation;
 use crate::box_arbitrage::execution::legs::LegRecord;
 use crate::box_arbitrage::execution::records::{
     Acknowledged, BoxPhase, Cancelled, Event, Fill, Rejected,
@@ -22,6 +24,7 @@ pub(super) struct Route {
     pub(super) broker_ref: Option<String>,
     pub(super) correlation: Option<String>,
     pub(super) exposed: bool,
+    pub(super) aborted_flat: bool,
     pub(super) filled: bool,
 }
 
@@ -70,6 +73,9 @@ impl Executioner {
         if let Some(conflict) = seen.conflict {
             self.conflicting(&route, conflict);
             return Ok(None);
+        }
+        if route.aborted_flat && route.phase == BoxPhase::Entry {
+            return self.filled_after_a_flat_abort(&route, update, seen).await;
         }
         if !route.exposed {
             if seen.fill.is_some() || seen.ended.is_some() {
@@ -156,6 +162,47 @@ impl Executioner {
         Ok(Some(route.intent))
     }
 
+    async fn filled_after_a_flat_abort(
+        &mut self,
+        route: &Route,
+        update: &OrderUpdate,
+        seen: Observation,
+    ) -> Result<Option<String>> {
+        if seen.unpriced
+            && update.source != Source::Read
+            && let Some(tag) = &route.correlation
+        {
+            self.unpriced.push((route.intent.clone(), tag.clone()));
+        }
+        let Some(fill) = seen.fill else {
+            return Ok(None);
+        };
+        if route.broker_ref.is_none() {
+            self.record(Event::Acknowledged(Acknowledged {
+                intent: route.intent.clone(),
+                phase: route.phase,
+                leg: route.leg,
+                broker_ref: update.order_id.clone(),
+            }))
+            .await?;
+        }
+        self.record(Event::Fill(Fill {
+            intent: route.intent.clone(),
+            phase: route.phase,
+            leg: route.leg,
+            fill_id: fill.fill_id,
+            price_units: fill.price_units,
+            quantity_units: fill.quantity_units,
+        }))
+        .await?;
+        eprintln!(
+            "{} entry leg {} filled {} units after the box was aborted flat; it is a residual \
+             now, unwound at once",
+            route.intent, route.leg, fill.quantity_units
+        );
+        Ok(Some(route.intent.clone()))
+    }
+
     fn conflicting(&mut self, route: &Route, detail: String) {
         self.stats.broker_conflicts += 1;
         self.faults.push(format!(
@@ -207,6 +254,7 @@ pub(super) fn route_of(book: &Book, update: &OrderUpdate) -> Option<Route> {
                     broker_ref: legs[leg].broker_ref.clone(),
                     correlation: legs[leg].correlation.clone(),
                     exposed: held.state.holds_exposure(),
+                    aborted_flat: held.state == BoxState::Aborted,
                     filled: legs[leg].is_filled(),
                 })
             })

@@ -329,3 +329,118 @@ async fn an_update_reaches_the_executioner_while_the_command_line_is_full() {
     serving.abort();
     drop(switch);
 }
+
+fn unwind_at_the_bid(residual: &crate::box_arbitrage::execution::orders::ResidualBox) -> Command {
+    use crate::box_arbitrage::execution::orders::{UnwindLeg, UnwindOrder};
+    use crate::box_arbitrage::execution::support::{depth_of, units};
+    use crate::common::money::{Money, Price};
+
+    let legs: [UnwindLeg; 4] = std::array::from_fn(|at| UnwindLeg {
+        role: crate::box_arbitrage::strategy::box_math::Role::ORDER[at],
+        side: residual.opened_sides[at].reversed(),
+        security_id: residual.security_ids[at],
+        quantity_units: residual.residual_units[at],
+        limit: (residual.residual_units[at] > 0)
+            .then(|| Price::from_units(units(330)).expect("a usable price")),
+        reference_turnover: Money::ZERO,
+        depth: depth_of(&[(330, 500)], &[(332, 500)]),
+        tick_units: 5_000,
+    });
+    Command::Unwind(Box::new(UnwindOrder {
+        intent: Arc::clone(&residual.intent),
+        legs,
+        reference_credit: Money::ZERO,
+        card: crate::common::fees::DHAN_NSE_OPTIONS,
+    }))
+}
+
+#[tokio::test]
+async fn a_fill_after_a_flat_abort_is_unwound_at_once_and_a_replay_reproduces_the_book() {
+    let (mut executioner, scratch) = dispatched_box(running()).await;
+    for leg in 0..4 {
+        executioner
+            .record(Event::Cancelled(Cancelled {
+                intent: INTENT.to_owned(),
+                phase: BoxPhase::Entry,
+                leg,
+            }))
+            .await
+            .expect("the cancel journals");
+    }
+    executioner
+        .record(Event::Aborted(
+            crate::box_arbitrage::execution::records::Aborted {
+                intent: INTENT.to_owned(),
+                detail: "no leg filled at its limit".to_owned(),
+                residual_units: [0; 4],
+                charges_units: 0,
+            },
+        ))
+        .await
+        .expect("the flat abort journals");
+    assert_eq!(
+        executioner.book.get(INTENT).map(|held| held.state),
+        Some(BoxState::Aborted)
+    );
+
+    executioner
+        .accept(update(
+            2,
+            Source::Stream,
+            Status::Traded,
+            QUANTITY,
+            Some(33_100_000),
+        ))
+        .await;
+
+    let held = executioner
+        .book
+        .get(INTENT)
+        .expect("the box is on the book");
+    assert!(
+        held.state.awaits_unwind() && held.state.holds_exposure(),
+        "the late fill is a residual that holds exposure, never a box marked flat: {:?}",
+        held.state
+    );
+    assert_eq!(held.residual_units(), [0, 0, QUANTITY, 0]);
+    assert_eq!(
+        held.reserved,
+        crate::common::money::Money::from_units(entry(45_000).margin_units),
+        "the residual holds the entry's margin again until it is unwound"
+    );
+    assert_eq!(
+        executioner.report().stats.broker_conflicts,
+        0,
+        "a late fill is unwound, not left for the operator as a conflict"
+    );
+    let residual = executioner.exposure.borrow().residual.clone();
+    assert_eq!(
+        residual
+            .iter()
+            .map(|held| (held.intent.to_string(), held.residual_units))
+            .collect::<Vec<_>>(),
+        vec![(INTENT.to_owned(), [0, 0, QUANTITY, 0])],
+        "the watcher unwinds every published residual on its next pass, all or none"
+    );
+
+    executioner.accept(unwind_at_the_bid(&residual[0])).await;
+
+    let held = executioner
+        .book
+        .get(INTENT)
+        .expect("the box is on the book");
+    assert_eq!(held.state, BoxState::Unwound);
+    assert_eq!(held.reserved, crate::common::money::Money::ZERO);
+    assert_eq!(executioner.report().stats.unwinds_flattened, 1);
+
+    let bytes = tokio::fs::read(scratch.path().join(format!("execution-{DAY}.jsonl")))
+        .await
+        .expect("the journal reads");
+    let replayed =
+        crate::box_arbitrage::execution::journal::replay(&bytes).expect("the journal decodes");
+    let rebuilt = Book::replay(&replayed.records).expect("the journal reduces");
+    assert!(
+        rebuilt.matches(&executioner.book),
+        "a replay reproduces the book, the late fill and its unwind included"
+    );
+}
