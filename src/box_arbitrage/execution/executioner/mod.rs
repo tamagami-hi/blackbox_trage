@@ -53,6 +53,7 @@ pub(crate) struct Executioner {
     processed: u64,
     stats: ExecutionStats,
     faults: Vec<String>,
+    now_seconds: fn() -> i64,
 }
 
 impl Executioner {
@@ -118,6 +119,7 @@ impl Executioner {
             processed: 0,
             stats,
             faults: Vec::new(),
+            now_seconds: clock::now_seconds,
         };
         owner.publish();
         Ok((owner, recovery))
@@ -255,8 +257,8 @@ impl Executioner {
         self.publish();
     }
 
-    fn state(&mut self) -> RunState {
-        let authority = *self.authority.borrow_and_update();
+    fn state(&self) -> RunState {
+        let authority = *self.authority.borrow();
         let exposed = self.book.iter().any(|held| held.state.holds_exposure());
         let live_exposed = self
             .book

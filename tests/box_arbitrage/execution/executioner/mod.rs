@@ -49,6 +49,10 @@ fn venue_of(placer: Placer) -> Option<Arc<dyn crate::box_arbitrage::execution::v
     }
 }
 
+fn mid_morning() -> i64 {
+    crate::market::clock::day_began_ms(DAY).expect("the day parses") / 1_000 + 10 * 3_600
+}
+
 async fn bench_at(
     path: std::path::PathBuf,
     scratch: tempfile::TempDir,
@@ -56,7 +60,7 @@ async fn bench_at(
 ) -> (Bench, Recovery) {
     let (published, exposure) = watch::channel(Arc::new(Exposure::default()));
     let (authority, guard) = watch::channel(running());
-    let (executioner, recovery) = Executioner::open(
+    let (mut executioner, recovery) = Executioner::open(
         DAY,
         path.clone(),
         venue_of(placer),
@@ -66,6 +70,7 @@ async fn bench_at(
     )
     .await
     .expect("the executioner opens");
+    executioner.now_seconds = mid_morning;
     (
         Bench {
             executioner,
@@ -782,3 +787,4 @@ mod live;
 mod manual;
 mod orders;
 mod retrying;
+mod winding;

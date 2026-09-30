@@ -5,7 +5,7 @@ use crate::box_arbitrage::execution::support::{ScriptedVenue, broker_says};
 use crate::box_arbitrage::execution::venue::{Placed, Venue, VenueLeg};
 use crate::dhan::orders::reply::Status;
 
-async fn live_bench() -> (Bench, Arc<ScriptedVenue>) {
+pub(super) async fn live_bench() -> (Bench, Arc<ScriptedVenue>) {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let path = scratch.path().join(format!("execution-{DAY}.jsonl"));
     let venue = Arc::new(ScriptedVenue::default());
@@ -294,7 +294,7 @@ async fn the_switch_alone_decides_each_entry_and_every_box_keeps_its_own_venue()
     drop(bench.scratch);
 }
 
-fn read_of(
+pub(super) fn read_of(
     leg: &VenueLeg,
     status: Status,
     filled: u32,

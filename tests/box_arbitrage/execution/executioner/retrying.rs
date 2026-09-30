@@ -23,12 +23,16 @@ fn retrying(
     placed
 }
 
-fn thin_order(attempts: u32) -> EntryOrder {
+pub(super) fn thin_order(attempts: u32) -> EntryOrder {
     let thin = thin_book();
     retrying(attempts, |at| thin[at].depth)
 }
 
-fn retry_of(intent: &Arc<str>, attempt: u32, depth: crate::dhan::feed_packets::Depth) -> Command {
+pub(super) fn retry_of(
+    intent: &Arc<str>,
+    attempt: u32,
+    depth: crate::dhan::feed_packets::Depth,
+) -> Command {
     let mut legs = [None; BOX_LEGS];
     legs[SHORT_LEG] = Some(RetryLeg {
         limit: Price::from_units(99 * 100_000).expect("a price"),
@@ -62,7 +66,7 @@ fn unchecked(intent: &Arc<str>) -> RetryCheck {
     }
 }
 
-fn waiting(bench: &mut Bench) -> crate::box_arbitrage::execution::share::UnconfirmedBox {
+pub(super) fn waiting(bench: &mut Bench) -> crate::box_arbitrage::execution::share::UnconfirmedBox {
     bench
         .exposure
         .borrow_and_update()

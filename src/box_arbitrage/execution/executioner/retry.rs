@@ -10,7 +10,9 @@ use crate::box_arbitrage::execution::retry::{Class, Ending, classify};
 use crate::box_arbitrage::execution::venue::Placer;
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::common::money::Price;
+use crate::control::profiles::ExecutionSettings;
 use crate::dhan::orders::reply::Status;
+use crate::market::clock;
 
 impl Executioner {
     pub(super) fn collect_endings(&mut self) {
@@ -26,9 +28,12 @@ impl Executioner {
     }
 
     pub(super) fn rewind_due(&self, intent: &str) -> bool {
+        let wound_down = self.wound_down(intent);
         self.book.get(intent).is_some_and(|held| {
             held.legs.iter().enumerate().any(|(at, leg)| {
-                leg.ended() && !leg.is_filled() && self.class_of(intent, at) == Class::Rewind
+                leg.ended()
+                    && !leg.is_filled()
+                    && (wound_down || self.class_of(intent, at) == Class::Rewind)
             })
         })
     }
@@ -43,7 +48,10 @@ impl Executioner {
         ) else {
             return false;
         };
-        if self.rewinding.contains(intent) || self.rounds_of(intent) >= attempts {
+        if self.rewinding.contains(intent)
+            || self.rounds_of(intent) >= attempts
+            || self.winding_down(&order.execution)
+        {
             return false;
         }
         let Some(held) = self.book.get(intent) else {
@@ -128,6 +136,18 @@ impl Executioner {
         Ok(())
     }
 
+    fn winding_down(&self, execution: &ExecutionSettings) -> bool {
+        let minute = clock::second_of_ist_day((self.now_seconds)()) / 60;
+        !self.state().admits_entries() || minute >= execution.close_by_ist_minute
+    }
+
+    fn wound_down(&self, intent: &str) -> bool {
+        matches!(
+            self.pending.get(intent),
+            Some(Pending::Entry(order)) if self.winding_down(&order.execution)
+        )
+    }
+
     pub(super) fn rounds_of(&self, intent: &str) -> u32 {
         self.rounds.get(intent).copied().unwrap_or(0)
     }
@@ -144,6 +164,12 @@ impl Executioner {
         if !self.awaiting.contains(intent) || order.attempt != round {
             self.stats.retries_stale += 1;
             return Ok(());
+        }
+        if self.wound_down(intent) {
+            self.stats.retries_wound_down += 1;
+            self.rewinding.insert(intent.to_owned());
+            self.awaiting.remove(intent);
+            return self.settle(intent).await;
         }
         let Some(plan) = self.plan_of(order, round) else {
             self.rewinding.insert(intent.to_owned());

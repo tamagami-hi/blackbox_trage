@@ -214,6 +214,10 @@ function BrokerUpdates({ view }: { view: ExecutionView }) {
           ["rewinds at the rewind share", String(view.rewinds)],
           ["failed legs placed again", String(view.retries)],
           ["retries for an attempt already past", String(view.retries_stale)],
+          [
+            "retries rewound by a drain or the close-by",
+            String(view.retries_wound_down),
+          ],
         ]}
       />
     </Group>

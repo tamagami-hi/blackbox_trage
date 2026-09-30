@@ -616,6 +616,7 @@ export function executionView(overrides: Partial<ExecutionView> = {}): Execution
     rewinds: 0,
     retries: 0,
     retries_stale: 0,
+    retries_wound_down: 0,
     open: [],
     unresolved: [],
     residual: [],
