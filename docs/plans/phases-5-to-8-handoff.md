@@ -252,6 +252,35 @@ planning agent** (`0d975a2`) after the build agent's credits ran out mid-step. S
   say** the leads and misses between the feeds, the agreement rate, and how often "20-level
   passed, quote refused" happens. Row 92 asks how an entry the touch arm authorised is walked.
 
+## 6bk. Step 5, part 1: hedge-first exits and unwinds, built, 2026-09-30
+
+**Built by the planning agent** (`bd59e18`), EXT-6's "buy-backs confirmed before the sells" and
+its ordered completion of a partial exit. The operator chose the order: the two console controls,
+then step 5, then MRG-9 and MRG-10, then step 4b.
+
+- **Every phase is hedge-first.** `driver/hedge.rs` holds a sell leg back while any buy of the
+  same attempt is unfilled: the entry's legs, the exit attempt's (`held.exit`) or the unwind
+  attempt's (`held.unwind`). Stage two (`stage_two`, now per phase) sends the held sells at the
+  order's own quoted limits once every buy has filled: in the driver's `enter`, `exit` and `unwind`
+  for paper, and in `settle` for live, before the attempt can be read as finished. A zero-quantity
+  leg counts as filled, so an unwind that only sells is not held.
+- **A partial exit is completed in order, with no new path.** A buy-back that does not fill leaves
+  the exit short: no long is sold, `finish_exit` journals the intervention, and the box becomes a
+  residual holding the open short and the longs, bounded. The watcher's existing unwind, priced on
+  Dhan's quote one tick deeper per attempt with no floor and alerting at the 5th attempt (EXT-5),
+  now buys the short back before selling a long: EXT-6's completion.
+- **Buy-first and the leg gap** now only order legs sent together (a paper pass whose buys fill at
+  once), and Trade Controls says so; row 93 proposes removing them in step 8.
+- **Verified.** Two live tests that expected four closing legs at once encoded the replaced rule and
+  expect the buy-backs, then the sells (`close_hedged`). Four new guards in
+  `executioner/exits.rs`, each watched failing: the hold-back for entries only (5 tests); live stage
+  two for entries only (3); no paper stage two for exits (1); no paper stage two for unwinds, which
+  bit only once buy-first dispatch was off, as the entry's did (`left: NeedsIntervention right:
+  Unwound`). 1,249 Rust tests, 297 console, 6 sidecar, e2e 23 of 23.
+- **Still to build in step 5:** the pre-quote at `exits.prequote_percent` of the minimum hold, the
+  unified quote poll, and EXT-7's depth cover (`exit_depth_cover`). **Only a live session can say**
+  how long a buy-back takes to fill, and so how long a sell now waits.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

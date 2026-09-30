@@ -280,9 +280,9 @@ The full list is `docs/plans/decisions.md` §22.
   is a fingerprint of the values.
 - `Event` is externally tagged, because serde's internally tagged enums and `flatten` cannot
   carry `i128`.
-- Buy-first means dispatch order, not confirmed fills, and since hedge-first (ENT-2, `dcbe600`)
-  it governs exits and unwinds only: both buys go before either sell with an operator-set gap of
-  0 to 20 ms, and no leg waits for a reply. An entry's sells wait for both buys to fill.
+- Every entry, exit and unwind is hedge-first (ENT-2 `dcbe600`, EXT-6 `bd59e18`): its sells go
+  only once every buy of the same attempt has filled. Buy-first and the leg gap now only order legs
+  sent together (a paper pass whose buys fill at once), and step 8 removes them (row 93).
 - Margin releases only on an executioner-confirmed close (history §5a has the one exception).
 - The profile requires `retry_percent > confirmation_poll_percent > rewind_percent`.
 - Order limits come from Dhan's REST quote, not the websocket. LIMIT is the padded walk's

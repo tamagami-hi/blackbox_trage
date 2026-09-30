@@ -131,7 +131,7 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 
 | id | decision | since | status |
 | --- | --- | --- | --- |
-| ENT-1 | **Buy-first dispatch:** both buys are sent before either sell, with an operator-set gap of 0 to 20 ms, and no leg waits for a reply. | history §5 | in force for exits and unwinds only; entries are hedge-first since `dcbe600` (ENT-2), and Trade Controls says so (`dc45cfb`) |
+| ENT-1 | **Buy-first dispatch:** both buys are sent before either sell, with an operator-set gap of 0 to 20 ms, and no leg waits for a reply. | history §5 | **replaced** by hedge-first in every phase: entries (ENT-2, `dcbe600`), exits and unwinds (EXT-6, `bd59e18`); the two settings now only order legs sent together and are removed in step 8 (row 93) |
 | ENT-2 | **Hedge-first entries:** both buys confirmed filled before either sell. No separate timer; the sells go at once at the entry quote's limits. A legged box can then never hold a synthetic future. | rows 26, 36, 50, 51 | **in force**, built `dcbe600` (handoff §6ba); [hedge-first plan](next/hedge-first-entries-exits-and-open-box-tracking-plan.md) §2 |
 | ENT-3 | **All or none:** a stranded residual is unwound without asking. | `49850f2` | in force |
 | ENT-4 | **An unconfirmed leg is governed by two shares of the expected net,** never a timer: poll, then rewind. `retry_percent` > `confirmation_poll_percent` > `rewind_percent`. | `b9e1d98`; row 30 | in force |
@@ -150,7 +150,7 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | EXT-3 | **A manual exit per open box:** a forced `MANUAL` exit that skips the minimum hold, uses the profile's order type, and is confirmed twice; no "exit all". | `aea73ef`; row 39 | in force |
 | EXT-4 | **An unwind walks Dhan's book one tick deeper per attempt,** re-priced on the quote each time. | history §6j | in force |
 | EXT-5 | **Never stop unwinding;** one Telegram alert after 5 failed attempts. | row 21 | in force (`7f996f5`): one alert when a residual is still held after its 5th attempt, through the collector's outbox; repeats are row 75 |
-| EXT-6 | **Exits to the entry's standard:** a Dhan pre-quote at `exits.prequote_percent` of the minimum hold; buy-backs confirmed before the sells. **A partial exit is completed, never reversed:** only the missing legs are retried, buy-backs before sells, each walked on Dhan's quote for its remaining quantity, one tick deeper per attempt, with no merit floor once the exit has begun. The mirror of a partial entry, except that an entry may rewind and an exit may not. | hedge-first plan §1, §3, §4.2 | decided, not built: step 5 |
+| EXT-6 | **Exits to the entry's standard:** a Dhan pre-quote at `exits.prequote_percent` of the minimum hold; buy-backs confirmed before the sells. **A partial exit is completed, never reversed:** only the missing legs are retried, buy-backs before sells, each walked on Dhan's quote for its remaining quantity, one tick deeper per attempt, with no merit floor once the exit has begun. The mirror of a partial entry, except that an entry may rewind and an exit may not. | hedge-first plan §1, §3, §4.2 | **partly built** (`bd59e18`, handoff §6bk): hedge-first exits and unwinds, which with the existing unwind of a residual complete a partial exit in order; the pre-quote and the quote poll are the rest of step 5 |
 | EXT-0 | **A partial exit today:** `finish_exit` settles a box only when every closing leg filled in full. Otherwise the box moves to `NeedsIntervention`, and the watcher unwinds what is left, all or none, in no set order. Each unwind leg is walked on Dhan's quote for its remaining quantity (5 levels, the deepest level when five cannot hold it), one tick deeper per attempt. | history §6j; hedge-first plan §4.1 | in force until EXT-6 is built |
 | EXT-7 | **The exit's own depth rule:** decided on Dhan's unpadded walk at the held quantity. A merit exit waits until every closing leg's book holds `exit_depth_cover` × the quantity within the levels walked. Limits sit at the level that cover reaches, with the floor checked again there. Forced exits never wait. **When a walk needs more than Dhan's five levels** (this rule, or a partial exit's retries), it continues on the 20-level book only while that book's first five levels agree with Dhan's quote at the touch; otherwise it stays within the five, a forced exit at the deepest of them. | rows 52, 74 | decided, not built: hedge-first plan §3.2; step 5 |
 
@@ -309,6 +309,7 @@ Decisions that no longer stand, with what replaced them. Kept so a stale reading
 | the `telegram_control` switch, master and spectator as Telegram modes | the website's mode (RUN-7) | 2026-09-26 |
 | Margin Sense taking 18 of 20 calls | 16 of 20 (MRG-8) | 2026-09-29 |
 | buy-first dispatch as the entry order | hedge-first (ENT-2), `dcbe600` | 2026-09-29, built 2026-09-30 |
+| buy-first dispatch for exits and unwinds | hedge-first in every phase (EXT-6), `bd59e18` | 2026-09-30 |
 | a MARKET drain for index options | a limit (ORD-1), `1f17775` | 2026-09-29, built 2026-09-30 |
 | the order-update socket's lifetime tied to the watcher | always connected while live (UPD-3), once built | 2026-09-29 |
 | pinning runtimes to cores | priority (RT-1) | 2026-09-29, `9d2b206` |
@@ -331,8 +332,8 @@ Do not "fix" these.
 - STT on an option sale is 0.15% from 2026-04-01 (Finance Act 2026).
 - `Event` is externally tagged, because serde's internally tagged enums and `flatten` cannot
   carry `i128`.
-- Buy-first means dispatch order, not confirmed fills, and since ENT-2 (`dcbe600`) it governs
-  exits and unwinds only; an entry's sells wait for both buys' confirmed fills.
+- Every entry, exit and unwind is hedge-first (ENT-2 `dcbe600`, EXT-6 `bd59e18`): its sells wait
+  for every buy of the same attempt to fill. Buy-first now only orders legs sent together.
 - `retry_percent` > `confirmation_poll_percent` > `rewind_percent` is required by validation.
 - `averageTradedPrice` is a decimal, whatever Dhan's table says; `availabelBalance` is Dhan's own
   spelling.
