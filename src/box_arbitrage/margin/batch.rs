@@ -1,10 +1,9 @@
 use std::collections::BTreeSet;
 
-use tokio::sync::mpsc;
-
 use super::agreement::{self, Compare, Held, Verdict};
 use super::confirm::{confirm_entry, confirm_unwind, refused_exit, unread_exit};
 use super::exact::{Books, Exact, Measure, Note, Quote, Quoted, settle, unquoted_note};
+use super::poll::Track;
 use super::retry::confirm_retry;
 use crate::box_arbitrage::execution::line::Ticketed;
 use crate::box_arbitrage::execution::orders::{Command, EntryOrder, RetryPaused};
@@ -30,6 +29,7 @@ pub(crate) struct Gathered {
     pub(crate) waiting: Vec<Ticketed>,
     boxes: usize,
     contracts: BTreeSet<i32>,
+    commanded: BTreeSet<i32>,
     spots: usize,
 }
 
@@ -53,14 +53,16 @@ impl Gathered {
         if let Some(ids) = quote_ids(&queued.command) {
             self.boxes += 1;
             self.contracts.extend(ids);
+            self.commanded.extend(ids);
         }
         self.waiting.push(queued);
     }
 
     pub(crate) fn room_for(&self, command: &Command) -> bool {
-        let Some(ids) = quote_ids(command) else {
-            return true;
-        };
+        quote_ids(command).is_none_or(|ids| self.room_for_legs(ids))
+    }
+
+    pub(crate) fn room_for_legs(&self, ids: [i32; BOX_LEGS]) -> bool {
         if self.boxes >= self.box_room() {
             return false;
         }
@@ -69,27 +71,18 @@ impl Gathered {
         union.len() <= self.contract_room()
     }
 
+    pub(crate) fn ride(&mut self, ids: [i32; BOX_LEGS]) {
+        self.boxes += 1;
+        self.contracts.extend(ids);
+    }
+
     pub(crate) fn ids(&self) -> Vec<i32> {
         self.contracts.iter().copied().collect()
     }
-}
 
-fn gather(
-    first: Ticketed,
-    inbound: &mut mpsc::Receiver<Ticketed>,
-    spots: usize,
-) -> (Gathered, Option<Ticketed>) {
-    let mut gathered = Gathered::keeping_room_for(spots);
-    gathered.take(first);
-    let mut carried = None;
-    while let Ok(next) = inbound.try_recv() {
-        if !gathered.room_for(&next.command) {
-            carried = Some(next);
-            break;
-        }
-        gathered.take(next);
+    pub(crate) fn commanded(&self) -> Vec<i32> {
+        self.commanded.iter().copied().collect()
     }
-    (gathered, carried)
 }
 
 fn books_for(books: &Books, ids: [i32; BOX_LEGS]) -> Quoted {
@@ -328,69 +321,54 @@ async fn quoted(
     books
 }
 
-pub(crate) async fn forward(
-    mut inbound: mpsc::Receiver<Ticketed>,
-    outbound: mpsc::Sender<Ticketed>,
-    stage: &(impl Measure + Quote + Compare),
+pub(crate) async fn priced(
+    gathered: Gathered,
+    stage: &(impl Measure + Quote + Compare + Track),
     desk: &SpotDesk,
-    report: impl Fn(Note),
-) {
-    let mut carried: Option<Ticketed> = None;
-    loop {
-        let first = match carried.take() {
-            Some(queued) => queued,
-            None => match inbound.recv().await {
-                Some(queued) => queued,
-                None => return,
-            },
-        };
-        let (gathered, over) = gather(
-            first,
-            &mut inbound,
-            desk.due(tokio::time::Instant::now(), Carrier::Quote),
-        );
-        carried = over;
-        let ids = gathered.ids();
-        let sent = (!ids.is_empty()).then(|| stage.latest()).flatten();
-        let verdicts: Vec<Verdict> = gathered
-            .waiting
-            .iter()
-            .map(|queued| agreement::verdict(&queued.command, sent.as_deref()))
-            .collect();
-        let at_send = agreement::held(sent.as_deref(), &ids);
-        drop(sent);
-        let books = if ids.is_empty() {
-            Books::Read(crate::dhan::quotes::Quotes::default())
-        } else {
-            quoted(stage, (&ids, gathered.spots), desk, &report).await
-        };
-        let answered = (!ids.is_empty()).then(|| stage.latest()).flatten();
-        let at_answer = agreement::held(answered.as_deref(), &ids);
-        drop(answered);
-        let mut agreed = agreement::contracts(&books, &at_send, &at_answer, now_millis());
-        let staged: Vec<(u64, Staged)> = gathered
-            .waiting
-            .into_iter()
-            .zip(verdicts)
-            .map(|(queued, verdict)| {
-                let read = quote_ids(&queued.command)
-                    .is_some_and(|ids| matches!(books_for(&books, ids), Quoted::Depths(_)));
-                let staged = confirm_one(queued.command, &books, (&at_send, &at_answer), &report);
-                if read {
-                    agreed.entry(verdict, matches!(staged, Staged::Measuring(_)));
-                }
-                (queued.ticket, staged)
-            })
-            .collect();
-        if !agreed.is_empty() {
-            stage.compared(&agreed);
-        }
-        for queued in measured(staged, stage, &report).await {
-            if outbound.send(queued).await.is_err() {
-                return;
-            }
-        }
+    report: &impl Fn(Note),
+) -> Vec<Ticketed> {
+    let ids = gathered.ids();
+    let commanded = gathered.commanded();
+    let sent = (!commanded.is_empty()).then(|| stage.latest()).flatten();
+    let verdicts: Vec<Verdict> = gathered
+        .waiting
+        .iter()
+        .map(|queued| agreement::verdict(&queued.command, sent.as_deref()))
+        .collect();
+    let at_send = agreement::held(sent.as_deref(), &commanded);
+    drop(sent);
+    let books = if ids.is_empty() {
+        Books::Read(crate::dhan::quotes::Quotes::default())
+    } else {
+        quoted(stage, (&ids, gathered.spots), desk, report).await
+    };
+    if let Books::Read(read) = &books
+        && !read.read.is_empty()
+    {
+        stage.tracked(&read.read, now_millis());
     }
+    let answered = (!commanded.is_empty()).then(|| stage.latest()).flatten();
+    let at_answer = agreement::held(answered.as_deref(), &commanded);
+    drop(answered);
+    let mut agreed = agreement::contracts(&books, &at_send, &at_answer, now_millis());
+    let staged: Vec<(u64, Staged)> = gathered
+        .waiting
+        .into_iter()
+        .zip(verdicts)
+        .map(|(queued, verdict)| {
+            let read = quote_ids(&queued.command)
+                .is_some_and(|ids| matches!(books_for(&books, ids), Quoted::Depths(_)));
+            let staged = confirm_one(queued.command, &books, (&at_send, &at_answer), report);
+            if read {
+                agreed.entry(verdict, matches!(staged, Staged::Measuring(_)));
+            }
+            (queued.ticket, staged)
+        })
+        .collect();
+    if !agreed.is_empty() {
+        stage.compared(&agreed);
+    }
+    measured(staged, stage, report).await
 }
 
 #[cfg(test)]

@@ -342,6 +342,12 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
     if exits.minimum_hold_ms > MAX_MINIMUM_HOLD_MS {
         return Err(Invalid::MinimumHoldOutOfRange);
     }
+    if exits
+        .prequote_percent
+        .is_some_and(|percent| !(1..=100).contains(&percent))
+    {
+        return Err(Invalid::PercentOutOfRange("prequote_percent"));
+    }
 
     let tariffs = &profile.tariffs;
     if !(0..=MAX_BROKERAGE_PAISE).contains(&tariffs.brokerage_per_order_paise) {

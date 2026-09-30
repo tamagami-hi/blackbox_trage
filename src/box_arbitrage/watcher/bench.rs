@@ -177,6 +177,7 @@ fn bench_config() -> WatcherConfig {
         carry_overnight: false,
         expiry_safety_minutes: 0,
         minimum_hold_ms: 0,
+        prequote_ms: None,
         depth_pad_percent: 0,
         shares: None,
         near: None,

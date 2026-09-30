@@ -195,6 +195,7 @@ pub(crate) struct WatcherView {
     pub(crate) minimum_hold_ms: i64,
     pub(crate) exits_waiting_hold: usize,
     pub(crate) exits_deferred_by_hold: usize,
+    pub(crate) exits_awaiting_prequote: usize,
     pub(crate) commands_dropped: u64,
     pub(crate) past_close_by: bool,
     pub(crate) past_entries_stop: bool,

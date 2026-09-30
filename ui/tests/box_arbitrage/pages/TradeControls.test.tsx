@@ -264,7 +264,11 @@ describe("the trade controls page", () => {
             active_revision: 11,
             tariffs: tariffsView(),
           }),
-          watcher: watcherView({ exits_waiting_hold: 1, exits_deferred_by_hold: 3 }),
+          watcher: watcherView({
+            exits_waiting_hold: 1,
+            exits_deferred_by_hold: 3,
+            exits_awaiting_prequote: 2,
+          }),
           execution: executionView({ fastest_round_trip_ms: 2_140 }),
         }),
       });
@@ -272,7 +276,7 @@ describe("the trade controls page", () => {
 
     expect(screen.getByLabelText("minimum hold")).toHaveValue("2000");
     expect(screen.getByLabelText("minimum hold metrics")).toHaveTextContent(
-      "waiting out the hold now: 1 · boxes whose exit it deferred: 3 · fastest round trip today: 2.14 s",
+      "waiting out the hold now: 1 · boxes whose exit it deferred: 3 · past the hold, waiting for Dhan's pre-quote: 2 · fastest round trip today: 2.14 s",
     );
   });
 

@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use super::Watcher;
 use crate::box_arbitrage::execution::orders::{Exposure, ResidualBox};
+use crate::box_arbitrage::margin::poll::Legs;
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::box_arbitrage::watcher::monitor::{DrainScope, ExitSignal, MonitoredBox, locate};
 use crate::control::RunState;
@@ -76,6 +77,27 @@ impl Watcher {
                 });
             }
         }
+    }
+
+    pub(super) fn ride_open_boxes(&self) {
+        let Some(riding) = &self.riding else {
+            return;
+        };
+        let wanted: Vec<Legs> = if self.config.prequote_ms.is_some() {
+            self.positions
+                .iter()
+                .map(|held| held.security_ids)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        riding.send_if_modified(|current| {
+            if current.as_slice() == wanted.as_slice() {
+                return false;
+            }
+            *current = Arc::new(wanted);
+            true
+        });
     }
 
     pub(super) fn hold_back(

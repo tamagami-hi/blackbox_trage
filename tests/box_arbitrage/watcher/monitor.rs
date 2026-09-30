@@ -6,6 +6,17 @@ use crate::box_arbitrage::watcher::support::{LOT, box_ladder, config, snapshot_w
 use crate::common::fees::DHAN_NSE_OPTIONS;
 use crate::common::money::{Money, Quantity};
 
+fn monitor(
+    snapshot: &EvaluationSnapshot,
+    positions: &[MonitoredBox],
+    policy: &ExitPolicy,
+    per_unit: &PerUnit,
+    card: &RateCard,
+    scope: DrainScope,
+) -> MonitorOutcome {
+    monitor_quoted(snapshot, positions, (policy, per_unit, card), scope, None)
+}
+
 fn held(
     snapshot: &crate::market_data::snapshot::EvaluationSnapshot,
     entry_charges: i64,
@@ -452,3 +463,6 @@ fn one_leg_without_a_live_twenty_level_book_keeps_the_mark_on_the_feed() {
     );
     assert!(matches!(outcome.marks[0].mark, Mark::Priced(_)));
 }
+
+#[path = "monitor_prequote.rs"]
+mod prequote;

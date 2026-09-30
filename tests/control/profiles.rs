@@ -100,6 +100,8 @@ fn a_percentage_above_one_hundred_is_refused_with_its_field_named() {
         ("minimum_capture_percent", |p| {
             p.exits.minimum_capture_percent = 101
         }),
+        ("prequote_percent", |p| p.exits.prequote_percent = Some(0)),
+        ("prequote_percent", |p| p.exits.prequote_percent = Some(101)),
     ] {
         let mut profile = sane();
         mutate(&mut profile);

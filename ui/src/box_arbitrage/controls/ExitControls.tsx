@@ -8,6 +8,7 @@ import type { ExitFloor, ExitSettings } from "../../types/api";
 const MAX_EXPIRY_SAFETY_MINUTES = 360;
 const MAX_MINIMUM_HOLD_MS = 300_000;
 const MAX_EXIT_DEPTH_COVER = 4_294_967_295;
+const MAX_PREQUOTE_PERCENT = 100;
 
 function seconds(ms: number): string {
   return `${(ms / 1000).toFixed(2)} s`;
@@ -16,12 +17,13 @@ function seconds(ms: number): string {
 function HoldMetrics() {
   const waiting = useEngine((store) => store.snapshot?.watcher.exits_waiting_hold ?? 0);
   const deferred = useEngine((store) => store.snapshot?.watcher.exits_deferred_by_hold ?? 0);
+  const awaiting = useEngine((store) => store.snapshot?.watcher.exits_awaiting_prequote ?? 0);
   const fastest = useEngine(
     (store) => store.snapshot?.execution.fastest_round_trip_ms ?? null,
   );
   return (
     <p className="muted" aria-label="minimum hold metrics">
-      {`waiting out the hold now: ${waiting} · boxes whose exit it deferred: ${deferred} · fastest round trip today: ${
+      {`waiting out the hold now: ${waiting} · boxes whose exit it deferred: ${deferred} · past the hold, waiting for Dhan's pre-quote: ${awaiting} · fastest round trip today: ${
         fastest === null ? "no box closed yet" : seconds(fastest)
       }`}
     </p>
@@ -131,6 +133,15 @@ export const ExitControls = memo(function ExitControls() {
           min={0}
           max={MAX_MINIMUM_HOLD_MS}
           onChange={(minimum_hold_ms) => set({ minimum_hold_ms })}
+        />
+        <NumberField
+          label="pre-quote share"
+          hint="At this share of the minimum hold, an open box's four legs ride Dhan's quote calls, and once the hold ends its merit exit is decided on the first quote taken after that point, rather than on the feed or the 20-level book; a box past the hold with no such quote yet waits for one. The operator's value is 70: 1,400 ms of a 2,000 ms hold. A drain, a kill or the expiry guard never waits for it. 0 leaves it off, and exits are decided on the feed or the 20-level book as before."
+          unit="% of hold"
+          value={exits.prequote_percent ?? 0}
+          min={0}
+          max={MAX_PREQUOTE_PERCENT}
+          onChange={(percent) => set({ prequote_percent: percent > 0 ? percent : null })}
         />
         <NumberField
           label="exit depth cover"

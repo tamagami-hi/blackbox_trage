@@ -12,7 +12,9 @@ use crate::box_arbitrage::execution::line::{CommandLine, UpdateLine};
 use crate::box_arbitrage::execution::orders::Exposure;
 use crate::box_arbitrage::execution::records::Record;
 use crate::box_arbitrage::execution::venue::Venue;
-use crate::box_arbitrage::margin::exact::{self, ExactStage};
+use crate::box_arbitrage::margin::exact::{self, ExactStage, Riders, Tracked};
+use crate::box_arbitrage::margin::poll::{Legs, QuotedLegs, merged};
+use crate::box_arbitrage::watcher::scheduler::Riding;
 use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::dhan::orders::venue::DhanVenue;
 use crate::dhan::pacing::Pacer;
@@ -23,6 +25,8 @@ use crate::telegram::{Notice, Topic};
 pub(crate) struct ExecutionChannels {
     pub(crate) commands: CommandLine,
     pub(crate) exposure: watch::Receiver<Arc<Exposure>>,
+    pub(crate) quoted: watch::Receiver<Arc<QuotedLegs>>,
+    pub(crate) riding: Riding,
 }
 
 pub(super) struct Execution {
@@ -49,6 +53,20 @@ fn venue_for(pacer: &Pacer) -> Option<Arc<dyn Venue>> {
     crate::server::state::environment()
         .live_execution_built
         .then(|| Arc::new(DhanVenue::new(pacer.clone())) as Arc<dyn Venue>)
+}
+
+fn riders_of(ridden: watch::Receiver<Arc<Vec<Legs>>>) -> Riders {
+    Arc::new(move || ridden.borrow().to_vec())
+}
+
+fn tracked_into(
+    quoting: watch::Sender<Arc<QuotedLegs>>,
+    ridden: watch::Receiver<Arc<Vec<Legs>>>,
+) -> Tracked {
+    Arc::new(move |read, at_ms| {
+        let riding = ridden.borrow().iter().flatten().copied().collect();
+        quoting.send_modify(|legs| *legs = Arc::new(merged(legs, read, at_ms, &riding)));
+    })
 }
 
 pub(super) async fn ensure_execution(
@@ -79,6 +97,9 @@ pub(super) async fn ensure_execution(
     };
 
     let (published, exposure) = watch::channel(Arc::new(Exposure::default()));
+    let (quoting, quoted) = watch::channel(Arc::new(QuotedLegs::new()));
+    let (riding, ridden) = watch::channel(Arc::new(Vec::new()));
+    let riding = Arc::new(riding);
     let (commands, queue) = CommandLine::new(COMMAND_CAPACITY);
     let (updates, broker) = UpdateLine::new();
     let (staged, priced) = tokio::sync::mpsc::channel(COMMAND_CAPACITY);
@@ -94,6 +115,8 @@ pub(super) async fn ensure_execution(
             timed: Arc::new(move |micros, riding| timing.quote_call_measured(micros, riding)),
             latest: Arc::new(move || following.latest_snapshot()),
             agreed: Arc::new(move |agreement| agreeing.agreed(agreement)),
+            riders: riders_of(ridden.clone()),
+            tracked: tracked_into(quoting, ridden),
         },
         (queue, staged),
         engine.spot_desk(),
@@ -152,7 +175,12 @@ pub(super) async fn ensure_execution(
                 (priced, broker),
                 move |report| observer.execution_progress(report),
             )));
-            let channels = ExecutionChannels { commands, exposure };
+            let channels = ExecutionChannels {
+                commands,
+                exposure,
+                quoted,
+                riding,
+            };
             *execution = Some(Execution {
                 day,
                 channels: channels.clone(),

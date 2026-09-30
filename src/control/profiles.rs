@@ -203,6 +203,8 @@ pub(crate) struct ExitSettings {
     pub(crate) minimum_hold_ms: u64,
     #[serde(default)]
     pub(crate) exit_depth_cover: Option<std::num::NonZeroU32>,
+    #[serde(default)]
+    pub(crate) prequote_percent: Option<u32>,
 }
 
 const fn operator_minimum_hold_ms() -> u64 {

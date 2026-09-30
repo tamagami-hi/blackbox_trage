@@ -237,6 +237,10 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
     .with_margin(state.margin_table().subscribe())
     .with_funds(funds)
     .with_depth_sockets(parts.depth_sockets.clone())
+    .with_quotes(
+        parts.channels.quoted.clone(),
+        Arc::clone(&parts.channels.riding),
+    )
     .accumulating(
         since_ms,
         realised_before_today(state, parts.background, since_ms).await,

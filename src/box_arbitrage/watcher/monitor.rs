@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::box_arbitrage::execution::orders::ExitBasis;
 use crate::box_arbitrage::execution::records::Mode;
+use crate::box_arbitrage::margin::poll::QuotedLegs;
 use crate::box_arbitrage::strategy::box_math::{
     BOX_LEGS, ClosingLeg, DeepLeg, ExitPolicy, ExitReason, Forced, LegQuote, OpenBox,
     evaluate_exit, plan_exit, plan_exit_deep,
@@ -52,6 +53,7 @@ pub(crate) enum Mark {
 pub(crate) enum MarkBook {
     Feed,
     Depth20,
+    Quote,
 }
 
 impl MarkBook {
@@ -59,8 +61,17 @@ impl MarkBook {
         match self {
             Self::Feed => "5-level feed",
             Self::Depth20 => "20-level depth",
+            Self::Quote => "Dhan's quote",
         }
     }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Prequote<'quotes> {
+    pub(crate) quoted: &'quotes QuotedLegs,
+    pub(crate) lead_ms: i64,
+    pub(crate) hold_ms: i64,
+    pub(crate) now_ms: i64,
 }
 
 #[derive(Clone, Debug)]
@@ -107,6 +118,7 @@ pub(crate) struct MonitorCounts {
     pub(crate) drained: usize,
     pub(crate) manual: usize,
     pub(crate) carried: usize,
+    pub(crate) awaiting_prequote: usize,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -185,13 +197,35 @@ fn closing_of(
     (read, plan_exit(&held.position, legs, card).ok())
 }
 
-pub(crate) fn monitor(
+fn prequoted(
+    prequote: &Prequote<'_>,
+    held: &MonitoredBox,
+    legs: &[LegQuote; BOX_LEGS],
+) -> Option<(Read, [LegQuote; BOX_LEGS])> {
+    let from_ms = held.opened_at_ms.saturating_add(prequote.lead_ms);
+    let mut quoted = *legs;
+    let mut oldest_ms = prequote.now_ms;
+    for (at, id) in held.security_ids.iter().enumerate() {
+        let leg = prequote.quoted.get(id).filter(|leg| leg.at_ms >= from_ms)?;
+        quoted[at].depth = leg.depth;
+        oldest_ms = oldest_ms.min(leg.at_ms);
+    }
+    let age_us = u64::try_from(prequote.now_ms.saturating_sub(oldest_ms))
+        .ok()
+        .map(|ms| ms.saturating_mul(1_000));
+    let read = Read {
+        age_us,
+        book: MarkBook::Quote,
+    };
+    Some((read, quoted))
+}
+
+pub(crate) fn monitor_quoted(
     snapshot: &EvaluationSnapshot,
     positions: &[MonitoredBox],
-    policy: &ExitPolicy,
-    per_unit: &PerUnit,
-    card: &RateCard,
+    (policy, per_unit, card): (&ExitPolicy, &PerUnit, &RateCard),
     scope: DrainScope,
+    prequote: Option<Prequote<'_>>,
 ) -> MonitorOutcome {
     let mut outcome = MonitorOutcome::default();
     outcome.counts.monitored = positions.len();
@@ -208,7 +242,20 @@ pub(crate) fn monitor(
                 .push(marked(held, read, Mark::Unpriced(NO_LIVE_BOOK)));
             continue;
         };
-        let (read, closing) = closing_of(snapshot, held, &legs, card);
+        let pre = prequote.map(|pre| {
+            let past_hold = pre.now_ms.saturating_sub(held.opened_at_ms) >= pre.hold_ms;
+            (prequoted(&pre, held, &legs), past_hold)
+        });
+        let (read, legs, closing) = match pre {
+            Some((Some((read, quoted)), _)) => {
+                (read, quoted, plan_exit(&held.position, &quoted, card).ok())
+            }
+            _ => {
+                let (read, closing) = closing_of(snapshot, held, &legs, card);
+                (read, legs, closing)
+            }
+        };
+        let awaiting_prequote = matches!(pre, Some((None, true)));
         let Some(closing) = closing else {
             outcome.counts.unpriced += 1;
             outcome
@@ -265,6 +312,10 @@ pub(crate) fn monitor(
         let Some(reason) = economics.reason else {
             continue;
         };
+        if awaiting_prequote && forced == Forced::No {
+            outcome.counts.awaiting_prequote += 1;
+            continue;
+        }
         match reason {
             ExitReason::EdgeConverged => outcome.counts.converged += 1,
             ExitReason::ProfitCapture => outcome.counts.captured += 1,

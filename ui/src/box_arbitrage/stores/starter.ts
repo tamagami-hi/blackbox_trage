@@ -94,6 +94,7 @@ export function starterProfile(tariffs: Tariffs): SavedProfile {
       expiry_safety_minutes: 0,
       minimum_hold_ms: OPERATOR_MINIMUM_HOLD_MS,
       exit_depth_cover: null,
+      prequote_percent: null,
     },
     tariffs,
   };

@@ -113,3 +113,16 @@ fn the_session_clock_reads_the_ist_day_and_minute() {
     assert_eq!(clock.day, 20_700);
     assert_eq!(clock.minute, 15 * 60 + 20);
 }
+
+#[test]
+fn the_pre_quote_point_is_its_share_of_the_minimum_hold_and_absent_when_unset() {
+    let mut profile = sane();
+    profile.exits.minimum_hold_ms = 2_000;
+    assert_eq!(WatcherConfig::from_profile(&profile).prequote_ms, None);
+
+    profile.exits.prequote_percent = Some(70);
+    assert_eq!(
+        WatcherConfig::from_profile(&profile).prequote_ms,
+        Some(1_400)
+    );
+}

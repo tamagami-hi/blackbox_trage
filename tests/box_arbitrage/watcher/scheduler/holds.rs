@@ -184,3 +184,66 @@ fn a_manual_request_outranks_a_drain_for_the_reason_the_journal_records() {
         "a box the operator asked to close records MANUAL, not DRAIN"
     );
 }
+
+#[test]
+fn with_a_pre_quote_an_open_box_rides_the_quote_poll_and_its_exit_waits_for_the_quote() {
+    use crate::box_arbitrage::margin::poll::{Legs, QuotedLeg, QuotedLegs};
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    let now_ms = trading_midday() * 1_000;
+    let mut young = held_at(&base, 0);
+    young.opened_at_ms = now_ms - 2_500;
+    let ids = young.security_ids;
+    let (_held, exposure) = exposed(vec![young], &[]);
+    let (riding, ridden) = watch::channel(Arc::new(Vec::<Legs>::new()));
+    let riding = Arc::new(riding);
+    let (quoting, quoted) = watch::channel(Arc::new(QuotedLegs::new()));
+    let mut prequoted = config(ScanBand::Two, true, -1_000_000);
+    prequoted.minimum_hold_ms = 2_000;
+    prequoted.prequote_ms = Some(1_400);
+    let mut watcher = Watcher::new(
+        prequoted,
+        generous_margin_settings(),
+        running(),
+        exposure,
+        crate::box_arbitrage::execution::line::detached(),
+    )
+    .on_wall(trading_midday)
+    .with_quotes(quoted, Arc::clone(&riding));
+    funded(&mut watcher, &base, &selector);
+
+    let waiting =
+        watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+    assert!(
+        waiting.exits.is_empty(),
+        "no quote after 1,400 ms of the hold yet"
+    );
+    assert_eq!(watcher.stats().monitor.awaiting_prequote, 1);
+    assert_eq!(ridden.borrow().as_slice(), &[ids], "its legs ride the poll");
+
+    let legs = locate(&base, ids).expect("the legs are in the universe");
+    quoting.send_replace(Arc::new(
+        ids.iter()
+            .zip(legs)
+            .map(|(id, at)| {
+                let depth = base.contracts[at].depth;
+                (
+                    *id,
+                    QuotedLeg {
+                        depth,
+                        at_ms: now_ms - 500,
+                    },
+                )
+            })
+            .collect(),
+    ));
+    let decided =
+        watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
+    assert!(!decided.exits.is_empty(), "decided on Dhan's pre-quote");
+
+    drop(watcher);
+    assert!(
+        ridden.borrow().is_empty(),
+        "a stopped watcher carries nothing"
+    );
+}

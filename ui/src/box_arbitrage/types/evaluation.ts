@@ -107,6 +107,7 @@ export interface WatcherView {
   minimum_hold_ms: number;
   exits_waiting_hold: number;
   exits_deferred_by_hold: number;
+  exits_awaiting_prequote: number;
   commands_dropped: number;
   past_close_by: boolean;
   past_entries_stop: boolean;

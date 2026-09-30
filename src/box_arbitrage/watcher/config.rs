@@ -29,6 +29,7 @@ pub(crate) struct WatcherConfig {
     pub(crate) carry_overnight: bool,
     pub(crate) expiry_safety_minutes: i64,
     pub(crate) minimum_hold_ms: i64,
+    pub(crate) prequote_ms: Option<i64>,
     pub(crate) depth_pad_percent: u32,
     pub(crate) shares: Option<Shares>,
     pub(crate) near: Option<NearWatch>,
@@ -112,6 +113,9 @@ impl WatcherConfig {
             carry_overnight: profile.execution.carry_overnight,
             expiry_safety_minutes: exits.expiry_safety_minutes,
             minimum_hold_ms: i64::try_from(exits.minimum_hold_ms).unwrap_or(i64::MAX),
+            prequote_ms: exits.prequote_percent.and_then(|percent| {
+                i64::try_from(exits.minimum_hold_ms.saturating_mul(u64::from(percent)) / 100).ok()
+            }),
             depth_pad_percent: watcher.depth_pad_percent,
             near: watcher
                 .near_percent

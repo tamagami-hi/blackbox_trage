@@ -69,6 +69,7 @@ pub(crate) fn sane() -> Profile {
             expiry_safety_minutes: 45,
             minimum_hold_ms: 2_000,
             exit_depth_cover: None,
+            prequote_percent: None,
         },
         tariffs: PUBLISHED_TARIFFS,
     }

@@ -111,6 +111,7 @@ export interface ExitSettings {
   expiry_safety_minutes: number;
   minimum_hold_ms: number;
   exit_depth_cover: number | null;
+  prequote_percent: number | null;
 }
 
 export interface SavedProfile {

@@ -53,3 +53,24 @@ describe("the exit's depth cover (EXT-7)", () => {
     expect(field).not.toHaveAttribute("aria-invalid", "true");
   });
 });
+
+describe("the exit's pre-quote (EXT-6)", () => {
+  beforeEach(() => resetProfileStore());
+
+  it("sets the operator's 70, and 0 clears it rather than saving a share of nothing", async () => {
+    withCover(null);
+    render(<ExitControls />);
+    const field = screen.getByLabelText("pre-quote share");
+    expect(field).toHaveValue("0");
+
+    await userEvent.clear(field);
+    await userEvent.type(field, "70");
+    await userEvent.tab();
+    expect(useProfile.getState().draft?.exits?.prequote_percent).toBe(70);
+
+    await userEvent.clear(field);
+    await userEvent.type(field, "0");
+    await userEvent.tab();
+    expect(useProfile.getState().draft?.exits?.prequote_percent).toBeNull();
+  });
+});

@@ -6,7 +6,7 @@ use tokio::sync::watch;
 
 use super::config::{SessionClock, WatcherConfig};
 use super::evaluator::{AdmissionState, Evaluation, Scratch, evaluate};
-use super::monitor::{MonitoredBox, locate, monitor};
+use super::monitor::{MonitoredBox, Prequote, locate, monitor_quoted};
 use super::pending::{Settling, Unconfirmed};
 pub(crate) use super::stats::WatcherStats;
 use super::watchlist::watched_boxes;
@@ -19,6 +19,7 @@ use crate::box_arbitrage::execution::records::Mode;
 use crate::box_arbitrage::margin::admission::MarginRead;
 use crate::box_arbitrage::margin::budget::{Budget, Ledger, Ledgers, effective};
 use crate::box_arbitrage::margin::funds::FundState;
+use crate::box_arbitrage::margin::poll::{Legs, QuotedLegs};
 use crate::box_arbitrage::margin::table::MarginTable;
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::box_arbitrage::strategy::selector::ScanPlan;
@@ -62,6 +63,18 @@ pub(crate) struct Watcher {
     depth_sockets: watch::Receiver<Capacity>,
     stats: WatcherStats,
     deferred_by_hold: BTreeSet<Arc<str>>,
+    quoted: watch::Receiver<Arc<QuotedLegs>>,
+    riding: Option<Riding>,
+}
+
+pub(crate) type Riding = Arc<watch::Sender<Arc<Vec<Legs>>>>;
+
+impl Drop for Watcher {
+    fn drop(&mut self) {
+        if let Some(riding) = &self.riding {
+            riding.send_replace(Arc::new(Vec::new()));
+        }
+    }
 }
 
 impl Watcher {
@@ -97,7 +110,19 @@ impl Watcher {
             wall: crate::market::clock::now_seconds,
             committed_margin: None,
             deferred_by_hold: BTreeSet::new(),
+            quoted: watch::channel(Arc::new(QuotedLegs::new())).1,
+            riding: None,
         }
+    }
+
+    pub(crate) fn with_quotes(
+        mut self,
+        quoted: watch::Receiver<Arc<QuotedLegs>>,
+        riding: Riding,
+    ) -> Self {
+        self.quoted = quoted;
+        self.riding = Some(riding);
+        self
     }
 
     pub(crate) const fn accumulating(
@@ -271,13 +296,19 @@ impl Watcher {
             }
         };
 
-        let mut exits = monitor(
+        self.ride_open_boxes();
+        let quoted = Arc::clone(&self.quoted.borrow());
+        let mut exits = monitor_quoted(
             snapshot,
             &self.positions,
-            &self.config.exit,
-            &self.config.per_unit,
-            &self.config.card,
+            (&self.config.exit, &self.config.per_unit, &self.config.card),
             self.drain_scope(state, past_close_by),
+            self.config.prequote_ms.map(|lead_ms| Prequote {
+                quoted: &quoted,
+                lead_ms,
+                hold_ms: self.config.minimum_hold_ms,
+                now_ms,
+            }),
         );
         self.stats.held_overnight = if state.closes_unconditionally() {
             exits.counts.carried

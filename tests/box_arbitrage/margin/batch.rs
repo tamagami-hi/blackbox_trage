@@ -8,6 +8,7 @@ use crate::box_arbitrage::execution::synthetic::entry_book;
 use crate::box_arbitrage::execution::walkthrough::order;
 use crate::box_arbitrage::margin::agreement::Compare;
 use crate::box_arbitrage::margin::exact::{Books, Exact, Measure, Quote};
+use crate::box_arbitrage::margin::poll::{Track, forward};
 use crate::common::depth::Side;
 use crate::common::money::Money;
 use futures_util::future::BoxFuture;
@@ -48,6 +49,8 @@ impl Measure for Scripted {
         })
     }
 }
+
+impl Track for Scripted {}
 
 impl Compare for Scripted {
     fn latest(&self) -> Option<Arc<crate::market_data::snapshot::EvaluationSnapshot>> {

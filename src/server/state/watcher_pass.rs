@@ -213,6 +213,7 @@ pub(super) fn watcher_view(
         minimum_hold_ms: stats.minimum_hold_ms,
         exits_waiting_hold: stats.exits_waiting_hold,
         exits_deferred_by_hold: stats.exits_deferred_by_hold,
+        exits_awaiting_prequote: stats.monitor.awaiting_prequote,
         commands_dropped: stats.commands_dropped,
         past_close_by: stats.past_close_by,
         past_entries_stop: stats.past_entries_stop,

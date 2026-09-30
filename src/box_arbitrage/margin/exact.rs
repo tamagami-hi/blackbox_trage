@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,6 +14,7 @@ use crate::box_arbitrage::execution::orders::{
 use crate::box_arbitrage::execution::records::MarginBasis;
 use crate::box_arbitrage::margin::FAILED_RETRY_MS;
 use crate::box_arbitrage::margin::agreement::{Agreement, Compare};
+use crate::box_arbitrage::margin::poll::{Legs, Track};
 use crate::box_arbitrage::margin::table::BoxKey;
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::common::money::Money;
@@ -65,6 +67,8 @@ pub(crate) fn paused(bucket: Bucket, detail: &str) -> Note {
 pub(crate) type QuoteTimer = Arc<dyn Fn(u64, bool) + Send + Sync>;
 pub(crate) type Latest = Arc<dyn Fn() -> Option<Arc<EvaluationSnapshot>> + Send + Sync>;
 pub(crate) type Agreed = Arc<dyn Fn(&Agreement) + Send + Sync>;
+pub(crate) type Riders = Arc<dyn Fn() -> Vec<Legs> + Send + Sync>;
+pub(crate) type Tracked = Arc<dyn Fn(&BTreeMap<i32, Depth>, i64) + Send + Sync>;
 
 pub(crate) struct ExactStage {
     pub(crate) client: Client,
@@ -73,6 +77,8 @@ pub(crate) struct ExactStage {
     pub(crate) timed: QuoteTimer,
     pub(crate) latest: Latest,
     pub(crate) agreed: Agreed,
+    pub(crate) riders: Riders,
+    pub(crate) tracked: Tracked,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -186,6 +192,16 @@ impl Compare for ExactStage {
 
     fn compared(&self, agreement: &Agreement) {
         (self.agreed)(agreement);
+    }
+}
+
+impl Track for ExactStage {
+    fn riders(&self) -> Vec<Legs> {
+        (self.riders)()
+    }
+
+    fn tracked(&self, read: &BTreeMap<i32, Depth>, at_ms: i64) {
+        (self.tracked)(read, at_ms);
     }
 }
 
@@ -305,7 +321,7 @@ pub(crate) async fn run(
     report: impl Fn(Note),
 ) {
     let (inbound, outbound) = lines;
-    super::batch::forward(inbound, outbound, &stage, &spots, report).await;
+    super::poll::forward(inbound, outbound, &stage, &spots, report).await;
 }
 
 #[cfg(test)]

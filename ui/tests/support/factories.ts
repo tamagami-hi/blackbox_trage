@@ -222,6 +222,7 @@ export function watcherView(overrides: Partial<WatcherView> = {}): WatcherView {
     minimum_hold_ms: 2000,
     exits_waiting_hold: 0,
     exits_deferred_by_hold: 0,
+    exits_awaiting_prequote: 0,
     commands_dropped: 0,
     past_close_by: false,
     past_entries_stop: false,
