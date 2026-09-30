@@ -43,7 +43,7 @@ fn every_series_is_now_wired_so_an_empty_ring_reads_as_waiting_not_unbuilt() {
 
 #[test]
 fn each_leg_stage_lands_in_its_own_series() {
-    let mut latency = Latency::default();
+    let latency = Latency::default();
     latency.record_leg(LegStage::Dispatch, 1_100);
     latency.record_leg(LegStage::Acknowledged, 2_200);
     latency.record_leg(LegStage::FirstFill, 3_300);
@@ -61,7 +61,7 @@ fn each_leg_stage_lands_in_its_own_series() {
 
 #[test]
 fn the_reset_clears_the_order_series_with_the_rest() {
-    let mut latency = Latency::default();
+    let latency = Latency::default();
     latency.record_leg(LegStage::Dispatch, 10);
     latency.record_backend(20);
     latency.clear();
@@ -119,7 +119,7 @@ fn the_ring_wraps_and_keeps_only_the_most_recent_window() {
 
 #[test]
 fn clearing_returns_the_ring_to_waiting() {
-    let mut latency = Latency::default();
+    let latency = Latency::default();
     latency.record_sweep_interval(120);
     assert_eq!(latency.view().sweep_interval.last.value, Some(120));
 
@@ -131,7 +131,7 @@ fn clearing_returns_the_ring_to_waiting() {
 
 #[test]
 fn the_two_interval_rings_are_independent() {
-    let mut latency = Latency::default();
+    let latency = Latency::default();
     latency.record_sweep_interval(1_000_000);
     latency.record_sweep_interval(1_020_000);
     latency.record_frame_interval(420);
@@ -173,7 +173,7 @@ fn both_interval_rings_are_measured_rather_than_declared_unbuilt() {
 fn a_gap_longer_than_a_trading_session_is_recorded_whole() {
     const SESSION_US: u64 = 6 * 3_600 * 1_000_000 + 15 * 60 * 1_000_000;
 
-    let mut latency = Latency::default();
+    let latency = Latency::default();
     latency.record_sweep_interval(SESSION_US);
     latency.record_frame_interval(SESSION_US);
 
@@ -193,7 +193,7 @@ fn a_gap_longer_than_a_trading_session_is_recorded_whole() {
 
 #[test]
 fn the_margin_sweep_is_measured_once_a_rotation_completes() {
-    let mut latency = Latency::default();
+    let latency = Latency::default();
     assert_eq!(
         latency.view().margin_sweep.samples,
         0,
@@ -212,7 +212,7 @@ fn the_margin_sweep_is_measured_once_a_rotation_completes() {
 
 #[test]
 fn the_selector_and_margin_rows_keep_their_own_samples() {
-    let mut latency = Latency::default();
+    let latency = Latency::default();
     latency.record_selector_pass(40);
     latency.record_selector_pass(900);
     latency.record_margin_call(61_000);

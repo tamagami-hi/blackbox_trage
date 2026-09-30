@@ -1,5 +1,9 @@
 use super::*;
-use crate::box_arbitrage::margin::budget::{Ledger, effective};
+use crate::box_arbitrage::margin::budget::{Budget, Ledger, effective};
+use crate::box_arbitrage::watcher::evaluator::Evaluation;
+use crate::box_arbitrage::watcher::scheduler::WatcherStats;
+use crate::box_arbitrage::watcher::summaries::Arm;
+use crate::common::money::Money;
 use crate::control::profiles::{MarginSettings, MarginSource};
 
 fn budget() -> Budget {
@@ -21,10 +25,18 @@ fn report(engine: &EngineState, stats: WatcherStats) {
     engine.watcher_evaluated(
         Arm::DepthAware,
         stats,
-        &Evaluation::default(),
+        Evaluation::default(),
         budget(),
         None,
     );
+}
+
+fn latency(engine: &EngineState) -> crate::metrics::latency::LatencyView {
+    engine
+        .snapshot()
+        .metrics
+        .expect("the metrics are derived")
+        .latency
 }
 
 #[test]
@@ -44,7 +56,7 @@ fn a_pass_that_did_not_run_adds_no_latency_sample() {
         report(&engine, stopped);
     }
 
-    let view = engine.snapshot().latency.view();
+    let view = latency(&engine);
     assert_eq!(
         view.universe_scan.samples, 1,
         "a stopped engine republishes its last pass; that is not five more passes"
@@ -69,7 +81,11 @@ fn each_selector_pass_lands_in_its_own_row_and_refreshes_the_window_counts() {
     engine.selector_ran(summary, 40);
 
     let snapshot = engine.snapshot();
-    let view = snapshot.latency.view();
+    let view = snapshot
+        .metrics
+        .as_ref()
+        .expect("the metrics are derived")
+        .latency;
     assert_eq!(view.selector_pass.samples, 2);
     assert_eq!(view.selector_pass.last.value, Some(40));
     assert_eq!(snapshot.evaluation.band, "±2");
@@ -81,7 +97,7 @@ fn a_margin_round_trip_lands_in_its_own_row() {
     let engine = EngineState::new();
     engine.margin_call_measured(61_000);
 
-    let view = engine.snapshot().latency.view();
+    let view = latency(&engine);
     assert_eq!(view.margin_call.last.value, Some(61_000));
     assert_eq!(view.margin_call.samples, 1);
     assert_eq!(view.universe_scan.samples, 0);
@@ -102,7 +118,7 @@ fn the_missed_count_follows_the_day_and_forgets_at_the_reset() {
         engine.watcher_evaluated(
             Arm::DepthAware,
             WatcherStats::default(),
-            &outcome,
+            outcome.clone(),
             budget(),
             None,
         );
@@ -111,12 +127,23 @@ fn the_missed_count_follows_the_day_and_forgets_at_the_reset() {
     assert_eq!(missed.distinct, 1);
     assert_eq!(missed.recent[0].depth_net.as_deref(), Some("-40.00"));
 
-    engine.session_reset("2026-09-24");
-    assert_eq!(engine.snapshot().missed.distinct, 0);
     engine.watcher_evaluated(
         Arm::DepthAware,
         WatcherStats::default(),
-        &outcome,
+        outcome.clone(),
+        budget(),
+        None,
+    );
+    engine.session_reset("2026-09-24");
+    assert_eq!(
+        engine.snapshot().missed.distinct,
+        0,
+        "a sighting still queued at the reset belongs to the day that ended"
+    );
+    engine.watcher_evaluated(
+        Arm::DepthAware,
+        WatcherStats::default(),
+        outcome.clone(),
         budget(),
         None,
     );
@@ -137,18 +164,18 @@ fn both_end_to_end_rows_land_in_their_own_rings() {
     engine.watcher_evaluated(
         Arm::DepthAware,
         WatcherStats::default(),
-        &outcome,
+        outcome.clone(),
         budget(),
         None,
     );
     engine.execution_progress(
-        &crate::box_arbitrage::execution::executioner::ExecutionReport {
+        crate::box_arbitrage::execution::executioner::ExecutionReport {
             established: vec![41_000],
             ..crate::box_arbitrage::execution::executioner::ExecutionReport::default()
         },
     );
 
-    let view = engine.snapshot().latency.view();
+    let view = latency(&engine);
     assert_eq!(view.tick_to_signal.samples, 2);
     assert_eq!(view.tick_to_signal.last.value, Some(910));
     assert_eq!(view.tick_to_established.last.value, Some(41_000));
@@ -186,7 +213,7 @@ fn a_pass_that_qualifies_nothing_empties_the_table_and_says_why() {
     engine.watcher_evaluated(
         Arm::DepthAware,
         WatcherStats::default(),
-        &detected,
+        detected,
         budget(),
         None,
     );
@@ -200,7 +227,7 @@ fn a_pass_that_qualifies_nothing_empties_the_table_and_says_why() {
     engine.watcher_evaluated(
         Arm::DepthAware,
         blocked,
-        &Evaluation::default(),
+        Evaluation::default(),
         budget(),
         Some(Money::from_rupees(187_999)),
     );
@@ -225,7 +252,7 @@ fn an_unconfigured_watcher_says_no_profile_is_evaluating() {
     engine.watcher_evaluated(
         Arm::DepthAware,
         WatcherStats::default(),
-        &Evaluation {
+        Evaluation {
             detected: vec![detection()],
             ..Evaluation::default()
         },

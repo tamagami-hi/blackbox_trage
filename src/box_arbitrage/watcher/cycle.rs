@@ -27,7 +27,7 @@ pub(crate) async fn run(
     selections: watch::Receiver<Arc<Selection>>,
     since: Instant,
     dispatch: Dispatch,
-    mut publish: impl FnMut(&Evaluation, WatcherStats, Budget, Option<Money>),
+    mut publish: impl FnMut(Evaluation, WatcherStats, Budget, Option<Money>),
 ) {
     let mut heartbeat = tokio::time::interval(heartbeat_ceiling);
     heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -51,7 +51,7 @@ pub(crate) async fn run(
         if !state.admits_exits() {
             watcher.note_stopped(state);
             publish(
-                &Evaluation::default(),
+                Evaluation::default(),
                 watcher.stats(),
                 watcher.budget(),
                 watcher.committed_margin(),
@@ -95,6 +95,6 @@ pub(crate) async fn run(
         }
         let budget = watcher.budget();
         let committed = watcher.committed_margin();
-        publish(&outcome, watcher.stats(), budget, committed);
+        publish(outcome, watcher.stats(), budget, committed);
     }
 }

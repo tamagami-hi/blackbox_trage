@@ -240,7 +240,7 @@ fn telegrams_caps_sit_beside_the_brokers() {
 
 #[test]
 fn the_order_rows_read_what_the_executioner_sent() {
-    let view = Limits::default().view(0).with_orders(412, 9);
+    let view = Limits::default().view(0).with_orders(412, 9, 3);
     let used = |key: &str| {
         view.rows
             .iter()
@@ -248,6 +248,7 @@ fn the_order_rows_read_what_the_executioner_sent() {
             .and_then(|row| row.used.value)
     };
     assert_eq!(used("orders_per_day"), Some(412));
+    assert_eq!(used("orders_per_second"), Some(3));
     assert_eq!(view.orders_busiest_second, 9);
 }
 
@@ -255,9 +256,10 @@ fn the_order_rows_read_what_the_executioner_sent() {
 fn a_per_second_row_resets_each_second_and_a_per_day_row_each_day() {
     let now = noon_on("2026-09-21");
     let mut limits = Limits::default();
+    let orders = OrderSecond::default();
     for _ in 0..3 {
         limits.record_rest_call(now);
-        limits.record_order(now);
+        orders.note(now);
     }
     limits.record_consent(now);
     let used = |view: &LimitsView, key: &str| {
@@ -267,11 +269,11 @@ fn a_per_second_row_resets_each_second_and_a_per_day_row_each_day() {
             .and_then(|row| row.used.value)
     };
 
-    let this_second = limits.view(now);
+    let this_second = limits.view(now).with_orders(3, 3, orders.at(now));
     assert_eq!(used(&this_second, "non_trading_per_second"), Some(4));
     assert_eq!(used(&this_second, "orders_per_second"), Some(3));
 
-    let next_second = limits.view(now + 1);
+    let next_second = limits.view(now + 1).with_orders(3, 3, orders.at(now + 1));
     assert_eq!(
         used(&next_second, "non_trading_per_second"),
         Some(0),

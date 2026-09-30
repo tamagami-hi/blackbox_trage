@@ -67,7 +67,7 @@ fn liveness_answers_for_a_process_that_is_not_ready() {
 }
 
 #[test]
-fn every_state_change_advances_the_sequence_so_a_client_can_see_a_gap() {
+fn every_console_change_advances_the_sequence_and_a_frame_is_counted_on_the_wire() {
     let engine = engine();
     assert_eq!(engine.snapshot().sequence, 0);
 
@@ -78,7 +78,10 @@ fn every_state_change_advances_the_sequence_so_a_client_can_see_a_gap() {
     engine.feed_frame(64, Coverage::default(), &[], None, now_millis());
     let snapshot = engine.snapshot();
 
-    assert_eq!(snapshot.sequence, 3);
+    assert_eq!(
+        snapshot.sequence, 2,
+        "a frame never takes the console's lock (CON-8), so it is not a console change"
+    );
     assert_eq!(snapshot.feed.frames, 1);
     assert_eq!(snapshot.feed.bytes, 64);
 }

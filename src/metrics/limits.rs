@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+
 use serde::Serialize;
 
 use super::Metric;
@@ -61,10 +63,12 @@ pub(crate) struct LimitsView {
 }
 
 impl LimitsView {
-    pub(crate) fn with_orders(mut self, today: u64, busiest_second: u64) -> Self {
+    pub(crate) fn with_orders(mut self, today: u64, busiest_second: u64, this_second: u64) -> Self {
         for row in &mut self.rows {
-            if row.key == "orders_per_day" {
-                row.used = Metric::measured(today);
+            match row.key {
+                "orders_per_day" => row.used = Metric::measured(today),
+                "orders_per_second" => row.used = Metric::measured(this_second),
+                _ => {}
             }
         }
         self.orders_busiest_second = busiest_second;
@@ -123,7 +127,6 @@ pub(crate) struct Limits {
     rest_calls: u64,
     quotes_this_second: PerSecond,
     rest_this_second: PerSecond,
-    orders_this_second: PerSecond,
     subscribed: Option<u64>,
     largest_message: Option<u64>,
 }
@@ -176,10 +179,6 @@ impl Limits {
         self.rest_this_second.note(now_seconds);
     }
 
-    pub(crate) const fn record_order(&mut self, second: i64) {
-        self.orders_this_second.note(second);
-    }
-
     pub(crate) fn set_universe(&mut self, instruments: u64, largest_message: u64) {
         self.subscribed = Some(instruments);
         self.largest_message = Some(largest_message);
@@ -213,7 +212,7 @@ impl Limits {
             LimitRow {
                 key: "orders_per_second",
                 label: "order legs sent",
-                used: Metric::measured(self.orders_this_second.at(now_seconds)),
+                used: Metric::not_built(),
                 cap: ORDERS_PER_SECOND,
                 window: "per second",
                 source: Source::Documented,
@@ -303,6 +302,31 @@ impl Limits {
                 crate::dhan::pacing::pause_evidence()
             ),
             telegram_failure: None,
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct OrderSecond {
+    second: AtomicI64,
+    count: AtomicU64,
+}
+
+impl OrderSecond {
+    pub(crate) fn note(&self, second: i64) {
+        if self.second.load(Ordering::Relaxed) == second {
+            self.count.fetch_add(1, Ordering::Relaxed);
+            return;
+        }
+        self.count.store(1, Ordering::Relaxed);
+        self.second.store(second, Ordering::Release);
+    }
+
+    pub(crate) fn at(&self, second: i64) -> u64 {
+        if self.second.load(Ordering::Acquire) == second {
+            self.count.load(Ordering::Relaxed)
+        } else {
+            0
         }
     }
 }

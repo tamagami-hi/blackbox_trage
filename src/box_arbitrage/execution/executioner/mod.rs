@@ -327,10 +327,10 @@ pub(crate) async fn run(
         mpsc::Receiver<Ticketed>,
         mpsc::UnboundedReceiver<Box<OrderUpdate>>,
     ),
-    mut publish: impl FnMut(&ExecutionReport),
+    mut publish: impl FnMut(ExecutionReport),
 ) {
     let (mut commands, mut updates) = inputs;
-    publish(&executioner.report());
+    publish(executioner.report());
     let mut switch = executioner.authority.clone();
     let mut updates_open = true;
     loop {
@@ -353,7 +353,7 @@ pub(crate) async fn run(
                 executioner.take(queued).await;
             }
         }
-        publish(&executioner.report());
+        publish(executioner.report());
     }
 }
 

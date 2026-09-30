@@ -252,7 +252,6 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
         parts.since,
         dispatch,
         move |outcome, stats, budget, committed| {
-            observer.watcher_evaluated(arm, stats, outcome, budget, committed);
             let wanted = watched.update(
                 &outcome.watch,
                 now_millis(),
@@ -266,6 +265,7 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
                 *current = Arc::new(wanted);
                 true
             });
+            observer.watcher_evaluated(arm, stats, outcome, budget, committed);
         },
     ));
     Some(Running {

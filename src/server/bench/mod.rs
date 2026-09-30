@@ -190,13 +190,14 @@ fn scenario(runtimes: &Runtimes, universe: &Universe, subscribers: usize) -> Res
         since,
         dispatch,
         move |outcome, stats, budget, committed| {
+            let signalled = outcome.signalled_us.clone();
             let began = Instant::now();
             observer.watcher_evaluated(arm, stats, outcome, budget, committed);
             let took = began.elapsed().as_nanos() as u64;
             let mut samples = recorded.lock().unwrap_or_else(PoisonError::into_inner);
             samples.publish_ns.push(took);
             samples.scan_us.extend(stats.evaluation_us);
-            samples.signal_us.extend_from_slice(&outcome.signalled_us);
+            samples.signal_us.extend_from_slice(&signalled);
         },
     ));
     drop(entered);

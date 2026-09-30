@@ -100,10 +100,7 @@ impl EngineState {
     }
 
     pub(crate) fn depth_frame(&self, bytes: usize) {
-        self.update(move |snapshot, _| {
-            snapshot.feed.depth.frames += 1;
-            snapshot.feed.depth.bytes += bytes as u64;
-        });
+        self.wire.depth.frame(bytes);
     }
 
     pub(crate) fn depth_shed(&self, code: i16) {

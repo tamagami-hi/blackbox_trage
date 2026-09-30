@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use serde::Serialize;
 
 use super::Metric;
@@ -59,10 +61,47 @@ impl Ring {
     pub(crate) const fn len(&self) -> usize {
         self.len
     }
+}
 
-    pub(crate) fn clear(&mut self) {
-        self.len = 0;
-        self.next = 0;
+#[derive(Debug)]
+pub(crate) struct SampleRing {
+    samples: [AtomicU64; CAPACITY],
+    written: AtomicU64,
+}
+
+impl Default for SampleRing {
+    fn default() -> Self {
+        Self {
+            samples: std::array::from_fn(|_| AtomicU64::new(0)),
+            written: AtomicU64::new(0),
+        }
+    }
+}
+
+impl SampleRing {
+    pub(crate) fn record(&self, micros: u64) {
+        let at = self.written.load(Ordering::Relaxed);
+        self.samples[(at % CAPACITY as u64) as usize].store(micros, Ordering::Relaxed);
+        self.written.store(at.wrapping_add(1), Ordering::Release);
+    }
+
+    pub(crate) fn copy(&self) -> Ring {
+        let written = self.written.load(Ordering::Acquire);
+        let held = written.min(CAPACITY as u64);
+        let mut ring = Ring::default();
+        for back in (1..=held).rev() {
+            let at = written - back;
+            ring.record(self.samples[(at % CAPACITY as u64) as usize].load(Ordering::Relaxed));
+        }
+        ring
+    }
+
+    pub(crate) fn written(&self) -> u64 {
+        self.written.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn clear(&self) {
+        self.written.store(0, Ordering::Release);
     }
 }
 
@@ -78,7 +117,8 @@ pub(crate) struct Measurement {
 }
 
 impl Measurement {
-    fn from_ring(label: &'static str, ring: &Ring) -> Self {
+    fn from_ring(label: &'static str, shared: &SampleRing) -> Self {
+        let ring = shared.copy();
         Self {
             label,
             last: Metric::from_option(ring.last()),
@@ -91,47 +131,47 @@ impl Measurement {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Debug, Default)]
 pub(crate) struct Latency {
-    sweep_interval: Ring,
-    frame_interval: Ring,
-    selector_pass: Ring,
-    margin_call: Ring,
-    margin_sweep: Ring,
-    quote_call: Ring,
-    quote_call_with_spots: Ring,
-    universe_scan: Ring,
-    order_dispatch: Ring,
-    order_acknowledged: Ring,
-    order_first_fill: Ring,
-    order_final_fill: Ring,
-    backend: Ring,
-    tick_to_signal: Ring,
-    tick_to_established: Ring,
+    sweep_interval: SampleRing,
+    frame_interval: SampleRing,
+    selector_pass: SampleRing,
+    margin_call: SampleRing,
+    margin_sweep: SampleRing,
+    quote_call: SampleRing,
+    quote_call_with_spots: SampleRing,
+    universe_scan: SampleRing,
+    order_dispatch: SampleRing,
+    order_acknowledged: SampleRing,
+    order_first_fill: SampleRing,
+    order_final_fill: SampleRing,
+    backend: SampleRing,
+    tick_to_signal: SampleRing,
+    tick_to_established: SampleRing,
 }
 
 impl Latency {
-    pub(crate) fn record_sweep_interval(&mut self, micros: u64) {
+    pub(crate) fn record_sweep_interval(&self, micros: u64) {
         self.sweep_interval.record(micros);
     }
 
-    pub(crate) fn record_frame_interval(&mut self, micros: u64) {
+    pub(crate) fn record_frame_interval(&self, micros: u64) {
         self.frame_interval.record(micros);
     }
 
-    pub(crate) fn record_selector_pass(&mut self, micros: u64) {
+    pub(crate) fn record_selector_pass(&self, micros: u64) {
         self.selector_pass.record(micros);
     }
 
-    pub(crate) fn record_margin_sweep(&mut self, micros: u64) {
+    pub(crate) fn record_margin_sweep(&self, micros: u64) {
         self.margin_sweep.record(micros);
     }
 
-    pub(crate) fn record_margin_call(&mut self, micros: u64) {
+    pub(crate) fn record_margin_call(&self, micros: u64) {
         self.margin_call.record(micros);
     }
 
-    pub(crate) fn record_quote_call(&mut self, micros: u64, riding: bool) {
+    pub(crate) fn record_quote_call(&self, micros: u64, riding: bool) {
         if riding {
             self.quote_call_with_spots.record(micros);
         } else {
@@ -139,11 +179,11 @@ impl Latency {
         }
     }
 
-    pub(crate) fn record_universe_scan(&mut self, micros: u64) {
+    pub(crate) fn record_universe_scan(&self, micros: u64) {
         self.universe_scan.record(micros);
     }
 
-    pub(crate) fn record_leg(&mut self, stage: LegStage, micros: u64) {
+    pub(crate) fn record_leg(&self, stage: LegStage, micros: u64) {
         match stage {
             LegStage::Dispatch => self.order_dispatch.record(micros),
             LegStage::Acknowledged => self.order_acknowledged.record(micros),
@@ -152,19 +192,19 @@ impl Latency {
         }
     }
 
-    pub(crate) fn record_backend(&mut self, micros: u64) {
+    pub(crate) fn record_backend(&self, micros: u64) {
         self.backend.record(micros);
     }
 
-    pub(crate) fn record_tick_to_signal(&mut self, micros: u64) {
+    pub(crate) fn record_tick_to_signal(&self, micros: u64) {
         self.tick_to_signal.record(micros);
     }
 
-    pub(crate) fn record_tick_to_established(&mut self, micros: u64) {
+    pub(crate) fn record_tick_to_established(&self, micros: u64) {
         self.tick_to_established.record(micros);
     }
 
-    pub(crate) fn clear(&mut self) {
+    pub(crate) fn clear(&self) {
         self.sweep_interval.clear();
         self.frame_interval.clear();
         self.selector_pass.clear();
@@ -180,6 +220,28 @@ impl Latency {
         self.backend.clear();
         self.tick_to_signal.clear();
         self.tick_to_established.clear();
+    }
+
+    pub(crate) fn written(&self) -> u64 {
+        [
+            &self.sweep_interval,
+            &self.frame_interval,
+            &self.selector_pass,
+            &self.margin_call,
+            &self.margin_sweep,
+            &self.quote_call,
+            &self.quote_call_with_spots,
+            &self.universe_scan,
+            &self.order_dispatch,
+            &self.order_acknowledged,
+            &self.order_first_fill,
+            &self.order_final_fill,
+            &self.backend,
+            &self.tick_to_signal,
+            &self.tick_to_established,
+        ]
+        .iter()
+        .fold(0, |total, ring| total.wrapping_add(ring.written()))
     }
 
     pub(crate) fn view(&self) -> LatencyView {

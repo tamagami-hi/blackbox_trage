@@ -10,7 +10,7 @@ use crate::market::calendar::Holidays;
 use crate::market::clock;
 use crate::market::session::{self};
 use crate::metrics::MetricsView;
-use crate::metrics::latency::Latency;
+use crate::metrics::latency::LatencyView;
 use crate::metrics::limits::Limits;
 use crate::pipeline::{Pipeline, Status};
 use crate::storage::activity::Severity;
@@ -62,7 +62,7 @@ pub(crate) struct Snapshot {
     #[serde(skip)]
     pub(crate) profiles: Profiles,
     #[serde(skip)]
-    pub(crate) latency: Latency,
+    pub(crate) margin_failure: Option<String>,
     #[serde(skip)]
     pub(crate) limits: Limits,
     pub(crate) pipeline: Pipeline,
@@ -106,7 +106,7 @@ impl Snapshot {
             runtime: RuntimeView::default(),
             settings: Settings::default(),
             profiles: Profiles::default(),
-            latency: Latency::default(),
+            margin_failure: None,
             limits: Limits::default(),
             pipeline: Pipeline::new(),
             login: LoginView {
@@ -143,7 +143,13 @@ impl Snapshot {
         }
     }
 
-    pub(crate) fn derive(&mut self, now_ms: i64, holidays: &Holidays) {
+    pub(crate) fn derive(
+        &mut self,
+        now_ms: i64,
+        holidays: &Holidays,
+        latency: LatencyView,
+        orders_this_second: u64,
+    ) {
         self.uptime_seconds = (now_ms - self.started_at_ms) / 1_000;
         let now = now_ms / 1_000;
         let state = session::state_at(now, holidays);
@@ -165,13 +171,14 @@ impl Snapshot {
             holidays_configured: holidays.len(),
         });
         self.metrics = Some(MetricsView {
-            latency: self.latency.view(),
+            latency,
             limits: self
                 .limits
                 .view(now)
                 .with_orders(
                     self.execution.orders_today,
                     self.execution.orders_busiest_second,
+                    orders_this_second,
                 )
                 .with_telegram(crate::telegram::pacing::usage())
                 .with_api(crate::dhan::usage::usage(now)),

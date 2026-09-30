@@ -294,7 +294,7 @@ async fn an_update_reaches_the_executioner_while_the_command_line_is_full() {
     let serving = tokio::spawn(run(
         executioner,
         (priced, broker),
-        move |report: &ExecutionReport| {
+        move |report: ExecutionReport| {
             let _ = reports.send(report.stats.broker_updates);
         },
     ));

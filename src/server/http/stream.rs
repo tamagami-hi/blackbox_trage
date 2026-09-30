@@ -1,4 +1,5 @@
 use std::convert::Infallible;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::{RawQuery, State};
@@ -12,6 +13,7 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 
 use super::{HEARTBEAT, encoded, liveness, publish_interval, readiness};
+use crate::server::state::hub::Frame;
 use crate::server::state::{EngineState, FEED_SILENCE_LIMIT_MS, Snapshot, now_millis};
 use crate::storage::activity;
 
@@ -101,63 +103,58 @@ pub(crate) fn stream_frame(
     }
 }
 
-struct StreamState {
-    engine: EngineState,
-    receiver: watch::Receiver<Snapshot>,
-    first: bool,
-    published: u64,
-    last_publish: Option<Instant>,
-}
-
-async fn wait_to_publish(
-    receiver: &mut watch::Receiver<Snapshot>,
-    last_publish: Option<Instant>,
-    interval: Duration,
-) -> bool {
-    let changed = tokio::select! {
-        outcome = receiver.changed() => outcome.is_ok(),
-        () = tokio::time::sleep(HEARTBEAT) => true,
-    };
-    if !changed {
-        return false;
-    }
-    if let Some(previous) = last_publish {
-        let earliest = previous + interval;
-        if Instant::now() < earliest {
-            tokio::time::sleep_until(earliest).await;
-        }
-    }
-    true
-}
-
-pub(crate) fn tab_frames(state: EngineState) -> impl Stream<Item = String> {
+async fn publish(engine: EngineState) {
     let interval = publish_interval();
-    let start = StreamState {
-        engine: state.clone(),
-        receiver: state.subscribe(),
-        first: true,
-        published: 0,
-        last_publish: None,
-    };
-
-    stream::unfold(start, move |mut state| async move {
-        if state.first {
-            state.first = false;
-        } else if !wait_to_publish(&mut state.receiver, state.last_publish, interval).await {
-            return None;
+    let hub = engine.hub();
+    let mut ticks = tokio::time::interval(interval);
+    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut published = 0u64;
+    let mut last: Option<((u64, u64), Instant)> = None;
+    loop {
+        if hub.subscribers() == 0 {
+            last = None;
+            hub.woken().await;
         }
-        state.last_publish = Some(Instant::now());
-        state.published += 1;
-
-        let mut snapshot = state.receiver.borrow_and_update().clone();
+        let woken = tokio::select! {
+            _ = ticks.tick() => false,
+            () = hub.woken() => true,
+        };
+        let fingerprint = engine.fingerprint();
+        let due =
+            woken || last.is_none_or(|(seen, at)| seen != fingerprint || at.elapsed() >= HEARTBEAT);
+        if !due || hub.subscribers() == 0 {
+            continue;
+        }
+        let snapshot = engine.snapshot();
+        published += 1;
         let now = now_millis();
-        state.engine.derive_into(&mut snapshot, now);
+        let payload = serde_json::to_string(&stream_frame(snapshot, published, now, interval))
+            .unwrap_or_else(|_| "{}".to_owned());
+        hub.publish(Arc::from(payload));
+        last = Some((engine.fingerprint(), Instant::now()));
+    }
+}
 
-        let payload =
-            serde_json::to_string(&stream_frame(snapshot, state.published, now, interval))
-                .unwrap_or_else(|_| "{}".to_owned());
-
-        Some((payload, state))
+pub(crate) fn tab_frames(state: EngineState) -> impl Stream<Item = Arc<str>> {
+    stream::unfold((state, None), |(state, receiver)| async move {
+        let mut receiver: watch::Receiver<Frame> = match receiver {
+            Some(receiver) => receiver,
+            None => {
+                if state.hub().starts() {
+                    drop(tokio::spawn(publish(state.clone())));
+                }
+                let receiver = state.hub().subscribe();
+                state.hub().wake();
+                receiver
+            }
+        };
+        loop {
+            receiver.changed().await.ok()?;
+            let frame = receiver.borrow_and_update().clone();
+            if let Some(payload) = frame {
+                return Some((payload, (state, Some(receiver))));
+            }
+        }
     })
 }
 
@@ -165,6 +162,6 @@ pub(super) async fn api_stream(
     State(state): State<EngineState>,
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
     let frames =
-        tab_frames(state).map(|payload| Ok::<Event, Infallible>(Event::default().data(payload)));
+        tab_frames(state).map(|payload| Ok::<Event, Infallible>(Event::default().data(&*payload)));
     Sse::new(frames).keep_alive(KeepAlive::default())
 }

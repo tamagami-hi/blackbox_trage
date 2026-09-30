@@ -1,5 +1,6 @@
 use super::*;
 
+use crate::box_arbitrage::execution::executioner::{ExecutionReport, ExecutionStats};
 use crate::box_arbitrage::execution::recovery::HeldBox;
 use crate::common::money::Money;
 
@@ -40,14 +41,14 @@ fn progress_replaces_the_boxes_recovery_published_rather_than_leaving_them() {
     });
     assert_eq!(engine.snapshot().execution.open.len(), 1);
 
-    engine.execution_progress(&report(Vec::new()));
+    engine.execution_progress(report(Vec::new()));
 
     assert!(
         engine.snapshot().execution.open.is_empty(),
         "a box that settled after recovery must not stay listed as open"
     );
 
-    engine.execution_progress(&report(vec![held("later")]));
+    engine.execution_progress(report(vec![held("later")]));
     let open = engine.snapshot().execution.open;
     assert_eq!(open.len(), 1);
     assert_eq!(open[0].intent, "later");
@@ -60,7 +61,7 @@ fn with_more_boxes_than_the_view_holds_the_newest_eight_are_kept_newest_first() 
         .map(|sequence| held(&format!("2026-09-28-{sequence:06}")))
         .collect();
 
-    engine.execution_progress(&ExecutionReport {
+    engine.execution_progress(ExecutionReport {
         open: opened,
         stats: ExecutionStats {
             open_boxes: 10,

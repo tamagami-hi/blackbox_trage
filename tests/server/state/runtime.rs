@@ -9,7 +9,12 @@ use crate::server::state::{FEED_SILENCE_LIMIT_MS, now_millis};
 fn derived() -> (Snapshot, i64) {
     let now = now_millis();
     let mut snapshot = Snapshot::new(now);
-    snapshot.derive(now, &Holidays::default());
+    snapshot.derive(
+        now,
+        &Holidays::default(),
+        crate::metrics::latency::Latency::default().view(),
+        0,
+    );
     (snapshot, now)
 }
 
