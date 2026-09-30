@@ -92,6 +92,7 @@ export function starterProfile(tariffs: Tariffs): SavedProfile {
       floor: "realisable_net",
       expiry_safety_minutes: 0,
       minimum_hold_ms: OPERATOR_MINIMUM_HOLD_MS,
+      exit_depth_cover: null,
     },
     tariffs,
   };

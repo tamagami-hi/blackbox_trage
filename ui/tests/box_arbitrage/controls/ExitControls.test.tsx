@@ -1,0 +1,42 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { ExitControls } from "../../../src/box_arbitrage/controls/ExitControls";
+import { resetProfileStore, useProfile } from "../../../src/box_arbitrage/stores/profile";
+import { starterProfile } from "../../../src/box_arbitrage/stores/starter";
+import type { ExitSettings } from "../../../src/types/api";
+
+type Tariffs = Parameters<typeof starterProfile>[0];
+
+function withCover(cover: number | null) {
+  const draft = starterProfile({ brokerage_per_order_paise: 2_000 } as Tariffs);
+  useProfile.setState({
+    draft: { ...draft, exits: { ...draft.exits, exit_depth_cover: cover } as ExitSettings },
+  });
+}
+
+describe("the exit's depth cover (EXT-7)", () => {
+  beforeEach(() => resetProfileStore());
+
+  it("reads 0 while a profile carries no cover, which leaves it off", () => {
+    withCover(null);
+    render(<ExitControls />);
+    expect(screen.getByLabelText("exit depth cover")).toHaveValue("0");
+  });
+
+  it("sets the operator's 2, and 0 clears it rather than saving a cover of nothing", async () => {
+    withCover(null);
+    render(<ExitControls />);
+    const field = screen.getByLabelText("exit depth cover");
+
+    await userEvent.clear(field);
+    await userEvent.type(field, "2");
+    await userEvent.tab();
+    expect(useProfile.getState().draft?.exits?.exit_depth_cover).toBe(2);
+
+    await userEvent.clear(field);
+    await userEvent.type(field, "0");
+    await userEvent.tab();
+    expect(useProfile.getState().draft?.exits?.exit_depth_cover).toBeNull();
+  });
+});

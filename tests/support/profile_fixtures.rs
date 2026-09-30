@@ -67,6 +67,7 @@ pub(crate) fn sane() -> Profile {
             floor: ExitFloor::RealisableNet,
             expiry_safety_minutes: 45,
             minimum_hold_ms: 2_000,
+            exit_depth_cover: None,
         },
         tariffs: PUBLISHED_TARIFFS,
     }

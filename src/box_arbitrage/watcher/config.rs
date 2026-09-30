@@ -99,6 +99,7 @@ impl WatcherConfig {
                     ExitFloor::RealisableNet => FloorBasis::RealisableNet,
                     ExitFloor::Net => FloorBasis::Net,
                 },
+                depth_cover: exits.exit_depth_cover,
             },
             long_enabled: watcher.long_boxes,
             short_enabled: watcher.short_boxes,

@@ -199,6 +199,8 @@ pub(crate) struct ExitSettings {
     pub(crate) expiry_safety_minutes: i64,
     #[serde(default = "operator_minimum_hold_ms")]
     pub(crate) minimum_hold_ms: u64,
+    #[serde(default)]
+    pub(crate) exit_depth_cover: Option<std::num::NonZeroU32>,
 }
 
 const fn operator_minimum_hold_ms() -> u64 {

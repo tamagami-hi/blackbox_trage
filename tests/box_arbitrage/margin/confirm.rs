@@ -305,3 +305,111 @@ fn a_drain_dhans_book_cannot_fill_goes_out_at_limits_walked_on_dhans_quote() {
             .expect("a deepest level")
     );
 }
+
+fn deepened(depth: Depth, step_units: i64) -> Depth {
+    let mut deep = depth;
+    for level in 2..crate::dhan::feed_packets::DEPTH_LEVELS {
+        let from = deep[level - 1];
+        deep[level].bid = DepthSide {
+            price_units: from.bid.price_units.map(|price| price - step_units),
+            quantity: 60,
+            orders: 1,
+        };
+        deep[level].ask = DepthSide {
+            price_units: from.ask.price_units.map(|price| price + step_units),
+            quantity: 60,
+            orders: 1,
+        };
+    }
+    deep
+}
+
+fn covered_exit(forced: Forced) -> ExitOrder {
+    let mut signalled = exit_on_feed(forced);
+    signalled.basis.policy.depth_cover = std::num::NonZeroU32::new(2);
+    signalled
+}
+
+fn closing_books(step_units: i64) -> [Depth; BOX_LEGS] {
+    let feed = crate::box_arbitrage::execution::synthetic::closing_book();
+    std::array::from_fn(|at| deepened(feed[at].depth, step_units))
+}
+
+#[test]
+fn a_merit_exit_waits_while_a_book_holds_less_than_its_cover() {
+    let feed = crate::box_arbitrage::execution::synthetic::closing_book();
+    let books: [Depth; BOX_LEGS] = std::array::from_fn(|at| feed[at].depth);
+
+    let refusal = confirm_exit(covered_exit(Forced::No), &books)
+        .expect_err("two levels of 100 cannot hold twice the 100 held");
+
+    assert!(refusal.detail.contains("EXT-7"), "{}", refusal.detail);
+    assert!(
+        refusal.refutation.stale.iter().any(Option::is_some),
+        "it waits for the book to move"
+    );
+}
+
+#[test]
+fn a_covered_merit_exit_goes_at_the_level_its_cover_reaches() {
+    let books = closing_books(RUPEE / 20);
+    let signalled = covered_exit(Forced::No);
+    let quantity = signalled.basis.position.quantity;
+    let covered = crate::common::money::Quantity::from_units(quantity.units() * 2).expect("200");
+
+    let confirmed = confirm_exit(signalled.clone(), &books).expect("a deep book holds the cover");
+
+    for (at, leg) in confirmed.closing.iter().enumerate() {
+        let tick = signalled.basis.terms[at].tick_size_units;
+        let at_cover =
+            walk(&books[at], leg.side, covered).and_then(|walked| walked.limit_price(tick));
+        let at_quantity =
+            walk(&books[at], leg.side, quantity).and_then(|walked| walked.limit_price(tick));
+        assert_eq!(
+            Some(leg.limit_price),
+            at_cover,
+            "leg {at}: the limit sits where the cover reaches"
+        );
+        assert_ne!(
+            at_cover, at_quantity,
+            "leg {at}: deeper than the held quantity alone"
+        );
+    }
+}
+
+#[test]
+fn a_merit_exit_that_fails_its_floor_at_the_covered_limits_stays_open() {
+    let books = closing_books(5 * RUPEE);
+
+    let refusal = confirm_exit(covered_exit(Forced::No), &books)
+        .expect_err("filling every unit at the cover's level would lose the floor");
+
+    assert!(
+        refusal.detail.contains("no longer holds"),
+        "{}",
+        refusal.detail
+    );
+}
+
+#[test]
+fn a_forced_exit_never_waits_for_its_cover_and_keeps_the_held_quantitys_limits() {
+    let feed = crate::box_arbitrage::execution::synthetic::closing_book();
+    let thin_books: [Depth; BOX_LEGS] = std::array::from_fn(|at| feed[at].depth);
+    assert!(
+        confirm_exit(covered_exit(Forced::Drain), &thin_books).is_ok(),
+        "a drain goes out whatever the book holds"
+    );
+
+    let books = closing_books(RUPEE / 20);
+    let signalled = covered_exit(Forced::Drain);
+    let quantity = signalled.basis.position.quantity;
+    let drained = confirm_exit(signalled.clone(), &books).expect("a forced exit goes");
+    for (at, leg) in drained.closing.iter().enumerate() {
+        let tick = signalled.basis.terms[at].tick_size_units;
+        assert_eq!(
+            Some(leg.limit_price),
+            walk(&books[at], leg.side, quantity).and_then(|walked| walked.limit_price(tick)),
+            "leg {at}: the cover is a merit exit's rule"
+        );
+    }
+}

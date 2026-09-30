@@ -3,6 +3,7 @@ pub(crate) mod agreement;
 pub(crate) mod batch;
 pub(crate) mod budget;
 pub(crate) mod confirm;
+pub(crate) mod cover;
 pub(crate) mod exact;
 pub(crate) mod filter;
 pub(crate) mod funds;

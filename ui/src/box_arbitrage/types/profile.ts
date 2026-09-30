@@ -109,6 +109,7 @@ export interface ExitSettings {
   floor: ExitFloor;
   expiry_safety_minutes: number;
   minimum_hold_ms: number;
+  exit_depth_cover: number | null;
 }
 
 export interface SavedProfile {

@@ -317,6 +317,7 @@ pub(crate) fn reference_exit_policy() -> ExitPolicy {
         minimum_exit_net: Money::from_rupees(600),
         exit_slippage: Money::from_rupees(250),
         floor_basis: FloorBasis::RealisableNet,
+        depth_cover: None,
     }
 }
 

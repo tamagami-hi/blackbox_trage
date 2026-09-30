@@ -1,3 +1,4 @@
+use super::cover::{at_limits, covered_limits};
 use crate::box_arbitrage::execution::orders::{
     Because, EntryOrder, EntryProposal, ExitOrder, Pricing, ProposedLeg, QuoteRefusal, Refused,
     Refutation, UnwindLeg, UnwindOrder,
@@ -204,6 +205,29 @@ fn reprice_exit(
     if economics.reason.is_none() {
         return Ok(None);
     }
+    let closing = match (basis.forced, basis.policy.depth_cover) {
+        (Forced::No, Some(cover)) => {
+            let quantity = basis.position.quantity;
+            let limits = covered_limits(&legs, &closing, quantity, cover).ok_or_else(|| {
+                format!(
+                    "a leg's book at Dhan's quote does not hold {cover} times the {} held within \
+                     its five levels, so the merit exit waits for depth (EXT-7)",
+                    quantity.units()
+                )
+            })?;
+            let worst = at_limits(&closing, limits, quantity, &order.card).ok_or(OVERFLOW)?;
+            let rechecked = evaluate_exit(&basis.position, &worst, &basis.policy, basis.forced)
+                .map_err(|reason| format!("its covered exit is unpriced: {}", reason.label()))?;
+            if rechecked.reason.is_none() {
+                return Ok(None);
+            }
+            std::array::from_fn(|at| ClosingLeg {
+                limit_price: limits[at],
+                ..closing[at]
+            })
+        }
+        _ => closing,
+    };
     let mut priced = closing;
     for (leg, terms) in priced.iter_mut().zip(basis.terms) {
         leg.limit_price = priced_limit(

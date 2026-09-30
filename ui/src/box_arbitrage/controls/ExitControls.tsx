@@ -7,6 +7,7 @@ import type { ExitFloor, ExitSettings } from "../../types/api";
 
 const MAX_EXPIRY_SAFETY_MINUTES = 360;
 const MAX_MINIMUM_HOLD_MS = 300_000;
+const MAX_EXIT_DEPTH_COVER = 10;
 
 function seconds(ms: number): string {
   return `${(ms / 1000).toFixed(2)} s`;
@@ -130,6 +131,15 @@ export const ExitControls = memo(function ExitControls() {
           min={0}
           max={MAX_MINIMUM_HOLD_MS}
           onChange={(minimum_hold_ms) => set({ minimum_hold_ms })}
+        />
+        <NumberField
+          label="exit depth cover"
+          hint="A merit exit waits until every closing leg's book at Dhan's quote holds this many times the held quantity within its five levels, and each limit sits at the level that cover reaches, with the floor checked again as if every unit filled there (EXT-7). The operator's value is 2. A drain, a kill or the expiry guard never waits for it. 0 leaves it off."
+          unit="× held"
+          value={exits.exit_depth_cover ?? 0}
+          min={0}
+          max={MAX_EXIT_DEPTH_COVER}
+          onChange={(cover) => set({ exit_depth_cover: cover > 0 ? cover : null })}
         />
         <HoldMetrics />
       </Group>

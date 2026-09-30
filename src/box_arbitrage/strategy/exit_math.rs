@@ -22,6 +22,7 @@ pub(crate) struct ExitPolicy {
     pub(crate) minimum_exit_net: Money,
     pub(crate) exit_slippage: Money,
     pub(crate) floor_basis: FloorBasis,
+    pub(crate) depth_cover: Option<std::num::NonZeroU32>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
