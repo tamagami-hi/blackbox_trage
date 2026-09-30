@@ -1,10 +1,16 @@
 # Partial entry: retry while it qualifies, rewind when it disappears, and a loss fail-safe — plan, 2026-09-28
 
-**Status: decided by the operator on 2026-09-29 (§6a), not built.** The operator's intent, now with
-its decisions. It is built together with hedge-first entries
-([hedge-first-entries-exits-and-open-box-tracking-plan.md](hedge-first-entries-exits-and-open-box-tracking-plan.md) §2; step 3 of [decisions.md](../decisions.md) §20). The behaviour it
-changes is in [partial-entry-and-rewind-as-built.md](../../completed/execution/partial-entry-and-rewind-as-built.md). §6
-lists the decisions the build needs first.
+**Status: built 2026-09-30, step 3** of [decisions.md](../../plans/decisions.md) §20 (ENT-6, in
+force): decision 7, a drain or the close-by rewinds, `db3aaee` (handoff §6bb); decisions 2, 3, 5
+and 6, the loss fail-safe, `6d02930` (§6bc); decision 1, the entry gate and the retry share as the
+retry's floor, with every aborted entry naming its reason, `15254a9` (§6bd); decision 8, a Quote
+pause waited out, `71feb70` (§6bd); decision 4, `retry_attempts` as the outer cap, was already
+built. It was built with hedge-first entries
+([hedge-first-entries-exits-and-open-box-tracking-plan.md](../../plans/next/hedge-first-entries-exits-and-open-box-tracking-plan.md) §2, `dcbe600`).
+The behaviour it changed is in [partial-entry-and-rewind-as-built.md](partial-entry-and-rewind-as-built.md),
+updated for each change. Of the §9 adjustments, the third (a drain rewinds) is decision 7; the
+second, the spread inside the loss, is plan §0a row 82; the first, a retry only on new
+information, was not built, and `retry_attempts` caps the rounds instead.
 
 ## 1. The operator's intent
 

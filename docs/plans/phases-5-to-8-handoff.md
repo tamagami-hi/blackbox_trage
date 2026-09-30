@@ -1251,7 +1251,7 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
   the operator's exit and unwind requests wait behind a batch's quote and margin calls, at most
   9 s, and a full line drops them (the watcher logs "the executioner queue is full"; the console
   says to ask again). Broker updates no longer do (§6aq). Whether these should bypass too is plan
-  §0a row 78.
+  §0a row 78. Since step 3 the loss fail-safe's rewind is one of them (§6bc).
 - **A fill reported after the book ended its order is lost in two shapes:** on an unwind attempt
   already closed, and on an entry order a retry replaced. Each matches no leg, so it only counts as
   an unmatched update, and the book reads less than Dhan holds. A fill after a flat abort, the third
@@ -1269,6 +1269,11 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
   history §5e is why two of the open questions block money rather than plumbing.
 - **A drain has never run with a box open in a real session.** The 15:20 edge, the three alerts
   and the kill drain have only met fixtures.
+- **No partial entry has met step 3** (§6ba to §6bd): hedge-first, the fail-safe, the retry floor
+  and the wait through a Quote pause have met only fixtures. Unknown until a paper and then a live
+  session: how often real partial fills trip the fail-safe on the spread alone (row 82), whether
+  Quote 429s come in runs a retry would wait through (row 83), and what the unwind that follows a
+  trip costs against the loss measured at the touch.
 - **The 20-level depth feed has never met a real socket:** whether it carries options, how often
   it updates (row 57), and whether Dhan closes an empty socket (row 66).
 - **The charge card has never met a live trade** (rows 1, 69). The check is built (CHG-4,

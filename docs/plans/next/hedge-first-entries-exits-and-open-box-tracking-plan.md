@@ -1,12 +1,13 @@
 # Hedge-first entries, exits to the entry's standard, partial exits, and open-box tracking — plan, 2026-09-29
 
-**Status: decided by the operator on 2026-09-29 (§1, §8).** The exit's depth rule (§3.2, item 2)
+**Status: decided by the operator on 2026-09-29 (§1, §8); §2, hedge-first entries, built in step 3
+(`dcbe600`, handoff §6ba), the rest not built** (§3 to §5 are step 5). The exit's depth rule (§3.2, item 2)
 was approved later the same day, with `exit_depth_cover` at 2 (row 52). The build order is now
 the combined one in
 [twenty-level-sockets-metrics-and-trust-plan.md](twenty-level-sockets-metrics-and-trust-plan.md)
 §8. Plan §0a rows 26, 36 and 50 to 55. This builds on:
 - [margin-checks-and-selector-interval-plan.md](margin-checks-and-selector-interval-plan.md);
-- [partial-entry-retry-and-loss-failsafe-plan.md](partial-entry-retry-and-loss-failsafe-plan.md).
+- [partial-entry-retry-and-loss-failsafe-plan.md](../../completed/execution/partial-entry-retry-and-loss-failsafe-plan.md), built in step 3.
 
 Both were decided the same day.
 

@@ -63,7 +63,7 @@ Prepare context the way `README.md` "Preparing context" says, then add the task'
 - D. A manual exit per open trade.
 - E. Newest rows first in the remaining tables.
 
-**Out:** the partial-entry fail-safe (`docs/plans/next/partial-entry-retry-and-loss-failsafe-plan.md`,
+**Out:** the partial-entry fail-safe (`docs/completed/execution/partial-entry-retry-and-loss-failsafe-plan.md`, then in `plans/next/`,
 still undecided), any change to entry or exit maths, the Dhan quote stage, profiles or switches.
 
 ## 3. A. The live opportunity table

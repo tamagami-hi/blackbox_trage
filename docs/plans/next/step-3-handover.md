@@ -13,7 +13,7 @@ move it to `docs/completed/`, once step 3 is closed.
 2. **This file, whole.**
 3. `git log -15` with bodies. Step 3's first commit is the hedge-first core (§2).
 4. `docs/plans/next/hedge-first-entries-exits-and-open-box-tracking-plan.md` §2, and
-   `docs/plans/next/partial-entry-retry-and-loss-failsafe-plan.md` whole (§2 terms, §3 order,
+   `docs/completed/execution/partial-entry-retry-and-loss-failsafe-plan.md` whole (moved there once built) (§2 terms, §3 order,
    §5 where it lives, §6a the operator's answers, §7 edge cases, §8 proofs).
 5. `docs/completed/execution/partial-entry-and-rewind-as-built.md`, the behaviour being changed.
 6. Handoff `docs/plans/phases-5-to-8-handoff.md`: §6ar (the late fill), §6as (drains at limits),
@@ -42,6 +42,9 @@ item 6. Its docs section is §6ba (§5 below).
 | **planning agent** | **P1:** buy-first and the leg gap now govern exits and unwinds only; Trade Controls says so, and entries are hedge-first. **P2, drains (decision 7):** on a drain or the close-by, a partial entry rewinds instead of retrying. **P3, a restart mid-retry (plan §7):** the round count is rebuilt from the journal's `rN` correlation tags, so `retry_attempts` still caps it. **The review** of every step-3 commit, and **the pre-deploy audit** at the final commit. | `executioner/retry.rs`, `executioner/mod.rs` (open), `control/` and the console's execution controls |
 
 If a task needs a file the other holds, finish what does not need it first, or ask the operator.
+
+**Built by the build agent, 2026-09-30:** F1 `6d02930` (handoff §6bc); F2 `15254a9` and F3
+`71feb70` (§6bd). Plan §0a rows 82 and 83 are theirs.
 
 ## 4. How work lands (the operator, 2026-09-30)
 

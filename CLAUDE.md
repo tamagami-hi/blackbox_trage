@@ -94,15 +94,25 @@ add the row for the task:
     entry stop and Dhan's square-off at 15:25 (CLK-3 to CLK-5, `b79a892`), **one 8-row table**
     (CON-11, `87ac8f6`), **parsed postbacks** (CON-12, `5bef85e`), **the charge check** against
     Dhan's Trade History (CHG-4, `3ab1d1d`), and from its audit **postbacks as evidence only**
-    (UPD-6, `dcaf298`) and no disconnect counted for a feed that never opened (`7517a17`).
+    (UPD-6, `dcaf298`) and no disconnect counted for a feed that never opened (`7517a17`);
+  - **hedge-first entries** (ENT-2, `dcbe600`): no sell before both buys fill; **the partial-entry
+    fail-safe** (ENT-6): a partial entry rewound at once when unwinding its fills would lose more
+    than its expected net (`6d02930`), retried only while it clears its entry gate and the retry
+    share (`15254a9`), waiting out a Quote pause (`71feb70`), and rewound on a drain or the close-by
+    (`db3aaee`) or after a restart (ENT-9, `11b0f8f`); every aborted entry names its reason.
 - **Step 1 is built** (handoff §6ah to §6an).
 - **Step 2 is built** (2026-09-30, handoff §6ao to §6az), **review pending** by the operator and
   the planning agent, whose running record is `docs/reports/2026-09-30/pre-deploy-audit.md`. It was
   split with the planning agent (`docs/plans/next/step-2-resume.md` §9): the build agent built items
   0, 0b, 1, 2 and 6 (§6ao to §6ar, §6av); the planning agent, which wrote code for these items only,
-  built 3, 4, 5, 7, 8 and 9 (§6as to §6au, §6aw to §6ay) and its audit fixes (§6az). **The
-  candidate is cut next** (AUD-1, D1). **What only the operator can do:** run `--depth-probe` to
-  answer rows 58 and 66 (sockets plan §7.1), and set the entry stop and close-by (15:10, 15:20).
+  built 3, 4, 5, 7, 8 and 9 (§6as to §6au, §6aw to §6ay) and its audit fixes (§6az).
+- **Step 3 is built** (2026-09-30, handoff §6ba to §6bd), **review pending** by the operator and the
+  planning agent, split in `docs/plans/next/step-3-handover.md`: the planning agent built hedge-first
+  entries, P1 to P3 and ENT-9 (§6ba, §6bb); the build agent built F1 to F3, the fail-safe, the retry
+  floor with named rewinds and the wait through a Quote pause (§6bc, §6bd). **The candidate is cut
+  after step 3** (AUD-1, D1 as answered again on 2026-09-30), from a clean `main`. **What only the
+  operator can do:** run `--depth-probe` to answer rows 58 and 66 (sockets plan §7.1), and set the
+  entry stop and close-by (15:10, 15:20).
 - **Decided, not built** (decisions.md, with the plans in `docs/plans/next/`):
   - exits to the entry's standard and the exit's own depth rule (cover 2);
   - Margin Sense's 16 of 20 calls and the selector's minimum;
@@ -115,7 +125,7 @@ add the row for the task:
     no universe:** 218 chains at ±5 with spots come to 5,014 instruments, 14 over one connection. The
     operator leaves it down until the candidate; the fix, FEED-16 and FEED-17, is built on `main`
     (handoff §6ap). Nothing since is deployed, and the operator deploys nothing more until the
-    pre-deploy audit (AUD-1). The candidate is cut after build step 2
+    pre-deploy audit (AUD-1). The candidate is cut after build step 3
     (`docs/plans/next/pre-deploy-audit-plan.md`).
   - **`algo_engine` was resized on 2026-09-30:** 4 cores, 15 GiB of memory and 61 GiB of disk, from
     2 cores, 1 GiB and 20 GiB. The login sidecar's `mem_limit: 512m` stays, as a guard against a
@@ -216,6 +226,10 @@ add the row for the task:
   - All or none: a stranded residual is unwound without asking.
   - A leg with no broker update is governed by two shares of its expected net (poll, then
     rewind), never by a timer. Read history §5d before touching any of this.
+  - A partial entry is rewound at once when unwinding its fills at the touch would lose more than
+    its expected net (the fail-safe, every pass, and at Dhan's quote before a retry); it is retried
+    only while it clears its entry gate and the retry share, and a retry held by a Quote pause
+    waits the pause out. The Aborted record names why (`execution/rewind.rs`).
 - **Margin:**
   - every Dhan REST call goes through one pacer (`dhan/pacing.rs`, its windows and per-category
     meters in `dhan/meters.rs`, four categories). A background ticket passes both its own share and
