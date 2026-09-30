@@ -36,8 +36,6 @@ pub(super) fn profile() -> Result<Profile> {
             "order_stream_tail_ms": 30_000,
             "retry_percent": 90,
             "retry_attempts": 1,
-            "buy_first_dispatch": true,
-            "leg_gap_ms": 0,
             "order_type": "limit",
             "aggressive_limit_ticks": 0,
             "validity": "day",

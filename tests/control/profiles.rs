@@ -212,12 +212,15 @@ fn a_margin_refresh_longer_than_a_session_is_refused() {
 }
 
 #[test]
-fn a_leg_gap_past_twenty_milliseconds_and_an_aggressive_limit_without_ticks_are_refused() {
-    let mut profile = sane();
-    profile.execution.leg_gap_ms = MAX_LEG_GAP_MS;
-    assert_eq!(validate(&profile), Ok(()));
-    profile.execution.leg_gap_ms = MAX_LEG_GAP_MS + 1;
-    assert_eq!(validate(&profile), Err(Invalid::LegGapOutOfRange));
+fn an_aggressive_limit_without_ticks_is_refused_and_the_removed_dispatch_settings_still_load() {
+    let mut saved = serde_json::to_value(sane()).expect("the fixture serialises");
+    let execution = saved["execution"]
+        .as_object_mut()
+        .expect("execution is an object");
+    execution.insert("buy_first_dispatch".to_owned(), serde_json::json!(false));
+    execution.insert("leg_gap_ms".to_owned(), serde_json::json!(20));
+    let read: Profile = serde_json::from_value(saved).expect("a profile saved before ENT-10 loads");
+    assert_eq!(validate(&read), Ok(()));
 
     let mut profile = sane();
     profile.execution.order_type = OrderType::AggressiveLimit;

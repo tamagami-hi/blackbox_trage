@@ -6,9 +6,8 @@ async fn a_paper_entry_journals_both_buys_filled_before_either_sell_goes() {
     use crate::common::depth::Side;
 
     let mut bench = bench().await;
-    let mut order = crate::box_arbitrage::execution::walkthrough::order(&entry_book())
+    let order = crate::box_arbitrage::execution::walkthrough::order(&entry_book())
         .expect("the fixture prices");
-    order.execution.buy_first_dispatch = false;
     bench
         .executioner
         .accept(Command::Enter(Box::new(order)))

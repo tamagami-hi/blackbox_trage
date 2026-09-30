@@ -77,8 +77,6 @@ export function starterProfile(tariffs: Tariffs): SavedProfile {
       order_stream_tail_ms: null,
       retry_percent: null,
       retry_attempts: null,
-      buy_first_dispatch: true,
-      leg_gap_ms: 0,
       order_type: "limit",
       aggressive_limit_ticks: 0,
       validity: "day",

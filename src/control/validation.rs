@@ -1,11 +1,11 @@
 use super::profiles::{
     DHAN_INTRADAY_SQUARE_OFF_MINUTE, MAX_AGGRESSIVE_LIMIT_TICKS, MAX_BROKERAGE_PAISE,
-    MAX_DEPTH_PAD_PERCENT, MAX_HEARTBEAT_MS, MAX_LEG_GAP_MS, MAX_LOT_MULTIPLIER,
-    MAX_MARGIN_PAD_PERCENT, MAX_MARGIN_REFRESH_SECONDS, MAX_MIN_DAYS_TO_EXPIRY,
-    MAX_MINIMUM_HOLD_MS, MAX_NAME_BYTES, MAX_NEAR_LINGER_MS, MAX_NEAR_PERCENT,
-    MAX_ORDER_STREAM_TAIL_MS, MAX_RETRY_ATTEMPTS, MAX_SELECTOR_REFRESH_MS, MAX_SHARE_PERCENT,
-    MIN_ENTRY_STOP_LEAD_MINUTES, MIN_HEARTBEAT_MS, MIN_MARGIN_PAD_PERCENT,
-    MIN_ORDER_STREAM_TAIL_MS, MIN_SELECTOR_REFRESH_MS, OrderType, ProductKind, Profile,
+    MAX_DEPTH_PAD_PERCENT, MAX_HEARTBEAT_MS, MAX_LOT_MULTIPLIER, MAX_MARGIN_PAD_PERCENT,
+    MAX_MARGIN_REFRESH_SECONDS, MAX_MIN_DAYS_TO_EXPIRY, MAX_MINIMUM_HOLD_MS, MAX_NAME_BYTES,
+    MAX_NEAR_LINGER_MS, MAX_NEAR_PERCENT, MAX_ORDER_STREAM_TAIL_MS, MAX_RETRY_ATTEMPTS,
+    MAX_SELECTOR_REFRESH_MS, MAX_SHARE_PERCENT, MIN_ENTRY_STOP_LEAD_MINUTES, MIN_HEARTBEAT_MS,
+    MIN_MARGIN_PAD_PERCENT, MIN_ORDER_STREAM_TAIL_MS, MIN_SELECTOR_REFRESH_MS, OrderType,
+    ProductKind, Profile,
 };
 use crate::common::fees::MAX_MICRO_PERCENT;
 use crate::market::session;
@@ -44,7 +44,6 @@ pub(crate) enum Invalid {
     MarginRefreshOutOfRange,
     MarginPadUnset,
     MarginPadOutOfRange,
-    LegGapOutOfRange,
     AggressiveTicksOutOfRange,
     MinDaysToExpiryOutOfRange,
     SelectorRefreshUnset,
@@ -148,9 +147,6 @@ impl Invalid {
             ),
             Self::MinimumHoldOutOfRange => {
                 format!("minimum_hold_ms must be between 0 and {MAX_MINIMUM_HOLD_MS} milliseconds")
-            }
-            Self::LegGapOutOfRange => {
-                format!("leg_gap_ms must be between 0 and {MAX_LEG_GAP_MS}")
             }
             Self::AggressiveTicksOutOfRange => format!(
                 "aggressive_limit_ticks must be between 1 and {MAX_AGGRESSIVE_LIMIT_TICKS} for an \
@@ -315,9 +311,6 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
     }
     if execution.order_type == OrderType::Market {
         return Err(Invalid::MarketEntryRefused);
-    }
-    if execution.leg_gap_ms > MAX_LEG_GAP_MS {
-        return Err(Invalid::LegGapOutOfRange);
     }
     if execution.order_type == OrderType::AggressiveLimit
         && !(1..=MAX_AGGRESSIVE_LIMIT_TICKS).contains(&execution.aggressive_limit_ticks)

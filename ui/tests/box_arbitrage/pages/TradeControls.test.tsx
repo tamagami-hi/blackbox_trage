@@ -52,8 +52,6 @@ const PROFILE: SavedProfile = {
     order_stream_tail_ms: 30_000,
     retry_percent: 90,
     retry_attempts: 1,
-    buy_first_dispatch: true,
-    leg_gap_ms: 0,
     order_type: "limit",
     aggressive_limit_ticks: 0,
     validity: "day",
@@ -351,7 +349,9 @@ describe("the trade controls page", () => {
     await openPage();
 
     expect(screen.queryByLabelText("aggressive allowance")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("buy to sell gap, little effect since hedge-first")).toHaveValue("0");
+    expect(
+      screen.queryByLabelText("buy to sell gap, little effect since hedge-first"),
+    ).not.toBeInTheDocument();
 
     await act(async () => {
       screen.getByLabelText("order type AGGRESSIVE LIMIT").click();

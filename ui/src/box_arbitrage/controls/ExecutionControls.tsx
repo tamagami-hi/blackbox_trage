@@ -12,7 +12,6 @@ import type {
 } from "../../types/api";
 
 const MAX_SHARE_PERCENT = 100;
-const MAX_LEG_GAP_MS = 20;
 const MIN_ORDER_STREAM_TAIL_MS = 1_000;
 const MAX_ORDER_STREAM_TAIL_MS = 900_000;
 const MAX_RETRY_ATTEMPTS = 10;
@@ -180,21 +179,6 @@ export const ExecutionControls = memo(function ExecutionControls() {
       </Group>
 
       <Group label="Order">
-        <Toggle
-          label="buy first, little effect since hedge-first"
-          hint="Every entry, exit and unwind is hedge-first now (ENT-2, EXT-6): its buys go first and its sells only once every buy has filled, so a partly entered, exited or unwound box never holds a naked short. This only orders the legs sent together, such as the two buys. It is kept until housekeeping (step 8) removes it."
-          value={execution.buy_first_dispatch}
-          onChange={(buy_first_dispatch) => set({ buy_first_dispatch })}
-        />
-        <NumberField
-          label="buy to sell gap, little effect since hedge-first"
-          hint="Every entry, exit and unwind now sends its sells only once its buys have filled (ENT-2, EXT-6), so live never pauses on this. In paper, whose buys fill in the same pass, it still delays the sells without changing a fill. It is kept until housekeeping (step 8) removes it."
-          unit="ms"
-          value={execution.leg_gap_ms ?? 0}
-          min={0}
-          max={MAX_LEG_GAP_MS}
-          onChange={(leg_gap_ms) => set({ leg_gap_ms })}
-        />
         <Choice<OrderType>
           label="order type"
           hint="Every limit here is marketable: it is priced at the worst depth level the quantity needs, so a buy crosses to the ask and a sell to the bid. An aggressive limit adds a few ticks of room past that, trading a little edge for a better chance of filling if the book moves before the order arrives. Every order is a limit, a drain included (ORD-1): a drain is priced on Dhan's quote and goes one tick deeper on each attempt."

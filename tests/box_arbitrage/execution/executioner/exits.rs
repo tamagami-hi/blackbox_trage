@@ -16,8 +16,7 @@ fn journal_of(bench: &Bench) -> Vec<crate::box_arbitrage::execution::records::Re
 #[tokio::test]
 async fn a_paper_exit_journals_both_buy_backs_filled_before_either_sell_goes() {
     let mut bench = bench().await;
-    let mut entered = order(&entry_book()).expect("the fixture prices");
-    entered.execution.buy_first_dispatch = false;
+    let entered = order(&entry_book()).expect("the fixture prices");
     bench
         .executioner
         .accept(Command::Enter(Box::new(entered)))
@@ -155,7 +154,6 @@ async fn a_live_unwind_buys_a_short_back_before_it_sells_a_long() {
 async fn a_paper_unwind_buys_its_shorts_back_before_it_sells_and_ends_flat() {
     let mut bench = bench().await;
     let mut placed = order(&entry_book()).expect("the fixture prices");
-    placed.execution.buy_first_dispatch = false;
     let thin = thin_book();
     placed.proposal.legs = std::array::from_fn(|at| {
         let mut leg = placed.proposal.legs[at];

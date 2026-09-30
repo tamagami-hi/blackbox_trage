@@ -14,7 +14,6 @@ pub(crate) const MIN_MARGIN_PAD_PERCENT: u32 = 100;
 pub(crate) const MAX_MARGIN_PAD_PERCENT: u32 = 500;
 pub(crate) const MAX_BROKERAGE_PAISE: i64 = 1_000_000;
 pub(crate) const MAX_MARGIN_REFRESH_SECONDS: u32 = 22_500;
-pub(crate) const MAX_LEG_GAP_MS: u64 = 20;
 pub(crate) const MAX_AGGRESSIVE_LIMIT_TICKS: u32 = 100;
 pub(crate) const DECIDED_MIN_DAYS_TO_EXPIRY: u32 = 1;
 pub(crate) const MIN_SELECTOR_REFRESH_MS: u64 = 10;
@@ -183,9 +182,6 @@ pub(crate) struct ExecutionSettings {
     pub(crate) retry_percent: Option<u32>,
     #[serde(default)]
     pub(crate) retry_attempts: Option<u32>,
-    pub(crate) buy_first_dispatch: bool,
-    #[serde(default)]
-    pub(crate) leg_gap_ms: u64,
     pub(crate) order_type: OrderType,
     #[serde(default)]
     pub(crate) aggressive_limit_ticks: u32,

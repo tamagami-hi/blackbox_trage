@@ -52,8 +52,6 @@ pub(crate) fn sane() -> Profile {
             order_stream_tail_ms: Some(30_000),
             retry_percent: Some(90),
             retry_attempts: Some(0),
-            buy_first_dispatch: true,
-            leg_gap_ms: 0,
             order_type: OrderType::Limit,
             aggressive_limit_ticks: 0,
             validity: Validity::Day,
