@@ -145,6 +145,8 @@ pub(crate) struct WatcherSettings {
     pub(crate) twenty_level_confirmation: bool,
     #[serde(default)]
     pub(crate) twenty_level_decides: bool,
+    #[serde(default)]
+    pub(crate) twenty_level_exits: bool,
 }
 
 const fn operator_depth_pad_percent() -> u32 {

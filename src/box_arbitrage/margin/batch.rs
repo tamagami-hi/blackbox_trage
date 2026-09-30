@@ -192,10 +192,7 @@ fn confirm_one(
         },
         Command::Unwind(order) => match quoted {
             Quoted::Depths(read) => {
-                let deeper = agreement::deeper(&read, ids, held);
-                Staged::Ready(Command::Unwind(Box::new(confirm_unwind(
-                    *order, &read, &deeper,
-                ))))
+                Staged::Ready(Command::Unwind(Box::new(confirm_unwind(*order, &read))))
             }
             unread => {
                 if let Some((detail, until_ms)) = unread.unread() {
@@ -212,7 +209,7 @@ fn confirm_one(
             let confirmed = match quoted.unread() {
                 None => match quoted {
                     Quoted::Depths(read) => {
-                        let deeper = agreement::deeper(&read, ids, held);
+                        let deeper = agreement::freshest(ids, held);
                         super::confirm::confirm_exit(*order, &read, &deeper)
                     }
                     _ => Err(refused_exit(&order, None, "Dhan's quote could not be read")),

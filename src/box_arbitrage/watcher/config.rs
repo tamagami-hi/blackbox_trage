@@ -100,6 +100,7 @@ impl WatcherConfig {
                     ExitFloor::Net => FloorBasis::Net,
                 },
                 depth_cover: exits.exit_depth_cover,
+                twenty_level_walk: watcher.twenty_level_exits,
             },
             long_enabled: watcher.long_boxes,
             short_enabled: watcher.short_boxes,

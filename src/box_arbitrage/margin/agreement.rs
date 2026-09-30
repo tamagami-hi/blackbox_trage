@@ -82,18 +82,8 @@ fn five_agree(depth: &Depth, book: &DeepQuote) -> bool {
     })
 }
 
-pub(crate) fn deeper(
-    quoted: &[Depth; BOX_LEGS],
-    ids: [i32; BOX_LEGS],
-    (at_send, at_answer): (&Held, &Held),
-) -> Deeper {
-    std::array::from_fn(|at| {
-        [at_answer.get(&ids[at]), at_send.get(&ids[at])]
-            .into_iter()
-            .flatten()
-            .find(|book| five_agree(&quoted[at], book))
-            .copied()
-    })
+pub(crate) fn freshest(ids: [i32; BOX_LEGS], (at_send, at_answer): (&Held, &Held)) -> Deeper {
+    std::array::from_fn(|at| at_answer.get(&ids[at]).or(at_send.get(&ids[at])).copied())
 }
 
 pub(crate) fn contracts(books: &Books, at_send: &Held, at_answer: &Held, at_ms: i64) -> Agreement {

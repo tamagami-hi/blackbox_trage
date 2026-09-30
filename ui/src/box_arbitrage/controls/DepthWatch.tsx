@@ -113,6 +113,17 @@ export function DepthWatchGroup({
         }
       />
       <DepthQuoteMetric />
+      <Toggle
+        label="20-level exit walk"
+        hint="On, an exit's depth cover and its limits are walked on each leg's live 20-level book, all twenty levels on their own, never matched against Dhan's quote, while Dhan's quote must still hold the exit at the held quantity before it goes. A leg with no live 20-level book stays on Dhan's five. Off, every exit walk stays within Dhan's five quoted levels. Unwinds stay within Dhan's five either way. For after a live session shows which book the fills agree with."
+        value={watcher.twenty_level_exits ?? false}
+        onChange={(twenty_level_exits) => setWatcher({ twenty_level_exits })}
+        reason={
+          watcher.twenty_level_exits
+            ? "exit limits come from the 20-level book"
+            : "exit limits come from Dhan's five quoted levels"
+        }
+      />
       <NumberField
         label="near share"
         hint="A box whose expected net reaches this share of its entry gate, without clearing it, is shown as near in the opportunity table and its legs are put on the 20-level feed ahead of time. 0 leaves only open and qualifying boxes on the feed."

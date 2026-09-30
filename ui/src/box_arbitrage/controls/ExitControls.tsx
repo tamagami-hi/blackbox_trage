@@ -134,7 +134,7 @@ export const ExitControls = memo(function ExitControls() {
         />
         <NumberField
           label="exit depth cover"
-          hint="A merit exit waits until every closing leg's book at Dhan's quote holds this many times the held quantity, within its five levels or on the 20-level book past them while that book's first five levels agree with the quote, and each limit sits at the level that cover reaches, with the floor checked again as if every unit filled there (EXT-7). The operator's value is 2; any whole number is taken, to test against the market. A drain, a kill or the expiry guard never waits for it. 0 leaves it off."
+          hint="A merit exit waits until every closing leg's book at Dhan's quote holds this many times the held quantity, within its five levels, or on the 20-level book's twenty with the 20-level exit walk on, and each limit sits at the level that cover reaches, with the floor checked again as if every unit filled there (EXT-7). The operator's value is 2; any whole number is taken, to test against the market. A drain, a kill or the expiry guard never waits for it. 0 leaves it off."
           unit="× held"
           value={exits.exit_depth_cover ?? 0}
           min={0}

@@ -203,6 +203,7 @@ pub(crate) fn config(band: ScanBand, quantity_aware: bool, gate_rupees: i64) -> 
             exit_slippage: Money::from_rupees(250),
             floor_basis: FloorBasis::RealisableNet,
             depth_cover: None,
+            twenty_level_walk: false,
         },
         long_enabled: true,
         short_enabled: true,

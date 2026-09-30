@@ -63,6 +63,7 @@ export function starterProfile(tariffs: Tariffs): SavedProfile {
       near_linger_ms: null,
       twenty_level_confirmation: false,
       twenty_level_decides: false,
+      twenty_level_exits: false,
     },
     execution: {
       box_versus_broker_delta: false,

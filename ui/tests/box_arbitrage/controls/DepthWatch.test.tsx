@@ -33,6 +33,7 @@ function watcher(change: Partial<WatcherSettings> = {}): WatcherSettings {
     near_linger_ms: 5_000,
     twenty_level_confirmation: false,
     twenty_level_decides: false,
+    twenty_level_exits: false,
     ...change,
   };
 }
@@ -209,5 +210,18 @@ describe("the 20-level book decides (EVAL-9 step 2)", () => {
     expect(decides.compareDocumentPosition(line) & follows).toBe(follows);
     expect(line.compareDocumentPosition(near) & follows).toBe(follows);
     expect(lineIn("depth quote agreement metric")).toContain("no quote call");
+  });
+});
+
+describe("the 20-level exit walk", () => {
+  it("loads off and turns on without 20-level confirmation, which gates entries only", async () => {
+    const setWatcher = vi.fn();
+    render(<DepthWatchGroup watcher={watcher()} setWatcher={setWatcher} />);
+    const toggle = screen.getByLabelText("20-level exit walk off") as HTMLButtonElement;
+    expect(toggle.disabled).toBe(false);
+
+    await userEvent.click(toggle);
+
+    expect(setWatcher).toHaveBeenLastCalledWith({ twenty_level_exits: true });
   });
 });

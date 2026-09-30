@@ -7,9 +7,9 @@ use crate::box_arbitrage::execution::orders::{
 };
 use crate::box_arbitrage::execution::plan::priced_limit;
 use crate::box_arbitrage::strategy::box_math::{
-    BOX_LEGS, Forced, evaluate_exit, expected_net, net_debit, signed_payoff,
+    BOX_LEGS, Forced, LegQuote, evaluate_exit, expected_net, net_debit, plan_exit, signed_payoff,
 };
-use crate::box_arbitrage::strategy::exit_math::{ClosingLeg, DeepLeg, plan_exit_deep};
+use crate::box_arbitrage::strategy::exit_math::{ClosingLeg, DeepLeg};
 use crate::common::depth::{Side, SideSummary, padded, touch, walk, walk_resting};
 use crate::common::fees::LegCharges;
 use crate::common::money::{Money, Quantity, format_rupees};
@@ -129,7 +129,12 @@ pub(crate) fn confirm_exit(
     quoted: &[Depth; BOX_LEGS],
     deeper: &Deeper,
 ) -> Result<ExitOrder, Box<QuoteRefusal>> {
-    let ladders = ladders(quoted, deeper, &order.basis.terms);
+    let walked = if order.basis.policy.twenty_level_walk {
+        deeper
+    } else {
+        &[None; BOX_LEGS]
+    };
+    let ladders = ladders(quoted, walked, &order.basis.terms);
     match reprice_exit(&order, quoted, &ladders) {
         Ok(Some(repriced)) => Ok(repriced),
         Ok(None) => Err(refused_exit(
@@ -203,36 +208,19 @@ fn reprice_exit(
     ladders: &[DeepLeg; BOX_LEGS],
 ) -> Result<Option<ExitOrder>, String> {
     let basis = &order.basis;
-    let closing = plan_exit_deep(&basis.position, ladders, &order.card)
+    let legs: [LegQuote; BOX_LEGS] = std::array::from_fn(|at| LegQuote {
+        depth: quoted[at],
+        terms: basis.terms[at],
+    });
+    let closing = plan_exit(&basis.position, &legs, &order.card)
         .map_err(|reason| format!("Dhan's book cannot close it: {}", reason.label()))?;
     let economics = evaluate_exit(&basis.position, &closing, &basis.policy, basis.forced)
         .map_err(|reason| format!("its exit at Dhan's quote is unpriced: {}", reason.label()))?;
     if economics.reason.is_none() {
         return Ok(None);
     }
-    let closing = match (basis.forced, basis.policy.depth_cover) {
-        (Forced::No, Some(cover)) => {
-            let quantity = basis.position.quantity;
-            let limits = covered_limits(ladders, &closing, quantity, cover).ok_or_else(|| {
-                format!(
-                    "a leg's book at Dhan's quote does not hold {cover} times the {} held within \
-                     the levels it may walk, five or the 20-level book's twenty where its first \
-                     five agree with the quote, so the merit exit waits for depth (EXT-7)",
-                    quantity.units()
-                )
-            })?;
-            let worst = at_limits(&closing, limits, quantity, &order.card).ok_or(OVERFLOW)?;
-            let rechecked = evaluate_exit(&basis.position, &worst, &basis.policy, basis.forced)
-                .map_err(|reason| format!("its covered exit is unpriced: {}", reason.label()))?;
-            if rechecked.reason.is_none() {
-                return Ok(None);
-            }
-            std::array::from_fn(|at| ClosingLeg {
-                limit_price: limits[at],
-                ..closing[at]
-            })
-        }
-        _ => closing,
+    let Some(closing) = limited(order, closing, ladders)? else {
+        return Ok(None);
     };
     let mut priced = closing;
     for (leg, terms) in priced.iter_mut().zip(basis.terms) {
@@ -254,6 +242,43 @@ fn reprice_exit(
         realisable_net: economics.realisable_net,
         ..order.clone()
     }))
+}
+
+fn limited(
+    order: &ExitOrder,
+    closing: [ClosingLeg; BOX_LEGS],
+    ladders: &[DeepLeg; BOX_LEGS],
+) -> Result<Option<[ClosingLeg; BOX_LEGS]>, String> {
+    let basis = &order.basis;
+    let quantity = basis.position.quantity;
+    let limits = match (basis.forced, basis.policy.depth_cover) {
+        (Forced::No, Some(cover)) => covered_limits(ladders, &closing, quantity, cover)
+            .ok_or_else(|| {
+                format!(
+                    "a leg's book does not hold {cover} times the {} held within Dhan's five \
+                     quoted levels, or the 20-level book's twenty with the 20-level exit walk on, \
+                     so the merit exit waits for depth (EXT-7)",
+                    quantity.units()
+                )
+            })?,
+        _ if basis.policy.twenty_level_walk => std::array::from_fn(|at| {
+            walked_limit(&ladders[at], closing[at].side, quantity)
+                .unwrap_or(closing[at].limit_price)
+        }),
+        _ => return Ok(Some(closing)),
+    };
+    if basis.forced == Forced::No {
+        let worst = at_limits(&closing, limits, quantity, &order.card).ok_or(OVERFLOW)?;
+        let rechecked = evaluate_exit(&basis.position, &worst, &basis.policy, basis.forced)
+            .map_err(|reason| format!("its exit at its limits is unpriced: {}", reason.label()))?;
+        if rechecked.reason.is_none() {
+            return Ok(None);
+        }
+    }
+    Ok(Some(std::array::from_fn(|at| ClosingLeg {
+        limit_price: limits[at],
+        ..closing[at]
+    })))
 }
 
 fn reprice(order: &EntryOrder, quoted: &[Depth; BOX_LEGS]) -> Result<Repriced, String> {
@@ -326,14 +351,10 @@ fn summary_of(
     }
 }
 
-pub(crate) fn confirm_unwind(
-    order: UnwindOrder,
-    quoted: &[Depth; BOX_LEGS],
-    deeper: &Deeper,
-) -> UnwindOrder {
+pub(crate) fn confirm_unwind(order: UnwindOrder, quoted: &[Depth; BOX_LEGS]) -> UnwindOrder {
     let legs: [UnwindLeg; BOX_LEGS] = std::array::from_fn(|at| {
         let leg = order.legs[at];
-        let levels = ladder(&quoted[at], deeper[at].as_ref(), leg.side);
+        let levels = ladder(&quoted[at], None, leg.side);
         unwind_leg_at(leg, &quoted[at], &levels)
     });
     let reference_credit = net_debit(legs.iter().map(|leg| (leg.side, leg.reference_turnover)))

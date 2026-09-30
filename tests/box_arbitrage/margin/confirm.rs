@@ -4,10 +4,8 @@ use super::*;
 use crate::box_arbitrage::execution::synthetic::entry_book;
 use crate::box_arbitrage::execution::walkthrough::order;
 use crate::box_arbitrage::strategy::box_math::Role;
-use crate::box_arbitrage::strategy::box_math::plan_exit;
 use crate::common::money::{PRICE_UNITS_PER_RUPEE, Price};
 use crate::dhan::depth_packets::DeepLevels;
-use crate::dhan::feed_packets::DEPTH_LEVELS;
 use crate::market_data::deep::DeepQuote;
 
 const RUPEE: i64 = PRICE_UNITS_PER_RUPEE as i64;
@@ -158,7 +156,7 @@ fn an_unwind_sells_at_dhans_bid_rather_than_the_feeds() {
     let books = feed_books();
     let order = unwinding(selling(80, 106));
 
-    let repriced = confirm_unwind(order, &books, &WITHIN_FIVE);
+    let repriced = confirm_unwind(order, &books);
 
     assert_eq!(
         repriced.legs[UPPER_CALL].limit.map(Price::units),
@@ -171,7 +169,7 @@ fn an_unwind_sells_at_dhans_bid_rather_than_the_feeds() {
 #[test]
 fn an_unwind_larger_than_dhans_book_crosses_to_its_deepest_bid() {
     let books = feed_books();
-    let repriced = confirm_unwind(unwinding(selling(1_000, 106)), &books, &WITHIN_FIVE);
+    let repriced = confirm_unwind(unwinding(selling(1_000, 106)), &books);
     assert_eq!(
         repriced.legs[UPPER_CALL].limit.map(Price::units),
         Some(99 * RUPEE)
@@ -182,7 +180,7 @@ fn an_unwind_larger_than_dhans_book_crosses_to_its_deepest_bid() {
 fn an_unwind_with_no_bid_at_dhan_keeps_the_feeds_price() {
     let mut books = feed_books();
     books[UPPER_CALL] = Depth::default();
-    let repriced = confirm_unwind(unwinding(selling(50, 106)), &books, &WITHIN_FIVE);
+    let repriced = confirm_unwind(unwinding(selling(50, 106)), &books);
     assert_eq!(
         repriced.legs[UPPER_CALL].limit.map(Price::units),
         Some(106 * RUPEE)
@@ -426,104 +424,82 @@ fn a_forced_exit_never_waits_for_its_cover_and_keeps_the_held_quantitys_limits()
     }
 }
 
-fn extended(five: [DepthSide; DEPTH_LEVELS], step_units: i64) -> DeepLevels {
-    let last = five
-        .iter()
-        .rev()
-        .find(|level| level.is_available())
-        .and_then(|level| level.price_units)
-        .expect("the quote shows the side");
-    std::array::from_fn(|level| match level.checked_sub(DEPTH_LEVELS) {
-        None => five[level],
-        Some(past) => DepthSide {
-            price_units: Some(last + step_units * (past as i64 + 1)),
+fn own_book(depth: &Depth, step_units: i64) -> DeepQuote {
+    let touch = |side: Side| touch_price(depth, side).expect("the quote shows the side");
+    let rungs = |from: i64, step: i64| -> DeepLevels {
+        std::array::from_fn(|level| DepthSide {
+            price_units: Some(from + step * level as i64),
             quantity: 60,
             orders: 1,
-        },
-    })
-}
-
-fn twenty_levels(depth: &Depth, step_units: i64) -> DeepQuote {
+        })
+    };
     DeepQuote {
         at: 0,
         security_id: 0,
-        bids: extended(depth.map(|level| level.bid), -step_units),
-        asks: extended(depth.map(|level| level.ask), step_units),
+        bids: rungs(touch(Side::Sell), -step_units),
+        asks: rungs(touch(Side::Buy), step_units),
         live: true,
         revision: 1,
         age_us: Some(0),
     }
 }
 
-fn agreeing(books: &[Depth; BOX_LEGS], step_units: i64) -> super::super::cover::Deeper {
-    std::array::from_fn(|at| Some(twenty_levels(&books[at], step_units)))
+fn own_books(books: &[Depth; BOX_LEGS], step_units: i64) -> super::super::cover::Deeper {
+    std::array::from_fn(|at| Some(own_book(&books[at], step_units)))
+}
+
+fn walking(mut order: ExitOrder) -> ExitOrder {
+    order.basis.policy.twenty_level_walk = true;
+    order
 }
 
 #[test]
-fn a_covered_merit_exit_walks_past_five_levels_on_an_agreeing_twenty_level_book() {
+fn with_the_twenty_level_exit_walk_on_the_cover_and_limits_come_from_the_twenty_level_book() {
     let feed = crate::box_arbitrage::execution::synthetic::closing_book();
     let books: [Depth; BOX_LEGS] = std::array::from_fn(|at| feed[at].depth);
-    let deeper = agreeing(&books, RUPEE / 20);
-    let signalled = covered_exit(Forced::No);
+    let deeper = own_books(&books, RUPEE / 20);
     let covered = crate::common::money::Quantity::from_units(200).expect("200");
 
+    let refusal = confirm_exit(covered_exit(Forced::No), &books, &deeper)
+        .expect_err("with the walk off, Dhan's five levels decide and cannot hold 200");
+    assert!(refusal.detail.contains("EXT-7"), "{}", refusal.detail);
+
+    let signalled = walking(covered_exit(Forced::No));
     let confirmed = confirm_exit(signalled.clone(), &books, &deeper)
-        .expect("the twenty levels hold twice the 100 held where the five do not");
+        .expect("the 20-level book holds twice the 100 held");
 
     for (at, leg) in confirmed.closing.iter().enumerate() {
         let tick = signalled.basis.terms[at].tick_size_units;
         assert!(walk(&books[at], leg.side, covered).is_none(), "leg {at}");
-        let levels = ladder(&books[at], deeper[at].as_ref(), leg.side);
+        let own = ladder(&books[at], deeper[at].as_ref(), leg.side);
         assert_eq!(
             Some(leg.limit_price),
-            walk_resting(&levels, leg.side, covered).and_then(|walked| walked.limit_price(tick)),
-            "leg {at}: the limit sits where the cover reaches on the twenty levels"
+            walk_resting(&own, leg.side, covered).and_then(|walked| walked.limit_price(tick)),
+            "leg {at}: the 20-level book's own walk, never matched against the quote"
         );
     }
 }
 
 #[test]
-fn a_drain_too_big_for_five_levels_walks_an_agreeing_twenty_level_book() {
+fn a_drain_with_the_twenty_level_exit_walk_on_is_limited_on_the_twenty_level_book() {
     let mut books = feed_books();
     books[UPPER_CALL] = thin(books[UPPER_CALL]);
-    let deeper = agreeing(&books, RUPEE / 20);
-    let signalled = exit_on_feed(Forced::Drain);
+    let deeper = own_books(&books, RUPEE / 20);
+    let signalled = walking(exit_on_feed(Forced::Drain));
     let quantity = signalled.basis.position.quantity;
     let side = signalled.closing[UPPER_CALL].side;
 
     let drained = confirm_exit(signalled.clone(), &books, &deeper).expect("a drain goes");
 
-    let levels = ladder(&books[UPPER_CALL], deeper[UPPER_CALL].as_ref(), side);
+    let own = ladder(&books[UPPER_CALL], deeper[UPPER_CALL].as_ref(), side);
     let tick = signalled.basis.terms[UPPER_CALL].tick_size_units;
-    let walked = walk_resting(&levels, side, quantity)
+    let walked = walk_resting(&own, side, quantity)
         .and_then(|walked| walked.limit_price(tick))
-        .expect("the twenty levels hold the quantity");
+        .expect("the 20-level book holds the quantity");
     assert_eq!(drained.closing[UPPER_CALL].limit_price, walked);
     assert_ne!(
         Some(walked),
         deepest(&ladder(&books[UPPER_CALL], None, side)),
-        "past the deepest of five"
+        "not the deepest of Dhan's five"
     );
-}
-
-#[test]
-fn an_unwind_larger_than_five_levels_walks_an_agreeing_twenty_level_book() {
-    let books = feed_books();
-    let deeper = agreeing(&books, RUPEE);
-    let order = unwinding(selling(150, 106));
-
-    let within_five = confirm_unwind(order.clone(), &books, &WITHIN_FIVE);
-    let repriced = confirm_unwind(order, &books, &deeper);
-
-    assert_eq!(
-        within_five.legs[UPPER_CALL].limit.map(Price::units),
-        Some(99 * RUPEE),
-        "five levels cannot hold 150, so it crosses to their deepest bid"
-    );
-    assert_eq!(
-        repriced.legs[UPPER_CALL].limit.map(Price::units),
-        Some(98 * RUPEE),
-        "the twenty levels hold 150 one level past the five"
-    );
-    assert_eq!(repriced.legs[UPPER_CALL].depth, books[UPPER_CALL]);
 }
