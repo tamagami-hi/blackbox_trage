@@ -65,7 +65,6 @@ impl Watcher {
                     security_ids: held.security_ids,
                     expiring,
                     expires_today,
-                    stock_option: held.stock_option,
                     mode: held.mode,
                     opened_at_ms: held.opened_at_ms,
                     requested: exposure.exit_requested.contains(&held.intent),

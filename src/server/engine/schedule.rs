@@ -109,12 +109,12 @@ pub(crate) async fn run(engine: EngineState) {
                 );
                 if let Some(left) = outstanding(&engine) {
                     let next = if carries_overnight(&engine).await {
-                        "boxes expiring today are closed at market; the rest are held for the \
+                        "boxes expiring today are closed at limits on Dhan's quote; the rest are held for the \
                          next session, as the profile's carry overnight allows"
                             .to_owned()
                     } else {
                         format!(
-                            "every open box is closed at market before the {MARKET_CLOSE_LABEL} stop"
+                            "every open box is closed at limits on Dhan's quote before the {MARKET_CLOSE_LABEL} stop"
                         )
                     };
                     Notice::info(

@@ -114,7 +114,7 @@ fn a_live_box_is_marked_live_and_a_missed_one_says_it_is_being_unwound() {
     let text = &notice[0].text;
     assert!(text.contains("\nLIVE box"), "{text}");
     assert!(text.contains("missed after fill"), "{text}");
-    assert!(text.contains("unwound at market at once"), "{text}");
+    assert!(text.contains("unwound at once, at limits"), "{text}");
     assert!(
         !text.contains("partial residual"),
         "a missed box holds all four legs, not a partial residual: {text}"

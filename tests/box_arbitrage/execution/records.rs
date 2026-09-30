@@ -139,7 +139,7 @@ fn an_exit_written_before_order_type_existed_replays_as_the_limit_it_was() {
 }
 
 #[test]
-fn a_drain_exit_records_the_market_order_it_was_dispatched_as() {
+fn a_drain_exit_records_the_limit_it_was_dispatched_as() {
     let original = record(
         13,
         Event::ExitIntent(crate::box_arbitrage::execution::plan::exit_intent(
@@ -151,11 +151,20 @@ fn a_drain_exit_records_the_market_order_it_was_dispatched_as() {
     );
     let encoded = serde_json::to_string(&original).expect("the record encodes");
     assert!(
-        encoded.contains("\"order_type\":\"market\""),
-        "a drain must say on disk that it went to market: {encoded}"
+        encoded.contains("\"order_type\":\"limit\""),
+        "ORD-1: a drain says on disk that it went at a limit: {encoded}"
     );
     let decoded: Record = serde_json::from_str(&encoded).expect("the record decodes");
     assert_eq!(decoded, original);
+
+    let earlier = encoded.replace("\"order_type\":\"limit\"", "\"order_type\":\"market\"");
+    let replayed: Record = serde_json::from_str(&earlier)
+        .expect("a MARKET drain journalled before ORD-1 still decodes");
+    assert!(matches!(
+        replayed.event,
+        Event::ExitIntent(ref exit)
+            if exit.order_type == crate::control::profiles::OrderType::Market
+    ));
 }
 
 fn drain_order() -> crate::box_arbitrage::execution::orders::ExitOrder {
@@ -180,11 +189,7 @@ fn drain_order() -> crate::box_arbitrage::execution::orders::ExitOrder {
         net_pnl: Money::from_rupees(0),
         realisable_net: Money::from_rupees(0),
         card: crate::common::fees::DHAN_NSE_OPTIONS,
-        order_type: crate::box_arbitrage::execution::plan::exit_order_type(
-            crate::box_arbitrage::strategy::box_math::ExitReason::Drain,
-            OrderType::Limit,
-            false,
-        ),
+        order_type: crate::box_arbitrage::execution::plan::exit_order_type(OrderType::Limit),
         aggressive_limit_ticks: 0,
         basis: crate::box_arbitrage::strategy::fixtures::exit_basis(),
     }

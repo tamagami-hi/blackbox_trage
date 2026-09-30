@@ -166,18 +166,14 @@ fn closing_order(reason: ExitReason) -> ExitOrder {
         net_pnl: Money::from_rupees(1_400),
         realisable_net: Money::from_rupees(1_200),
         card: crate::common::fees::DHAN_NSE_OPTIONS,
-        order_type: crate::box_arbitrage::execution::plan::exit_order_type(
-            reason,
-            OrderType::Limit,
-            false,
-        ),
+        order_type: crate::box_arbitrage::execution::plan::exit_order_type(OrderType::Limit),
         aggressive_limit_ticks: 0,
         basis: crate::box_arbitrage::strategy::fixtures::exit_basis(),
     }
 }
 
 #[test]
-fn a_drain_exit_goes_to_market_because_getting_out_beats_the_price() {
+fn a_drain_exit_is_a_limit_like_every_other_order() {
     let intent = exit_intent(
         "2026-09-23-000003".to_owned(),
         1,
@@ -185,7 +181,11 @@ fn a_drain_exit_goes_to_market_because_getting_out_beats_the_price() {
         &closing_order(ExitReason::Drain),
     );
     assert_eq!(intent.reason, ExitReason::Drain);
-    assert_eq!(intent.order_type, OrderType::Market);
+    assert_eq!(
+        intent.order_type,
+        OrderType::Limit,
+        "ORD-1: no MARKET drain"
+    );
 }
 
 #[test]
@@ -211,14 +211,29 @@ fn every_exit_taken_on_its_merits_keeps_its_limit() {
 }
 
 #[test]
-fn a_drain_still_journals_the_limit_it_was_worth_when_the_decision_was_taken() {
+fn a_drain_takes_its_limit_on_the_first_attempt_and_one_tick_deeper_on_each_after() {
     let order = closing_order(ExitReason::Drain);
-    let intent = exit_intent(
-        "2026-09-23-000005".to_owned(),
-        1,
-        Quantity::from_units(QUANTITY).expect("the fixture quantity is positive"),
-        &order,
-    );
+    let tick = order.basis.terms[0].tick_size_units;
+    let quantity = Quantity::from_units(QUANTITY).expect("the fixture quantity is positive");
+    for attempt in [1_u32, 2, 4] {
+        let intent = exit_intent("2026-09-23-000005".to_owned(), attempt, quantity, &order);
+        let deeper = i64::from(attempt - 1) * tick;
+        for (at, leg) in intent.legs.iter().enumerate() {
+            let limit = order.closing[at].limit_price.units();
+            let expected = match leg.side {
+                Side::Buy => limit + deeper,
+                Side::Sell => limit - deeper,
+            };
+            assert_eq!(leg.limit_units, expected, "attempt {attempt}, leg {at}");
+        }
+    }
+}
+
+#[test]
+fn an_exit_on_its_merits_keeps_its_limit_on_every_attempt() {
+    let order = closing_order(ExitReason::EdgeConverged);
+    let quantity = Quantity::from_units(QUANTITY).expect("the fixture quantity is positive");
+    let intent = exit_intent("2026-09-23-000006".to_owned(), 3, quantity, &order);
     for (at, leg) in intent.legs.iter().enumerate() {
         assert_eq!(leg.limit_units, order.closing[at].limit_price.units());
     }

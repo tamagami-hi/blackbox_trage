@@ -349,7 +349,7 @@ async fn a_box_whose_fills_miss_the_gate_is_missed_and_left_whole_for_the_unwind
     assert_eq!(
         held.state,
         BoxState::NeedsIntervention,
-        "every filled leg is a residual the watcher unwinds at market without asking"
+        "every filled leg is a residual the watcher unwinds without asking, at limits on Dhan's quote"
     );
     assert!(
         held.legs

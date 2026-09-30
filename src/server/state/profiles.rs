@@ -228,7 +228,7 @@ impl EngineState {
         if engaged {
             Notice::problem(Topic::Control, announcement.clone())
                 .next(
-                    "every command is refused; live exposure is closed at market first, and the \
+                    "every command is refused; live exposure is closed first, at limits priced on Dhan's quote, and the \
                      engine halts once nothing live is open",
                 )
                 .send();

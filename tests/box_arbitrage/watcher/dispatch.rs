@@ -36,7 +36,7 @@ fn an_unwind_builds_when_a_leg_with_nothing_to_offset_has_no_quote() {
     assert_eq!(order.legs[1].side, Side::Buy);
 }
 
-fn exit_signal(reason: ExitReason, stock_option: bool) -> ExitSignal {
+fn exit_signal(reason: ExitReason) -> ExitSignal {
     ExitSignal {
         intent: Arc::from("0000-00-00-000002"),
         reason,
@@ -55,40 +55,25 @@ fn exit_signal(reason: ExitReason, stock_option: bool) -> ExitSignal {
         quotes: [crate::dhan::feed_packets::Depth::default(); BOX_LEGS],
         security_ids: [1, 2, 3, 4],
         tick_units: [5_000; BOX_LEGS],
-        stock_option,
         basis: crate::box_arbitrage::strategy::fixtures::exit_basis(),
     }
 }
 
 #[test]
-fn an_exit_takes_the_configured_limit_and_only_an_index_drain_goes_to_market() {
+fn every_exit_a_drain_included_takes_the_configured_limit() {
     let mut dispatch = idle_dispatch();
     dispatch.execution.order_type = OrderType::AggressiveLimit;
     dispatch.execution.aggressive_limit_ticks = 2;
 
-    let converged = dispatch.exit(&exit_signal(ExitReason::EdgeConverged, false));
-    assert_eq!(converged.order_type, OrderType::AggressiveLimit);
-    assert_eq!(
-        converged.closing[0].limit_price.units(),
-        10_000_000 - 10_000
-    );
-    assert_eq!(
-        converged.closing[1].limit_price.units(),
-        10_000_000 + 10_000
-    );
-
-    let index_drain = dispatch.exit(&exit_signal(ExitReason::Drain, false));
-    assert_eq!(index_drain.order_type, OrderType::Market);
-    assert_eq!(index_drain.closing[1].limit_price.units(), 10_000_000);
-
-    let stock_drain = dispatch.exit(&exit_signal(ExitReason::Drain, true));
-    assert_eq!(
-        stock_drain.order_type,
-        OrderType::AggressiveLimit,
-        "a stock option is never drained with a market order"
-    );
-    assert_eq!(
-        stock_drain.closing[1].limit_price.units(),
-        10_000_000 + 10_000
-    );
+    for reason in [ExitReason::EdgeConverged, ExitReason::Drain] {
+        let exit = dispatch.exit(&exit_signal(reason));
+        assert_eq!(
+            exit.order_type,
+            OrderType::AggressiveLimit,
+            "{} left the configured limit (ORD-1)",
+            reason.label()
+        );
+        assert_eq!(exit.closing[0].limit_price.units(), 10_000_000 - 10_000);
+        assert_eq!(exit.closing[1].limit_price.units(), 10_000_000 + 10_000);
+    }
 }

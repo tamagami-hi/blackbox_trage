@@ -108,7 +108,7 @@ fn outcome(subject: &str, event: &Event) -> Option<Message> {
                     Topic::Trade,
                     format!("{subject} missed after fill: its fills miss the entry gate"),
                 )
-                .next("every filled leg is unwound at market at once")
+                .next("every filled leg is unwound at once, at limits walked on Dhan's quote")
             } else if flat {
                 Message::info(Topic::Trade, format!("{subject} aborted flat"))
             } else {

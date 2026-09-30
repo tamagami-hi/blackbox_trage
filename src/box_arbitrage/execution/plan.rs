@@ -55,13 +55,26 @@ pub(crate) fn exit_intent(
     quantity: Quantity,
     order: &ExitOrder,
 ) -> ExitIntent {
-    let legs: [LegIntent; BOX_LEGS] = std::array::from_fn(|at| LegIntent {
-        role: Role::ORDER[at],
-        side: order.closing[at].side,
-        security_id: order.security_ids[at],
-        limit_units: order.closing[at].limit_price.units(),
-        quantity_units: quantity.units(),
-        reference_turnover_units: order.closing[at].turnover.units(),
+    let legs: [LegIntent; BOX_LEGS] = std::array::from_fn(|at| {
+        let leg = &order.closing[at];
+        let limit = match order.reason {
+            ExitReason::Drain => escalated(
+                leg.limit_price,
+                leg.side,
+                order.basis.terms[at].tick_size_units,
+                attempt,
+            )
+            .unwrap_or(leg.limit_price),
+            _ => leg.limit_price,
+        };
+        LegIntent {
+            role: Role::ORDER[at],
+            side: leg.side,
+            security_id: order.security_ids[at],
+            limit_units: limit.units(),
+            quantity_units: quantity.units(),
+            reference_turnover_units: leg.turnover.units(),
+        }
     });
     ExitIntent {
         intent,
@@ -76,15 +89,10 @@ pub(crate) fn exit_intent(
     }
 }
 
-pub(crate) const fn exit_order_type(
-    reason: ExitReason,
-    configured: OrderType,
-    stock_option: bool,
-) -> OrderType {
-    match (reason, configured) {
-        (ExitReason::Drain, _) if !stock_option => OrderType::Market,
-        (_, OrderType::AggressiveLimit) => OrderType::AggressiveLimit,
-        (_, OrderType::Limit | OrderType::Market) => OrderType::Limit,
+pub(crate) const fn exit_order_type(configured: OrderType) -> OrderType {
+    match configured {
+        OrderType::AggressiveLimit => OrderType::AggressiveLimit,
+        OrderType::Limit | OrderType::Market => OrderType::Limit,
     }
 }
 

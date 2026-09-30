@@ -25,7 +25,6 @@ pub(crate) struct MonitoredBox {
     pub(crate) security_ids: [i32; BOX_LEGS],
     pub(crate) expiring: bool,
     pub(crate) expires_today: bool,
-    pub(crate) stock_option: bool,
     pub(crate) mode: Mode,
     pub(crate) opened_at_ms: i64,
     pub(crate) requested: bool,
@@ -96,7 +95,6 @@ pub(crate) struct ExitSignal {
     pub(crate) quotes: [Depth; BOX_LEGS],
     pub(crate) security_ids: [i32; BOX_LEGS],
     pub(crate) tick_units: [i64; BOX_LEGS],
-    pub(crate) stock_option: bool,
     pub(crate) basis: ExitBasis,
 }
 
@@ -289,7 +287,6 @@ pub(crate) fn monitor(
             quotes: std::array::from_fn(|at| legs[at].depth),
             security_ids: held.security_ids,
             tick_units: std::array::from_fn(|at| legs[at].terms.tick_size_units),
-            stock_option: held.stock_option,
             basis: ExitBasis {
                 position: held.position,
                 policy,

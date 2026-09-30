@@ -74,15 +74,8 @@ fn every_envelope_the_profile_allows_reaches_the_wire_uppercased() {
         &leg(),
     );
     assert_eq!(body["orderType"], "LIMIT");
-    let drained = sent_as(
-        &Envelope {
-            order_type: OrderType::Market,
-            ..envelope()
-        },
-        Kind::Drain,
-        &leg(),
-    );
-    assert_eq!(drained["orderType"], "MARKET");
+    let drained = sent_as(&envelope(), Kind::Drain, &leg());
+    assert_eq!(drained["orderType"], "LIMIT");
     for (validity, expected) in [(Validity::Day, "DAY"), (Validity::Ioc, "IOC")] {
         let body = sent(
             &Envelope {
@@ -256,38 +249,28 @@ fn nothing_meaningless_reaches_the_broker() {
 }
 
 #[test]
-fn a_market_order_is_refused_for_everything_but_a_drain_exit() {
+fn a_market_order_is_refused_for_every_kind_a_drain_included() {
     let market = Envelope {
         order_type: OrderType::Market,
         ..envelope()
     };
-    for kind in [Kind::Entry, Kind::Exit] {
+    for kind in [Kind::Entry, Kind::Exit, Kind::Drain] {
         let refusal = place("1000000009", &market, kind, &leg(), "2026-09-23-000001-e0")
-            .expect_err("a market order must be refused here");
+            .expect_err("ORD-1: a market order must be refused");
         assert_eq!(refusal, Refusal::MarketOrder(kind));
         let detail = refusal.describe();
-        assert!(detail.contains("drain exit"), "{detail}");
         assert!(
-            detail.contains(if kind == Kind::Entry {
-                "an entry"
-            } else {
-                "an exit on its merits"
+            detail.contains("every order the engine sends is a limit"),
+            "{detail}"
+        );
+        assert!(
+            detail.contains(match kind {
+                Kind::Entry => "an entry",
+                Kind::Exit => "an exit on its merits",
+                Kind::Drain => "a drain exit",
             }),
             "the refusal has to say which one it refused: {detail}"
         );
-    }
-    assert!(
-        place(
-            "1000000009",
-            &market,
-            Kind::Drain,
-            &leg(),
-            "2026-09-23-000001-e0"
-        )
-        .is_ok(),
-        "a drain closes at whatever the market gives, which is what a market order is for"
-    );
-    for kind in [Kind::Entry, Kind::Exit, Kind::Drain] {
         assert!(
             place(
                 "1000000009",
@@ -321,14 +304,13 @@ fn the_kind_and_the_order_type_an_exit_reason_produces_are_always_placeable() {
         ExitReason::Drain,
         ExitReason::Manual,
     ] {
-        for (configured, stock_option) in [
-            (OrderType::Limit, false),
-            (OrderType::Limit, true),
-            (OrderType::AggressiveLimit, false),
-            (OrderType::AggressiveLimit, true),
+        for configured in [
+            OrderType::Limit,
+            OrderType::AggressiveLimit,
+            OrderType::Market,
         ] {
             let paired = Envelope {
-                order_type: exit_order_type(reason, configured, stock_option),
+                order_type: exit_order_type(configured),
                 ..envelope
             };
             assert!(
@@ -341,73 +323,34 @@ fn the_kind_and_the_order_type_an_exit_reason_produces_are_always_placeable() {
 }
 
 #[test]
-fn only_a_drain_on_an_index_option_reaches_the_market() {
+fn no_exit_reaches_the_market_an_index_drain_included() {
     use crate::box_arbitrage::execution::plan::exit_order_type;
 
+    assert_eq!(exit_order_type(OrderType::Limit), OrderType::Limit);
     assert_eq!(
-        exit_order_type(ExitReason::Drain, OrderType::Limit, false),
-        OrderType::Market
+        exit_order_type(OrderType::AggressiveLimit),
+        OrderType::AggressiveLimit,
+        "an exit prices the way the operator configured entries"
     );
     assert_eq!(
-        exit_order_type(ExitReason::Drain, OrderType::Limit, true),
+        exit_order_type(OrderType::Market),
         OrderType::Limit,
-        "a stock option drains at a limit, because a market order there may be refused"
-    );
-    assert_eq!(
-        exit_order_type(ExitReason::Drain, OrderType::AggressiveLimit, true),
-        OrderType::AggressiveLimit
+        "ORD-1: every order is a limit"
     );
     assert_eq!(Kind::for_exit(ExitReason::Drain), Kind::Drain);
-    for stock_option in [false, true] {
-        assert_eq!(
-            exit_order_type(ExitReason::Manual, OrderType::Market, stock_option),
-            OrderType::Limit,
-            "the operator's exit never goes to market, on an index option or a stock one"
-        );
-    }
-    assert_eq!(
-        Kind::for_exit(ExitReason::Manual),
-        Kind::Exit,
-        "a manual exit is an exit, not a drain, so it may not take a market order"
-    );
     for reason in [
         ExitReason::EdgeConverged,
         ExitReason::ProfitCapture,
         ExitReason::ExpirySafety,
         ExitReason::Manual,
     ] {
-        for stock_option in [false, true] {
-            assert_eq!(
-                exit_order_type(reason, OrderType::Limit, stock_option),
-                OrderType::Limit
-            );
-            assert_eq!(
-                exit_order_type(reason, OrderType::AggressiveLimit, stock_option),
-                OrderType::AggressiveLimit,
-                "an economic exit prices the way the operator configured entries"
-            );
-        }
         assert_eq!(Kind::for_exit(reason), Kind::Exit);
     }
 }
 
 #[test]
-fn a_market_drain_sends_a_zero_price_never_the_limit_it_journaled() {
-    let market = Envelope {
-        order_type: OrderType::Market,
-        ..envelope()
-    };
-
+fn a_drain_sends_the_limit_it_journaled() {
     let placed = place(
-        "1000000009",
-        &market,
-        Kind::Drain,
-        &leg(),
-        "2026-09-23-000001-x0",
-    )
-    .expect("a drain may take a market order");
-    let wire = serde_json::to_value(&placed).expect("it serialises");
-    let limited = place(
         "1000000009",
         &envelope(),
         Kind::Drain,
@@ -415,17 +358,12 @@ fn a_market_drain_sends_a_zero_price_never_the_limit_it_journaled() {
         "2026-09-23-000001-x0",
     )
     .expect("a limit drain is allowed");
-    let limit_wire = serde_json::to_value(&limited).expect("it serialises");
+    let wire = serde_json::to_value(&placed).expect("it serialises");
 
-    assert_eq!(wire["orderType"], "MARKET");
-    assert_eq!(wire["price"], serde_json::json!(0.0));
+    assert_eq!(wire["orderType"], "LIMIT");
+    assert!(wire["price"].as_f64().is_some_and(|price| price > 0.0));
     assert!(
         wire["quantity"].is_u64(),
         "quantity is a JSON number, not a string"
-    );
-    assert!(
-        limit_wire["price"]
-            .as_f64()
-            .is_some_and(|price| price > 0.0)
     );
 }

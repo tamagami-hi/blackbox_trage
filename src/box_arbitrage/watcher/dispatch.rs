@@ -96,11 +96,7 @@ impl Dispatch {
     }
 
     pub(super) fn exit(&self, signal: &ExitSignal) -> ExitOrder {
-        let order_type = exit_order_type(
-            signal.reason,
-            self.execution.order_type,
-            signal.stock_option,
-        );
+        let order_type = exit_order_type(self.execution.order_type);
         let closing = std::array::from_fn(|at| {
             let leg = signal.closing[at];
             ClosingLeg {

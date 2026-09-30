@@ -10,7 +10,7 @@ pub(crate) const MAX_CORRELATION_CHARS: usize = 30;
 
 const MAX_PRICE_PAISE: i128 = 100_000_000;
 const PAISE_PER_RUPEE: f64 = 100.0;
-const MARKET_PRICE: f64 = 0.0;
+const LIMIT: &str = "LIMIT";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Kind {
@@ -26,10 +26,6 @@ impl Kind {
             Self::Exit => "an exit on its merits",
             Self::Drain => "a drain exit",
         }
-    }
-
-    const fn takes_a_market_order(self) -> bool {
-        matches!(self, Self::Drain)
     }
 
     pub(crate) const fn for_exit(reason: ExitReason) -> Self {
@@ -96,8 +92,8 @@ impl Refusal {
     pub(crate) fn describe(self) -> String {
         match self {
             Self::MarketOrder(kind) => format!(
-                "a market order is refused for {}: only a drain exit takes one, because there \
-                 getting out matters more than the price",
+                "a market order is refused for {}: every order the engine sends is a limit, a \
+                 drain included, priced on Dhan's quote",
                 kind.label()
             ),
             Self::Segment(segment) => format!(
@@ -132,7 +128,7 @@ pub(crate) fn place(
     correlation: &str,
 ) -> Result<Placement, Refusal> {
     let exchange_segment = orderable(envelope.segment)?;
-    if envelope.order_type == OrderType::Market && !kind.takes_a_market_order() {
+    if envelope.order_type == OrderType::Market {
         return Err(Refusal::MarketOrder(kind));
     }
     check_correlation(correlation)?;
@@ -148,14 +144,11 @@ pub(crate) fn place(
         transaction_type: transaction_type(leg.side),
         exchange_segment,
         product_type: envelope.product.wire(),
-        order_type: order_type(envelope.order_type),
+        order_type: LIMIT,
         validity: validity(envelope.validity),
         security_id: leg.security_id.to_string(),
         quantity: leg.quantity_units,
-        price: match envelope.order_type {
-            OrderType::Market => MARKET_PRICE,
-            OrderType::Limit | OrderType::AggressiveLimit => rupees(leg.limit_units)?,
-        },
+        price: rupees(leg.limit_units)?,
     })
 }
 
@@ -199,13 +192,6 @@ const fn transaction_type(side: Side) -> &'static str {
     match side {
         Side::Buy => "BUY",
         Side::Sell => "SELL",
-    }
-}
-
-const fn order_type(order_type: OrderType) -> &'static str {
-    match order_type {
-        OrderType::Limit | OrderType::AggressiveLimit => "LIMIT",
-        OrderType::Market => "MARKET",
     }
 }
 

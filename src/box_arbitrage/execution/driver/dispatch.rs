@@ -154,7 +154,7 @@ async fn fill_on_paper(
     .await?;
     session.note(LegStage::Acknowledged, *began);
 
-    let outcome = liquidity.take(depth, leg, working.order_type);
+    let outcome = liquidity.take(depth, leg);
     let mut first_fill = true;
     for (level, fill) in outcome.fills().enumerate() {
         commit(

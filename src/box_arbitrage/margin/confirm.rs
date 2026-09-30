@@ -9,6 +9,7 @@ use crate::box_arbitrage::execution::share::holds;
 use crate::box_arbitrage::strategy::box_math::{
     BOX_LEGS, Forced, LegQuote, evaluate_exit, expected_net, net_debit, plan_exit, signed_payoff,
 };
+use crate::box_arbitrage::strategy::exit_math::ClosingLeg;
 use crate::common::depth::{Side, SideSummary, padded, touch, walk};
 use crate::common::fees::LegCharges;
 use crate::common::money::{Money, Price, Quantity, format_rupees};
@@ -136,8 +137,36 @@ pub(crate) fn confirm_exit(
                 order.reason.label()
             ),
         )),
-        Err(_) if order.basis.forced != Forced::No => Ok(order),
+        Err(_) if order.basis.forced != Forced::No => Ok(forced_at_quote(order, quoted)),
         Err(detail) => Err(refused_exit(&order, Some(quoted), &detail)),
+    }
+}
+
+fn forced_at_quote(order: ExitOrder, quoted: &[Depth; BOX_LEGS]) -> ExitOrder {
+    let quantity = order.basis.position.quantity;
+    let closing = std::array::from_fn(|at| {
+        let leg = order.closing[at];
+        let tick = order.basis.terms[at].tick_size_units;
+        let limit = walk(&quoted[at], leg.side, quantity)
+            .and_then(|summary| summary.limit_price(tick))
+            .or_else(|| deepest_price(&quoted[at], leg.side))
+            .unwrap_or(leg.limit_price);
+        ClosingLeg {
+            limit_price: priced_limit(
+                limit,
+                leg.side,
+                order.order_type,
+                order.aggressive_limit_ticks,
+                tick,
+            )
+            .unwrap_or(limit),
+            ..leg
+        }
+    });
+    ExitOrder {
+        closing,
+        quotes: *quoted,
+        ..order
     }
 }
 

@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 
 use super::records::LegIntent;
 use crate::common::depth::Side;
-use crate::control::profiles::OrderType;
 use crate::dhan::feed_packets::{DEPTH_LEVELS, Depth};
 
 pub(crate) const FILL_MODEL: &str = "depth-at-arrival-no-haircut-uncalibrated";
@@ -41,12 +40,7 @@ impl Liquidity {
         Self { consumed }
     }
 
-    pub(crate) fn take(
-        &mut self,
-        depth: &Depth,
-        leg: &LegIntent,
-        order_type: OrderType,
-    ) -> PaperOutcome {
+    pub(crate) fn take(&mut self, depth: &Depth, leg: &LegIntent) -> PaperOutcome {
         let resting_book = (leg.security_id, leg.side);
         let mut skip = self.consumed.get(&resting_book).copied().unwrap_or(0);
         let mut outstanding = leg.quantity_units;
@@ -66,9 +60,7 @@ impl Liquidity {
             let Some(price_units) = resting.price_units else {
                 continue;
             };
-            if order_type != OrderType::Market
-                && !within_limit(leg.side, price_units, leg.limit_units)
-            {
+            if !within_limit(leg.side, price_units, leg.limit_units) {
                 break;
             }
             let mut available = resting.quantity;

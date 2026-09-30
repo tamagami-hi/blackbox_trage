@@ -328,3 +328,46 @@ fn an_exit_dhan_confirms_is_priced_from_dhans_book() {
     assert_eq!(confirmed.quotes, books);
     assert_eq!(confirmed.realisable_net, signalled.realisable_net);
 }
+
+fn thin(depth: Depth) -> Depth {
+    depth.map(|mut level| {
+        level.bid.quantity = level.bid.quantity.min(1);
+        level.ask.quantity = level.ask.quantity.min(1);
+        level
+    })
+}
+
+#[test]
+fn a_drain_dhans_book_cannot_fill_goes_out_at_limits_walked_on_dhans_quote() {
+    let mut books = feed_books();
+    books[UPPER_CALL] = thin(books[UPPER_CALL]);
+    let signalled = exit_on_feed(Forced::Drain);
+
+    let drained =
+        confirm_exit(signalled.clone(), &books).expect("a forced exit is never held back");
+
+    assert_eq!(drained.quotes, books, "the limits come from Dhan's quote");
+    let quantity = signalled.basis.position.quantity;
+    for (at, (leg, book)) in drained.closing.iter().zip(&books).enumerate() {
+        let tick = signalled.basis.terms[at].tick_size_units;
+        let expected = walk(book, leg.side, quantity)
+            .and_then(|summary| summary.limit_price(tick))
+            .or_else(|| deepest_price(book, leg.side))
+            .expect("Dhan's quote shows the leg's side");
+        assert_eq!(leg.limit_price, expected, "leg {at}");
+    }
+    assert!(
+        walk(
+            &books[UPPER_CALL],
+            drained.closing[UPPER_CALL].side,
+            quantity
+        )
+        .is_none(),
+        "the thin leg cannot be walked, so it takes the deepest of five"
+    );
+    assert_eq!(
+        drained.closing[UPPER_CALL].limit_price,
+        deepest_price(&books[UPPER_CALL], drained.closing[UPPER_CALL].side)
+            .expect("a deepest level")
+    );
+}
