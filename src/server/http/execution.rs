@@ -1,10 +1,11 @@
+use std::future::Future;
+
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 
 use super::encoded;
 use crate::box_arbitrage::execution::postback;
-use crate::dhan::orders::updates::read_postback;
 use crate::server::state::{EngineState, PostbackOutcome};
 use crate::telegram::{Notice, Topic};
 
@@ -52,8 +53,24 @@ pub(super) async fn dhan_postback(
     headers: HeaderMap,
     body: String,
 ) -> Response {
-    let bytes = body.len();
     let source = postback_source(&headers);
+    receive(&state, body, source, |body, source| async move {
+        postback::record(&body, source.as_deref()).await
+    })
+    .await
+}
+
+pub(super) async fn receive<Store, Stored>(
+    state: &EngineState,
+    body: String,
+    source: Option<String>,
+    store: Store,
+) -> Response
+where
+    Store: FnOnce(String, Option<String>) -> Stored,
+    Stored: Future<Output = anyhow::Result<postback::Stored>>,
+{
+    let bytes = body.len();
 
     if bytes > postback::MAX_POSTBACK_BYTES {
         state.postback(PostbackOutcome::Oversized, bytes);
@@ -67,14 +84,9 @@ pub(super) async fn dhan_postback(
         );
     }
 
-    match postback::record(&body, source.as_deref()).await {
+    match store(body, source).await {
         Ok(stored) => {
             state.postback(PostbackOutcome::Stored, bytes);
-            if let Some(update) = read_postback(&body)
-                && let Err(detail) = state.forward_update(update)
-            {
-                eprintln!("a stored postback did not reach the executioner: {detail}");
-            }
             encoded(
                 StatusCode::OK,
                 &serde_json::json!({ "stored": true, "day": stored.day, "bytes": stored.bytes }),
@@ -97,3 +109,7 @@ pub(super) async fn dhan_postback(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/server/http/postbacks.rs"]
+mod tests;
