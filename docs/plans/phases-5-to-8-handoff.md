@@ -655,6 +655,56 @@ through `EngineState::forward_update`. Watched failing both ways: sent through t
   plan §0a row 78 asks.
 - No live session has run since; the lane has met only the test.
 
+## 6ar. A late fill after a flat abort is unwound at once, built, 2026-09-30
+
+**Step 2, item 2 (`4ba7762`), ENT-7 (row 15).**
+- **Before:** a box aborted with zero residual holds no exposure (`BoxState::Aborted`), so
+  `apply_update` read a fill on one of its legs as a conflict: "the box is resolved, yet … moved the
+  leg; the book is left for the operator". Nothing was journalled, the book kept the box flat while
+  Dhan held the fill, and only a fault line on the console said so. The reducer itself would have
+  taken such a fill on the entry leg without changing the box, which is what row 15 found.
+- **Now:** the executioner journals the fill (with the acknowledgement, if the leg had none) and
+  queues a read-back when the update carries no price, as for any exposed leg. **The reducer's fill
+  arm turns a box aborted flat that takes a fill into a residual:** the state every residual is
+  unwound from (`awaits_unwind`, still named `NeedsIntervention`), with the entry's margin reserved
+  again and the detail "a leg filled after the entry was aborted flat, so that fill is unwound at
+  once (ENT-7)". A fill id already seen changes nothing.
+- **Unwound at once, all or none:** the box is published in `Exposure.residual`, and the watcher
+  unwinds every published residual on its next pass, priced as unwinds are (Dhan's quote walked for
+  the quantity, the deepest of five levels when five cannot hold it, one tick deeper per attempt),
+  until it is flat.
+- **No flag:** no `Intervention` record and no notice. The operator hears of it from the unwind
+  ("unwound flat", or the dead-unwind alert at a fifth failed attempt). A box aborted flat never
+  unwound, so that count starts at nought, which settles §6at's question for this case.
+- **From the order-update socket or a REST read only,** since UPD-6 (`dcaf298`): the path runs for
+  whatever `apply_update` receives, and postbacks no longer reach it.
+- **Replay reproduces it:** the transition lives in the reducer, so the journalled fill rebuilds the
+  residual on recovery.
+
+**Verified.** 1,135 Rust tests (1,134 before it), 257 console, 6 sidecar; e2e 23 of 23; fmt and
+clippy clean. The guard, `a_fill_after_a_flat_abort_is_unwound_at_once_and_a_replay_reproduces_the_book`,
+aborts a box flat, sends a TRADED stream update for leg 2, checks the residual `[0, 0, 100, 0]`, the
+margin and the published residual, unwinds it at the bid to `Unwound` with the margin released, and
+replays the journal file into a book that `matches` the live one. Watched failing three ways: with
+the executioner's branch off, and with the reducer's transition off, "the late fill is a residual
+that holds exposure, never a box marked flat: Aborted"; with the margin left out,
+`left: Money(0) right: Money(4500000000)`.
+
+**Departures and what is not exercised.**
+- **The state is `NeedsIntervention`,** because it is the one every residual is unwound from; "no
+  flag" is kept by writing no `Intervention` record and sending no notice, not by a new state. Row 79
+  asks whether to rename it, since its label reads on the console as a call for the operator.
+- **The entry's margin is a proxy,** the one an abort with a residual keeps: a lone leg can need more
+  than the hedged box did.
+- **The class, swept:** the same race, a fill reported after the book has ended the order, has two
+  more shapes the book cannot see, left as they are (row 80). A fill on an **unwind attempt already
+  closed**: `finish_unwind` drops the attempt's legs, so the update matches nothing. A fill on an
+  **entry order a retry replaced**: `LegRecord::dispatch` gives the leg the new order's correlation
+  and clears its broker reference, so the old order's update matches nothing either. Both only count
+  as unmatched updates.
+- Not exercised against Dhan: whether Dhan ever reports a fill after the cancel that ended an order
+  is what no live capture has shown yet.
+
 ## 6as. Drains at limits, never MARKET, built, 2026-09-30
 
 **Step 2, item 3 (`1f17775`), ORD-1 (row 24), built by the planning agent** at the operator's
@@ -911,6 +961,10 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
   9 s, and a full line drops them (the watcher logs "the executioner queue is full"; the console
   says to ask again). Broker updates no longer do (§6aq). Whether these should bypass too is plan
   §0a row 78.
+- **A fill reported after the book ended its order is lost in two shapes:** on an unwind attempt
+  already closed, and on an entry order a retry replaced. Each matches no leg, so it only counts as
+  an unmatched update, and the book reads less than Dhan holds. A fill after a flat abort, the third
+  shape, is unwound since `4ba7762` (§6ar). Plan §0a row 80.
 
 **Found reviewing step 1's close (`1d92bc6` to `aac0ea7`), 2026-09-30.** Step 1 is accepted:
 1,093 Rust tests pass at `fb0fb7d`, re-run by the planning agent. P1 to P4, W1 and N1 are fixed

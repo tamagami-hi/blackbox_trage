@@ -35,9 +35,13 @@ that resumes the work (§8). Delete it, or move it to `docs/completed/`, once st
 | `1f17775`, `245656d` | item 3, ORD-1, **by the planning agent**: drains at limits walked on Dhan's quote; handoff §6as |
 | `f0af385` | item 1, PRE-5: broker updates on `line::UpdateLine`, an unbounded lane straight into the executioner's biased loop; 1,127 Rust tests |
 | the next docs commit | item 1's docs: handoff §6aq, PRE-5 in force, row 78 (the other commands that need no quote), §10's PRE-5 and ORD-1 risks gone |
+| `0394d09` | that docs commit |
+| `b79a892`, `5bef85e`, `87ac8f6`, `dcaf298`, `7517a17`, `4cac39d` and their docs | **by the planning agent**: items 5, 9 and 8 (§6au, §6ay, §6ax), and its audit fixes (§6az: postbacks are evidence only, UPD-6; no disconnect counted for a feed that never opened; the `plan_slots` set) |
+| `4ba7762` | item 2, ENT-7: a fill on a box aborted flat is journalled and makes it a residual the watcher unwinds at once; 1,135 Rust tests |
+| the next docs commit | item 2's docs: handoff §6ar, ENT-7 in force, rows 79 and 80, §10's lost-fill shapes |
 
-**§3 and §4 are done** (2026-09-30, 13:40), and item 1 (14:10). The build agent's next items are 2
-(ENT-7; item 4 has landed, so it need not ask), 6 and 7 (§9).
+**§3 and §4 are done** (2026-09-30, 13:40), item 1 (14:10) and item 2 (14:25). The build agent's
+next items are 6 (EVAL-12) and 7 (CHG-4), then its last docs commit (§9).
 
 **Counts at `40cf5e5`:** 1,118 Rust tests, 252 console, 6 sidecar; e2e 21 of 21; fmt and clippy
 clean. Re-count rather than trust these (README rule 17).

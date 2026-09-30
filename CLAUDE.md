@@ -86,9 +86,14 @@ add the row for the task:
   - **spots by REST** (FEED-16, `01c2883`, `40cf5e5`): the main feed carries legs only, and the
     spots ride the pre-trade quote at most once a selector interval; **the capacity guard**
     (FEED-17, `7486f49`): a day over one connection at ±5 runs at ±4 with an alert;
-  - **broker updates bypass the pre-trade stage** (PRE-5, `f0af385`);
-  - built by the planning agent: **drains at limits, never MARKET** (ORD-1, `1f17775`) and **the
-    dead-unwind alert** (EXT-5, `7f996f5`).
+  - **broker updates bypass the pre-trade stage** (PRE-5, `f0af385`), and **a late fill after a
+    flat abort is unwound at once** (ENT-7, `4ba7762`);
+  - built by the planning agent: **drains at limits, never MARKET** (ORD-1, `1f17775`), **the
+    dead-unwind alert** (EXT-5, `7f996f5`), **the day's close**, entries stopping at the profile's
+    entry stop and Dhan's square-off at 15:25 (CLK-3 to CLK-5, `b79a892`), **one 8-row table**
+    (CON-11, `87ac8f6`), **parsed postbacks** (CON-12, `5bef85e`), and from its audit **postbacks
+    as evidence only** (UPD-6, `dcaf298`) and no disconnect counted for a feed that never opened
+    (`7517a17`).
 - **Step 1 is built** (handoff §6ah to §6an).
 - **Step 2 is being built** (handoff §6ao on), **split with the planning agent** on 2026-09-30
   (`docs/plans/next/step-2-resume.md` §9, which governs who builds what): the build agent has items
@@ -96,13 +101,13 @@ add the row for the task:
   and 9, landing its commits on `main` by cherry-pick. **Resume from `step-2-resume.md`.** Built:
   item 0, the depth probe's fixes and monotonic socket windows (`0df7a45`, `74541cd`); item 0b,
   spots by REST and the capacity guard (`01c2883`, `f1beea6`, `40cf5e5`, `7486f49`; §6ap); item 1,
-  the broker-update bypass (`f0af385`; §6aq); by the planning agent, item 3, drains at limits
-  (`1f17775`; §6as), and item 4, the dead-unwind alert (`7f996f5`; §6at). **What only the operator
-  can do, once it is reviewed:** run `--depth-probe` to answer rows 58 and 66 (sockets plan §7.1).
+  the broker-update bypass (`f0af385`; §6aq); item 2, the late fill (`4ba7762`; §6ar); by the
+  planning agent, items 3, 4, 5, 8 and 9 (§6as, §6at, §6au, §6ax, §6ay) and its audit fixes
+  (§6az). **Left:** items 6 (EVAL-12) and 7 (CHG-4). **What only the operator can do, once it is
+  reviewed:** run `--depth-probe` to answer rows 58 and 66 (sockets plan §7.1).
 - **Decided, not built** (decisions.md, with the plans in `docs/plans/next/`):
   - hedge-first entries with the partial-entry fail-safe;
   - exits to the entry's standard and the exit's own depth rule (cover 2);
-  - the day's close: no new entries after 15:10, every box closed by 15:20;
   - the charge check against Dhan's Trade History;
   - Margin Sense's 16 of 20 calls and the selector's minimum;
   - **multiple boxes per underlying** (EVAL-12): every qualifying box eligible, no strike pair
@@ -111,8 +116,8 @@ add the row for the task:
     hands it back;
   - the two depth metrics and the depth feed's health figures (step 4); the telemetry path, taking
     the console off the trading path, and the cuts of 25 unread fields (step 4a, CON-7, CON-8);
-    the console redesign (step 4b, `docs/plans/next/console-redesign-plan.md`; its 8-row tables and
-    parsed postbacks come early, with step 2).
+    the console redesign (step 4b, `docs/plans/next/console-redesign-plan.md`, whose 8-row tables
+    and parsed postbacks are built, with step 2).
 - **Servers:**
   - `algo_engine` (console.algogon.xyz) runs `0.1.1-dev.329` (`16a9c5a`). **Since 2026-09-30 it builds
     no universe:** 218 chains at ±5 with spots come to 5,014 instruments, 14 over one connection. The
@@ -182,9 +187,10 @@ add the row for the task:
     order. A command that does not fit Dhan's per-call ceiling is carried into the next batch. It
     waits at most 2 s for the quote permit and 2 s for the margin permit, so no command sits behind
     a paused category for the whole pause.
-  - **Broker updates bypass all of that** (PRE-5, `f0af385`): the order stream and postbacks reach
-    the executioner on an unbounded lane of their own, served before its next priced command, and
-    are never dropped for room.
+  - **Broker updates bypass all of that** (PRE-5, `f0af385`): the order-update socket's updates
+    reach the executioner on an unbounded lane of their own, served before its next priced
+    command, and are never dropped for room. **Postbacks are evidence only** (UPD-6, `dcaf298`):
+    journalled and shown parsed, never applied to the book.
   - **An entry whose exact margin cannot be measured is refused and held, never sent on the
     estimate** — a 429, a paused category, no permit, a timeout, an error or no session — in paper
     and live alike.

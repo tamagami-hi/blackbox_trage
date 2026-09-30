@@ -22,7 +22,7 @@ reading, recording it here, and adding a row. Nothing in this list may silently 
 an unanswered question either has a safe behaviour that is written down, or it blocks the thing
 that depends on it. This does not extend to anything that would place an order or move money.
 
-**How rows are kept:** a new question takes the next number (the last used is 78; the build agent's
+**How rows are kept:** a new question takes the next number (the last used is 80; the build agent's
 rows are 78 to 89 and the planning agent's start at 90, 2026-09-30). When the operator
 answers, the decision goes into [decisions.md](decisions.md), citing the row's number, and the row
 leaves this list. Rows answered before 2026-09-29 are in the archive; later ones live on in their
@@ -50,6 +50,8 @@ strike) and 74 (exit walks past five levels) were answered on 2026-09-29; row 72
 | 76 | The spots are due once `selector.refresh_ms` has passed since they last **arrived**, and the selector checks on the same interval, so when only the selector's own call carries them it fetches every second tick and the REST store's age runs up to two intervals. Should "due" count from the tick instead, or the store's age be bounded to one interval? (FEED-16, `01c2883`) | As built: due from the last arrival. Any riding quote call refreshes the spots sooner, and the console shows the store's age ("oldest spot" on the selector node, `feed.market_data.spot_quotes`). |
 | 77 | With `selector.refresh_ms` under Dhan's 1.2 s quote window, the selector's own spot call is due at every free window, so an order confirmation that arrives just after one waits up to 1.2 s for the Quote bucket. Should the spot call yield further, or wait for the selector's minimum (UNI-4)? (FEED-16, `01c2883`) | The spot call runs at `Priority::Spare`, always served after any confirmation already waiting; the selector's minimum interval (UNI-4, step 6) will bound how often it is due. |
 | 78 | PRE-5 took broker updates off the pre-trade stage (`f0af385`). `Verify` (the poll share's status read), `Rewind`, and the operator's exit and unwind requests need no quote either, yet still wait behind a batch's quote and margin calls, up to 9 s, and a full 32-slot line drops them. Should they bypass the stage too? | As built: they keep the command line and its ticket order, so the watcher's in-flight ledger stays exact; only broker updates bypass. |
+| 79 | `BoxState::NeedsIntervention` is the state every residual is unwound from, and the engine unwinds such boxes itself (ENT-3, EVAL-10, and since `4ba7762` ENT-7's late fill), yet its label, "needs_intervention", reads on the console as a call for the operator. Rename it, for example to "awaiting unwind"? | As built: the name stays; a late fill writes no `Intervention` record and sends no notice, so ENT-7's "no flag" holds. |
+| 80 | A fill Dhan reports after the book has ended the order has two shapes the book cannot see: on an unwind attempt already closed (`finish_unwind` drops its legs), and on an entry order a retry replaced (the leg takes the new order's identity). Both match no leg. Should they be treated as ENT-7 treats a fill after a flat abort, a residual unwound at once? (`4ba7762`) | As built: they count as unmatched updates (`broker_updates_unmatched`) and change nothing. |
 
 ## 7. Exact mathematical contract
 
