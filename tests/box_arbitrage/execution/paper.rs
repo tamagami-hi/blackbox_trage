@@ -130,3 +130,32 @@ fn a_paper_leg_cannot_take_units_another_box_already_took() {
     assert_eq!(liquidity.take(&depth, &leg).filled_units, 100);
     assert_eq!(liquidity.take(&depth, &leg).filled_units, 20);
 }
+
+#[test]
+fn units_one_box_took_stay_taken_for_the_next_until_the_book_changes() {
+    let depth = depth_of(&[(349, 60)], &[(350, 60), (352, 60)]);
+    let leg = leg_intent(0, Side::Buy, 352, 100);
+    let mut first = Liquidity::default();
+    assert_eq!(first.take(&depth, &leg).filled_units, 100);
+    let mut books = PaperBooks::default();
+    books.absorb(&first, &[(leg, depth)]);
+
+    assert_eq!(books.consumed_on(leg.security_id, Side::Buy, &depth), 100);
+    let mut second = Liquidity::taken([(
+        leg.security_id,
+        Side::Buy,
+        books.consumed_on(leg.security_id, Side::Buy, &depth),
+    )]);
+    assert_eq!(
+        second.take(&depth, &leg).filled_units,
+        20,
+        "a second box on the same book finds only what the first left"
+    );
+
+    let moved = depth_of(&[(349, 60)], &[(350, 61), (352, 60)]);
+    assert_eq!(
+        books.consumed_on(leg.security_id, Side::Buy, &moved),
+        0,
+        "a new book starts whole"
+    );
+}

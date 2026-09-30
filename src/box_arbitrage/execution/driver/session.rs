@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
+use super::super::paper::PaperBooks;
 use super::super::records::{BoxPhase, Mode, intent_id};
 use super::super::retry::Ending;
 use super::super::throttle::OrderMeter;
@@ -20,6 +21,7 @@ pub(crate) struct Session {
     pub(crate) orders: OrderMeter,
     pub(crate) order_seconds: Vec<i64>,
     pub(crate) endings: Vec<(String, BoxPhase, usize, Ending)>,
+    pub(crate) paper: PaperBooks,
 }
 
 impl Session {

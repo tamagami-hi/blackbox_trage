@@ -94,6 +94,7 @@ impl Executioner {
             orders: OrderMeter::resumed(&replayed.records, clock::day_began_ms(day)?),
             order_seconds: Vec::new(),
             endings: Vec::new(),
+            paper: crate::box_arbitrage::execution::paper::PaperBooks::default(),
         };
         session.follow(authority.borrow().live_permitted);
         let stats = ExecutionStats {

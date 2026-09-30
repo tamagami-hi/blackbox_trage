@@ -40,13 +40,12 @@ pub(super) async fn work(
     quotes: &[Depth; BOX_LEGS],
     session: &mut Session,
 ) -> Result<()> {
-    let mut liquidity = Liquidity::taken(
-        working
-            .legs
-            .iter()
-            .zip(working.taken)
-            .map(|(leg, units)| (leg.security_id, leg.side, units)),
-    );
+    let mut liquidity = Liquidity::taken(working.legs.iter().zip(working.taken).zip(quotes).map(
+        |((leg, units), depth)| {
+            let shared = session.paper.consumed_on(leg.security_id, leg.side, depth);
+            (leg.security_id, leg.side, units.max(shared))
+        },
+    ));
     let mode = book
         .get(&working.intent)
         .map(|held| held.entry.mode)
@@ -94,6 +93,8 @@ pub(super) async fn work(
         )
         .await?;
     }
+    let worked: Vec<(LegIntent, Depth)> = working.legs.iter().copied().zip(*quotes).collect();
+    session.paper.absorb(&liquidity, &worked);
     Ok(())
 }
 

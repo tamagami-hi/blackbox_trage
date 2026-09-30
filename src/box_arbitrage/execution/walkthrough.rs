@@ -35,6 +35,7 @@ pub(super) fn session() -> Session {
         orders: super::throttle::OrderMeter::default(),
         order_seconds: Vec::new(),
         endings: Vec::new(),
+        paper: crate::box_arbitrage::execution::paper::PaperBooks::default(),
     }
 }
 
@@ -199,7 +200,8 @@ pub(super) async fn abort(
 ) -> Result<String> {
     let quotes = thin_book();
     let order = order(&entry_book())?;
-    println!("\na second box meets a book that only half fills");
+    println!("\na second box, a moment later, meets a book that only half fills");
+    session.paper = crate::box_arbitrage::execution::paper::PaperBooks::default();
 
     let thin = EntryOrder {
         proposal: EntryProposal {

@@ -21,6 +21,7 @@ fn session() -> Session {
         orders: crate::box_arbitrage::execution::throttle::OrderMeter::default(),
         order_seconds: Vec::new(),
         endings: Vec::new(),
+        paper: crate::box_arbitrage::execution::paper::PaperBooks::default(),
     }
 }
 
@@ -366,4 +367,31 @@ async fn a_box_whose_fills_miss_the_gate_is_missed_and_left_whole_for_the_unwind
         "{:?}",
         held.detail
     );
+}
+
+#[tokio::test]
+async fn two_paper_boxes_on_the_same_quoted_book_never_fill_from_the_same_units() {
+    let (mut journal, scratch) = journal().await;
+    let mut book = Book::default();
+    let mut session = session();
+    let placed = order(&entry_book()).expect("the fixture prices");
+
+    let (first, _) = enter(&mut journal, &mut book, &mut session, &placed)
+        .await
+        .expect("the first entry walks");
+    let (second, _) = enter(&mut journal, &mut book, &mut session, &placed)
+        .await
+        .expect("the second entry walks");
+
+    let filled = |intent: &str| {
+        let held = book.get(intent).expect("on the book");
+        std::array::from_fn::<u32, BOX_LEGS, _>(|at| held.legs[at].filled_units)
+    };
+    assert_eq!(filled(&first), [placed.proposal.quantity.units(); BOX_LEGS]);
+    assert_eq!(
+        filled(&second),
+        [0; BOX_LEGS],
+        "the first box took every unit these books showed (ENT-8)"
+    );
+    drop(scratch);
 }

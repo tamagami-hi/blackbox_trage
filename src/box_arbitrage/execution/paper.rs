@@ -25,6 +25,30 @@ impl PaperOutcome {
 }
 
 #[derive(Clone, Debug, Default)]
+pub(crate) struct PaperBooks {
+    consumed: BTreeMap<(i32, Side), (Depth, u32)>,
+}
+
+impl PaperBooks {
+    pub(crate) fn consumed_on(&self, security_id: i32, side: Side, depth: &Depth) -> u32 {
+        self.consumed
+            .get(&(security_id, side))
+            .filter(|(seen, _)| seen == depth)
+            .map_or(0, |(_, units)| *units)
+    }
+
+    pub(crate) fn absorb(&mut self, liquidity: &Liquidity, legs: &[(LegIntent, Depth)]) {
+        for (leg, depth) in legs {
+            let units = liquidity.consumed_of(leg.security_id, leg.side);
+            if units > 0 {
+                self.consumed
+                    .insert((leg.security_id, leg.side), (*depth, units));
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Liquidity {
     consumed: BTreeMap<(i32, Side), u32>,
 }
@@ -38,6 +62,13 @@ impl Liquidity {
             }
         }
         Self { consumed }
+    }
+
+    pub(crate) fn consumed_of(&self, security_id: i32, side: Side) -> u32 {
+        self.consumed
+            .get(&(security_id, side))
+            .copied()
+            .unwrap_or(0)
     }
 
     pub(crate) fn take(&mut self, depth: &Depth, leg: &LegIntent) -> PaperOutcome {
