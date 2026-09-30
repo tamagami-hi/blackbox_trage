@@ -2,6 +2,7 @@ import { Panel } from "../../components/Panel";
 import { formatInstant } from "../../components/Value";
 import type { PostbackDay, PostbackRow } from "../../types/api";
 import { newestFirst } from "./newest";
+import { ScrollTable } from "../../components/ScrollTable";
 
 function boxAndLeg(row: PostbackRow): string {
   if (row.box_intent !== null) {
@@ -39,8 +40,7 @@ export function Postbacks({ postbacks }: { postbacks: PostbackDay }) {
       {postbacks.rows.length === 0 ? (
         <p className="muted">Dhan sent no order update on this day</p>
       ) : (
-        <div className="box-table-wrap">
-          <table className="box-table">
+          <ScrollTable className="box-table" rows={postbacks.rows.length} order="newest first" framed>
             <thead>
               <tr>
                 <th>received</th>
@@ -77,8 +77,7 @@ export function Postbacks({ postbacks }: { postbacks: PostbackDay }) {
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
+          </ScrollTable>
       )}
       {postbacks.total > postbacks.rows.length ? (
         <p className="muted">

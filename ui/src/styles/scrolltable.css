@@ -1,0 +1,26 @@
+.scroll-table-block {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.scroll-table {
+  --scroll-table-row: 2.25rem;
+  max-width: 100%;
+  max-height: calc(var(--scroll-table-row) * 9);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+.scroll-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+}
+
+.scroll-table-count {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-micro);
+  color: var(--dim);
+}

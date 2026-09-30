@@ -9,6 +9,7 @@ import { newestFirst } from "./newest";
 import { useEngine, useFeedStale } from "../../stores/engine";
 import { staleNote } from "./Running";
 import { ExitNow } from "./ExitNow";
+import { ScrollTable } from "../../components/ScrollTable";
 
 function latestActivity(cycle: TradeCycle): number {
   return cycle.closed_at_ms ?? cycle.established_at_ms ?? cycle.opened_at_ms;
@@ -172,8 +173,7 @@ function CycleTable({
       {cycles.length === 0 ? (
         <p className="muted">{empty}</p>
       ) : (
-        <div className="box-table-wrap">
-          <table className="box-table">
+          <ScrollTable className="box-table" rows={cycles.length} order="newest first" framed>
             <thead>
               <tr>
                 <th />
@@ -195,8 +195,7 @@ function CycleTable({
                 />
               ))}
             </tbody>
-          </table>
-        </div>
+          </ScrollTable>
       )}
     </Panel>
   );

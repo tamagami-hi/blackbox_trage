@@ -3,6 +3,7 @@ import { Panel } from "../components/Panel";
 import { Value, formatInteger } from "../components/Value";
 import { useEngine } from "../stores/engine";
 import type { LimitRow, ThrottleRow } from "../types/api";
+import { ScrollTable } from "../components/ScrollTable";
 
 const NEAR = 0.8;
 
@@ -65,7 +66,7 @@ export const Limits = memo(function Limits() {
         <p className="muted">waiting for the engine</p>
       ) : (
         <>
-          <table className="limits">
+          <ScrollTable className="limits" rows={limits.rows.length}>
             <thead>
               <tr>
                 <th>limit</th>
@@ -79,7 +80,7 @@ export const Limits = memo(function Limits() {
                 <Row key={row.key} row={row} />
               ))}
             </tbody>
-          </table>
+          </ScrollTable>
           <dl className="facts" style={{ marginTop: "0.625rem" }}>
             <dt>order polls</dt>
             <dd>

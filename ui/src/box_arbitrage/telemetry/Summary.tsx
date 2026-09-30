@@ -8,6 +8,7 @@ import { percent, tally } from "./tally";
 import { BudgetLedger } from "../panels/BudgetLedger";
 import { RunningTotals } from "./Running";
 import { newestFirst } from "./newest";
+import { ScrollTable } from "../../components/ScrollTable";
 
 function Missed({ missed, today }: { missed: MissedView; today: boolean }) {
   if (!today) {
@@ -24,8 +25,7 @@ function Missed({ missed, today }: { missed: MissedView; today: boolean }) {
         rows={[["distinct boxes today", String(missed.distinct)]]}
       />
       {missed.recent.length === 0 ? null : (
-        <div className="box-table-wrap">
-          <table className="box-table">
+          <ScrollTable className="box-table" rows={missed.recent.length} order="newest first" framed>
             <thead>
               <tr>
                 <th>first seen</th>
@@ -44,8 +44,7 @@ function Missed({ missed, today }: { missed: MissedView; today: boolean }) {
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
+          </ScrollTable>
       )}
     </>
   );
@@ -74,8 +73,7 @@ function ModeCounts({ cycles }: { cycles: TradeDay["cycles"] }) {
       {counts.underlyings.length === 0 ? (
         <p className="muted">no box reached the executioner in this mode</p>
       ) : (
-        <div className="box-table-wrap">
-          <table className="box-table">
+          <ScrollTable className="box-table" rows={counts.underlyings.length} framed>
             <thead>
               <tr>
                 <th>underlying</th>
@@ -92,8 +90,7 @@ function ModeCounts({ cycles }: { cycles: TradeDay["cycles"] }) {
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
+          </ScrollTable>
       )}
     </>
   );
@@ -165,8 +162,7 @@ function PerDay({ rows }: { rows: DayLedger[] }) {
     return <p className="muted">no journal day yet</p>;
   }
   return (
-    <div className="box-table-wrap">
-      <table className="box-table">
+      <ScrollTable className="box-table" rows={rows.length} framed>
         <thead>
           <tr>
             <th rowSpan={2}>day</th>
@@ -200,8 +196,7 @@ function PerDay({ rows }: { rows: DayLedger[] }) {
             </tr>
           ))}
         </tbody>
-      </table>
-    </div>
+      </ScrollTable>
   );
 }
 

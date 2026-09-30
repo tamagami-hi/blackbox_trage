@@ -5,6 +5,7 @@ import { TypedInput, paiseOf, rupeesOf } from "../../components/Field";
 import { useEngine } from "../../stores/engine";
 import { useProfile } from "../stores/profile";
 import type { Tariffs, TariffRowView } from "../../types/api";
+import { ScrollTable } from "../../components/ScrollTable";
 
 const MICRO_PER_PERCENT = 1_000_000;
 const MAX_PERCENT = 100;
@@ -85,7 +86,7 @@ export const TariffControls = memo(function TariffControls() {
       aside={active === null ? null : <span className="pill">{active.version}</span>}
     >
       <Group label="Rates">
-        <table className="tariffs">
+        <ScrollTable className="tariffs" rows={RATE_KEYS.length}>
           <thead>
             <tr>
               <th>charge</th>
@@ -139,7 +140,7 @@ export const TariffControls = memo(function TariffControls() {
               );
             })}
           </tbody>
-        </table>
+        </ScrollTable>
       </Group>
 
       <p className="muted">

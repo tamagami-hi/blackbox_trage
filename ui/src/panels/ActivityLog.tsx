@@ -4,6 +4,7 @@ import { Panel } from "../components/Panel";
 import { formatClock } from "../components/Value";
 import { useEngine } from "../stores/engine";
 import type { ActivityRecord, ActivitySeverity } from "../types/api";
+import { ScrollTable } from "../components/ScrollTable";
 
 const WEEKDAYS = [
   "Sunday",
@@ -84,7 +85,7 @@ function Day({ day }: { day: string }) {
           loading
         </p>
       ) : (
-        <table className="log-table">
+        <ScrollTable className="log-table" rows={records.length} order="newest first">
           <thead>
             <tr>
               <th>time</th>
@@ -93,7 +94,7 @@ function Day({ day }: { day: string }) {
             </tr>
           </thead>
           <Rows records={records} />
-        </table>
+        </ScrollTable>
       )}
     </details>
   );
@@ -137,8 +138,7 @@ export const ActivityLog = memo(function ActivityLog() {
           <h3 id="log-today" className="log-heading">
             Today, as it happens
           </h3>
-          <div className="log-scroll">
-            <table className="log-table">
+            <ScrollTable className="log-table" rows={live.length} order="newest first">
               <thead>
                 <tr>
                   <th>time</th>
@@ -170,8 +170,7 @@ export const ActivityLog = memo(function ActivityLog() {
                   ))
                 )}
               </tbody>
-            </table>
-          </div>
+            </ScrollTable>
         </section>
         <section aria-labelledby="log-days">
           <h3 id="log-days" className="log-heading">

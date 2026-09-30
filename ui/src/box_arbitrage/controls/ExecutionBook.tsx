@@ -12,6 +12,7 @@ import type {
 } from "../../types/api";
 import { FundsGroup } from "./FundsGroup";
 import { ExitNow } from "../telemetry/ExitNow";
+import { ScrollTable } from "../../components/ScrollTable";
 
 const legs = (units: number[]): string => units.join(" / ");
 
@@ -34,7 +35,7 @@ function Held({
   }
   return (
     <Group label={label}>
-      <table className="limits">
+      <ScrollTable className="limits" rows={rows.length}>
         <thead>
           <tr>
             <th>intent</th>
@@ -77,7 +78,7 @@ function Held({
             );
           })}
         </tbody>
-      </table>
+      </ScrollTable>
       {rows.length < total ? (
         <p className="muted">
           showing {rows.length} of {total}
@@ -110,7 +111,7 @@ function Residual({ rows }: { rows: ResidualBoxView[] }) {
 
   return (
     <Group label="Awaiting an unwind">
-      <table className="limits">
+      <ScrollTable className="limits" rows={rows.length}>
         <thead>
           <tr>
             <th>intent</th>
@@ -136,7 +137,7 @@ function Residual({ rows }: { rows: ResidualBoxView[] }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </ScrollTable>
       <p className="muted">
         An unwind offsets the confirmed residual at the reversed side and may
         close at a loss. Margin is released only once the residual reaches zero.

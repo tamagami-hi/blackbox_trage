@@ -214,6 +214,24 @@ async function wide(page) {
   );
 }
 
+async function tablesWithin(page, where) {
+  const found = await page.locator(".scroll-table").evaluateAll((all) => {
+    const width = document.documentElement.clientWidth;
+    return {
+      count: all.length,
+      outside: all.filter((node) => {
+        const box = node.getBoundingClientRect();
+        return box.left < -0.5 || box.right > width + 0.5;
+      }).length,
+    };
+  });
+  check(
+    `every table on ${where} stays within the screen at 375px`,
+    found.count > 0 && found.outside === 0,
+    `${found.outside} of ${found.count} outside`,
+  );
+}
+
 async function narrow(page) {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.waitForTimeout(300);
@@ -224,11 +242,13 @@ async function narrow(page) {
     "controls stack above the engine flow",
     layout.controls !== null && layout.live !== null && layout.controls < layout.live,
   );
+  await tablesWithin(page, "trade controls");
   await shot(page, "trade-375");
   await page.getByRole("button", { name: "Engine master control" }).click();
   await page.waitForTimeout(300);
   const master = await measure(page);
   check("no horizontal scroll on the master page at 375px", master.overflow <= 0, `overflow ${master.overflow}px`);
+  await tablesWithin(page, "the master page");
   await shot(page, "master-375");
 }
 

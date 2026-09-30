@@ -4,6 +4,7 @@ import { Panel } from "../components/Panel";
 import { NOT_BUILT, Value, formatInteger, formatMicros } from "../components/Value";
 import { useEngine } from "../stores/engine";
 import type { LatencyView, Measurement, Metric } from "../types/api";
+import { ScrollTable } from "../components/ScrollTable";
 
 
 function measured(millis: number | null): Metric<number> {
@@ -98,7 +99,7 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
         />
       }
     >
-      <table className="measurements">
+      <ScrollTable className="measurements" rows={stages(latency, frontend).reduce((sum, [, rows]) => sum + rows.length, 0)}>
         <thead>
           <tr>
             <th>measurement</th>
@@ -120,7 +121,7 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
             ))}
           </tbody>
         ))}
-      </table>
+      </ScrollTable>
     </Panel>
   );
 });

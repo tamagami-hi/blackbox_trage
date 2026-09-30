@@ -2,14 +2,14 @@ import { Facts, Group } from "../../components/Panel";
 import { formatInstant } from "../../components/Value";
 import type { TradeCycle, TradeOrder } from "../../types/api";
 import { newestFirst } from "./newest";
+import { ScrollTable } from "../../components/ScrollTable";
 
 const clock = (atMs: number | null): string => (atMs === null ? "—" : formatInstant(atMs));
 
 function Orders({ rows }: { rows: TradeOrder[] }) {
   return (
     <Group label="Orders per leg">
-      <div className="box-table-wrap">
-        <table className="box-table">
+        <ScrollTable className="box-table" rows={rows.length} order="newest first" framed>
         <thead>
           <tr>
             <th>phase · leg</th>
@@ -50,8 +50,7 @@ function Orders({ rows }: { rows: TradeOrder[] }) {
             </tr>
           ))}
         </tbody>
-      </table>
-      </div>
+      </ScrollTable>
     </Group>
   );
 }
@@ -82,8 +81,7 @@ export function CycleDetail({ cycle }: { cycle: TradeCycle }) {
       {cycle.detail === null ? null : <p className="muted">{cycle.detail}</p>}
       <Orders rows={cycle.orders} />
       <Group label="Timeline">
-        <div className="box-table-wrap">
-          <table className="box-table">
+          <ScrollTable className="box-table" rows={cycle.steps.length} order="newest first" framed>
             <tbody>
               {newestFirst(cycle.steps, (step) => step.seq).map((step) => (
                 <tr key={step.seq}>
@@ -93,8 +91,7 @@ export function CycleDetail({ cycle }: { cycle: TradeCycle }) {
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
+          </ScrollTable>
       </Group>
     </div>
   );

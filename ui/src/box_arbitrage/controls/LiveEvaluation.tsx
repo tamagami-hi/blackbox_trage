@@ -6,6 +6,7 @@ import { useEngine } from "../../stores/engine";
 import type { ExitSignalView, ProposalView, WatcherView } from "../../types/api";
 import { largestFirst } from "../telemetry/newest";
 import { paiseOf } from "../panels/BudgetLedger";
+import { ScrollTable } from "../../components/ScrollTable";
 
 const RUN_TONE = {
   running: "good",
@@ -17,7 +18,7 @@ function Counts({ watcher }: { watcher: WatcherView }) {
   const depth = watcher.authorising_arm === "depth_aware";
   return (
     <Group label="This pass">
-      <table className="limits">
+      <ScrollTable className="limits" rows={2}>
         <thead>
           <tr>
             <th>arm</th>
@@ -43,7 +44,7 @@ function Counts({ watcher }: { watcher: WatcherView }) {
             <td className="n">{watcher.depth_best_net ?? "—"}</td>
           </tr>
         </tbody>
-      </table>
+      </ScrollTable>
       <p className="muted">
         Both arms are priced every pass. The switch selects which one may
         authorise an entry, not which one is computed.
@@ -137,7 +138,7 @@ function Proposals({ rows }: { rows: ProposalView[] }) {
   }
   return (
     <Group label="Proposals">
-      <table className="limits">
+      <ScrollTable className="limits" rows={rows.length} order="largest expected net first">
         <thead>
           <tr>
             <th>box</th>
@@ -164,7 +165,7 @@ function Proposals({ rows }: { rows: ProposalView[] }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </ScrollTable>
       <p className="muted">
         Expected net is after both slippage allowances, the safety buffer and
         estimated charges on entry and exit. It is not gross.
@@ -179,7 +180,7 @@ function Exits({ rows }: { rows: ExitSignalView[] }) {
   }
   return (
     <Group label="Exit signals">
-      <table className="limits">
+      <ScrollTable className="limits" rows={rows.length} order="largest P&L first">
         <thead>
           <tr>
             <th>intent</th>
@@ -200,7 +201,7 @@ function Exits({ rows }: { rows: ExitSignalView[] }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </ScrollTable>
     </Group>
   );
 }
