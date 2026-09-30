@@ -157,13 +157,13 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 
 | id | decision | since | status |
 | --- | --- | --- | --- |
-| ORD-1 | **Every order is a limit order.** Index drains still send MARKET today; they become limits priced like unwinds. | row 24 | decided, not built: step 2c |
+| ORD-1 | **Every order is a limit order.** Index drains, which sent MARKET, are limits priced like unwinds: Dhan's quote walked for the quantity, the deepest of five levels when five cannot hold it, one tick deeper per attempt. A MARKET order is refused for every kind. | row 24 | in force (`1f17775`) |
 | ORD-2 | **LIMIT is the padded walk's deepest level; AVERAGE is the fill.** | settled | in force |
 | ORD-3 | Plain LIMIT, with no aggressive ticks. | row 25 | in force |
 | ORD-4 | **Orders are capped at 10 a second,** as an unregistered retail algo. | history §6h | in force |
 | ORD-5 | **A 429 on an order (`DH-904`) is a retry;** orders are never paused. | row 41 | in force |
 | ORD-6 | **Paper and live are one structure; the Live Trading switch alone decides whether a new entry's orders are real.** Everything else (the quote gate, the holds, hedge-first once built, exits, unwinds) runs the same in both. The switch never refuses a close, and every box stays on the venue it opened on. | 2026-09-25; operator 2026-09-29 | in force |
-| ORD-7 | A MARKET order sends a price of `0.0`. | `2f32733`; row 3 | in force (moot once ORD-1 is built) |
+| ORD-7 | A MARKET order sends a price of `0.0`. | `2f32733`; row 3 | retired by ORD-1 (`1f17775`): no MARKET order is sent, and the code that priced one is gone |
 
 ## 11. Broker updates and reconciliation
 
@@ -305,7 +305,7 @@ Decisions that no longer stand, with what replaced them. Kept so a stale reading
 | the `telegram_control` switch, master and spectator as Telegram modes | the website's mode (RUN-7) | 2026-09-26 |
 | Margin Sense taking 18 of 20 calls | 16 of 20 (MRG-8) | 2026-09-29 |
 | buy-first dispatch as the entry order | hedge-first (ENT-2), once built | 2026-09-29 |
-| a MARKET drain for index options | a limit (ORD-1), once built | 2026-09-29 |
+| a MARKET drain for index options | a limit (ORD-1), `1f17775` | 2026-09-29, built 2026-09-30 |
 | the order-update socket's lifetime tied to the watcher | always connected while live (UPD-3), once built | 2026-09-29 |
 | pinning runtimes to cores | priority (RT-1) | 2026-09-29, `9d2b206` |
 | blue/green depth sockets | warm, sticky sockets with failover (FEED-5, FEED-9, FEED-10) | 2026-09-29 |

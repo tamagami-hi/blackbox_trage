@@ -614,6 +614,42 @@ an interval. The network round trip is not measured; the two rings fill on the f
   request and what shape their rows come back in, and the real round trip with and without them.
   Plan §0a gains rows 76 and 77.
 
+## 6as. Drains at limits, never MARKET, built, 2026-09-30
+
+**Step 2, item 3 (`1f17775`), ORD-1 (row 24), built by the planning agent** at the operator's
+request (step-2-resume.md §9). Every order the engine sends is now a limit.
+
+- **`plan::exit_order_type` takes only the configured type:** a drain, index or stock, goes at
+  the configured limit (plain or aggressive) like any exit. An index drain used to go as MARKET.
+- **The price is Dhan's quote.** When the quote can close the box, `confirm_exit`'s repricing
+  already walks it for the quantity. When it cannot and the exit is forced (the book too thin
+  within five levels), the order used to pass through at the feed's prices; now
+  `confirm::forced_at_quote` walks each leg on Dhan's quote for the quantity, or takes the deepest
+  of its five levels, as `unwind_leg_at` does, keeping the feed's limit only for a leg whose side
+  Dhan shows nothing on.
+- **One tick deeper per drain attempt:** `plan::exit_intent` escalates a drain's limits by
+  `attempt − 1` ticks (`plan::escalated`, the unwind rule). Exits on their merits keep their limit
+  on every attempt.
+- **Removed as dead:** the MARKET price and wire name in `dhan/orders/request.rs` (a MARKET order
+  is now refused for every kind, a drain included), `Kind::takes_a_market_order`, paper's market
+  fills and `Liquidity::take`'s order-type argument, and `stock_option` on `ExitSignal`,
+  `MonitoredBox` and `HeldPosition`. `OrderType::Market` stays, so validation can still refuse it
+  and a MARKET drain journalled before this still decodes (tested).
+- **Wording:** notices that said boxes close "at market" (the kill switch, the 15:30 stop, a missed
+  entry) now say "at limits on Dhan's quote".
+- **Tests changed because the decision changed** (ORD-1 replaced "an index drain goes to market"):
+  the MARKET-drain tests in `plan.rs`, `request.rs`, `dispatch.rs` and `records.rs` now assert a
+  limit; the two paper tests of MARKET fills are gone with the path they tested.
+
+**Verified.** 1,126 Rust tests at `1f17775` (1,120 before the rebase onto FEED-17), 253 console,
+6 sidecar; e2e 21 of 21; fmt and clippy clean. Guards watched failing: the thin drain kept the
+feed's quotes (`left` the feed's books, `right` Dhan's); attempt 2 of a drain, `left: 35000000
+right: 34995000`; MARKET passed through, `left: Market right: Limit`.
+
+**Not exercised live:** no drain has met a real book; a limit drain on a book thinner than five
+levels can rest unfilled, and each further attempt goes one tick deeper. Paper fills now always
+respect the limit.
+
 ## 6at. The dead-unwind alert, built, 2026-09-30
 
 **Step 2, item 4 (`7f996f5`), EXT-5 (row 21), built by the planning agent** at the operator's
