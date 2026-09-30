@@ -1027,6 +1027,34 @@ count restored, one failed cycle read `left: 1 right: 0` disconnects.
   operator, two tests failing. 1,157 Rust tests, 258 console, 6 sidecar, e2e 23 of 23 at `11b0f8f`;
   fmt and clippy clean.
 
+## 6be. Telegram messages redecorated, built, 2026-09-30
+
+**Built by the planning agent at the operator's request** ("they deliver proper intent and info but
+lack representation and clarity"), while the build agent works on F1 to F3. REC-7.
+
+- **HTML, one shape for every notice** (`telegram/message.rs` `html`): the topic's icon and name,
+  or 🚨 and PROBLEM, with the IST time; a bold headline; a bullet per fact with its value in bold;
+  the error chain in an expandable quote; the next step in italics. `Notice::render` keeps the old
+  plain text for the console's activity log (`margin/batch.rs`, left untouched while the build
+  agent holds it). Every value is escaped (`telegram/html.rs`).
+- **4,094 characters of visible text** (the operator's figure): `compose::visible` measures the text
+  with its markup stripped, as Telegram counts after entity parsing, so merging, splitting and the
+  Limits panel all count what the operator reads. A split falls only on a line break outside every
+  tag; a line longer than a message loses its markup and is cut between characters.
+- **A markup refusal never loses a message:** a part Telegram answers with "can't parse entities" is
+  sent again as plain text (`channel.rs`). `link_preview_options` replaces the deprecated
+  `disable_web_page_preview`.
+- **Replies** (`inbound/answers.rs`): ✅ Done, ☑️ already, ⛔ Refused; `/help` lists each command as
+  code; `/status` is a notice in the same shape.
+- **Trade notices** (`collector/outbox.rs`): rupees as `₹12,34,567.89` (`common::money::format_inr`,
+  Indian grouping), strikes without paise when whole, `× 75`, and the residual per leg as
+  `0 · 75 · 0 · 0`.
+- **Tests.** The tests that pinned the old text now pin the new one (`telegram/message.rs`,
+  `collector/outbox.rs`, the Limits cap). New guards, each watched failing: an unescaped value, the markup counted against the
+  limit (two tests), a split inside a tag. The plain fallback's trigger is tested; the resend itself
+  needs Telegram, and Telegram notices §5 item 5 lists the live check. 1,170 Rust tests, 258
+  console, 6 sidecar, e2e 23 of 23; fmt and clippy clean.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

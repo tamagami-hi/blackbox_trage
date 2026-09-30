@@ -11,14 +11,19 @@ character limit. Code: `src/telegram/`, `src/collector/outbox.rs`.
 | --- | --- | --- | --- |
 | messages to one group | 20 per minute | Telegram Bot FAQ | `telegram::pacing::MESSAGES_PER_MINUTE` |
 | messages to one chat | 1 per second | Telegram Bot FAQ | `telegram::pacing::MESSAGE_GAP` |
-| characters per message | 4,096 after entity parsing, counted in UTF-16 units | Bot API `sendMessage` | `telegram::compose::MAX_MESSAGE_CHARS` |
+| characters per message | **4,094 of visible text** (the operator's figure, 2026-09-30; the Bot API documents 4,096 after entity parsing), counted in UTF-16 units | the operator; Bot API `sendMessage` | `telegram::compose::MAX_MESSAGE_CHARS` |
 
 The operator remembered the character limit as "around 4,050". The Bot API documents
 4,096. This container cannot reach `core.telegram.org`, because the egress proxy blocks it,
 so both figures are from the published documentation rather than read today. Item 7 of
 the reading list in §6d of the handoff names the pages; the live checks in §5 settle them. Length is counted in UTF-16 units, as Telegram counts it, so an
-emoji costs two. No message sets `parse_mode`, so entity parsing cannot lengthen or reject
-a message.
+emoji costs two.
+
+**Since 2026-09-30 every message is HTML** (`parse_mode: "HTML"`, §3). The limit is counted on
+the **visible** text, markup stripped (`compose::visible`), because Telegram counts after
+entity parsing: the bold tags and quotes cost nothing, and a burst fills a message to 4,094
+characters of what the operator reads. The Limits panel's "longest message" is the visible
+length too.
 
 **The Limits panel shows them.** It sits on Engine Master Control, beside Dhan's caps:
 
@@ -38,8 +43,13 @@ a message.
   merged messages, so nothing trips the cap. When the queue is full, the next message says
   how many notices were dropped.
 - **Split, never cut.** A text over the limit is split on line breaks into parts marked
-  "(1 of 3)". A single line longer than a message is split between characters. The old
-  `clamp` truncated, which cut off the end of an error chain.
+  "(1 of 3)", and only on a line break outside every tag, so a quoted error chain moves whole
+  to the next part and no part carries broken markup. A single line longer than a message loses
+  its markup and is split between characters, its escaped characters intact. The old `clamp`
+  truncated, which cut off the end of an error chain.
+- **Markup never loses a message.** Every value is escaped (`telegram::html::escape`). If
+  Telegram still refuses a part with "can't parse entities", that part is sent again as plain
+  text with no `parse_mode`, and the log says so.
 - **Trade notices stay at-least-once.** The collector batches consecutive notices up to the
   limit, sends each batch, and only then moves the `notified-<day>` cursor to the batch's
   last record.
@@ -51,20 +61,42 @@ a message.
 
 ## 3. Message shape
 
+Rendered as Telegram HTML (`Notice::html`, 2026-09-30):
+
+```
+🚨 LOGIN · PROBLEM · 09:02:13 IST          ← bold topic, italic time
+The Dhan login failed                      ← bold headline
+
+• Attempts: 3                              ← values bold
+• Path: interactive
+
+⚠️ Error
+│ HTTP 401 from generateConsent: …          ← an expandable quote: long chains fold
+
+➡️ The engine retries with a growing backoff; …   ← italic
+```
+
+- **Top line:** the topic's icon and name, or 🚨 and `PROBLEM` when action may be needed, then
+  the IST time. The icons: 🖥 engine, 🎛 control, 🔑 login, 🌐 universe, 📡 feed, ⚙️ execution,
+  💹 trade, 🏦 margin, 🗄 collector, 🕒 session.
+- **Headline:** one sentence saying what happened, in bold, its first letter raised.
+- **Facts:** a bullet per labelled value, the value in bold, so the figures stand out.
+- **Error:** the full error chain, formatted with `{:#}`, in an expandable quote.
+- **Next:** what the engine does now and what the operator can do.
+- **Trade notices** show money as rupees with Indian grouping (`₹12,34,567.89`,
+  `common::money::format_inr`), strikes without paise when whole (`24000/24500`), the quantity
+  as `× 75`, and the residual per leg as `0 · 75 · 0 · 0`.
+
+`Notice::render` keeps the earlier plain form for the console's activity log, which is not
+Telegram:
+
 ```
 PROBLEM · login · 09:02:13 IST
-the Dhan login failed, so the engine has no session
+the Dhan login failed
 attempts: 3
 error: HTTP 401 from generateConsent: …
 next: the engine retries with a growing backoff; nothing is evaluated or traded until …
 ```
-
-- **Top line:** `PROBLEM` appears only when action may be needed. Then the topic and the
-  IST time.
-- **Headline:** one sentence saying what happened.
-- **Facts:** labelled values.
-- **`error:`** the full error chain, formatted with `{:#}`.
-- **`next:`** what the engine does now and what the operator can do.
 
 Trade notices carry the time of the journal record, not the time of sending, because the
 collector may deliver them late.
@@ -124,13 +156,17 @@ Replies go through the same pacer as notices. Unlike notices, they are sent whet
 a message from another chat or another user is only written to the activity journal. The
 texts:
 
-- `done: <switch> is on|off`, `done: telegram is master|spectator`, `done: <switch> is
-  activated|deactivated`, or `… was already …` when nothing changed.
-- `refused: <reason>`, where the reason is exactly what `switch_set` gives the console.
+- `✅ Done · <switch> is on|off`, `✅ Done · the website is master|spectator`, `✅ Done ·
+  <switch> is activated|deactivated`, or `☑️ … was already …` when nothing changed
+  (`inbound/answers.rs`, 2026-09-30).
+- `⛔ Refused · <reason>`, where the reason is exactly what `switch_set` gives the console; a
+  code refusal reads the same way.
+- `/help`: 📖 Commands, each usage as code, then the notes in italics.
 - The spectator and control-off refusals are the constants in `inbound/gate.rs`. The code
   refusals come from `Refusal::reason` in `inbound/code.rs`.
-- `/status`: engine run, live trading, kill switch, auto start, telegram standing, open boxes
-  live and paper, deactivated switches, run state and feed age.
+- `/status`: a notice in the §3 shape (🖥 ENGINE, "Status"): engine run, live trading, kill
+  switch, auto start, telegram standing, open boxes live and paper, deactivated switches, run
+  state and feed age.
 - Problem notices: the code lockout, and another process polling the same bot (409).
 
 ## 5. What only a live run can settle
@@ -146,3 +182,6 @@ These are for the operator's local agent, with the real bot and group:
 3. **An emoji-heavy text** of 2,048 emoji should be accepted as one message, confirming
    UTF-16 counting.
 4. **A bad `TELEGRAM_CHAT_ID`** should put Telegram's own description in the Limits panel.
+5. **The HTML shape (2026-09-30).** A problem notice should arrive with its bold headline, its
+   bullets and a folded error quote; `/status` and `/help` likewise. A message of 4,094 visible
+   characters wrapped in markup should go as one message.

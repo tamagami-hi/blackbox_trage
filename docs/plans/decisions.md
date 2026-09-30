@@ -220,6 +220,7 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | REC-1 | **The execution journal is the source:** `<crc32> <json>` lines, fsynced before the leg they authorise. The book is its validated reducer; recovery replays it before authentication; a box still open is carried into the next day's journal. | `782a43b` and earlier | in force |
 | REC-2 | The collector projects whole days idempotently into PostgreSQL; Telegram notices go at least once, through an outbox. | row 11 | in force |
 | REC-3 | Paper and live outcomes are both announced, each prefixed with its mode. | row 9 | in force |
+| REC-7 | **Telegram messages are HTML,** with icons, bold headlines and figures, and folded error chains; **a message holds 4,094 characters of visible text,** the markup not counted. | row 23 in part (the operator, 2026-09-30) | in force: [Telegram notices](../completed/telegram/telegram-notices.md) §1–§3 |
 | REC-4 | **Paper and live are tallied apart everywhere,** never added. | history §6j | in force |
 | REC-5 | Keep finished attempts' order rows, with the attempt in the key. | row 17 | decided, not built: step 8 |
 | REC-6 | Drop `0001_init`'s four empty tables. | row 10 | decided, not built: step 8 |
