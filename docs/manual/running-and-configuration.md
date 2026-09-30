@@ -11,6 +11,7 @@ cargo run -- --dhan-login  # force a fresh login
 cargo run -- --totp        # print the current 2FA code and its remaining validity
 cargo run -- --box-math    # print the charge card and the box arithmetic, no login
 cargo run --release -- --box-scan  # benchmark a full band scan; target 5 ms on two cores
+cargo run --release -- --telemetry-bench  # feed loop, watcher and stream, 0 to 2 tabs
 cargo run -- --paper-box   # walk one paper box through the execution journal, no login
 cargo run -- --order-reads # read today's order and trade books, needs a cached session
 cargo run -- --order-stream # open the order-update socket for 15 s, needs a cached session
@@ -19,6 +20,15 @@ cargo run -- --depth-probe 43492  # Dhan's websocket budget, live, with the engi
 
 `--box-scan` only means something in a release build; a debug build's timings say
 nothing about the deployed binary.
+
+**`--telemetry-bench` measures what the console costs the trading path,** credential-free and
+in-process (step 4a, CON-8). It builds a synthetic universe of 218 chains at ATM ±5 (4,796 legs,
+one box in 50 mispriced so the watcher signals), drives the real feed loop with Full packets, four
+a frame, one frame a millisecond, under the real watcher, selector and stream, on the engine's two
+runtimes, and prints, for 0, 1 and 2 stream subscribers: the feed loop's time per frame, the
+watcher's publish per pass, its scan, and tick to signal (p50, p99, p99.9, max). It reads no
+credential and connects to nothing; run it with `BLACKBOX_HOME` pointing at an empty temporary
+directory so the operator's settings play no part. A release build only, like `--box-scan`.
 
 **`--depth-probe <security_id>` is the operator's websocket diagnostic.** Its first line says to stop
 the engine first: its sockets count against the same Dhan account, and a sixth drops the first,

@@ -32,7 +32,8 @@ src/
     instruments/  instrument master parsing, segments, spot resolution, and the feed's
                   subscription pool and per-message and per-connection limits
     orders/       the /orders wire: typed requests, reply parsing, recovery reads, the order desk
-    dhan_ws.rs    live feed socket, snapshot capture, watcher supervision
+    dhan_ws.rs    live feed socket, snapshot capture, watcher supervision; feed_loop.rs
+                  the work each frame does, which --telemetry-bench drives too
     depth_ws.rs   the 20-level depth connections, at most four; depth_packets.rs decodes
                   them, depth_slots.rs plans which contracts ride which connection,
                   depth_waiting.rs holds the newest side of each book while the main
@@ -70,7 +71,8 @@ src/
                   state/watcher_views.rs holds the evaluation, proposal and mark views,
                   state/opportunities.rs the boxes qualifying on the current pass,
                   state/depth.rs the 20-level depth feed's view,
-                  state/sockets.rs Dhan's five-websocket budget and the session channel
+                  state/sockets.rs Dhan's five-websocket budget and the session channel;
+                  bench/ the credential-free --telemetry-bench
   storage/        activity journal, end-of-day drain, retention, PostgreSQL and its migrations
   telegram/       outbound notices and inbound operator commands
 data/

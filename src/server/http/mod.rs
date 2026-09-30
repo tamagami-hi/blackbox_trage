@@ -28,6 +28,7 @@ use self::login::{api_dhan_login, api_dhan_login_automated, api_dhan_login_cache
 use self::profiles::{
     api_control, api_profile_apply, api_profile_latest, api_profile_save, api_profiles,
 };
+pub(crate) use self::stream::tab_frames;
 use self::stream::{api_activity, api_state, api_stream, health, ready};
 use self::telegram::{api_telegram_enrol, api_telegram_enrol_reset};
 use self::trades::api_trades;

@@ -5,6 +5,7 @@ use axum::extract::{RawQuery, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::response::sse::{Event, KeepAlive, Sse};
+use futures_util::StreamExt;
 use futures_util::stream::{self, Stream};
 use serde::Serialize;
 use tokio::sync::watch;
@@ -129,9 +130,7 @@ async fn wait_to_publish(
     true
 }
 
-pub(super) async fn api_stream(
-    State(state): State<EngineState>,
-) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+pub(crate) fn tab_frames(state: EngineState) -> impl Stream<Item = String> {
     let interval = publish_interval();
     let start = StreamState {
         engine: state.clone(),
@@ -141,7 +140,7 @@ pub(super) async fn api_stream(
         last_publish: None,
     };
 
-    let stream = stream::unfold(start, move |mut state| async move {
+    stream::unfold(start, move |mut state| async move {
         if state.first {
             state.first = false;
         } else if !wait_to_publish(&mut state.receiver, state.last_publish, interval).await {
@@ -158,11 +157,14 @@ pub(super) async fn api_stream(
             serde_json::to_string(&stream_frame(snapshot, state.published, now, interval))
                 .unwrap_or_else(|_| "{}".to_owned());
 
-        Some((
-            Ok::<Event, Infallible>(Event::default().data(payload)),
-            state,
-        ))
-    });
+        Some((payload, state))
+    })
+}
 
-    Sse::new(stream).keep_alive(KeepAlive::default())
+pub(super) async fn api_stream(
+    State(state): State<EngineState>,
+) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    let frames =
+        tab_frames(state).map(|payload| Ok::<Event, Infallible>(Event::default().data(payload)));
+    Sse::new(frames).keep_alive(KeepAlive::default())
 }

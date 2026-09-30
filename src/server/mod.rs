@@ -1,3 +1,4 @@
+pub(crate) mod bench;
 pub(crate) mod engine;
 pub(crate) mod http;
 pub(crate) mod report;
