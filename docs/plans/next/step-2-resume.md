@@ -128,7 +128,8 @@ Agreed with the planning agent on 2026-09-30. One commit (or FEED-17 and the fix
 
 ## 5. The step-2 task, as handed over (items 1 to 9 remain)
 
-Items 0 and 0b are above. The rest, word for word:
+Items 0 and 0b are above. **Items 3, 4, 5, 8 and 9 are the planning agent's** (§9); the build
+agent's are 1, 2, 6 and 7. The rest, word for word:
 
 1. BROKER UPDATES BYPASS THE PRE-TRADE STAGE (PRE-5, row 44).
    - Order-stream updates and postbacks get their own path to the executioner. It never drops an
@@ -271,10 +272,52 @@ a. FEED-17, the day's band on the console and the master list, and the loaded_fo
    step-2-resume.md §3 describes (the design is agreed; build it as written).
 b. The item-0b docs commit, step-2-resume.md §4 (handoff §6ap, decisions FEED-16 and FEED-17 in
    force, §0a rows 76 and 77, the manual, CLAUDE.md, docs/README.md).
-c. Items 1 to 9 of step-2-resume.md §5, in that order, each with its docs (§6aq onward).
+c. Items 1, 2, 6 and 7 of step-2-resume.md §5, in that order, each with its docs. Items 3, 4, 5,
+   8 and 9 are the planning agent's: read §9 for the split and how its commits land.
 If you run short, stop at a commit boundary and update step-2-resume.md's §2 and §3 to say where
 you stopped.
 
 The scope, the rules that bite, the sweep and the report are step-2-resume.md §6. Live trading
 stays off; never deploy; leave docs/prompts/ alone; no credential-using diagnostic.
 ```
+
+## 9. The split with the planning agent (operator, 2026-09-30, 13:20)
+
+The build agent's context filled with step 2 unfinished, so the operator asked the planning agent to
+build the smaller items in parallel. **For these items only, the planning agent writes code** (SAF-7
+otherwise stands). The operator reviews its commits; the pre-deploy audit reads them as it reads
+everything else.
+
+| who | items, in order |
+| --- | --- |
+| **build agent** | a. FEED-17 and the `loaded_for` fix (§3); b. item 0b's docs (§4); then items **1** (PRE-5), **2** (ENT-7), **6** (EVAL-12), **7** (CHG-4) |
+| **planning agent** | items **4** (EXT-5), **3** (ORD-1), **5** (CLK-3 to CLK-5), then **9** (CON-12) and **8** (CON-11); 8 waits for FEED-17, which also edits `SubscriptionTelemetry.tsx` |
+
+**How the planning agent's commits land:**
+- It works in its own git worktree, `../blackbox_trage-planner`, on the branch `planner/step2`,
+  with its own `target/`. Nothing it has not committed ever appears in this tree.
+- Before landing a commit, it rebases onto the current `main` and runs the full sweep (§6). It then
+  cherry-picks the commit onto `main` in this tree, only when `git diff --cached` here is empty and
+  the commit touches none of the files this tree has uncommitted edits in. So its commits appear in
+  `git log` between the build agent's. **Do not revert, amend or rewrite them.**
+- If the build agent needs a file one of the planning agent's items is changing, and that item has
+  not landed, it builds its next item first, or asks the operator.
+- Neither agent pushes; the operator does.
+
+**The planning agent's files, while its items are open:** `execution/plan.rs`,
+`execution/driver/unwind.rs`, `execution/paper.rs`, `dhan/orders/request.rs` (items 3, 4);
+`control/profiles.rs`, `watcher/config.rs`, the scheduler's entry gate in
+`watcher/scheduler/mod.rs`, and the console's execution controls (item 5); `collector/postbacks.rs`
+and its panel (item 9); the table component and the panels moving to it (item 8). Item 2 (ENT-7)
+also touches unwinding: if the build agent reaches it before item 4 has landed, it asks the
+operator.
+
+**Docs, so the two never collide:**
+- **Handoff §6 sections are numbered by item,** each inserted in number order: §6ap is item 0b
+  (FEED-16, the split, S1/S2, FEED-17 and the fix), §6aq item 1, §6ar item 2, §6as item 3, §6at
+  item 4, §6au item 5, §6av item 6, §6aw item 7, §6ax item 8, §6ay item 9.
+- **§0a rows:** 75 is item 4's; 76 and 77 are 0b's; the build agent's new rows are 78 to 89, the
+  planning agent's from 90.
+- **decisions.md:** each agent sets its own items' statuses. The §20 step-2 row, `CLAUDE.md` and
+  `docs/README.md` are the build agent's, updated in its last docs commit, folding in what the
+  planning agent's handoff sections record.
