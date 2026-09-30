@@ -71,6 +71,19 @@ function DepthQuoteMetric() {
   );
 }
 
+function PromotionMetric() {
+  const waiting = useEngine((store) => store.snapshot?.watcher.promotions_waiting ?? 0);
+  const promoted = useEngine((store) => store.snapshot?.watcher.promotions_promoted ?? 0);
+  const refused = useEngine((store) => store.snapshot?.watcher.promotions_refused ?? 0);
+  return (
+    <p className="muted" aria-label="promotion quote metric">
+      {`waiting for Dhan's quote: ${formatInteger(waiting)} · promoted to the 20-level socket: ${formatInteger(
+        promoted,
+      )} · refused at the quote this run: ${formatInteger(refused)}`}
+    </p>
+  );
+}
+
 export function DepthWatchGroup({
   watcher,
   setWatcher,
@@ -80,6 +93,18 @@ export function DepthWatchGroup({
 }) {
   return (
     <Group label="20-level depth">
+      <Toggle
+        label="quote before 20-level"
+        hint="On, a box the 5-level feed qualifies or finds near is priced at Dhan's quote before its legs go on the 20-level socket, and goes on only if it still reaches its near share of the gate there (the gate with near off); a box the quote refuses is held until its feed book moves, and its entry waits with it. Off, the feed's list goes straight onto the 20-level socket. The operator keeps it on until the watcher can filter bad boxes on the 20-level data."
+        value={watcher.quote_before_depth ?? true}
+        onChange={(quote_before_depth) => setWatcher({ quote_before_depth })}
+        reason={
+          watcher.quote_before_depth ?? true
+            ? "Dhan's quote filters boxes before the 20-level socket"
+            : "the feed's list goes straight to the 20-level socket"
+        }
+      />
+      <PromotionMetric />
       <Toggle
         label="20-level confirmation"
         hint="On, a box that qualifies on the 5-level feed is walked again on Dhan's 20-level book, with the same pad, charges and gate, before it goes to Dhan's quote. A box whose legs have no 20-level book yet waits. Off, the 20-level book is watched and shown but does not gate an entry."

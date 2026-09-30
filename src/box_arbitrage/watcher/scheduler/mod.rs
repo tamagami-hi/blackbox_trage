@@ -8,6 +8,7 @@ use super::config::{SessionClock, WatcherConfig};
 use super::evaluator::{AdmissionState, Evaluation, Scratch, evaluate};
 use super::monitor::{MonitoredBox, Prequote, locate, monitor_quoted};
 use super::pending::{Settling, Unconfirmed};
+use super::promotion::Promotions;
 pub(crate) use super::stats::WatcherStats;
 use super::watchlist::watched_boxes;
 use crate::dhan::depth_slots::Capacity;
@@ -65,6 +66,7 @@ pub(crate) struct Watcher {
     deferred_by_hold: BTreeSet<Arc<str>>,
     quoted: watch::Receiver<Arc<QuotedLegs>>,
     riding: Option<Riding>,
+    promotions: Promotions,
 }
 
 pub(crate) type Riding = Arc<watch::Sender<Arc<Vec<Legs>>>>;
@@ -112,6 +114,7 @@ impl Watcher {
             deferred_by_hold: BTreeSet::new(),
             quoted: watch::channel(Arc::new(QuotedLegs::new())).1,
             riding: None,
+            promotions: Promotions::default(),
         }
     }
 
@@ -296,8 +299,9 @@ impl Watcher {
             }
         };
 
-        self.ride_open_boxes();
         let quoted = Arc::clone(&self.quoted.borrow());
+        let promoting = self.promote(snapshot, &mut outcome, &quoted, now_ms);
+        self.ride(promoting);
         let mut exits = monitor_quoted(
             snapshot,
             &self.positions,

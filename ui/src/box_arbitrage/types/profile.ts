@@ -79,6 +79,7 @@ export interface WatcherSettings {
   twenty_level_confirmation: boolean;
   twenty_level_decides: boolean;
   twenty_level_exits: boolean;
+  quote_before_depth: boolean;
 }
 
 export interface ExecutionSettings {

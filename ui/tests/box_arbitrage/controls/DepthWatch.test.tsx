@@ -11,6 +11,7 @@ import {
   marketData,
   realTime,
   snapshot,
+  watcherView,
 } from "../../support/factories";
 
 function watcher(change: Partial<WatcherSettings> = {}): WatcherSettings {
@@ -34,6 +35,7 @@ function watcher(change: Partial<WatcherSettings> = {}): WatcherSettings {
     twenty_level_confirmation: false,
     twenty_level_decides: false,
     twenty_level_exits: false,
+    quote_before_depth: true,
     ...change,
   };
 }
@@ -223,5 +225,33 @@ describe("the 20-level exit walk", () => {
     await userEvent.click(toggle);
 
     expect(setWatcher).toHaveBeenLastCalledWith({ twenty_level_exits: true });
+  });
+});
+
+describe("the quote at promotion (PRE-7)", () => {
+  beforeEach(() => {
+    resetEngine();
+  });
+
+  it("loads on, turns off, and shows what it filtered", async () => {
+    const setWatcher = vi.fn();
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          watcher: watcherView({
+            promotions_waiting: 2,
+            promotions_promoted: 5,
+            promotions_refused: 7,
+          }),
+        }),
+      });
+    });
+    render(<DepthWatchGroup watcher={watcher()} setWatcher={setWatcher} />);
+
+    expect(lineIn("promotion quote metric")).toBe(
+      "waiting for Dhan's quote: 2 · promoted to the 20-level socket: 5 · refused at the quote this run: 7",
+    );
+    await userEvent.click(screen.getByLabelText("quote before 20-level on"));
+    expect(setWatcher).toHaveBeenLastCalledWith({ quote_before_depth: false });
   });
 });

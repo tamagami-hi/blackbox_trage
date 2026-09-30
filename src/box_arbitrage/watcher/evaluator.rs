@@ -182,6 +182,14 @@ pub(crate) fn evaluate(
                             near.offer(WatchBox {
                                 contract_ids,
                                 rank: WatchRank::Near { nearness_bp },
+                                ask: WatchAsk {
+                                    direction: *direction,
+                                    width_units: upper.strike_units - lower.strike_units,
+                                    quantity,
+                                    budgets,
+                                    legs_at: pair_leg_indices(lower, upper),
+                                    pricing: pricing_of(authorising, config.depth_pad_percent),
+                                },
                             });
                             if nearest
                                 .as_ref()
@@ -268,6 +276,14 @@ pub(crate) fn evaluate(
                         qualifying.push(WatchBox {
                             contract_ids,
                             rank: WatchRank::Qualifying,
+                            ask: WatchAsk {
+                                direction: *direction,
+                                width_units: pair.width_units,
+                                quantity,
+                                budgets,
+                                legs_at,
+                                pricing: pricing_of(authorising, config.depth_pad_percent),
+                            },
                         });
                         let authorised = match (config.stage_two, verdict) {
                             (StageTwo::Decides, Some(verdict)) => {
@@ -307,12 +323,7 @@ pub(crate) fn evaluate(
                             tick_size_units,
                             stock_option: underlying.stock_option,
                             rate_card_version: config.card.version,
-                            pricing: match authorising {
-                                Arm::TouchOnly => Pricing::Touch,
-                                Arm::DepthAware => Pricing::Depth {
-                                    pad_percent: config.depth_pad_percent,
-                                },
-                            },
+                            pricing: pricing_of(authorising, config.depth_pad_percent),
                         };
                         picks.offer(candidate, required);
                     }
@@ -373,6 +384,13 @@ pub(crate) fn evaluate(
     outcome.watch = qualifying;
     outcome.reserved_this_pass = headroom.reserved_this_pass();
     outcome
+}
+
+const fn pricing_of(arm: Arm, pad_percent: u32) -> Pricing {
+    match arm {
+        Arm::TouchOnly => Pricing::Touch,
+        Arm::DepthAware => Pricing::Depth { pad_percent },
+    }
 }
 
 fn note_found(

@@ -39,6 +39,7 @@ pub(crate) fn sane() -> Profile {
             twenty_level_confirmation: false,
             twenty_level_decides: false,
             twenty_level_exits: false,
+            quote_before_depth: true,
         },
         execution: ExecutionSettings {
             box_versus_broker_delta: false,

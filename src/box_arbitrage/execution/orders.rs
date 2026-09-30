@@ -183,6 +183,7 @@ impl Refutation {
 pub(crate) enum Refused {
     Entry,
     Exit,
+    Promotion,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

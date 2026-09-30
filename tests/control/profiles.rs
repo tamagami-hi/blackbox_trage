@@ -470,6 +470,29 @@ fn the_twenty_level_book_decides_only_where_it_confirms_and_older_profiles_load_
 }
 
 #[test]
+fn older_profiles_load_the_quote_before_20_level_on_and_the_other_new_switches_off() {
+    let mut saved = serde_json::to_value(sane()).expect("the fixture serialises");
+    let watcher = saved["watcher"]
+        .as_object_mut()
+        .expect("watcher is an object");
+    watcher.remove("quote_before_depth");
+    watcher.remove("twenty_level_exits");
+    saved["exits"]
+        .as_object_mut()
+        .expect("exits is an object")
+        .remove("prequote_percent");
+
+    let read: Profile = serde_json::from_value(saved).expect("an older profile still reads");
+
+    assert!(
+        read.watcher.quote_before_depth,
+        "the operator decided it on"
+    );
+    assert!(!read.watcher.twenty_level_exits);
+    assert_eq!(read.exits.prequote_percent, None);
+}
+
+#[test]
 fn the_near_watch_is_set_whole_or_not_at_all_and_inside_its_range() {
     let mut profile = sane();
     profile.watcher.near_percent = Some(80);

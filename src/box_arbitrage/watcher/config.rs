@@ -34,6 +34,7 @@ pub(crate) struct WatcherConfig {
     pub(crate) shares: Option<Shares>,
     pub(crate) near: Option<NearWatch>,
     pub(crate) stage_two: StageTwo,
+    pub(crate) quote_before_depth: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -128,6 +129,7 @@ impl WatcherConfig {
                 watcher.twenty_level_confirmation,
                 watcher.twenty_level_decides,
             ),
+            quote_before_depth: watcher.quote_before_depth,
             shares: match (
                 profile.execution.retry_percent,
                 profile.execution.confirmation_poll_percent,

@@ -26,6 +26,7 @@ pub(crate) const MAX_RETRY_ATTEMPTS: u32 = 10;
 pub(crate) const OPERATOR_MINIMUM_HOLD_MS: u64 = 2_000;
 pub(crate) const MAX_MINIMUM_HOLD_MS: u64 = 300_000;
 pub(crate) const OPERATOR_DEPTH_PAD_PERCENT: u32 = 10;
+pub(crate) const OPERATOR_QUOTE_BEFORE_DEPTH: bool = true;
 pub(crate) const MAX_DEPTH_PAD_PERCENT: u32 = 90;
 pub(crate) const MAX_NEAR_PERCENT: u32 = 99;
 pub(crate) const MAX_NEAR_LINGER_MS: u64 = 300_000;
@@ -147,10 +148,16 @@ pub(crate) struct WatcherSettings {
     pub(crate) twenty_level_decides: bool,
     #[serde(default)]
     pub(crate) twenty_level_exits: bool,
+    #[serde(default = "operator_quote_before_depth")]
+    pub(crate) quote_before_depth: bool,
 }
 
 const fn operator_depth_pad_percent() -> u32 {
     OPERATOR_DEPTH_PAD_PERCENT
+}
+
+const fn operator_quote_before_depth() -> bool {
+    OPERATOR_QUOTE_BEFORE_DEPTH
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

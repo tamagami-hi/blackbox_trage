@@ -168,10 +168,21 @@ pub(crate) enum WatchRank {
     Near { nearness_bp: i64 },
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct WatchAsk {
+    pub(crate) direction: Direction,
+    pub(crate) width_units: i64,
+    pub(crate) quantity: Quantity,
+    pub(crate) budgets: EntryBudgets,
+    pub(crate) legs_at: [usize; BOX_LEGS],
+    pub(crate) pricing: Pricing,
+}
+
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct WatchBox {
     pub(crate) contract_ids: [i32; BOX_LEGS],
     pub(crate) rank: WatchRank,
+    pub(crate) ask: WatchAsk,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

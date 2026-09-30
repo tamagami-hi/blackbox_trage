@@ -1,9 +1,27 @@
 use super::*;
+use crate::box_arbitrage::watcher::outcome::WatchAsk;
+
+fn asked() -> WatchAsk {
+    WatchAsk {
+        direction: crate::box_arbitrage::strategy::box_math::Direction::Long,
+        width_units: 1,
+        quantity: crate::common::money::Quantity::from_units(1).expect("one"),
+        budgets: crate::box_arbitrage::strategy::box_math::EntryBudgets {
+            entry_slippage: Money::ZERO,
+            exit_slippage: Money::ZERO,
+            safety_buffer: Money::ZERO,
+            entry_gate: Money::ZERO,
+        },
+        legs_at: [0; BOX_LEGS],
+        pricing: crate::box_arbitrage::execution::orders::Pricing::Touch,
+    }
+}
 
 fn near(id: i32, nearness_bp: i64) -> WatchBox {
     WatchBox {
         contract_ids: [id, id + 1, id + 2, id + 3],
         rank: WatchRank::Near { nearness_bp },
+        ask: asked(),
     }
 }
 
@@ -11,6 +29,7 @@ fn qualifying(id: i32) -> WatchBox {
     WatchBox {
         contract_ids: [id, id + 1, id + 2, id + 3],
         rank: WatchRank::Qualifying,
+        ask: asked(),
     }
 }
 

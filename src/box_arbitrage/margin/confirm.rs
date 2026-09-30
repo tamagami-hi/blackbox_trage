@@ -108,7 +108,7 @@ pub(crate) fn unread_exit(
     refusal
 }
 
-fn stale_legs(
+pub(crate) fn stale_legs(
     feed: &[(Side, Depth); BOX_LEGS],
     quoted: Option<&[Depth; BOX_LEGS]>,
     revisions: [u64; BOX_LEGS],
@@ -339,7 +339,7 @@ fn reprice(order: &EntryOrder, quoted: &[Depth; BOX_LEGS]) -> Result<Repriced, S
     })
 }
 
-fn summary_of(
+pub(crate) fn summary_of(
     depth: &Depth,
     side: Side,
     quantity: Quantity,

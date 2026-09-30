@@ -605,4 +605,5 @@ fn a_draining_engine_proposes_nothing_and_keeps_signalling_exits() {
 
 mod flight;
 mod holds;
+mod promotions;
 mod session;
