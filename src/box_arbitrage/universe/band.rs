@@ -5,6 +5,8 @@ use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::dhan::instruments::spot::SpotInstrument;
 
 pub(crate) const STRIKES_PER_SIDE: usize = 5;
+pub(crate) const FALLBACK_STRIKES_PER_SIDE: usize = 4;
+pub(crate) const FALLBACK_EVIDENCE: &str = "band-4-for-the-day-when-5-overflows-operator-feed-17";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Pair {

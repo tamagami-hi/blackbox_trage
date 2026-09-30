@@ -1,37 +1,29 @@
 use super::maintenance::prune_daily_data;
 use super::recovery::{Cycled, Ended};
 use super::session::Session;
+use super::universe::DayUniverse;
 use super::{Attached, ExecutionChannels};
-use crate::box_arbitrage::universe::Catalog;
-use crate::box_arbitrage::universe::load::{build_option_universe, load_universe};
+use crate::box_arbitrage::universe::band::STRIKES_PER_SIDE;
+use crate::box_arbitrage::universe::load::load_universe;
+use crate::box_arbitrage::universe::{Catalog, write_master_list};
 use crate::dhan::dhan_oauth;
+use crate::dhan::dhan_rest_polls::{self, Prices};
 use crate::dhan::dhan_ws::{Connection, ws_dhan_connection};
+use crate::dhan::pacing::Pacer;
 use crate::dhan::sockets::Socket;
 use crate::market::clock;
 use crate::market::session as trading_session;
-use crate::market_data::MarketState;
 use crate::pipeline::Stage;
 use crate::server::report::report_catalog;
 use crate::server::state::{EngineState, EventKind, Phase};
 use crate::telegram::{Notice, Topic};
 
-pub(super) struct Universe<'held> {
-    pub(super) loaded_for: &'held mut Option<String>,
-    pub(super) market: &'held mut Option<MarketState>,
-    pub(super) catalog: &'held mut Option<Catalog>,
-}
-
 pub(super) async fn cycle(
     engine: &EngineState,
-    universe: Universe<'_>,
+    universe: &mut DayUniverse,
     channels: ExecutionChannels,
     parts: &mut Attached<'_>,
 ) -> Cycled {
-    let Universe {
-        loaded_for,
-        market,
-        catalog,
-    } = universe;
     engine.set_phase(Phase::Authenticating, "");
 
     let forced = engine.take_login_request();
@@ -67,7 +59,7 @@ pub(super) async fn cycle(
         Ok(as_of) => as_of,
         Err(error) => return Cycled::UniverseFailed(format!("{error:#}")),
     };
-    if loaded_for.as_deref() != Some(as_of.as_str()) {
+    if !universe.loaded_for(&as_of) {
         hold_until(
             engine,
             trading_session::seconds_until_universe_phase(clock::now_seconds()),
@@ -82,10 +74,7 @@ pub(super) async fn cycle(
         match load_universe(engine, &as_of, parts.pacer, &held).await {
             Ok(built) => {
                 report_catalog(&built);
-                match crate::box_arbitrage::universe::write_master_list(&built, &as_of).await {
-                    Ok(path) => println!("Subscription master list written to {}", path.display()),
-                    Err(error) => eprintln!("Warning: could not write the master list: {error:#}"),
-                }
+                write_list(&built, &as_of, STRIKES_PER_SIDE).await;
                 prune_daily_data(engine).await;
                 engine.set_catalog(&as_of, &built);
 
@@ -100,19 +89,7 @@ pub(super) async fn cycle(
                         ),
                     );
                 }
-
-                hold_until(
-                    engine,
-                    trading_session::seconds_until_feed_phase(clock::now_seconds()),
-                    Stage::SpotPrices,
-                    trading_session::FEED_LABEL,
-                    "the spot price poll",
-                )
-                .await;
-
-                *market = build_option_universe(engine, &credentials, &built, parts.pacer).await;
-                *catalog = Some(built);
-                *loaded_for = Some(as_of.clone());
+                universe.load(&as_of, built);
             }
             Err(error) => {
                 let detail = format!("{error:#}");
@@ -122,7 +99,27 @@ pub(super) async fn cycle(
         }
     }
 
-    let Some(market) = market.as_mut() else {
+    if let Some(catalog) = universe.awaiting_band() {
+        hold_until(
+            engine,
+            trading_session::seconds_until_feed_phase(clock::now_seconds()),
+            Stage::SpotPrices,
+            trading_session::FEED_LABEL,
+            "the spot price poll",
+        )
+        .await;
+        let polled = poll_spots(engine, &credentials, catalog, parts.pacer).await;
+        if let Err(detail) = universe.settle(engine, polled) {
+            return Cycled::UniverseFailed(detail);
+        }
+        if let Some((catalog, per_side)) = universe.narrowed() {
+            write_list(catalog, &as_of, per_side).await;
+        }
+    }
+    if let Some(refused) = universe.refused() {
+        return Cycled::UniverseFailed(refused.to_owned());
+    }
+    let Some(market) = universe.market_mut() else {
         return Cycled::UniverseFailed(format!("no subscribable universe was built for {as_of}"));
     };
 
@@ -164,6 +161,34 @@ async fn publish_session(
         &credentials.access_token,
         channels.exposure.clone(),
     )));
+}
+
+async fn poll_spots(
+    engine: &EngineState,
+    credentials: &dhan_oauth::DhanCredentials,
+    catalog: &Catalog,
+    pacer: &Pacer,
+) -> anyhow::Result<Prices> {
+    engine.stage_begin(Stage::SpotPrices);
+    engine.record_rest_call();
+    engine.record_quote_call();
+    dhan_rest_polls::last_prices_with_retry(
+        &credentials.client_id,
+        &credentials.access_token,
+        &catalog.spot.instruments,
+        pacer,
+    )
+    .await
+}
+
+async fn write_list(catalog: &Catalog, as_of: &str, per_side: usize) {
+    match write_master_list(catalog, as_of, per_side).await {
+        Ok(path) => println!(
+            "Subscription master list at ATM +-{per_side} written to {}",
+            path.display()
+        ),
+        Err(error) => eprintln!("Warning: could not write the master list: {error:#}"),
+    }
 }
 
 async fn hold_until(engine: &EngineState, seconds: i64, stage: Stage, label: &str, what: &str) {

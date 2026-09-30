@@ -82,6 +82,26 @@ describe("the subscription universe panel", () => {
     expect(screen.getByText("nothing sent yet")).toBeInTheDocument();
   });
 
+  it("names the day's band, so a day narrowed to four strikes a side reads as ±4", () => {
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          catalog: catalog({
+            strikes_per_side: 4,
+            band_ladders: 228,
+            band_legs: 5016,
+            band_subscribed: 4104,
+            planned_total: 4104,
+          }),
+        }),
+      });
+    });
+    render(<SubscriptionTelemetry />);
+
+    expect(valueOf("ATM ±4 band")).toBe("4,104 legs · 228 ladders");
+    expect(screen.queryByText("ATM ±5 band")).toBeNull();
+  });
+
   it("marks refused packets as a fault rather than a tally", () => {
     act(() => {
       useEngine.setState({

@@ -30,6 +30,7 @@ export interface CatalogView {
   spot_index: number;
   spot_equity: number;
   dropped: string[];
+  strikes_per_side: number;
   band_ladders: number;
   band_legs: number;
   band_subscribed: number;

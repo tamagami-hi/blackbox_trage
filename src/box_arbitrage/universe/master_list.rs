@@ -13,14 +13,18 @@ use crate::dhan::instruments::subscription::{
 
 const LIST_DIRECTORY: &str = "data/subscriptions";
 
-pub(crate) async fn write_master_list(catalog: &Catalog, as_of: &str) -> Result<PathBuf> {
+pub(crate) async fn write_master_list(
+    catalog: &Catalog,
+    as_of: &str,
+    per_side: usize,
+) -> Result<PathBuf> {
     let directory = crate::config::data_path(LIST_DIRECTORY);
     tokio::fs::create_dir_all(&directory)
         .await
         .with_context(|| format!("cannot create {}", directory.display()))?;
 
     let path = directory.join(format!("{as_of}.json"));
-    let bytes = serde_json::to_vec_pretty(&document(catalog, as_of))
+    let bytes = serde_json::to_vec_pretty(&document(catalog, as_of, per_side))
         .context("cannot serialise the subscription master list")?;
 
     let destination = path.clone();
@@ -48,8 +52,18 @@ fn persist(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-fn document(catalog: &Catalog, as_of: &str) -> Value {
+fn document(catalog: &Catalog, as_of: &str, per_side: usize) -> Value {
     let report = &catalog.report;
+    let planned = catalog.planned_legs_at(per_side);
+    let note = if per_side == band::STRIKES_PER_SIDE {
+        "the second batch; ATM needs a first spot print before it can be selected".to_owned()
+    } else {
+        format!(
+            "narrowed for the day from ATM ±{}, which did not fit one connection ({})",
+            band::STRIKES_PER_SIDE,
+            band::FALLBACK_EVIDENCE
+        )
+    };
 
     json!({
         "as_of": as_of,
@@ -60,10 +74,10 @@ fn document(catalog: &Catalog, as_of: &str) -> Value {
             "account_ceiling": MAX_INSTRUMENTS,
         },
         "totals": {
-            "instruments": catalog.planned_total(),
-            "messages": catalog.planned_messages(),
-            "connections_required": catalog.planned_connections(),
-            "spare_in_one_connection": MAX_PER_CONNECTION.saturating_sub(catalog.planned_total()),
+            "instruments": planned,
+            "messages": planned.div_ceil(MAX_PER_MESSAGE),
+            "connections_required": planned.div_ceil(MAX_PER_CONNECTION),
+            "spare_in_one_connection": MAX_PER_CONNECTION.saturating_sub(planned),
         },
         "universe": {
             "index_underlyings": report.index_underlyings,
@@ -75,10 +89,10 @@ fn document(catalog: &Catalog, as_of: &str) -> Value {
                 .collect::<Vec<_>>(),
         },
         "planned_band": {
-            "strikes_per_side": band::STRIKES_PER_SIDE,
+            "strikes_per_side": per_side,
             "ladders": report.band_chains,
-            "legs": report.band_legs,
-            "note": "the second batch; ATM needs a first spot print before it can be selected",
+            "legs": planned,
+            "note": note,
             "chains": catalog.ladders.iter()
                 .map(|(key, ladder)| json!({
                     "segment": ladder.segment.as_str(),
@@ -91,7 +105,7 @@ fn document(catalog: &Catalog, as_of: &str) -> Value {
                     "lot_size": ladder.lot_size,
                     "strike_step": ladder.step_units as f64 / STRIKE_SCALE,
                     "eligible_strikes": ladder.strikes().len(),
-                    "planned_legs": ladder.planned_legs(band::STRIKES_PER_SIDE),
+                    "planned_legs": ladder.planned_legs(per_side),
                     "ladder": ladder.strikes().iter()
                         .filter_map(|strike| {
                             let (call, put) = ladder.pair_at(*strike)?;

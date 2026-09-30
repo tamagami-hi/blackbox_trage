@@ -376,9 +376,16 @@ impl EngineState {
         self.update(|snapshot, now| snapshot.limits.record_quote_call(now / 1_000));
     }
 
-    pub(crate) fn set_option_universe(&self, legs: usize, total: usize, messages: usize) {
+    pub(crate) fn set_option_universe(
+        &self,
+        legs: usize,
+        total: usize,
+        messages: usize,
+        strikes_per_side: usize,
+    ) {
         self.update(move |snapshot, _| {
             if let Some(catalog) = snapshot.catalog.as_mut() {
+                catalog.strikes_per_side = strikes_per_side;
                 catalog.band_subscribed = legs;
                 catalog.planned_total = total;
                 catalog.planned_messages = messages;

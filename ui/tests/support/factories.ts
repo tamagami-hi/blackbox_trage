@@ -46,6 +46,7 @@ export function catalog(overrides: Partial<CatalogView> = {}): CatalogView {
     spot_index: 5,
     spot_equity: 210,
     dropped: ["NSE_FNO ORPHANIDX"],
+    strikes_per_side: 5,
     band_ladders: 215,
     band_legs: 4730,
     band_subscribed: 4730,

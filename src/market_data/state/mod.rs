@@ -14,6 +14,7 @@ pub(crate) struct MarketState {
     underlyings: Vec<UnderlyingState>,
     retained: Vec<Retained>,
     ladder_contracts: usize,
+    per_side: usize,
     routes: HashMap<Route, Location>,
     generation: u32,
     universe_version: u64,
@@ -64,6 +65,10 @@ impl MarketState {
 
     pub(crate) const fn contracts(&self) -> usize {
         self.total_contracts
+    }
+
+    pub(crate) const fn per_side(&self) -> usize {
+        self.per_side
     }
 
     pub(crate) fn begin_generation(&mut self) -> u32 {

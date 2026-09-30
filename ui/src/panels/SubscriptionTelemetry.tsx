@@ -32,7 +32,7 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
         <Facts
           rows={[
             ["spots by REST", <span className="value waiting">—</span>],
-            ["ATM ±5 band", <span className="value waiting">—</span>],
+            ["ATM band", <span className="value waiting">—</span>],
             ["to subscribe", <span className="value waiting">—</span>],
             ["connections", <span className="value waiting">—</span>],
             ["headroom", <span className="value waiting">—</span>],
@@ -80,7 +80,7 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
         rows={[
           ["spots by REST", formatInteger(catalog.spot_instruments)],
           [
-            "ATM ±5 band",
+            `ATM ±${formatInteger(catalog.strikes_per_side)} band`,
             catalog.band_subscribed > 0
               ? `${formatInteger(catalog.band_subscribed)} legs · ${formatInteger(
                   catalog.band_ladders,
@@ -157,9 +157,11 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
 
       {overCapacity ? (
         <p className="error">
-          {`${formatInteger(catalog.planned_total)} instruments is over the ${formatInteger(
+          {`${formatInteger(catalog.planned_total)} instruments at ATM ±${formatInteger(
+            catalog.strikes_per_side,
+          )} is over the ${formatInteger(
             catalog.per_connection,
-          )} a single connection holds; a second socket is not built`}
+          )} one connection holds, so nothing is subscribed today`}
         </p>
       ) : null}
 

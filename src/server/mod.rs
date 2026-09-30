@@ -31,7 +31,12 @@ pub(crate) async fn catalog_only() -> Result<()> {
     )
     .await?;
     report::report_catalog(&catalog);
-    let path = crate::box_arbitrage::universe::write_master_list(&catalog, &as_of).await?;
+    let path = crate::box_arbitrage::universe::write_master_list(
+        &catalog,
+        &as_of,
+        crate::box_arbitrage::universe::band::STRIKES_PER_SIDE,
+    )
+    .await?;
     println!("Subscription master list written to {}", path.display());
     Ok(())
 }

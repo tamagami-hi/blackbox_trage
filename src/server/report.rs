@@ -1,4 +1,4 @@
-use crate::box_arbitrage::universe::Catalog;
+use crate::box_arbitrage::universe::{Catalog, band};
 use crate::dhan::instruments::{MAX_CONNECTIONS, MAX_PER_CONNECTION};
 
 pub(crate) fn report_catalog(catalog: &Catalog) {
@@ -22,8 +22,10 @@ pub(crate) fn report_catalog(catalog: &Catalog) {
         report.spot_equity
     );
     println!(
-        "  ATM +-5 band   {:>6} legs plan    {:>3} ladders    (awaiting a first spot print)",
-        report.band_legs, report.band_chains
+        "  ATM +-{} band   {:>6} legs plan    {:>3} ladders    (awaiting a first spot print)",
+        band::STRIKES_PER_SIDE,
+        report.band_legs,
+        report.band_chains
     );
 
     let connections = catalog.planned_connections();

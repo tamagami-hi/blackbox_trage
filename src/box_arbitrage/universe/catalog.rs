@@ -85,6 +85,13 @@ impl Catalog {
         self.report.band_legs
     }
 
+    pub(crate) fn planned_legs_at(&self, per_side: usize) -> usize {
+        self.ladders
+            .values()
+            .map(|ladder| ladder.planned_legs(per_side))
+            .sum()
+    }
+
     pub(crate) fn planned_messages(&self) -> usize {
         self.report.band_legs.div_ceil(MAX_PER_MESSAGE)
     }

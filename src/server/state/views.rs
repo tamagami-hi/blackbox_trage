@@ -4,7 +4,7 @@ pub(crate) use super::watcher_views::{
     EvaluationView, ExitSignalView, MarksView, ProposalView, WatcherView,
 };
 
-use crate::box_arbitrage::universe::Catalog;
+use crate::box_arbitrage::universe::{Catalog, band};
 use crate::dhan::instruments::{MAX_CONNECTIONS, MAX_PER_CONNECTION};
 use crate::market::session::MarketState;
 use crate::market_data::spots::Spots;
@@ -56,6 +56,7 @@ pub(crate) struct CatalogView {
     pub(crate) spot_index: usize,
     pub(crate) spot_equity: usize,
     pub(crate) dropped: Vec<String>,
+    pub(crate) strikes_per_side: usize,
     pub(crate) band_ladders: usize,
     pub(crate) band_legs: usize,
     pub(crate) band_subscribed: usize,
@@ -82,6 +83,7 @@ impl CatalogView {
                 .iter()
                 .map(|key| format!("{} {}", key.segment.as_str(), key.symbol))
                 .collect(),
+            strikes_per_side: band::STRIKES_PER_SIDE,
             band_ladders: report.band_chains,
             band_legs: report.band_legs,
             band_subscribed: 0,

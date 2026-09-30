@@ -7,6 +7,7 @@ pub(crate) mod order_updates;
 pub(crate) mod recovery;
 pub(crate) mod schedule;
 pub(crate) mod session;
+mod universe;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,14 +16,14 @@ use anyhow::Result;
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
-use self::cycle::{Universe, cycle};
+use self::cycle::cycle;
 use self::execution::{Execution, ensure_execution};
 use self::maintenance::{drain_day, ensure_schema};
 use self::recovery::{
     Cycled, LOGIN_LOOP_EVIDENCE, LOGIN_LOOP_MILLIS, RETRY_STEPS_EVIDENCE, Recovery,
     SETTLED_EVIDENCE, SETTLED_MILLIS, Standing, recovery_of,
 };
-use crate::box_arbitrage::universe::Catalog;
+use self::universe::DayUniverse;
 use crate::box_arbitrage::watcher::watchlist::Watched;
 use crate::control::Switch;
 use crate::dhan::depth_slots::Capacity;
@@ -31,7 +32,6 @@ use crate::dhan::depth_ws::LiveSlots;
 use crate::dhan::pacing::Pacer;
 use crate::market::clock;
 use crate::market::session as trading_session;
-use crate::market_data::MarketState;
 use crate::server::state::{EngineState, EventKind, Phase};
 use crate::telegram::{Notice, Topic};
 
@@ -55,9 +55,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
     let mut backoff = RETRY_MIN;
     let mut failed_attempts = 0u32;
     let mut forced_login_at: Option<std::time::Instant> = None;
-    let mut loaded_for: Option<String> = None;
-    let mut market: Option<MarketState> = None;
-    let mut catalog: Option<Catalog> = None;
+    let mut universe = DayUniverse::default();
     let mut reset_day: Option<i64> = None;
     let mut execution: Option<Execution> = None;
 
@@ -87,9 +85,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
         let draining = killed && execution.as_ref().is_some_and(Execution::holds_live);
         if killed && !draining {
             engine.halted("the kill switch is engaged; the engine will not cycle");
-            loaded_for = None;
-            market = None;
-            catalog = None;
+            universe.reset();
             tokio::select! {
                 () = engine.wait_for_control_change() => continue,
                 day = wait_for_reset(reset_day) => {
@@ -123,13 +119,8 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
                 deep_live: &mut deep_live,
                 waiting: &waiting,
             };
-            let universe = Universe {
-                loaded_for: &mut loaded_for,
-                market: &mut market,
-                catalog: &mut catalog,
-            };
             tokio::select! {
-                cycled = cycle(&engine, universe, channels, &mut parts) => Wake::Cycle(cycled),
+                cycled = cycle(&engine, &mut universe, channels, &mut parts) => Wake::Cycle(cycled),
                 day = wait_for_reset(reset_day) => Wake::Reset(day),
                 () = hold::until_halt(&engine, exposure.clone()) => Wake::Halt,
                 () = engine.wait_for_login_request() => Wake::Login,
@@ -140,9 +131,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
             Wake::Login => {
                 println!("A login was requested; releasing the feed and starting it now.");
                 engine.feed_disconnected("a login was requested from the console");
-                loaded_for = None;
-                market = None;
-                catalog = None;
+                universe.reset();
                 backoff = RETRY_MIN;
                 failed_attempts = 0;
                 continue;
@@ -158,9 +147,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
                 engine.session_reset(&label);
                 engine.spot_desk().restore_riding();
                 engine.journal_sweep();
-                loaded_for = None;
-                market = None;
-                catalog = None;
+                universe.reset();
                 backoff = RETRY_MIN;
                 failed_attempts = 0;
                 continue;

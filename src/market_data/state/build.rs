@@ -23,6 +23,7 @@ impl MarketState {
             underlyings: Vec::with_capacity(spots.len()),
             retained: Vec::new(),
             ladder_contracts: 0,
+            per_side,
             routes: HashMap::with_capacity(spots.len() * full * 2),
             generation: 0,
             universe_version: 1,

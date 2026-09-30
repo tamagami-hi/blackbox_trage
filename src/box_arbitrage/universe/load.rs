@@ -2,37 +2,32 @@ use std::collections::BTreeMap;
 
 use anyhow::Result;
 
+use super::fit::{self, Built, Planned, plan_band};
 use super::{Catalog, build_catalog};
 use crate::box_arbitrage::universe::band;
 use crate::control::profiles::DECIDED_MIN_DAYS_TO_EXPIRY;
-use crate::dhan::dhan_oauth::DhanCredentials;
-use crate::dhan::dhan_rest_polls;
+use crate::dhan::dhan_rest_polls::Prices;
 use crate::dhan::instrument_dl::download_instrument_master;
 use crate::dhan::instruments::load_instrument_master;
-use crate::dhan::instruments::subscription::{MAX_PER_CONNECTION, MAX_PER_MESSAGE, Subscription};
+use crate::dhan::instruments::subscription::{MAX_PER_MESSAGE, Subscription};
 use crate::dhan::pacing::Pacer;
 use crate::market_data::MarketState;
 use crate::pipeline::Stage;
 use crate::server::state::{EngineState, EventKind, now_millis};
 use crate::telegram::{Notice, Topic};
 
-pub(crate) async fn build_option_universe(
+pub(crate) enum Banded {
+    Built(Box<MarketState>),
+    Retry(String),
+    Final(String),
+}
+
+pub(crate) fn build_option_universe(
     engine: &EngineState,
-    credentials: &DhanCredentials,
     catalog: &Catalog,
-    pacer: &Pacer,
-) -> Option<MarketState> {
-    engine.stage_begin(Stage::SpotPrices);
-    engine.record_rest_call();
-    engine.record_quote_call();
-    let prices = match dhan_rest_polls::last_prices_with_retry(
-        &credentials.client_id,
-        &credentials.access_token,
-        &catalog.spot.instruments,
-        pacer,
-    )
-    .await
-    {
+    polled: Result<Prices>,
+) -> Banded {
+    let prices = match polled {
         Ok(prices) => prices,
         Err(error) => {
             let detail = format!("{error:#}");
@@ -48,10 +43,10 @@ pub(crate) async fn build_option_universe(
                 "the spot price poll failed, so no option universe was built",
             )
             .fact("spots asked for", catalog.spot.instruments.len())
-            .error(detail)
-            .next("the engine retries the whole cycle with backoff; no chain is subscribed until a poll prices the spots")
+            .error(detail.clone())
+            .next("the engine polls the spots again on its next cycle, with backoff, without downloading the master again; no chain is subscribed until a poll prices them")
             .send();
-            return None;
+            return Banded::Retry(detail);
         }
     };
     let desk = engine.spot_desk();
@@ -88,13 +83,15 @@ pub(crate) async fn build_option_universe(
         })
         .collect();
 
-    let (market, report) = MarketState::build(
-        &catalog.ladders,
-        &catalog.spots,
-        &by_chain,
-        band::STRIKES_PER_SIDE,
-        &catalog.held,
-    );
+    let (market, report, wide) = match plan_band(catalog, &by_chain) {
+        Planned::Fits(market, report) => (market, report, None),
+        Planned::Narrowed {
+            market,
+            report,
+            wide,
+        } => (market, report, Some(wide)),
+        Planned::Over { wide, narrow } => return over_capacity(engine, wide, narrow),
+    };
     let legs = market.contracts();
     if legs == 0 {
         let detail = "no option legs came out of the band".to_owned();
@@ -103,37 +100,40 @@ pub(crate) async fn build_option_universe(
             Stage::OptionSubscribe,
             "the band produced no legs, so there is nothing to subscribe",
         );
-        Notice::problem(Topic::Universe, detail)
+        Notice::problem(Topic::Universe, detail.clone())
             .fact("chains", report.chains)
             .fact("chains priced", report.priced)
-            .next("nothing is subscribed; check the spot prices and the ATM band on the console")
+            .next("nothing is subscribed today; check the spot prices and the ATM band on the console, and log in from the console to build it again")
             .send();
-        return None;
+        return Banded::Final(detail);
     }
 
-    let total = legs;
+    let per_side = market.per_side();
     let messages = legs.div_ceil(MAX_PER_MESSAGE);
     let detail = format!(
-        "{} legs across {} of {} chains, {} retained for boxes still held; {total} instruments \
-         in {messages} messages, with no spot, since spots come by REST (FEED-16)",
+        "{} legs at ATM ±{per_side} across {} of {} chains, {} retained for boxes still held; \
+         {legs} instruments in {messages} messages, with no spot, since spots come by REST \
+         (FEED-16)",
         report.legs, report.priced, report.chains, report.retained
     );
     engine.stage_done(Stage::AtmBand, detail.clone());
-    engine.set_option_universe(legs, total, messages);
-    println!("ATM +-5 band selected: {detail}");
+    engine.set_option_universe(legs, legs, messages, per_side);
+    println!("ATM +-{per_side} band selected: {detail}");
     engine.note(EventKind::Catalog, detail);
-    Notice::info(Topic::Universe, "the trading universe is built")
-        .fact(
-            "spots priced",
-            format!("{} of {}", prices.units.len(), prices.requested),
-        )
-        .fact("option legs", report.legs)
-        .fact("chains", format!("{} of {}", report.priced, report.chains))
-        .fact(
-            "subscription",
-            format!("{total} instruments in {messages} messages"),
-        )
-        .send();
+    if let Some(wide) = wide {
+        let narrowed = fit::narrowed_detail(wide, legs);
+        eprintln!("Universe narrowed for the day: {narrowed}");
+        engine.note(EventKind::Problem, narrowed);
+    }
+    fit::built_notice(&Built {
+        report: &report,
+        per_side,
+        instruments: legs,
+        spots_priced: prices.units.len(),
+        spots_asked: prices.requested,
+        wide,
+    })
+    .send();
 
     if !report.unpriced.is_empty() {
         engine.note(
@@ -155,29 +155,29 @@ pub(crate) async fn build_option_universe(
         );
     }
 
-    if total > MAX_PER_CONNECTION {
-        let over = total - MAX_PER_CONNECTION;
-        let detail = format!(
-            "{total} instruments is {over} over the {MAX_PER_CONNECTION} a single connection \
-             holds, and a second socket is not built; reduce the strikes per side or drop \
-             underlyings"
-        );
-        engine.stage_blocked(Stage::OptionSubscribe, detail.clone());
-        engine.note(EventKind::Problem, detail.clone());
-        eprintln!("Subscription universe over capacity: {detail}");
-        Notice::problem(
-            Topic::Universe,
-            "the universe is too large for one feed connection, so nothing is subscribed",
-        )
-        .fact("instruments", total)
-        .fact("per connection", MAX_PER_CONNECTION)
-        .error(detail)
-        .next("reduce the strikes per side or drop underlyings, then restart the cycle")
-        .send();
-        return None;
-    }
+    Banded::Built(market)
+}
 
-    Some(market)
+fn over_capacity(engine: &EngineState, wide: usize, narrow: usize) -> Banded {
+    let detail = fit::over_detail(wide, narrow);
+    engine.stage_done(
+        Stage::AtmBand,
+        format!(
+            "{narrow} instruments at ATM ±{}, still over one connection",
+            band::FALLBACK_STRIKES_PER_SIDE
+        ),
+    );
+    engine.set_option_universe(
+        narrow,
+        narrow,
+        narrow.div_ceil(MAX_PER_MESSAGE),
+        band::FALLBACK_STRIKES_PER_SIDE,
+    );
+    engine.stage_blocked(Stage::OptionSubscribe, detail.clone());
+    engine.note(EventKind::Problem, detail.clone());
+    eprintln!("Subscription universe over capacity: {detail}");
+    fit::over_notice(wide, narrow).send();
+    Banded::Final(detail)
 }
 
 fn settled_by_the_broker(engine: &EngineState, expired: &[i32]) {

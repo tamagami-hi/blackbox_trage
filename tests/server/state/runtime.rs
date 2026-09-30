@@ -277,6 +277,7 @@ fn a_selector_that_never_started_names_why_instead_of_blaming_its_windows() {
         spot_index: 5,
         spot_equity: 210,
         dropped: Vec::new(),
+        strikes_per_side: 5,
         band_ladders: 215,
         band_legs: 4_730,
         band_subscribed: 4_730,
