@@ -1,6 +1,9 @@
 use anyhow::Result;
 
-use super::{Session, Working, charges_of, commit, entered_with, terms_of, work, working};
+use super::{
+    Session, Working, charges_of, commit, entered_with, stage_two, stage_two_due, terms_of, work,
+    working,
+};
 use crate::box_arbitrage::execution::book::Book;
 use crate::box_arbitrage::execution::journal::Journal;
 use crate::box_arbitrage::execution::orders::UnwindOrder;
@@ -70,6 +73,16 @@ pub(crate) async fn unwind(
         session,
     )
     .await?;
+    if stage_two_due(book, &identifier, BoxPhase::Unwind) {
+        stage_two(
+            journal,
+            book,
+            session,
+            (&identifier, BoxPhase::Unwind),
+            &quotes,
+        )
+        .await?;
+    }
 
     if working(book, &identifier, BoxPhase::Unwind) {
         return Ok(None);

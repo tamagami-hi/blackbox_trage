@@ -164,14 +164,14 @@ export const ExecutionControls = memo(function ExecutionControls() {
 
       <Group label="Order">
         <Toggle
-          label="buy first, exits and unwinds"
-          hint="Exits and unwinds only: their legs go one at a time, each journaled before the next, with both buys sent before either sell. It orders dispatch; it does not wait for the buys to fill. Entries do not follow this: they are hedge-first (ENT-2), both buys go first and the sells go only once both buys have filled, so a partly entered box never holds a synthetic future."
+          label="buy first, little effect since hedge-first"
+          hint="Every entry, exit and unwind is hedge-first now (ENT-2, EXT-6): its buys go first and its sells only once every buy has filled, so a partly entered, exited or unwound box never holds a naked short. This only orders the legs sent together, such as the two buys. It is kept until housekeeping (step 8) removes it."
           value={execution.buy_first_dispatch}
           onChange={(buy_first_dispatch) => set({ buy_first_dispatch })}
         />
         <NumberField
-          label="buy to sell gap, exits and unwinds"
-          hint="Exits and unwinds only: a pause after the last buy and before the first sell, so the buys reach the exchange first. 0 sends the sells straight after. An entry's sells wait for its buys to fill instead (ENT-2). Paper prices the fills from the book the box was priced on, so the gap delays dispatch without changing a paper fill."
+          label="buy to sell gap, little effect since hedge-first"
+          hint="Every entry, exit and unwind now sends its sells only once its buys have filled (ENT-2, EXT-6), so live never pauses on this. In paper, whose buys fill in the same pass, it still delays the sells without changing a fill. It is kept until housekeeping (step 8) removes it."
           unit="ms"
           value={execution.leg_gap_ms ?? 0}
           min={0}

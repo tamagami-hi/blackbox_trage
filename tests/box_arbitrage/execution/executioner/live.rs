@@ -18,7 +18,7 @@ pub(super) async fn live_bench() -> (Bench, Arc<ScriptedVenue>) {
     (bench, venue)
 }
 
-async fn trade_all(bench: &mut Bench, legs: &[VenueLeg]) {
+pub(super) async fn trade_all(bench: &mut Bench, legs: &[VenueLeg]) {
     for leg in legs {
         let update = broker_says(
             leg,
@@ -33,10 +33,37 @@ async fn trade_all(bench: &mut Bench, legs: &[VenueLeg]) {
     }
 }
 
-async fn fill_entry(bench: &mut Bench, venue: &ScriptedVenue) {
+pub(super) async fn fill_entry(bench: &mut Bench, venue: &ScriptedVenue) {
     let buys = venue.placed();
     trade_all(bench, &buys).await;
     let sells: Vec<VenueLeg> = venue.placed().into_iter().skip(buys.len()).collect();
+    trade_all(bench, &sells).await;
+}
+
+async fn close_hedged(bench: &mut Bench, venue: &ScriptedVenue, placed_before: usize) {
+    let buy_backs: Vec<VenueLeg> = venue.placed().into_iter().skip(placed_before).collect();
+    assert_eq!(
+        buy_backs.len(),
+        2,
+        "hedge-first exits (EXT-6): the two buy-backs go first"
+    );
+    assert!(
+        buy_backs
+            .iter()
+            .all(|leg| leg.side == crate::common::depth::Side::Buy)
+    );
+    trade_all(bench, &buy_backs).await;
+    let sells: Vec<VenueLeg> = venue
+        .placed()
+        .into_iter()
+        .skip(placed_before + buy_backs.len())
+        .collect();
+    assert_eq!(sells.len(), 2, "the sells follow once both buy-backs fill");
+    assert!(
+        sells
+            .iter()
+            .all(|leg| leg.side == crate::common::depth::Side::Sell)
+    );
     trade_all(bench, &sells).await;
 }
 
@@ -223,9 +250,7 @@ async fn a_kill_over_live_exposure_closes_the_book_before_it_halts() {
         .executioner
         .accept(closing_order(&intent, &position))
         .await;
-    let closing: Vec<VenueLeg> = venue.placed().into_iter().skip(BOX_LEGS).collect();
-    assert_eq!(closing.len(), BOX_LEGS);
-    trade_all(&mut bench, &closing).await;
+    close_hedged(&mut bench, &venue, BOX_LEGS).await;
     let drained = bench.executioner.report().stats;
     assert_eq!(
         drained.exits_settled, 1,
@@ -268,13 +293,12 @@ async fn the_switch_alone_decides_each_entry_and_every_box_keeps_its_own_venue()
         .executioner
         .accept(closing_order(&intent, &position))
         .await;
-    let closing: Vec<VenueLeg> = venue.placed().into_iter().skip(BOX_LEGS).collect();
+    close_hedged(&mut bench, &venue, BOX_LEGS).await;
     assert_eq!(
-        closing.len(),
-        BOX_LEGS,
+        venue.placed().len(),
+        2 * BOX_LEGS,
         "switch off: a box opened live is still closed on the broker, never on paper"
     );
-    trade_all(&mut bench, &closing).await;
     let off = bench.executioner.report().stats;
     assert_eq!(off.exits_settled, 1);
     assert_eq!(

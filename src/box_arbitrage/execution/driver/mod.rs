@@ -73,8 +73,15 @@ pub(crate) async fn enter(
         session,
     )
     .await?;
-    if stage_two_due(book, &identifier) {
-        stage_two(journal, book, session, &identifier, &quotes).await?;
+    if stage_two_due(book, &identifier, BoxPhase::Entry) {
+        stage_two(
+            journal,
+            book,
+            session,
+            (&identifier, BoxPhase::Entry),
+            &quotes,
+        )
+        .await?;
     }
 
     let filled = entry_filled(book, &identifier);
@@ -180,6 +187,16 @@ pub(crate) async fn exit(
         session,
     )
     .await?;
+    if stage_two_due(book, &identifier, BoxPhase::Exit) {
+        stage_two(
+            journal,
+            book,
+            session,
+            (&identifier, BoxPhase::Exit),
+            &order.quotes,
+        )
+        .await?;
+    }
 
     if working(book, &identifier, BoxPhase::Exit) {
         return Ok(None);

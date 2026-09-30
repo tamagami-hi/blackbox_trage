@@ -20,6 +20,14 @@ pub(super) enum Pending {
 }
 
 impl Pending {
+    fn quotes(&self) -> [crate::dhan::feed_packets::Depth; BOX_LEGS] {
+        match self {
+            Self::Entry(order) => std::array::from_fn(|at| order.proposal.legs[at].depth),
+            Self::Exit(order) => order.quotes,
+            Self::Unwind(order) => std::array::from_fn(|at| order.legs[at].depth),
+        }
+    }
+
     pub(super) const fn phase(&self) -> BoxPhase {
         match self {
             Self::Entry(_) => BoxPhase::Entry,
@@ -42,21 +50,18 @@ impl Executioner {
         {
             self.withdraw(intent, phase).await?;
         }
-        if phase == BoxPhase::Entry
-            && !self.rewinding.contains_key(intent)
-            && stage_two_due(&self.book, intent)
+        if !(phase == BoxPhase::Entry && self.rewinding.contains_key(intent))
+            && stage_two_due(&self.book, intent, phase)
         {
-            let quotes = match self.pending.get(intent) {
-                Some(Pending::Entry(order)) => {
-                    std::array::from_fn(|at| order.proposal.legs[at].depth)
-                }
-                _ => std::array::from_fn(|_| Default::default()),
-            };
+            let quotes = self.pending.get(intent).map_or_else(
+                || std::array::from_fn(|_| Default::default()),
+                Pending::quotes,
+            );
             stage_two(
                 &mut self.journal,
                 &mut self.book,
                 &mut self.session,
-                intent,
+                (intent, phase),
                 &quotes,
             )
             .await?;
