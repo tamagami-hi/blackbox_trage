@@ -276,6 +276,67 @@ loss stamp never cleared, recoveries read `left: 0, right: 1`.
 - No code path here has met a real disconnect packet. Every routing rule is written from Dhan's
   annexure as quoted in the plan.
 
+## 6ak. The review fixes V1, V2, V3 and U4, built, 2026-09-29
+
+**Step 1, commit A, in two commits:** `1d92bc6` (V1) and `b4b7ae8` (V2, V3, U4). Found reviewing
+`4de65ec` and `6706870`; the §10 entries are now here.
+
+### V1, medium: stale 20-level books counted as live after a main-feed outage (`1d92bc6`)
+
+Depth frames queued in a 256-slot channel while the frame loop was away. Once it filled the *newer*
+frames were dropped, so the books applied on reconnect were the **oldest of the gap**, stamped with
+the new generation and the apply time — and read live. Dhan's quote still gated every order (PRE-1),
+but marks, exit signals and stage 2 read them, and EVAL-9's step 3 would have made it high.
+
+- **`dhan/depth_waiting.rs` replaces the channel.** Each packet is a whole side of a book, so the
+  store keeps only the newest per contract and side with the instant it arrived. It is bounded by
+  the watched contracts × 2, never blocks a socket that must answer Dhan's pings, and counts what it
+  superseded (`market_data.deep_superseded`, on Master Control). The frame loop takes the lot when
+  it resumes.
+- **A 20-level book carries the arrival `Instant`,** not the main feed's `Stamp`, and its age is
+  measured at capture, so it keeps its own clock across a reconnect.
+- **Liveness follows its own depth socket:** both sides received, with the per-slot live lists
+  dropping a socket's books when it reconnects. A main-feed recovery leaves live books live, which
+  is what FEED-14 is for.
+- **A test asserted the rule this reverses** — "a main feed reconnect starts a new generation, so an
+  older 20-level book is not live". The operator changed that rule in review; the test now asserts
+  the new one, and decisions §22's settled fact is corrected with it.
+
+### V2, medium: no flap guard on "reconnect at once" (`b4b7ae8`)
+
+Every `Lost` and `Closed` reconnected at once, so a socket Dhan accepts and drops immediately was
+reopened and fully resubscribed again and again. A connection now reports whether it **settled**:
+it delivered a frame, or lived `SETTLED_MILLIS` = 5 s (`feed-settled-after-5s-build-choice-feed-14`).
+Five seconds is past the ~2.5 s a 4,945-instrument resubscription takes, so a settled connection has
+finished its subscribe and is working. Only a settled loss reconnects at once; a flap joins the
+failed-attempt steps, and those steps now reset on a **settled** connection rather than on any open
+one, so they climb.
+
+### V3, medium: a token refusal could loop the login (`b4b7ae8`)
+
+807 and 809 forced a fresh login with no guard, and repeated TOTP logins have locked this account out
+before (§11's Azure entry). A second refusal within `LOGIN_LOOP_MILLIS` = 2 minutes
+(`one-relogin-per-2min-build-choice-totp-lockout`) of a forced login now stops and alerts. Two
+minutes covers one OAuth and TOTP round trip with room to spare, so a refusal inside it is not about
+the token.
+
+### U4, low: a tail change made a deaf window (`b4b7ae8`)
+
+`order_stream_tail_ms` was part of the session's identity, so an apply that changed it dropped and
+reopened the socket, possibly while a live order was filling. The tail now travels on its own watch
+that `Lifetime` reads at each `want()`, and the session carries only what opens sockets.
+
+**Verified.** 1,077 Rust tests from 1,069, 248 console, 6 sidecar; e2e 21 of 21; fmt and clippy
+clean. Guards watched failing: keeping the first packet read quantity 100 for 300; clearing the books
+on `begin_generation` left "index out of bounds: the len is 0"; stamping at apply time read `Some(0)`
+for `Some(3000000)`; ignoring `settled` read `AtOnce` for `After(1s)`; always logging in again read
+"code 807 must not log in again in a loop: FreshLogin"; republishing the session on a tail change
+closed the socket.
+
+**Departures.** `SETTLED_MILLIS` and `LOGIN_LOOP_MILLIS` are the build's choices, named and cited,
+not measurements. The depth packets' arrival clock is `Instant`, so a book's age is honest across a
+reconnect, but nothing has measured how long a real gap is or how many sides it supersedes.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
@@ -347,35 +408,6 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
   built). The worst an update batched with an entry can wait is 9 s: quote permit 2, quote 2,
   margin permit 2, margin call 3. Nothing has been dropped.
 - **Index drains still send MARKET** (ORD-1, not built).
-- **Found reviewing `4de65ec` (FEED-14), 2026-09-29; to fix before step 1's commit 4:**
-  - **V1, medium: stale 20-level books count as live after a main-feed outage.** While the feed
-    loop is away, depth frames wait in the engine's 256-frame channel (`DEPTH_FRAMES`). Once it
-    fills, newer frames are dropped (`depth.frames_dropped`), so the frames kept are the oldest of
-    the gap. On reconnect `apply_deep` stamps them with the new generation and the apply time, so
-    old books read live. Dhan's quote still gates every order (PRE-1), but marks, exit signals and
-    stage 2 read them, and EVAL-9's step 3 would make this high.
-    - **Fix:** while the loop is away, keep only the newest packet per contract and side. Each
-      packet is a whole side of the book, so nothing is lost. Stamp each packet with the time it
-      arrived.
-    - Tie a 20-level book's liveness to its own depth socket's connection, not the main feed's
-      generation. Then a main-feed recovery leaves live books live, which is FEED-14's aim, and a
-      depth socket's own reconnect does not.
-  - **V2, medium: no flap guard on "reconnect at once".** `recovery_of` treats every `Lost` and
-    `Closed` as `AtOnce`. A connection Dhan accepts and then drops at once is re-opened, and
-    resubscribed in full, again and again: the repeated requests Dhan's 805 warns about.
-    - **Fix:** a loss reconnects at once only if the connection delivered frames, or lived past a
-      threshold the build names. Otherwise it joins the failed-attempt steps.
-  - **V3, medium: a 807 or 809 forces a fresh login, with no loop guard.** If Dhan keeps refusing
-    the new token, the engine logs in again and again, and repeated TOTP logins have locked the
-    account out before (the Azure entry below).
-    - **Fix:** a second 807 or 809 soon after a fresh login stops and alerts, rather than logging
-      in again.
-- **A changed order-stream tail reconnects the order-update socket** (U4, low, found in review of
-  `6706870`). `refresh_order_stream_tail` republishes the session, and a changed session drops and
-  reopens the socket. So a profile apply that changes `order_stream_tail_ms` makes a brief deaf
-  window, even with a live order in flight. The stream could take the new tail without
-  reconnecting. To fold into the next handover.
-
 **Never exercised live:**
 - **No broker round trip has been timed.** The numbers on the wire today are the engine's own
   fsync overhead, not Dhan's latency.

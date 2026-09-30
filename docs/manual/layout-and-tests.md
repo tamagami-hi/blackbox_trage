@@ -28,7 +28,9 @@ src/
     orders/       the /orders wire: typed requests, reply parsing, recovery reads, the order desk
     dhan_ws.rs    live feed socket, snapshot capture, watcher supervision
     depth_ws.rs   the 20-level depth connections, at most three; depth_packets.rs decodes
-                  them, depth_slots.rs plans which contracts ride which connection
+                  them, depth_slots.rs plans which contracts ride which connection,
+                  depth_waiting.rs holds the newest side of each book while the main
+                  feed's frame loop is away
     feed_packets.rs  binary feed packet decoding
     dhan_rest_polls.rs  the spot quote poll
     quotes.rs     the quote read every order is confirmed against

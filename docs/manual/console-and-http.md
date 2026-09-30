@@ -111,8 +111,6 @@ The 20-level depth work of 2026-09-29 added these:
   - `limit`, the connections still allowed, at most 3, one fewer after each 805;
   - `wanted` and `placed`, the contracts asked for and those on a connection;
   - `frames` and `bytes`;
-  - `frames_dropped`, depth packets dropped rather than queued while nothing was draining them,
-    which happens only while the main feed's connection is being rebuilt;
   - `shed` and `last_shed_code`;
   - `last_text`, the last text message Dhan sent on a depth socket;
   - `connections`, one row per connection: `open`, `instruments`, `connects`, `losses`,
@@ -132,7 +130,9 @@ The 20-level depth work of 2026-09-29 added these:
 
   Master Control's "Dhan's websocket budget" group reads them.
 - `feed.market_data` gained `deep_packets`, `deep_routed`, `deep_unrouted`, `deep_malformed`,
-  `deep_unordered` and `deep_books`, the 20-level books held.
+  `deep_unordered` and `deep_books`, the 20-level books held, and `deep_superseded`: sides of a book
+  replaced by a newer side of the same book while the main feed's frame loop was away. Each packet is
+  a whole side, so nothing is lost when one is superseded.
 - Each `watcher.marks` row gained `book`, "20-level depth" or "5-level feed": the book its figures
   were walked on.
   - A mark uses the 20-level books only when all four legs have one live, and its exit signal uses
