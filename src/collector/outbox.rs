@@ -5,10 +5,11 @@ use anyhow::{Context, Result};
 
 use crate::box_arbitrage::execution::book::Book;
 use crate::box_arbitrage::execution::driver::MISSED;
-use crate::box_arbitrage::execution::records::{Event, Mode, Record};
+use crate::box_arbitrage::execution::records::{Event, Mode, Record, Unwound};
 use crate::telegram::{Notice as Message, Topic, compose};
 
 const CURSOR_DIRECTORY: &str = "data/execution";
+pub(crate) const DEAD_UNWIND_ATTEMPT: u32 = 5;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Notice {
@@ -122,6 +123,20 @@ fn outcome(subject: &str, event: &Event) -> Option<Message> {
                 .fact("charges", rupees(record.charges_units))
                 .error(record.detail.clone())
         }
+        Event::Unwound(record) if record.attempt == DEAD_UNWIND_ATTEMPT && !flat(record) => {
+            Message::problem(
+                Topic::Trade,
+                format!(
+                    "{subject} still holds a residual after {DEAD_UNWIND_ATTEMPT} unwind attempts"
+                ),
+            )
+            .fact("residual per leg", format!("{:?}", record.residual_units))
+            .fact("charges so far", rupees(record.charges_units))
+            .next(
+                "the engine never stops unwinding: each attempt goes one tick deeper; check the \
+                 box on Trade Telemetry and at Dhan",
+            )
+        }
         Event::Unwound(record) => Message::info(Topic::Trade, format!("{subject} unwound flat"))
             .fact("attempt", record.attempt)
             .fact("charges", rupees(record.charges_units))
@@ -137,6 +152,10 @@ fn outcome(subject: &str, event: &Event) -> Option<Message> {
         _ => return None,
     };
     Some(message)
+}
+
+fn flat(record: &Unwound) -> bool {
+    record.residual_units.iter().all(|units| *units == 0)
 }
 
 pub(crate) fn batches(notices: Vec<Notice>) -> Vec<(Notice, u64)> {

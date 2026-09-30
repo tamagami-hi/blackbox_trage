@@ -120,3 +120,59 @@ fn a_live_box_is_marked_live_and_a_missed_one_says_it_is_being_unwound() {
         "a missed box holds all four legs, not a partial residual: {text}"
     );
 }
+
+fn unwound(seq: u64, attempt: u32, residual_units: [u32; 4]) -> Record {
+    record(
+        seq,
+        Event::Unwound(crate::box_arbitrage::execution::records::Unwound {
+            intent: INTENT.to_owned(),
+            attempt,
+            offset_units: [0; 4],
+            residual_units,
+            credit_units: 0,
+            charges_units: 4_000,
+            realised_net_units: residual_units
+                .iter()
+                .all(|units| *units == 0)
+                .then_some(-12_000),
+        }),
+    )
+}
+
+#[test]
+fn a_residual_still_held_after_its_fifth_unwind_attempt_alerts_once() {
+    let records: Vec<Record> = (1..=7)
+        .map(|attempt| unwound(u64::from(attempt), attempt, [0, 75, 0, 0]))
+        .collect();
+
+    let notices = pending(&records, &Book::default(), 0, 0);
+
+    assert_eq!(notices.len(), 1, "one alert, none at the 4th or the 6th");
+    assert_eq!(notices[0].seq, u64::from(DEAD_UNWIND_ATTEMPT));
+    let text = &notices[0].text;
+    assert!(
+        text.contains("still holds a residual after 5 unwind attempts"),
+        "{text}"
+    );
+    assert!(text.contains("residual per leg: [0, 75, 0, 0]"), "{text}");
+    assert!(text.contains("never stops unwinding"), "{text}");
+}
+
+#[test]
+fn an_unwind_that_ends_flat_on_its_fifth_attempt_is_news_not_an_alert() {
+    let records = vec![unwound(5, DEAD_UNWIND_ATTEMPT, [0; 4])];
+
+    let notices = pending(&records, &Book::default(), 0, 0);
+
+    assert_eq!(notices.len(), 1);
+    assert!(
+        notices[0].text.contains("unwound flat"),
+        "{}",
+        notices[0].text
+    );
+    assert!(
+        !notices[0].text.contains("still holds"),
+        "{}",
+        notices[0].text
+    );
+}
