@@ -31,7 +31,7 @@ use crate::telegram::{Notice, Topic};
 const DHAN_WEBSOCKET_URL: &str = "wss://api-feed.dhan.co/";
 
 const REQUEST_TICKER: u16 = 15;
-const REQUEST_FULL: u16 = 21;
+pub(crate) const REQUEST_FULL: u16 = 21;
 
 const SUBSCRIBE_GAP: Duration = Duration::from_millis(50);
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
@@ -384,7 +384,7 @@ where
     Ok(sent)
 }
 
-fn subscribe_request(code: u16, batch: &[Subscription]) -> String {
+pub(crate) fn subscribe_request(code: u16, batch: &[Subscription]) -> String {
     json!({
         "RequestCode": code,
         "InstrumentCount": batch.len(),

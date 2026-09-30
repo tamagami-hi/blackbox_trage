@@ -16,13 +16,12 @@ use tokio_tungstenite::{WebSocketStream, accept_hdr_async};
 
 pub(crate) const DISCONNECT_HEADER: u8 = 50;
 pub(crate) const DEPTH_PATH: &str = "/depth";
-const DEPTH_SUBSCRIBE: i64 = 23;
-const DEPTH_UNSUBSCRIBE: i64 = 24;
+pub(crate) const FEED_PATH: &str = "/feed";
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Behaviour {
     pub(crate) sixth_drops_the_first: bool,
-    pub(crate) closes_an_empty_depth_socket_after: Option<Duration>,
+    pub(crate) closes_a_socket_carrying_nothing_after: Option<Duration>,
 }
 
 struct PathOf<'a>(&'a mut String);
@@ -106,8 +105,8 @@ pub(crate) async fn dhan(behaviour: Behaviour) -> Counted {
             let (tell, heard) = mpsc::unbounded_channel();
             told.push(tell);
             let empty_after = behaviour
-                .closes_an_empty_depth_socket_after
-                .filter(|_| path == DEPTH_PATH);
+                .closes_a_socket_carrying_nothing_after
+                .filter(|_| path == DEPTH_PATH || path == FEED_PATH);
             drop(tokio::spawn(serve(
                 socket,
                 heard,
@@ -165,10 +164,10 @@ async fn serve(
                 drop(socket.send(Message::Binary(disconnect_packet(code).into())).await);
             }
             message = socket.next() => match message {
-                Some(Ok(Message::Text(text))) => match request_code(&text) {
-                    Some(DEPTH_SUBSCRIBE) => empty_since = None,
-                    Some(DEPTH_UNSUBSCRIBE) => empty_since = Some(Instant::now()),
-                    _ => {}
+                Some(Ok(Message::Text(text))) => match request_code(&text).and_then(carries) {
+                    Some(true) => empty_since = None,
+                    Some(false) => empty_since = Some(Instant::now()),
+                    None => {}
                 },
                 Some(Ok(_)) => {}
                 None | Some(Err(_)) => return,
@@ -181,6 +180,14 @@ async fn until(at: Option<Instant>) {
     match at {
         Some(at) => tokio::time::sleep_until(at).await,
         None => std::future::pending().await,
+    }
+}
+
+fn carries(code: i64) -> Option<bool> {
+    match code {
+        15 | 17 | 21 | 23 => Some(true),
+        16 | 18 | 22 | 24 => Some(false),
+        _ => None,
     }
 }
 

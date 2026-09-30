@@ -7,7 +7,7 @@ use crate::dhan::order_stream::Endpoint;
 
 fn probe(url: &str) -> Probe {
     Probe {
-        feed_url: format!("{url}/feed"),
+        feed_url: format!("{url}{}", mock::FEED_PATH),
         depth_url: format!("{url}{}", mock::DEPTH_PATH),
         order: Endpoint {
             url: format!("{url}/order"),
@@ -79,7 +79,7 @@ async fn with_no_805_the_probe_goes_on_to_the_empty_socket_and_the_first_book() 
 async fn a_depth_socket_closed_while_empty_is_row_66_not_the_budget() {
     let dhan = mock::dhan(mock::Behaviour {
         sixth_drops_the_first: false,
-        closes_an_empty_depth_socket_after: Some(Duration::from_millis(40)),
+        closes_a_socket_carrying_nothing_after: Some(Duration::from_millis(40)),
     })
     .await;
 
@@ -94,7 +94,8 @@ async fn a_depth_socket_closed_while_empty_is_row_66_not_the_budget() {
     assert_eq!(
         findings.row_58,
         Row58::SixHeld,
-        "the depth sockets carried the contract through the budget holds, so none was closed there"
+        "the main feed and the depth sockets carried the contract through the budget holds, so \
+         none was closed there"
     );
     let Some(Row66::Closed(dropped)) = &findings.row_66 else {
         panic!("the socket held empty was closed, which answers row 66: {findings:?}");

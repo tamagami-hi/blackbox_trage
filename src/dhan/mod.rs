@@ -1,3 +1,4 @@
+pub(crate) mod depth_findings;
 pub(crate) mod depth_packets;
 pub(crate) mod depth_probe;
 pub(crate) mod depth_slots;
