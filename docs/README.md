@@ -42,9 +42,7 @@ locked in one place.
 | [depth-feed-health-plan.md](plans/next/depth-feed-health-plan.md) | **written 2026-09-29; F1 answered (step 4a before 4)** | The 20-level depth feed's health and latency figures, like the main feed's (FEED-13): what exists and what is missing, the figures and the question each answers, how they are computed without the console's lock, where they appear, the guards; step 4. |
 | [console-redesign-plan.md](plans/next/console-redesign-plan.md) | **phase C, approved 2026-09-29 (CON-9 to CON-12); step 4b, its first two commits with step 2** | The redesign (CON-5): rules for every page; the Engine page by stage with a status strip; Trade Controls' settings in eight groups in flow order; Trade Telemetry's tables capped at 8 rows and its postbacks parsed; the engine flow in three lanes with both watcher stages and Dhan's websockets; where every panel goes; the build as step 4b. |
 | [console-metrics-and-telemetry-plan.md](plans/next/console-metrics-and-telemetry-plan.md) | **phase A done; M1–M3 approved 2026-09-29 (CON-6 to CON-8), phase B is step 4a** | How a figure reaches the console today and what it costs on the trading path; the 36 published fields no one reads; the groups the console shows; rules for what stays; phase B, taking the console off the trading path. |
-| [step-2-resume.md](plans/next/step-2-resume.md) | **working handover, 2026-09-30; remove once step 2 closes** | Step 2's handover: what is built (items 0 and 0b, `0df7a45` to `7486f49`, and the planning agent's item 4), the guards watched failing, the parse measurement, the task text for items 1 to 9, the split of the remaining items between the build agent and the planning agent (§9), and the prompt that resumes the build agent. |
-| [multiple-boxes-per-underlying-plan.md](plans/next/multiple-boxes-per-underlying-plan.md) | **decided 2026-09-29, not built** | Using `multiple_per_underlying`: every box clearing the gate eligible, no strike pair ever sent twice in either direction, the better direction when a pair qualifies both; what it touches; row 73, two boxes sharing a leg. Decision EVAL-12, step 2. |
-| [session-close-and-charges-reconciliation-plan.md](plans/next/session-close-and-charges-reconciliation-plan.md) | **decided 2026-09-29, not built** | The day's close: no new entries after 15:10, every box closed by 15:20, before Dhan's 15:25 square-off; NSE's 15:40 close needs no change. Dhan's charges: no rate table in the API, so the card is reconciled against the charges Dhan's Trade History reports on each live trade. Plan §0a rows 1, 33, 67–69. |
+| [step-2-resume.md](plans/next/step-2-resume.md) | **working handover, 2026-09-30; step 2 built, review pending; remove once step 2 closes** | Step 2's handover: what is built (items 0 and 0b, `0df7a45` to `7486f49`, and the planning agent's item 4), the guards watched failing, the parse measurement, the task text for items 1 to 9, the split of the remaining items between the build agent and the planning agent (§9), and the prompt that resumes the build agent. |
 | [hedge-first-entries-exits-and-open-box-tracking-plan.md](plans/next/hedge-first-entries-exits-and-open-box-tracking-plan.md) | **decided 2026-09-29**; row 52 approved with `exit_depth_cover` 2 | Hedge-first entries (buys confirmed before sells), exits to the entry's standard (the 70% pre-quote, limit orders only, buy-backs first), completing a partial exit, tracking open boxes on the feed, a 20-level depth feed and every quote call, what Dhan's Data APIs offer, and the build order. Plan §0a rows 26, 36, 50–55. |
 | [margin-checks-and-selector-interval-plan.md](plans/next/margin-checks-and-selector-interval-plan.md) | **decided 2026-09-29, not built** | Where margin is checked and who shares the Non-trading budget; why the per-entry exact check stays; measuring it alongside the quote; closing the estimate's gap; the selector's minimum interval from Margin Sense's cover time. Plan §0a rows 42, 43, 47, 48. |
 | [partial-entry-retry-and-loss-failsafe-plan.md](plans/next/partial-entry-retry-and-loss-failsafe-plan.md) | **decided 2026-09-29, not built** | Retry the failed legs while the box qualifies, rewind when it disappears, and a fail-safe once the filled legs lose more than the expected net. §9 reviews it against the 2026-09-28 session. Plan §0a row 37. |
@@ -52,7 +50,9 @@ locked in one place.
 The live telemetry and manual exit plan moved to [completed/telemetry/](#completed--built) on
 2026-09-28; the REST pacing brief and the review-fixes brief that followed it both moved to
 [completed/pacing/](#completed--built) the same day. The 20-level depth and core split
-plan was built on 2026-09-29 and moved to [completed/depth/](#completed--built).
+plan was built on 2026-09-29 and moved to [completed/depth/](#completed--built). The
+multiple-boxes plan and the session-close plan were built on 2026-09-30 and moved to
+[completed/pipeline/](#completed--built) and [completed/execution/](#completed--built).
 
 ## manual/ — the engine as operated
 
@@ -87,6 +87,7 @@ differently, the handoff says so.
 | [live-order-cycle.md](completed/execution/live-order-cycle.md) | The live order cycle in one place: the operator's execution, position and margin decisions of 2026-09-25, the flow, the Phase 3–5 build and the live unlock gate. Read it before any live work. |
 | [partial-entry-and-rewind-as-built.md](completed/execution/partial-entry-and-rewind-as-built.md) | How a partial entry is retried or rewound (2026-09-28): who decides each step, how leg endings are classed, paper mode and Dhan's quote, what it does not do, the settings rules. |
 | [order-prices-limit-average-and-dhan-quote.md](completed/execution/order-prices-limit-average-and-dhan-quote.md) | Why a leg shows a LIMIT and an AVERAGE, and that Dhan's REST quote, not the websocket, prices every order (2026-09-28). |
+| [session-close-and-charges-reconciliation-plan.md](completed/execution/session-close-and-charges-reconciliation-plan.md) | Built 2026-09-30: §2, the day's close (`b79a892`, handoff §6au), and §3, the charge check against Dhan's Trade History (`3ab1d1d`, §6aw), both by the planning agent. Decisions CLK-3 to CLK-5 and CHG-4; plan §0a rows 1, 33, 67–69. |
 
 **telemetry/**
 
@@ -119,6 +120,7 @@ differently, the handoff says so.
 | document | what it covers |
 | --- | --- |
 | [stage-flow-pools-and-latency-universe.md](completed/pipeline/stage-flow-pools-and-latency-universe.md) | The operator's stage flow evaluated against the code: the evaluation, in-flight and tracking pools, the edge cases, the latency universe by stage, and the Trade Telemetry layout. Amends one sentence of the plan's §9. |
+| [multiple-boxes-per-underlying-plan.md](completed/pipeline/multiple-boxes-per-underlying-plan.md) | Built 2026-09-30 (`4d1461d`, handoff §6av). Using `multiple_per_underlying`: every box clearing the gate eligible, one per strike pair in its better direction, a pair open or in flight in either direction skipped before it is priced, headroom in expected-net order; row 73, two boxes sharing a leg. Decision EVAL-12. |
 
 **telegram/**
 
@@ -162,6 +164,12 @@ one.
 What was measured on a server, what went wrong and what changed, one folder per day, newest day
 first. Each names its commits; the handoff carries the same facts in context. A report is never
 rewritten: a later finding gets its own report.
+
+### [2026-09-30/](reports/2026-09-30/)
+
+| report | what it covers |
+| --- | --- |
+| [pre-deploy-audit.md](reports/2026-09-30/pre-deploy-audit.md) | In progress, by the planning agent: its reviews of the build agent's step-2 commits, the audit's findings so far (A1 postbacks, R1 false disconnects, L1 the slot lookup, all fixed), the areas read (access and secrets, operations after the server's resize, the maths) and what is left before the deploy (AUD-1). |
 
 ### [2026-09-28/](reports/2026-09-28/)
 

@@ -1,7 +1,8 @@
 # Multiple boxes per underlying — plan, 2026-09-29
 
-**Status: decided by the operator on 2026-09-29; not built.** Decision EVAL-12 in
-[decisions.md](../decisions.md); build order step 2 (§20). Row 73 was answered the same day.
+**Status: decided by the operator on 2026-09-29; built on 2026-09-30 (`4d1461d`, handoff §6av).**
+Decision EVAL-12 in [decisions.md](../../plans/decisions.md); build order step 2 (§20). Row 73 was
+answered the same day. §1 describes the code before the build.
 
 ## 1. Today
 

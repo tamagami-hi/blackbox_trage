@@ -51,7 +51,7 @@ add the row for the task:
 | the feed, the 20-level depth feed, the websocket budget | `docs/reference/dhan/websocket-market-data-and-option-state.md`; `docs/completed/depth/`; `docs/plans/next/twenty-level-sockets-metrics-and-trust-plan.md`; history §6aa; handoff §6ae, §6ah–§6an |
 | the console, routes, the stream | `docs/manual/console-and-http.md`; §4 of `docs/completed/superseded/phases-2-to-8-handoff.md`; the stage-flow document's telemetry layout; history §6a, §6q, §6s |
 | live telemetry, marks, the manual exit | `docs/completed/telemetry/`; history §6s |
-| switches, run state, the day's close | plan §12a, §12d; history §5d, §6e; `docs/plans/next/session-close-and-charges-reconciliation-plan.md` |
+| switches, run state, the day's close, the charge check | plan §12a, §12d; history §5d, §6e; `docs/completed/execution/session-close-and-charges-reconciliation-plan.md`; handoff §6au, §6aw |
 | Telegram | `docs/completed/telegram/`; history §6k |
 | login, sessions, the sidecar | `docs/manual/authentication.md`; history §6l, §6m |
 | runtimes and threads | `docs/completed/depth/twenty-level-depth-and-core-split-plan.md` §6; history §6ac |
@@ -86,34 +86,27 @@ add the row for the task:
   - **spots by REST** (FEED-16, `01c2883`, `40cf5e5`): the main feed carries legs only, and the
     spots ride the pre-trade quote at most once a selector interval; **the capacity guard**
     (FEED-17, `7486f49`): a day over one connection at ±5 runs at ±4 with an alert;
-  - **broker updates bypass the pre-trade stage** (PRE-5, `f0af385`), and **a late fill after a
-    flat abort is unwound at once** (ENT-7, `4ba7762`);
+  - **broker updates bypass the pre-trade stage** (PRE-5, `f0af385`), **a late fill after a
+    flat abort is unwound at once** (ENT-7, `4ba7762`), and **multiple boxes per underlying**
+    (EVAL-12, `4d1461d`), which the operator's profile does not use yet;
   - built by the planning agent: **drains at limits, never MARKET** (ORD-1, `1f17775`), **the
     dead-unwind alert** (EXT-5, `7f996f5`), **the day's close**, entries stopping at the profile's
     entry stop and Dhan's square-off at 15:25 (CLK-3 to CLK-5, `b79a892`), **one 8-row table**
-    (CON-11, `87ac8f6`), **parsed postbacks** (CON-12, `5bef85e`), and from its audit **postbacks
-    as evidence only** (UPD-6, `dcaf298`) and no disconnect counted for a feed that never opened
-    (`7517a17`).
+    (CON-11, `87ac8f6`), **parsed postbacks** (CON-12, `5bef85e`), **the charge check** against
+    Dhan's Trade History (CHG-4, `3ab1d1d`), and from its audit **postbacks as evidence only**
+    (UPD-6, `dcaf298`) and no disconnect counted for a feed that never opened (`7517a17`).
 - **Step 1 is built** (handoff §6ah to §6an).
-- **Step 2 is being built** (handoff §6ao on), **split with the planning agent** on 2026-09-30
-  (`docs/plans/next/step-2-resume.md` §9, which governs who builds what): the build agent has items
-  0, 0b, 1, 2, 6 and 7; the planning agent, which writes code for these items only, has 3, 4, 5, 8
-  and 9, landing its commits on `main` by cherry-pick. **Resume from `step-2-resume.md`.** Built:
-  item 0, the depth probe's fixes and monotonic socket windows (`0df7a45`, `74541cd`); item 0b,
-  spots by REST and the capacity guard (`01c2883`, `f1beea6`, `40cf5e5`, `7486f49`; §6ap); item 1,
-  the broker-update bypass (`f0af385`; §6aq); item 2, the late fill (`4ba7762`; §6ar); by the
-  planning agent, items 3, 4, 5, 8 and 9 (§6as, §6at, §6au, §6ax, §6ay) and its audit fixes
-  (§6az). **Left:** items 6 (EVAL-12) and 7 (CHG-4). **What only the operator can do, once it is
-  reviewed:** run `--depth-probe` to answer rows 58 and 66 (sockets plan §7.1).
+- **Step 2 is built** (2026-09-30, handoff §6ao to §6az), **review pending** by the operator and
+  the planning agent, whose running record is `docs/reports/2026-09-30/pre-deploy-audit.md`. It was
+  split with the planning agent (`docs/plans/next/step-2-resume.md` §9): the build agent built items
+  0, 0b, 1, 2 and 6 (§6ao to §6ar, §6av); the planning agent, which wrote code for these items only,
+  built 3, 4, 5, 7, 8 and 9 (§6as to §6au, §6aw to §6ay) and its audit fixes (§6az). **The
+  candidate is cut next** (AUD-1, D1). **What only the operator can do:** run `--depth-probe` to
+  answer rows 58 and 66 (sockets plan §7.1), and set the entry stop and close-by (15:10, 15:20).
 - **Decided, not built** (decisions.md, with the plans in `docs/plans/next/`):
   - hedge-first entries with the partial-entry fail-safe;
   - exits to the entry's standard and the exit's own depth rule (cover 2);
-  - the charge check against Dhan's Trade History;
   - Margin Sense's 16 of 20 calls and the selector's minimum;
-  - **multiple boxes per underlying** (EVAL-12): every qualifying box eligible, no strike pair
-    ever sent twice in either direction, the better direction when a pair qualifies both, boxes
-    sharing a strike independent, and a traded pair out of entry evaluation until the executioner
-    hands it back;
   - the two depth metrics and the depth feed's health figures (step 4); the telemetry path, taking
     the console off the trading path, and the cuts of 25 unread fields (step 4a, CON-7, CON-8);
     the console redesign (step 4b, `docs/plans/next/console-redesign-plan.md`, whose 8-row tables
@@ -122,8 +115,14 @@ add the row for the task:
   - `algo_engine` (console.algogon.xyz) runs `0.1.1-dev.329` (`16a9c5a`). **Since 2026-09-30 it builds
     no universe:** 218 chains at ±5 with spots come to 5,014 instruments, 14 over one connection. The
     operator leaves it down until the candidate; the fix, FEED-16 and FEED-17, is built on `main`
-    (handoff §6ap). Nothing since is deployed, and the operator deploys nothing more until the pre-deploy audit (AUD-1). The
-    candidate is cut after build step 2 (`docs/plans/next/pre-deploy-audit-plan.md`).
+    (handoff §6ap). Nothing since is deployed, and the operator deploys nothing more until the
+    pre-deploy audit (AUD-1). The candidate is cut after build step 2
+    (`docs/plans/next/pre-deploy-audit-plan.md`).
+  - **`algo_engine` was resized on 2026-09-30:** 4 cores, 15 GiB of memory and 61 GiB of disk, from
+    2 cores, 1 GiB and 20 GiB. The login sidecar's `mem_limit: 512m` stays, as a guard against a
+    runaway Chromium rather than for the host; the engine has no memory limit. Limits and comments
+    written for the old box no longer bind (audit report, area 9); the two runtimes of two workers
+    stay until a measured paper day on this host says otherwise.
   - `algo_engine_2` is not configured.
   - Check a server's version with `docker ps` or its `engine-version.json`; do not assume it.
 - **Open:** the plan's §0a and the handoff's §10.
@@ -181,6 +180,10 @@ add the row for the task:
   - Margin Sense filters each window by width, in strike steps, before anything is priced.
   - The watcher evaluates both arms every pass, touch-only and depth-aware; the switch picks which
     may authorise. Thresholds are the larger of flat and per unit times quantity (history §6f).
+  - `watcher.duplication` decides how many boxes an underlying may hold: `highest_expected_net`,
+    the best one and none while it holds one; or `multiple_per_underlying`, every box that clears
+    the gate, one per strike pair in its better direction, a pair open or in flight in either
+    direction skipped before it is priced, headroom in expected-net order (EVAL-12).
   - Commands cross a 32-slot bounded channel. The pre-trade stage takes every command already
     waiting, confirms each on one Dhan quote covering the union of their contracts, measures the
     confirmed entries' exact margins together, and passes everything to the executioner in ticket

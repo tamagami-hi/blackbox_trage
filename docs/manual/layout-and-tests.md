@@ -12,7 +12,9 @@ src/
                   reasons and economics; the selector, thresholds, reports
     watcher/      snapshot evaluation, both measurement arms, scheduling, and the monitor that
                   marks every open box to the feed each pass; deep_stage.rs re-checks a pass on
-                  the 20-level book, watchlist.rs the boxes the depth feed should carry
+                  the 20-level book, watchlist.rs the boxes the depth feed should carry,
+                  duplication.rs how many boxes an underlying may hold and which strike pairs
+                  are taken
     execution/    the order side: the durable journal, its reducer, paper fills, the Executioner, day carry
     margin/       budget, admission, Margin Sense, the exact stage with margin/batch.rs quoting
                   every waiting command in one call, the fund-limit rebase

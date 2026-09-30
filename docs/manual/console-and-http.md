@@ -171,6 +171,10 @@ The spots by REST and the capacity guard of 2026-09-30 (FEED-16, FEED-17) change
   the day was built at, 4 on a day FEED-17 narrows. Subscription telemetry labels its band row with
   it ("ATM ±4 band"). On a day over one connection even at ±4, `planned_total` carries the ±4 figure
   and the panel says nothing is subscribed today.
+- The profile's `watcher.duplication` accepts `multiple_per_underlying` since EVAL-12 (`4d1461d`),
+  and the entry panel's "duplication" choice offers it. `watcher.duplicate_pair_taken` counts the
+  boxes a pass held back because their strike pair is open or in flight in either direction; Live
+  evaluation's "In flight" group shows it.
 
 Money crosses the wire as decimal strings and is added in paise, never as a float.
 

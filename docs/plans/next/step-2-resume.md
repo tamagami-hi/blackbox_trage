@@ -1,6 +1,7 @@
 # Step 2: where the build stopped, and how to resume — 2026-09-30
 
-**Status: a working handover for the build agent, written when its context filled.** It carries
+**Status: step 2 is built (2026-09-30), review pending; delete this file once step 2 closes.** It
+began as the build agent's handover when its context filled, and carries
 the step-2 task as the operator and the planning agent gave it (§5 and §6, word for word), what is
 built (§2), the design agreed for the next commit (§3), the docs still owed (§4), and the prompt
 that resumes the work (§8). Delete it, or move it to `docs/completed/`, once step 2 is closed.
@@ -39,9 +40,14 @@ that resumes the work (§8). Delete it, or move it to `docs/completed/`, once st
 | `b79a892`, `5bef85e`, `87ac8f6`, `dcaf298`, `7517a17`, `4cac39d` and their docs | **by the planning agent**: items 5, 9 and 8 (§6au, §6ay, §6ax), and its audit fixes (§6az: postbacks are evidence only, UPD-6; no disconnect counted for a feed that never opened; the `plan_slots` set) |
 | `4ba7762` | item 2, ENT-7: a fill on a box aborted flat is journalled and makes it a residual the watcher unwinds at once; 1,135 Rust tests |
 | the next docs commit | item 2's docs: handoff §6ar, ENT-7 in force, rows 79 and 80, §10's lost-fill shapes |
+| `f26a43d` | that docs commit |
+| `3ab1d1d`, `ef7dd49` | item 7, CHG-4, **by the planning agent**: the charge check against Dhan's Trade History; handoff §6aw |
+| `4d1461d` | item 6, EVAL-12: every qualifying box per underlying, one per strike pair, a taken pair skipped before pricing, headroom in net order, the executioner's pair check; 1,148 Rust tests, 258 console |
+| the last docs commit | item 6's docs (§6av, EVAL-12 in force, row 81), both plans moved to `docs/completed/`, §20's step-2 row, `CLAUDE.md` with the server's resize, `docs/README.md` with the audit report |
 
-**§3 and §4 are done** (2026-09-30, 13:40), item 1 (14:10) and item 2 (14:25). The build agent's
-next items are 6 (EVAL-12) and 7 (CHG-4), then its last docs commit (§9).
+**Step 2 is built** (2026-09-30): §3 and §4 at 13:40, items 1 and 2 by 14:25, item 6 by 14:50, and
+the planning agent's items 3, 4, 5, 7, 8 and 9 between them. Review is pending (the operator and the
+planning agent; `docs/reports/2026-09-30/pre-deploy-audit.md`); this file goes once step 2 closes.
 
 **Counts at `40cf5e5`:** 1,118 Rust tests, 252 console, 6 sidecar; e2e 21 of 21; fmt and clippy
 clean. Re-count rather than trust these (README rule 17).

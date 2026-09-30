@@ -123,7 +123,7 @@ Decisions only; recorded in [decisions.md](decisions.md), where each row now rea
   - no strike pair is ever sent twice, in either direction;
   - a pair qualifying long and short proposes the better one.
 
-  Plan: [next/multiple-boxes-per-underlying-plan.md](next/multiple-boxes-per-underlying-plan.md);
+  Plan: [multiple-boxes-per-underlying-plan.md](../completed/pipeline/multiple-boxes-per-underlying-plan.md);
   step 2. **Row 73 is new:** two boxes sharing a leg double-count its book.
 - **Row 70, answered later the same day:** never a sixth. The operator settled the budget: fixed
   are the main feed and two base depth sockets, plus the order-update socket while live; the depth
@@ -800,6 +800,57 @@ entry stop and warns on 15:25.
 
 **Not changed:** auto start's own 15:20 entry stop and the engine's 15:30 stop (CLK-3 keeps both);
 the market state machine still reads 15:30 as the close for the engine's phases.
+
+## 6av. Multiple boxes per underlying, built, 2026-09-30
+
+**Step 2, item 6 (`4d1461d`), EVAL-12 (row 73).** Plan:
+[multiple-boxes-per-underlying-plan.md](../completed/pipeline/multiple-boxes-per-underlying-plan.md).
+- **Validation accepts `multiple_per_underlying`,** and Trade Controls' entry panel enables it; the
+  refusal it replaces (`DuplicationNotBuilt`) is gone.
+- **`watcher/duplication.rs` holds both policies.** `Picks` keeps either the one best box of the
+  window (`highest_expected_net`, as before) or every qualifying pair, each collapsed to its better
+  direction, ties following `better()`. A pair has no direction: underlying, expiry, lower and upper
+  strike (`line::pair_of` reads it from a box key).
+- **A taken pair is skipped before it is priced:** `Taken`, built once a pass from the live keys
+  (every box holding exposure) and the in-flight entries, holds each pair open or in flight in either
+  direction, so the pair costs the pass nothing until the executioner has finished with the box and
+  it leaves both. `watcher.duplicate_pair_taken` counts what it held back.
+- **Headroom goes in expected-net order:** in this mode the proposals of every window settle after
+  the pass, highest net first, each against the headroom left, so a shortfall drops the smallest.
+  The window's row takes Proposed, or Short of headroom when none of its boxes fitted.
+- **The executioner refuses an entry whose pair is live either way,** beside the exact-key refusal
+  it had; with `highest_expected_net` the held-underlying rule makes that unreachable.
+- **`highest_expected_net` is unchanged:** its settlement moved to `settle_best` as it was, which
+  keeps `evaluator.rs` at 389 lines.
+- **Swept on the way:** the market-order refusal still offered a drain at market, stale since
+  `1f17775` (ORD-1); it now says drains go at limits too.
+
+**Verified.** 1,148 Rust tests (1,142 after `3ab1d1d`), 258 console, 6 sidecar; e2e 23 of 23; fmt
+and clippy clean. **A defect the guards caught before the commit:** the first draft admitted all 21
+pairs at 60,000 on a 100,000 budget, because `reserve_for_proposal` never refuses (the window's gate
+checks the headroom, and a settlement after the pass bypasses the gate); the settlement now checks
+the headroom itself. Guards watched failing:
+- one best only: "several boxes on one underlying are proposed, not only the best:
+  [(20000000, 30000000)]";
+- no collapse: every one of the 21 pairs proposed twice, "no pair is proposed twice in one pass";
+- the worse direction kept: `left: -108113000 right: -108111000`;
+- a taken pair ignored: "a pair open the other way is never proposed again: (20000000, 30000000)";
+- the settlement unsorted: `left: Money(-108213000) right: Money(-108111000)`; the headroom
+  unchecked: `left: 21 right: 1`;
+- the held underlying ignored in `highest_expected_net`: "a box open on the underlying holds back
+  every other, as today";
+- the executioner's pair check off: `left: 2 right: 1` refusals for accepts;
+- validation refusing the setting: `left: Err(MarketEntryRefused) right: Ok(())` (the refusal
+  restored under another name, since its own was removed);
+- the console option disabled: "Received element is not enabled".
+
+**Departures and what is not exercised.**
+- **One row per underlying** stays in the opportunity table (its best qualifying box, with the status
+  of its proposals); the plan allowed several. Row 81 asks.
+- Two boxes sharing a strike are each walked on the whole book, so one pass can count the same
+  resting quantity twice (plan §4, accepted); Dhan's quote and the fills decide.
+- The mode has met only fixtures; the operator's profile still carries `highest_expected_net` until
+  the operator changes it (decisions §19).
 
 ## 6aw. The charge check against Dhan's Trade History, built, 2026-09-30
 
