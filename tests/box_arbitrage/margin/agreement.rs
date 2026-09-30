@@ -3,6 +3,7 @@ use crate::box_arbitrage::execution::synthetic::entry_book;
 use crate::box_arbitrage::execution::walkthrough::order;
 use crate::box_arbitrage::watcher::support::{box_ladder, snapshot_with};
 use crate::dhan::depth_packets::DeepLevels;
+use crate::dhan::feed_packets::DEPTH_LEVELS;
 use crate::dhan::feed_packets::DepthSide;
 use crate::dhan::quotes::Quotes;
 
@@ -55,21 +56,33 @@ fn snapshot_holding(entry: &EntryOrder, ask_shift_units: i64, legs: usize) -> Ev
     snapshot
 }
 
+fn passed(verdict: Verdict) -> Option<bool> {
+    match verdict {
+        Verdict::Deep(read) => Some(read.passed),
+        Verdict::NotAnEntry | Verdict::NotComparable => None,
+    }
+}
+
 #[test]
-fn four_live_books_that_agree_with_the_quote_pass_and_a_dear_book_refuses() {
+fn four_live_books_pass_on_their_own_walk_and_a_dear_book_refuses() {
     let entry = entry();
     let command = Command::Enter(Box::new(entry.clone()));
 
+    let read = verdict(&command, Some(&snapshot_holding(&entry, 0, BOX_LEGS)));
+    assert_eq!(passed(read), Some(true));
+    let Verdict::Deep(read) = read else {
+        unreachable!("a deep read")
+    };
+    assert!(read.net.is_some_and(|net| net >= entry.budgets.entry_gate));
+    assert!(read.turnovers.is_some());
+    assert_eq!(read.ages_us, [Some(0); BOX_LEGS]);
+
     assert_eq!(
-        verdict(&command, Some(&snapshot_holding(&entry, 0, BOX_LEGS))),
-        Verdict::Deep(true)
-    );
-    assert_eq!(
-        verdict(
+        passed(verdict(
             &command,
             Some(&snapshot_holding(&entry, 50 * 100_000, BOX_LEGS))
-        ),
-        Verdict::Deep(false),
+        )),
+        Some(false),
         "every ask ₹50 dearer on the 20-level book leaves the box under its gate"
     );
     assert_eq!(
@@ -84,19 +97,30 @@ fn four_live_books_that_agree_with_the_quote_pass_and_a_dear_book_refuses() {
     );
 }
 
+fn read(passed: bool, net_rupees: i64) -> Verdict {
+    Verdict::Deep(DeepRead {
+        passed,
+        net: Some(crate::common::money::Money::from_rupees(net_rupees)),
+        turnovers: None,
+        ages_us: [None; BOX_LEGS],
+    })
+}
+
 #[test]
-fn each_verdict_is_counted_in_its_own_box_and_only_entries_count() {
+fn each_verdict_is_counted_in_its_own_box_and_each_quoted_entry_records_its_net_gap() {
+    use crate::common::money::Money;
     let mut agreement = Agreement::default();
-    for (verdict, quote_passed) in [
-        (Verdict::Deep(true), true),
-        (Verdict::Deep(false), false),
-        (Verdict::Deep(true), false),
-        (Verdict::Deep(true), false),
-        (Verdict::Deep(false), true),
-        (Verdict::NotComparable, true),
-        (Verdict::NotAnEntry, false),
+    let quoted = Some(Money::from_rupees(1_000));
+    for (verdict, quote_net) in [
+        (read(true, 1_200), quoted),
+        (read(false, 900), None),
+        (read(true, 1_300), None),
+        (read(true, 1_100), None),
+        (read(false, 950), quoted),
+        (Verdict::NotComparable, quoted),
+        (Verdict::NotAnEntry, None),
     ] {
-        agreement.entry(verdict, quote_passed);
+        agreement.entry(verdict, quote_net);
     }
 
     assert_eq!(
@@ -109,6 +133,14 @@ fn each_verdict_is_counted_in_its_own_box_and_only_entries_count() {
         ),
         (1, 1, 2, 1, 1),
         "20-level passed with the quote refusing is the count that matters for trusting the book"
+    );
+    assert_eq!(
+        agreement.net_gaps,
+        vec![
+            Money::from_rupees(200).units(),
+            Money::from_rupees(-50).units()
+        ],
+        "the 20-level net less the quote's, for each entry both priced"
     );
 }
 
@@ -124,47 +156,80 @@ fn held_one(book: DeepQuote) -> Held {
 }
 
 #[test]
-fn a_touch_agrees_if_it_matched_at_send_or_at_answer_and_a_miss_keeps_the_answers_book() {
+fn each_contract_records_how_far_its_freshest_twenty_level_touch_sits_from_the_quote() {
     let depth = entry_book()[0].depth;
     let same = book_of(0, 7, &depth, 0);
-    let moved = book_of(0, 7, &depth, 100_000);
+    let moved = DeepQuote {
+        age_us: Some(4_000),
+        ..book_of(0, 7, &depth, 100_000)
+    };
     let books = quoted(&[(7, depth)]);
 
-    let at_send = contracts(&books, &held_one(same), &held_one(moved), AT_MS);
-    assert_eq!((at_send.compared, at_send.touch_agreed), (1, 1));
-    let at_answer = contracts(&books, &held_one(moved), &held_one(same), AT_MS);
-    assert_eq!((at_answer.compared, at_answer.touch_agreed), (1, 1));
-
-    let further = book_of(0, 7, &depth, 200_000);
-    let neither = contracts(&books, &held_one(moved), &held_one(further), AT_MS);
-    assert_eq!((neither.compared, neither.touch_agreed), (1, 0));
-    let last = neither.last_disagreement.expect("a disagreement is kept");
+    let apart = contracts(&books, &held_one(same), &held_one(moved), AT_MS);
+    assert_eq!(apart.compared, 1);
+    assert_eq!(
+        apart.touch_gaps,
+        vec![0, 100_000],
+        "the answer's book, a rupee dearer at the ask, never matched against the quote"
+    );
+    assert_eq!(apart.deep_ages_us, vec![4_000]);
+    let last = apart
+        .last_disagreement
+        .expect("the gap is kept as the last disagreement");
     assert_eq!(
         last.quote,
         [depth[0].bid.price_units, depth[0].ask.price_units]
     );
     assert_eq!(
         last.deep[1],
-        depth[0].ask.price_units.map(|ask| ask + 200_000),
-        "the book as it stood when the answer arrived"
+        depth[0].ask.price_units.map(|ask| ask + 100_000)
     );
+
+    let level = contracts(&books, &held_one(moved), &held_one(same), AT_MS);
+    assert_eq!(level.touch_gaps, vec![0, 0]);
+    assert!(level.last_disagreement.is_none());
 }
 
 #[test]
-fn five_levels_fail_on_a_quantity_even_when_the_touch_agrees() {
-    let depth = entry_book()[0].depth;
-    let mut thinner = book_of(0, 7, &depth, 0);
-    thinner.bids[1].quantity += 1;
-
-    let agreement = contracts(
-        &quoted(&[(7, depth)]),
-        &held_one(thinner),
-        &Held::new(),
-        AT_MS,
+fn an_entry_records_what_each_source_priced_it_at_leg_by_leg() {
+    let entry = entry();
+    let command = Command::Enter(Box::new(entry.clone()));
+    let deep = verdict(&command, Some(&snapshot_holding(&entry, 0, BOX_LEGS)));
+    let fed = (
+        entry.proposal.legs.map(|leg| leg.reference_turnover),
+        entry.proposal.expected_net,
     );
+    let quoted = crate::box_arbitrage::margin::confirm::confirm_entry(
+        entry.clone(),
+        &entry.proposal.legs.map(|leg| leg.depth),
+    )
+    .expect("the quote shows the feed's book");
 
-    assert_eq!(agreement.touch_agreed, 1);
-    assert_eq!(agreement.five_agreed, 0);
+    let sources = sources_of(fed, deep, &quoted);
+
+    assert_eq!(sources.feed_net_units, entry.proposal.expected_net.units());
+    assert_eq!(
+        sources.quote_net_units,
+        quoted.proposal.expected_net.units()
+    );
+    assert_eq!(sources.deep_passed, Some(true));
+    for (at, leg) in sources.legs.iter().enumerate() {
+        assert_eq!(
+            leg.quote_turnover_units,
+            quoted.proposal.legs[at].reference_turnover.units()
+        );
+        assert!(leg.deep_turnover_units.is_some(), "leg {at}");
+        assert_eq!(leg.deep_age_us, Some(0));
+    }
+
+    let unread = sources_of(fed, Verdict::NotComparable, &quoted);
+    assert_eq!((unread.deep_net_units, unread.deep_passed), (None, None));
+    assert!(
+        unread
+            .legs
+            .iter()
+            .all(|leg| leg.deep_turnover_units.is_none())
+    );
 }
 
 #[test]

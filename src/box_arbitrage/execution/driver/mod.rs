@@ -50,7 +50,7 @@ pub(crate) async fn enter(
     let buy_first = intent.buy_first;
     let order_type = intent.order_type;
     let leg_gap = Duration::from_millis(intent.leg_gap_ms);
-    commit(journal, book, Event::EntryIntent(intent)).await?;
+    commit(journal, book, Event::EntryIntent(Box::new(intent))).await?;
 
     let quotes: [Depth; BOX_LEGS] = std::array::from_fn(|at| order.proposal.legs[at].depth);
     work(

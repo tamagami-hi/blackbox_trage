@@ -6,7 +6,7 @@ use tokio::sync::watch;
 
 use super::{EngineState, now_millis};
 use crate::box_arbitrage::margin::agreement::{Agreement, Disagreement};
-use crate::common::money::format_units;
+use crate::common::money::{Money, format_inr, format_units};
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::market_data::state::TouchTally;
 use crate::metrics::leads::{Lead, LeadRing};
@@ -91,13 +91,14 @@ impl EngineState {
 #[derive(Debug)]
 pub(crate) struct AgreementCells {
     compared: AtomicU64,
-    touch_agreed: AtomicU64,
-    five_agreed: AtomicU64,
     both_passed: AtomicU64,
     both_refused: AtomicU64,
     deep_passed_quote_refused: AtomicU64,
     deep_refused_quote_passed: AtomicU64,
     not_comparable: AtomicU64,
+    touch_gaps: LeadRing,
+    net_gaps: LeadRing,
+    deep_ages_us: LeadRing,
     last_disagreement: watch::Sender<Option<Disagreement>>,
 }
 
@@ -105,13 +106,14 @@ impl Default for AgreementCells {
     fn default() -> Self {
         Self {
             compared: AtomicU64::new(0),
-            touch_agreed: AtomicU64::new(0),
-            five_agreed: AtomicU64::new(0),
             both_passed: AtomicU64::new(0),
             both_refused: AtomicU64::new(0),
             deep_passed_quote_refused: AtomicU64::new(0),
             deep_refused_quote_passed: AtomicU64::new(0),
             not_comparable: AtomicU64::new(0),
+            touch_gaps: LeadRing::default(),
+            net_gaps: LeadRing::default(),
+            deep_ages_us: LeadRing::default(),
             last_disagreement: watch::Sender::new(None),
         }
     }
@@ -128,11 +130,18 @@ pub(crate) struct DisagreementView {
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
+pub(crate) struct GapView {
+    pub(crate) p50: Option<String>,
+    pub(crate) p90: Option<String>,
+    pub(crate) samples: usize,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
 pub(crate) struct AtQuoteView {
     pub(crate) compared: u64,
-    pub(crate) touch_agreed: u64,
-    pub(crate) touch_agreed_percent: Option<String>,
-    pub(crate) five_agreed: u64,
+    pub(crate) touch_gap: GapView,
+    pub(crate) net_gap: GapView,
+    pub(crate) deep_age_ms: Lead,
     pub(crate) both_passed: u64,
     pub(crate) both_refused: u64,
     pub(crate) deep_passed_quote_refused: u64,
@@ -145,12 +154,27 @@ fn price(units: Option<i64>) -> Option<String> {
     units.map(|units| format_units(i128::from(units)))
 }
 
+fn inr(units: Option<i64>) -> Option<String> {
+    units.map(|units| format_inr(Money::from_units(i128::from(units))))
+}
+
+fn gap(ring: &LeadRing) -> GapView {
+    let lead = ring.lead();
+    GapView {
+        p50: inr(lead.p50),
+        p90: inr(lead.p90),
+        samples: lead.samples,
+    }
+}
+
+fn clamped(units: i128) -> i64 {
+    i64::try_from(units).unwrap_or(if units < 0 { i64::MIN } else { i64::MAX })
+}
+
 impl AgreementCells {
-    fn cells(&self) -> [&AtomicU64; 8] {
+    fn cells(&self) -> [&AtomicU64; 6] {
         [
             &self.compared,
-            &self.touch_agreed,
-            &self.five_agreed,
             &self.both_passed,
             &self.both_refused,
             &self.deep_passed_quote_refused,
@@ -162,8 +186,6 @@ impl AgreementCells {
     pub(crate) fn counted(&self, agreement: &Agreement) {
         let counts = [
             agreement.compared,
-            agreement.touch_agreed,
-            agreement.five_agreed,
             agreement.both_passed,
             agreement.both_refused,
             agreement.deep_passed_quote_refused,
@@ -175,6 +197,16 @@ impl AgreementCells {
                 cell.fetch_add(count, Ordering::Relaxed);
             }
         }
+        for touch in &agreement.touch_gaps {
+            self.touch_gaps.record(*touch);
+        }
+        for net in &agreement.net_gaps {
+            self.net_gaps.record(clamped(*net));
+        }
+        for age in &agreement.deep_ages_us {
+            self.deep_ages_us
+                .record(i64::try_from(*age).unwrap_or(i64::MAX));
+        }
         if let Some(last) = agreement.last_disagreement {
             self.last_disagreement.send_replace(Some(last));
         }
@@ -183,8 +215,6 @@ impl AgreementCells {
     pub(crate) fn view(&self) -> AtQuoteView {
         let [
             compared,
-            touch_agreed,
-            five_agreed,
             both_passed,
             both_refused,
             deep_passed_quote_refused,
@@ -192,12 +222,16 @@ impl AgreementCells {
             not_comparable,
         ] = self.cells().map(|cell| cell.load(Ordering::Relaxed));
         let last = *self.last_disagreement.borrow();
+        let ages = self.deep_ages_us.lead();
         AtQuoteView {
             compared,
-            touch_agreed,
-            touch_agreed_percent: (compared > 0)
-                .then(|| format!("{:.1}", touch_agreed as f64 * 100.0 / compared as f64)),
-            five_agreed,
+            touch_gap: gap(&self.touch_gaps),
+            net_gap: gap(&self.net_gaps),
+            deep_age_ms: Lead {
+                p50: ages.p50.map(|us| us / 1_000),
+                p90: ages.p90.map(|us| us / 1_000),
+                samples: ages.samples,
+            },
             both_passed,
             both_refused,
             deep_passed_quote_refused,

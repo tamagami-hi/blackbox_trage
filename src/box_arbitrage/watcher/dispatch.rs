@@ -82,6 +82,7 @@ impl Dispatch {
             card: self.card,
             profile_revision: self.profile_revision,
             tick_at: None,
+            sources: None,
             quoting: Quoting {
                 tick_size_units: candidate.tick_size_units,
                 pricing: candidate.pricing,

@@ -159,16 +159,15 @@ describe("does the 20-level book agree with Dhan's quote (FEED-12, metric 2)", (
     );
   });
 
-  it("sits in the 20-level depth group with the touch agreement and the count that matters", () => {
+  it("sits in the 20-level depth group with the touch gap and the count that matters", () => {
     engineQuoted({
       compared: 1_240,
-      touch_agreed: 1_208,
-      touch_agreed_percent: "97.4",
+      touch_gap: { p50: "₹0.05", p90: "₹0.40", samples: 2_480 },
       deep_passed_quote_refused: 3,
     });
     render(<DepthWatchGroup watcher={watcher()} setWatcher={vi.fn()} />);
     expect(lineIn("depth quote agreement metric")).toBe(
-      "at Dhan's quote: touch agreed on 97.4% of 1,240 contracts compared; 20-level passed, quote refused: 3",
+      "at Dhan's quote: the 20-level touch sits ₹0.05 from the quote at the median, ₹0.40 at the 90th, over 1,240 contracts; 20-level passed, quote refused: 3",
     );
   });
 });

@@ -31,7 +31,7 @@ async fn dispatched_box_under(
         .await
         .expect("the executioner opens");
     executioner
-        .record(Event::EntryIntent(entry(45_000)))
+        .record(Event::EntryIntent(Box::new(entry(45_000))))
         .await
         .expect("the intent journals");
     for leg in 0..4 {
@@ -247,7 +247,7 @@ async fn only_live_legs_still_working_count_as_orders_in_flight() {
         .expect("the executioner opens");
     let mut intent = entry(45_000);
     intent.mode = Mode::Live;
-    live.record(Event::EntryIntent(intent))
+    live.record(Event::EntryIntent(Box::new(intent)))
         .await
         .expect("journals");
     for leg in 0..4 {

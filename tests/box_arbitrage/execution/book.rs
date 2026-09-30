@@ -32,7 +32,8 @@ fn closing() -> Book {
 
 #[test]
 fn a_durable_intent_alone_holds_no_margin() {
-    let book = Book::replay(&[record(1, Event::EntryIntent(entry(45_000)))]).expect("it replays");
+    let book = Book::replay(&[record(1, Event::EntryIntent(Box::new(entry(45_000))))])
+        .expect("it replays");
     let held = book.get(INTENT).expect("the box is on the book");
     assert_eq!(held.state, BoxState::Establishing);
     assert_eq!(held.reserved, Money::ZERO);
@@ -42,7 +43,7 @@ fn a_durable_intent_alone_holds_no_margin() {
 #[test]
 fn margin_is_reserved_at_the_first_dispatch_and_not_before() {
     let records = vec![
-        record(1, Event::EntryIntent(entry(45_000))),
+        record(1, Event::EntryIntent(Box::new(entry(45_000)))),
         record(2, dispatched(0, BoxPhase::Entry)),
     ];
     let book = Book::replay(&records).expect("it replays");
@@ -196,7 +197,7 @@ fn an_establishment_whose_debit_does_not_match_the_fills_is_refused() {
 
 #[test]
 fn an_establishment_with_an_unfilled_leg_is_refused() {
-    let mut records = vec![record(1, Event::EntryIntent(entry(45_000)))];
+    let mut records = vec![record(1, Event::EntryIntent(Box::new(entry(45_000))))];
     records.push(record(2, dispatched(0, BoxPhase::Entry)));
     records.push(record(3, fill(0, BoxPhase::Entry, 0, 351, QUANTITY)));
     records.push(established(4));
@@ -209,7 +210,7 @@ fn an_establishment_with_an_unfilled_leg_is_refused() {
 #[test]
 fn an_abort_with_no_confirmed_fills_releases_the_margin() {
     let records = vec![
-        record(1, Event::EntryIntent(entry(45_000))),
+        record(1, Event::EntryIntent(Box::new(entry(45_000)))),
         record(2, dispatched(0, BoxPhase::Entry)),
         record(
             3,
@@ -232,7 +233,7 @@ fn an_abort_with_no_confirmed_fills_releases_the_margin() {
 #[test]
 fn an_abort_with_confirmed_fills_holds_the_margin_and_needs_intervention() {
     let records = vec![
-        record(1, Event::EntryIntent(entry(45_000))),
+        record(1, Event::EntryIntent(Box::new(entry(45_000)))),
         record(2, dispatched(0, BoxPhase::Entry)),
         record(3, fill(0, BoxPhase::Entry, 0, 351, 40)),
         record(
@@ -257,7 +258,7 @@ fn an_abort_with_confirmed_fills_holds_the_margin_and_needs_intervention() {
 #[test]
 fn an_abort_that_understates_its_residual_is_refused() {
     let records = vec![
-        record(1, Event::EntryIntent(entry(45_000))),
+        record(1, Event::EntryIntent(Box::new(entry(45_000)))),
         record(2, dispatched(0, BoxPhase::Entry)),
         record(3, fill(0, BoxPhase::Entry, 0, 351, 40)),
         record(
@@ -288,8 +289,8 @@ fn an_event_for_an_unknown_intent_is_refused() {
 #[test]
 fn the_same_intent_cannot_be_opened_twice() {
     let records = vec![
-        record(1, Event::EntryIntent(entry(45_000))),
-        record(2, Event::EntryIntent(entry(45_000))),
+        record(1, Event::EntryIntent(Box::new(entry(45_000)))),
+        record(2, Event::EntryIntent(Box::new(entry(45_000)))),
     ];
     assert!(matches!(
         Book::replay(&records),
@@ -299,7 +300,8 @@ fn the_same_intent_cannot_be_opened_twice() {
 
 #[test]
 fn an_exit_intent_against_a_box_that_is_not_open_is_refused() {
-    let mut book = Book::replay(&[record(1, Event::EntryIntent(entry(45_000)))]).expect("replays");
+    let mut book =
+        Book::replay(&[record(1, Event::EntryIntent(Box::new(entry(45_000))))]).expect("replays");
     let exit = exit_records(1).remove(0);
     assert!(matches!(book.apply(&exit), Err(Refusal::WrongState { .. })));
 }

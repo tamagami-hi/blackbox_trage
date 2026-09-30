@@ -4,9 +4,13 @@ use std::sync::Arc;
 use super::cover::Deeper;
 use super::exact::Books;
 use crate::box_arbitrage::execution::orders::{Command, EntryOrder, Pricing};
+use crate::box_arbitrage::execution::records::{EntrySources, SourcedLeg};
 use crate::box_arbitrage::strategy::box_math::{BOX_LEGS, Role};
-use crate::box_arbitrage::watcher::deep_stage::{DeepCheck, DeepPair, DeepTerms, deep_check};
-use crate::dhan::feed_packets::{DEPTH_LEVELS, Depth};
+use crate::box_arbitrage::watcher::deep_stage::{
+    DeepCheck, DeepPair, DeepTerms, deep_walk, priced,
+};
+use crate::common::money::Money;
+use crate::dhan::feed_packets::Depth;
 use crate::market_data::deep::DeepQuote;
 use crate::market_data::snapshot::EvaluationSnapshot;
 
@@ -31,8 +35,9 @@ pub(crate) struct Disagreement {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Agreement {
     pub(crate) compared: u64,
-    pub(crate) touch_agreed: u64,
-    pub(crate) five_agreed: u64,
+    pub(crate) touch_gaps: Vec<i64>,
+    pub(crate) deep_ages_us: Vec<u64>,
+    pub(crate) net_gaps: Vec<i128>,
     pub(crate) both_passed: u64,
     pub(crate) both_refused: u64,
     pub(crate) deep_passed_quote_refused: u64,
@@ -42,10 +47,18 @@ pub(crate) struct Agreement {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct DeepRead {
+    pub(crate) passed: bool,
+    pub(crate) net: Option<Money>,
+    pub(crate) turnovers: Option<[Money; BOX_LEGS]>,
+    pub(crate) ages_us: [Option<u64>; BOX_LEGS],
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Verdict {
     NotAnEntry,
     NotComparable,
-    Deep(bool),
+    Deep(DeepRead),
 }
 
 pub(crate) type Held = BTreeMap<i32, DeepQuote>;
@@ -73,15 +86,6 @@ fn deep_touch(book: &DeepQuote) -> Touch {
     [book.bids[0].price_units, book.asks[0].price_units]
 }
 
-fn five_agree(depth: &Depth, book: &DeepQuote) -> bool {
-    (0..DEPTH_LEVELS).all(|level| {
-        let (bid, ask) = (depth[level].bid, depth[level].ask);
-        let (deep_bid, deep_ask) = (book.bids[level], book.asks[level]);
-        (bid.price_units, bid.quantity) == (deep_bid.price_units, deep_bid.quantity)
-            && (ask.price_units, ask.quantity) == (deep_ask.price_units, deep_ask.quantity)
-    })
-}
-
 pub(crate) fn freshest(ids: [i32; BOX_LEGS], (at_send, at_answer): (&Held, &Held)) -> Deeper {
     std::array::from_fn(|at| at_answer.get(&ids[at]).or(at_send.get(&ids[at])).copied())
 }
@@ -92,28 +96,29 @@ pub(crate) fn contracts(books: &Books, at_send: &Held, at_answer: &Held, at_ms: 
         return agreement;
     };
     for (id, depth) in &read.read {
-        let moments = [at_send.get(id), at_answer.get(id)];
-        let Some(latest) = moments[1].or(moments[0]) else {
+        let Some(latest) = at_answer.get(id).or(at_send.get(id)) else {
             continue;
         };
         agreement.compared += 1;
         let quote = quote_touch(depth);
-        if moments
-            .iter()
-            .flatten()
-            .any(|book| deep_touch(book) == quote)
-        {
-            agreement.touch_agreed += 1;
-        } else {
+        let deep = deep_touch(latest);
+        for (quoted, streamed) in quote.into_iter().zip(deep) {
+            if let (Some(quoted), Some(streamed)) = (quoted, streamed) {
+                agreement
+                    .touch_gaps
+                    .push(streamed.abs_diff(quoted).try_into().unwrap_or(i64::MAX));
+            }
+        }
+        if let Some(age_us) = latest.age_us {
+            agreement.deep_ages_us.push(age_us);
+        }
+        if deep != quote {
             agreement.last_disagreement = Some(Disagreement {
                 security_id: *id,
                 quote,
-                deep: deep_touch(latest),
+                deep,
                 at_ms,
             });
-        }
-        if moments.iter().flatten().any(|book| five_agree(depth, book)) {
-            agreement.five_agreed += 1;
         }
     }
     agreement
@@ -131,6 +136,7 @@ pub(crate) fn verdict(command: &Command, sent: Option<&EvaluationSnapshot>) -> V
 fn deep_verdict(order: &EntryOrder, snapshot: &EvaluationSnapshot) -> Verdict {
     let proposal = &order.proposal;
     let mut legs_at = [0; BOX_LEGS];
+    let mut ages_us = [None; BOX_LEGS];
     for (at, role) in Role::ORDER.into_iter().enumerate() {
         let book = proposal
             .legs
@@ -146,41 +152,94 @@ fn deep_verdict(order: &EntryOrder, snapshot: &EvaluationSnapshot) -> Verdict {
             return Verdict::NotComparable;
         };
         legs_at[at] = book.at;
+        ages_us[at] = book.age_us;
     }
     let pad_percent = match order.quoting.pricing {
         Pricing::Depth { pad_percent } => pad_percent,
         Pricing::Touch => 0,
     };
-    let checked = deep_check(
-        snapshot,
-        DeepPair {
-            legs_at,
-            direction: proposal.direction,
-            width_units: proposal.width_units,
-            quantity: proposal.quantity,
-        },
-        DeepTerms {
-            card: &order.card,
-            pad_percent,
-            budgets: &order.budgets,
-        },
-    );
-    match checked {
-        DeepCheck::Passed(_) => Verdict::Deep(true),
-        DeepCheck::Short(_) | DeepCheck::Unfilled => Verdict::Deep(false),
-        DeepCheck::AwaitingDepth => Verdict::NotComparable,
+    let pair = DeepPair {
+        legs_at,
+        direction: proposal.direction,
+        width_units: proposal.width_units,
+        quantity: proposal.quantity,
+    };
+    let walked = match deep_walk(snapshot, pair, pad_percent) {
+        Ok(walked) => walked,
+        Err(DeepCheck::AwaitingDepth) => return Verdict::NotComparable,
+        Err(_) => {
+            return Verdict::Deep(DeepRead {
+                passed: false,
+                net: None,
+                turnovers: None,
+                ages_us,
+            });
+        }
+    };
+    let terms = DeepTerms {
+        card: &order.card,
+        pad_percent,
+        budgets: &order.budgets,
+    };
+    let net = priced(pair, terms, walked).map(|economics| economics.expected_net);
+    Verdict::Deep(DeepRead {
+        passed: net.is_some_and(|net| net >= order.budgets.entry_gate),
+        net,
+        turnovers: Some(walked.map(|(_, turnover)| turnover)),
+        ages_us,
+    })
+}
+
+pub(crate) fn sources_of(
+    (feed_turnovers, feed_net): ([Money; BOX_LEGS], Money),
+    verdict: Verdict,
+    quoted: &EntryOrder,
+) -> EntrySources {
+    let deep = match verdict {
+        Verdict::Deep(read) => Some(read),
+        Verdict::NotAnEntry | Verdict::NotComparable => None,
+    };
+    let legs = &quoted.proposal.legs;
+    EntrySources {
+        feed_net_units: feed_net.units(),
+        deep_net_units: deep.and_then(|read| read.net).map(Money::units),
+        deep_passed: deep.map(|read| read.passed),
+        quote_net_units: quoted.proposal.expected_net.units(),
+        legs: std::array::from_fn(|at| {
+            let by_role = Role::ORDER
+                .iter()
+                .position(|role| *role == legs[at].role)
+                .unwrap_or(at);
+            SourcedLeg {
+                feed_turnover_units: feed_turnovers[at].units(),
+                deep_turnover_units: deep
+                    .and_then(|read| read.turnovers)
+                    .map(|turnovers| turnovers[by_role].units()),
+                deep_age_us: deep.and_then(|read| read.ages_us[by_role]),
+                quote_turnover_units: legs[at].reference_turnover.units(),
+            }
+        }),
     }
 }
 
 impl Agreement {
-    pub(crate) fn entry(&mut self, verdict: Verdict, quote_passed: bool) {
-        match (verdict, quote_passed) {
-            (Verdict::NotAnEntry, _) => {}
-            (Verdict::NotComparable, _) => self.not_comparable += 1,
-            (Verdict::Deep(true), true) => self.both_passed += 1,
-            (Verdict::Deep(false), false) => self.both_refused += 1,
-            (Verdict::Deep(true), false) => self.deep_passed_quote_refused += 1,
-            (Verdict::Deep(false), true) => self.deep_refused_quote_passed += 1,
+    pub(crate) fn entry(&mut self, verdict: Verdict, quote_net: Option<Money>) {
+        let Verdict::Deep(read) = verdict else {
+            if verdict == Verdict::NotComparable {
+                self.not_comparable += 1;
+            }
+            return;
+        };
+        match (read.passed, quote_net.is_some()) {
+            (true, true) => self.both_passed += 1,
+            (false, false) => self.both_refused += 1,
+            (true, false) => self.deep_passed_quote_refused += 1,
+            (false, true) => self.deep_refused_quote_passed += 1,
+        }
+        if let (Some(deep), Some(quote)) = (read.net, quote_net)
+            && let Some(gap) = deep.sub(quote)
+        {
+            self.net_gaps.push(gap.units());
         }
     }
 

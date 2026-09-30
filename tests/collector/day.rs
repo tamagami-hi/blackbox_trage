@@ -28,8 +28,8 @@ fn a_torn_tail_is_reported_and_the_complete_records_still_read() {
 #[test]
 fn a_journal_with_a_gap_shows_its_damage_instead_of_an_empty_day() {
     let records = [
-        record(1, Event::EntryIntent(entry(45_000))),
-        record(3, Event::EntryIntent(entry(45_000))),
+        record(1, Event::EntryIntent(Box::new(entry(45_000)))),
+        record(3, Event::EntryIntent(Box::new(entry(45_000)))),
     ];
 
     let day = assemble("2026-09-23", Some(&framed(&records)), None);

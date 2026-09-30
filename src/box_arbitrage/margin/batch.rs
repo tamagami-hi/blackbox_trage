@@ -29,7 +29,6 @@ pub(crate) struct Gathered {
     pub(crate) waiting: Vec<Ticketed>,
     boxes: usize,
     contracts: BTreeSet<i32>,
-    commanded: BTreeSet<i32>,
     spots: usize,
 }
 
@@ -53,7 +52,6 @@ impl Gathered {
         if let Some(ids) = quote_ids(&queued.command) {
             self.boxes += 1;
             self.contracts.extend(ids);
-            self.commanded.extend(ids);
         }
         self.waiting.push(queued);
     }
@@ -78,10 +76,6 @@ impl Gathered {
 
     pub(crate) fn ids(&self) -> Vec<i32> {
         self.contracts.iter().copied().collect()
-    }
-
-    pub(crate) fn commanded(&self) -> Vec<i32> {
-        self.commanded.iter().copied().collect()
     }
 }
 
@@ -328,14 +322,13 @@ pub(crate) async fn priced(
     report: &impl Fn(Note),
 ) -> Vec<Ticketed> {
     let ids = gathered.ids();
-    let commanded = gathered.commanded();
-    let sent = (!commanded.is_empty()).then(|| stage.latest()).flatten();
+    let sent = (!ids.is_empty()).then(|| stage.latest()).flatten();
     let verdicts: Vec<Verdict> = gathered
         .waiting
         .iter()
         .map(|queued| agreement::verdict(&queued.command, sent.as_deref()))
         .collect();
-    let at_send = agreement::held(sent.as_deref(), &commanded);
+    let at_send = agreement::held(sent.as_deref(), &ids);
     drop(sent);
     let books = if ids.is_empty() {
         Books::Read(crate::dhan::quotes::Quotes::default())
@@ -347,8 +340,8 @@ pub(crate) async fn priced(
     {
         stage.tracked(&read.read, now_millis());
     }
-    let answered = (!commanded.is_empty()).then(|| stage.latest()).flatten();
-    let at_answer = agreement::held(answered.as_deref(), &commanded);
+    let answered = (!ids.is_empty()).then(|| stage.latest()).flatten();
+    let at_answer = agreement::held(answered.as_deref(), &ids);
     drop(answered);
     let mut agreed = agreement::contracts(&books, &at_send, &at_answer, now_millis());
     let staged: Vec<(u64, Staged)> = gathered
@@ -358,9 +351,25 @@ pub(crate) async fn priced(
         .map(|(queued, verdict)| {
             let read = quote_ids(&queued.command)
                 .is_some_and(|ids| matches!(books_for(&books, ids), Quoted::Depths(_)));
-            let staged = confirm_one(queued.command, &books, (&at_send, &at_answer), report);
+            let fed = match &queued.command {
+                Command::Enter(order) => Some((
+                    order.proposal.legs.map(|leg| leg.reference_turnover),
+                    order.proposal.expected_net,
+                )),
+                _ => None,
+            };
+            let mut staged = confirm_one(queued.command, &books, (&at_send, &at_answer), report);
+            let quote_net = match &mut staged {
+                Staged::Measuring(order) => {
+                    if let Some(fed) = fed {
+                        order.sources = Some(Box::new(agreement::sources_of(fed, verdict, order)));
+                    }
+                    Some(order.proposal.expected_net)
+                }
+                Staged::Ready(_) => None,
+            };
             if read {
-                agreed.entry(verdict, matches!(staged, Staged::Measuring(_)));
+                agreed.entry(verdict, quote_net);
             }
             (queued.ticket, staged)
         })

@@ -60,6 +60,7 @@ fn order(direction: Direction) -> EntryOrder {
         card: DHAN_NSE_OPTIONS,
         profile_revision: Some(3),
         tick_at: None,
+        sources: None,
         quoting: Quoting {
             tick_size_units: quotes[0].terms.tick_size_units,
             pricing: Pricing::Depth { pad_percent: 0 },
@@ -294,4 +295,32 @@ fn each_failed_unwind_attempt_prices_a_tick_deeper_and_the_first_takes_the_book(
         Some(bid),
         "with no known tick the price is left alone"
     );
+}
+
+#[test]
+fn the_entry_intent_journals_what_each_source_priced_the_box_at() {
+    use crate::box_arbitrage::execution::records::{EntrySources, SourcedLeg};
+    let mut sourced = order(Direction::Long);
+    let sources = EntrySources {
+        feed_net_units: 1,
+        deep_net_units: Some(2),
+        deep_passed: Some(true),
+        quote_net_units: 3,
+        legs: [SourcedLeg {
+            feed_turnover_units: 4,
+            deep_turnover_units: None,
+            deep_age_us: Some(5),
+            quote_turnover_units: 6,
+        }; BOX_LEGS],
+    };
+    sourced.sources = Some(Box::new(sources));
+
+    let journalled = entry_intent("2026-10-01-000001".to_owned(), Mode::Paper, &sourced);
+    assert_eq!(journalled.sources.as_deref(), Some(&sources));
+
+    let line = serde_json::to_value(&journalled).expect("serialises");
+    let mut older = line.clone();
+    older.as_object_mut().expect("an object").remove("sources");
+    let read: EntryIntent = serde_json::from_value(older).expect("an older journal line reads");
+    assert_eq!(read.sources, None);
 }

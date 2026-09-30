@@ -87,7 +87,7 @@ async fn a_box_still_establishing_is_held_from_entry_and_never_monitored_for_exi
     let key = establishing.box_key.clone();
     let mut framed = String::new();
     for written in [
-        record(1, Event::EntryIntent(establishing)),
+        record(1, Event::EntryIntent(Box::new(establishing))),
         record(2, dispatched(0, BoxPhase::Entry)),
     ] {
         framed.push_str(

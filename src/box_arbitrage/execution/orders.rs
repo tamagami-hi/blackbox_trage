@@ -144,6 +144,7 @@ pub(crate) struct EntryOrder {
     pub(crate) profile_revision: Option<u64>,
     pub(crate) tick_at: Option<std::time::Instant>,
     pub(crate) quoting: Quoting,
+    pub(crate) sources: Option<Box<super::records::EntrySources>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

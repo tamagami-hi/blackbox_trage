@@ -18,9 +18,9 @@ export function spread(overrides: Partial<Spread> = {}): Spread {
 export function atQuote(overrides: Partial<AtQuoteView> = {}): AtQuoteView {
   return {
     compared: 0,
-    touch_agreed: 0,
-    touch_agreed_percent: null,
-    five_agreed: 0,
+    touch_gap: { p50: null, p90: null, samples: 0 },
+    net_gap: { p50: null, p90: null, samples: 0 },
+    deep_age_ms: { p50: null, p90: null, samples: 0 },
     both_passed: 0,
     both_refused: 0,
     deep_passed_quote_refused: 0,

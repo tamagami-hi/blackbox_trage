@@ -61,7 +61,7 @@ fn money_that_does_not_fit_a_bigint_is_refused_not_truncated() {
     };
     let records = vec![record(
         1,
-        crate::box_arbitrage::execution::records::Event::EntryIntent(huge),
+        crate::box_arbitrage::execution::records::Event::EntryIntent(Box::new(huge)),
     )];
 
     let refused = projected(FIXTURE_DAY, &records).expect_err("an overflow is refused");

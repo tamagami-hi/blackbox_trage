@@ -47,30 +47,41 @@ pub(crate) struct DeepTerms<'terms> {
     pub(crate) budgets: &'terms EntryBudgets,
 }
 
-pub(crate) fn deep_check(
+pub(crate) fn deep_walk(
     snapshot: &EvaluationSnapshot,
     pair: DeepPair,
-    terms: DeepTerms<'_>,
-) -> DeepCheck {
+    pad_percent: u32,
+) -> Result<[(Side, Money); BOX_LEGS], DeepCheck> {
     let mut walked: [(Side, Money); BOX_LEGS] = [(Side::Buy, Money::ZERO); BOX_LEGS];
     for (at, role) in Role::ORDER.into_iter().enumerate() {
         let Some(deep) = snapshot
             .deep_book(pair.legs_at[at])
             .filter(|deep| deep.live)
         else {
-            return DeepCheck::AwaitingDepth;
+            return Err(DeepCheck::AwaitingDepth);
         };
         let side = role.entry_side(pair.direction);
         let resting = match side {
             Side::Buy => &deep.asks,
             Side::Sell => &deep.bids,
         };
-        let Some(leg) = walk_resting(&thinned(resting, terms.pad_percent), side, pair.quantity)
-        else {
-            return DeepCheck::Unfilled;
+        let Some(leg) = walk_resting(&thinned(resting, pad_percent), side, pair.quantity) else {
+            return Err(DeepCheck::Unfilled);
         };
         walked[at] = (side, leg.turnover);
     }
+    Ok(walked)
+}
+
+pub(crate) fn deep_check(
+    snapshot: &EvaluationSnapshot,
+    pair: DeepPair,
+    terms: DeepTerms<'_>,
+) -> DeepCheck {
+    let walked = match deep_walk(snapshot, pair, terms.pad_percent) {
+        Ok(walked) => walked,
+        Err(check) => return check,
+    };
     priced(pair, terms, walked).map_or(DeepCheck::Unfilled, |economics| {
         if economics.expected_net >= terms.budgets.entry_gate {
             DeepCheck::Passed(economics)
@@ -127,7 +138,7 @@ pub(crate) fn decided(
     }
 }
 
-fn priced(
+pub(crate) fn priced(
     pair: DeepPair,
     terms: DeepTerms<'_>,
     walked: [(Side, Money); BOX_LEGS],

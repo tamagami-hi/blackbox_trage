@@ -9,7 +9,7 @@ fn aborted_elsewhere(seq: u64) -> Vec<Record> {
     other.intent = "2026-09-23-000002".to_owned();
     other.box_key = "OTHER".to_owned();
     vec![
-        record(seq, Event::EntryIntent(other)),
+        record(seq, Event::EntryIntent(Box::new(other))),
         record(
             seq + 1,
             Event::Aborted(Aborted {

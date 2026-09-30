@@ -52,12 +52,12 @@ function DepthRealTimeMetric() {
 }
 
 export function atQuoteLine(quote: AtQuoteView): string {
-  if (quote.compared === 0 && quote.touch_agreed_percent === null) {
+  if (quote.compared === 0 && quote.touch_gap.samples === 0) {
     return "at Dhan's quote: no quote call has covered a 20-level book yet";
   }
-  return `at Dhan's quote: touch agreed on ${quote.touch_agreed_percent ?? "0.0"}% of ${formatInteger(
-    quote.compared,
-  )} contracts compared; 20-level passed, quote refused: ${formatInteger(
+  return `at Dhan's quote: the 20-level touch sits ${quote.touch_gap.p50 ?? "₹0.00"} from the quote at the median, ${
+    quote.touch_gap.p90 ?? "₹0.00"
+  } at the 90th, over ${formatInteger(quote.compared)} contracts; 20-level passed, quote refused: ${formatInteger(
     quote.deep_passed_quote_refused,
   )}`;
 }

@@ -86,6 +86,7 @@ pub(crate) fn entry(margin_rupees: i64) -> EntryIntent {
         expected_net_units: i128::from(units(1_250)),
         rate_card_version: "test-card".to_owned(),
         profile_revision: Some(7),
+        sources: None,
     }
 }
 
@@ -153,7 +154,7 @@ fn side_of(level: Option<(i64, u32)>) -> DepthSide {
 }
 
 pub(crate) fn entry_legs_filled() -> Vec<Record> {
-    let mut records = vec![record(1, Event::EntryIntent(entry(45_000)))];
+    let mut records = vec![record(1, Event::EntryIntent(Box::new(entry(45_000))))];
     let mut seq = 2;
     for (leg, price) in [(0, 351), (1, 99), (2, 331), (3, 103)] {
         records.push(record(seq, dispatched(leg, BoxPhase::Entry)));
@@ -239,7 +240,7 @@ pub(crate) fn unwind_legs(units: [u32; 4]) -> [LegIntent; 4] {
 
 pub(crate) fn stranded() -> crate::box_arbitrage::execution::book::Book {
     let records = vec![
-        record(1, Event::EntryIntent(entry(45_000))),
+        record(1, Event::EntryIntent(Box::new(entry(45_000)))),
         record(2, dispatched(0, BoxPhase::Entry)),
         record(3, fill(0, BoxPhase::Entry, 0, 351, 40)),
         record(

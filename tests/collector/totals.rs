@@ -71,11 +71,15 @@ fn a_day_that_will_not_replay_is_named_rather_than_counted_as_nothing() {
     let gapped = [
         record(
             1,
-            Event::EntryIntent(crate::box_arbitrage::execution::support::entry(45_000)),
+            Event::EntryIntent(Box::new(crate::box_arbitrage::execution::support::entry(
+                45_000,
+            ))),
         ),
         record(
             3,
-            Event::EntryIntent(crate::box_arbitrage::execution::support::entry(45_000)),
+            Event::EntryIntent(Box::new(crate::box_arbitrage::execution::support::entry(
+                45_000,
+            ))),
         ),
     ];
     let damaged = of_day(&framed(&gapped));
@@ -128,11 +132,15 @@ fn an_unreadable_day_makes_the_count_unknown_rather_than_zero() {
     let gapped = [
         record(
             1,
-            Event::EntryIntent(crate::box_arbitrage::execution::support::entry(45_000)),
+            Event::EntryIntent(Box::new(crate::box_arbitrage::execution::support::entry(
+                45_000,
+            ))),
         ),
         record(
             3,
-            Event::EntryIntent(crate::box_arbitrage::execution::support::entry(45_000)),
+            Event::EntryIntent(Box::new(crate::box_arbitrage::execution::support::entry(
+                45_000,
+            ))),
         ),
     ];
     let damaged = of_day(&framed(&gapped));

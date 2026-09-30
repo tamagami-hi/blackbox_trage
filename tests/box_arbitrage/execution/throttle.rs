@@ -71,7 +71,7 @@ fn a_restart_resumes_todays_live_count_and_ignores_carried_and_paper_records() {
     let records = vec![
         record(
             1,
-            crate::box_arbitrage::execution::records::Event::EntryIntent(live),
+            crate::box_arbitrage::execution::records::Event::EntryIntent(Box::new(live)),
         ),
         record(2, dispatched(0, BoxPhase::Entry)),
         record(3, dispatched(1, BoxPhase::Entry)),

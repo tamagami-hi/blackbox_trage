@@ -21,7 +21,7 @@ fn live_fill(seq: u64, leg: usize, fill_id: &str, rupees: i64, quantity: u32) ->
 fn live_entry() -> Record {
     let mut intent = entry(45_000);
     intent.mode = Mode::Live;
-    record(1, Event::EntryIntent(intent))
+    record(1, Event::EntryIntent(Box::new(intent)))
 }
 
 fn sell(order_id: &str, rupees: i64) -> LiveOrder {

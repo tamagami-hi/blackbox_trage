@@ -64,6 +64,7 @@ pub(crate) fn order(quotes: &[LegQuote; BOX_LEGS]) -> Result<EntryOrder> {
         card: DHAN_NSE_OPTIONS,
         profile_revision: None,
         tick_at: None,
+        sources: None,
         quoting: Quoting {
             tick_size_units: quotes[0].terms.tick_size_units,
             pricing: Pricing::Depth { pad_percent: 0 },

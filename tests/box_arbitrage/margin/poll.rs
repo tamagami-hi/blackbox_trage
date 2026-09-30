@@ -124,9 +124,11 @@ async fn commands_go_first_and_carried_legs_take_only_the_room_left() {
     let (gathered, carried) = gather(first, &mut inbound, 0, &riders);
 
     assert!(carried.is_none());
-    assert_eq!(
-        gathered.commanded(),
-        vec![900_000, 900_001, 900_002, 900_003]
+    assert!(
+        [900_000, 900_001, 900_002, 900_003]
+            .iter()
+            .all(|id| gathered.ids().contains(id)),
+        "the command's legs are asked first"
     );
     assert_eq!(gathered.ids().len(), MAX_BOXES_PER_QUOTE * BOX_LEGS);
     assert!(

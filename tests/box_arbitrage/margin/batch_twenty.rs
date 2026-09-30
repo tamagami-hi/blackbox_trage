@@ -179,3 +179,51 @@ async fn an_unwind_stays_within_dhans_five_levels_whatever_the_twenty_level_book
         "150 units cross to the deepest of Dhan's five bids, never onto the 20-level book"
     );
 }
+
+#[tokio::test]
+async fn a_confirmed_entry_carries_what_the_feed_the_20_level_book_and_the_quote_priced() {
+    let placed = admitted(1_000_000);
+    let books = placed.proposal.legs.map(|leg| leg.depth);
+    let ids = placed.proposal.identity.security_ids;
+    let deep = placed
+        .proposal
+        .legs
+        .iter()
+        .enumerate()
+        .map(|(at, leg)| DeepQuote {
+            at,
+            ..own_book(leg.security_id, &leg.depth)
+        })
+        .collect();
+    let mut snapshot = crate::box_arbitrage::watcher::support::snapshot_with(
+        5,
+        500,
+        &crate::box_arbitrage::watcher::support::box_ladder,
+    );
+    snapshot.deep = deep;
+    let stage = Arc::new(Scripted {
+        books: Some(quoting(ids, books)),
+        snapshot: Some(Arc::new(snapshot)),
+        ..Scripted::default()
+    });
+
+    let mut seen = through(stage, vec![(1, Command::Enter(Box::new(placed)))]).await;
+
+    let Command::Enter(order) = seen.remove(0).command else {
+        panic!("the entry is measured and forwarded");
+    };
+    let sources = order
+        .sources
+        .expect("the pre-trade stage records its sources");
+    assert_eq!(sources.quote_net_units, order.proposal.expected_net.units());
+    assert!(
+        sources.deep_passed.is_some(),
+        "four live 20-level books were read"
+    );
+    assert!(
+        sources
+            .legs
+            .iter()
+            .all(|leg| leg.deep_turnover_units.is_some())
+    );
+}

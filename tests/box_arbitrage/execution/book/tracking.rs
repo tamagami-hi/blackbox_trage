@@ -3,7 +3,7 @@ use crate::box_arbitrage::execution::records::Event;
 use crate::box_arbitrage::execution::support::{INTENT, dispatched, entry, record};
 
 fn opened() -> (Book, u64) {
-    let records = vec![record(1, Event::EntryIntent(entry(45_000)))];
+    let records = vec![record(1, Event::EntryIntent(Box::new(entry(45_000))))];
     (Book::replay(&records).expect("the entry opens"), 2)
 }
 
@@ -158,7 +158,7 @@ fn an_unwind_must_name_the_contract_it_offsets() {
 fn a_box_must_hold_four_different_contracts() {
     let mut twice = entry(45_000);
     twice.legs[3].security_id = twice.legs[0].security_id;
-    let refused = Book::default().apply(&record(1, Event::EntryIntent(twice)));
+    let refused = Book::default().apply(&record(1, Event::EntryIntent(Box::new(twice))));
     assert!(
         matches!(refused, Err(Refusal::Inconsistent { .. })),
         "{refused:?}"

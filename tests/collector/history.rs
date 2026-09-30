@@ -55,7 +55,7 @@ fn a_box_mid_exit_reads_as_closing_with_every_leg_accounted_for() {
 #[test]
 fn an_abort_with_nothing_filled_is_aborted_and_realises_nothing() {
     let records = vec![
-        record(1, Event::EntryIntent(entry(45_000))),
+        record(1, Event::EntryIntent(Box::new(entry(45_000)))),
         record(2, dispatched(0, BoxPhase::Entry)),
         record(
             3,
@@ -90,7 +90,7 @@ fn a_record_for_another_box_stays_out_of_this_timeline() {
     foreign.intent = "2026-09-23-000099".to_owned();
     foreign.box_key = "OTHER".to_owned();
     let next = records.len() as u64 + 1;
-    records.push(record(next, Event::EntryIntent(foreign)));
+    records.push(record(next, Event::EntryIntent(Box::new(foreign))));
 
     let book = Book::replay(&records).expect("the journal replays");
     let all = cycles(&records, &book);

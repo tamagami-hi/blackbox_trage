@@ -17,14 +17,14 @@ describe("the 20-level book at Dhan's quote", () => {
     expect(screen.queryByText("contracts compared")).toBeNull();
   });
 
-  it("shows every figure and the last disagreement in its own group", () => {
+  it("shows the gaps, the verdicts and the last touch apart in its own group", () => {
     render(
       <QuoteAgreement
         quote={atQuote({
           compared: 40,
-          touch_agreed: 38,
-          touch_agreed_percent: "95.0",
-          five_agreed: 31,
+          touch_gap: { p50: "₹0.05", p90: "₹0.40", samples: 80 },
+          net_gap: { p50: "-₹2.50", p90: "₹10.00", samples: 7 },
+          deep_age_ms: { p50: 3, p90: 12, samples: 40 },
           both_passed: 5,
           both_refused: 2,
           deep_passed_quote_refused: 1,
@@ -42,7 +42,9 @@ describe("the 20-level book at Dhan's quote", () => {
       />,
     );
     expect(groupOf("contracts compared")).toBe("20-level book at Dhan's quote");
-    expect(screen.getByText("38 (95.0%)")).toBeTruthy();
+    expect(screen.getByText("median ₹0.05 · 90th ₹0.40 · 80 sides")).toBeTruthy();
+    expect(screen.getByText("median -₹2.50 · 90th ₹10.00 · 7 entries")).toBeTruthy();
+    expect(screen.getByText("median 3 ms · 90th 12 ms")).toBeTruthy();
     expect(screen.getByText("20-level passed, quote refused")).toBeTruthy();
     expect(
       screen.getByText(

@@ -8,7 +8,7 @@ use crate::box_arbitrage::execution::support::{
 
 fn aborted_journal() -> Vec<Record> {
     vec![
-        record(1, Event::EntryIntent(entry(45_000))),
+        record(1, Event::EntryIntent(Box::new(entry(45_000)))),
         record(2, dispatched(0, BoxPhase::Entry)),
         record(
             3,

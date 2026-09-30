@@ -13,7 +13,7 @@ const NETWORK_MARKERS: [&str; 5] = [
 
 #[test]
 fn the_record_envelope_round_trips_with_its_money_intact() {
-    let original = record(4, Event::EntryIntent(entry(45_000)));
+    let original = record(4, Event::EntryIntent(Box::new(entry(45_000))));
     let encoded = serde_json::to_string(&original).expect("the record encodes");
     let decoded: Record = serde_json::from_str(&encoded).expect("the record decodes");
     assert_eq!(decoded, original);
@@ -24,7 +24,7 @@ fn the_record_envelope_round_trips_with_its_money_intact() {
 #[test]
 fn every_event_reports_the_intent_it_belongs_to() {
     let events = [
-        Event::EntryIntent(entry(45_000)),
+        Event::EntryIntent(Box::new(entry(45_000))),
         Event::Dispatched(Dispatched {
             intent: INTENT.to_owned(),
             phase: BoxPhase::Entry,
@@ -201,7 +201,9 @@ fn an_entry_written_before_the_gap_and_the_chain_kind_replays_as_it_ran() {
         v: 1,
         seq: 1,
         at_ms: 1_758_600_000_000,
-        event: Event::EntryIntent(crate::box_arbitrage::execution::support::entry(45_000)),
+        event: Event::EntryIntent(Box::new(crate::box_arbitrage::execution::support::entry(
+            45_000,
+        ))),
     };
     let mut encoded: serde_json::Value = serde_json::to_value(&written).expect("encodes");
     let intent = encoded["event"]["entry_intent"]

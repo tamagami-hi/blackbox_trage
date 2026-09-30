@@ -35,23 +35,27 @@ fn the_counts_add_up_across_frames_and_the_rates_are_the_second_that_finished() 
 }
 
 #[test]
-fn the_quote_agreement_adds_up_across_calls_and_shows_its_share_and_prices_as_text() {
+fn the_gaps_add_up_across_calls_as_a_median_and_ninetieth_and_prices_show_as_text() {
     use crate::box_arbitrage::margin::agreement::{Agreement, Disagreement};
+    use crate::common::money::{Money, format_inr};
 
     let cells = AgreementCells::default();
-    assert!(
-        cells.view().touch_agreed_percent.is_none(),
-        "before any quote call covers a 20-level book there is no share to show"
+    assert_eq!(
+        cells.view().touch_gap.samples,
+        0,
+        "before any quote call covers a 20-level book there is no gap to show"
     );
     cells.counted(&Agreement {
         compared: 2,
-        touch_agreed: 2,
-        five_agreed: 1,
+        touch_gaps: vec![0, 0, 5_000, 100_000],
+        deep_ages_us: vec![2_000, 8_000],
+        net_gaps: vec![-250_000],
         both_passed: 1,
         ..Agreement::default()
     });
     cells.counted(&Agreement {
         compared: 1,
+        touch_gaps: vec![0, 0],
         deep_passed_quote_refused: 1,
         last_disagreement: Some(Disagreement {
             security_id: 51382,
@@ -63,11 +67,19 @@ fn the_quote_agreement_adds_up_across_calls_and_shows_its_share_and_prices_as_te
     });
 
     let view = cells.view();
+    assert_eq!(view.compared, 3);
+    assert_eq!(view.touch_gap.samples, 6);
+    assert_eq!(view.touch_gap.p50.as_deref(), Some("₹0.00"));
+    assert_eq!(view.touch_gap.p90.as_deref(), Some("₹1.00"));
     assert_eq!(
-        (view.compared, view.touch_agreed, view.five_agreed),
-        (3, 2, 1)
+        view.net_gap.p50,
+        Some(format_inr(Money::from_units(-250_000))),
+        "a 20-level net under the quote's is shown negative"
     );
-    assert_eq!(view.touch_agreed_percent.as_deref(), Some("66.7"));
+    assert_eq!(
+        (view.deep_age_ms.p50, view.deep_age_ms.p90),
+        (Some(2), Some(8))
+    );
     assert_eq!((view.both_passed, view.deep_passed_quote_refused), (1, 1));
     let last = view
         .last_disagreement

@@ -73,11 +73,17 @@ export interface DisagreementView {
   at_ms: number;
 }
 
+export interface GapView {
+  p50: string | null;
+  p90: string | null;
+  samples: number;
+}
+
 export interface AtQuoteView {
   compared: number;
-  touch_agreed: number;
-  touch_agreed_percent: string | null;
-  five_agreed: number;
+  touch_gap: GapView;
+  net_gap: GapView;
+  deep_age_ms: Lead;
   both_passed: number;
   both_refused: number;
   deep_passed_quote_refused: number;

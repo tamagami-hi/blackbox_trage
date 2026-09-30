@@ -1,15 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::deep_stage::{DeepPair, DeepTerms, priced};
 use super::outcome::{WatchAsk, WatchBox};
 use super::watchlist::nearness;
 use crate::box_arbitrage::execution::orders::{Because, QuoteRefusal, Refused, Refutation};
 use crate::box_arbitrage::margin::confirm::{stale_legs, summary_of};
 use crate::box_arbitrage::margin::poll::{Legs, QuotedLegs};
-use crate::box_arbitrage::strategy::box_math::{
-    BOX_LEGS, Role, expected_net, net_debit, signed_payoff,
-};
+use crate::box_arbitrage::strategy::box_math::{BOX_LEGS, Role};
 use crate::common::depth::Side;
-use crate::common::fees::{LegCharges, RateCard};
+use crate::common::fees::RateCard;
 use crate::common::money::Money;
 use crate::dhan::feed_packets::Depth;
 use crate::market_data::snapshot::EvaluationSnapshot;
@@ -48,19 +47,25 @@ pub(crate) struct Sieve<'sieve> {
 
 pub(crate) fn net_at(ask: &WatchAsk, books: &[Depth; BOX_LEGS], card: &RateCard) -> Option<Money> {
     let mut walked = [(Side::Buy, Money::ZERO); BOX_LEGS];
-    let mut entry_charges = Money::ZERO;
-    let mut exit_charges = Money::ZERO;
     for (at, role) in Role::ORDER.into_iter().enumerate() {
         let side = role.entry_side(ask.direction);
-        let summary = summary_of(&books[at], side, ask.quantity, ask.pricing)?;
-        entry_charges = entry_charges.add(LegCharges::of(card, side, summary.turnover)?.total)?;
-        exit_charges =
-            exit_charges.add(LegCharges::of(card, side.reversed(), summary.turnover)?.total)?;
-        walked[at] = (side, summary.turnover);
+        walked[at] = (
+            side,
+            summary_of(&books[at], side, ask.quantity, ask.pricing)?.turnover,
+        );
     }
-    let gross_edge =
-        signed_payoff(ask.direction, ask.width_units, ask.quantity)?.sub(net_debit(walked)?)?;
-    expected_net(gross_edge, entry_charges, exit_charges, &ask.budgets)
+    let pair = DeepPair {
+        legs_at: ask.legs_at,
+        direction: ask.direction,
+        width_units: ask.width_units,
+        quantity: ask.quantity,
+    };
+    let terms = DeepTerms {
+        card,
+        pad_percent: 0,
+        budgets: &ask.budgets,
+    };
+    priced(pair, terms, walked).map(|economics| economics.expected_net)
 }
 
 fn clears(net: Money, gate: Money, near_percent: Option<u32>) -> bool {

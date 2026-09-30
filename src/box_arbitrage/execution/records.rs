@@ -67,6 +67,23 @@ pub(crate) struct LegIntent {
     pub(crate) reference_turnover_units: i128,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct SourcedLeg {
+    pub(crate) feed_turnover_units: i128,
+    pub(crate) deep_turnover_units: Option<i128>,
+    pub(crate) deep_age_us: Option<u64>,
+    pub(crate) quote_turnover_units: i128,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct EntrySources {
+    pub(crate) feed_net_units: i128,
+    pub(crate) deep_net_units: Option<i128>,
+    pub(crate) deep_passed: Option<bool>,
+    pub(crate) quote_net_units: i128,
+    pub(crate) legs: [SourcedLeg; BOX_LEGS],
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct EntryIntent {
     pub(crate) intent: String,
@@ -99,6 +116,8 @@ pub(crate) struct EntryIntent {
     pub(crate) expected_net_units: i128,
     pub(crate) rate_card_version: String,
     pub(crate) profile_revision: Option<u64>,
+    #[serde(default)]
+    pub(crate) sources: Option<Box<EntrySources>>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -216,7 +235,7 @@ pub(crate) struct Intervention {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Event {
-    EntryIntent(EntryIntent),
+    EntryIntent(Box<EntryIntent>),
     ExitIntent(ExitIntent),
     Dispatched(Dispatched),
     Acknowledged(Acknowledged),

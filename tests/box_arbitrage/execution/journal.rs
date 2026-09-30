@@ -5,7 +5,7 @@ use crate::box_arbitrage::execution::support::{entry, record};
 const PUBLISHED_CHECK_VALUE: u32 = 0xCBF4_3926;
 
 fn framed(seq: u64) -> String {
-    frame(&record(seq, Event::EntryIntent(entry(45_000)))).expect("the record encodes")
+    frame(&record(seq, Event::EntryIntent(Box::new(entry(45_000))))).expect("the record encodes")
 }
 
 #[test]
@@ -16,7 +16,7 @@ fn the_published_crc32_check_value_holds() {
 
 #[test]
 fn a_framed_record_round_trips_through_its_own_checksum() {
-    let original = record(1, Event::EntryIntent(entry(45_000)));
+    let original = record(1, Event::EntryIntent(Box::new(entry(45_000))));
     let line = frame(&original).expect("the record encodes");
     let parsed = parse(line.trim_end()).expect("the record parses");
     assert_eq!(parsed, original);
@@ -24,7 +24,7 @@ fn a_framed_record_round_trips_through_its_own_checksum() {
 
 #[test]
 fn money_survives_the_round_trip_as_exact_units() {
-    let original = record(1, Event::EntryIntent(entry(45_000)));
+    let original = record(1, Event::EntryIntent(Box::new(entry(45_000))));
     let line = frame(&original).expect("the record encodes");
     let parsed = parse(line.trim_end()).expect("the record parses");
     let Event::EntryIntent(round_tripped) = parsed.event else {
@@ -89,7 +89,7 @@ fn a_missing_sequence_number_fails_the_replay() {
 
 #[test]
 fn a_record_written_by_a_newer_version_is_refused() {
-    let mut original = record(1, Event::EntryIntent(entry(45_000)));
+    let mut original = record(1, Event::EntryIntent(Box::new(entry(45_000))));
     original.v = JOURNAL_VERSION + 1;
     let line = frame(&original).expect("the record encodes");
     let damage = parse(line.trim_end()).expect_err("a newer version is refused");
@@ -110,7 +110,7 @@ async fn opening_a_torn_journal_truncates_it_so_the_next_append_replays_cleanly(
     let (mut journal, fresh) = Journal::open(path.clone()).await.expect("a new journal");
     assert!(fresh.records.is_empty());
     journal
-        .append(1, Event::EntryIntent(entry(45_000)))
+        .append(1, Event::EntryIntent(Box::new(entry(45_000))))
         .await
         .expect("the first record is durable");
 
@@ -128,7 +128,7 @@ async fn opening_a_torn_journal_truncates_it_so_the_next_append_replays_cleanly(
     assert_eq!(torn.discarded_bytes, 23);
 
     reopened
-        .append(2, Event::EntryIntent(entry(46_000)))
+        .append(2, Event::EntryIntent(Box::new(entry(46_000))))
         .await
         .expect("the next record appends");
     let after = tokio::fs::read(&path).await.expect("the file is readable");
@@ -179,7 +179,7 @@ async fn a_failed_append_is_cut_back_so_the_next_record_replays_cleanly() {
     let path = scratch.path().join("execution.jsonl");
     let (mut journal, _) = Journal::open(path.clone()).await.expect("a new journal");
     journal
-        .append(1, Event::EntryIntent(entry(45_000)))
+        .append(1, Event::EntryIntent(Box::new(entry(45_000))))
         .await
         .expect("the first record is durable");
     let mut bytes = tokio::fs::read(&path).await.expect("the file is readable");
@@ -190,11 +190,11 @@ async fn a_failed_append_is_cut_back_so_the_next_record_replays_cleanly() {
 
     journal.restore().await;
     journal
-        .append(2, Event::EntryIntent(entry(46_000)))
+        .append(2, Event::EntryIntent(Box::new(entry(46_000))))
         .await
         .expect("the next record appends");
     journal
-        .append(3, Event::EntryIntent(entry(47_000)))
+        .append(3, Event::EntryIntent(Box::new(entry(47_000))))
         .await
         .expect("and the one after");
 
@@ -210,19 +210,19 @@ async fn a_write_that_cannot_be_undone_refuses_every_later_record() {
     let path = scratch.path().join("execution.jsonl");
     let (mut journal, _) = Journal::open(path.clone()).await.expect("a new journal");
     journal
-        .append(1, Event::EntryIntent(entry(45_000)))
+        .append(1, Event::EntryIntent(Box::new(entry(45_000))))
         .await
         .expect("the first record is durable");
     journal.fail_writes().await;
 
     assert!(
         journal
-            .append(2, Event::EntryIntent(entry(46_000)))
+            .append(2, Event::EntryIntent(Box::new(entry(46_000))))
             .await
             .is_err()
     );
     let refused = journal
-        .append(3, Event::EntryIntent(entry(47_000)))
+        .append(3, Event::EntryIntent(Box::new(entry(47_000))))
         .await
         .expect_err("nothing may land after an append that could not be undone");
 
