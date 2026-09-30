@@ -525,6 +525,31 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
   built). The worst an update batched with an entry can wait is 9 s: quote permit 2, quote 2,
   margin permit 2, margin call 3. Nothing has been dropped.
 - **Index drains still send MARKET** (ORD-1, not built).
+**Found reviewing step 1's close (`1d92bc6` to `aac0ea7`), 2026-09-30.** Step 1 is accepted:
+1,093 Rust tests pass at `fb0fb7d`, re-run by the planning agent. To fix before the operator runs
+the probe (P1 to P4), and in step 2 (W1, N1):
+- **P1, medium: the probe can misread an empty-socket close as the budget.** Every depth socket the
+  probe opens stays empty until its last stage. If Dhan closes an empty depth socket (row 66), the
+  first 60 s hold sees the drop, prints "fewer sockets than the engine's budget expects" and stops,
+  never reaching rows 58 or 66. **Fix:** keep the depth sockets carrying the probe's contract
+  through the budget holds, and hold one socket empty in a stage of its own. Classify each drop by
+  what ended it: Dhan's disconnect code, a close frame, or the stream ending.
+- **P2, medium: "six held" has two readings.** Six sockets held with the engine's mix means either
+  Dhan does not count the order-update socket, or depth sockets do not share the main feed's five.
+  One 805 cannot tell them apart. **Fix:** print both readings, and that the engine's budget of
+  five stays safe either way; relaxing it is the operator's call.
+- **P3, low:** a websocket close frame's code (1000 and the like) is printed as "code", which reads
+  like Dhan's 8xx codes. Label it as the close frame's.
+- **P4, low:** the probe does not remind the operator to stop the engine first, and its sockets
+  count against the same account. Print it first.
+- **W1, low: held windows use the wall clock** (`now_millis`), while `CLOSE_WAIT_MILLIS` uses
+  tokio's. A forward step of the system clock shortens a 40 s window, which is the one error that
+  could make a sixth. **Fix:** a monotonic clock for the windows.
+- **N1, low:** `EngineState::socket_admits` reserves the slot when it grants, so a caller that
+  only wants to look would take one. Name it for what it does.
+- **For the latency audit:** `plan_slots` looks contracts up in a `Vec` with `contains`, about
+  40,000 string comparisons at 200 contracts, on the trading runtime, on every watchlist change.
+
 **Never exercised live:**
 - **No broker round trip has been timed.** The numbers on the wire today are the engine's own
   fsync overhead, not Dhan's latency.
