@@ -120,7 +120,10 @@ export interface SocketBudgetView {
   held_millis: number;
   held_evidence: string;
   waits: number;
+  gave_way: number;
+  unconfirmed_closes: number;
   rows: SocketRow[];
+  giving_way: number[];
 }
 
 export interface FeedView {

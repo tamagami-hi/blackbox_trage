@@ -14,6 +14,7 @@ use super::feed_packets::decode_frame;
 use super::instruments::segments::ExchangeSegment;
 use super::instruments::subscription::{MAX_PER_MESSAGE, Subscription};
 use super::pacing::Pacer;
+use super::socket_admission::wait_for_a_slot;
 use super::sockets::Socket;
 use crate::box_arbitrage::watcher::launch::Launch;
 use crate::box_arbitrage::watcher::watchlist::Watched;
@@ -72,12 +73,14 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
         "{DHAN_WEBSOCKET_URL}?version=2&token={access_token}&clientId={client_id}&authType=2"
     );
 
+    let admitted = wait_for_a_slot(state, Socket::MainFeed).await;
     let (mut ws_stream, response) = match connect_async(&ws_url).await {
         Ok(opened) => opened,
         Err(error) => {
             return Ended::NeverOpened(format!("the Dhan feed socket would not open: {error}"));
         }
     };
+    drop(admitted);
 
     println!("Dhan feed connected: HTTP {}", response.status());
     state.feed_connected();

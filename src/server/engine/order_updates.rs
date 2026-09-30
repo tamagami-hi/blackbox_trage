@@ -1,7 +1,10 @@
+use std::sync::Arc;
+
 use tokio::sync::watch;
 
 use super::session::Session;
 use crate::dhan::order_stream;
+use crate::dhan::socket_admission::Budgeted;
 use crate::dhan::sockets::Socket;
 use crate::server::state::{EngineState, EventKind};
 
@@ -21,6 +24,10 @@ pub(crate) async fn run(engine: EngineState, mut sessions: watch::Receiver<Optio
             session.order_endpoint,
             engine.order_stream_tail(),
             session.exposure,
+            Arc::new(Budgeted {
+                state: engine.clone(),
+                socket: Socket::OrderUpdate,
+            }),
             move |update| {
                 if let Err(detail) = forwarding.forward_update(update) {
                     eprintln!("an order stream update did not reach the executioner: {detail}");

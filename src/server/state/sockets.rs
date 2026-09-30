@@ -2,7 +2,7 @@ use serde::Serialize;
 
 use super::{EngineState, EventKind, now_millis};
 use crate::dhan::sockets::{
-    Admission, Budget, DHAN_WEBSOCKETS, HELD_EVIDENCE, HELD_MILLIS, Slot, Socket,
+    Admission, Budget, CLOSE_WAIT_MILLIS, DHAN_WEBSOCKETS, HELD_EVIDENCE, HELD_MILLIS, Slot, Socket,
 };
 use crate::server::engine::session::Session;
 
@@ -21,7 +21,10 @@ pub(crate) struct SocketBudgetView {
     pub(crate) held_millis: i64,
     pub(crate) held_evidence: &'static str,
     pub(crate) waits: u64,
+    pub(crate) gave_way: u64,
+    pub(crate) unconfirmed_closes: u64,
     pub(crate) rows: Vec<SocketRow>,
+    pub(crate) giving_way: std::collections::BTreeSet<usize>,
     budget: Budget,
 }
 
@@ -55,7 +58,10 @@ impl Default for SocketBudgetView {
             held_millis: HELD_MILLIS,
             held_evidence: HELD_EVIDENCE,
             waits: 0,
+            gave_way: 0,
+            unconfirmed_closes: 0,
             rows: Vec::new(),
+            giving_way: std::collections::BTreeSet::new(),
             budget: Budget::default(),
         };
         view.rebuilt(0);
@@ -71,6 +77,48 @@ pub(crate) struct ClosedOnDrop {
 impl Drop for ClosedOnDrop {
     fn drop(&mut self) {
         self.state.socket_closed_cleanly(self.socket);
+    }
+}
+
+pub(crate) struct GivingWay {
+    state: EngineState,
+    socket: Socket,
+    asked: std::collections::BTreeSet<usize>,
+}
+
+impl GivingWay {
+    pub(crate) fn also(&mut self, slot: usize) {
+        if !self.asked.insert(slot) {
+            return;
+        }
+        let detail = format!(
+            "the 20-level depth socket in slot {slot} gives way so the {} can reconnect; its open \
+             boxes' legs move to a live socket at once",
+            self.socket.label()
+        );
+        eprintln!("{detail}");
+        let slot_asked = slot;
+        self.state.update(move |snapshot, now| {
+            snapshot.feed.sockets.giving_way.insert(slot_asked);
+            snapshot.feed.sockets.gave_way += 1;
+            snapshot.record(EventKind::Feed, detail.clone(), now);
+        });
+        self.state.giving_way_signal.notify_one();
+    }
+}
+
+impl Drop for GivingWay {
+    fn drop(&mut self) {
+        let asked = std::mem::take(&mut self.asked);
+        if asked.is_empty() {
+            return;
+        }
+        self.state.update(move |snapshot, _| {
+            for slot in &asked {
+                snapshot.feed.sockets.giving_way.remove(slot);
+            }
+        });
+        self.state.giving_way_signal.notify_one();
     }
 }
 
@@ -94,6 +142,46 @@ impl EngineState {
         self.update(move |snapshot, now| {
             snapshot.feed.sockets.budget.closed_cleanly(socket);
             snapshot.feed.sockets.rebuilt(now);
+        });
+    }
+
+    pub(crate) fn socket_standing(&self, socket: Socket) -> crate::dhan::sockets::Slot {
+        self.sender.borrow().feed.sockets.budget.slot_of(socket)
+    }
+
+    pub(crate) fn gives_way_for(&self, socket: Socket) -> GivingWay {
+        GivingWay {
+            state: self.clone(),
+            socket,
+            asked: std::collections::BTreeSet::new(),
+        }
+    }
+
+    pub(crate) fn depth_giving_way(&self) -> std::collections::BTreeSet<usize> {
+        self.sender.borrow().feed.sockets.giving_way.clone()
+    }
+
+    pub(crate) async fn wait_for_giving_way(&self) {
+        self.giving_way_signal.notified().await;
+    }
+
+    pub(crate) fn socket_close_unconfirmed(&self, slot: usize) {
+        let socket = Socket::Depth(slot);
+        let detail = format!(
+            "the {} socket did not confirm its close within {}ms, so it counts as held for {}s \
+             ({HELD_EVIDENCE}) and the next depth socket gives way: Dhan's annexure says of 805 \
+             that further requests may result in the user being blocked, so the engine never asks \
+             for a sixth",
+            socket.label(),
+            CLOSE_WAIT_MILLIS,
+            HELD_MILLIS / 1_000
+        );
+        eprintln!("{detail}");
+        self.update(move |snapshot, now| {
+            snapshot.feed.sockets.budget.held(socket, now);
+            snapshot.feed.sockets.unconfirmed_closes += 1;
+            snapshot.feed.sockets.rebuilt(now);
+            snapshot.record(EventKind::Problem, detail.clone(), now);
         });
     }
 

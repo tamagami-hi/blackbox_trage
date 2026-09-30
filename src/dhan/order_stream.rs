@@ -7,6 +7,7 @@ use tokio::sync::watch;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
 use super::orders::updates::{OrderUpdate, Streamed, read_stream};
+use super::socket_admission::Admits;
 use crate::box_arbitrage::execution::orders::Exposure;
 use crate::box_arbitrage::execution::records::Mode;
 
@@ -118,6 +119,7 @@ pub(crate) async fn run(
     endpoint: Endpoint,
     mut tail: watch::Receiver<Duration>,
     mut exposure: watch::Receiver<Arc<Exposure>>,
+    admits: Arc<dyn Admits>,
     forward: impl Fn(OrderUpdate) + Send,
     report: impl Fn(String) + Send,
     standing: impl Fn(Standing) + Send,
@@ -148,6 +150,7 @@ pub(crate) async fn run(
             &mut lifetime,
             &mut exposure,
             &mut tail,
+            admits.as_ref(),
             &forward,
             &standing,
         )
@@ -181,13 +184,16 @@ async fn serve(
     lifetime: &mut Lifetime,
     exposure: &mut watch::Receiver<Arc<Exposure>>,
     tail: &mut watch::Receiver<Duration>,
+    admits: &dyn Admits,
     forward: &impl Fn(OrderUpdate),
     standing: &impl Fn(Standing),
 ) -> Result<Ended, String> {
+    let admitted = admits.admit().await;
     let (mut socket, _) = connect_async(endpoint.url.as_str())
         .await
         .map_err(|error| format!("{error}"))?;
     standing(Standing::Opened);
+    drop(admitted);
     socket
         .send(Message::Text(endpoint.login.clone().into()))
         .await

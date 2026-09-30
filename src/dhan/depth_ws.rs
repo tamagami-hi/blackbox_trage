@@ -105,10 +105,17 @@ pub(crate) async fn run(pool: DepthPool) {
         wanted.extend(watched.ranked.iter().cloned());
         let demand = demanded(&wanted) + watched.beyond_the_cap;
         let sockets = sockets_wanted(demand, &slots, ceiling);
-        slots = plan_slots(&slots, &wanted, &connected, sockets);
+        let given_way = state.depth_giving_way();
+        let mut available = connected;
+        for slot in &given_way {
+            if let Some(open) = available.get_mut(*slot) {
+                *open = false;
+            }
+        }
+        slots = plan_slots(&slots, &wanted, &available, sockets);
         for (at, sender) in senders.iter().enumerate() {
             let next = SlotWant {
-                open: at < sockets,
+                open: at < sockets && !given_way.contains(&at),
                 instruments: slots.get(at).cloned().unwrap_or_default(),
             };
             sender.send_if_modified(|current| {
@@ -142,6 +149,7 @@ pub(crate) async fn run(pool: DepthPool) {
                     return;
                 }
             }
+            () = state.wait_for_giving_way() => {}
             Some(report) = reports.recv() => match report {
                 Report::Refused(code) => state.depth_shed(code),
                 Report::Opened(slot) => {

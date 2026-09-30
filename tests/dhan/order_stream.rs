@@ -8,7 +8,9 @@ use tokio_tungstenite::accept_async;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::*;
+
 use crate::box_arbitrage::execution::orders::Exposure;
+use crate::dhan::sockets::Socket;
 
 const TAIL: Duration = Duration::from_millis(150);
 
@@ -89,6 +91,20 @@ fn exposure(in_flight: usize, matched: u64) -> Arc<Exposure> {
     })
 }
 
+struct Unbudgeted;
+
+impl crate::dhan::socket_admission::Admits for Unbudgeted {
+    fn admit(
+        &self,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = crate::server::state::GivingWay> + Send + '_>,
+    > {
+        Box::pin(async {
+            crate::server::state::EngineState::new().gives_way_for(Socket::OrderUpdate)
+        })
+    }
+}
+
 const ALERT: &str = r#"{"Type":"order_alert","Data":{"OrderNo":"112111182198","CorrelationId":"2026-09-23-000001-e0","Status":"Traded","Quantity":75,"TradedQty":75,"AvgTradedPrice":351.05}}"#;
 
 #[tokio::test]
@@ -106,6 +122,7 @@ async fn a_local_server_sees_the_login_the_update_reaches_the_executioner_and_th
         endpoint,
         tail,
         watched,
+        std::sync::Arc::new(Unbudgeted),
         move |update| drop(forwarded.send(update)),
         |detail| panic!("the stream reported {detail}"),
         |_| {},

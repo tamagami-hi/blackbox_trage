@@ -318,6 +318,9 @@ export function socketBudget(
     held_millis: 40_000,
     held_evidence: "dhan-ping-timeout-40s-documented-unverified",
     waits: 0,
+    gave_way: 0,
+    unconfirmed_closes: 0,
+    giving_way: [],
     rows: [
       { socket: "main feed", standing: "open", held_ms_left: null, counts: 1 },
       { socket: "20-level depth 0", standing: "open", held_ms_left: null, counts: 1 },

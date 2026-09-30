@@ -109,6 +109,22 @@ export const DepthFeed = memo(function DepthFeed() {
             ],
             ...sockets.rows.map((row): [string, string] => [row.socket, describe(row)]),
             [
+              "gave way",
+              sockets.gave_way === 0
+                ? "none: no depth socket has been asked to close for a reconnect"
+                : `${formatInteger(sockets.gave_way)} depth socket(s) asked to close${
+                    sockets.giving_way.length === 0
+                      ? ""
+                      : `, ${sockets.giving_way.map((slot) => `slot ${slot}`).join(" and ")} now`
+                  }`,
+            ],
+            [
+              "closes unconfirmed",
+              sockets.unconfirmed_closes === 0
+                ? "none: every close confirmed inside its two seconds"
+                : `${formatInteger(sockets.unconfirmed_closes)} counted as held instead, so the next socket gave way`,
+            ],
+            [
               "waits",
               sockets.waits === 0
                 ? "none: no reconnect has had to wait for a slot"

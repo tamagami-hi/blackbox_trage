@@ -137,4 +137,22 @@ describe("the 20-level depth panel", () => {
     expect(valueOf("order update")).toBe("connecting, counts 1");
     expect(valueOf("waits")).toContain("2 reconnect(s) waited");
   });
+
+  it("says which depth socket is giving way for a reconnect, and why the feed is not waiting", () => {
+    showBudget({ gave_way: 3, giving_way: [2], unconfirmed_closes: 0 });
+
+    expect(valueOf("gave way")).toBe("3 depth socket(s) asked to close, slot 2 now");
+    expect(valueOf("closes unconfirmed")).toBe(
+      "none: every close confirmed inside its two seconds",
+    );
+  });
+
+  it("says when a close did not confirm, since the next socket had to give way", () => {
+    showBudget({ gave_way: 2, giving_way: [], unconfirmed_closes: 1 });
+
+    expect(valueOf("gave way")).toBe("2 depth socket(s) asked to close");
+    expect(valueOf("closes unconfirmed")).toBe(
+      "1 counted as held instead, so the next socket gave way",
+    );
+  });
 });

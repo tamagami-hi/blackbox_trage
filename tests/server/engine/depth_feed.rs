@@ -52,6 +52,66 @@ fn session(url: &str, token: &str, exposure: watch::Receiver<Arc<Exposure>>) -> 
 }
 
 #[tokio::test]
+async fn a_depth_socket_asked_to_give_way_closes_and_its_slot_frees() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+    let url = format!("ws://{}", listener.local_addr().expect("an address"));
+    let engine = EngineState::new();
+    let (_exposing, exposure) = watch::channel(Arc::new(Exposure::default()));
+    let (_watching, watchlist) = watch::channel(watched());
+    let capacity = Arc::new(watch::Sender::new(
+        crate::dhan::depth_slots::Capacity::default(),
+    ));
+    let live = Arc::new(watch::Sender::new(LiveSlots::default()));
+    let waiting = Arc::new(crate::dhan::depth_waiting::Waiting::default());
+    let task = tokio::spawn(run(
+        engine.clone(),
+        engine.sessions(),
+        Channels {
+            watchlist,
+            capacity,
+            live: Arc::clone(&live),
+            waiting,
+        },
+    ));
+
+    engine.publish_session(Some(session(&url, "token-one", exposure)));
+    let (first, _) = listener.accept().await.expect("the base socket connects");
+    let mut one = accept_async(first).await.expect("the handshake completes");
+    let (second, _) = tokio::time::timeout(Duration::from_secs(5), listener.accept())
+        .await
+        .expect("the warm pair opens")
+        .expect("the stream connects");
+    let two = accept_async(second).await.expect("the handshake completes");
+    until_open(&engine, 1).await;
+    until_open(&engine, 2).await;
+
+    let spoke = tokio::time::timeout(PATIENCE, one.next()).await;
+    let (mut carrier, mut empty) = if spoke.is_ok() {
+        (one, two)
+    } else {
+        (two, one)
+    };
+
+    let mut giving_way = engine.gives_way_for(crate::dhan::sockets::Socket::MainFeed);
+    giving_way.also(1);
+
+    let closing = tokio::time::timeout(Duration::from_secs(5), empty.next())
+        .await
+        .expect("the socket asked to give way closes");
+    assert!(
+        matches!(closing, Some(Ok(Message::Close(_))) | None),
+        "it closes cleanly, so Dhan frees the slot at once: {closing:?}"
+    );
+    assert!(
+        tokio::time::timeout(PATIENCE, carrier.next())
+            .await
+            .is_err(),
+        "only the socket asked for gives way; the other keeps streaming"
+    );
+    task.abort();
+}
+
+#[tokio::test]
 async fn the_depth_sockets_outlive_the_main_feeds_connection_and_follow_only_a_new_session() {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
     let url = format!("ws://{}", listener.local_addr().expect("an address"));

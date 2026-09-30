@@ -17,6 +17,7 @@ pub(crate) mod watcher_views;
 
 pub(crate) use profile_views::*;
 pub(crate) use snapshot::Snapshot;
+pub(crate) use sockets::GivingWay;
 pub(crate) use views::*;
 
 use std::sync::Arc;
@@ -52,6 +53,7 @@ pub(crate) struct EngineState {
     login_signal: Arc<Notify>,
     control_signal: Arc<Notify>,
     profile_signal: Arc<Notify>,
+    giving_way_signal: Arc<Notify>,
     execution_signal: Arc<Notify>,
     holidays: Arc<Holidays>,
     journal: Arc<Journal>,
@@ -112,6 +114,7 @@ impl EngineState {
             login_signal: Arc::new(Notify::new()),
             control_signal: Arc::new(Notify::new()),
             profile_signal: Arc::new(Notify::new()),
+            giving_way_signal: Arc::new(Notify::new()),
             execution_signal: Arc::new(Notify::new()),
             holidays: Arc::new(holidays),
             journal: Arc::new(Journal::detached()),
