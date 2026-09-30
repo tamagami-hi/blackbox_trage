@@ -988,7 +988,7 @@ count restored, one failed cycle read `left: 1 right: 0` disconnects.
   test in `executioner/hedge.rs`, which bit only once `buy_first_dispatch` was off. 1,149 Rust
   tests, 258 console, 6 sidecar, e2e 23 of 23 at `dc45cfb`.
 
-## 6bb. A drain or the close-by rewinds; a restart never retries, built, 2026-09-30
+## 6bb. A drain or the close-by rewinds; a restart rewinds, built, 2026-09-30
 
 **Built by the planning agent** (`db3aaee`), P2 and P3 of the step-3 split; ENT-6 decision 7.
 
@@ -1008,14 +1008,24 @@ count restored, one failed cycle read `left: 1 right: 0` disconnects.
 - **P3: a restart mid-retry.** The plan (§7) feared the in-memory round count could overrun
   `retry_attempts` after a restart. It cannot: the entry order that allows a retry is in memory too,
   so after a restart no retry is due, a Retry reads as stale, nothing is placed, and the box is
-  reported unresolved for the operator, as `reconcile` already does for a live one. A test pins that
-  rather than rebuilding a count nothing reads. Whether a restart should rewind such a box itself is
-  §0a row 90.
+  reported unresolved for the operator, as `reconcile` already did for a live one. No count is
+  rebuilt, since nothing reads it.
+- **Row 90, answered by the operator the same day: a restart rewinds it (ENT-9, `11b0f8f`).**
+  `reconcile` now takes every Establishing box, paper as well as live. A live one's working legs are
+  read back, then cancelled and read again (`withdraw`, as a rewind cancels). Once nothing works,
+  `abort_entry` (drawn out of `finish_entry`, the same record) journals it Aborted with its fills as
+  residual and `REWOUND_AFTER_RESTART` as the detail, counted as a rewind and an abort, and the
+  watcher unwinds the residual without asking. Still the operator's: a leg Dhan reads as working
+  after the cancel; an entry every leg of which filled (establishing it needs the lost order's gate
+  and budgets); and any box when no profile is applied to price the charges.
 - **Verified.** Six guards in `executioner/winding.rs`, each watched failing with its piece undone:
   `retry_due` without the check, `left: 0 right: 1` aborted; `retry_legs` without it, `left: 1
   right: 0` retries, for the drain and for the close-by; `rewind_due` without it, `left: 0 right: 1`
-  cancels; the stale check removed, `left: 0 right: 1` stale. 1,155 Rust tests, 258 console, 6
-  sidecar, e2e 23 of 23; fmt and clippy clean.
+  cancels; the stale check removed, `left: 0 right: 1` stale. 1,155 Rust tests at `db3aaee`.
+  ENT-9's three guards in `executioner/restarted.rs` (P3's test moved there): paper boxes left out,
+  `left: Establishing right: NeedsIntervention`; no cancel, `left: 0 right: 1`; entries left to the
+  operator, two tests failing. 1,157 Rust tests, 258 console, 6 sidecar, e2e 23 of 23 at `11b0f8f`;
+  fmt and clippy clean.
 
 ## 7. Conventions
 

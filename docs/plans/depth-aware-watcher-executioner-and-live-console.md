@@ -23,7 +23,8 @@ an unanswered question either has a safe behaviour that is written down, or it b
 that depends on it. This does not extend to anything that would place an order or move money.
 
 **How rows are kept:** a new question takes the next number (the last used is 81; the build agent's
-rows are 78 to 89 and the planning agent's start at 90, 2026-09-30). When the operator
+rows are 78 to 89 and the planning agent's start at 90, 2026-09-30; row 90 was answered the same
+day as ENT-9). When the operator
 answers, the decision goes into [decisions.md](decisions.md), citing the row's number, and the row
 leaves this list. Rows answered before 2026-09-29 are in the archive; later ones live on in their
 decision and in `git log`. Rows 70 (the main feed's reconnect), 71 (where UPD-3, FEED-13 and CON-5 go), 73 (boxes sharing a
@@ -53,7 +54,6 @@ strike) and 74 (exit walks past five levels) were answered on 2026-09-29; row 72
 | 79 | `BoxState::NeedsIntervention` is the state every residual is unwound from, and the engine unwinds such boxes itself (ENT-3, EVAL-10, and since `4ba7762` ENT-7's late fill), yet its label, "needs_intervention", reads on the console as a call for the operator. Rename it, for example to "awaiting unwind"? | As built: the name stays; a late fill writes no `Intervention` record and sends no notice, so ENT-7's "no flag" holds. |
 | 80 | A fill Dhan reports after the book has ended the order has two shapes the book cannot see: on an unwind attempt already closed (`finish_unwind` drops its legs), and on an entry order a retry replaced (the leg takes the new order's identity). Both match no leg. Should they be treated as ENT-7 treats a fill after a flat abort, a residual unwound at once? (`4ba7762`) | As built: they count as unmatched updates (`broker_updates_unmatched`) and change nothing. |
 | 81 | With `multiple_per_underlying` on, the opportunity table still shows one row per underlying, its best qualifying box, with the status of that underlying's proposals, though several may be proposed. Should it show a row per proposed box? (EVAL-12, `4d1461d`; the plan let the build choose) | As built: one row per underlying; every proposal still reaches the pre-trade stage, and `watcher.duplicate_pair_taken` counts the pairs held back. |
-| 90 | After a restart mid-retry, a partial entry is left unresolved for the operator: the entry order that allows its retry does not survive, so nothing retries, and a Rewind finds no pending entry to rewind. The engine unwinds a residual itself everywhere else (ENT-3). Should a restart rewind such a box at once, journalling it Aborted so its residual is unwound? (`db3aaee`) | As built: the box is named in the recovery report and the console's unresolved list, and the operator resolves it. |
 
 ## 7. Exact mathematical contract
 

@@ -20,7 +20,7 @@ three things around them moved:
   of a missing buy keeps them back. So §4 step 1 now sends the two buys, and a partial entry can
   hold only long options, or a vertical spread and a long option.
 - **A drain or the close-by rewinds (ENT-6 decision 7, `db3aaee`):** §6 item 6 no longer holds.
-- **A restart mid-retry never retries (`db3aaee`):** §6 item 7, made exact.
+- **A restart rewinds an entry it cannot finish (ENT-9, `11b0f8f`):** §6 item 7.
 
 ## 1. Words
 
@@ -132,11 +132,11 @@ leg with no live book, the day's order budget, or a completion net below the ret
    partial entry** instead of retrying it: no retry is due, a Retry already on its way rewinds,
    and a live leg that ends short cancels the others at once. A stop or kill still refuses every
    command.
-7. **A restart never resumes a retry.** The round count lives in memory, and so does the entry
-   order that allows a retry, so after a restart a Retry reads as stale and nothing is placed;
-   reconcile reads the working legs back, and an entry left partial is named for the operator
-   (`winding.rs`, `a_restart_mid_retry_never_retries_and_leaves_the_box_to_the_operator`; §0a row
-   90).
+7. **A restart never resumes a retry; it rewinds** (ENT-9, `11b0f8f`). The round count and the
+   entry order that allows a retry live in memory, so after a restart a Retry reads as stale.
+   `reconcile` reads a live entry's working legs back, cancels what still works, and journals the
+   entry Aborted with its fills as residual, paper too, so the watcher unwinds them. A leg still
+   working after the cancel, or an entry with every leg filled, is named for the operator.
 
 ## 7. Settings rules (`control/validation.rs:255–282`)
 

@@ -139,6 +139,7 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | ENT-6 | **Partial entry:** retry only the unfilled legs while the box clears the entry gate and the retry share at Dhan's quote; rewind once it does not. A fail-safe rewinds once unwinding the filled legs would cost more than 1× the expected net. `retry_attempts` at most 10. A drain rewinds; a Quote pause waits. Paper and DAY legs. | rows 37, 53 | decided, not built: [partial-entry plan](next/partial-entry-retry-and-loss-failsafe-plan.md) §6a; step 3 |
 | ENT-7 | **A late fill after a zero-residual abort is unwound at once,** with no flag. | row 15 | in force (`4ba7762`; handoff §6ar): journalled, the box becomes a residual in the state every residual is unwound from, with the entry's margin reserved again, and the watcher unwinds it on its next pass; no `Intervention` record or notice; rows 79, 80 |
 | ENT-8 | Paper fills stop sharing resting units across boxes. | row 14 | decided, not built: step 8 |
+| ENT-9 | **A restart rewinds an entry it cannot finish,** paper and live, as ENT-3 unwinds every residual: working legs are cancelled, the box is journalled Aborted with its fills as residual, and the watcher unwinds them. A leg Dhan still reads working, an entry with every leg filled, and a day with no profile to price the charges stay the operator's. | row 90 (2026-09-30) | in force (`11b0f8f`; handoff §6bb) |
 
 ## 9. Exits and unwinds
 

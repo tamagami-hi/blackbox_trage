@@ -105,7 +105,8 @@ add the row for the task:
   answer rows 58 and 66 (sockets plan §7.1), and set the entry stop and close-by (15:10, 15:20).
 - **Decided, not built** (decisions.md, with the plans in `docs/plans/next/`):
   - the partial-entry fail-safe (step 3, with the build agent; hedge-first entries, ENT-2, are
-    built, `dcbe600`, and a drain or the close-by rewinds a partial entry, `db3aaee`);
+    built, `dcbe600`; a drain or the close-by rewinds a partial entry, `db3aaee`; a restart
+    rewinds an entry it cannot finish, ENT-9, `11b0f8f`);
   - exits to the entry's standard and the exit's own depth rule (cover 2);
   - Margin Sense's 16 of 20 calls and the selector's minimum;
   - the two depth metrics and the depth feed's health figures (step 4); the telemetry path, taking
