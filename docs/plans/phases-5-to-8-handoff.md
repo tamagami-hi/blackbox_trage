@@ -159,6 +159,34 @@ does not edit `watcher/deep_stage.rs`, `watcher/evaluator.rs`, `margin/rotation.
 `dhan/pacing.rs`, `dhan/meters.rs` or `strategy/selector.rs`. The planning agent's §0a rows start at
 120, and its handoff sections take the next free letters after the build agent's.
 
+## 6bh. Step 7: the 20-level book decides a listed box, built, 2026-09-30
+
+**Built by the planning agent** (`387d4b0`), EVAL-9 step 2, beside the build agent's step 4.
+
+- **The setting:** `watcher.twenty_level_decides`, loaded off from every saved profile and refused
+  without `twenty_level_confirmation` (`TwentyLevelDecidesUnconfirmed`). The watcher's stage two is
+  now `StageTwo::Off`, `Confirms` or `Decides` (`watcher/deep_stage.rs`).
+- **With `Decides`,** a box with four live 20-level books is decided by the 20-level walk alone
+  (`deep_check`, then `decided`):
+  - one the 5-level feed prices under the gate is proposed when the 20-level walk clears it;
+  - one the 5-level feed passes is held back when the 20-level walk falls short;
+  - the proposal carries the 20-level economics, so the best box is picked on them, and the
+    underlying reads "proposed" on the opportunity table (`note_found`).
+- **Without four live books** a box is decided on the 5-level feed and waits for depth, as today. It
+  still joins the watchlist before the decision, so its depth is subscribed; a decision taken
+  before that would leave it waiting for ever.
+- **Dhan's quote still gates every order,** on its own five levels (`Pricing::Depth`). A box whose
+  quantity the 20-level walk needs past five levels is refused there. EVAL-9 step 3, skipping the
+  quote, is not built.
+- **Waits for step 4b:** the setting's switch on Trade Controls, beside "20-level confirmation";
+  until then it is set through the profile API.
+- **Verified.** Five guards watched failing: no 20-level-only path (no proposal); the 5-level
+  economics carried (no proposal above the 5-level best); the underlying read as near; the setting
+  accepted alone; a short box falling back to five levels (two tests). `evaluator.rs` is 399 lines.
+  1,222 Rust tests at `387d4b0` (1,209 before the rebase onto FEED-13), 265 console, 6 sidecar, e2e
+  23 of 23. **Only a live session can say** how often the 20-level walk and Dhan's quote disagree,
+  which FEED-12's metric 2 measures.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

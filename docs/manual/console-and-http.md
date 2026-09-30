@@ -168,6 +168,9 @@ The 20-level depth work of 2026-09-29 added these:
 - The profile's `watcher` gained `twenty_level_confirmation` (off for saved profiles),
   `near_percent` and `near_linger_ms` (set together or not at all). Trade Controls shows them in
   the entry panel's "20-level depth" group.
+- Since 2026-09-30 (EVAL-9 step 2) the `watcher` also carries `twenty_level_decides`, off for saved
+  profiles and refused unless `twenty_level_confirmation` is on: a box with four live 20-level
+  books is then decided on them alone, and Dhan's quote still gates the order.
 
 The spots by REST and the capacity guard of 2026-09-30 (FEED-16, FEED-17) changed these:
 

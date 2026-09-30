@@ -270,7 +270,7 @@ The operator runs it, turns live trading on for it, and chooses when.
 
 1. **Step 1, now:** the operator turns `twenty_level_confirmation` on once one live session shows
    option books arriving (metric 1 has figures for the watched contracts). No build.
-2. **Step 2, decided; Dhan's quote still gates every order:**
+2. **Step 2, built 2026-09-30 (`387d4b0`, handoff §6bh); Dhan's quote still gates every order:**
    - For a box on the list with a live 20-level book on all four legs, the 20-level evaluation
      alone decides whether it is proposed. Today the 5-level evaluation must pass too.
    - A box without four live books is decided on the 5-level feed and waits for depth, as today.
