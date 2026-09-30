@@ -28,6 +28,12 @@ that resumes the work (§8). Delete it, or move it to `docs/completed/`, once st
 | `01c2883` | item 0b, FEED-16: spots leave the main feed; `market_data/spots.rs` (the REST spot desk); the selector centres on it; spots ride the pre-trade quote when an interval has passed since they last arrived, the batch keeping room (195 boxes, 998 instruments); the selector's own `/ltp` call (`dhan/spot_calls.rs`) at a new `Priority::Spare`, below confirmations; console reads the REST ages; two latency rings |
 | `f1beea6` | pure move: `server/engine/execution.rs` out of `engine/mod.rs` (now 333 lines) |
 | `40cf5e5` | review of `01c2883`, S1 and S2: `quotes::Unread` (Throttled, NoAnswer, Refused) and `Books::Refused`; a refused answer to a riding call stops the riding for the day with one alert (event and Telegram), the day's reset restores it; the selector's call waits for its permit, then claims, and sends nothing if a quote carried the spots |
+| `7f996f5`, `b741c20` | item 4, EXT-5, **by the planning agent** (§9): one alert at a residual's 5th failed unwind; handoff §6at, row 75 |
+| `7486f49` | item 0b, FEED-17 and the `loaded_for` fix, as §3 describes: `universe/fit.rs` (the pure planner and its notices), `server/engine/universe.rs` (`DayUniverse`), `catalog.strikes_per_side`, the master list rewritten on a narrowed day; 1,126 Rust tests, 253 console |
+| the next docs commit | item 0b's docs, §4, all of it: handoff §6ap, FEED-16 and FEED-17 in force, rows 76 and 77, the manual, `CLAUDE.md`, `docs/README.md` |
+
+**§3 and §4 are done** (2026-09-30, 13:40). The build agent's next item is 1 (PRE-5), then 2, 6
+and 7 (§9).
 
 **Counts at `40cf5e5`:** 1,118 Rust tests, 252 console, 6 sidecar; e2e 21 of 21; fmt and clippy
 clean. Re-count rather than trust these (README rule 17).

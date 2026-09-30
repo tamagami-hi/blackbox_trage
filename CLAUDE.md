@@ -82,21 +82,27 @@ add the row for the task:
     that a feed reconnect and a profile apply both leave alone;
   - **the main feed's immediate recovery** (FEED-14, `4de65ec`, `b4b7ae8`): a loss reconnects at
     once, only a failed attempt or a flap waits (1 s, 2 s, then 5 s in market hours), Dhan's
-    disconnect code decides the path, and the depth pool outlives the feed's connection.
+    disconnect code decides the path, and the depth pool outlives the feed's connection;
+  - **spots by REST** (FEED-16, `01c2883`, `40cf5e5`): the main feed carries legs only, and the
+    spots ride the pre-trade quote at most once a selector interval; **the capacity guard**
+    (FEED-17, `7486f49`): a day over one connection at ±5 runs at ±4 with an alert;
+  - **the dead-unwind alert** (EXT-5, `7f996f5`, built by the planning agent).
 - **Step 1 is built** (handoff §6ah to §6an).
-- **Step 2 is being built** (handoff §6ao on). **Resume from
-  `docs/plans/next/step-2-resume.md`**, which says what is built and what is next. Item 0, the
-  depth probe's fixes and monotonic socket windows, is built (`0df7a45`, `74541cd`). **What only
-  the operator can do, once it is reviewed:** run `--depth-probe` to answer rows 58 and 66 (sockets
-  plan §7.1). Item 0b is half built: FEED-16, spots by REST, is in (`01c2883`, reviewed, with its
-  fixes in `40cf5e5`); FEED-17, the day's band and the `loaded_for` fix, and 0b's docs, are next.
+- **Step 2 is being built** (handoff §6ao on), **split with the planning agent** on 2026-09-30
+  (`docs/plans/next/step-2-resume.md` §9, which governs who builds what): the build agent has items
+  0, 0b, 1, 2, 6 and 7; the planning agent, which writes code for these items only, has 3, 4, 5, 8
+  and 9, landing its commits on `main` by cherry-pick. **Resume from `step-2-resume.md`.** Built:
+  item 0, the depth probe's fixes and monotonic socket windows (`0df7a45`, `74541cd`); item 0b,
+  spots by REST and the capacity guard (`01c2883`, `f1beea6`, `40cf5e5`, `7486f49`; §6ap); item 4,
+  the dead-unwind alert (`7f996f5`; §6at). **What only the operator can do, once it is reviewed:**
+  run `--depth-probe` to answer rows 58 and 66 (sockets plan §7.1).
 - **Decided, not built** (decisions.md, with the plans in `docs/plans/next/`):
   - hedge-first entries with the partial-entry fail-safe;
   - exits to the entry's standard and the exit's own depth rule (cover 2);
   - the day's close: no new entries after 15:10, every box closed by 15:20;
   - the charge check against Dhan's Trade History;
   - Margin Sense's 16 of 20 calls and the selector's minimum;
-  - the broker-update bypass, limit-only drains, the dead-unwind alert;
+  - the broker-update bypass, limit-only drains;
   - **multiple boxes per underlying** (EVAL-12): every qualifying box eligible, no strike pair
     ever sent twice in either direction, the better direction when a pair qualifies both, boxes
     sharing a strike independent, and a traded pair out of entry evaluation until the executioner
@@ -108,8 +114,8 @@ add the row for the task:
 - **Servers:**
   - `algo_engine` (console.algogon.xyz) runs `0.1.1-dev.329` (`16a9c5a`). **Since 2026-09-30 it builds
     no universe:** 218 chains at ±5 with spots come to 5,014 instruments, 14 over one connection. The
-    operator leaves it down until the candidate; the fix is FEED-16 and FEED-17, step 2. Nothing since is
-    deployed, and the operator deploys nothing more until the pre-deploy audit (AUD-1). The
+    operator leaves it down until the candidate; the fix, FEED-16 and FEED-17, is built on `main`
+    (handoff §6ap). Nothing since is deployed, and the operator deploys nothing more until the pre-deploy audit (AUD-1). The
     candidate is cut after build step 2 (`docs/plans/next/pre-deploy-audit-plan.md`).
   - `algo_engine_2` is not configured.
   - Check a server's version with `docker ps` or its `engine-version.json`; do not assume it.
@@ -155,12 +161,16 @@ add the row for the task:
   connection, each following the session on one watch channel the cycle publishes.
 - **Feed → Selector → Margin Sense → Watcher (stage 1, then stage 2) → pre-trade stage →
   Executioner.**
-  - `dhan/dhan_ws.rs` feeds `market_data/`, which publishes a snapshot. The universe also retains
-    every leg of a box still holding exposure, outside the entry ladders.
+  - `dhan/dhan_ws.rs` feeds `market_data/`, which publishes a snapshot. The main feed carries
+    option legs only: ATM ±5, or ±4 on a day ±5 does not fit one connection (FEED-17). The universe
+    also retains every leg of a box still holding exposure, outside the entry ladders.
+  - **Spots come by REST** into `market_data/spots.rs` (FEED-16): the morning poll, then riding the
+    pre-trade stage's quote call at most once a selector interval, else the selector's own
+    `/marketfeed/ltp` call at the pacer's lowest priority.
   - `dhan/depth_ws.rs` streams 20-level books for open boxes' legs and boxes near the gate, kept
     apart from the 5-level book; `watcher/deep_stage.rs` walks a stage-1 pass again on them.
-  - The selector runs on its own timer (`selector.refresh_ms`) and publishes strike windows; a
-    window is used only against the feed generation it was built from.
+  - The selector runs on its own timer (`selector.refresh_ms`), centres on the REST spots and
+    publishes strike windows; a window is used only against the feed generation it was built from.
   - Margin Sense filters each window by width, in strike steps, before anything is priced.
   - The watcher evaluates both arms every pass, touch-only and depth-aware; the switch picks which
     may authorise. Thresholds are the larger of flat and per unit times quantity (history §6f).

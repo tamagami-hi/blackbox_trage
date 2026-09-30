@@ -514,6 +514,106 @@ clean. Guards watched failing:
 - `feed.sockets.budget` leaves the wire; nothing read it.
 - The probe has still never met Dhan (SAF-3).
 
+## 6ap. Spots by REST, the capacity guard and the day's universe, built, 2026-09-30
+
+**Step 2, item 0b (`01c2883`, `f1beea6`, `40cf5e5`, `7486f49`).** FEED-16 and FEED-17. On
+2026-09-30, 218 chains at ±5 with their spots came to 5,014 instruments, 14 over one connection, and
+`0.1.1-dev.329` built no universe all day (§10).
+
+**FEED-16, spots by REST (`01c2883`).**
+- The main feed subscribes legs and retained contracts only: 4,796 at ±5 for 218 chains, 204
+  spare. No spot route is left, so a spot packet is unrouted and sweeps complete over legs.
+- `market_data/spots.rs`, the spot desk, keeps each spot's latest REST price and its arrival. The
+  morning poll fills it; the selector centres and re-centres on it.
+- **Riding:** once `selector.refresh_ms` has passed since the spots last arrived, they ride the
+  pre-trade stage's next quote call as their own segments. The batch keeps room for them: 195 boxes
+  (780 contracts) and 218 spots make 998 of Dhan's 1,000.
+- **The selector's own call:** with no carry in an interval, `dhan/spot_calls.rs` sends one
+  `/marketfeed/ltp` call for all the spots at a new `Priority::Spare`, which the pacer serves after
+  any waiting order confirmation.
+- Two latency rings, `quote_call` and `quote_call_with_spots`, time Dhan's quote round trip without
+  and with the spots.
+
+**`f1beea6`,** a pure move: `server/engine/execution.rs` out of `engine/mod.rs`, differing from the
+moved block in three `pub(super)` lines, so the `loaded_for` fix's review is not buried in it.
+
+**S1 and S2 (`40cf5e5`),** found reviewing `01c2883`:
+- **S1, high:** a riding call that failed only released its claim, so if Dhan refused the
+  multi-segment body or a spot id, every confirmation carrying the spots would fail and hold its
+  entry, with nothing alerting. `quotes::Unread` now tells `Throttled` (a 429), `NoAnswer` (a
+  timeout, a connection error, a body cut off, a call never sent) and `Refused` (any other non-2xx,
+  5xx included, a status other than success, a body that does not decode or is over the limit)
+  apart. **A refused answer to a riding call stops the riding for the day,** once, with an event and
+  a Telegram notice; the selector's own call carries the spots meanwhile, and the day's reset
+  restores riding. The line is whether Dhan's answer arrived: timeouts, connection errors and
+  cut-off reads do not stop it.
+- **S2, medium:** the selector's call claimed the spots before its Spare permit, so while it waited
+  they could neither ride the confirmations ahead of it nor be fetched. It now waits for the permit,
+  then claims, and sends nothing if a quote carried them meanwhile.
+
+**FEED-17 and the `loaded_for` fix (`7486f49`).**
+- **`universe/fit.rs` plans the band purely:** it builds at ±5; if the market's contracts, legs and
+  retained, pass one connection's 5,000, it builds at ±4 (`FALLBACK_STRIKES_PER_SIDE`, with
+  `FALLBACK_EVIDENCE` citing FEED-17); if ±4 passes too, nothing.
+- **A narrowed day builds,** with a Problem event and one problem notice, which takes the place of
+  the morning's "the trading universe is built" (that notice now goes only once the fit is decided).
+  **Over at ±4 builds nothing** and alerts once.
+- **The fault:** `cycle.rs` set `loaded_for` even when the band failed, so one failed morning spot
+  poll lost the day. `DayUniverse` (`server/engine/universe.rs`) replaces the three variables that
+  `engine/mod.rs` reset in three places. A failed poll re-runs the poll and the band on the next
+  cycle, never the download; no legs, or over at ±4, stays final for the day, with no alert every
+  cycle, until the day's reset, the kill switch or a login from the console.
+- **The day's band is shown:** the console's `catalog.strikes_per_side` (5 at load, the day's value
+  once the band is built) labels "ATM ±4 band", and a narrowed day rewrites the master list at ±4.
+
+**Verified.** 1,126 Rust tests at `7486f49` (1,110 at `01c2883`, 1,118 at `40cf5e5`, 1,120 after
+the planning agent's `7f996f5`), 253 console, 6 sidecar; e2e 21 of 21; fmt and clippy clean.
+Guards watched failing:
+- FEED-16: without the batch's reserve, `left: (1000, 218) right: (780, 218)`; riding when not due,
+  `left: [218, 218] right: [218, 0]`, and the desk's `left: 218 right: 0`; the selector's own call
+  when a quote had carried the spots panicked at `spots.rs:82`; spots put back in the subscription,
+  `left: 46 right: 44`; drift ignored, the re-centre test panicked at `selector.rs:242`; Spare
+  served first, the pacer test panicked at `pacing.rs:367`.
+- S1: no stop, `left: [218, 218] right: [218, 0]`; a timeout read as a refusal,
+  `left: Refused("timed out") right: Unquoted("timed out")`. S2: claiming before the permit
+  panicked at `spot_calls.rs:49` ("while the selector's call waits for its permit, a quote may still
+  carry them").
+- FEED-17: the spots counted as if on the feed, 218 chains narrowed ("218 chains of 22 legs are
+  4,796 instruments, inside the 5,000 of one connection"); ±4 built as ±5, 228 chains read Over; ±4
+  left unchecked, 278 chains read Narrowed; the narrowed notice rendered as the plain info notice; no
+  event ("a narrowed day is a problem the operator is told about, not a quiet change"); the console's
+  band unset, `left: (5, 4104) right: (4, 4104)`; a failed poll read as final ("one failed morning
+  poll must leave the band to the next cycle, not spend the day"); the label hard-coded, "Unable to
+  find an element with the text: ATM ±4 band".
+
+**Measured** on the workstation (release without LTO, 400 samples, not committed): parsing a
+780-contract quote, p50 1.96 ms, p99 2.66 ms (627 KB); with the 218 spots riding, p50 3.72 ms, p99
+5.00 ms (806 KB). Riding nearly doubles that call's parse, which is why the spots ride at most once
+an interval. The network round trip is not measured; the two rings fill on the first live session.
+
+**Departures and what is not exercised.**
+- The selector's own call uses `/marketfeed/ltp`, the morning poll's endpoint in the Quote bucket,
+  not `/marketfeed/quote`.
+- Order rows stay typed and the other segments parse as `serde_json::Value` through
+  `#[serde(flatten)]`, so a call without spots buffers nothing.
+- Riding also restarts after a process restart, since the desk is in memory.
+- The first refused riding call of a day still holds its batch's entries, as any unquoted batch is
+  held: until a disputed leg's book moves, not for 60 s. At most once a day.
+- The planner sits in `universe/fit.rs` rather than `load.rs`, which would have passed 400 lines;
+  the poll itself is `cycle.rs`'s `poll_spots`.
+- A failed spot poll alerts on each failed attempt, as a failed download already does; the cycle's
+  backoff (5 s doubling to 300 s) bounds it.
+- Over at ±4 still publishes the ±4 figures, so the console's over-capacity line shows 5,004 against
+  5,000; the panel's empty state reads "ATM band".
+- Removed as dead: `SpotState`, `PriceSource`, `Location::Spot`, `spot_subscriptions`, the
+  coverage's `spots_live` and its feed-side `spot_quotes` (the view's `spot_quotes` now reads the
+  REST store), `UnderlyingQuote.spot_units`, `spot_live` and `subscribed_atm_units`, `Pool`'s
+  websocket helpers, `REQUEST_TICKER`, `catalog.spot_messages`, and the console's stale
+  `EXPECTED_SPOT = 215`; the master list's `pools` became `rest_spots`.
+- **Only a live session can confirm** that Dhan accepts the spots as extra segments in a quote
+  request and what shape their rows come back in, and the real round trip with and without them.
+  Plan §0a gains rows 76 and 77.
+
 ## 6at. The dead-unwind alert, built, 2026-09-30
 
 **Step 2, item 4 (`7f996f5`), EXT-5 (row 21), built by the planning agent** at the operator's
@@ -602,7 +702,10 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
   universe was built". Its only exclusion list is compiled in (`EXCLUDED_UNDERLYINGS`), so nothing
   can be changed at runtime.
   - The operator leaves it so, rather than hotfix a version without the margin pacing fixes (SAF-2).
-  - The fix is FEED-16 and FEED-17, step 2, item 0b. `main` fails the same way until then.
+  - **`main` is fixed (§6ap):** spots come by REST (FEED-16), so 218 chains are 4,796 instruments
+    with 204 spare; a day that still overflows at ±5 runs at ±4 with an alert, and only one over at
+    ±4 builds nothing (FEED-17). A failed morning spot poll is retried on the next cycle instead of
+    losing the day. The server keeps the outage until the candidate is deployed (AUD-1).
 - **The websocket budget is built** (FEED-7, §6ae to §6am): no reconnect the budget grants can make
   a sixth, the depth pool gives way for the main feed and the order-update socket, and the 805 rule
   (FEED-8) is the backstop. Whether the order-update socket counts at all is row 58, and whether

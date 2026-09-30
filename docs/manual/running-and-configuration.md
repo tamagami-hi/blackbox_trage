@@ -53,6 +53,30 @@ before base; a close that does not confirm in two seconds counts as held and the
 only when nothing is left does the feed wait out a 40 s window, measured on the monotonic clock so a
 step of the system clock cannot shorten it. The engine never opens a sixth.
 
+**Spots by REST, and the day's band** (FEED-16, FEED-17). The main feed carries option legs and
+the contracts of boxes still held, never a spot: 218 chains at ATM ±5 are 4,796 instruments, 204
+under the 5,000 one connection holds.
+- **The morning poll** prices every spot once, by REST (`/marketfeed/ltp`), at the feed phase, and
+  the band is centred on it. A poll that fails is tried again on the engine's next cycle, with its
+  backoff, without downloading the master again; each failure is a Telegram problem.
+- **After that, the spots ride the quote calls:** once `selector.refresh_ms` has passed since they
+  last arrived, they go into the pre-trade stage's next `/marketfeed/quote` call as their own
+  segments, beside the boxes' contracts. The stage keeps room for them (195 boxes and 218 spots make
+  998 of Dhan's 1,000), and they ride at most once an interval because every instrument in that
+  call comes back with full depth, which the confirmation then parses.
+- **When no quote call carried them in an interval,** the selector sends its own `/marketfeed/ltp`
+  call for all of them, at the pacer's lowest priority, so an order confirmation waiting for the
+  Quote bucket always goes first.
+- **If Dhan refuses a quote carrying the spots,** they stop riding for the rest of the day, with
+  one event and one Telegram problem, and the selector's own call carries them. The day's reset,
+  or a restart, lets them ride again. A 429, a timeout or a dropped connection does not stop the
+  riding; a refusal does: any other error status, 5xx included, or an answer that does not decode.
+- **The capacity guard:** if a day's universe does not fit one connection at ±5, the engine builds
+  it at ±4 for that day, says so in a Telegram problem and an event, and labels the console's band
+  "ATM ±4". If ±4 does not fit either, nothing is subscribed that day, one alert says why, and the
+  band is not tried again until the day's reset, the kill switch or a login from the console. The
+  day's list in `data/subscriptions/` is rewritten at ±4 on a narrowed day.
+
 **Two runtimes, and one line at startup.** The engine runs no single shared runtime. `main` builds
 two multi-thread tokio runtimes of two workers each and drives itself with the background one:
 

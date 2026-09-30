@@ -155,6 +155,20 @@ The 20-level depth work of 2026-09-29 added these:
   `near_percent` and `near_linger_ms` (set together or not at all). Trade Controls shows them in
   the entry panel's "20-level depth" group.
 
+The spots by REST and the capacity guard of 2026-09-30 (FEED-16, FEED-17) changed these:
+
+- `feed.market_data.spot_quotes` is now the **REST store's** age: `age_ms` from the oldest spot's
+  arrival, `tracked` the spots the day carries and `missing` those with no price yet. No spot rides
+  the main feed, so the feed's own `spots_live` and `catalog.spot_messages` are gone. Subscription
+  telemetry's "spots priced by REST" line and the selector node's **"oldest spot"** fact read it.
+- `metrics.latency.quote_call` and `metrics.latency.quote_call_with_spots` time Dhan's quote round
+  trip without and with the spots riding, so what riding costs a confirmation can be read off the
+  first live session. The latency panel shows both under "Pre-trade quote".
+- `catalog.strikes_per_side` is the day's band: the plan's 5 when the catalog loads, then the band
+  the day was built at, 4 on a day FEED-17 narrows. Subscription telemetry labels its band row with
+  it ("ATM ±4 band"). On a day over one connection even at ±4, `planned_total` carries the ±4 figure
+  and the panel says nothing is subscribed today.
+
 Money crosses the wire as decimal strings and is added in paise, never as a float.
 
 `BLACKBOX_PUBLISH_INTERVAL_MS` caps how often the stream publishes, defaulting to 250 ms.

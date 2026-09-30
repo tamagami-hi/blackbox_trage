@@ -17,7 +17,8 @@ src/
     margin/       budget, admission, Margin Sense, the exact stage with margin/batch.rs quoting
                   every waiting command in one call, the fund-limit rebase
     universe/     which securities box arbitrage watches: the catalog of underlyings and front
-                  expiries, the ATM ±5 strike ladders, the saved subscription list, the loader
+                  expiries, the ATM strike ladders, fit.rs the day's band (±5, or ±4 when ±5
+                  overflows one connection), the saved subscription list, the loader
   collector/      shared: journal to PostgreSQL projection, the Telegram outbox, the trade history read
   common/         shared by every algorithm: money, exchange charges (fees), order-book depth walking
   control/        persisted switches, run-state authority, the profile schema, immutable revisions
@@ -36,7 +37,8 @@ src/
     sockets.rs    Dhan's five websockets counted in one place; socket_admission.rs walks its
                   answer before the main feed or the order-update socket connects
     feed_packets.rs  binary feed packet decoding
-    dhan_rest_polls.rs  the spot quote poll
+    dhan_rest_polls.rs  the spot price poll; spot_calls.rs the selector's own spot call when no
+                  quote call carried the spots in an interval
     quotes.rs     the quote read every order is confirmed against
     funds.rs      the /fundlimit read
     margin_calculator.rs  the /margincalculator/multi client
@@ -45,8 +47,9 @@ src/
                   windows and per-category meters, rate_limit.rs the typed refusal that tells
                   Dhan's HTTP 429 apart from any other failure
   market/         clock, trading calendar, session windows
-  market_data/    retained option state, routing, coverage, the published snapshot, and the
-                  separate 20-level books (deep.rs, state/deep.rs)
+  market_data/    retained option state, routing, coverage, the published snapshot, the
+                  separate 20-level books (deep.rs, state/deep.rs), and spots.rs, the spot
+                  desk: every spot's latest REST price and when it arrived
   metrics/        latency rings and rate-limit consumption
   otp.rs          RFC 6238 codes, shared by the Dhan login and the Telegram command gate
   pipeline.rs     the ten startup stages and their statuses
@@ -56,7 +59,9 @@ src/
                   engine/order_updates.rs and engine/depth_feed.rs run the order-update
                   socket and the 20-level depth pool above the feed's connection,
                   engine/session.rs the session both follow, engine/recovery.rs what
-                  follows a feed ending and how long it waits,
+                  follows a feed ending and how long it waits, engine/execution.rs the
+                  day's execution bootstrap, engine/universe.rs the day's catalog and
+                  market and whether its band failed for good,
                   state/watcher_views.rs holds the evaluation, proposal and mark views,
                   state/opportunities.rs the boxes qualifying on the current pass,
                   state/depth.rs the 20-level depth feed's view,
