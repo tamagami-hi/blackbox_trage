@@ -149,7 +149,8 @@ export const useEngine = create<EngineStore>((set, get) => ({
       publishIntervalMs: frame.publish_interval_ms,
       heartbeatMs: frame.heartbeat_ms,
       receivedAt: arrived,
-      link: "open",
+      readyReasons: frame.ready_reasons,
+      link: frame.ready ? "open" : "not_ready",
       error: null,
     });
   },

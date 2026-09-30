@@ -241,3 +241,24 @@ describe("connect and reconnect", () => {
     expect(state.error).toContain("Failed to fetch");
   });
 });
+
+describe("readiness in every frame (CON-4)", () => {
+  beforeEach(resetEngine);
+
+  it("keeps the engine not ready for as long as the frames say so, with their reasons", () => {
+    const engine = useEngine.getState();
+    engine.applyFrame(
+      frame({ ready: false, ready_reasons: ["the market feed is not connected"] }),
+    );
+    expect(useEngine.getState().link).toBe("not_ready");
+    engine.applyFrame(
+      frame({ published: 2, ready: false, ready_reasons: ["the market feed is not connected"] }),
+    );
+    expect(useEngine.getState().link).toBe("not_ready");
+    expect(useEngine.getState().readyReasons).toEqual(["the market feed is not connected"]);
+
+    engine.applyFrame(frame({ published: 3 }));
+    expect(useEngine.getState().link).toBe("open");
+    expect(useEngine.getState().readyReasons).toEqual([]);
+  });
+});

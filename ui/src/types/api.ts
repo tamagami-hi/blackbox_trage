@@ -261,6 +261,8 @@ export interface StreamFrame {
   feed_silence_limit_ms: number;
   publish_interval_ms: number;
   heartbeat_ms: number;
+  ready: boolean;
+  ready_reasons: string[];
   state: Snapshot;
 }
 

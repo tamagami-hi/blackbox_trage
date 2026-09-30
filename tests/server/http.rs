@@ -110,6 +110,16 @@ fn a_frame_carries_the_limits_the_client_must_not_hardcode() {
         "the client reads the publish rate from the server rather than assuming one"
     );
     assert_eq!(frame.sequence, frame.state.sequence);
+    let checked = readiness(&frame.state, at + 1_500);
+    assert_eq!(
+        (frame.ready, frame.ready_reasons.clone()),
+        (checked.ready, checked.reasons),
+        "every frame carries the readiness /ready would give, with its reasons (CON-4)"
+    );
+    assert!(
+        !frame.ready_reasons.is_empty(),
+        "a bare engine is not ready"
+    );
 }
 
 #[test]

@@ -81,6 +81,8 @@ pub(crate) struct StreamFrame {
     pub(crate) feed_silence_limit_ms: u64,
     pub(crate) publish_interval_ms: u64,
     pub(crate) heartbeat_ms: u64,
+    pub(crate) ready: bool,
+    pub(crate) ready_reasons: Vec<&'static str>,
     pub(crate) state: Snapshot,
 }
 
@@ -91,6 +93,7 @@ pub(crate) fn stream_frame(
     interval: Duration,
 ) -> StreamFrame {
     let feed_age_ms = snapshot.feed_age_ms(now);
+    let ready = readiness(&snapshot, now);
     StreamFrame {
         published,
         sequence: snapshot.sequence,
@@ -99,6 +102,8 @@ pub(crate) fn stream_frame(
         feed_silence_limit_ms: FEED_SILENCE_LIMIT_MS,
         publish_interval_ms: interval.as_millis() as u64,
         heartbeat_ms: HEARTBEAT.as_millis() as u64,
+        ready: ready.ready,
+        ready_reasons: ready.reasons,
         state: snapshot,
     }
 }

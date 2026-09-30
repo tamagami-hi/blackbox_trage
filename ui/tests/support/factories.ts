@@ -608,6 +608,8 @@ export function frame(overrides: Partial<StreamFrame> = {}): StreamFrame {
     feed_silence_limit_ms: 40_000,
     publish_interval_ms: 250,
     heartbeat_ms: 1_000,
+    ready: true,
+    ready_reasons: [],
     state: snapshot(),
     ...overrides,
   };
