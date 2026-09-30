@@ -162,7 +162,8 @@ add the row for the task:
 11. Keep it simple.
 12. Files of 200–400 lines, 800 at most.
 13. No `#[allow]`; wire every field.
-14. Commit to `main`; the body is the log.
+14. Commit to `main`; the body is the log; the operator's identity only, with no `Co-Authored-By` or
+    other attribution line.
 15. Fix classes, not only instances.
 16. Collect questions into §0a; decisions go into `decisions.md`, and only the operator makes them.
 17. Report real numbers.
