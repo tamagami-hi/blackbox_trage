@@ -12,7 +12,7 @@ the browser talks to a single origin and no CORS or second web server is involve
 | `/health` | liveness — always 200 while the process serves, and reports `release` or `debug` |
 | `/ready` | readiness — 503 with a `reasons` array until the engine has a usable feed |
 | `/api/state` | the JSON snapshot every consumer reads |
-| `/api/stream` | server-sent events, one frame on connect and then on change |
+| `/api/stream` | server-sent events: a frame within moments of connecting, then on change, at most once a publish interval, and a heartbeat when idle; every tab receives the same bytes |
 | `/api/dhan/login` | POST, forces a fresh Dhan login and breaks the retry backoff |
 | `/api/dhan/login/automated` | POST, drives the login through the browser sidecar |
 | `/api/dhan/login/cached` | POST, reuses a saved session without contacting Dhan |
@@ -48,8 +48,19 @@ An SSE frame is an envelope, not a bare snapshot:
 ```
 
 The client needs these to judge whether what it shows is still true. `published` numbers
-the frames this stream has sent, so a skipped one counts as a gap. `sequence`
-advances on every state change, so a skipped frame is visible rather than silent.
+the frames the engine has published, one numbering for every tab, so a frame a slow tab missed
+counts as a gap. `sequence` advances on every change to the console's own state (a phase, a
+switch, a connect, an event); since step 4a (CON-8) the per-frame and per-pass figures (frames,
+coverage, the watcher's pass, the executioner's tallies, the latency rings) move without it,
+because the trading path writes them without the console's lock, and the frame is built from
+both.
+
+**One publisher builds every frame** (`server/http/stream.rs`), on the background runtime: once a
+publish interval while anything has changed, else once a heartbeat, and only while a tab is
+connected. It builds the view once (`server/state/build.rs`: the counters, the watcher's and the
+executioner's latest reports, the latency percentiles, the formatted money) and serialises it
+once, and every tab is sent the same bytes, so a second tab adds a copy of the bytes to its own
+connection and nothing to the trading path. `/api/state` builds the same view on request.
 `feed_age_ms` is absent until the first frame arrives, which is not the same as a fresh
 one. `feed_silence_limit_ms` is 40 s because that is when Dhan closes a silent
 connection — the protocol's own definition of a dead feed, not a threshold invented

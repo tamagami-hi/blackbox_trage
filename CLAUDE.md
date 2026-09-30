@@ -112,15 +112,20 @@ add the row for the task:
   entries, P1 to P3 and ENT-9 (§6ba, §6bb); the build agent built F1 to F3, the fail-safe, the retry
   floor with named rewinds and the wait through a Quote pause (§6bc, §6bd). **The candidate is cut
   after step 3** (AUD-1, D1 as answered again on 2026-09-30), from a clean `main`. **What only the
-  operator can do:** run `--depth-probe` to answer rows 58 and 66 (sockets plan §7.1), and set the
-  entry stop and close-by (15:10, 15:20).
+  operator can do:** run `--depth-probe` on a live contract from the day's master (51382, NIFTY 27
+  OCT 23750 CALL, in the master of 2026-09-30; the old example 43492 expired on 2026-09-29) to
+  answer rows 58 and 66 (sockets plan §7.1), and set the entry stop and close-by (15:10, 15:20).
+- **Steps 4a to 7 are being built tonight** (2026-09-30) by the build agent from
+  `docs/plans/next/steps-4-to-7-handover.md`; the planning agent reviews them before the next
+  session, and only what it reviews by the operator's cut-off ships. **Step 4a is built** (handoff
+  §6bf): the telemetry path (CON-8, `e19503f`), the cuts of 24 unread fields and 12 surfaced
+  (CON-7, `934ae78`), and `--telemetry-bench` (`68ac8ff`, `32abcad`).
 - **Decided, not built** (decisions.md, with the plans in `docs/plans/next/`):
   - exits to the entry's standard and the exit's own depth rule (cover 2);
   - Margin Sense's 16 of 20 calls and the selector's minimum;
-  - the two depth metrics and the depth feed's health figures (step 4); the telemetry path, taking
-    the console off the trading path, and the cuts of 25 unread fields (step 4a, CON-7, CON-8);
-    the console redesign (step 4b, `docs/plans/next/console-redesign-plan.md`, whose 8-row tables
-    and parsed postbacks are built, with step 2).
+  - the two depth metrics and the depth feed's health figures (step 4); the console redesign (step
+    4b, `docs/plans/next/console-redesign-plan.md`, whose 8-row tables and parsed postbacks are
+    built, with step 2).
 - **Servers:**
   - `algo_engine` (console.algogon.xyz) runs `0.1.1-dev.329` (`16a9c5a`). **Since 2026-09-30 it builds
     no universe:** 218 chains at ±5 with spots come to 5,014 instruments, 14 over one connection. The
@@ -246,8 +251,12 @@ add the row for the task:
     `margin/mod.rs`, shared with Margin Sense's own wait);
   - `/fundlimit` rebases the live authoritative figure after every terminal box.
 - **Console:** three pages (Engine Master Control, Trade Controls with the runtime flowchart,
-  Trade Telemetry). The stream's envelope carries `sequence`, `feed_age_ms` and
-  `feed_silence_limit_ms`, so the client can judge staleness. Money crosses the wire as decimal
+  Trade Telemetry). **The trading path never takes the console's lock** (CON-8, step 4a): frames,
+  captures and depth frames write atomics in `server/state/wire.rs`, the watcher's pass and the
+  executioner's report are `Arc`s on their own `watch` slots, events are queued; the background
+  builds every view (`state/build.rs`), and one publisher serialises it once for every tab. The
+  stream's envelope carries `published`, `sequence`, `feed_age_ms` and `feed_silence_limit_ms`, so
+  the client can judge staleness. Money crosses the wire as decimal
   strings. Since 2026-09-28 the snapshot also moves with the market rather than with a journal
   event: `opportunities` is the current pass only, `watcher.marks` carries a mark per open box and
   the unrealised sum per mode, and `execution.exit_requested` names the boxes the operator has

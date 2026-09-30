@@ -4,7 +4,7 @@
 2026-09-29, answering C1–C5 as recommended (decisions CON-9 to CON-12). Build step 4b, except
 commits 1 and 2 of §8 (the table, the parsed postbacks), which go with step 2 (C5).** It carries decisions CON-5 (the redesign), CON-6
 (what stays) and CON-7 (the cuts), and reads the views that phase B builds (CON-8,
-[metrics plan](console-metrics-and-telemetry-plan.md) §5). §9 lists what the operator decides.
+[metrics plan](../../completed/telemetry/console-metrics-and-telemetry-plan.md) §5). §9 lists what the operator decides.
 
 ## 1. Rules for every page
 

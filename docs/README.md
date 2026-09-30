@@ -41,7 +41,6 @@ locked in one place.
 | [pre-deploy-audit-plan.md](plans/next/pre-deploy-audit-plan.md) | **phase D, approved 2026-09-29 (D1–D4); D1 answered again 2026-09-30: the candidate is cut after step 3** | The audit before any deploy past `0.1.1-dev.329` (AUD-1): the freeze, ten areas each checked against every decision in force, what is run (the sweep, the diagnostics, the operator's probe, a paper day), the reports it produces, proposed deploy criteria, and why going live is a separate list. |
 | [depth-feed-health-plan.md](plans/next/depth-feed-health-plan.md) | **written 2026-09-29; F1 answered (step 4a before 4)** | The 20-level depth feed's health and latency figures, like the main feed's (FEED-13): what exists and what is missing, the figures and the question each answers, how they are computed without the console's lock, where they appear, the guards; step 4. |
 | [console-redesign-plan.md](plans/next/console-redesign-plan.md) | **phase C, approved 2026-09-29 (CON-9 to CON-12); step 4b, its first two commits with step 2** | The redesign (CON-5): rules for every page; the Engine page by stage with a status strip; Trade Controls' settings in eight groups in flow order; Trade Telemetry's tables capped at 8 rows and its postbacks parsed; the engine flow in three lanes with both watcher stages and Dhan's websockets; where every panel goes; the build as step 4b. |
-| [console-metrics-and-telemetry-plan.md](plans/next/console-metrics-and-telemetry-plan.md) | **phase A done; M1–M3 approved 2026-09-29 (CON-6 to CON-8), phase B is step 4a** | How a figure reaches the console today and what it costs on the trading path; the 36 published fields no one reads; the groups the console shows; rules for what stays; phase B, taking the console off the trading path. |
 | [hedge-first-entries-exits-and-open-box-tracking-plan.md](plans/next/hedge-first-entries-exits-and-open-box-tracking-plan.md) | **decided 2026-09-29**; row 52 approved with `exit_depth_cover` 2; **§2 built in step 3** (`dcbe600`), §3–§5 are step 5 | Hedge-first entries (buys confirmed before sells), exits to the entry's standard (the 70% pre-quote, limit orders only, buy-backs first), completing a partial exit, tracking open boxes on the feed, a 20-level depth feed and every quote call, what Dhan's Data APIs offer, and the build order. Plan §0a rows 26, 36, 50–55. |
 | [margin-checks-and-selector-interval-plan.md](plans/next/margin-checks-and-selector-interval-plan.md) | **decided 2026-09-29, not built** | Where margin is checked and who shares the Non-trading budget; why the per-entry exact check stays; measuring it alongside the quote; closing the estimate's gap; the selector's minimum interval from Margin Sense's cover time. Plan §0a rows 42, 43, 47, 48. |
 | [retention-and-postgres-records-plan.md](plans/next/retention-and-postgres-records-plan.md) | **decided 2026-09-30 (REC-8), not built; after the paper day** | What goes to PostgreSQL and how long it stays: the trade history, per-box figures, charge checks and live broker messages forever, the rest 7 days; where each record stands today, the gaps, a build sketch and three open questions. |
@@ -54,6 +53,8 @@ plan was built on 2026-09-29 and moved to [completed/depth/](#completed--built).
 multiple-boxes plan and the session-close plan were built on 2026-09-30 and moved to
 [completed/pipeline/](#completed--built) and [completed/execution/](#completed--built), and the
 partial-entry plan, built in step 3 the same day, to [completed/execution/](#completed--built).
+The console metrics and telemetry plan, built in step 4a, moved to
+[completed/telemetry/](#completed--built) the same evening.
 
 ## manual/ — the engine as operated
 
@@ -63,7 +64,7 @@ change.
 
 | document | what it covers |
 | --- | --- |
-| [running-and-configuration.md](manual/running-and-configuration.md) | Starting the engine and its diagnostics (`--box-math`, `--paper-box`, `--box-scan`, `--order-reads`), the toolchain, `.env`, and the instrument master. |
+| [running-and-configuration.md](manual/running-and-configuration.md) | Starting the engine and its diagnostics (`--box-math`, `--paper-box`, `--box-scan`, `--telemetry-bench`, `--order-reads`, and the operator's `--depth-probe`), the toolchain, `.env`, and the instrument master. |
 | [containers-and-deployment.md](manual/containers-and-deployment.md) | The image and volume, the two hosts and their selectors, the release pipeline, and the public site. |
 | [console-and-http.md](manual/console-and-http.md) | Every HTTP route, health and readiness, the stream envelope, access control at the edge, and building and checking the console. |
 | [authentication.md](manual/authentication.md) | Dhan's OAuth consent flow, the unattended login window, sessions, TOTP, and the login sidecar. |
@@ -97,6 +98,7 @@ differently, the handoff says so.
 | --- | --- |
 | [live-trade-telemetry-and-manual-exit-plan.md](completed/telemetry/live-trade-telemetry-and-manual-exit-plan.md) | Built 2026-09-28 (`8d1a060`, `0b97a61`, `aea73ef`, `33ae443`, `a33808d`): a live opportunity table holding the current pass only, a mark on every open box each pass, running P&L per mode, a manual `MANUAL` exit per open trade, and newest rows first. §4 records what acceptance met and the three departures; handoff §6s has the numbers. |
 | [implementation-prompt-live-telemetry-and-manual-exit.md](completed/telemetry/implementation-prompt-live-telemetry-and-manual-exit.md) | The brief the build followed: files, data shapes, the tests that had to fail with their fix undone, verification and commits. Kept as the record of what was asked for. |
+| [console-metrics-and-telemetry-plan.md](completed/telemetry/console-metrics-and-telemetry-plan.md) | Built 2026-09-30 in step 4a (`68ac8ff`, `32abcad`, `934ae78`, `e19503f`; handoff §6bf): how a figure reached the console and what it cost the trading path, the fields no one read, the rules for what stays (CON-6), the 24 cuts and 12 surfaced (CON-7), and the telemetry path that took the console off the trading path (CON-8). |
 
 **depth/**
 

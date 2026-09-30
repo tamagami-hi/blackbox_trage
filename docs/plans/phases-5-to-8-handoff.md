@@ -38,7 +38,74 @@ table:
 | §6ao–§6az | step 2 | [build-log/step-2-2026-09-30.md](../completed/build-log/step-2-2026-09-30.md) |
 | §6ba–§6be | step 3 and the Telegram notices | [build-log/step-3-2026-09-30.md](../completed/build-log/step-3-2026-09-30.md) |
 
-Steps 4a to 7 add their sections below, from §6bf.
+Steps 4a to 7 add their sections below, from §6bf (step 4a).
+
+## 6bf. Step 4a: the telemetry path and the cuts, built, 2026-09-30
+
+**Built by the build agent** (CON-8, CON-7, and CON-6 as they apply), in four commits.
+
+- **`68ac8ff`, `32abcad`: measure first.** `--telemetry-bench [master.csv]` drives the real feed
+  loop (`dhan/feed_loop.rs`, drawn out of `dhan_ws.rs`), selector, watcher and stream on the two
+  runtimes, four Full packets a frame, a frame a millisecond, with 0, 1 and 2 stream subscribers.
+  With no argument the universe is synthetic; given a master it is the day's real one through the
+  engine's own loader, catalog and band. **At the operator's word, today's master was read from
+  `algo_engine`, read only** (`/app/data/instruments/2026-09-30.csv`, sha256 checked both ends,
+  kept outside the repository): 218 chains, 4,796 legs at ±5, NIFTY on its weekly 2026-10-06 and
+  217 chains on 2026-10-27. It also showed the manual's `--depth-probe 43492` example to be MAXHEALTH
+  29 SEP 500 PUT, expired on 2026-09-29, so every probe socket would have carried a dead contract;
+  the example is now 51382 (NIFTY 27 OCT 23750 CALL) and the manual says to pick a live one.
+- **`934ae78`: the cuts (CON-7).** The 24 fields go from the engine as well as the page: the p50
+  sort of 256 frame intervals on every capture, the capture statistics and the pool's two counting
+  mutexes taken on every capture, the watcher's coalesced, heartbeat, stopped, drained and
+  reservation counters (and `evaluated_sequence` and the evaluator's age parameter, which fed them
+  only), the selector's unpriced and excluded counts, the collector's projection count and time,
+  and `exit_charge_estimate` on proposals and marks (the economics keep it). Surfaced, each with a
+  console guard: the day's close and Margin Sense's unmeasured count and oldest figure on Live
+  evaluation; closing credit, profit target, convergence threshold and minimum exit net in an open
+  box's detail on Trade Telemetry; out-of-order books, negative quantities and 20-level packets
+  taken, shown only when not zero. `evaluation.sequence`, which the inventory did not list, stays
+  (row 91).
+- **`e19503f`: the telemetry path (CON-8).** `server/state/wire.rs` holds what the trading path
+  writes: relaxed atomics for the frame, capture and depth-frame figures and the coverage (27
+  cells), atomic sample rings their writer owns (`metrics/latency.rs` `SampleRing`, read by copy),
+  the order count this second, and three `watch` slots: the watcher's pass (an `Arc` of the raw
+  evaluation, `state/watcher_pass.rs`), the executioner's report (`state/execution_pass.rs`) and
+  the selector's summary. Missed boxes, which every pass must count, go by a queue. **No string is
+  built and no mutex taken on the trading path;** the opportunity streaks, the missed-box dedupe and
+  every `format!` run in `state/build.rs` whenever a view is built. Events (`note`, the recovery
+  after a loss) are queued lock-free and applied, in order, by the next reader or update. **One
+  publisher** (`http/stream.rs`) builds and serialises the view once an interval, only while a tab
+  is open, and every tab receives the same `Arc<str>`. `state/execution.rs` is split (audit P2).
+  Rare transitions (a connect, a loss, a subscription, a stage) still update through the lock.
+
+**Verified.** 1,205 Rust tests, 265 console, 6 sidecar, e2e 23 of 23; fmt and clippy clean. The
+benchmark, two runs each, this 22-thread laptop, p50s:
+
+| figure | before (`68ac8ff`, same universe) | after (`e19503f`) |
+| --- | --- | --- |
+| watcher publish a pass, synthetic / real master | 23.3–23.8 µs / 16.6–16.8 µs | 1.5 µs / 1.4 µs |
+| its p99 and p99.9 | 26–53 µs, 37–158 µs | 2.9–4.4 µs, 5–19 µs |
+| feed loop a frame | 5.3–5.7 µs | 4.8–5.2 µs |
+| scan | 1,436–1,455 µs | 1,428–1,459 µs |
+| tick to signal | 1,581–1,608 µs | 1,566–1,606 µs |
+
+At 0, 1 and 2 tabs the figures barely differ before or after, on a machine with 22 threads for
+three tasks; the host has 4 cores, so the host's figures come from the paper day. Before, each tab
+serialised its own frame (24 and 48 frames in 6 s for one and two tabs); after, one serialisation
+reaches every tab. Tick to signal is the 2 ms capture floor and the scan, which 4a does not touch.
+**The frame p99, about 380 µs before and after, is not the console:** one capture in 19 (117 of
+2,255 in one run) finds no idle buffer, because the watcher still holds them, and copies all 4,796
+legs (§10).
+
+Guards watched failing, each with its fix undone: a frame taking the console's lock again (the
+writer held for the full 2 s); a copy for each tab (no shared `Arc`); a publisher for each tab (2
+builds for 1 in a quiet second, on paused time); coverage not carried into the view (`0` for `5`);
+two coverage cells crossed; a loss never cleared; a missed box queued before the day's reset
+counted in the new day (`1` for `0`); and the surfaced fields taken out of each of the four panels
+that show them.
+The sequence test encoded a frame bumping the console's sequence, which CON-8 replaced, so it is
+rewritten; two tests that asserted only a cut counter are gone, and five keep their behaviour and
+drop the counter.
 
 ## 7. Conventions
 
@@ -118,6 +185,10 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
   9 s, and a full line drops them (the watcher logs "the executioner queue is full"; the console
   says to ask again). Broker updates no longer do (§6aq). Whether these should bypass too is plan
   §0a row 78. Since step 3 the loss fail-safe's rewind is one of them (§6bc).
+- **The feed loop's p99 is the snapshot capture's full copy** (§6bf): when the watcher still
+  holds the pooled buffers, a capture takes a fresh one and copies every leg, about 380 µs for
+  4,796 legs, one capture in 19 on the bench. The buffer is freed by its last holder instead of
+  returning to the pool. Not changed in step 4a; a pool a reader hands back would remove it.
 - **A fill reported after the book ended its order is lost in two shapes:** on an unwind attempt
   already closed, and on an entry order a retry replaced. Each matches no leg, so it only counts as
   an unmatched update, and the book reads less than Dhan holds. A fill after a flat abort, the third

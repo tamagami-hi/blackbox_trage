@@ -68,6 +68,12 @@ src/
                   follows a feed ending and how long it waits, engine/execution.rs the
                   day's execution bootstrap, engine/universe.rs the day's catalog and
                   market and whether its band failed for good,
+                  state/wire.rs holds what the trading path writes without the console's
+                  lock (atomics, sample rings, the watcher's, the executioner's and the
+                  selector's slots), state/watcher_pass.rs and state/execution_pass.rs
+                  hand a pass and a report over, state/build.rs builds every view from
+                  them, state/later.rs queues events off the trading path, state/hub.rs
+                  is the one serialised frame every tab is sent,
                   state/watcher_views.rs holds the evaluation, proposal and mark views,
                   state/opportunities.rs the boxes qualifying on the current pass,
                   state/depth.rs the 20-level depth feed's view,

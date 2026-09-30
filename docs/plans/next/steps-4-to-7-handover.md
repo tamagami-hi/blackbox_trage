@@ -38,7 +38,7 @@ move it to `docs/completed/`, once they close.
 
 ### Step 4a: the telemetry path and the cuts (CON-8, CON-7, CON-6)
 
-Plan: `docs/plans/next/console-metrics-and-telemetry-plan.md` §1, §2, §4, §5.
+Plan: `docs/completed/telemetry/console-metrics-and-telemetry-plan.md` §1, §2, §4, §5 (built, `e19503f`).
 1. **Measure first.** There is no Dhan session here, so build a local, credential-free benchmark
    that drives the feed loop with synthetic frames and the watcher with synthetic passes, and
    report the feed loop's time per frame and the watcher's scan and tick-to-signal times, with 0, 1
