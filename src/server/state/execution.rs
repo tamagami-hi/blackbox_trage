@@ -117,6 +117,7 @@ pub(crate) struct ExecutionView {
     pub(crate) retries: u64,
     pub(crate) retries_stale: u64,
     pub(crate) retries_wound_down: u64,
+    pub(crate) retries_paused: u64,
     pub(crate) open: Vec<HeldBoxView>,
     pub(crate) unresolved: Vec<HeldBoxView>,
     pub(crate) residual: Vec<ResidualBoxView>,
@@ -326,6 +327,7 @@ impl EngineState {
             view.retries = stats.retries;
             view.retries_stale = stats.retries_stale;
             view.retries_wound_down = stats.retries_wound_down;
+            view.retries_paused = stats.retries_paused;
             view.unwinds_requested = stats.unwinds_requested;
             view.unwinds_accepted = stats.unwinds_accepted;
             view.unwinds_flattened = stats.unwinds_flattened;

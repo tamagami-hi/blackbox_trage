@@ -28,7 +28,7 @@ pub(crate) struct Shares {
 pub(crate) struct Unconfirmed {
     below_poll: BTreeSet<Arc<str>>,
     rewound: BTreeSet<Arc<str>>,
-    retried: BTreeSet<(Arc<str>, u32)>,
+    retried: BTreeSet<(Arc<str>, u32, Option<i64>)>,
 }
 
 impl Unconfirmed {
@@ -37,11 +37,12 @@ impl Unconfirmed {
         snapshot: &EvaluationSnapshot,
         boxes: &[UnconfirmedBox],
         shares: Shares,
+        now_ms: i64,
     ) -> Vec<Settling> {
         let known = |intent: &Arc<str>| boxes.iter().any(|held| &held.intent == intent);
         self.below_poll.retain(known);
         self.rewound.retain(known);
-        self.retried.retain(|(intent, _)| known(intent));
+        self.retried.retain(|(intent, _, _)| known(intent));
         let mut settling = Vec::new();
         for held in boxes {
             if held.rewinding || self.rewound.contains(&held.intent) {
@@ -63,9 +64,13 @@ impl Unconfirmed {
                 continue;
             }
             if held.awaiting_retry {
+                let pause = held.retry_paused_until_ms;
+                if pause.is_some_and(|until_ms| now_ms < until_ms) {
+                    continue;
+                }
                 if self
                     .retried
-                    .insert((Arc::clone(&held.intent), held.retries))
+                    .insert((Arc::clone(&held.intent), held.retries, pause))
                 {
                     settling.push(retry_or_rewind(snapshot, held, shares.retry_percent));
                 }
@@ -103,9 +108,11 @@ impl Unconfirmed {
         match settling {
             Settling::Verify(intent) => self.below_poll.remove(intent),
             Settling::Rewind(intent, _) => self.rewound.remove(intent),
-            Settling::Retry(order) => self
-                .retried
-                .remove(&(Arc::clone(&order.intent), order.attempt.saturating_sub(1))),
+            Settling::Retry(order) => self.retried.remove(&(
+                Arc::clone(&order.intent),
+                order.attempt.saturating_sub(1),
+                order.check.held.retry_paused_until_ms,
+            )),
         };
     }
 }

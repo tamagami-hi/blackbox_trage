@@ -120,6 +120,7 @@ fn retry_waiting() -> RetryOrder {
         rewinding: false,
         awaiting_retry: true,
         retries: 0,
+        retry_paused_until_ms: None,
     };
     RetryOrder {
         intent: Arc::clone(&held.intent),
@@ -240,7 +241,7 @@ async fn a_contract_dhan_left_out_refuses_only_the_commands_that_need_it() {
 }
 
 #[tokio::test]
-async fn a_whole_call_that_fails_takes_every_command_down_the_unquoted_path() {
+async fn a_whole_call_held_by_a_pause_refuses_the_entry_and_pauses_the_retry() {
     let stage = Arc::new(Scripted {
         books: Some(Books::Held {
             detail: "HTTP 429".to_owned(),
@@ -258,7 +259,14 @@ async fn a_whole_call_that_fails_takes_every_command_down_the_unquoted_path() {
     .await;
 
     assert_eq!(seen[0].command.label(), "quote refusal");
-    assert_eq!(seen[1].command.label(), "rewind");
+    let Command::RetryPaused(paused) = &seen[1].command else {
+        panic!(
+            "a retry waits out the pause rather than rewinding (ENT-6 decision 8): {}",
+            seen[1].command.label()
+        );
+    };
+    assert_eq!(paused.until_ms, PAUSED_UNTIL);
+    assert_eq!(paused.attempt, 1);
     let Command::QuoteRefused(refusal) = &seen[0].command else {
         panic!("the entry is refused");
     };
@@ -267,6 +275,24 @@ async fn a_whole_call_that_fails_takes_every_command_down_the_unquoted_path() {
         *stage.measured.lock().expect("unpoisoned"),
         0,
         "nothing is measured when the quote never came"
+    );
+}
+
+#[tokio::test]
+async fn a_retry_whose_quote_got_no_answer_still_rewinds() {
+    let stage = Arc::new(Scripted {
+        books: Some(Books::Unquoted("the call timed out".to_owned())),
+        ..Scripted::default()
+    });
+    let seen = through(
+        Arc::clone(&stage),
+        vec![(1, Command::Retry(Box::new(retry_waiting())))],
+    )
+    .await;
+    assert!(
+        matches!(&seen[0].command, Command::Rewind(_, RewindReason::Unquoted)),
+        "only a pause is waited out; an unread quote is not a pause: {}",
+        seen[0].command.label()
     );
 }
 

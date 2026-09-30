@@ -63,6 +63,7 @@ fn unchecked(intent: &Arc<str>) -> RetryCheck {
             rewinding: false,
             awaiting_retry: true,
             retries: 0,
+            retry_paused_until_ms: None,
         },
         retry_percent: 0,
     }

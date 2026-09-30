@@ -56,6 +56,7 @@ fn waiting_on_upper_call(placed: &EntryOrder) -> UnconfirmedBox {
         rewinding: false,
         awaiting_retry: true,
         retries: 0,
+        retry_paused_until_ms: None,
     }
 }
 

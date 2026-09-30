@@ -24,6 +24,7 @@ impl Executioner {
                 rewinding: self.rewinding.contains_key(held.intent()),
                 awaiting_retry: self.awaiting.contains(held.intent()),
                 retries: self.rounds_of(held.intent()),
+                retry_paused_until_ms: self.paused_until(held.intent()),
                 ..unconfirmed_of(held, order)
             })
             .collect()
@@ -146,5 +147,6 @@ fn unconfirmed_of(held: &BoxRecord, order: &EntryOrder) -> UnconfirmedBox {
         rewinding: false,
         awaiting_retry: false,
         retries: 0,
+        retry_paused_until_ms: None,
     }
 }

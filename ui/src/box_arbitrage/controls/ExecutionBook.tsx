@@ -225,6 +225,10 @@ function BrokerUpdates({ view }: { view: ExecutionView }) {
             "retries rewound by a drain or the close-by",
             String(view.retries_wound_down),
           ],
+          [
+            "retries waiting out a quote pause",
+            String(view.retries_paused),
+          ],
         ]}
       />
     </Group>

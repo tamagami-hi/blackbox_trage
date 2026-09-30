@@ -6,7 +6,7 @@ use super::confirm::{confirm_entry, confirm_unwind, refused_exit, unread_exit};
 use super::exact::{Books, Exact, Measure, Note, Quote, Quoted, settle, unquoted_note};
 use super::retry::confirm_retry;
 use crate::box_arbitrage::execution::line::Ticketed;
-use crate::box_arbitrage::execution::orders::{Command, EntryOrder};
+use crate::box_arbitrage::execution::orders::{Command, EntryOrder, RetryPaused};
 use crate::box_arbitrage::execution::rewind::RewindReason;
 use crate::box_arbitrage::strategy::box_math::{BOX_LEGS, Forced};
 use crate::dhan::quotes::{MAX_BOXES_PER_QUOTE, MAX_CONTRACTS_PER_QUOTE};
@@ -158,10 +158,21 @@ fn confirm_one(queued: Command, books: &Books, report: &impl Fn(Note)) -> Staged
                 }
                 Staged::Ready(decided)
             }
-            unread => {
-                if let Some((detail, until_ms)) = unread.unread() {
-                    report(unquoted_note(until_ms, detail));
-                }
+            Quoted::Held { detail, until_ms } => {
+                report(unquoted_note(Some(until_ms), &detail));
+                report(Note::Execution(format!(
+                    "{} waits out Dhan's quote pause before its retry is quoted again, while \
+                     the fail-safe keeps watching its fills",
+                    order.intent
+                )));
+                Staged::Ready(Command::RetryPaused(RetryPaused {
+                    intent: std::sync::Arc::clone(&order.intent),
+                    attempt: order.attempt,
+                    until_ms,
+                }))
+            }
+            Quoted::Unquoted(detail) => {
+                report(unquoted_note(None, &detail));
                 report(Note::Execution(format!(
                     "{} rewinds instead of retrying: {}",
                     order.intent,

@@ -9,11 +9,12 @@ three things around them moved:
 - **Where the stage lives:** its `confirmed` and `enter` are now `confirm_one` and `measured` in
   `margin/batch.rs`, which quotes every waiting command in one call.
 - **When a retry rewinds:** also when no quote permit comes within 2 s, which is what a Quote
-  pause after a 429 produces.
+  pause after a 429 produces. **Since step 3's F3 (handoff §6bd) such a retry waits the pause out
+  instead.**
 - **An unmeasured margin holds the entry:** an entry whose exact margin cannot be measured is held
   back, not sent (row 49).
 
-**Changed on 2026-09-30, step 3** (handoff §6ba, §6bb):
+**Changed on 2026-09-30, step 3** (handoff §6ba to §6bd):
 - **Hedge-first entries (ENT-2, `dcbe600`):** the sells are held back until both buys are
   confirmed filled (`driver/hedge.rs` `held_back`), then sent at once at the entry quote's limits
   (`stage_two`: in `enter()` for paper, in `settle` for live). A rewind never sends them; a retry
@@ -28,6 +29,9 @@ three things around them moved:
 - **The retry floor and named reasons (ENT-6 decision 1; handoff §6bd):** §6 item 2 no longer
   holds. A retry needs the entry gate as well as the retry share, on the feed and at Dhan's quote,
   where the fail-safe is measured first too; every Aborted record names why (§2's last rows).
+- **A Quote pause is waited out (ENT-6 decision 8; handoff §6bd):** a retry whose quote is held by
+  a pause keeps its round, published with the pause's end; the watcher asks again once it ends, the
+  fail-safe watching every pass meanwhile; a drain or the close-by still rewinds it.
 
 ## 1. Words
 
@@ -53,7 +57,7 @@ three things around them moved:
 | Unexplained rejection | `executioner/retry.rs:64` `confirm_rejections` | live only: read the order back from Dhan; still unexplained → Rewind |
 | A retry is due | `executioner/retry.rs:36` `retry_due` | retry configured; box not rewinding; rounds so far < `retry_attempts`; not draining and not past the entry's `close_by_ist_minute` (since `db3aaee`); every short leg either unsent or ended Retry-class. The box is published as awaiting a retry |
 | Retry or rewind | `watcher/pending.rs:94` `retry_or_rewind` | once per round: walk each short leg's remaining units on the watcher's snapshot (the book must be live); completion net ≥ the entry gate and ≥ `retry_percent` % of the expected net → Retry (since step 3's F2; the share alone before), else Rewind "box disappeared" |
-| The retry is confirmed | `margin/retry.rs` `confirm_retry` (in `margin/confirm.rs` until step 3) | the pre-trade stage re-prices the short legs on Dhan's quote; since F2 the fail-safe is measured there first, then the gate and the share must both still hold, else Rewind; an unreadable quote → Rewind |
+| The retry is confirmed | `margin/retry.rs` `confirm_retry` (in `margin/confirm.rs` until step 3) | the pre-trade stage re-prices the short legs on Dhan's quote; since F2 the fail-safe is measured there first, then the gate and the share must both still hold, else Rewind; an unread quote → Rewind, but since F3 a quote held by a pause → `RetryPaused`, and the round is asked for again when the pause ends |
 | The retry is placed | `executioner/retry.rs:141` `retry_legs` | a stale round is ignored; a drain or a passed close-by rewinds (`retries_wound_down`, since `db3aaee`); a live box whose day order budget cannot cover the legs rewinds; otherwise only the short legs go again, for their remaining units, at the confirmed limits plus any aggressive ticks |
 | Working legs: rewind share | `watcher/pending.rs:63` | every watcher pass while a leg is working: completion net at the touch ≤ `rewind_percent` % of expected → Rewind, sent once |
 | Working legs: poll share | `watcher/pending.rs:68` | ≤ `confirmation_poll_percent` % → Verify: every working leg is read back from Dhan (live only), once per crossing |

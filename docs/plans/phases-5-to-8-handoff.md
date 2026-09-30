@@ -1081,9 +1081,9 @@ count restored, one failed cycle read `left: 1 right: 0` disconnects.
 - Whether it trips on real partial fills, and how often, only a paper and then a live session can
   show.
 
-## 6bd. The retry floor and named rewinds, built, 2026-09-30
+## 6bd. The retry floor, named rewinds, and waiting out a Quote pause, built, 2026-09-30
 
-**Built by the build agent,** F2 of the step-3 split; ENT-6 decision 1 (row 53).
+**Built by the build agent,** F2 and F3 of the step-3 split; ENT-6 decisions 1 (row 53) and 8.
 
 - **The floor** (`execution/share.rs` `clears_retry_floor`): a retry needs the completion net to
   clear both the entry gate and `retry_percent` of the expected net, on the feed's walk in
@@ -1117,8 +1117,34 @@ count restored, one failed cycle read `left: 1 right: 0` disconnects.
   …"`; the refusal check off, the old text for "refused: …"; the retries check off, two tests;
   `retry_legs`' drain as the old text; the rewind share's reason as `Unfilled`.
 
-**Not changed:** a remaining leg with no live feed book still rewinds at the watcher, now named;
-an unreadable quote still rewinds a retry until F3.
+**Not changed by F2:** a remaining leg with no live feed book still rewinds at the watcher, now
+named.
+
+**F3, a retry waits out a Quote pause (decision 8).** A retry whose Dhan quote is held by a pause
+(a 429, or no Quote permit within 2 s, as `7fc0788` defined it) no longer rewinds:
+- **the pre-trade stage** (`margin/batch.rs`) forwards `Command::RetryPaused` with the round and
+  the pause's end instead of a rewind; a quote that got no answer or was refused still rewinds,
+  named "Dhan's quote could not be read";
+- **the executioner** (`executioner/retry.rs` `pause_retry`) keeps the box awaiting that round,
+  records when the pause ends, publishes it as `UnconfirmedBox.retry_paused_until_ms`, and counts
+  `retries_paused` (Trade Controls, "retries waiting out a quote pause"). A pause for a round no
+  longer awaited counts as stale. A pause that meets a drain or a passed close-by rewinds at once,
+  as `retry_legs` does, so the wait never outlives the day;
+- **the watcher** (`watcher/pending.rs` `assess`) asks for nothing while the pause runs, then asks
+  for the same round once more when it ends, on the pass clock's one-second grain. The fail-safe
+  is checked before that on every pass, so it keeps watching the fills throughout.
+- **Tests changed because the decision changed:** the batch test in which a pause sent the retry
+  down the rewind path now expects the paused retry (`a_whole_call_held_by_a_pause_refuses_the_entry_and_pauses_the_retry`);
+  an unanswered quote's rewind has a test of its own.
+- **Verified.** 1,201 Rust tests (1,195 at F2), 258 console, 6 sidecar, e2e 23 of 23; fmt and clippy
+  clean. Guards watched failing: the stage rewinding as before, the paused retry expected and a
+  rewind found; the pause not counted, `left: 0 right: 1`; the drain check off, `left: 1 right:
+  0`; the round check off, `left: 0 right: 1` stale; the pause left unpublished, `left: None
+  right: Some(1790000005000)`; the watcher ignoring the pause, a retry asked for inside it; the
+  watcher keying the round without the pause, the second ask never made.
+- **Open:** nothing bounds how many pauses in a row a retry waits through, apart from the fail-safe,
+  a drain and the close-by (plan §0a row 83). Whether real 429s on the Quote category ever come in
+  runs is what a live session shows.
 
 ## 6be. Telegram messages redecorated, built, 2026-09-30
 

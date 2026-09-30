@@ -269,6 +269,13 @@ pub(crate) struct RetryOrder {
     pub(crate) check: RetryCheck,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct RetryPaused {
+    pub(crate) intent: Arc<str>,
+    pub(crate) attempt: u32,
+    pub(crate) until_ms: i64,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) enum Command {
     Enter(Box<EntryOrder>),
@@ -280,6 +287,7 @@ pub(crate) enum Command {
     Verify(Arc<str>),
     Rewind(Arc<str>, RewindReason),
     Retry(Box<RetryOrder>),
+    RetryPaused(RetryPaused),
     MarginRefused(Box<MarginRefusal>),
     QuoteRefused(Box<QuoteRefusal>),
 }
@@ -296,6 +304,7 @@ impl Command {
             Self::Verify(_) => "status read",
             Self::Rewind(..) => "rewind",
             Self::Retry(_) => "retry",
+            Self::RetryPaused(_) => "retry paused for a quote pause",
             Self::MarginRefused(_) => "exact margin refusal",
             Self::QuoteRefused(_) => "quote refusal",
         }
@@ -310,6 +319,7 @@ impl Command {
             Self::BrokerUpdate(update) => &update.order_id,
             Self::Verify(intent) | Self::Rewind(intent, _) => intent,
             Self::Retry(order) => &order.intent,
+            Self::RetryPaused(paused) => &paused.intent,
             Self::MarginRefused(refusal) => &refusal.box_key,
             Self::QuoteRefused(refusal) => &refusal.box_key,
         }

@@ -76,6 +76,7 @@ export interface ExecutionView {
   retries: number;
   retries_stale: number;
   retries_wound_down: number;
+  retries_paused: number;
   open: HeldBoxView[];
   unresolved: HeldBoxView[];
   residual: ResidualBoxView[];

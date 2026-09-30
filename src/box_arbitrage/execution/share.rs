@@ -22,6 +22,7 @@ pub(crate) struct UnconfirmedBox {
     pub(crate) rewinding: bool,
     pub(crate) awaiting_retry: bool,
     pub(crate) retries: u32,
+    pub(crate) retry_paused_until_ms: Option<i64>,
 }
 
 impl UnconfirmedBox {

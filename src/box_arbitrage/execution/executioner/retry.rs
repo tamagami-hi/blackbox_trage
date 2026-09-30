@@ -3,7 +3,7 @@ use anyhow::Result;
 use super::Executioner;
 use super::pending::Pending;
 use crate::box_arbitrage::execution::driver::{RetryPlan, retry};
-use crate::box_arbitrage::execution::orders::RetryOrder;
+use crate::box_arbitrage::execution::orders::{RetryOrder, RetryPaused};
 use crate::box_arbitrage::execution::plan::priced_limit;
 use crate::box_arbitrage::execution::records::{BoxPhase, LegIntent};
 use crate::box_arbitrage::execution::retry::{Class, Ending, classify};
@@ -178,6 +178,31 @@ impl Executioner {
         self.endings
             .get(&(intent.to_owned(), leg))
             .map_or(Class::Rewind, classify)
+    }
+
+    pub(super) async fn pause_retry(&mut self, paused: &RetryPaused) -> Result<()> {
+        let intent = paused.intent.as_ref();
+        if !self.awaiting.contains(intent) || paused.attempt != self.rounds_of(intent) + 1 {
+            self.stats.retries_stale += 1;
+            return Ok(());
+        }
+        if self.wound_down(intent) {
+            self.stats.retries_wound_down += 1;
+            self.rewinding
+                .insert(intent.to_owned(), RewindReason::WoundDown);
+            self.awaiting.remove(intent);
+            return self.settle(intent).await;
+        }
+        self.stats.retries_paused += 1;
+        self.retry_paused
+            .insert(intent.to_owned(), (paused.attempt, paused.until_ms));
+        Ok(())
+    }
+
+    pub(super) fn paused_until(&self, intent: &str) -> Option<i64> {
+        let (attempt, until_ms) = self.retry_paused.get(intent)?;
+        (self.awaiting.contains(intent) && *attempt == self.rounds_of(intent) + 1)
+            .then_some(*until_ms)
     }
 
     pub(super) async fn retry_legs(&mut self, order: &RetryOrder) -> Result<()> {

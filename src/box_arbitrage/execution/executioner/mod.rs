@@ -46,6 +46,7 @@ pub(crate) struct Executioner {
     withdrawn: BTreeSet<String>,
     rewinding: BTreeMap<String, RewindReason>,
     awaiting: BTreeSet<String>,
+    retry_paused: BTreeMap<String, (u32, i64)>,
     rounds: BTreeMap<String, u32>,
     endings: BTreeMap<(String, usize), crate::box_arbitrage::execution::retry::Ending>,
     unpriced: Vec<(String, String)>,
@@ -112,6 +113,7 @@ impl Executioner {
             withdrawn: BTreeSet::new(),
             rewinding: BTreeMap::new(),
             awaiting: BTreeSet::new(),
+            retry_paused: BTreeMap::new(),
             rounds: BTreeMap::new(),
             endings: BTreeMap::new(),
             unpriced: Vec::new(),
@@ -224,6 +226,7 @@ impl Executioner {
             Command::Verify(intent) => self.verify(&intent).await,
             Command::Rewind(intent, reason) => self.rewind(&intent, reason).await,
             Command::Retry(order) => self.retry_legs(&order).await,
+            Command::RetryPaused(paused) => self.pause_retry(&paused).await,
             Command::MarginRefused(_) | Command::QuoteRefused(_) => Ok(()),
         };
         self.conclude(began, outcome);

@@ -787,6 +787,7 @@ mod hedge;
 mod live;
 mod manual;
 mod orders;
+mod paused;
 mod reasons;
 mod restarted;
 mod retrying;

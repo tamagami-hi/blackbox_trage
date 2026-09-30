@@ -26,6 +26,7 @@ fn long_box(expected_rupees: i64) -> UnconfirmedBox {
         rewinding: false,
         awaiting_retry: false,
         retries: 0,
+        retry_paused_until_ms: None,
     }
 }
 

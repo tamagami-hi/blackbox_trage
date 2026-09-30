@@ -44,7 +44,7 @@ fn feed_where_leg_bids(leg: usize, bid_rupees: i64) -> EvaluationSnapshot {
 
 fn judged(held: &UnconfirmedBox, feed: &EvaluationSnapshot) -> Vec<Command> {
     Unconfirmed::default()
-        .assess(feed, std::slice::from_ref(held), SHARES)
+        .assess(feed, std::slice::from_ref(held), SHARES, 0)
         .into_iter()
         .filter_map(|settling| match settling {
             Settling::Rewind(intent, reason) => Some(Command::Rewind(intent, reason)),

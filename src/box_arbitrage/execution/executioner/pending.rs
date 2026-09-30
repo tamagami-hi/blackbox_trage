@@ -75,6 +75,7 @@ impl Executioner {
         };
         self.rewinding.remove(intent);
         self.awaiting.remove(intent);
+        self.retry_paused.remove(intent);
         self.rounds.remove(intent);
         match pending {
             Pending::Entry(order) => {
