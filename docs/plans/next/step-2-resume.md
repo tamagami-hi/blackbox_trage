@@ -331,3 +331,9 @@ operator.
 - **decisions.md:** each agent sets its own items' statuses. The §20 step-2 row, `CLAUDE.md` and
   `docs/README.md` are the build agent's, updated in its last docs commit, folding in what the
   planning agent's handoff sections record.
+
+**The planning agent's items are all landed (2026-09-30):** item 4 `7f996f5` (§6at), item 3
+`1f17775` (§6as), item 5 `b79a892` (§6au), item 9 `5bef85e` (§6ay), item 8 `87ac8f6` (§6ax), each
+with its docs commit. Its worktree and branch `planner/step2` hold nothing unlanded. What is left
+of step 2 is the build agent's: items 2, 6 and 7, then its last docs commit (§20, `CLAUDE.md`,
+`docs/README.md`).

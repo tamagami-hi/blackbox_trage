@@ -751,6 +751,28 @@ entry stop and warns on 15:25.
 **Not changed:** auto start's own 15:20 entry stop and the engine's 15:30 stop (CLK-3 keeps both);
 the market state machine still reads 15:30 as the close for the engine's phases.
 
+## 6ax. One table, eight rows then a scroll, built, 2026-09-30
+
+**Step 2, item 8 (`87ac8f6`), CON-11 (redesign plan §1 rule 4, §8 commit 1), built by the planning
+agent** at the operator's request (step-2-resume.md §9).
+
+- **`ui/src/components/ScrollTable.tsx`** draws every table: eight rows visible, then a scroll
+  (`styles/scrolltable.css`, nine rows of 2.25rem with the header), the header sticky, and a count
+  under it, "12 rows, newest first". `framed` keeps Trade Telemetry's boxed look.
+- **All eighteen tables moved:** the activity log (two), latency, limits, the day's summary (three),
+  cycles, a cycle's legs and timeline, opportunities, postbacks, the execution book (two), tariffs,
+  live evaluation (three). Contents and order are unchanged; tables sorted newest first say so, and
+  live evaluation's proposals and exits say "largest ... first".
+- **The height is CSS, not a row count:** a table whose rows wrap to two lines shows fewer than
+  eight before it scrolls.
+- **Guards:** a console test lists any source drawing `<table` outside the component; the e2e
+  check measures every table at 375 px on Trade Controls and the master page.
+
+**Verified.** 257 console tests, e2e 23 of 23 (two new checks); Rust untouched (1,132 at
+`5bef85e`). Guards watched failing: a table put back as plain `<table>` was listed by the test; the
+count without its order was not found; tables forced to 600 px failed both e2e checks ("1 of 1
+outside", "3 of 3 outside").
+
 ## 6ay. Postbacks parsed, built, 2026-09-30
 
 **Step 2, item 9 (`5bef85e`), CON-12 (redesign plan §5, §8 commit 2), built by the planning
