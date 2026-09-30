@@ -321,7 +321,7 @@ describe("the trade controls page", () => {
     await openPage();
 
     expect(screen.queryByLabelText("aggressive allowance")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("buy to sell gap")).toHaveValue("0");
+    expect(screen.getByLabelText("buy to sell gap, exits and unwinds")).toHaveValue("0");
 
     await act(async () => {
       screen.getByLabelText("order type AGGRESSIVE LIMIT").click();

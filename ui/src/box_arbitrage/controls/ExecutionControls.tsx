@@ -164,14 +164,14 @@ export const ExecutionControls = memo(function ExecutionControls() {
 
       <Group label="Order">
         <Toggle
-          label="buy first"
-          hint="A box's legs go one at a time, each journaled before the next, with both buys sent before either sell. Buying first means the broker sees the hedge before the short legs. It orders dispatch; it does not wait for the buys to fill."
+          label="buy first, exits and unwinds"
+          hint="Exits and unwinds only: their legs go one at a time, each journaled before the next, with both buys sent before either sell. It orders dispatch; it does not wait for the buys to fill. Entries do not follow this: they are hedge-first (ENT-2), both buys go first and the sells go only once both buys have filled, so a partly entered box never holds a synthetic future."
           value={execution.buy_first_dispatch}
           onChange={(buy_first_dispatch) => set({ buy_first_dispatch })}
         />
         <NumberField
-          label="buy to sell gap"
-          hint="A pause after the last buy and before the first sell, so the buys reach the exchange first. 0 sends the sells straight after. Paper prices the fills from the book the box was priced on, so the gap delays dispatch without changing a paper fill."
+          label="buy to sell gap, exits and unwinds"
+          hint="Exits and unwinds only: a pause after the last buy and before the first sell, so the buys reach the exchange first. 0 sends the sells straight after. An entry's sells wait for its buys to fill instead (ENT-2). Paper prices the fills from the book the box was priced on, so the gap delays dispatch without changing a paper fill."
           unit="ms"
           value={execution.leg_gap_ms ?? 0}
           min={0}
@@ -180,7 +180,7 @@ export const ExecutionControls = memo(function ExecutionControls() {
         />
         <Choice<OrderType>
           label="order type"
-          hint="Every limit here is marketable: it is priced at the worst depth level the quantity needs, so a buy crosses to the ask and a sell to the bid. An aggressive limit adds a few ticks of room past that, trading a little edge for a better chance of filling if the book moves before the order arrives. A drain exit on an index option uses a market order, which Dhan converts to a protected limit; on a stock option it uses the limit set here."
+          hint="Every limit here is marketable: it is priced at the worst depth level the quantity needs, so a buy crosses to the ask and a sell to the bid. An aggressive limit adds a few ticks of room past that, trading a little edge for a better chance of filling if the book moves before the order arrives. Every order is a limit, a drain included (ORD-1): a drain is priced on Dhan's quote and goes one tick deeper on each attempt."
           value={execution.order_type}
           options={[
             { value: "limit", label: "LIMIT" },
