@@ -140,38 +140,3 @@ async fn a_live_leg_that_fails_during_a_drain_rewinds_rather_than_awaiting_a_ret
             .all(|held| !held.awaiting_retry)
     );
 }
-
-#[tokio::test]
-async fn a_restart_mid_retry_never_retries_and_leaves_the_box_to_the_operator() {
-    let mut bench = bench().await;
-    bench
-        .executioner
-        .accept(Command::Enter(Box::new(thin_order(2))))
-        .await;
-    let intent = waiting(&mut bench).intent;
-    let path = bench.executioner.journal.path().to_owned();
-    let (published, _exposure) = watch::channel(Arc::new(Exposure::default()));
-    let (_authority, guard) = watch::channel(running());
-    let (mut restarted, recovery) =
-        Executioner::open(DAY, path, None, guard, published, Vec::new())
-            .await
-            .expect("the journal reopens");
-    restarted.now_seconds = mid_morning;
-    assert_eq!(recovery.unresolved.len(), 1);
-    assert_eq!(recovery.unresolved[0].state, "establishing");
-    let written = restarted.journal.written();
-
-    restarted
-        .accept(retry_of(&intent, 1, entry_book()[1].depth))
-        .await;
-
-    let report = restarted.report();
-    assert_eq!(
-        report.stats.retries_stale, 1,
-        "the order that allowed the retry did not survive the restart"
-    );
-    assert_eq!(report.stats.retries, 0);
-    assert_eq!(restarted.journal.written(), written, "no leg is placed");
-    assert_eq!(report.unresolved.len(), 1, "the box is the operator's");
-    drop(bench.scratch);
-}

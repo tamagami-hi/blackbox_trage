@@ -786,5 +786,6 @@ mod hedge;
 mod live;
 mod manual;
 mod orders;
+mod restarted;
 mod retrying;
 mod winding;

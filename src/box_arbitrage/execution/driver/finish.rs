@@ -27,21 +27,14 @@ pub(crate) async fn finish_entry(
         .all(|leg| leg.filled_units == leg.intent.quantity_units);
 
     if !complete {
-        let incurred = entry_charges_of(book, identifier, &order.card)?;
-        commit(
+        return abort_entry(
             journal,
             book,
-            Event::Aborted(Aborted {
-                intent: identifier.to_owned(),
-                detail: "the book could not fill every leg at its limit".to_owned(),
-                residual_units: residual,
-                charges_units: incurred.units(),
-            }),
+            identifier,
+            &order.card,
+            "the book could not fill every leg at its limit".to_owned(),
         )
-        .await?;
-        return Ok(EntryOutcome::Aborted {
-            residual: residual.iter().any(|units| *units > 0),
-        });
+        .await;
     }
 
     let filled = filled_debit(book, identifier)?;
@@ -146,6 +139,34 @@ pub(crate) async fn finish_exit(
     )
     .await?;
     Ok(true)
+}
+
+pub(crate) async fn abort_entry(
+    journal: &mut Journal,
+    book: &mut Book,
+    identifier: &str,
+    card: &RateCard,
+    detail: String,
+) -> Result<EntryOutcome> {
+    let held = book
+        .get(identifier)
+        .ok_or_else(|| anyhow::anyhow!("{identifier} left the book mid-entry"))?;
+    let residual: [u32; BOX_LEGS] = std::array::from_fn(|at| held.legs[at].filled_units);
+    let incurred = entry_charges_of(book, identifier, card)?;
+    commit(
+        journal,
+        book,
+        Event::Aborted(Aborted {
+            intent: identifier.to_owned(),
+            detail,
+            residual_units: residual,
+            charges_units: incurred.units(),
+        }),
+    )
+    .await?;
+    Ok(EntryOutcome::Aborted {
+        residual: residual.iter().any(|units| *units > 0),
+    })
 }
 
 fn entry_charges_of(book: &Book, identifier: &str, card: &RateCard) -> Result<Money> {

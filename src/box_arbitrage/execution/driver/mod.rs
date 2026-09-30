@@ -22,7 +22,7 @@ mod session;
 mod unwind;
 
 use dispatch::{Working, work};
-pub(crate) use finish::{finish_entry, finish_exit};
+pub(crate) use finish::{abort_entry, finish_entry, finish_exit};
 pub(crate) use hedge::{stage_two, stage_two_due};
 pub(crate) use session::Session;
 pub(crate) use unwind::{finish_unwind, unwind};
