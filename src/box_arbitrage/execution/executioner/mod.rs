@@ -13,6 +13,7 @@ use super::line::Ticketed;
 use super::orders::{Because, Command, Exposure, MarginHeld, Refused, Refutation};
 use super::records::{Mode, Record};
 use super::recovery::{HeldBox, Recovery};
+use super::rewind::RewindReason;
 pub(crate) use super::stats::{ExecutionReport, ExecutionStats};
 use super::throttle::OrderMeter;
 use super::venue::{Placer, Venue};
@@ -43,7 +44,7 @@ pub(crate) struct Executioner {
     trails: BTreeMap<String, Trail>,
     pending: BTreeMap<String, pending::Pending>,
     withdrawn: BTreeSet<String>,
-    rewinding: BTreeSet<String>,
+    rewinding: BTreeMap<String, RewindReason>,
     awaiting: BTreeSet<String>,
     rounds: BTreeMap<String, u32>,
     endings: BTreeMap<(String, usize), crate::box_arbitrage::execution::retry::Ending>,
@@ -109,7 +110,7 @@ impl Executioner {
             trails: BTreeMap::new(),
             pending: BTreeMap::new(),
             withdrawn: BTreeSet::new(),
-            rewinding: BTreeSet::new(),
+            rewinding: BTreeMap::new(),
             awaiting: BTreeSet::new(),
             rounds: BTreeMap::new(),
             endings: BTreeMap::new(),
@@ -221,7 +222,7 @@ impl Executioner {
             }
             Command::BrokerUpdate(update) => self.accept_update(&update).await,
             Command::Verify(intent) => self.verify(&intent).await,
-            Command::Rewind(intent) => self.rewind(&intent).await,
+            Command::Rewind(intent, reason) => self.rewind(&intent, reason).await,
             Command::Retry(order) => self.retry_legs(&order).await,
             Command::MarginRefused(_) | Command::QuoteRefused(_) => Ok(()),
         };

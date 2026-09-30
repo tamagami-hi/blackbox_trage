@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::records::MarginBasis;
+use super::rewind::RewindReason;
 use crate::box_arbitrage::margin::admission::Reservations;
 use crate::box_arbitrage::margin::table::BoxKey;
 use crate::box_arbitrage::strategy::box_math::{
@@ -277,7 +278,7 @@ pub(crate) enum Command {
     RequestExit(Arc<str>),
     BrokerUpdate(Box<OrderUpdate>),
     Verify(Arc<str>),
-    Rewind(Arc<str>),
+    Rewind(Arc<str>, RewindReason),
     Retry(Box<RetryOrder>),
     MarginRefused(Box<MarginRefusal>),
     QuoteRefused(Box<QuoteRefusal>),
@@ -293,7 +294,7 @@ impl Command {
             Self::RequestExit(_) => "exit request",
             Self::BrokerUpdate(_) => "broker update",
             Self::Verify(_) => "status read",
-            Self::Rewind(_) => "rewind",
+            Self::Rewind(..) => "rewind",
             Self::Retry(_) => "retry",
             Self::MarginRefused(_) => "exact margin refusal",
             Self::QuoteRefused(_) => "quote refusal",
@@ -307,7 +308,7 @@ impl Command {
             Self::Unwind(order) => &order.intent,
             Self::RequestUnwind(intent) | Self::RequestExit(intent) => intent,
             Self::BrokerUpdate(update) => &update.order_id,
-            Self::Verify(intent) | Self::Rewind(intent) => intent,
+            Self::Verify(intent) | Self::Rewind(intent, _) => intent,
             Self::Retry(order) => &order.intent,
             Self::MarginRefused(refusal) => &refusal.box_key,
             Self::QuoteRefused(refusal) => &refusal.box_key,

@@ -7,6 +7,7 @@ use crate::box_arbitrage::execution::orders::RetryOrder;
 use crate::box_arbitrage::execution::plan::priced_limit;
 use crate::box_arbitrage::execution::records::{BoxPhase, LegIntent};
 use crate::box_arbitrage::execution::retry::{Class, Ending, classify};
+use crate::box_arbitrage::execution::rewind::RewindReason;
 use crate::box_arbitrage::execution::venue::Placer;
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::common::money::Price;
@@ -48,7 +49,7 @@ impl Executioner {
         ) else {
             return false;
         };
-        if self.rewinding.contains(intent)
+        if self.rewinding.contains_key(intent)
             || self.rounds_of(intent) >= attempts
             || self.winding_down(&order.execution)
         {
@@ -167,12 +168,14 @@ impl Executioner {
         }
         if self.wound_down(intent) {
             self.stats.retries_wound_down += 1;
-            self.rewinding.insert(intent.to_owned());
+            self.rewinding
+                .insert(intent.to_owned(), RewindReason::Unfilled);
             self.awaiting.remove(intent);
             return self.settle(intent).await;
         }
         let Some(plan) = self.plan_of(order, round) else {
-            self.rewinding.insert(intent.to_owned());
+            self.rewinding
+                .insert(intent.to_owned(), RewindReason::Unfilled);
             self.awaiting.remove(intent);
             return self.settle(intent).await;
         };
@@ -182,7 +185,8 @@ impl Executioner {
             .filter(|leg| leg.quantity_units > 0)
             .count();
         if self.orders_spent(legs, self.mode_of(intent)) {
-            self.rewinding.insert(intent.to_owned());
+            self.rewinding
+                .insert(intent.to_owned(), RewindReason::Unfilled);
             self.awaiting.remove(intent);
             return self.settle(intent).await;
         }

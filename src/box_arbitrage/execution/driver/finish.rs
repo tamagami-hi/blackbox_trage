@@ -4,6 +4,7 @@ use super::super::book::Book;
 use super::super::journal::Journal;
 use super::super::orders::{EntryOrder, ExitOrder};
 use super::super::records::{Aborted, Established, Event, Settled};
+use super::super::rewind::UNFILLED;
 use super::{EntryOutcome, MISSED, charges_of, commit};
 use crate::box_arbitrage::strategy::box_math::{
     BOX_LEGS, expected_net_after_fill, net_debit, realised_net, signed_payoff,
@@ -27,14 +28,7 @@ pub(crate) async fn finish_entry(
         .all(|leg| leg.filled_units == leg.intent.quantity_units);
 
     if !complete {
-        return abort_entry(
-            journal,
-            book,
-            identifier,
-            &order.card,
-            "the book could not fill every leg at its limit".to_owned(),
-        )
-        .await;
+        return abort_entry(journal, book, identifier, &order.card, UNFILLED.to_owned()).await;
     }
 
     let filled = filled_debit(book, identifier)?;

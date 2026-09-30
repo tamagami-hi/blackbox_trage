@@ -82,7 +82,7 @@ pub(crate) async fn run(
         for settling in &outcome.settling {
             let command = match settling {
                 Settling::Verify(intent) => Command::Verify(Arc::clone(intent)),
-                Settling::Rewind(intent) => Command::Rewind(Arc::clone(intent)),
+                Settling::Rewind(intent, reason) => Command::Rewind(Arc::clone(intent), *reason),
                 Settling::Retry(order) => Command::Retry(order.clone()),
             };
             if !dispatch.send(command) {

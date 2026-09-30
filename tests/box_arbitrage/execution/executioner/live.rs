@@ -376,7 +376,10 @@ async fn a_rewind_cancels_what_works_and_leaves_what_filled_for_the_unwind() {
 
     bench
         .executioner
-        .accept(Command::Rewind(Arc::clone(&intent)))
+        .accept(Command::Rewind(
+            Arc::clone(&intent),
+            crate::box_arbitrage::execution::rewind::RewindReason::Unfilled,
+        ))
         .await;
 
     assert_eq!(

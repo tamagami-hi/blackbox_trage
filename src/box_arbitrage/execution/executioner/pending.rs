@@ -2,10 +2,12 @@ use anyhow::Result;
 
 use super::Executioner;
 use crate::box_arbitrage::execution::driver::{
-    EntryOutcome, finish_entry, finish_exit, finish_unwind, stage_two, stage_two_due, working,
+    EntryOutcome, abort_entry, entry_filled, finish_entry, finish_exit, finish_unwind, stage_two,
+    stage_two_due, working,
 };
 use crate::box_arbitrage::execution::orders::{EntryOrder, ExitOrder, Refutation, UnwindOrder};
 use crate::box_arbitrage::execution::records::BoxPhase;
+use crate::box_arbitrage::execution::rewind::RewindReason;
 use crate::box_arbitrage::execution::venue::Placer;
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::dhan::orders::desk::Withdrawal;
@@ -35,12 +37,13 @@ impl Executioner {
         if phase == BoxPhase::Entry {
             self.confirm_rejections(intent).await?;
         }
-        if phase == BoxPhase::Entry && (self.rewind_due(intent) || self.rewinding.contains(intent))
+        if phase == BoxPhase::Entry
+            && (self.rewind_due(intent) || self.rewinding.contains_key(intent))
         {
             self.withdraw(intent, phase).await?;
         }
         if phase == BoxPhase::Entry
-            && !self.rewinding.contains(intent)
+            && !self.rewinding.contains_key(intent)
             && stage_two_due(&self.book, intent)
         {
             let quotes = match self.pending.get(intent) {
@@ -69,13 +72,24 @@ impl Executioner {
         let Some(pending) = self.pending.remove(intent) else {
             return Ok(());
         };
-        self.rewinding.remove(intent);
+        let rewound = self.rewinding.remove(intent);
         self.awaiting.remove(intent);
         self.rounds.remove(intent);
         match pending {
             Pending::Entry(order) => {
-                let outcome =
-                    finish_entry(&mut self.journal, &mut self.book, intent, &order).await?;
+                let outcome = match rewound {
+                    Some(reason) if !entry_filled(&self.book, intent) => {
+                        abort_entry(
+                            &mut self.journal,
+                            &mut self.book,
+                            intent,
+                            &order.card,
+                            reason.detail(),
+                        )
+                        .await?
+                    }
+                    _ => finish_entry(&mut self.journal, &mut self.book, intent, &order).await?,
+                };
                 self.entered(intent, &order, outcome);
             }
             Pending::Exit(order) => {
@@ -158,12 +172,16 @@ impl Executioner {
         self.settle(intent).await
     }
 
-    pub(super) async fn rewind(&mut self, intent: &str) -> Result<()> {
+    pub(super) async fn rewind(&mut self, intent: &str, reason: RewindReason) -> Result<()> {
         let Some(phase) = self.pending.get(intent).map(Pending::phase) else {
             return Ok(());
         };
-        if phase == BoxPhase::Entry && self.rewinding.insert(intent.to_owned()) {
+        if phase == BoxPhase::Entry && !self.rewinding.contains_key(intent) {
+            self.rewinding.insert(intent.to_owned(), reason);
             self.stats.rewinds += 1;
+            if reason.fail_safe() {
+                self.stats.rewinds_fail_safe += 1;
+            }
         }
         self.settle(intent).await
     }

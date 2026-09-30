@@ -46,6 +46,7 @@ pub(crate) struct ExecutionStats {
     pub(crate) broker_conflicts: u64,
     pub(crate) status_reads: u64,
     pub(crate) rewinds: u64,
+    pub(crate) rewinds_fail_safe: u64,
     pub(crate) retries: u64,
     pub(crate) retries_stale: u64,
     pub(crate) retries_wound_down: u64,

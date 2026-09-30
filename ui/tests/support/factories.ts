@@ -614,6 +614,7 @@ export function executionView(overrides: Partial<ExecutionView> = {}): Execution
     broker_conflicts: 0,
     status_reads: 0,
     rewinds: 0,
+    rewinds_fail_safe: 0,
     retries: 0,
     retries_stale: 0,
     retries_wound_down: 0,

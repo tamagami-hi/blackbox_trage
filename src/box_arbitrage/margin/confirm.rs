@@ -5,6 +5,7 @@ use crate::box_arbitrage::execution::orders::{
     Refused, Refutation, RetryLeg, RetryOrder, UnwindLeg, UnwindOrder,
 };
 use crate::box_arbitrage::execution::plan::priced_limit;
+use crate::box_arbitrage::execution::rewind::RewindReason;
 use crate::box_arbitrage::execution::share::holds;
 use crate::box_arbitrage::strategy::box_math::{
     BOX_LEGS, Forced, LegQuote, evaluate_exit, expected_net, net_debit, plan_exit, signed_payoff,
@@ -300,7 +301,7 @@ fn summary_of(
 }
 
 pub(crate) fn confirm_retry(order: RetryOrder, quoted: &[Depth; BOX_LEGS]) -> Command {
-    let rewind = Command::Rewind(Arc::clone(&order.intent));
+    let rewind = Command::Rewind(Arc::clone(&order.intent), RewindReason::Unfilled);
     let held = &order.check.held;
     let mut legs = order.legs;
     let mut walked: [Option<Money>; BOX_LEGS] = [None; BOX_LEGS];

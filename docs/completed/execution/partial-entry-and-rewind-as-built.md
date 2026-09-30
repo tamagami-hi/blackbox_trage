@@ -21,6 +21,10 @@ three things around them moved:
   hold only long options, or a vertical spread and a long option.
 - **A drain or the close-by rewinds (ENT-6 decision 7, `db3aaee`):** §6 item 6 no longer holds.
 - **A restart rewinds an entry it cannot finish (ENT-9, `11b0f8f`):** §6 item 7.
+- **The loss fail-safe (ENT-6 decisions 2, 3, 5, 6; handoff §6bc):** §6 item 1 no longer holds.
+  On every watcher pass, before any other rule, an unfinished entry whose filled legs would lose
+  more than its expected net if unwound at the feed's touch now is rewound at once, journalled
+  "fail-safe" with the loss, and counted in `rewinds_fail_safe`.
 
 ## 1. Words
 
@@ -33,12 +37,14 @@ three things around them moved:
 - **Completion net** (`share.rs`, `live_net` and `retry_net`): the expected net recomputed as
   if the unfilled units were completed now at current prices, with the filled units at their
   real fill prices. It answers "does finishing the box still pay?". It is **not** the loss the
-  filled legs would realise if the box were rewound now; nothing computes that today.
+  filled legs would realise if the box were rewound now; since step 3's F1 that is `rewind_loss`
+  in the same file, the measure the fail-safe trips on.
 
 ## 2. Who decides what
 
 | decision | where | rule |
 | --- | --- | --- |
+| The loss fail-safe (step 3, F1) | `watcher/pending.rs` `assess`, `execution/share.rs` `rewind_loss` | first, on every watcher pass while the entry is unfinished: the filled units reversed at the feed's touch, less their cost, plus the entry charges and the unwind's charges, more than 1× the expected net → Rewind, journalled "fail-safe" with the loss, sent once |
 | A leg's ending is classed | `execution/retry.rs:86` `classify` | Retry, Rewind or ReadFirst (§3) |
 | Rewind at once on a refusal | `executioner/retry.rs:28` `rewind_due` | any ended, unfilled leg classed Rewind; since `db3aaee`, any ended unfilled leg at all while the engine drains or past the entry's close-by |
 | Unexplained rejection | `executioner/retry.rs:64` `confirm_rejections` | live only: read the order back from Dhan; still unexplained → Rewind |
@@ -118,9 +124,11 @@ leg with no live book, the day's order budget, or a completion net below the ret
 
 ## 6. What it does not do
 
-1. **No loss check on the filled legs.** Both shares judge the completion net. A legged box whose
-   filled legs move against it is rewound only when finishing it stops paying, not when
-   reversing it starts to cost more than it could earn.
+1. ~~No loss check on the filled legs.~~ **Since F1 of step 3 (handoff §6bc) the fail-safe checks
+   it:** on every pass, whether a leg works, the box awaits a retry or its retry is on its way, the
+   filled units reversed at the feed's touch, less their cost, plus the charges both ways, more
+   than 1× the expected net rewinds at once (`watcher/pending.rs` `assess`, paper and live). A
+   filled leg with no live book leaves the loss unknown, and nothing trips on it.
 2. **Retries stop at `retry_attempts`** (0 to 10) even while the box still pays, and continue only
    while the completion net holds the retry share of the original expected net, not the entry
    gate.

@@ -44,6 +44,7 @@ fn waiting() -> UnconfirmedBox {
             Money::from_rupees(10_300),
         ],
         expected_net: Money::from_rupees(1_000),
+        card: crate::common::fees::DHAN_NSE_OPTIONS,
         rewinding: false,
         awaiting_retry: false,
         retries: 0,
@@ -100,7 +101,10 @@ fn the_box_is_rewound_once_when_the_net_falls_to_the_rewind_share() {
     let intent: Arc<str> = Arc::from("2026-09-23-000001");
     assert_eq!(
         unconfirmed.assess(&book(360), &[waiting()], SHARES),
-        vec![Settling::Rewind(Arc::clone(&intent))],
+        vec![Settling::Rewind(
+            Arc::clone(&intent),
+            RewindReason::Unfilled
+        )],
         "₹100 left is 10%"
     );
     assert!(
@@ -206,7 +210,10 @@ fn a_short_box_that_no_longer_holds_the_retry_share_is_rewound() {
     let mut unconfirmed = Unconfirmed::default();
     assert_eq!(
         unconfirmed.assess(&deep_book(97), &[short_of_seventy()], SHARES),
-        vec![Settling::Rewind(Arc::from("2026-09-23-000001"))],
+        vec![Settling::Rewind(
+            Arc::from("2026-09-23-000001"),
+            RewindReason::Unfilled
+        )],
         "70 sold ₹2 lower costs ₹140, leaving ₹860, under 90% of ₹1,000"
     );
 }
@@ -218,6 +225,142 @@ fn a_short_box_whose_leg_cannot_be_priced_is_rewound_rather_than_retried_blind()
     elsewhere.security_ids = [70, 71, 72, 73];
     assert_eq!(
         unconfirmed.assess(&deep_book(99), &[elsewhere], SHARES),
-        vec![Settling::Rewind(Arc::from("2026-09-23-000001"))]
+        vec![Settling::Rewind(
+            Arc::from("2026-09-23-000001"),
+            RewindReason::Unfilled
+        )]
     );
+}
+
+const NOTHING: crate::common::money::Rate = crate::common::money::Rate::new(0, 1);
+
+fn free() -> crate::common::fees::RateCard {
+    crate::common::fees::RateCard {
+        brokerage_per_order: Money::ZERO,
+        sell_securities_transaction_tax: NOTHING,
+        exchange_transaction: NOTHING,
+        investor_protection_fund: NOTHING,
+        securities_board: NOTHING,
+        buy_stamp_duty: NOTHING,
+        goods_and_services_tax: NOTHING,
+        ..crate::common::fees::DHAN_NSE_OPTIONS
+    }
+}
+
+fn falling(lower_call_bid: i64) -> EvaluationSnapshot {
+    snapshot_with(2, 100, &|at| {
+        if at == 0 {
+            Ladder {
+                call_bid: lower_call_bid,
+                call_ask: lower_call_bid + 1,
+                put_bid: 103,
+                put_ask: 104,
+            }
+        } else {
+            Ladder {
+                call_bid: 99,
+                call_ask: 100,
+                put_bid: 330,
+                put_ask: 331,
+            }
+        }
+    })
+}
+
+fn bought_the_lower_call() -> UnconfirmedBox {
+    let mut held = UnconfirmedBox {
+        card: free(),
+        ..waiting()
+    };
+    held.filled_units[0] = 100;
+    held.turnover[0] = Money::from_rupees(35_100);
+    held
+}
+
+fn fail_safe(loss_rupees: i64) -> Settling {
+    Settling::Rewind(
+        Arc::from("2026-09-23-000001"),
+        RewindReason::FailSafe {
+            loss: Money::from_rupees(loss_rupees),
+            expected_net: Money::from_rupees(1_000),
+        },
+    )
+}
+
+#[test]
+fn the_fail_safe_rewinds_once_unwinding_the_filled_legs_would_lose_more_than_the_expected_net() {
+    let mut unconfirmed = Unconfirmed::default();
+    let working = bought_the_lower_call();
+    assert!(
+        unconfirmed
+            .assess(&falling(341), std::slice::from_ref(&working), SHARES)
+            .is_empty(),
+        "bought at 351 and sold back at 341 loses ₹1,000, the expected net itself, which is not more"
+    );
+    assert_eq!(
+        unconfirmed.assess(&falling(340), std::slice::from_ref(&working), SHARES),
+        vec![fail_safe(1_100)],
+        "₹1,100 is more than the ₹1,000 the box was expected to net"
+    );
+    assert!(
+        unconfirmed
+            .assess(&falling(300), std::slice::from_ref(&working), SHARES)
+            .is_empty(),
+        "the rewind is asked for once"
+    );
+}
+
+#[test]
+fn the_fail_safe_keeps_watching_a_box_whose_retry_is_already_asked_for() {
+    let mut unconfirmed = Unconfirmed::default();
+    let awaiting = UnconfirmedBox {
+        awaiting_retry: true,
+        ..bought_the_lower_call()
+    };
+    let first = unconfirmed.assess(&falling(345), std::slice::from_ref(&awaiting), SHARES);
+    assert!(
+        matches!(first.as_slice(), [Settling::Retry(order)] if order.attempt == 1),
+        "a ₹600 loss is inside the limit, so the missing legs are retried: {first:?}"
+    );
+    assert_eq!(
+        unconfirmed.assess(&falling(340), std::slice::from_ref(&awaiting), SHARES),
+        vec![fail_safe(1_100)],
+        "the retry is on its way, and the fail-safe still trips on the next pass"
+    );
+}
+
+#[test]
+fn a_filled_leg_whose_book_is_not_live_leaves_the_fail_safe_unpriced() {
+    let mut unconfirmed = Unconfirmed::default();
+    let mut stale = falling(300);
+    stale.contracts[0].book_live = false;
+    assert!(
+        unconfirmed
+            .assess(&stale, &[bought_the_lower_call()], SHARES)
+            .is_empty(),
+        "a ₹5,100 fall on a book that is not live is not read as a loss"
+    );
+}
+
+#[test]
+fn the_charges_paid_and_the_unwinds_charges_count_toward_the_limit() {
+    let priced = UnconfirmedBox {
+        card: crate::common::fees::DHAN_NSE_OPTIONS,
+        ..bought_the_lower_call()
+    };
+    let mut free_of_charges = Unconfirmed::default();
+    assert!(
+        free_of_charges
+            .assess(&falling(342), &[bought_the_lower_call()], SHARES)
+            .is_empty(),
+        "₹900 lost on the price alone is inside the limit"
+    );
+    let mut charged = Unconfirmed::default();
+    let decided = charged.assess(&falling(342), &[priced], SHARES);
+    let [Settling::Rewind(_, RewindReason::FailSafe { loss, expected_net })] = decided.as_slice()
+    else {
+        panic!("the ₹900 and the charges both ways pass ₹1,000: {decided:?}");
+    };
+    assert!(*loss > *expected_net);
+    assert!(*loss > Money::from_rupees(900));
 }

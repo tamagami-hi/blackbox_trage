@@ -211,7 +211,14 @@ function BrokerUpdates({ view }: { view: ExecutionView }) {
           ],
           ["conflicting, read back before use", String(view.broker_conflicts)],
           ["status reads at the poll share", String(view.status_reads)],
-          ["rewinds at the rewind share", String(view.rewinds)],
+          [
+            "rewinds the watcher, Dhan's quote or a restart ordered",
+            String(view.rewinds),
+          ],
+          [
+            "of them, by the loss fail-safe",
+            String(view.rewinds_fail_safe),
+          ],
           ["failed legs placed again", String(view.retries)],
           ["retries for an attempt already past", String(view.retries_stale)],
           [

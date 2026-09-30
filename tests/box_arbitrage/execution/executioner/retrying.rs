@@ -58,6 +58,7 @@ fn unchecked(intent: &Arc<str>) -> RetryCheck {
             turnover: [Money::ZERO; BOX_LEGS],
             reference_turnover: [Money::ZERO; BOX_LEGS],
             expected_net: Money::ZERO,
+            card: crate::common::fees::DHAN_NSE_OPTIONS,
             rewinding: false,
             awaiting_retry: true,
             retries: 0,
@@ -196,7 +197,10 @@ async fn a_rewind_instead_of_a_retry_aborts_the_box() {
 
     bench
         .executioner
-        .accept(Command::Rewind(Arc::clone(&intent)))
+        .accept(Command::Rewind(
+            Arc::clone(&intent),
+            crate::box_arbitrage::execution::rewind::RewindReason::Unfilled,
+        ))
         .await;
 
     let stats = bench.executioner.report().stats;

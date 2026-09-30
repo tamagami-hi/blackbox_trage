@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::common::depth::Side;
+use crate::common::fees::{LegCharges, RateCard};
 use crate::common::money::{Money, Price, Quantity};
 
 pub(crate) const PERCENT: i128 = 100;
@@ -16,6 +17,7 @@ pub(crate) struct UnconfirmedBox {
     pub(crate) turnover: [Money; BOX_LEGS],
     pub(crate) reference_turnover: [Money; BOX_LEGS],
     pub(crate) expected_net: Money,
+    pub(crate) card: RateCard,
     pub(crate) rewinding: bool,
     pub(crate) awaiting_retry: bool,
     pub(crate) retries: u32,
@@ -44,6 +46,24 @@ impl UnconfirmedBox {
             }
         });
         self.net_with(rest)
+    }
+
+    pub(crate) fn rewind_loss(&self, exits: [Option<i64>; BOX_LEGS]) -> Option<Money> {
+        (0..BOX_LEGS).try_fold(Money::ZERO, |loss, at| {
+            let Some(filled) = Quantity::from_units(self.filled_units[at]) else {
+                return Some(loss);
+            };
+            let side = self.sides[at];
+            let paid = self.turnover[at];
+            let reversed = Money::of(Price::from_units(exits[at]?)?, filled)?;
+            let moved = match side {
+                Side::Buy => paid.sub(reversed)?,
+                Side::Sell => reversed.sub(paid)?,
+            };
+            let entered = LegCharges::of(&self.card, side, paid)?.total;
+            let unwound = LegCharges::of(&self.card, side.reversed(), reversed)?.total;
+            loss.add(moved)?.add(entered)?.add(unwound)
+        })
     }
 
     fn net_with(&self, rest: [Option<Money>; BOX_LEGS]) -> Option<Money> {

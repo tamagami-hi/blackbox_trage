@@ -6,6 +6,7 @@ use super::confirm::{confirm_entry, confirm_retry, confirm_unwind, refused_exit,
 use super::exact::{Books, Exact, Measure, Note, Quote, Quoted, settle, unquoted_note};
 use crate::box_arbitrage::execution::line::Ticketed;
 use crate::box_arbitrage::execution::orders::{Command, EntryOrder};
+use crate::box_arbitrage::execution::rewind::RewindReason;
 use crate::box_arbitrage::strategy::box_math::{BOX_LEGS, Forced};
 use crate::dhan::quotes::{MAX_BOXES_PER_QUOTE, MAX_CONTRACTS_PER_QUOTE};
 use crate::market_data::spots::{Carrier, SpotDesk};
@@ -148,7 +149,7 @@ fn confirm_one(queued: Command, books: &Books, report: &impl Fn(Note)) -> Staged
         Command::Retry(order) => match quoted {
             Quoted::Depths(read) => {
                 let decided = confirm_retry(*order, &read);
-                if let Command::Rewind(intent) = &decided {
+                if let Command::Rewind(intent, _) = &decided {
                     report(Note::Execution(format!(
                         "{intent} rewinds instead of retrying: at Dhan's quote the retry no \
                          longer holds its share of the expected net"
@@ -164,7 +165,10 @@ fn confirm_one(queued: Command, books: &Books, report: &impl Fn(Note)) -> Staged
                     "{} rewinds instead of retrying: Dhan's quote could not be read",
                     order.intent
                 )));
-                Staged::Ready(Command::Rewind(std::sync::Arc::clone(&order.intent)))
+                Staged::Ready(Command::Rewind(
+                    std::sync::Arc::clone(&order.intent),
+                    RewindReason::Unfilled,
+                ))
             }
         },
         Command::Unwind(order) => match quoted {

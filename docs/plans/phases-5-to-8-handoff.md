@@ -1027,6 +1027,60 @@ count restored, one failed cycle read `left: 1 right: 0` disconnects.
   operator, two tests failing. 1,157 Rust tests, 258 console, 6 sidecar, e2e 23 of 23 at `11b0f8f`;
   fmt and clippy clean.
 
+## 6bc. The partial-entry loss fail-safe, built, 2026-09-30
+
+**Built by the build agent,** F1 of the step-3 split; ENT-6 decisions 2, 3, 5 and 6.
+
+- **The measure** (`execution/share.rs` `rewind_loss`): what rewinding now would lose on what has
+  filled. Each filled leg's filled units are reversed at the feed's touch (a filled buy sold at the
+  bid, a filled sell bought back at the ask), less what they cost, plus the entry charges they paid
+  and the reversing orders' charges, both priced on the entry's own rate card, which
+  `UnconfirmedBox` now carries. A partly filled leg counts only its filled units.
+- **The trip** (`watcher/pending.rs` `assess`): the first check on every watcher pass for every
+  unfinished entry, whether its legs are working (live, DAY or IOC), it awaits a retry, or its retry
+  is on its way; paper and live alike. A loss **more than** 1× the box's expected net at the signal
+  sends one `Settling::Rewind` with `RewindReason::FailSafe { loss, expected_net }`; a loss equal to
+  it does not. The 1× is the operator's (decision 3), so there is no profile setting. A filled leg
+  whose book is not live, or has no touch on its exit side, leaves the loss unknown, and nothing
+  trips on it.
+- **The reason's path:** `Command::Rewind` carries a `RewindReason` (`execution/rewind.rs`)
+  through the pre-trade stage, which passes rewinds straight on. The executioner's `rewinding` set
+  is now a map from the box to its reason, and when the rewound entry ends short, `settle` journals
+  the reason's detail through `abort_entry`: "fail-safe: unwinding the filled legs at the feed's
+  touch would lose …, more than its expected net of …". It reaches the box's detail on Trade
+  Telemetry, the history and the Telegram notice. A rewound entry every leg of which filled is
+  still established or missed as before. Every other rewind carries `Unfilled`, journalled with the
+  old text, until F2 names them.
+- **The counter:** `rewinds_fail_safe`, on Trade Controls' broker-updates panel as "of them, by the
+  loss fail-safe". That panel's "rewinds at the rewind share" was wrong: `rewinds` counts every
+  rewind the watcher, the pre-trade stage or, since ENT-9, a restart orders; it now says so.
+- **Verified.** 1,183 Rust tests (1,170 at `a37bf61`), 258 console, 6 sidecar, e2e 23 of 23; fmt
+  and clippy clean. On the walkthrough box (expected net ₹1,190.21), the paper partial of
+  `thin_order` (100, 30, 100 and 100 filled) would lose ₹831.67 at the entry book, so it retries;
+  with the lower call's bid at 330 it would lose ₹2,728.87, and it is rewound at once, journalled
+  with both figures, the missing leg never placed again. Live, with the lower call bought and the
+  other buy working on DAY validity, a bid of 300 (₹5,220.62) rewinds it and cancels the open buy.
+  Guards watched failing: the unwind charged on the leg's own side, `left: Some(Money(20000000))
+  right: Some(Money(25200000))`; the entry charges left out, five tests (`left: …14000000 right:
+  …16000000`); the move's sign reversed, five tests; tripping at the limit itself, the "not more"
+  case; the check skipped while a retry is asked for, `left: [] right: [Rewind(…, FailSafe { loss:
+  Money(110000000), expected_net: Money(100000000) })]`; the trip removed, four tests; the reason
+  not journalled, "the book could not fill every leg at its limit"; the counter left out, `left: 0
+  right: 1`.
+
+**What it does not do, and what only a live session shows.**
+- **The spread is inside the limit.** The loss at the touch includes the spread the fills just paid
+  and the charges both ways: ₹831.67 of the ₹1,190.21 before any move, on the walkthrough box. A
+  box whose quantity times one tick nears its expected net trips on its first pass (plan §9.2's
+  YESBANK 22/23: one ₹0.05 tick on 31,100 units is ₹1,555 against ₹1,139.53). Built as decided;
+  plan §0a row 82 asks.
+- **The touch, not the depth.** The loss prices the filled units at the touch; the unwind that
+  follows walks Dhan's quote for the whole quantity, so it can cost more than the loss said.
+- **Its Rewind waits in the command line** behind a batch's quote and margin calls, as every rewind
+  does (row 78).
+- Whether it trips on real partial fills, and how often, only a paper and then a live session can
+  show.
+
 ## 6be. Telegram messages redecorated, built, 2026-09-30
 
 **Built by the planning agent at the operator's request** ("they deliver proper intent and info but

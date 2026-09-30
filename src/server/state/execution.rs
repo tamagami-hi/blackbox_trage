@@ -113,6 +113,7 @@ pub(crate) struct ExecutionView {
     pub(crate) broker_conflicts: u64,
     pub(crate) status_reads: u64,
     pub(crate) rewinds: u64,
+    pub(crate) rewinds_fail_safe: u64,
     pub(crate) retries: u64,
     pub(crate) retries_stale: u64,
     pub(crate) retries_wound_down: u64,
@@ -321,6 +322,7 @@ impl EngineState {
             view.broker_conflicts = stats.broker_conflicts;
             view.status_reads = stats.status_reads;
             view.rewinds = stats.rewinds;
+            view.rewinds_fail_safe = stats.rewinds_fail_safe;
             view.retries = stats.retries;
             view.retries_stale = stats.retries_stale;
             view.retries_wound_down = stats.retries_wound_down;

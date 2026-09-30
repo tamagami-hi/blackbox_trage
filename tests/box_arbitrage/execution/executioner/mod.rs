@@ -781,6 +781,7 @@ async fn an_unwind_dispatches_only_the_legs_it_offsets() {
     drop(bench.scratch);
 }
 
+mod fail_safe;
 mod flight;
 mod hedge;
 mod live;

@@ -4,7 +4,7 @@ use super::Executioner;
 use super::pending::Pending;
 use crate::box_arbitrage::execution::boxes::{BoxRecord, BoxState};
 use crate::box_arbitrage::execution::legs::LegRecord;
-use crate::box_arbitrage::execution::orders::{Exposure, HeldPosition, ResidualBox};
+use crate::box_arbitrage::execution::orders::{EntryOrder, Exposure, HeldPosition, ResidualBox};
 use crate::box_arbitrage::execution::records::Mode;
 use crate::box_arbitrage::execution::share::UnconfirmedBox;
 use crate::common::money::Money;
@@ -13,16 +13,18 @@ impl Executioner {
     fn unconfirmed(&self) -> Vec<UnconfirmedBox> {
         self.pending
             .iter()
-            .filter(|(_, pending)| matches!(pending, Pending::Entry(_)))
-            .filter_map(|(intent, _)| self.book.get(intent))
-            .filter(|held| {
+            .filter_map(|(intent, pending)| match pending {
+                Pending::Entry(order) => Some((self.book.get(intent)?, order)),
+                Pending::Exit(_) | Pending::Unwind(_) => None,
+            })
+            .filter(|(held, _)| {
                 held.legs.iter().any(LegRecord::working) || self.awaiting.contains(held.intent())
             })
-            .map(|held| UnconfirmedBox {
-                rewinding: self.rewinding.contains(held.intent()),
+            .map(|(held, order)| UnconfirmedBox {
+                rewinding: self.rewinding.contains_key(held.intent()),
                 awaiting_retry: self.awaiting.contains(held.intent()),
                 retries: self.rounds_of(held.intent()),
-                ..unconfirmed_of(held)
+                ..unconfirmed_of(held, order)
             })
             .collect()
     }
@@ -127,7 +129,7 @@ fn residual_of(held: &BoxRecord, requested: bool) -> ResidualBox {
     }
 }
 
-fn unconfirmed_of(held: &BoxRecord) -> UnconfirmedBox {
+fn unconfirmed_of(held: &BoxRecord, order: &EntryOrder) -> UnconfirmedBox {
     UnconfirmedBox {
         intent: Arc::from(held.intent()),
         security_ids: std::array::from_fn(|at| held.legs[at].intent.security_id),
@@ -139,6 +141,7 @@ fn unconfirmed_of(held: &BoxRecord) -> UnconfirmedBox {
             Money::from_units(held.legs[at].intent.reference_turnover_units)
         }),
         expected_net: Money::from_units(held.entry.expected_net_units),
+        card: order.card,
         rewinding: false,
         awaiting_retry: false,
         retries: 0,

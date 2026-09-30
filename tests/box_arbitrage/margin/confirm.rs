@@ -139,6 +139,7 @@ fn waiting_on_upper_call(placed: &EntryOrder) -> UnconfirmedBox {
         }),
         reference_turnover: legs.map(|leg| leg.reference_turnover),
         expected_net: placed.proposal.expected_net,
+        card: placed.card,
         rewinding: false,
         awaiting_retry: true,
         retries: 0,
@@ -182,7 +183,7 @@ fn a_retry_rewinds_when_dhans_book_no_longer_holds_the_share() {
     let placed = feed_order();
     let decided = confirm_retry(retry_on(&placed), &dead_upper_strike());
     assert!(
-        matches!(decided, Command::Rewind(_)),
+        matches!(decided, Command::Rewind(..)),
         "retrying at the stale 100 is what sent ADANIENT's 19.70 five times"
     );
 }

@@ -77,14 +77,17 @@ pub(crate) async fn enter(
         stage_two(journal, book, session, &identifier, &quotes).await?;
     }
 
-    let filled = book
-        .get(&identifier)
-        .is_some_and(|held| held.legs.iter().all(super::legs::LegRecord::is_filled));
+    let filled = entry_filled(book, &identifier);
     if !filled {
         return Ok((identifier, None));
     }
     let outcome = finish_entry(journal, book, &identifier, order).await?;
     Ok((identifier, Some(outcome)))
+}
+
+pub(crate) fn entry_filled(book: &Book, identifier: &str) -> bool {
+    book.get(identifier)
+        .is_some_and(|held| held.legs.iter().all(super::legs::LegRecord::is_filled))
 }
 
 #[derive(Clone, Debug)]

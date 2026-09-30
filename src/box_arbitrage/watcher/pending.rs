@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use super::monitor::locate;
 use crate::box_arbitrage::execution::orders::{RetryCheck, RetryLeg, RetryOrder};
+use crate::box_arbitrage::execution::rewind::RewindReason;
 use crate::box_arbitrage::execution::share::{UnconfirmedBox, at_or_below, holds};
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::common::depth::{Side, walk};
@@ -12,7 +13,7 @@ use crate::market_data::snapshot::EvaluationSnapshot;
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Settling {
     Verify(Arc<str>),
-    Rewind(Arc<str>),
+    Rewind(Arc<str>, RewindReason),
     Retry(Box<RetryOrder>),
 }
 
@@ -46,6 +47,20 @@ impl Unconfirmed {
             if held.rewinding || self.rewound.contains(&held.intent) {
                 continue;
             }
+            let legs = locate(snapshot, held.security_ids);
+            if let Some(loss) = legs.and_then(|legs| held.rewind_loss(exits(snapshot, legs, held)))
+                && loss > held.expected_net
+            {
+                self.rewound.insert(Arc::clone(&held.intent));
+                settling.push(Settling::Rewind(
+                    Arc::clone(&held.intent),
+                    RewindReason::FailSafe {
+                        loss,
+                        expected_net: held.expected_net,
+                    },
+                ));
+                continue;
+            }
             if held.awaiting_retry {
                 if self
                     .retried
@@ -55,14 +70,17 @@ impl Unconfirmed {
                 }
                 continue;
             }
-            let Some(net) = locate(snapshot, held.security_ids)
-                .and_then(|legs| held.live_net(touches(snapshot, legs, held.sides)))
+            let Some(net) =
+                legs.and_then(|legs| held.live_net(touches(snapshot, legs, held.sides)))
             else {
                 continue;
             };
             if at_or_below(net, held.expected_net, shares.rewind_percent) == Some(true) {
                 self.rewound.insert(Arc::clone(&held.intent));
-                settling.push(Settling::Rewind(Arc::clone(&held.intent)));
+                settling.push(Settling::Rewind(
+                    Arc::clone(&held.intent),
+                    RewindReason::Unfilled,
+                ));
                 continue;
             }
             match at_or_below(net, held.expected_net, shares.poll_percent) {
@@ -83,7 +101,7 @@ impl Unconfirmed {
     pub(crate) fn unsent(&mut self, settling: &Settling) {
         match settling {
             Settling::Verify(intent) => self.below_poll.remove(intent),
-            Settling::Rewind(intent) => self.rewound.remove(intent),
+            Settling::Rewind(intent, _) => self.rewound.remove(intent),
             Settling::Retry(order) => self
                 .retried
                 .remove(&(Arc::clone(&order.intent), order.attempt.saturating_sub(1))),
@@ -96,7 +114,7 @@ fn retry_or_rewind(
     held: &UnconfirmedBox,
     retry_percent: u32,
 ) -> Settling {
-    let rewind = Settling::Rewind(Arc::clone(&held.intent));
+    let rewind = Settling::Rewind(Arc::clone(&held.intent), RewindReason::Unfilled);
     let Some(legs) = locate(snapshot, held.security_ids) else {
         return rewind;
     };
@@ -159,6 +177,14 @@ fn touches(
             Side::Sell => touch.bid.price_units,
         }
     })
+}
+
+fn exits(
+    snapshot: &EvaluationSnapshot,
+    legs: [usize; BOX_LEGS],
+    held: &UnconfirmedBox,
+) -> [Option<i64>; BOX_LEGS] {
+    touches(snapshot, legs, held.sides.map(Side::reversed))
 }
 
 #[cfg(test)]

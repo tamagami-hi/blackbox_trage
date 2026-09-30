@@ -72,6 +72,7 @@ export interface ExecutionView {
   broker_conflicts: number;
   status_reads: number;
   rewinds: number;
+  rewinds_fail_safe: number;
   retries: number;
   retries_stale: number;
   retries_wound_down: number;

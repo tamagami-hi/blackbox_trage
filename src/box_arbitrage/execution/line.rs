@@ -41,7 +41,7 @@ impl Flight {
             | Command::RequestExit(_)
             | Command::BrokerUpdate(_)
             | Command::Verify(_)
-            | Command::Rewind(_)
+            | Command::Rewind(..)
             | Command::Retry(_)
             | Command::MarginRefused(_)
             | Command::QuoteRefused(_) => Self::Untracked,

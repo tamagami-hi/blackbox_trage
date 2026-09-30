@@ -15,7 +15,9 @@ src/
                   the 20-level book, watchlist.rs the boxes the depth feed should carry,
                   duplication.rs how many boxes an underlying may hold and which strike pairs
                   are taken
-    execution/    the order side: the durable journal, its reducer, paper fills, the Executioner, day carry
+    execution/    the order side: the durable journal, its reducer, paper fills, the Executioner, day carry;
+                  share.rs an unfinished entry's completion net and the fail-safe's rewind loss,
+                  rewind.rs why a partial entry is rewound, the reason its Aborted record names
     margin/       budget, admission, Margin Sense, the exact stage with margin/batch.rs quoting
                   every waiting command in one call, the fund-limit rebase
     universe/     which securities box arbitrage watches: the catalog of underlyings and front
