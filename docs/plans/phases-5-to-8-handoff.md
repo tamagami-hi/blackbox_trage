@@ -452,6 +452,29 @@ to `docs/completed/execution/`.
   feed entry first), every entry marked, validation, the saved default, the console lock. 1,283
   Rust tests, 305 console, 6 sidecar, e2e 23 of 23.
 
+## 6bs. The exact margin alongside the quote, and the estimate beside it (MRG-9, MRG-10), built, 2026-10-01
+
+**Built by the planning agent** (`5101c03`). With it step 6 is built.
+
+- **MRG-9** (`margin/measure.rs`, `batch.rs` `priced`): each entry's exact margin call starts with
+  its batch's quote call (`tokio::join!` of the quote and `measured_early`), at the feed's limits;
+  the two sit in different Dhan categories. The figure stands when the quote confirms the box and
+  no buy leg's quoted limit came back dearer (`raised`); otherwise the entry is measured again at
+  the quoted limits, since with the pad at 100 nothing absorbs the difference. A refused entry's
+  figure is discarded. The quote-free entries of PRE-6 are measured as before.
+- **MRG-10:** every exact figure carries Margin Sense's current estimate for the same box and
+  quantity and when it was measured (`MarginHold.estimate`, read from the margin table through the
+  stage's `estimates`), journalled as `EntryIntent.margin_estimate`, noted in the activity log with
+  the gap, and counted (`Wire.margin_gaps`) on Trade Controls under the margin pad as a median and
+  90th percentile (`execution.margin_gap`).
+- **A test rewritten:** "nothing is measured when the quote never came" encoded the old order; it
+  now expects the one discarded call.
+- **Verified.** 6 guards watched failing: any leg counting as raising the premium, never
+  re-measured, no call alongside the quote, no estimate, the gap never counted, the estimate not
+  journalled. 1,286 Rust tests, 306 console, 6 sidecar, e2e 23 of 23.
+- **Only a live session can say** how often Dhan's buy limits come back dearer than the feed's, and
+  how far the estimate sits from the exact figure now.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

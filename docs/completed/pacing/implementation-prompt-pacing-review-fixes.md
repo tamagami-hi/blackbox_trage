@@ -118,7 +118,7 @@ broker updates around the stage is row 44, still open. Say so in the commit body
 - On 2026-09-28 that estimate ran 20% to 88% under the exact figure, and the active profile's pad is
   100, which is no allowance. The operator kept the per-entry exact check because the estimate
   cannot be trusted (row 47, and
-  [margin-checks-and-selector-interval-plan.md](../../plans/next/margin-checks-and-selector-interval-plan.md) §3).
+  [margin-checks-and-selector-interval-plan.md](../margin/margin-checks-and-selector-interval-plan.md) §3).
 - An entry sent on the estimate is the case the check exists to stop. In live, the buys can fill
   and the sells be refused for margin.
 

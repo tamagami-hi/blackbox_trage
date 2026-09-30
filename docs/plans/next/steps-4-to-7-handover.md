@@ -103,7 +103,7 @@ the operator's answers in its §8 and row 52 (`exit_depth_cover` 2).
 
 ### Step 6: Margin Sense's share, F, the gap record, the selector's minimum (MRG-8 to MRG-10, UNI-4)
 
-Plan: `docs/plans/next/margin-checks-and-selector-interval-plan.md` §4, §5, §6, with the answers
+Plan: `docs/completed/margin/margin-checks-and-selector-interval-plan.md` §4, §5, §6, with the answers
 in its §7a. Margin Sense takes 16 of the 20 Non-trading calls a second in batches of up to 16, at
 least 1.1 s apart; the exact margin is measured alongside the quote (F) and again when Dhan's
 buy limits raise the premium; the estimate and its age are recorded beside every exact figure;

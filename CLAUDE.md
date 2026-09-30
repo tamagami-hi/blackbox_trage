@@ -46,7 +46,7 @@ add the row for the task:
 | --- | --- |
 | building a step of the build order | its row in decisions §20, the plan it names in `docs/plans/next/`, and the handover prompt; then the rows it touches below |
 | orders, the executioner, retries, rewinds, unwinds | `docs/completed/execution/` (live-order-cycle, partial-entry-and-rewind-as-built, order-prices-limit-average-and-dhan-quote); `docs/reference/dhan/dhan-order-execution-api.md`; history §5c–§5e, §6h–§6j, §6p |
-| margin, budgets, admission | `docs/completed/margin/margin-sense-rotation-and-admission.md`, its §4 itself; history §6, §6e–§6g, §6u; open: `docs/plans/next/margin-checks-and-selector-interval-plan.md` |
+| margin, budgets, admission | `docs/completed/margin/margin-sense-rotation-and-admission.md`, its §4 itself; history §6, §6e–§6g, §6u; `docs/completed/margin/margin-checks-and-selector-interval-plan.md` (built: MRG-8 to MRG-10, UNI-4) |
 | REST pacing, rate limits, a 429 | `docs/completed/pacing/`; `docs/reports/2026-09-28/quote-429s-and-margin-refusal-loop.md`; history §6u, §6x |
 | the watcher, the maths, thresholds, exits | plan §7; `docs/completed/pipeline/stage-flow-pools-and-latency-universe.md`; history §6f |
 | the feed, the 20-level depth feed, the websocket budget | `docs/reference/dhan/websocket-market-data-and-option-state.md`; `docs/completed/depth/`; `docs/plans/next/twenty-level-sockets-metrics-and-trust-plan.md`; history §6aa; handoff §6ae, §6ah–§6an |

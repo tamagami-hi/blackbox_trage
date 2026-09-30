@@ -3,7 +3,7 @@
 **Status: decided by the operator on 2026-09-29 (§7a), not built.** This records the operator's
 proposals of 2026-09-28, what the code does today, the analysis, and the decisions (§7). Plan §0a rows 42, 43, 47 and 48. **None of it
 is in the REST pacing brief**
-([completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md](../../completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md)),
+([completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md](../pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md)),
 whose parts A to E were built the same day (handoff §6u). Once decided, this becomes a brief of
 its own.
 
@@ -227,4 +227,4 @@ What remains:
    - The 60 s maximum is unchanged.
 6. **Enforce the minimum when running,** shown beside the setting in Trade Controls: yes.
 
-Build order: step 6 of [decisions.md](../decisions.md) §20. **Answers 4 to 6 built 2026-09-30** (`6632dc1`, handoff §6bi) by the planning agent; UNI-4's figure in Trade Controls waits for step 4b. Answers 2 and 3 (F and the gap record) are the build agent's, after step 5.
+Build order: step 6 of [decisions.md](../../plans/decisions.md) §20. **Answers 4 to 6 built 2026-09-30** (`6632dc1`, handoff §6bi) by the planning agent; UNI-4's figure in Trade Controls waits for step 4b. Answers 2 and 3, F and the gap record, **built 2026-10-01** (`5101c03`, handoff §6bs) by the planning agent; the plan moved to `docs/completed/margin/` the same day.
