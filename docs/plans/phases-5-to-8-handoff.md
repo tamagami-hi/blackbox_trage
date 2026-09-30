@@ -270,7 +270,7 @@ then step 5, then MRG-9 and MRG-10, then step 4b.
   Dhan's quote one tick deeper per attempt with no floor and alerting at the 5th attempt (EXT-5),
   now buys the short back before selling a long: EXT-6's completion.
 - **Buy-first and the leg gap** now only order legs sent together (a paper pass whose buys fill at
-  once), and Trade Controls says so; row 93 proposes removing them in step 8.
+  once), and Trade Controls says so; step 8 removes them (ENT-10, the operator's answer to row 93).
 - **Verified.** Two live tests that expected four closing legs at once encoded the replaced rule and
   expect the buy-backs, then the sells (`close_hedged`). Four new guards in
   `executioner/exits.rs`, each watched failing: the hold-back for entries only (5 tests); live stage
@@ -287,7 +287,7 @@ then step 5, then MRG-9 and MRG-10, then step 4b.
 
 - **The setting:** `exits.exit_depth_cover`, a `NonZeroU32` so a saved 0 is refused when a profile
   is read, unset in every saved profile and so off until the operator sets their value of 2 on
-  Trade Controls' exit panel, where 0 clears it (a console-only cap of 10, row 95). It reaches the
+  Trade Controls' exit panel, where 0 clears it (a console-only cap of 10, lifted in §6bm). It reaches the
   pre-trade stage as `ExitPolicy.depth_cover`.
 - **The rule** (`margin/confirm.rs` `reprice_exit`, `margin/cover.rs`): a merit exit that holds at
   Dhan's quote also needs every closing leg's five quoted levels to hold the cover × the held
@@ -295,14 +295,34 @@ then step 5, then MRG-9 and MRG-10, then step 4b.
   book to move. Its limits sit at the level the cover's walk reaches, and the floor is checked
   again as if every unit filled there (`at_limits`, then `evaluate_exit`); an exit that fails it
   stays open. **A forced exit never waits** and keeps the held quantity's limits.
-- **Not built:** the walk past five levels on the 20-level book (row 94); every cover walk stays
-  within the five, the rule's own fallback.
+- **Not built here:** the walk past five levels on the 20-level book, built next (§6bm).
 - **Verified.** Guards watched failing: no cover at all (3 tests); limits left at the held quantity;
   no floor re-check; forced exits covered too (which bit only once its test used a deep book, since
   a thin one falls back to the forced path anyway); the console saving a cover of 0. 1,255 Rust
   tests, 299 console, 6 sidecar, e2e 23 of 23.
 - **Still to build in step 5:** the pre-quote at `exits.prequote_percent` of the minimum hold and
   the unified quote poll (hedge-first plan §3.2 item 1, §5).
+
+## 6bm. EXT-7 past five levels, and the cover without a console ceiling, built, 2026-09-30
+
+**Built by the planning agent** (`1bb5875`) from the operator's answers to rows 94 and 95 (row 93, removing
+buy-first and the leg gap, became ENT-10 for step 8).
+
+- **Past five levels** (`margin/cover.rs` `ladder`, `ladders`; `margin/agreement.rs` `deeper`):
+  for every exit and unwind in a batch, the pre-trade stage takes, per leg, the live 20-level book
+  held at the answer, else at send, whose first five levels equal Dhan's quote on both sides,
+  prices and quantities. That leg is walked on the book's twenty levels, which begin with the
+  quote's five; any other leg is walked on the five alone. The merit exit's plan, its cover and
+  limits, a forced exit's walk and its deepest-level fallback, and an unwind leg's walk all use
+  it. The limits still come out of Dhan's quote where five levels suffice, and `quotes` stays the
+  five-level book.
+- **The cover's console ceiling** is the engine's own (`u32`), so any whole number can be tried.
+- **Verified.** Guards watched failing: a ladder that ignores the 20-level book (5 tests); a batch
+  that passes none (1); a book taken without the five-level agreement (1); the old ceiling of 10
+  (1 console test). 1,261 Rust tests, 300 console, 6 sidecar, e2e 23 of 23.
+- **Only a live session can say** how often a 20-level book's first five levels match Dhan's
+  quote exactly at send or at answer, which is FEED-12 metric 2's five-level count; if they
+  rarely do, the walk rarely goes past five.
 
 ## 7. Conventions
 

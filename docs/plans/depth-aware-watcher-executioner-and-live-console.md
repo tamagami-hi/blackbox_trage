@@ -22,7 +22,7 @@ reading, recording it here, and adding a row. Nothing in this list may silently 
 an unanswered question either has a safe behaviour that is written down, or it blocks the thing
 that depends on it. This does not extend to anything that would place an order or move money.
 
-**How rows are kept:** a new question takes the next number (the last used is 91; the build agent's
+**How rows are kept:** a new question takes the next number (the last used is 95; the build agent's
 rows are 78 to 89 and the planning agent's start at 90, 2026-09-30; row 90 was answered the same
 day as ENT-9; for steps 4a to 7 the build agent's rows are 91 to 119 and the planning agent's
 start at 120). When the operator
@@ -30,6 +30,8 @@ answers, the decision goes into [decisions.md](decisions.md), citing the row's n
 leaves this list. Rows answered before 2026-09-29 are in the archive; later ones live on in their
 decision and in `git log`. Rows 70 (the main feed's reconnect), 71 (where UPD-3, FEED-13 and CON-5 go), 73 (boxes sharing a
 strike) and 74 (exit walks past five levels) were answered on 2026-09-29; row 72 was not used.
+Rows 93 (buy-first and the leg gap go in step 8, ENT-10), 94 (the cover's walk past five levels,
+EXT-7) and 95 (no console ceiling on the cover, EXT-7) were answered on 2026-09-30.
 
 | # | question | conservative behaviour meanwhile |
 | --- | --- | --- |
@@ -59,9 +61,6 @@ strike) and 74 (exit walks past five levels) were answered on 2026-09-29; row 72
 | 83 | A retry now waits out a Quote pause (ENT-6 decision 8), and nothing bounds how many pauses in a row it waits through: each one is waited out and the same round asked for again, while the partial box is held. Should a retry rewind after some number of pauses, or some time held? (handoff §6bd) | As built: it waits through every pause; the fail-safe watches the fills on every pass, and a drain or the entry's close-by rewinds it, so it never outlives the day. |
 | 91 | `evaluation.sequence`, the number of the last snapshot captured, is published and read by nobody, and CON-7's 24 cuts did not name it: the plan's inventory counted eleven capture statistics and left it out. The watcher's `last_sequence`, which the engine report shows, says the same thing a pass later. Drop it with the other capture statistics? (step 4a) | As decided: only the 24 named fields go. It stays, written once a capture, and after CON-8 as one relaxed store on the telemetry path rather than through the console's lock. |
 | 92 | FEED-12's metric 2 walks an entry the touch arm authorised with no pad, since such an order carries `Pricing::Touch` and no pad of its own, while the watcher's depth arm pads by `depth_pad_percent`. Should the verdict use the profile's pad for every entry instead? (`0d975a2`) | As built: the order's own pricing; the operator's profile authorises on the depth arm, so its entries are walked with their pad. |
-| 93 | Since hedge-first exits and unwinds (`bd59e18`), `execution.buy_first_dispatch` and `leg_gap_ms` no longer shape any live order: every attempt sends its buys and its sells only once they fill. They still order legs sent together and delay a paper sell after its buys filled in the same pass. Remove both in step 8 (they are in saved profiles and in every journalled entry, so the journal keeps reading them)? | As built: kept, and labelled on Trade Controls as having little effect since hedge-first. |
-| 94 | EXT-7 continues a walk past Dhan's five levels on the 20-level book while that book's first five levels agree with Dhan's quote at the touch. The pre-trade stage's `reprice_exit` has no snapshot, so `de3e3e0` keeps every cover walk within the five, which the rule itself names as its fallback. Build the 20-level continuation (the stage already copies the live 20-level books for FEED-12's metric 2)? | As built: within the five; a merit exit whose cover needs more waits. |
-| 95 | Trade Controls caps `exit_depth_cover` at 10; the engine has no cap. Is 10 the right ceiling for the field? (`de3e3e0`) | As built: 10 on the console only; the operator's value is 2. |
 
 ## 7. Exact mathematical contract
 

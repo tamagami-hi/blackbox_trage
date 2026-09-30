@@ -187,7 +187,9 @@ made from it.
 - step 6's MRG-8 and UNI-4 (§6bi, `6632dc1`, the full cover `265bee6`), the pace shown (`53c5be5`);
 - step 5 part 1, hedge-first exits and unwinds (§6bk, `bd59e18`), which with the existing unwind of
   a residual completes a partial exit in order; ENT-1 replaced;
-- step 5 part 2, EXT-7's depth cover (§6bl, `de3e3e0`), within Dhan's five levels.
+- step 5 part 2, EXT-7's depth cover (§6bl, `de3e3e0`), and its walk past five levels on an
+  agreeing 20-level book with no console ceiling (§6bm, the operator's answers to rows 94 and 95);
+  row 93 became ENT-10, for step 8.
 
 **The operator's order for the rest (2026-09-30):** the rest of step 5, then step 6's MRG-9 and
 MRG-10, then step 4b, then the review and audit.
@@ -222,5 +224,5 @@ MRG-10, then step 4b, then the review and audit.
   believing it.
 - Neutral pronouns for the operator in every commit body and doc (`de3e3e0`'s body slipped).
 
-**Open for the operator:** plan §0a rows 76 to 83 and 91 to 95 (82, the fail-safe's spread, is
+**Open for the operator:** plan §0a rows 76 to 83, 91 and 92 (82, the fail-safe's spread, is
 measured on the paper day); the flaky-test task chip.

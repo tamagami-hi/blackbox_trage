@@ -282,7 +282,7 @@ The full list is `docs/plans/decisions.md` §22.
   carry `i128`.
 - Every entry, exit and unwind is hedge-first (ENT-2 `dcbe600`, EXT-6 `bd59e18`): its sells go
   only once every buy of the same attempt has filled. Buy-first and the leg gap now only order legs
-  sent together (a paper pass whose buys fill at once), and step 8 removes them (row 93).
+  sent together (a paper pass whose buys fill at once), and step 8 removes them (ENT-10).
 - Margin releases only on an executioner-confirmed close (history §5a has the one exception).
 - The profile requires `retry_percent > confirmation_poll_percent > rewind_percent`.
 - Order limits come from Dhan's REST quote, not the websocket. LIMIT is the padded walk's
