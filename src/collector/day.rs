@@ -4,11 +4,12 @@ use anyhow::{Context, Result};
 use serde::Serialize;
 
 use super::history::{Cycle, cycles};
-use super::postbacks::{self, Postbacks};
+use super::postbacks::{self, DispatchedLeg, Legs, Postbacks};
 use super::totals::{self, AllTime, ByMode, Realised};
 use crate::box_arbitrage::execution::book::Book;
-use crate::box_arbitrage::execution::records::Mode;
+use crate::box_arbitrage::execution::records::{Event, Mode, Record};
 use crate::box_arbitrage::execution::{journal, postback};
+use crate::box_arbitrage::strategy::box_math::Role;
 use crate::market::clock;
 use crate::storage::retention;
 
@@ -36,7 +37,29 @@ fn bytes_of(path: &Path) -> Result<Option<Vec<u8>>> {
     }
 }
 
-fn execution(bytes: &[u8], into: &mut TradeDay) {
+fn dispatched_legs(records: &[Record]) -> Legs {
+    records
+        .iter()
+        .filter_map(|record| match &record.event {
+            Event::Dispatched(sent) => Some((
+                sent.correlation.clone(),
+                DispatchedLeg {
+                    intent: sent.intent.clone(),
+                    leg: format!(
+                        "{} {}",
+                        sent.phase.label(),
+                        Role::ORDER
+                            .get(sent.leg)
+                            .map_or("an unknown leg", |role| role.label())
+                    ),
+                },
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+fn execution(bytes: &[u8], into: &mut TradeDay) -> Legs {
     let replayed = match journal::replay(bytes) {
         Ok(replayed) => replayed,
         Err(damage) => {
@@ -44,7 +67,7 @@ fn execution(bytes: &[u8], into: &mut TradeDay) {
                 "the journal will not replay: {}",
                 damage.describe()
             ));
-            return;
+            return Legs::new();
         }
     };
     into.journal_records = replayed.records.len();
@@ -64,6 +87,7 @@ fn execution(bytes: &[u8], into: &mut TradeDay) {
             ));
         }
     }
+    dispatched_legs(&replayed.records)
 }
 
 pub(crate) fn assemble(day: &str, journal: Option<&[u8]>, postbacks: Option<&[u8]>) -> TradeDay {
@@ -71,11 +95,9 @@ pub(crate) fn assemble(day: &str, journal: Option<&[u8]>, postbacks: Option<&[u8
         day: day.to_owned(),
         ..TradeDay::default()
     };
-    if let Some(bytes) = journal {
-        execution(bytes, &mut assembled);
-    }
+    let legs = journal.map_or_else(Legs::new, |bytes| execution(bytes, &mut assembled));
     if let Some(bytes) = postbacks {
-        assembled.postbacks = postbacks::read(&String::from_utf8_lossy(bytes));
+        assembled.postbacks = postbacks::read(&String::from_utf8_lossy(bytes), &legs);
     }
     assembled
 }

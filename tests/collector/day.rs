@@ -68,3 +68,30 @@ fn no_journal_is_an_empty_day_with_no_damage() {
     assert_eq!(day.damage, None);
     assert_eq!(day.journal_records, 0);
 }
+
+#[test]
+fn a_postback_is_matched_to_its_box_and_leg_through_the_journal() {
+    use crate::box_arbitrage::execution::records::{BoxPhase, correlation};
+    use crate::box_arbitrage::execution::support::INTENT;
+
+    let records = entry_legs_filled();
+    let id = correlation(INTENT, BoxPhase::Entry, 0, 1);
+    let body = serde_json::json!({ "orderId": "9", "correlationId": id }).to_string();
+    let postbacks = crate::box_arbitrage::execution::postback::line(&body, None, 1);
+
+    let day = assemble(
+        "2026-09-23",
+        Some(&framed(&records)),
+        Some(postbacks.as_bytes()),
+    );
+
+    let row = &day.postbacks.rows[0];
+    assert_eq!(row.box_intent.as_deref(), Some(INTENT));
+    assert_eq!(row.leg.as_deref(), Some("entry K2 CE"));
+
+    let unknown = assemble("2026-09-23", None, Some(postbacks.as_bytes()));
+    assert_eq!(
+        unknown.postbacks.rows[0].box_intent, None,
+        "a correlation the journal never dispatched is not guessed from its text"
+    );
+}

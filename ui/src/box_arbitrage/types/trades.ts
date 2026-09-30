@@ -59,6 +59,15 @@ export interface PostbackRow {
   order_id: string | null;
   correlation_id: string | null;
   status: string | null;
+  box_intent: string | null;
+  leg: string | null;
+  contract: string | null;
+  side: string | null;
+  quantity: string | null;
+  filled: string | null;
+  price: string | null;
+  average: string | null;
+  error: string | null;
   body: string;
   readable: boolean;
 }

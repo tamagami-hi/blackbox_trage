@@ -210,7 +210,7 @@ describe("the trade telemetry page", () => {
     expect(trades.mock.calls.length, "a past day does not change when today's journal does").toBe(past);
   });
 
-  it("names the order a postback belongs to", async () => {
+  it("reads a postback into its box, leg and contract, with the raw body a click away", async () => {
     vi.spyOn(api, "trades").mockResolvedValue(
       tradeDay({
         postbacks: {
@@ -223,7 +223,16 @@ describe("the trade telemetry page", () => {
               bytes: 64,
               order_id: "112111182198",
               correlation_id: "2026-09-24-000001-e0",
-              status: "TRADED",
+              status: "PART_TRADED",
+              box_intent: "2026-09-24-000001",
+              leg: "entry K1 CE",
+              contract: "NIFTY 25100 CALL 2026-10-06",
+              side: "BUY",
+              quantity: "75",
+              filled: "50",
+              price: "351.05",
+              average: null,
+              error: null,
               body: "{}",
               readable: true,
             },
@@ -234,6 +243,15 @@ describe("the trade telemetry page", () => {
               order_id: null,
               correlation_id: null,
               status: null,
+              box_intent: null,
+              leg: null,
+              contract: null,
+              side: null,
+              quantity: null,
+              filled: null,
+              price: null,
+              average: null,
+              error: null,
               body: "not json",
               readable: false,
             },
@@ -243,9 +261,13 @@ describe("the trade telemetry page", () => {
     );
     render(<TradeTelemetry />);
 
-    expect(await screen.findByText("112111182198")).toBeInTheDocument();
-    expect(screen.getByText("TRADED")).toBeInTheDocument();
-    expect(screen.getByText("unreadable")).toBeInTheDocument();
+    expect(await screen.findByText("2026-09-24-000001 · entry K1 CE")).toBeInTheDocument();
+    expect(screen.getByText("NIFTY 25100 CALL 2026-10-06")).toBeInTheDocument();
+    expect(screen.getByText("PART_TRADED")).toBeInTheDocument();
+    expect(screen.getByText("50 of 75")).toBeInTheDocument();
+    expect(screen.getByText("351.05")).toBeInTheDocument();
+    expect(screen.getByText(/order 112111182198/)).toBeInTheDocument();
+    expect(screen.getByText("unreadable, 9 bytes")).toBeInTheDocument();
     expect(screen.getByText("2 received · 1 unreadable")).toBeInTheDocument();
   });
 
