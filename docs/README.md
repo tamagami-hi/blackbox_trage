@@ -28,7 +28,7 @@ locked in one place.
 | document | what it is for |
 | --- | --- |
 | [decisions.md](plans/decisions.md) | **What is decided, locked.** Every decision in force by area, with its source and whether it is built; the operator's values (§19); the build order (§20); decisions replaced (§21); facts that look wrong (§22). Read whole at the start of every session. |
-| [phases-5-to-8-handoff.md](plans/phases-5-to-8-handoff.md) | **What is built.** The build log from §6ae (2026-09-29) on, what is open (§10), the traps (§11), conventions and reporting. A map says where every older section went. |
+| [phases-5-to-8-handoff.md](plans/phases-5-to-8-handoff.md) | **What is built.** The build log of the step in progress (from §6bf), what is open (§10), the traps (§11), conventions and reporting. Its §6 table says where every closed step's sections went (`completed/build-log/`, numbers unchanged). |
 | [depth-aware-watcher-executioner-and-live-console.md](plans/depth-aware-watcher-executioner-and-live-console.md) | **The plan:** the open questions (§0a), the exact maths (§7), switch authority (§12a, §12d) and the phase gates (§18). |
 | `plans/assets/` | The operator's blueprint (`Pasted image.png`, a skeleton only, never built from) and the trade-controls drawing the plan's §1 cites. |
 
@@ -42,12 +42,10 @@ locked in one place.
 | [depth-feed-health-plan.md](plans/next/depth-feed-health-plan.md) | **written 2026-09-29; F1 answered (step 4a before 4)** | The 20-level depth feed's health and latency figures, like the main feed's (FEED-13): what exists and what is missing, the figures and the question each answers, how they are computed without the console's lock, where they appear, the guards; step 4. |
 | [console-redesign-plan.md](plans/next/console-redesign-plan.md) | **phase C, approved 2026-09-29 (CON-9 to CON-12); step 4b, its first two commits with step 2** | The redesign (CON-5): rules for every page; the Engine page by stage with a status strip; Trade Controls' settings in eight groups in flow order; Trade Telemetry's tables capped at 8 rows and its postbacks parsed; the engine flow in three lanes with both watcher stages and Dhan's websockets; where every panel goes; the build as step 4b. |
 | [console-metrics-and-telemetry-plan.md](plans/next/console-metrics-and-telemetry-plan.md) | **phase A done; M1–M3 approved 2026-09-29 (CON-6 to CON-8), phase B is step 4a** | How a figure reaches the console today and what it costs on the trading path; the 36 published fields no one reads; the groups the console shows; rules for what stays; phase B, taking the console off the trading path. |
-| [step-2-resume.md](plans/next/step-2-resume.md) | **working handover, 2026-09-30; step 2 built, review pending; remove once step 2 closes** | Step 2's handover: what is built (items 0 and 0b, `0df7a45` to `7486f49`, and the planning agent's item 4), the guards watched failing, the parse measurement, the task text for items 1 to 9, the split of the remaining items between the build agent and the planning agent (§9), and the prompt that resumes the build agent. |
 | [hedge-first-entries-exits-and-open-box-tracking-plan.md](plans/next/hedge-first-entries-exits-and-open-box-tracking-plan.md) | **decided 2026-09-29**; row 52 approved with `exit_depth_cover` 2; **§2 built in step 3** (`dcbe600`), §3–§5 are step 5 | Hedge-first entries (buys confirmed before sells), exits to the entry's standard (the 70% pre-quote, limit orders only, buy-backs first), completing a partial exit, tracking open boxes on the feed, a 20-level depth feed and every quote call, what Dhan's Data APIs offer, and the build order. Plan §0a rows 26, 36, 50–55. |
 | [margin-checks-and-selector-interval-plan.md](plans/next/margin-checks-and-selector-interval-plan.md) | **decided 2026-09-29, not built** | Where margin is checked and who shares the Non-trading budget; why the per-entry exact check stays; measuring it alongside the quote; closing the estimate's gap; the selector's minimum interval from Margin Sense's cover time. Plan §0a rows 42, 43, 47, 48. |
 | [retention-and-postgres-records-plan.md](plans/next/retention-and-postgres-records-plan.md) | **decided 2026-09-30 (REC-8), not built; after the paper day** | What goes to PostgreSQL and how long it stays: the trade history, per-box figures, charge checks and live broker messages forever, the rest 7 days; where each record stands today, the gaps, a build sketch and three open questions. |
 | [steps-4-to-7-handover.md](plans/next/steps-4-to-7-handover.md) | **working handover, 2026-09-30 evening; remove once steps 4a to 7 close** | The build agent's run through steps 4a, 4, 4b, 5, 6 and 7: the tagged candidate that stays safe, what to load, each step with its plan's sections and the traps found tonight, how work lands, the docs numbering (§6bf on, §0a rows 91 to 119), and the prompt. |
-| [step-3-handover.md](plans/next/step-3-handover.md) | **working handover, 2026-09-30; step 3 built, review pending; remove once step 3 closes** | Step 3's handover, shared by both agents: what to load, the split (the planning agent's hedge-first core and P1 to P3, the build agent's F1 to F3), how work lands on `main`, how the docs are numbered so the two never collide, and the planning agent's resume notes (§8). |
 
 The live telemetry and manual exit plan moved to [completed/telemetry/](#completed--built) on
 2026-09-28; the REST pacing brief and the review-fixes brief that followed it both moved to
@@ -139,6 +137,22 @@ differently, the handoff says so.
 | --- | --- |
 | [phases-2-to-8-handoff.md](completed/superseded/phases-2-to-8-handoff.md) | Superseded by the Phases 5 to 8 handoff, except §2 (decisions) and §4 (the console specification). |
 
+**build-log/**, a closed step's handoff sections, moved word for word with their numbers unchanged
+(2026-09-30); read one only when your task touches that step:
+
+| document | what it covers |
+| --- | --- |
+| [step-1-2026-09-29.md](completed/build-log/step-1-2026-09-29.md) | §6ae–§6an: the websocket budget and its review fixes, the order-update socket, the main feed's recovery, dynamic depth sockets, the give-way reconnect, the depth probe; the docs restructure and the decisions of 2026-09-29. |
+| [step-2-2026-09-30.md](completed/build-log/step-2-2026-09-30.md) | §6ao–§6az: the probe's fixes, spots by REST and the capacity guard, the broker-update bypass, the late fill, limit drains, the dead-unwind alert, the day's close, multiple boxes per underlying, the charge check, the 8-row tables, parsed postbacks, the audit fixes. |
+| [step-3-2026-09-30.md](completed/build-log/step-3-2026-09-30.md) | §6ba–§6be: hedge-first entries, the drain and restart rewinds, the loss fail-safe, the retry floor and named rewinds, Quote pauses, the Telegram notices. |
+
+**handovers/**, the working handovers of closed steps, kept as written:
+
+| document | what it covers |
+| --- | --- |
+| [step-2-resume.md](completed/handovers/step-2-resume.md) | Step 2's handover: what was built when, the task text for items 1 to 9, the split between the build agent and the planning agent (§9), and the prompt that resumed the build agent. |
+| [step-3-handover.md](completed/handovers/step-3-handover.md) | Step 3's handover, shared by both agents: the split (the hedge-first core and P1 to P3, F1 to F3), how work landed on `main`, the docs numbering, and the planning agent's resume notes (§8). |
+
 ## reference/ — facts from outside the engine
 
 **dhan/**
@@ -173,7 +187,7 @@ rewritten: a later finding gets its own report.
 
 | report | what it covers |
 | --- | --- |
-| [pre-deploy-audit.md](reports/2026-09-30/pre-deploy-audit.md) | In progress, by the planning agent: its reviews of the build agent's step-2 commits, the audit's findings so far (A1 postbacks, R1 false disconnects, L1 the slot lookup, all fixed), the areas read (access and secrets, operations after the server's resize, the maths) and what is left before the deploy (AUD-1). |
+| [pre-deploy-audit.md](reports/2026-09-30/pre-deploy-audit.md) | Closed at the step-3 candidate, by the planning agent: its reviews of the build agent's step-2 commits, the audit's findings so far (A1 postbacks, R1 false disconnects, L1 the slot lookup, all fixed), the areas read (access and secrets, operations after the server's resize, the maths) and what is left before the deploy (AUD-1). |
 
 ### [2026-09-28/](reports/2026-09-28/)
 

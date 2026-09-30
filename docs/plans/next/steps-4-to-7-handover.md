@@ -20,7 +20,9 @@ move it to `docs/completed/`, once they close.
    FEED-12, FEED-13, EXT-6, EXT-7, MRG-8 to MRG-10, UNI-4, EVAL-9 matter most).
 2. **This file, whole.**
 3. `git log -25` with bodies, from `candidate-2026-10-01` back.
-4. Handoff `docs/plans/phases-5-to-8-handoff.md`: §6ba to §6be (step 3 and Telegram), §10, §11.
+4. Handoff `docs/plans/phases-5-to-8-handoff.md` (301 lines since the docs were rearranged):
+   §6's table, §7 to §11. Then step 3's build log, `docs/completed/build-log/step-3-2026-09-30.md`
+   (§6ba to §6be), the code you build on.
 5. **For each step, only when you reach it,** its plan (§3 below names the sections), then every
    file you will touch, its tests, and `git log` of its path.
 

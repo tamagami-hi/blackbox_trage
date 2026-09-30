@@ -20,8 +20,9 @@ Kiro steering (`.kiro/steering/project-context.md`) includes both files rather t
 - **The engine,** highest first:
   1. **`docs/plans/decisions.md`, what is decided,** locked: every decision in force by area,
      whether it is built, the operator's values, the build order (§20) and what was replaced.
-  2. **`docs/plans/phases-5-to-8-handoff.md`, what is built:** the build log from 2026-09-29 (§6ae
-     on), what is open (§10) and the traps (§11).
+  2. **`docs/plans/phases-5-to-8-handoff.md`, what is built:** the build log of the step in
+     progress (§6bf on), what is open (§10) and the traps (§11). Closed steps' sections (§6ae to
+     §6be) are in `docs/completed/build-log/`, numbers unchanged; its §6 table maps them.
   3. **The `git log` bodies,** the design record, since the source has no comments. A later body
      that reverses an earlier one is the current decision.
   4. **`docs/plans/depth-aware-watcher-executioner-and-live-console.md`, the plan:** the open
@@ -38,7 +39,7 @@ Kiro steering (`.kiro/steering/project-context.md`) includes both files rather t
 ## Task map: what to load for which work
 
 Always load first what `README.md` "Preparing context" lists: `README.md`, this file,
-`docs/plans/decisions.md`, `git log -30`, and the handoff's newest §6 sections, §10 and §11. Then
+`docs/plans/decisions.md`, `git log -30`, and the handoff's §6 (the step in progress), §10 and §11. Then
 add the row for the task:
 
 | task | read |
@@ -103,11 +104,11 @@ add the row for the task:
 - **Step 1 is built** (handoff §6ah to §6an).
 - **Step 2 is built** (2026-09-30, handoff §6ao to §6az), **review pending** by the operator and
   the planning agent, whose running record is `docs/reports/2026-09-30/pre-deploy-audit.md`. It was
-  split with the planning agent (`docs/plans/next/step-2-resume.md` §9): the build agent built items
+  split with the planning agent (`docs/completed/handovers/step-2-resume.md` §9): the build agent built items
   0, 0b, 1, 2 and 6 (§6ao to §6ar, §6av); the planning agent, which wrote code for these items only,
   built 3, 4, 5, 7, 8 and 9 (§6as to §6au, §6aw to §6ay) and its audit fixes (§6az).
 - **Step 3 is built** (2026-09-30, handoff §6ba to §6bd), **review pending** by the operator and the
-  planning agent, split in `docs/plans/next/step-3-handover.md`: the planning agent built hedge-first
+  planning agent, split in `docs/completed/handovers/step-3-handover.md`: the planning agent built hedge-first
   entries, P1 to P3 and ENT-9 (§6ba, §6bb); the build agent built F1 to F3, the fail-safe, the retry
   floor with named rewinds and the wait through a Quote pause (§6bc, §6bd). **The candidate is cut
   after step 3** (AUD-1, D1 as answered again on 2026-09-30), from a clean `main`. **What only the

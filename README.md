@@ -87,7 +87,8 @@ Load context in this order, and load sections rather than whole files where a do
    - `CLAUDE.md`: where the project stands, and which documents serve which task;
    - [decisions.md](docs/plans/decisions.md), whole: what is decided and the build order;
    - the last 20 to 30 commit bodies (`git log -30`);
-   - the handoff's newest dated §6 sections, §10 (open) and §11 (traps).
+   - the handoff's §6 (the step in progress, if any), §10 (open) and §11 (traps); a closed step's
+     build log (`docs/completed/build-log/`) only when the task touches it.
 2. **For the task:** the documents `CLAUDE.md`'s task map names. When building a plan from
    `docs/plans/next/`, read that plan and its brief before anything else.
 3. **Before editing a file:** read the file and its tests, and `git log` its path. `git blame` any
