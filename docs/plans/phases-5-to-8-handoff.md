@@ -428,6 +428,30 @@ to `docs/completed/execution/`.
   attached, sources not journalled, the ring never fed, the console line. 1,278 Rust tests, 303
   console, 6 sidecar, e2e 23 of 23.
 
+## 6br. The quote before orders as a switch (PRE-6, EVAL-9 step 3), built, 2026-10-01
+
+**Built by the planning agent** (`0c1e0cf`). With it step 7 is built.
+
+- **The switch:** `execution.quote_before_orders`, loaded on by saved profiles
+  (`OPERATOR_QUOTE_BEFORE_ORDERS`), first in Trade Controls' Executioner group and locked on until
+  20-level decides is on; validation refuses it off otherwise (`QuoteOffUndecided`).
+- **Off:** the watcher marks an entry the 20-level book decided (`Candidate.twenty_decided`,
+  `Quoting.twenty_decided`, set only when stage 2 decides). The pre-trade stage prices such an
+  entry on the 20-level books held at send (`margin/twenty.rs` `confirm_on_twenty`, on the shared
+  `deep_walk`, which now returns each leg's walk with its worst price): limits and turnovers from
+  that walk, the leg's depth the book's first five levels, the gate checked on that net; a missing
+  book or a short net refuses it as the quote would. It still takes the exact margin check, and its
+  journalled sources carry no quote. Every other order keeps its quote.
+- **Ticket order holds:** the executioner treats a ticket as done once a later one is processed,
+  so a run of quote-free entries forms its own batch with no call (`gather_unquoted`, `unquoted`),
+  and a quoted batch stops before the next one.
+- **It reverses** PRE-1 and "order limits come from Dhan's REST quote" for those entries only, and
+  only while the operator has the switch off; `CLAUDE.md`'s fact says so.
+- **Verified.** 8 guards watched failing: the switch ignored, no gate on the 20-level book, the
+  feed's limits kept, a quoted batch swallowing a quote-free entry (which bit only once a test put a
+  feed entry first), every entry marked, validation, the saved default, the console lock. 1,283
+  Rust tests, 305 console, 6 sidecar, e2e 23 of 23.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

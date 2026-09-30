@@ -209,7 +209,10 @@ switch, and the delta record. They join the order below.
 2. **The delta record (PRE-9)** in place of metric 2's exact matches (the quote plan §6): the
    journalled sources and the gaps built (`f35bed2`, §6bq); the fill deltas per box come with
    step 4b's tables.
-3. **The quote-before-orders switch (PRE-6)**, EVAL-9 step 3 (the quote plan §5).
+3. **The quote-before-orders switch (PRE-6)**, EVAL-9 step 3 (the quote plan §5): built,
+   `0c1e0cf`, §6br. **Step 7 is built.** The operator's order from here (2026-10-01): step 6's
+   MRG-9 and MRG-10, then step 8, then step 4b, then the full verification sweep before running
+   `main` on `algo_engine` in market hours.
 4. **Step 6, MRG-9 and MRG-10** in the same stage: the exact margin measured alongside the quote,
    and again when Dhan's quoted buy limits raise the premium above the feed's (MRG-9, row 48); the
    estimate and its age recorded beside every exact figure (MRG-10, row 42).

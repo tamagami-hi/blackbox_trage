@@ -289,7 +289,8 @@ The full list is `docs/plans/decisions.md` §22.
 - The 5-level feed, the 20-level socket and Dhan's quote are independent sources in a moving market:
   never check one for equality with another, only measure how far apart they are (PRE-9). Dhan's
   quote is the authority before every order until the operator's switch says otherwise (PRE-6).
-- Order limits come from Dhan's REST quote, not the websocket. LIMIT is the padded walk's
+- Order limits come from Dhan's REST quote, not the websocket, except for an entry the 20-level book
+  decided while the operator has turned `execution.quote_before_orders` off (PRE-6). LIMIT is the padded walk's
   deepest level; AVERAGE is the fill.
 
 ## Diagnostics
