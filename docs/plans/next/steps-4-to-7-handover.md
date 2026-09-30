@@ -200,8 +200,8 @@ Dhan's quote is the authority; the quote at promotion, one shared poll, the quot
 switch, and the delta record. They join the order below.
 
 **Next, in order:**
-1. **Step 5, part 3: the shared quote poll (PRE-8) with the exit pre-quote and the quote at
-   promotion (PRE-7)** (hedge-first plan §3.2 item 1 and §5; the quote plan §3, §4). A new
+1. **Step 5, part 3: the shared quote poll (PRE-8) with the exit pre-quote** (built, `13c830c`,
+   §6bo) **and the quote at promotion (PRE-7)** (next) (hedge-first plan §3.2 item 1 and §5; the quote plan §3, §4). A new
    `exits.prequote_percent` (the operator's 70; unset in saved profiles, so off), the open boxes'
    four legs and the boxes awaiting promotion riding every quote call, a call when nothing waits,
    and exits after the hold decided on the freshest Dhan quote. It rebuilds the pre-trade stage's

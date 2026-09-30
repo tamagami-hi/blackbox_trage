@@ -22,7 +22,7 @@ reading, recording it here, and adding a row. Nothing in this list may silently 
 an unanswered question either has a safe behaviour that is written down, or it blocks the thing
 that depends on it. This does not extend to anything that would place an order or move money.
 
-**How rows are kept:** a new question takes the next number (the last used is 95; the build agent's
+**How rows are kept:** a new question takes the next number (the last used is 96; the build agent's
 rows are 78 to 89 and the planning agent's start at 90, 2026-09-30; row 90 was answered the same
 day as ENT-9; for steps 4a to 7 the build agent's rows are 91 to 119 and the planning agent's
 start at 120). When the operator
@@ -281,6 +281,7 @@ it is the specification for two new controls as well as a correction to three ex
 | 2 | outside `09:15–15:30` on a trading day | idle. The engine does not run and `EngineRun` cannot be set |
 | 3 | `EngineRun` on | the engine runs |
 | 4 | `EngineRun` off | idle |
+| 96 | An idle poll call (PRE-8) takes the quote window like any call, so a command that arrives just after one waits up to one window (1.2 s) it would not have waited before. Should an idle call yield, for example by skipping a window after a command or running at a lower pacer priority? (`13c830c`) | As built: an idle call is made only while legs are carried (the pre-quote set, or promotions once PRE-7 is built), at the same priority as a command; with neither, nothing changes from before. |
 
 `LiveTrading` appears nowhere in that table on purpose. It never decides whether the engine
 runs, only whether the orders it places are real. It is subordinate to all four rows.

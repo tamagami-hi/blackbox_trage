@@ -346,6 +346,35 @@ checked for equality with another; only live fills can say which is authoritativ
   shared poll for every quote; the quote before orders as a switch (on); the delta record in place
   of metric 2's exact matches. Row 65 left §0a.
 
+## 6bo. The shared quote poll and the exit's pre-quote (PRE-8, EXT-6), built, 2026-10-01
+
+**Built by the planning agent** (`13c830c`), step 5 part 3's first half.
+
+- **The poll** (`margin/poll.rs` `forward`; the per-call work stays in `margin/batch.rs` `priced`):
+  one call a window (`POLL_EVERY`, 1,000 ms plus the 200 ms guard). Each call takes the waiting
+  commands in ticket order, the spots when due, then the legs the watcher asks it to carry
+  (`Track::riders`), each only while room remains (`Gathered::room_for_legs`); 218 spots leave
+  195 boxes. With no command waiting it calls only while legs are carried, so an idle engine makes
+  no call (row 96 asks whether such a call should yield). Every answer's carried legs are
+  published as the freshest quote per leg (`QuotedLegs`, `merged`), dropping legs no longer
+  carried. Metric 2 still compares only the commands' contracts.
+- **The legs carried** come from the watcher (`ride_open_boxes`, a `watch` channel in
+  `ExecutionChannels`), so the stage needs no profile: every open box's legs while
+  `exits.prequote_percent` is set; nothing otherwise. A dropped watcher clears them.
+- **The pre-quote** (`monitor_quoted`, `Prequote`): past the minimum hold, a merit exit is decided
+  on the first quote of all four legs taken after `prequote_percent` of the hold (the operator's 70
+  of 2,000 ms: 1,400 ms), and marked "Dhan's quote"; with none, it is not signalled and is counted
+  (`exits_awaiting_prequote`, on Trade Controls' hold line). Inside the hold the signal goes on for
+  the hold to defer, as before. Forced exits never wait. The pre-trade stage still confirms the exit
+  on a fresh quote (PRE-1). Unset in saved profiles, so off until the operator sets 70 on the exit
+  panel.
+- **Verified.** 12 guards watched failing: the pre-quote ignored (4 tests), a quote of any age, no
+  wait, no idle call, legs past the room, stale legs kept, open boxes never carried, a dropped
+  watcher still carrying, any share accepted, the share not applied, and two console lines. 1,271
+  Rust tests, 302 console (the commit body's 303 is wrong), 6 sidecar, e2e 23 of 23.
+- **Only a live session can say** how often a box past its hold waits for its pre-quote, and for
+  how long.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
