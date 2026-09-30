@@ -43,35 +43,11 @@ fn five_snapshots_published_before_one_evaluation_leave_no_backlog() {
     let outcome = watcher.evaluate_latest(&snapshot, selector.plan(), since, RunState::Running);
 
     assert_eq!(outcome.snapshot_sequence, 5);
-    assert_eq!(watcher.stats().evaluations, 1);
     assert_eq!(
-        watcher.stats().coalesced,
-        4,
-        "four superseded captures are counted, not queued"
+        watcher.stats().evaluations,
+        1,
+        "four superseded captures are skipped, not queued"
     );
-}
-
-#[test]
-fn consecutive_snapshots_coalesce_nothing() {
-    let mut watcher = Watcher::new(
-        config(ScanBand::Two, true, -1_000_000),
-        generous_margin_settings(),
-        running(),
-        nothing_exposed(),
-        crate::box_arbitrage::execution::line::detached(),
-    );
-    let base = snapshot_with(5, 500, &box_ladder);
-    let selector = planned(&base, ScanBand::Two);
-    let since = Instant::now();
-
-    for sequence in 1..=3 {
-        let mut next = base.clone();
-        next.sequence = sequence;
-        watcher.evaluate_latest(&next, selector.plan(), since, RunState::Running);
-    }
-
-    assert_eq!(watcher.stats().evaluations, 3);
-    assert_eq!(watcher.stats().coalesced, 0);
 }
 
 #[test]
@@ -95,21 +71,6 @@ fn an_unconfigured_selector_still_evaluates_the_heartbeat_and_counts_the_skip() 
         1,
         "position monitoring still runs when there is no scan plan"
     );
-}
-
-#[test]
-fn a_heartbeat_is_counted_apart_from_an_update_driven_evaluation() {
-    let mut watcher = Watcher::new(
-        config(ScanBand::Two, true, -1_000_000),
-        generous_margin_settings(),
-        running(),
-        nothing_exposed(),
-        crate::box_arbitrage::execution::line::detached(),
-    );
-    watcher.note_heartbeat();
-    watcher.note_heartbeat();
-    assert_eq!(watcher.stats().heartbeats, 2);
-    assert_eq!(watcher.stats().evaluations, 0);
 }
 
 #[test]
@@ -244,7 +205,6 @@ fn twenty_evaluations_leave_the_committed_ledger_untouched() {
     }
 
     assert_eq!(watcher.committed_margin(), Some(Money::ZERO));
-    assert_eq!(watcher.stats().committed_reservations, 0);
 }
 
 #[test]
@@ -266,7 +226,6 @@ fn a_reconnect_cannot_free_margin_the_journal_still_holds() {
     funded(&mut before, &base, &selector);
     let _ = before.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
     assert_eq!(before.committed_margin(), Some(held));
-    assert_eq!(before.stats().committed_reservations, 1);
 
     drop(before);
 
@@ -284,7 +243,6 @@ fn a_reconnect_cannot_free_margin_the_journal_still_holds() {
         Some(held),
         "a fresh Watcher after a feed reconnect must still see the committed margin"
     );
-    assert_eq!(after.stats().committed_reservations, 1);
     drop(published);
 }
 
@@ -314,7 +272,6 @@ fn a_margin_release_reaches_the_watcher_without_rebuilding_it() {
         Some(Money::ZERO),
         "a settlement republishes the table and the running Watcher must pick it up"
     );
-    assert_eq!(watcher.stats().committed_reservations, 0);
 }
 
 fn holding(table: Reservations) -> crate::box_arbitrage::execution::orders::Exposure {
@@ -478,11 +435,10 @@ fn a_stopped_engine_evaluates_nothing_and_leaves_no_backlog_behind_it() {
         RunState::Stopped,
         "a stopped engine with nothing open must not evaluate"
     );
-    for sequence in 1..=4 {
-        watcher.note_stopped(sequence, RunState::Stopped);
+    for _ in 1..=4 {
+        watcher.note_stopped(RunState::Stopped);
     }
     let stats = watcher.stats();
-    assert_eq!(stats.skipped_stopped, 4);
     assert_eq!(stats.evaluations, 0);
     assert_eq!(
         stats.run_state,
@@ -502,11 +458,10 @@ fn a_stopped_engine_evaluates_nothing_and_leaves_no_backlog_behind_it() {
     next.sequence = 5;
     let outcome = watcher.evaluate_latest(&next, selector.plan(), since, RunState::Running);
     assert_eq!(outcome.snapshot_sequence, 5);
-    assert_eq!(watcher.stats().evaluations, 1);
     assert_eq!(
-        watcher.stats().coalesced,
-        0,
-        "snapshots skipped while stopped are not a backlog to blame on coalescing"
+        watcher.stats().evaluations,
+        1,
+        "snapshots skipped while stopped leave no backlog to evaluate"
     );
     assert_eq!(
         watcher.stats().run_state,
@@ -556,7 +511,6 @@ async fn the_loop_proposes_nothing_until_the_engine_switch_lets_it() {
     snapshots.send_replace(Arc::new(next));
     reports.changed().await.expect("the loop publishes");
     let stopped = *reports.borrow_and_update();
-    assert_eq!(stopped.skipped_stopped, 1);
     assert_eq!(stopped.evaluations, evaluated);
     assert_eq!(stopped.run_state, RunState::Stopped);
     assert_eq!(
@@ -618,7 +572,6 @@ fn a_draining_engine_proposes_nothing_and_keeps_signalling_exits() {
         !open.exits.is_empty(),
         "the held box closes on its merits here, which is what the drain must not lose"
     );
-    let drained_before = watcher.stats().entries_drained;
 
     let draining = watcher.evaluate_latest(
         &base,
@@ -639,7 +592,6 @@ fn a_draining_engine_proposes_nothing_and_keeps_signalling_exits() {
         !draining.exits.is_empty(),
         "stop opening and keep closing is the whole of a drain"
     );
-    assert_eq!(watcher.stats().entries_drained, drained_before + 1);
     assert_eq!(
         watcher.stats().run_state,
         RunState::Draining(Drain::Halting)

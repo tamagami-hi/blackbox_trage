@@ -142,7 +142,6 @@ describe("live evaluation beside the controls", () => {
           gross_edge: "2500.00",
           expected_net: "1676.01",
           entry_charges: "403.99",
-          exit_charge_estimate: "400.00",
           levels_used: [1, 2],
           contract_ids: [1, 2, 3, 4],
           margin_required: "45000.00",
@@ -195,5 +194,39 @@ describe("live evaluation beside the controls", () => {
 
     expect(screen.getByText("EDGE_CONVERGED")).toBeInTheDocument();
     expect(screen.getByText("2026-09-23-000001")).toBeInTheDocument();
+  });
+});
+
+describe("the figures surfaced from the engine (CON-7)", () => {
+  beforeEach(() => {
+    resetEngine();
+  });
+
+  it("shows how much of Margin Sense's table is unmeasured and how old its oldest figure is", () => {
+    withWatcher({ margin_unmeasured: 4, margin_keys: 18, margin_oldest_ms: null });
+    const { unmount } = render(<LiveEvaluation />);
+    expect(
+      screen.getByText("Margin Sense: boxes in the band not measured").nextSibling,
+    ).toHaveTextContent("4 of 18");
+    expect(screen.getByText("Margin Sense: oldest measurement").nextSibling).toHaveTextContent(
+      "nothing measured yet",
+    );
+    unmount();
+
+    withWatcher({ margin_unmeasured: 0, margin_keys: 18, margin_oldest_ms: 1_790_000_000_000 });
+    render(<LiveEvaluation />);
+    expect(
+      screen.getByText("Margin Sense: oldest measurement").nextSibling?.textContent,
+    ).not.toBe("nothing measured yet");
+  });
+
+  it("counts what the day's close is doing", () => {
+    withWatcher({ expiring_open: 2, held_overnight: 3, entries_after_entry_stop: 12 });
+    render(<LiveEvaluation />);
+    expect(screen.getByText("open boxes expiring today").nextSibling).toHaveTextContent("2");
+    expect(screen.getByText("boxes held for the next session").nextSibling).toHaveTextContent("3");
+    expect(
+      screen.getByText("passes with entries closed by the entry stop").nextSibling,
+    ).toHaveTextContent("12");
   });
 });

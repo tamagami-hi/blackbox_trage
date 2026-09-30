@@ -5,7 +5,6 @@ export interface ProposalView {
   gross_edge: string;
   expected_net: string;
   entry_charges: string;
-  exit_charge_estimate: string;
   levels_used: number[];
   contract_ids: number[];
   margin_required: string;
@@ -31,7 +30,6 @@ export interface BoxMarkView {
   realisable_net: string | null;
   remaining_edge: string | null;
   closing_credit: string | null;
-  exit_charge_estimate: string | null;
   profit_target: string | null;
   gap_to_target: string | null;
   convergence_threshold: string | null;
@@ -57,11 +55,8 @@ export interface WatcherView {
   authorising_arm: string;
   heartbeat_ms: number;
   evaluations: number;
-  coalesced: number;
-  heartbeats: number;
   last_sequence: number;
   last_scan_us: number;
-  newest_update_age_us: number | null;
   proposals: number;
   touch_evaluated: number;
   touch_qualified: number;
@@ -72,7 +67,6 @@ export interface WatcherView {
   depth_unpriced: number;
   depth_best_net: string | null;
   open_boxes: number;
-  exit_signals: number;
   generation: number;
   admitted: number;
   margin_unknown: number;
@@ -81,8 +75,6 @@ export interface WatcherView {
   exact_above_headroom: number;
   entries_stopped: boolean;
   entries_stopped_reason: string | null;
-  skipped_stopped: number;
-  entries_drained: number;
   run_state: "running" | "draining" | "stopped";
   run_state_detail: string | null;
   margin_keys: number;
@@ -92,7 +84,6 @@ export interface WatcherView {
   margin_unmeasured: number;
   margin_oldest_ms: number | null;
   margin_last_failure: string | null;
-  committed_reservations: number;
   base_budget: string;
   effective_budget: string;
   authoritative_budget: string | null;
@@ -132,25 +123,12 @@ export interface WatcherView {
 }
 
 export interface EvaluationView {
-  captures: number;
-  deferred_captures: number;
-  full_copies: number;
-  buffer_allocations: number;
-  buffer_reclamations: number;
-  idle_buffers: number;
   sequence: number;
-  copied_contracts: number;
-  tracked_contracts: number;
-  capture_us: number;
-  newest_update_age_us: number | null;
-  frame_interval_p50_us: number | null;
   band: string;
   selector_rebuilds: number;
   recentres: number;
   eligible_underlyings: number;
   incomplete_windows: number;
-  unpriced_underlyings: number;
   pairs: number;
   eligible_strikes: number;
-  excluded_strikes: number;
 }

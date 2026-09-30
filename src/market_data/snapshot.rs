@@ -56,11 +56,8 @@ pub(crate) struct UnderlyingQuote {
 pub(crate) struct CaptureStats {
     pub(crate) sequence: u64,
     pub(crate) copied_contracts: usize,
-    pub(crate) copied_underlyings: usize,
     pub(crate) tracked_contracts: usize,
     pub(crate) full_copy: bool,
-    pub(crate) capture_us: u64,
-    pub(crate) newest_update_age_us: Option<u64>,
 }
 
 #[derive(Clone, Debug)]
@@ -106,30 +103,21 @@ impl EvaluationSnapshot {
 #[derive(Debug)]
 pub(crate) struct SnapshotPool {
     idle: Mutex<Vec<EvaluationSnapshot>>,
-    reclaimed: Mutex<u64>,
-    allocated: Mutex<u64>,
 }
 
 impl SnapshotPool {
     pub(crate) fn new() -> Self {
         Self {
             idle: Mutex::new(Vec::with_capacity(POOLED_BUFFERS)),
-            reclaimed: Mutex::new(0),
-            allocated: Mutex::new(0),
         }
     }
 
     pub(crate) fn take(&self) -> EvaluationSnapshot {
-        let recycled = self.idle.lock().ok().and_then(|mut idle| idle.pop());
-        match recycled {
-            Some(buffer) => buffer,
-            None => {
-                if let Ok(mut allocated) = self.allocated.lock() {
-                    *allocated += 1;
-                }
-                EvaluationSnapshot::empty()
-            }
-        }
+        self.idle
+            .lock()
+            .ok()
+            .and_then(|mut idle| idle.pop())
+            .unwrap_or_else(EvaluationSnapshot::empty)
     }
 
     pub(crate) fn reclaim(&self, published: Arc<EvaluationSnapshot>) {
@@ -141,39 +129,18 @@ impl SnapshotPool {
         };
         if idle.len() < POOLED_BUFFERS {
             idle.push(buffer);
-            if let Ok(mut reclaimed) = self.reclaimed.lock() {
-                *reclaimed += 1;
-            }
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn idle_buffers(&self) -> usize {
         self.idle.lock().map_or(0, |idle| idle.len())
-    }
-
-    pub(crate) fn allocations(&self) -> u64 {
-        self.allocated.lock().map_or(0, |allocated| *allocated)
-    }
-
-    pub(crate) fn reclamations(&self) -> u64 {
-        self.reclaimed.lock().map_or(0, |reclaimed| *reclaimed)
     }
 }
 
 #[cfg(test)]
 #[path = "../../tests/market_data/snapshot.rs"]
 mod tests;
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) struct PublishStats {
-    pub(crate) captures: u64,
-    pub(crate) deferred: u64,
-    pub(crate) full_copies: u64,
-    pub(crate) allocations: u64,
-    pub(crate) reclamations: u64,
-    pub(crate) idle_buffers: usize,
-    pub(crate) last: CaptureStats,
-}
 
 #[derive(Debug)]
 pub(crate) struct SnapshotPublisher {
@@ -182,10 +149,7 @@ pub(crate) struct SnapshotPublisher {
     floor_us: u64,
     last_capture_us: Option<u64>,
     held_back: bool,
-    captures: u64,
-    deferred: u64,
-    full_copies: u64,
-    last: CaptureStats,
+    sequence: u64,
 }
 
 impl SnapshotPublisher {
@@ -199,10 +163,7 @@ impl SnapshotPublisher {
                 floor_us,
                 last_capture_us: None,
                 held_back: false,
-                captures: 0,
-                deferred: 0,
-                full_copies: 0,
-                last: CaptureStats::default(),
+                sequence: 0,
             },
             receiver,
         )
@@ -216,7 +177,6 @@ impl SnapshotPublisher {
     pub(crate) fn capture(&mut self, market: &mut MarketState, since: Instant) -> bool {
         let now_us = elapsed_us(since);
         if !self.due(now_us) {
-            self.deferred += 1;
             self.held_back = true;
             return false;
         }
@@ -224,13 +184,7 @@ impl SnapshotPublisher {
 
         let mut buffer = self.pool.take();
         market.capture_into(&mut buffer, now_us, Instant::now());
-        buffer.stats.capture_us = elapsed_us(since).saturating_sub(now_us);
-
-        self.captures += 1;
-        if buffer.stats.full_copy {
-            self.full_copies += 1;
-        }
-        self.last = buffer.stats;
+        self.sequence = buffer.sequence;
         self.last_capture_us = Some(now_us);
 
         let previous = self.sender.send_replace(Arc::new(buffer));
@@ -248,15 +202,7 @@ impl SnapshotPublisher {
         ))
     }
 
-    pub(crate) fn stats(&self) -> PublishStats {
-        PublishStats {
-            captures: self.captures,
-            deferred: self.deferred,
-            full_copies: self.full_copies,
-            allocations: self.pool.allocations(),
-            reclamations: self.pool.reclamations(),
-            idle_buffers: self.pool.idle_buffers(),
-            last: self.last,
-        }
+    pub(crate) const fn sequence(&self) -> u64 {
+        self.sequence
     }
 }

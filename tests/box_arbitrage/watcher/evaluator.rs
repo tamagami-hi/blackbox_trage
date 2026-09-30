@@ -204,7 +204,6 @@ fn both_arms_are_counted_on_every_pass_and_only_one_authorises() {
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
 
     assert!(
@@ -230,7 +229,6 @@ fn both_arms_are_counted_on_every_pass_and_only_one_authorises() {
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
     assert!(
         guarded.touch.evaluated > 0,
@@ -258,7 +256,6 @@ fn the_measured_arms_are_identical_when_the_book_is_deep_enough_at_level_one() {
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
 
     assert_eq!(outcome.touch.evaluated, outcome.depth.evaluated);
@@ -284,7 +281,6 @@ fn a_gate_that_nothing_clears_yields_no_proposal_but_still_counts_every_pair() {
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
 
     assert!(outcome.depth.evaluated > 0);
@@ -314,7 +310,6 @@ fn no_direction_enabled_evaluates_nothing() {
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
 
     assert_eq!(outcome.touch.evaluated, 0);
@@ -338,7 +333,6 @@ fn a_proposal_names_its_four_contracts_in_role_order_and_carries_a_box_id() {
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
     let candidate = outcome.proposals.first().expect("a proposal");
 
@@ -369,7 +363,6 @@ fn a_box_dhans_quote_refuted_gives_way_to_the_next_best_until_its_disputed_book_
             &mut Scratch::default(),
             &mut admission.state(),
             live,
-            1_000,
         )
     };
     let first = pass(&nothing_live());
@@ -436,7 +429,6 @@ fn one_proposal_per_underlying_is_the_best_expected_net() {
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
 
     assert_eq!(outcome.proposals.len(), 1, "one underlying, one proposal");
@@ -464,7 +456,6 @@ fn an_unpriced_margin_blocks_a_candidate_without_stopping_the_pass() {
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
 
     assert_eq!(
@@ -505,7 +496,6 @@ fn a_budget_that_fits_one_box_funds_one_underlying_and_skips_what_no_longer_fits
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
 
     assert_eq!(
@@ -555,7 +545,6 @@ fn a_box_too_big_for_the_budget_does_not_stop_smaller_ones_elsewhere() {
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
 
     assert!(
@@ -592,7 +581,6 @@ fn margin_already_in_flight_is_not_spent_a_second_time() {
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
 
     assert_eq!(
@@ -626,7 +614,6 @@ fn only_the_emitted_proposal_reserves_not_every_candidate_that_passed_admission(
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
 
     assert!(
@@ -690,7 +677,6 @@ fn a_box_the_touch_arm_qualifies_and_the_depth_arm_cannot_fill_is_named_as_misse
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
 
     assert!(
@@ -731,7 +717,6 @@ fn a_book_deep_enough_for_both_arms_misses_nothing() {
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
 
     assert!(outcome.depth.qualified > 0);
@@ -754,7 +739,6 @@ fn a_detection_counts_every_qualifying_box_of_its_underlying_and_names_the_best(
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
 
     assert_eq!(
@@ -778,7 +762,6 @@ fn a_detection_counts_every_qualifying_box_of_its_underlying_and_names_the_best(
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
     assert!(
         quiet.detected.is_empty(),
@@ -803,7 +786,6 @@ fn a_per_unit_gate_scaled_by_the_quantity_overrides_a_flat_gate_every_box_clears
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
 
     assert!(outcome.proposals.is_empty());
@@ -842,7 +824,6 @@ fn margin_filters_boxes_at_their_real_width_before_the_watcher_prices_them() {
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
 
     assert_eq!(
@@ -876,7 +857,6 @@ fn a_detected_row_carries_the_branch_the_pass_took() {
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
     let detected = &proposed.detected[0];
     assert_eq!(detected.status, Qualifying::Proposed);
@@ -916,7 +896,6 @@ fn a_detected_row_carries_the_branch_the_pass_took() {
         &mut scratch,
         &mut admission.state(),
         &held,
-        1_000,
     );
     assert_eq!(again.detected[0].status, Qualifying::AlreadyLive);
     assert!(again.proposals.is_empty());
@@ -936,7 +915,6 @@ fn a_detected_row_carries_the_branch_the_pass_took() {
             &mut scratch,
             &mut admission.state(),
             &live,
-            1_000,
         );
         match outcome.proposals.first() {
             Some(proposal) => refuted.push(crate::box_arbitrage::execution::orders::Refutation {
@@ -971,7 +949,6 @@ fn a_detected_row_carries_the_branch_the_pass_took() {
         &mut scratch,
         &mut poor.state(),
         &nothing_live(),
-        1_000,
     );
     assert_eq!(plan.windows.len(), 3);
     assert_eq!(short.proposals.len(), 1);
@@ -1000,7 +977,6 @@ fn a_box_held_by_dhans_pause_stays_held_however_its_legs_move() {
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
     let best = open.proposals.first().expect("a proposal").clone();
 
@@ -1026,7 +1002,6 @@ fn a_box_held_by_dhans_pause_stays_held_however_its_legs_move() {
             &mut scratch,
             &mut state,
             &paused,
-            1_000,
         );
         (
             outcome

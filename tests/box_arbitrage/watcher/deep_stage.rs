@@ -52,7 +52,6 @@ fn pass(snapshot: &EvaluationSnapshot, settings: &WatcherConfig) -> Evaluation {
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     )
 }
 

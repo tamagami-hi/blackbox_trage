@@ -144,7 +144,6 @@ pub(crate) struct Evaluation {
     pub(crate) deep: DeepCounts,
     pub(crate) watch: Vec<WatchBox>,
     pub(crate) signalled_us: Vec<u64>,
-    pub(crate) newest_update_age_us: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

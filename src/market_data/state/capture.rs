@@ -22,13 +22,13 @@ impl MarketState {
             || buffer.contracts.len() != self.total_contracts
             || buffer.underlyings.len() != self.underlyings.len();
 
-        let (copied_contracts, copied_underlyings) = if full_copy {
+        let copied_contracts = if full_copy {
             self.write_everything(buffer);
-            (self.total_contracts, self.underlyings.len())
+            self.total_contracts
         } else if latest {
-            (self.write_dirty(buffer), 0)
+            self.write_dirty(buffer)
         } else {
-            (self.write_since(buffer, written_at), 0)
+            self.write_since(buffer, written_at)
         };
 
         self.write_deep(buffer, now);
@@ -40,11 +40,8 @@ impl MarketState {
         buffer.stats = CaptureStats {
             sequence: self.sequence,
             copied_contracts,
-            copied_underlyings,
             tracked_contracts: self.total_contracts,
             full_copy,
-            capture_us: 0,
-            newest_update_age_us: self.newest_update_us.map(|at| now_us.saturating_sub(at)),
         };
         self.clear_dirty();
     }

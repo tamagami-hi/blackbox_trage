@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { Facts, Panel } from "../components/Panel";
 import { Pill } from "../components/Pill";
 import { formatInteger } from "../components/Value";
@@ -16,6 +16,23 @@ export function loadedTone(
     return { tone: "warn", label: "partial" };
   }
   return { tone: "off", label: "not loaded" };
+}
+
+function faults(unordered: number, negative: number): [string, ReactNode][] {
+  const rows: [string, ReactNode][] = [];
+  if (unordered > 0) {
+    rows.push([
+      "books out of price order, dropped",
+      <span className="error">{formatInteger(unordered)}</span>,
+    ]);
+  }
+  if (negative > 0) {
+    rows.push([
+      "negative quantities read as none",
+      <span className="error">{formatInteger(negative)}</span>,
+    ]);
+  }
+  return rows;
 }
 
 export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
@@ -66,6 +83,8 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
     unrouted: 0,
     malformed: 0,
     length_mismatch: 0,
+    depth_unordered: 0,
+    negative_quantity: 0,
   };
   const subscribed = feed?.subscribed ?? 0;
   const refused = market.unrouted + market.malformed + market.unsupported;
@@ -152,6 +171,7 @@ export const SubscriptionTelemetry = memo(function SubscriptionTelemetry() {
             </span>,
           ],
           ["length mismatches", formatInteger(market.length_mismatch)],
+          ...faults(market.depth_unordered, market.negative_quantity),
         ]}
       />
 

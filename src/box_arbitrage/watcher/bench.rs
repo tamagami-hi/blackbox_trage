@@ -107,7 +107,6 @@ pub(crate) fn run() -> Result<()> {
             &mut scratch,
             &mut admission,
             &nothing_live,
-            0,
         );
         ring.record(elapsed_us(since));
         last = Some(outcome);

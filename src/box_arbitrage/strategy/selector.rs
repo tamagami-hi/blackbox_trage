@@ -42,10 +42,8 @@ pub(crate) struct ScanWindow {
 pub(crate) struct SelectorStats {
     pub(crate) eligible_underlyings: usize,
     pub(crate) incomplete_windows: usize,
-    pub(crate) unpriced_underlyings: usize,
     pub(crate) pairs: usize,
     pub(crate) eligible_strikes: usize,
-    pub(crate) excluded_strikes: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -104,7 +102,6 @@ pub(crate) fn plan(snapshot: &EvaluationSnapshot, spots: &Spots, band: ScanBand)
 
     for (at, underlying) in snapshot.underlyings.iter().enumerate() {
         let Some(spot_units) = spots.price_of(underlying.spot) else {
-            stats.unpriced_underlyings += 1;
             continue;
         };
         let Some(window) = build_window(
@@ -152,8 +149,6 @@ fn build_window(
         if eligible(snapshot, *slot) {
             stats.eligible_strikes += 1;
             strikes.push(*slot);
-        } else {
-            stats.excluded_strikes += 1;
         }
     }
 

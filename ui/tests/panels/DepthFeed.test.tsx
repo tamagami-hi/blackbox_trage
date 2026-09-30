@@ -156,3 +156,19 @@ describe("the 20-level depth panel", () => {
     );
   });
 });
+
+describe("the 20-level packets the frame loop took", () => {
+  beforeEach(() => {
+    resetEngine();
+  });
+
+  it("is shown once the depth feed has delivered, and not before", () => {
+    show({}, 0, { deep_packets: 0 });
+    expect(screen.queryByText("taken by the frame loop")).toBeNull();
+  });
+
+  it("counts every packet taken, routed or not", () => {
+    show({}, 0, { deep_packets: 1_234, deep_routed: 1_200, deep_unrouted: 34 });
+    expect(valueOf("taken by the frame loop")).toBe("1,234");
+  });
+});

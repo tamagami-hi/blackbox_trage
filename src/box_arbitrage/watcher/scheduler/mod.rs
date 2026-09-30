@@ -61,7 +61,6 @@ pub(crate) struct Watcher {
     budget: Budget,
     depth_sockets: watch::Receiver<Capacity>,
     stats: WatcherStats,
-    evaluated_sequence: u64,
     deferred_by_hold: BTreeSet<Arc<str>>,
 }
 
@@ -97,7 +96,6 @@ impl Watcher {
             clock: None,
             wall: crate::market::clock::now_seconds,
             committed_margin: None,
-            evaluated_sequence: 0,
             deferred_by_hold: BTreeSet::new(),
         }
     }
@@ -193,12 +191,6 @@ impl Watcher {
         let now_ms = (self.wall)().saturating_mul(1_000);
         let stale_ms = stale_after(self.margin_settings.refresh_seconds);
         let table = Arc::clone(&self.margin.borrow());
-        if snapshot.sequence > self.evaluated_sequence.saturating_add(1) {
-            self.stats.coalesced += snapshot
-                .sequence
-                .saturating_sub(self.evaluated_sequence)
-                .saturating_sub(1);
-        }
 
         let exposure = self.exposure.borrow().clone();
         let committed = Arc::clone(&exposure.reservations);
@@ -261,7 +253,6 @@ impl Watcher {
                     &mut self.scratch,
                     &mut admission,
                     &exposure,
-                    started_us,
                 )
             }
             found => {
@@ -271,15 +262,10 @@ impl Watcher {
                     self.stats.entries_live_on_touch += 1;
                 } else if state.admits_entries() {
                     self.stats.entries_after_entry_stop += 1;
-                } else {
-                    self.stats.entries_drained += 1;
                 }
                 Evaluation {
                     snapshot_sequence: snapshot.sequence,
                     generation: snapshot.generation,
-                    newest_update_age_us: snapshot
-                        .newest_update_us
-                        .map(|at| started_us.saturating_sub(at)),
                     ..Evaluation::default()
                 }
             }
@@ -328,7 +314,6 @@ impl Watcher {
         self.stats.evaluations += 1;
         self.stats.last_scan_us = elapsed_us(since).saturating_sub(started_us);
         self.stats.evaluation_us = Some(self.stats.last_scan_us);
-        self.stats.newest_update_age_us = outcome.newest_update_age_us;
         self.stats.proposals = outcome.proposals.len();
         self.stats.touch = outcome.touch;
         self.stats.depth = outcome.depth;
@@ -336,7 +321,6 @@ impl Watcher {
         self.stats.admission = outcome.admission;
         self.stats.duplication = outcome.duplication;
         self.stats.margin = table.coverage(now_ms, stale_ms);
-        self.stats.committed_reservations = committed.len();
         self.stats.reserved_this_pass = outcome.reserved_this_pass;
         self.stats.in_flight_entries = self.in_flight.entries.len();
         self.stats.in_flight_exits = self.in_flight.exits.len();
@@ -344,9 +328,7 @@ impl Watcher {
         self.stats.in_flight_margin = self.in_flight.margin;
         self.stats.exits_held = signalled - exits.signals.len();
         self.stats.commands_dropped = self.in_flight.dropped;
-        self.evaluated_sequence = snapshot.sequence;
 
-        outcome.newest_update_age_us = self.stats.newest_update_age_us;
         outcome.exits = exits.signals;
         outcome.marks = exits.marks;
         outcome.settling = self.config.shares.map_or_else(Vec::new, |shares| {
@@ -358,10 +340,6 @@ impl Watcher {
 
     pub(crate) fn unsent(&mut self, settling: &Settling) {
         self.unconfirmed.unsent(settling);
-    }
-
-    pub(crate) fn note_heartbeat(&mut self) {
-        self.stats.heartbeats += 1;
     }
 
     pub(crate) const fn note_clock(&mut self, clock: SessionClock) {
@@ -378,11 +356,9 @@ impl Watcher {
         self
     }
 
-    pub(crate) fn note_stopped(&mut self, sequence: u64, state: RunState) {
-        self.stats.skipped_stopped += 1;
+    pub(crate) fn note_stopped(&mut self, state: RunState) {
         self.stats.evaluation_us = None;
         self.stats.run_state = state;
-        self.evaluated_sequence = sequence;
     }
 }
 

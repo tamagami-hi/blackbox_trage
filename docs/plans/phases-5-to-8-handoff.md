@@ -168,8 +168,10 @@ second a box is detected (row 35).
   that it not be retrofitted without a measurement that demands it.
 - **Position resolution scans the contract vector once per pass** when any box is held; skipped
   when nothing is held. Not measured under load.
-- **The capture floor is the plan's proposed 2 ms, not measured.** `frame_interval_p50_us` is on
-  the wire so it can be set from evidence.
+- **The capture floor is the plan's proposed 2 ms, not measured.** The frame arrival interval's
+  percentiles (`metrics.latency.frame_interval`, on the Engine page's latency panel) are the
+  evidence to set it from; the separate `frame_interval_p50_us`, sorted on every capture, was cut
+  in step 4a (CON-7).
 - **The 55-slot subscription ceiling** binds once roughly 13 concurrent boxes hold legs outside a
   re-centred band.
 - **The journal is version 1** and refuses a newer file, not an older one. A binary downgrade

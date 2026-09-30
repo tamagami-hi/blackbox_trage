@@ -43,7 +43,6 @@ fn pass(
         &mut Scratch::default(),
         &mut admission.state(),
         live,
-        1_000,
     )
 }
 
@@ -202,7 +201,6 @@ fn headroom_is_taken_in_expected_net_order() {
         &mut Scratch::default(),
         &mut admission.state(),
         &nothing_live(),
-        1_000,
     );
 
     assert_eq!(one_fits.proposals.len(), 1, "sixty thousand fits once");

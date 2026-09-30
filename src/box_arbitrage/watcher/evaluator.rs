@@ -42,15 +42,11 @@ pub(crate) fn evaluate(
     scratch: &mut Scratch,
     admission: &mut AdmissionState,
     live: &Exposure,
-    now_us: u64,
 ) -> Evaluation {
     let authorising = config.authorising_arm();
     let mut outcome = Evaluation {
         snapshot_sequence: snapshot.sequence,
         generation: snapshot.generation,
-        newest_update_age_us: snapshot
-            .newest_update_us
-            .map(|at| now_us.saturating_sub(at)),
         ..Evaluation::default()
     };
 

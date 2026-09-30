@@ -5,25 +5,22 @@ fn pooled() -> SnapshotPool {
 }
 
 #[test]
-fn a_taken_buffer_is_counted_as_an_allocation_until_one_is_reclaimed() {
+fn a_reclaimed_buffer_is_taken_again_before_a_new_one_is_made() {
     let pool = pooled();
-    assert_eq!(pool.allocations(), 0);
     assert_eq!(pool.idle_buffers(), 0);
 
     let first = pool.take();
-    assert_eq!(pool.allocations(), 1);
+    assert_eq!(pool.idle_buffers(), 0);
 
     pool.reclaim(Arc::new(first));
-    assert_eq!(pool.reclamations(), 1);
     assert_eq!(pool.idle_buffers(), 1);
 
     let recycled = pool.take();
     assert_eq!(
-        pool.allocations(),
-        1,
+        pool.idle_buffers(),
+        0,
         "the second take must reuse the idle buffer rather than allocate"
     );
-    assert_eq!(pool.idle_buffers(), 0);
     drop(recycled);
 }
 
@@ -40,7 +37,6 @@ fn a_buffer_a_reader_still_holds_is_never_returned_to_the_pool() {
         0,
         "the outstanding reader means the buffer is still in use"
     );
-    assert_eq!(pool.reclamations(), 0);
     drop(reader);
 }
 

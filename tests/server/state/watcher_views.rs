@@ -11,7 +11,6 @@ fn priced(net_rupees: i64) -> Mark {
         floor_net: Money::from_rupees(net_rupees - 50),
         remaining_edge: Money::from_rupees(200),
         closing_credit: Money::from_rupees(49_600),
-        exit_charge_estimate: Money::from_rupees(235),
         profit_target: Money::from_rupees(900),
         convergence_threshold: Money::from_rupees(320),
         minimum_exit_net: Money::from_rupees(100),

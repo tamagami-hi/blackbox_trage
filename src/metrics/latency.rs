@@ -164,10 +164,6 @@ impl Latency {
         self.tick_to_established.record(micros);
     }
 
-    pub(crate) fn frame_interval_p50(&self) -> Option<u64> {
-        self.frame_interval.percentile(50)
-    }
-
     pub(crate) fn clear(&mut self) {
         self.sweep_interval.clear();
         self.frame_interval.clear();

@@ -11,9 +11,7 @@ pub(crate) struct CollectorView {
     pub(crate) database_configured: bool,
     pub(crate) journal_records: usize,
     pub(crate) projected_records: usize,
-    pub(crate) projections: u64,
     pub(crate) rows_written: u64,
-    pub(crate) projected_at_ms: Option<i64>,
     pub(crate) projection_error: Option<String>,
     pub(crate) notified_seq: u64,
     pub(crate) notices_sent: u64,
@@ -103,9 +101,7 @@ impl EngineState {
                 Projected::Written { records, rows } => {
                     view.database_configured = true;
                     view.projected_records = *records;
-                    view.projections += 1;
                     view.rows_written += rows;
-                    view.projected_at_ms = Some(now);
                     view.projection_error = None;
                 }
                 Projected::Failed(detail) => {

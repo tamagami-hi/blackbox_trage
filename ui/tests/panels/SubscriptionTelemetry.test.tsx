@@ -118,3 +118,33 @@ describe("the subscription universe panel", () => {
     expect(refused.className).toBe("error");
   });
 });
+
+describe("the feed's decode faults", () => {
+  beforeEach(() => {
+    resetEngine();
+  });
+
+  function show(depth_unordered: number, negative_quantity: number) {
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          catalog: catalog(),
+          feed: feed({ market_data: marketData({ depth_unordered, negative_quantity }) }),
+        }),
+      });
+    });
+    return render(<SubscriptionTelemetry />);
+  }
+
+  it("says nothing of a fault that has not happened", () => {
+    show(0, 0);
+    expect(screen.queryByText("books out of price order, dropped")).toBeNull();
+    expect(screen.queryByText("negative quantities read as none")).toBeNull();
+  });
+
+  it("names each fault once it has happened", () => {
+    show(3, 7);
+    expect(valueOf("books out of price order, dropped")).toBe("3");
+    expect(valueOf("negative quantities read as none")).toBe("7");
+  });
+});

@@ -1,6 +1,6 @@
 import { Facts, Group } from "../../components/Panel";
 import { formatInstant } from "../../components/Value";
-import type { TradeCycle, TradeOrder } from "../../types/api";
+import type { BoxMarkView, TradeCycle, TradeOrder } from "../../types/api";
 import { newestFirst } from "./newest";
 import { ScrollTable } from "../../components/ScrollTable";
 
@@ -55,9 +55,35 @@ function Orders({ rows }: { rows: TradeOrder[] }) {
   );
 }
 
-export function CycleDetail({ cycle }: { cycle: TradeCycle }) {
+function ToExit({ mark }: { mark: BoxMarkView | null }) {
+  if (mark === null || mark.unpriced_reason !== null) {
+    return null;
+  }
+  return (
+    <Group label="How close it is to exiting">
+      <Facts
+        tight
+        rows={[
+          ["closing credit now", mark.closing_credit ?? "—"],
+          ["profit target", mark.profit_target ?? "—"],
+          ["convergence threshold", mark.convergence_threshold ?? "—"],
+          ["minimum exit net", mark.minimum_exit_net ?? "—"],
+        ]}
+      />
+    </Group>
+  );
+}
+
+export function CycleDetail({
+  cycle,
+  mark = null,
+}: {
+  cycle: TradeCycle;
+  mark?: BoxMarkView | null;
+}) {
   return (
     <div className="trade-detail">
+      <ToExit mark={mark} />
       <Facts
         tight
         rows={[

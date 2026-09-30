@@ -1010,7 +1010,6 @@ fn a_capture_after_no_updates_copies_nothing_and_still_advances_its_sequence() {
         .capture_into(&mut buffer, 2_000, std::time::Instant::now());
 
     assert_eq!(buffer.stats.copied_contracts, 0);
-    assert_eq!(buffer.stats.copied_underlyings, 0);
     assert_eq!(buffer.stats.sequence, 2);
     assert_eq!(buffer.captured_us, 2_000);
 }
@@ -1124,7 +1123,13 @@ fn the_newest_update_age_is_recorded_rather_than_used_to_reject() {
     let snapshot = captured(&mut fixture.state, 9_000);
 
     assert_eq!(snapshot.newest_update_us, Some(1_000));
-    assert_eq!(snapshot.stats.newest_update_age_us, Some(8_000));
+    assert_eq!(
+        snapshot
+            .newest_update_us
+            .map(|at| snapshot.captured_us.saturating_sub(at)),
+        Some(8_000),
+        "both stamps travel with the snapshot, so its age can be read from it"
+    );
     assert!(
         depth_of(&snapshot, id).book_live,
         "an eight millisecond age is recorded, never a rejection"

@@ -43,14 +43,13 @@ pub(crate) async fn run(
                 if snapshots.has_changed().is_err() {
                     return;
                 }
-                watcher.note_heartbeat();
             }
         }
 
         let snapshot = latest(&mut snapshots);
         let state = watcher.stance();
         if !state.admits_exits() {
-            watcher.note_stopped(snapshot.sequence, state);
+            watcher.note_stopped(state);
             publish(
                 &Evaluation::default(),
                 watcher.stats(),

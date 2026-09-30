@@ -180,10 +180,6 @@ fn a_strike_missing_one_side_of_its_book_is_excluded_and_counted() {
 
     let plan = selector.plan().expect("a plan is built");
     assert_eq!(plan.windows[0].strikes.len(), 4);
-    assert_eq!(
-        plan.stats.excluded_strikes, 1,
-        "one strike is dropped, not one contract per side"
-    );
     assert_eq!(plan.stats.eligible_strikes, 4);
     assert_eq!(plan.stats.pairs, 6);
 }
@@ -196,7 +192,6 @@ fn an_unpriced_underlying_yields_no_window_rather_than_a_guessed_centre() {
 
     let plan = selector.plan().expect("a plan is built");
     assert!(plan.windows.is_empty());
-    assert_eq!(plan.stats.unpriced_underlyings, 1);
     assert_eq!(plan.stats.eligible_underlyings, 0);
 }
 

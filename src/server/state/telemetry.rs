@@ -7,7 +7,6 @@ use crate::box_arbitrage::watcher::summaries::Arm;
 use crate::common::depth::SideSummary;
 use crate::common::money::{Money, format_rupees};
 use crate::market_data::Coverage;
-use crate::market_data::snapshot::PublishStats;
 
 use crate::dhan::instruments::MAX_PER_CONNECTION;
 
@@ -114,22 +113,8 @@ impl EngineState {
         });
     }
 
-    pub(crate) fn feed_snapshot(&self, publish: PublishStats) {
-        self.update(move |snapshot, _| {
-            let view = &mut snapshot.evaluation;
-            view.captures = publish.captures;
-            view.deferred_captures = publish.deferred;
-            view.full_copies = publish.full_copies;
-            view.buffer_allocations = publish.allocations;
-            view.buffer_reclamations = publish.reclamations;
-            view.idle_buffers = publish.idle_buffers;
-            view.sequence = publish.last.sequence;
-            view.copied_contracts = publish.last.copied_contracts;
-            view.tracked_contracts = publish.last.tracked_contracts;
-            view.capture_us = publish.last.capture_us;
-            view.newest_update_age_us = publish.last.newest_update_age_us;
-            view.frame_interval_p50_us = snapshot.latency.frame_interval_p50();
-        });
+    pub(crate) fn feed_snapshot(&self, sequence: u64) {
+        self.update(move |snapshot, _| snapshot.evaluation.sequence = sequence);
     }
 
     pub(crate) fn watcher_unconfigured(&self, reason: &str) {
@@ -168,7 +153,6 @@ impl EngineState {
                 gross_edge: format_rupees(candidate.economics.gross_edge),
                 expected_net: format_rupees(candidate.economics.expected_net),
                 entry_charges: format_rupees(candidate.economics.entry_charges),
-                exit_charge_estimate: format_rupees(candidate.economics.exit_charge_estimate),
                 levels_used: candidate
                     .legs
                     .iter()
@@ -227,11 +211,8 @@ impl EngineState {
                 authorising_arm: arm.label(),
                 heartbeat_ms: stats.heartbeat_ms,
                 evaluations: stats.evaluations,
-                coalesced: stats.coalesced,
-                heartbeats: stats.heartbeats,
                 last_sequence: outcome.snapshot_sequence,
                 last_scan_us: stats.last_scan_us,
-                newest_update_age_us: stats.newest_update_age_us,
                 proposals: stats.proposals,
                 touch_evaluated: stats.touch.evaluated,
                 touch_qualified: stats.touch.qualified,
@@ -242,10 +223,6 @@ impl EngineState {
                 depth_unpriced: stats.depth.unpriced,
                 depth_best_net: stats.depth.best_net_units.map(rupee_string),
                 open_boxes: stats.monitor.monitored,
-                exit_signals: stats.monitor.converged
-                    + stats.monitor.captured
-                    + stats.monitor.expiry
-                    + stats.monitor.manual,
                 generation,
                 admitted: stats.admission.admitted,
                 margin_unknown: stats.admission.margin_unknown,
@@ -268,15 +245,12 @@ impl EngineState {
                 margin_unmeasured: stats.margin.unmeasured(),
                 margin_oldest_ms: stats.margin.oldest_ms,
                 margin_last_failure: snapshot.watcher.margin_last_failure.clone(),
-                skipped_stopped: stats.skipped_stopped,
-                entries_drained: stats.entries_drained,
                 run_state: stats.run_state.label(),
                 run_state_detail: if stats.held_overnight > 0 {
                     Some(HELD_OVERNIGHT)
                 } else {
                     stats.run_state.detail()
                 },
-                committed_reservations: stats.committed_reservations,
                 base_budget: format_rupees(budget.base),
                 effective_budget: format_rupees(budget.effective),
                 authoritative_budget: budget.authoritative().map(format_rupees),
@@ -345,10 +319,8 @@ impl EngineState {
             view.recentres = selector.recentres;
             view.eligible_underlyings = selector.stats.eligible_underlyings;
             view.incomplete_windows = selector.stats.incomplete_windows;
-            view.unpriced_underlyings = selector.stats.unpriced_underlyings;
             view.pairs = selector.stats.pairs;
             view.eligible_strikes = selector.stats.eligible_strikes;
-            view.excluded_strikes = selector.stats.excluded_strikes;
         });
     }
 

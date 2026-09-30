@@ -131,7 +131,7 @@ function Row({
       {open ? (
         <tr>
           <td colSpan={columns.length + 1}>
-            <CycleDetail cycle={cycle} />
+            <CycleDetail cycle={cycle} mark={markOf(live, cycle.intent)} />
           </td>
         </tr>
       ) : null}

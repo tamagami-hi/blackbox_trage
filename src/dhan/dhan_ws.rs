@@ -175,7 +175,7 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
             }
             () = tokio::time::sleep(held_back.unwrap_or_default()), if held_back.is_some() => {
                 if publisher.capture(market, since) {
-                    state.feed_snapshot(publisher.stats());
+                    state.feed_snapshot(publisher.sequence());
                 }
                 continue;
             }
@@ -188,7 +188,7 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
             () = waiting.ready() => {
                 market.apply_deep(waiting.take());
                 if publisher.capture(market, since) {
-                    state.feed_snapshot(publisher.stats());
+                    state.feed_snapshot(publisher.sequence());
                 }
                 continue;
             }

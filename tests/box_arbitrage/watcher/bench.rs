@@ -39,7 +39,6 @@ fn the_benchmark_scan_prices_both_arms_and_reports_rather_than_asserting_a_targe
         &mut scratch,
         &mut admission.state(),
         &nothing_live(),
-        0,
     );
 
     assert_eq!(

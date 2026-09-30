@@ -57,7 +57,7 @@ impl FrameClock {
         let coverage = market.coverage();
         state.feed_frame(data.len(), coverage, &self.sweeps, gap, self.origin_ms);
         if publisher.capture(market, self.since) {
-            state.feed_snapshot(publisher.stats());
+            state.feed_snapshot(publisher.sequence());
         }
         Applied {
             now_us,

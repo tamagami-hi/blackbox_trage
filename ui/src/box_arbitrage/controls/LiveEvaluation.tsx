@@ -67,6 +67,16 @@ function Admission({ watcher }: { watcher: WatcherView }) {
             "held: a measured exact margin over the headroom",
             String(watcher.exact_above_headroom),
           ],
+          [
+            "Margin Sense: boxes in the band not measured",
+            `${watcher.margin_unmeasured} of ${watcher.margin_keys}`,
+          ],
+          [
+            "Margin Sense: oldest measurement",
+            watcher.margin_oldest_ms === null
+              ? "nothing measured yet"
+              : formatInstant(watcher.margin_oldest_ms),
+          ],
           ["base budget", watcher.base_budget],
           ["effective budget", watcher.effective_budget],
           [
@@ -89,6 +99,28 @@ function Admission({ watcher }: { watcher: WatcherView }) {
           An unknown margin blocks admission rather than being treated as zero.
         </p>
       ) : null}
+    </Group>
+  );
+}
+
+function DayClose({ watcher }: { watcher: WatcherView }) {
+  return (
+    <Group label="The day's close">
+      <Facts
+        tight
+        rows={[
+          ["open boxes expiring today", String(watcher.expiring_open)],
+          ["boxes held for the next session", String(watcher.held_overnight)],
+          [
+            "passes with entries closed by the entry stop",
+            String(watcher.entries_after_entry_stop),
+          ],
+        ]}
+      />
+      <p className="muted">
+        A box expiring today is always closed; one held for the next session is the profile's
+        carry-overnight setting at work, never past its expiry.
+      </p>
     </Group>
   );
 }
@@ -277,6 +309,7 @@ export const LiveEvaluation = memo(function LiveEvaluation() {
       ) : null}
       <Counts watcher={watcher} />
       <Admission watcher={watcher} />
+      <DayClose watcher={watcher} />
       <InFlight watcher={watcher} />
       <Proposals rows={watcher.proposals_detail} />
       <Exits rows={watcher.exits_detail} />

@@ -84,6 +84,9 @@ export const DepthFeed = memo(function DepthFeed() {
         <Facts
           paired
           rows={[
+            ...(market.deep_packets === 0
+              ? []
+              : [["taken by the frame loop", formatInteger(market.deep_packets)] as [string, string]]),
             ["routed", formatInteger(market.deep_routed)],
             ["for nothing watched", formatInteger(market.deep_unrouted)],
             ["malformed", formatInteger(market.deep_malformed)],
