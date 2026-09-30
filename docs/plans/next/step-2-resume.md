@@ -31,9 +31,13 @@ that resumes the work (§8). Delete it, or move it to `docs/completed/`, once st
 | `7f996f5`, `b741c20` | item 4, EXT-5, **by the planning agent** (§9): one alert at a residual's 5th failed unwind; handoff §6at, row 75 |
 | `7486f49` | item 0b, FEED-17 and the `loaded_for` fix, as §3 describes: `universe/fit.rs` (the pure planner and its notices), `server/engine/universe.rs` (`DayUniverse`), `catalog.strikes_per_side`, the master list rewritten on a narrowed day; 1,126 Rust tests, 253 console |
 | the next docs commit | item 0b's docs, §4, all of it: handoff §6ap, FEED-16 and FEED-17 in force, rows 76 and 77, the manual, `CLAUDE.md`, `docs/README.md` |
+| `e8e150c` | that docs commit |
+| `1f17775`, `245656d` | item 3, ORD-1, **by the planning agent**: drains at limits walked on Dhan's quote; handoff §6as |
+| `f0af385` | item 1, PRE-5: broker updates on `line::UpdateLine`, an unbounded lane straight into the executioner's biased loop; 1,127 Rust tests |
+| the next docs commit | item 1's docs: handoff §6aq, PRE-5 in force, row 78 (the other commands that need no quote), §10's PRE-5 and ORD-1 risks gone |
 
-**§3 and §4 are done** (2026-09-30, 13:40). The build agent's next item is 1 (PRE-5), then 2, 6
-and 7 (§9).
+**§3 and §4 are done** (2026-09-30, 13:40), and item 1 (14:10). The build agent's next items are 2
+(ENT-7; item 4 has landed, so it need not ask), 6 and 7 (§9).
 
 **Counts at `40cf5e5`:** 1,118 Rust tests, 252 console, 6 sidecar; e2e 21 of 21; fmt and clippy
 clean. Re-count rather than trust these (README rule 17).

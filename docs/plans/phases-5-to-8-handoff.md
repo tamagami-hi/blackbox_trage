@@ -614,6 +614,47 @@ an interval. The network round trip is not measured; the two rings fill on the f
   request and what shape their rows come back in, and the real round trip with and without them.
   Plan §0a gains rows 76 and 77.
 
+## 6aq. Broker updates bypass the pre-trade stage, built, 2026-09-30
+
+**Step 2, item 1 (`f0af385`), PRE-5 (row 44).**
+- **Before:** order-stream updates and postbacks were `Command::BrokerUpdate`s on the watcher's
+  32-slot command line, so they passed through the pre-trade stage. One batched with an entry waited
+  for that batch's permits and calls, up to 9 s (quote permit 2, quote 2, margin permit 2, margin
+  call 3), and a full line refused it: `EngineState::forward_update` answered "the executioner's
+  queue is full" and its callers only logged it, so the executioner never saw that update (the
+  postback itself stayed journalled, and REST reads remained the fallback).
+- **Now:** `line::UpdateLine`, an unbounded channel, carries every update from
+  `EngineState::forward_update` (the order-update socket and the postback route) straight into the
+  executioner's loop. The loop is biased: the authority switch first, then any waiting update, then
+  the next priced command. An update never waits on a permit or behind a batch, and cannot be
+  refused for room; it fails only once the executioner has stopped, and a new day's executioner
+  brings a new lane.
+- **Unchanged:** `accept_update` is the same code, so the fill rule (UPD-1), the race between the
+  socket and postbacks (UPD-2), and the poll and rewind shares for a leg with no update (ENT-4,
+  history §5d) all hold. The command line's in-flight ledger never tracked updates, and no longer
+  gives them tickets either.
+- **The stage's batch tests** used a broker update as their command that needs no quote. None
+  travels that path now, so they use a status read, and the margin-pause test is renamed; every
+  assertion stands.
+
+**Verified.** 1,127 Rust tests (1,126 before it), 253 console, 6 sidecar; e2e 21 of 21; fmt and
+clippy clean. The guard, `an_update_reaches_the_executioner_while_the_command_line_is_full`, fills
+the 32 slots with nothing draining them, runs the executioner's loop, and forwards an update
+through `EngineState::forward_update`. Watched failing both ways: sent through the command line,
+"the executioner's queue is full; ask again in a moment"; with the loop not reading the lane,
+`left: Err(Elapsed(())) right: Ok(true)` after 5 s.
+
+**Departures and what is not exercised.**
+- **The lane is unbounded, deliberately:** an update is small, a burst is bounded by the orders in
+  flight, and the only alternative to a queue that grows is one that drops, which PRE-5 rules out.
+- An update that arrives before any executioner is attached, in the first moments of a start, is
+  still logged and not delivered, as before; its postback is journalled and REST reads cover it.
+- **The class, swept:** `Verify` (the poll share's status read), `Rewind`, and the operator's exit
+  and unwind requests need no quote themselves, yet still queue behind a batch, up to the same 9 s,
+  and a full line refuses them. PRE-5 decided broker updates only, so they are left as they are and
+  plan §0a row 78 asks.
+- No live session has run since; the lane has met only the test.
+
 ## 6as. Drains at limits, never MARKET, built, 2026-09-30
 
 **Step 2, item 3 (`1f17775`), ORD-1 (row 24), built by the planning agent** at the operator's
@@ -747,10 +788,11 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
   (FEED-8) is the backstop. Whether the order-update socket counts at all is row 58, and whether
   Dhan closes an empty depth socket is row 66; the depth probe answers both (§6an, §6ao). Corrected
   2026-09-30: this entry still said the give-way path was unbuilt.
-- **Broker updates still pass through the pre-trade stage and its 32-slot line** (PRE-5, not
-  built). The worst an update batched with an entry can wait is 9 s: quote permit 2, quote 2,
-  margin permit 2, margin call 3. Nothing has been dropped.
-- **Index drains still send MARKET** (ORD-1, not built).
+- **Commands that need no quote still queue behind the pre-trade stage:** `Verify`, `Rewind` and
+  the operator's exit and unwind requests wait behind a batch's quote and margin calls, at most
+  9 s, and a full line drops them (the watcher logs "the executioner queue is full"; the console
+  says to ask again). Broker updates no longer do (§6aq). Whether these should bypass too is plan
+  §0a row 78.
 
 **Found reviewing step 1's close (`1d92bc6` to `aac0ea7`), 2026-09-30.** Step 1 is accepted:
 1,093 Rust tests pass at `fb0fb7d`, re-run by the planning agent. P1 to P4, W1 and N1 are fixed

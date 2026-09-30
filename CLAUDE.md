@@ -86,23 +86,25 @@ add the row for the task:
   - **spots by REST** (FEED-16, `01c2883`, `40cf5e5`): the main feed carries legs only, and the
     spots ride the pre-trade quote at most once a selector interval; **the capacity guard**
     (FEED-17, `7486f49`): a day over one connection at ±5 runs at ±4 with an alert;
-  - **the dead-unwind alert** (EXT-5, `7f996f5`, built by the planning agent).
+  - **broker updates bypass the pre-trade stage** (PRE-5, `f0af385`);
+  - built by the planning agent: **drains at limits, never MARKET** (ORD-1, `1f17775`) and **the
+    dead-unwind alert** (EXT-5, `7f996f5`).
 - **Step 1 is built** (handoff §6ah to §6an).
 - **Step 2 is being built** (handoff §6ao on), **split with the planning agent** on 2026-09-30
   (`docs/plans/next/step-2-resume.md` §9, which governs who builds what): the build agent has items
   0, 0b, 1, 2, 6 and 7; the planning agent, which writes code for these items only, has 3, 4, 5, 8
   and 9, landing its commits on `main` by cherry-pick. **Resume from `step-2-resume.md`.** Built:
   item 0, the depth probe's fixes and monotonic socket windows (`0df7a45`, `74541cd`); item 0b,
-  spots by REST and the capacity guard (`01c2883`, `f1beea6`, `40cf5e5`, `7486f49`; §6ap); item 4,
-  the dead-unwind alert (`7f996f5`; §6at). **What only the operator can do, once it is reviewed:**
-  run `--depth-probe` to answer rows 58 and 66 (sockets plan §7.1).
+  spots by REST and the capacity guard (`01c2883`, `f1beea6`, `40cf5e5`, `7486f49`; §6ap); item 1,
+  the broker-update bypass (`f0af385`; §6aq); by the planning agent, item 3, drains at limits
+  (`1f17775`; §6as), and item 4, the dead-unwind alert (`7f996f5`; §6at). **What only the operator
+  can do, once it is reviewed:** run `--depth-probe` to answer rows 58 and 66 (sockets plan §7.1).
 - **Decided, not built** (decisions.md, with the plans in `docs/plans/next/`):
   - hedge-first entries with the partial-entry fail-safe;
   - exits to the entry's standard and the exit's own depth rule (cover 2);
   - the day's close: no new entries after 15:10, every box closed by 15:20;
   - the charge check against Dhan's Trade History;
   - Margin Sense's 16 of 20 calls and the selector's minimum;
-  - the broker-update bypass, limit-only drains;
   - **multiple boxes per underlying** (EVAL-12): every qualifying box eligible, no strike pair
     ever sent twice in either direction, the better direction when a pair qualifies both, boxes
     sharing a strike independent, and a traded pair out of entry evaluation until the executioner
@@ -178,8 +180,11 @@ add the row for the task:
     waiting, confirms each on one Dhan quote covering the union of their contracts, measures the
     confirmed entries' exact margins together, and passes everything to the executioner in ticket
     order. A command that does not fit Dhan's per-call ceiling is carried into the next batch. It
-    waits at most 2 s for the quote permit and 2 s for the margin permit, so a broker update never
-    sits behind a paused category for the whole pause.
+    waits at most 2 s for the quote permit and 2 s for the margin permit, so no command sits behind
+    a paused category for the whole pause.
+  - **Broker updates bypass all of that** (PRE-5, `f0af385`): the order stream and postbacks reach
+    the executioner on an unbounded lane of their own, served before its next priced command, and
+    are never dropped for room.
   - **An entry whose exact margin cannot be measured is refused and held, never sent on the
     estimate** — a 429, a paused category, no permit, a timeout, an error or no session — in paper
     and live alike.
