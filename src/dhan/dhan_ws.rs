@@ -37,6 +37,10 @@ const SUBSCRIBE_GAP: Duration = Duration::from_millis(50);
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
 const CAPTURE_FLOOR_US: u64 = 2_000;
 
+pub(crate) fn feed_url(client_id: &str, access_token: &str) -> String {
+    format!("{DHAN_WEBSOCKET_URL}?version=2&token={access_token}&clientId={client_id}&authType=2")
+}
+
 struct Sent {
     messages: usize,
     instruments: usize,
@@ -69,9 +73,7 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
         deep_live,
         waiting,
     } = parts;
-    let ws_url = format!(
-        "{DHAN_WEBSOCKET_URL}?version=2&token={access_token}&clientId={client_id}&authType=2"
-    );
+    let ws_url = feed_url(client_id, access_token);
 
     let admitted = wait_for_a_slot(state, Socket::MainFeed).await;
     let (mut ws_stream, response) = match connect_async(&ws_url).await {

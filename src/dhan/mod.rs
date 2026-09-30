@@ -1,4 +1,5 @@
 pub(crate) mod depth_packets;
+pub(crate) mod depth_probe;
 pub(crate) mod depth_slots;
 pub(crate) mod depth_waiting;
 pub(crate) mod depth_ws;
