@@ -285,6 +285,9 @@ The full list is `docs/plans/decisions.md` §22.
   sent together (a paper pass whose buys fill at once), and step 8 removes them (ENT-10).
 - Margin releases only on an executioner-confirmed close (history §5a has the one exception).
 - The profile requires `retry_percent > confirmation_poll_percent > rewind_percent`.
+- The 5-level feed, the 20-level socket and Dhan's quote are independent sources in a moving market:
+  never check one for equality with another, only measure how far apart they are (PRE-9). Dhan's
+  quote is the authority before every order until the operator's switch says otherwise (PRE-6).
 - Order limits come from Dhan's REST quote, not the websocket. LIMIT is the padded walk's
   deepest level; AVERAGE is the fill.
 

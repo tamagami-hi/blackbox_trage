@@ -320,9 +320,31 @@ buy-first and the leg gap, became ENT-10 for step 8).
 - **Verified.** Guards watched failing: a ladder that ignores the 20-level book (5 tests); a batch
   that passes none (1); a book taken without the five-level agreement (1); the old ceiling of 10
   (1 console test). 1,261 Rust tests, 300 console, 6 sidecar, e2e 23 of 23.
-- **Only a live session can say** how often a 20-level book's first five levels match Dhan's
-  quote exactly at send or at answer, which is FEED-12 metric 2's five-level count; if they
-  rarely do, the walk rarely goes past five.
+- **Replaced the next morning (§6bn):** the operator rejected the match check. The three sources
+  are independent and never expected to agree.
+
+## 6bn. The 20-level exit walk as a switch, and the quote structure decided, 2026-10-01
+
+**Built by the planning agent** (`e303056`) on the operator's correction of §6bm: the 5-level feed,
+the 20-level socket and Dhan's quote are independent streams in a moving market, so no source is
+checked for equality with another; only live fills can say which is authoritative.
+
+- **The walk past five levels is `watcher.twenty_level_exits`,** a switch in Trade Controls'
+  20-level group that saved profiles load off. Off, every exit walk stays within Dhan's five quoted
+  levels, as at `de3e3e0`. On, each leg's live 20-level book (the freshest held at the quote's
+  answer, else at its send; `agreement::freshest`) is walked on its own twenty levels for the
+  cover's limits and a forced exit's limits, with the floor re-checked at them; Dhan's quote still
+  decides the exit at the held quantity first (`confirm.rs` `limited`). Unwinds stay on the five
+  either way. The match check is gone.
+- **Verified.** Guards watched failing: the switch ignored (2 tests), never walking the 20-level book
+  (3), the send's book first (1), the batch passing no books (2). The batch's new tests live in
+  `tests/box_arbitrage/margin/batch_twenty.rs` (the batch tests were at 779 lines). 1,261 Rust
+  tests, 301 console, 6 sidecar, e2e 23 of 23.
+- **Decided with it** (decisions PRE-6 to PRE-9, EXT-7 and FEED-12 revised,
+  `docs/plans/next/quote-authority-promotion-and-deltas-plan.md`): Dhan's quote stays the authority
+  before every order; a quote at promotion before a box's legs go on the 20-level socket (on); one
+  shared poll for every quote; the quote before orders as a switch (on); the delta record in place
+  of metric 2's exact matches. Row 65 left §0a.
 
 ## 7. Conventions
 

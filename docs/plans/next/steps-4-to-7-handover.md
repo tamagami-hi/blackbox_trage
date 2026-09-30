@@ -189,27 +189,35 @@ made from it.
   a residual completes a partial exit in order; ENT-1 replaced;
 - step 5 part 2, EXT-7's depth cover (§6bl, `de3e3e0`), and its walk past five levels on an
   agreeing 20-level book with no console ceiling (§6bm, the operator's answers to rows 94 and 95);
-  row 93 became ENT-10, for step 8.
+  row 93 became ENT-10, for step 8; on 2026-10-01 the operator rejected the match check, and the
+  walk became a switch loaded off (§6bn, `e303056`).
 
 **The operator's order for the rest (2026-09-30):** the rest of step 5, then step 6's MRG-9 and
 MRG-10, then step 4b, then the review and audit.
 
+**Decided on 2026-10-01** (decisions PRE-6 to PRE-9; `quote-authority-promotion-and-deltas-plan.md`):
+Dhan's quote is the authority; the quote at promotion, one shared poll, the quote before orders as a
+switch, and the delta record. They join the order below.
+
 **Next, in order:**
-1. **Step 5, part 3: the pre-quote and the unified quote poll** (hedge-first plan §3.2 item 1 and
-   §5; EXT-6). A new `exits.prequote_percent` (the operator's 70; unset in saved profiles, so off,
-   with a §0a row), the open boxes' four legs riding every quote call, a poll of them when nothing
-   waits, and exits after the hold decided on the freshest Dhan quote. It rebuilds the pre-trade
-   stage's loop (`margin/batch.rs` `forward`, `exact.rs`), so read §5 and those files whole first.
-2. **Step 6, MRG-9 and MRG-10** in the same stage: the exact margin measured alongside the quote,
+1. **Step 5, part 3: the shared quote poll (PRE-8) with the exit pre-quote and the quote at
+   promotion (PRE-7)** (hedge-first plan §3.2 item 1 and §5; the quote plan §3, §4). A new
+   `exits.prequote_percent` (the operator's 70; unset in saved profiles, so off), the open boxes'
+   four legs and the boxes awaiting promotion riding every quote call, a call when nothing waits,
+   and exits after the hold decided on the freshest Dhan quote. It rebuilds the pre-trade stage's
+   loop (`margin/batch.rs` `forward`, `exact.rs`), so read those files whole first.
+2. **The delta record (PRE-9)** in place of metric 2's exact matches (the quote plan §6).
+3. **The quote-before-orders switch (PRE-6)**, EVAL-9 step 3 (the quote plan §5).
+4. **Step 6, MRG-9 and MRG-10** in the same stage: the exact margin measured alongside the quote,
    and again when Dhan's quoted buy limits raise the premium above the feed's (MRG-9, row 48); the
    estimate and its age recorded beside every exact figure (MRG-10, row 42).
-3. **Step 4b**, the console redesign's items 3 to 6 (`console-redesign-plan.md` §8): the engine
+5. **Step 4b**, the console redesign's items 3 to 6 (`console-redesign-plan.md` §8): the engine
    flow's 14 nodes in three lanes (e2e node count 10 to 14), the Engine page's status strip, Trade
    Controls in eight groups, Trade Telemetry's tables; stage 2's card gets FEED-13's first-book
    time, and the FEED-13 plan then moves to `completed/depth/`.
-4. **The review and audit** of everything after `candidate-2026-10-01`, as for step 3: the sweep,
+6. **The review and audit** of everything after `candidate-2026-10-01`, as for step 3: the sweep,
    `cargo audit`, `npm audit`, the areas the steps touched; a report in `docs/reports/`.
-5. **The last docs commit:** decisions §20, `CLAUDE.md`'s "where the project stands",
+7. **The last docs commit:** decisions §20, `CLAUDE.md`'s "where the project stands",
    `docs/README.md`, the built plans moved to `docs/completed/`, this handover moved to
    `docs/completed/handovers/`.
 
