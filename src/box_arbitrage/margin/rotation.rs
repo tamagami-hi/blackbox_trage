@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use futures_util::future::join_all;
 use reqwest::Client;
 use tokio::sync::watch;
 
@@ -20,6 +21,8 @@ use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::server::state::now_millis;
 
 const IDLE_WAIT: Duration = Duration::from_millis(500);
+pub(crate) const BATCH: usize = 16;
+pub(crate) const BATCH_SPACING: Duration = Duration::from_millis(1_100);
 
 pub(crate) struct Rotation {
     pub(crate) client: Client,
@@ -30,6 +33,7 @@ pub(crate) struct Rotation {
     pub(crate) directions: Vec<Direction>,
     pub(crate) product: ProductKind,
     pub(crate) refresh_ms: Option<i64>,
+    pub(crate) cover: watch::Sender<Duration>,
 }
 
 pub(crate) struct Observers<Measured, Swept, Failed> {
@@ -38,19 +42,21 @@ pub(crate) struct Observers<Measured, Swept, Failed> {
     pub(crate) failed: Failed,
 }
 
-pub(crate) fn next(
+pub(crate) fn due(
     keys: &[(BoxKey, Option<MarginKey>)],
     table: &MarginTable,
     now_ms: i64,
     refresh_ms: Option<i64>,
-) -> Option<usize> {
-    let mut oldest: Option<(i64, usize)> = None;
+) -> Vec<usize> {
+    let mut unmeasured = Vec::new();
+    let mut stale: Vec<(i64, usize)> = Vec::new();
     for (at, (key, asked)) in keys.iter().enumerate() {
         if asked.is_none() {
             continue;
         }
         let Some(entry) = table.entry(key) else {
-            return Some(at);
+            unmeasured.push(at);
+            continue;
         };
         let due = match entry {
             Entry::Failed { attempted_at_ms } => {
@@ -60,11 +66,26 @@ pub(crate) fn next(
                 refresh_ms.is_some_and(|every| now_ms.saturating_sub(*observed_at_ms) >= every)
             }
         };
-        if due && oldest.is_none_or(|(at_ms, _)| entry.at_ms() < at_ms) {
-            oldest = Some((entry.at_ms(), at));
+        if due {
+            stale.push((entry.at_ms(), at));
         }
     }
-    oldest.map(|(_, at)| at)
+    stale.sort_unstable();
+    unmeasured
+        .into_iter()
+        .chain(stale.into_iter().map(|(_, at)| at))
+        .take(BATCH)
+        .collect()
+}
+
+pub(crate) fn batch_wait(since_last: Option<Duration>) -> Duration {
+    since_last.map_or(Duration::ZERO, |elapsed| {
+        BATCH_SPACING.saturating_sub(elapsed)
+    })
+}
+
+pub(crate) fn cover_time(added: usize) -> Duration {
+    BATCH_SPACING.saturating_mul(u32::try_from(added.div_ceil(BATCH)).unwrap_or(u32::MAX))
 }
 
 pub(crate) fn measured_entry(fetched: &Result<Money, Refusal>, at_ms: i64) -> Option<Entry> {
@@ -101,6 +122,7 @@ pub(crate) async fn run<Measured, Swept, Failed>(
     Failed: FnMut(String),
 {
     let mut sweep_began: Option<Instant> = None;
+    let mut last_batch: Option<tokio::time::Instant> = None;
     loop {
         if snapshots.has_changed().is_err() {
             return;
@@ -120,12 +142,15 @@ pub(crate) async fn run<Measured, Swept, Failed>(
         let keys = key_space(&snapshot, plan, &rotation.directions, rotation.product);
         let band: BTreeSet<BoxKey> = keys.iter().map(|(key, _)| key.clone()).collect();
         if !table.borrow().holds_band(&band) {
+            let added = table.borrow().added_by(&band);
+            rotation.cover.send_replace(cover_time(added));
             let banded = table.borrow().banded(band);
             table.send_replace(Arc::new(banded));
         }
 
         let current = Arc::clone(&table.borrow());
-        let Some(at) = next(&keys, &current, now_millis(), rotation.refresh_ms) else {
+        let picked = due(&keys, &current, now_millis(), rotation.refresh_ms);
+        if picked.is_empty() {
             if let Some(began) = sweep_began.take() {
                 (observers.swept)(elapsed_us(began));
             }
@@ -134,47 +159,62 @@ pub(crate) async fn run<Measured, Swept, Failed>(
                 () = tokio::time::sleep(IDLE_WAIT) => {}
             }
             continue;
-        };
-        let Some((key, Some(asked))) = keys.get(at).cloned() else {
-            continue;
-        };
-        sweep_began.get_or_insert_with(Instant::now);
-        if !rotation
-            .pacer
-            .permit(Bucket::of_margin_calculator(), Priority::Background)
-            .await
-        {
-            return;
         }
-        let started = Instant::now();
-        let fetched = fetch(
-            &Asking {
-                client: &rotation.client,
-                client_id: &rotation.client_id,
-                access_token: &rotation.access_token,
-                segment: rotation.segment,
-                holding: Holding::Alone,
-                timeout: ROTATION_TIMEOUT,
-            },
-            &asked,
-        )
-        .await;
-        (observers.measured)(elapsed_us(started));
-        if let Err(refusal) = &fetched {
-            (observers.failed)(format!("{}: {}", key.describe(), refusal.detail()));
-            if refusal.throttled() {
-                rotation
-                    .pacer
-                    .note_throttled(Bucket::of_margin_calculator())
-                    .await;
+        tokio::time::sleep(batch_wait(last_batch.map(|began| began.elapsed()))).await;
+        sweep_began.get_or_insert_with(Instant::now);
+        last_batch = Some(tokio::time::Instant::now());
+        let mut asking = Vec::with_capacity(picked.len());
+        for at in picked {
+            let Some((key, Some(asked))) = keys.get(at).cloned() else {
+                continue;
+            };
+            if !rotation
+                .pacer
+                .permit(Bucket::of_margin_calculator(), Priority::Background)
+                .await
+            {
+                return;
+            }
+            asking.push((key, asked));
+        }
+        let answers = join_all(asking.iter().map(|(_, asked)| measure(&rotation, asked))).await;
+        let mut recorded = Arc::clone(&table.borrow());
+        let mut throttled = false;
+        for ((key, _), (micros, fetched)) in asking.into_iter().zip(answers) {
+            (observers.measured)(micros);
+            if let Err(refusal) = &fetched {
+                (observers.failed)(format!("{}: {}", key.describe(), refusal.detail()));
+                throttled |= refusal.throttled();
+            }
+            if let Some(entry) = measured_entry(&fetched, now_millis()) {
+                recorded = Arc::new(recorded.recorded(key, entry));
             }
         }
-        let Some(entry) = measured_entry(&fetched, now_millis()) else {
-            continue;
-        };
-        let recorded = table.borrow().recorded(key, entry);
-        table.send_replace(Arc::new(recorded));
+        table.send_replace(recorded);
+        if throttled {
+            rotation
+                .pacer
+                .note_throttled(Bucket::of_margin_calculator())
+                .await;
+        }
     }
+}
+
+async fn measure(rotation: &Rotation, asked: &MarginKey) -> (u64, Result<Money, Refusal>) {
+    let started = Instant::now();
+    let fetched = fetch(
+        &Asking {
+            client: &rotation.client,
+            client_id: &rotation.client_id,
+            access_token: &rotation.access_token,
+            segment: rotation.segment,
+            holding: Holding::Alone,
+            timeout: ROTATION_TIMEOUT,
+        },
+        asked,
+    )
+    .await;
+    (elapsed_us(started), fetched)
 }
 
 #[cfg(test)]

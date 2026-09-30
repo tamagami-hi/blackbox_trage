@@ -58,3 +58,65 @@ async fn the_selector_publishes_on_its_own_timer_with_no_watcher_running() {
     );
     task.abort();
 }
+
+async fn passes_within(cover: Duration, every: Duration, window: Duration) -> usize {
+    let snapshot = snapshot_with(5, 500, &box_ladder);
+    let (_rest, spots) = watch::channel(Arc::new(centred_spots(&snapshot)));
+    let (_feed, snapshots) = watch::channel(Arc::new(snapshot));
+    let (published, _selections) = watch::channel(Arc::new(Selection::default()));
+    let (_covering, covered) = watch::channel(cover);
+    let passes = Arc::new(Mutex::new(0_usize));
+    let counted = Arc::clone(&passes);
+    let task = tokio::spawn(run_covered(
+        snapshots,
+        spots,
+        Selector::new(Some(ScanBand::Two)),
+        Pace {
+            every,
+            cover: covered,
+        },
+        published,
+        move |_, _| *counted.lock().unwrap() += 1,
+    ));
+    tokio::time::sleep(window).await;
+    task.abort();
+    *passes.lock().unwrap()
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_selector_waits_for_margin_sense_to_cover_what_a_recentre_added() {
+    assert_eq!(
+        passes_within(
+            Duration::from_millis(1_100),
+            Duration::from_millis(100),
+            Duration::from_millis(1_050)
+        )
+        .await,
+        1,
+        "a 1.1 s cover outlasts the 100 ms setting"
+    );
+    assert_eq!(
+        passes_within(
+            Duration::ZERO,
+            Duration::from_millis(100),
+            Duration::from_millis(1_050)
+        )
+        .await,
+        11,
+        "with nothing added the profile's interval holds"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_cover_never_stretches_the_selector_past_its_sixty_second_maximum() {
+    assert_eq!(
+        passes_within(
+            Duration::from_secs(88),
+            Duration::from_secs(12),
+            Duration::from_millis(60_050)
+        )
+        .await,
+        2,
+        "a first band of 1,270 boxes would take 88 s to cover; the selector re-centres at 60 s"
+    );
+}

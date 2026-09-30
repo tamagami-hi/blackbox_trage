@@ -100,15 +100,15 @@ impl Drop for Running {
 fn select_on_a_timer(
     parts: &Launch<'_>,
     band: ScanBand,
-    every: Duration,
+    pace: selection::Pace,
 ) -> (JoinHandle<()>, watch::Receiver<Arc<Selection>>) {
     let (published, selections) = watch::channel(Arc::new(Selection::default()));
     let observer = parts.state.clone();
-    let task = tokio::spawn(selection::run(
+    let task = tokio::spawn(selection::run_covered(
         parts.snapshots.clone(),
         parts.state.spot_desk().subscribe(),
         Selector::new(Some(band)),
-        every,
+        pace,
         published,
         move |summary, micros| observer.selector_ran(summary, micros),
     ));
@@ -139,6 +139,7 @@ fn rotate_margin(
     config: &WatcherConfig,
     margin: &MarginSettings,
     selections: watch::Receiver<Arc<Selection>>,
+    cover: watch::Sender<Duration>,
 ) -> JoinHandle<()> {
     let state = parts.state;
     let measuring = state.clone();
@@ -155,6 +156,7 @@ fn rotate_margin(
             product: config.product,
             refresh_ms: (margin.refresh_seconds > 0)
                 .then(|| i64::from(margin.refresh_seconds) * 1_000),
+            cover,
         },
         parts.snapshots.clone(),
         selections,
@@ -211,9 +213,17 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
     let arm = config.authorising_arm();
     let heartbeat = config.heartbeat;
     let every = Duration::from_millis(refresh_ms);
-    let (selecting, selections) = select_on_a_timer(parts, config.band, every);
+    let (cover, covered) = watch::channel(Duration::ZERO);
+    let (selecting, selections) = select_on_a_timer(
+        parts,
+        config.band,
+        selection::Pace {
+            every,
+            cover: covered,
+        },
+    );
     let spotting = call_for_spots(parts, every);
-    let rotating = rotate_margin(parts, &config, &profile.margin, selections.clone());
+    let rotating = rotate_margin(parts, &config, &profile.margin, selections.clone(), cover);
     let (reading, funds) = read_funds(parts);
     let since_ms = state.budget_since_ms().await.unwrap_or(i64::MIN);
     let exposure: watch::Receiver<Arc<Exposure>> = parts.channels.exposure.clone();

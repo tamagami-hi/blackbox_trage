@@ -129,6 +129,10 @@ impl MarginTable {
         next
     }
 
+    pub(crate) fn added_by(&self, band: &BTreeSet<BoxKey>) -> usize {
+        band.difference(&self.band).count()
+    }
+
     pub(crate) fn holds_band(&self, band: &BTreeSet<BoxKey>) -> bool {
         *self.band == *band
     }

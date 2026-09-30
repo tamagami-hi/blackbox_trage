@@ -8,6 +8,8 @@ use crate::metrics::limits::{
     ORDERS_PER_MINUTE, ORDERS_PER_SECOND, QUOTE_GUARD_MILLIS, QUOTES_PER_SECOND,
 };
 
+pub(crate) const NON_TRADING_BACKGROUND_PER_SECOND: u64 = 16;
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Window {
     per_second: u64,
@@ -83,7 +85,13 @@ impl Ceilings {
             )?,
             data: Window::new(DATA_PER_SECOND, None, None, Some(DATA_PER_DAY), 2)?,
             quote: Window::new(QUOTES_PER_SECOND, None, None, None, 0)?.guarded(QUOTE_GUARD_MILLIS),
-            non_trading: Window::new(NON_TRADING_PER_SECOND, None, None, None, 8)?,
+            non_trading: Window::new(
+                NON_TRADING_PER_SECOND,
+                None,
+                None,
+                None,
+                NON_TRADING_BACKGROUND_PER_SECOND,
+            )?,
         })
     }
 

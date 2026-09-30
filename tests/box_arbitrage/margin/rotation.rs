@@ -1,5 +1,14 @@
 use super::*;
 
+fn next(
+    keys: &[(BoxKey, Option<MarginKey>)],
+    table: &MarginTable,
+    now_ms: i64,
+    refresh_ms: Option<i64>,
+) -> Option<usize> {
+    due(keys, table, now_ms, refresh_ms).first().copied()
+}
+
 use crate::common::money::Money;
 
 fn key(width: i64) -> BoxKey {
@@ -88,5 +97,78 @@ fn a_throttled_measure_records_nothing_so_the_box_is_asked_again_at_once() {
         None,
         "a 429 is Dhan refusing the call, not a box that cannot be measured, so nothing is \
          written and the rotation asks again once the pause has passed"
+    );
+}
+
+fn wide(widths: std::ops::Range<i64>) -> Vec<(BoxKey, Option<MarginKey>)> {
+    widths.map(|width| (key(width), asked())).collect()
+}
+
+#[test]
+fn a_batch_is_at_most_sixteen_the_never_measured_first_then_the_oldest_due() {
+    let keys = wide(1..21);
+    let table = MarginTable::for_day(1)
+        .recorded(key(1), measured(3_000))
+        .recorded(key(2), measured(1_000))
+        .recorded(key(3), measured(2_000));
+
+    let batch = due(&keys, &table, 100_000, Some(10_000));
+
+    assert_eq!(batch.len(), BATCH);
+    assert_eq!(batch[..3], [3, 4, 5], "the 17 never measured lead");
+    assert!(
+        batch.iter().all(|at| *at >= 3),
+        "they fill the batch before any refresh"
+    );
+
+    let measured_all = (4..21).fold(table, |table, width| {
+        table.recorded(key(width), measured(50_000 + width))
+    });
+    assert_eq!(
+        due(&keys, &measured_all, 100_000, Some(10_000))[..3],
+        [1, 2, 0],
+        "then the oldest measurement first"
+    );
+}
+
+#[test]
+fn a_batch_fits_margin_senses_share_of_the_non_trading_second() {
+    assert_eq!(
+        BATCH as u64,
+        crate::dhan::meters::NON_TRADING_BACKGROUND_PER_SECOND,
+        "16 of Dhan's 20, with 3 kept for exact margins, fund reads and login and 1 free"
+    );
+}
+
+#[test]
+fn the_next_batch_starts_no_sooner_than_one_point_one_seconds_after_the_last_began() {
+    assert_eq!(
+        batch_wait(None),
+        Duration::ZERO,
+        "the first batch goes at once"
+    );
+    assert_eq!(
+        batch_wait(Some(Duration::from_millis(300))),
+        Duration::from_millis(800)
+    );
+    assert_eq!(batch_wait(Some(Duration::from_secs(2))), Duration::ZERO);
+}
+
+#[test]
+fn the_cover_time_is_one_spacing_per_sixteen_boxes_a_recentre_adds() {
+    assert_eq!(cover_time(0), Duration::ZERO);
+    assert_eq!(cover_time(1), Duration::from_millis(1_100));
+    assert_eq!(cover_time(16), Duration::from_millis(1_100));
+    assert_eq!(cover_time(17), Duration::from_millis(2_200));
+    assert_eq!(cover_time(1_270), Duration::from_millis(88_000));
+
+    let before =
+        MarginTable::for_day(1).banded(wide(1..11).into_iter().map(|(key, _)| key).collect());
+    let after: std::collections::BTreeSet<BoxKey> =
+        wide(5..21).into_iter().map(|(key, _)| key).collect();
+    assert_eq!(
+        before.added_by(&after),
+        10,
+        "only what the re-centre adds counts"
     );
 }

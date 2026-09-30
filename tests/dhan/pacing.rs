@@ -374,3 +374,17 @@ async fn a_spare_quote_waits_behind_an_order_confirmation_queued_after_it() {
         "it takes the next free quote window rather than a share of its own"
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn margin_sense_may_take_sixteen_non_trading_calls_a_second_and_no_more() {
+    let pacer = started(ceilings());
+
+    let background = grants(&pacer, Bucket::NonTrading, Priority::Background, 17).await;
+
+    assert_eq!(
+        busiest_second(&background),
+        16,
+        "16 of the 20 go to background work; the rest are kept for exact margins, fund reads and \
+         login"
+    );
+}
