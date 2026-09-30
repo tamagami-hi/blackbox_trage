@@ -92,6 +92,7 @@ collector may deliver them late.
 | trade | a box closed: reason, credit, charges, realised net | info | collector outbox | once per record |
 | trade | an entry aborted: flat is info, a partial residual is a **problem** | as stated | collector outbox | once per record |
 | trade | an unwind went flat: realised net | info | collector outbox | once per record |
+| trade | a residual is still held after its **5th unwind attempt**: residual per leg, charges so far; the unwinding continues (EXT-5, `7f996f5`) | problem | collector outbox | once per box, at the 5th attempt |
 | trade | a box needs intervention: the detail | problem | collector outbox | once per record |
 | execution | the journal will not replay | problem | `execution_unrecoverable` | when the error changes |
 | execution | boxes were carried in with exposure | problem | `ensure_execution` | once per day open |

@@ -514,6 +514,30 @@ clean. Guards watched failing:
 - `feed.sockets.budget` leaves the wire; nothing read it.
 - The probe has still never met Dhan (SAF-3).
 
+## 6at. The dead-unwind alert, built, 2026-09-30
+
+**Step 2, item 4 (`7f996f5`), EXT-5 (row 21), built by the planning agent** at the operator's
+request (step-2-resume.md §9).
+
+- **Unwinding was already never-ending:** nothing caps the attempts, and the watcher dispatches
+  another unwind, one tick deeper (`plan::escalated`), while a box awaits one. What was missing was
+  telling the operator that an unwind is not landing.
+- **The alert rides the existing notice path:** `collector/outbox.rs` renders a journalled outcome
+  once the `notified-<day>` cursor passes it, so it is delivered at least once and survives a
+  restart. An `Unwound` record whose attempt is `DEAD_UNWIND_ATTEMPT` (5) and whose residual is not
+  flat renders a problem notice: the box, the residual per leg, the charges so far, and that the
+  unwinding continues. Every other failed attempt stays silent, as before; a flat unwind is still
+  news, "unwound flat".
+- **Repeats are undecided,** so none is built: plan §0a row 75.
+- **The count is the box's own** (`unwind_attempts`), not the residual's. A later residual on the
+  same box, from item 2's late fill, continues it: if that box already passed 5, its new residual
+  never alerts. Item 2 should decide whether a new residual restarts the count.
+
+**Verified.** 1,120 Rust tests from 1,118, 252 console, 6 sidecar; e2e 21 of 21; fmt and clippy
+clean. Guards watched failing: with no alert, `left: 0 right: 1` ("one alert, none at the 4th or
+the 6th"); alerting at every attempt from the 5th, `left: 3 right: 1`. A flat unwind on its 5th
+attempt is announced as "unwound flat", not as the alert.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

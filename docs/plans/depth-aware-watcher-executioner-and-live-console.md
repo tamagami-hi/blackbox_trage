@@ -22,7 +22,7 @@ reading, recording it here, and adding a row. Nothing in this list may silently 
 an unanswered question either has a safe behaviour that is written down, or it blocks the thing
 that depends on it. This does not extend to anything that would place an order or move money.
 
-**How rows are kept:** a new question takes the next number (the last used is 74). When the operator
+**How rows are kept:** a new question takes the next number (the last used is 75; 76 and 77 are reserved for item 0b, 2026-09-30). When the operator
 answers, the decision goes into [decisions.md](decisions.md), citing the row's number, and the row
 leaves this list. Rows answered before 2026-09-29 are in the archive; later ones live on in their
 decision and in `git log`. Rows 70 (the main feed's reconnect), 71 (where UPD-3, FEED-13 and CON-5 go), 73 (boxes sharing a
@@ -45,6 +45,7 @@ strike) and 74 (exit walks past five levels) were answered on 2026-09-29; row 72
 | 58 | Does the order-update socket count toward Dhan's five websockets, alongside the main feed and the depth connections? | Open. The engine caps depth connections at 3 and sheds one on any 805 (docs/completed/depth/twenty-level-depth-and-core-split-plan.md §3). **Found 2026-09-29:** the order-update socket is open during live trading, so if it counts, live trading holds five sockets with no spare. Row 63 counts it (answered). The depth probe, approved on 2026-09-29 (row 66, docs/plans/next/twenty-level-sockets-metrics-and-trust-plan.md §7), answers this with the engine stopped. |
 | 65 | Trust the 20-level book in three steps: (1) turn on `twenty_level_confirmation` after a live session shows option books; (2) for a listed box with four live books, the 20-level evaluation decides alone, the quote still gating; (3) skip Dhan's quote for such boxes, with limits from the 20-level walk. | **Steps 1 and 2 decided 2026-09-29; step 3 open**, the operator's call on metrics 1 and 2, and not built until asked. Step 3 reverses "Dhan's REST quote prices every order" and "order limits come from Dhan's REST quote"; exits and unwinds keep their quote (docs/plans/next/twenty-level-sockets-metrics-and-trust-plan.md §6). **L1, agreed 2026-09-29:** the metrics come from a small live test that the operator runs and turns live trading on for; when is the operator's call. |
 | 66 | Does Dhan close a depth socket that carries nothing, and does it send a contract's book at once on subscribe? ~~And should a credential-using `--depth-probe`, run by the operator with the engine stopped, answer these and row 58?~~ **The probe was approved on 2026-09-29.** | Open until the probe runs (docs/plans/next/twenty-level-sockets-metrics-and-trust-plan.md §7). It also checks that row 63's budget holds for a minute with no 805. Warm sockets keep one contract subscribed only if Dhan closes an empty socket. |
+| 75 | After the dead-unwind alert (EXT-5), should it repeat while the residual is still held, for example every further 5 attempts or every few minutes? | Open. **Conservative meanwhile (`7f996f5`):** one alert at the 5th failed attempt and none after; the unwinding never stops, and the box stays on Trade Telemetry. The count is the box's own, so a later residual on the same box (ENT-7's late fill) continues it rather than starting again. |
 
 ## 7. Exact mathematical contract
 
