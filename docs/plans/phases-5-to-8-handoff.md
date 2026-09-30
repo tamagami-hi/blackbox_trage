@@ -454,6 +454,66 @@ clean. Guard watched failing: with `Message::Close` mapped back to a failure the
   helper covers both socket kinds.
 - Rows 58 and 66 stay open in the plan's §0a until the operator runs it.
 
+## 6ao. The probe's fixes and monotonic windows, built, 2026-09-30
+
+**Step 2, item 0 (`0df7a45`, `74541cd`).** P1 to P4, W1 and N1, found reviewing step 1's close; the
+§10 entries are now here. The probe is ready for the operator once reviewed (sockets plan §7.1).
+
+- **P1, medium: an empty-socket close could be read as the budget.** Every socket that can carry
+  something now does, through the three budget holds: each depth socket subscribes the contract
+  given on the command line as it opens, and so does the main feed (Full mode, as the engine
+  subscribes options). That second half, `74541cd`, is a sweep of the same shape: the main feed was
+  also held empty, and a drop of the first socket is always read as the budget. The order-update
+  socket has nothing to subscribe.
+  - **Holding one empty is a stage of its own:** once six have held, the last depth socket
+    unsubscribes and is held for five minutes. A close of that socket answers row 66.
+  - **Every drop is classified by what ended it** (`dhan/depth_findings.rs`): `Disconnect` (Dhan's
+    code), `CloseFrame` (the frame's code), or `StreamEnded`. **Only an 805, or a drop of the first
+    socket, is the budget.** Any other drop during a budget hold stops the probe and says it was not
+    the budget, because every later stage assumes its sockets are still open.
+  - First books are timed per depth socket from its own subscribe, during the holds, so the old
+    final subscribe stage is gone and the run takes about eight minutes.
+- **P2, medium:** six held prints both readings (Dhan does not count the order-update socket, or
+  its depth sockets do not share the main feed's five) and that the budget of five is safe either
+  way; relaxing it is the operator's. The same class in the other outcome: an 805 at six that did
+  not drop the first socket is printed as possibly a limit on depth sockets alone, not as the
+  order-update socket counting.
+- **P3, low:** a close frame's code reads "close frame code 1000, not one of Dhan's".
+- **P4, low:** `--depth-probe` prints `STOP_THE_ENGINE_FIRST` before anything else, before the
+  engine state is even built.
+- **The answers are returned as well as printed:** `run` returns `Findings` (rows 58 and 66, each
+  depth socket's first bid and ask), and the probe ends with the lines to paste to the planning
+  agent.
+- **W1, low:** held windows ran on `now_millis`, the wall clock. `EngineState` now carries
+  `socket_clock`, a `tokio::time::Instant` taken when it is built, and every budget call, the
+  admission loop's sleep and the depth pool's hold measure on it, so a step of the system clock
+  cannot end a window early. The budget's own copy on the wire (`feed.sockets.budget`), which no
+  reader used and which would now carry monotonic milliseconds, is no longer published; `rows` still
+  carry `held_ms_left`.
+- **N1, low:** `EngineState::socket_admits` is `reserve_socket_slot`.
+- **The mock** serves each connection on its own task, tells a depth socket and the main feed by
+  their paths, reads Dhan's subscribe and unsubscribe codes, and can close a socket that has carried
+  nothing for a set time (`Behaviour::closes_a_socket_carrying_nothing_after`).
+
+**Verified.** 1,095 Rust tests from 1,093, 252 console, 6 sidecar; e2e 21 of 21; fmt and clippy
+clean. Guards watched failing:
+- depth sockets left empty: "Err(the 20-level depth 0 socket ended after 41ms by a websocket close
+  frame (close frame code 1000, not one of Dhan's) while the probe held the operator's usual four
+  sockets. That is not the budget ...)";
+- every drop read as the budget: the emptied socket's close ended the probe with "... which is fewer
+  sockets than the engine's budget expects";
+- the main feed left empty: "Err(the main feed socket ended after 39ms by a websocket close frame
+  ...)", read as the budget, because it is the first socket;
+- windows on the wall clock: `left: Wait { until_ms: 1790745840802 }, right: Open`.
+
+**Departures and what is not exercised.**
+- **An 805 at six still stops the probe before row 66** (FEED-11), so on that outcome row 66 is left
+  for another way.
+- The W1 guard cannot step the system clock inside a test. It shows a window ends after exactly 40 s
+  of tokio's paused clock while the wall clock barely moved, which a wall-clock window fails.
+- `feed.sockets.budget` leaves the wire; nothing read it.
+- The probe has still never met Dhan (SAF-3).
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
@@ -519,41 +579,19 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
   can be changed at runtime.
   - The operator leaves it so, rather than hotfix a version without the margin pacing fixes (SAF-2).
   - The fix is FEED-16 and FEED-17, step 2, item 0b. `main` fails the same way until then.
-- **The websocket budget is half built** (FEED-7, §6ae, §6ah). Review findings R1–R6 are fixed
-  (`ccd91b8`), so no reconnect the budget grants can make a sixth socket by miscounting. Until the
-  give-way path is built, a reconnect that needs a slot still has none to take: the depth sockets
-  are fixed at three and nothing closes one. The 805 rule (FEED-8) is the backstop. Whether the
-  order-update socket counts at all is row 58; the depth probe answers it.
-- **The order-update socket and the depth pool both live at the engine's level** (UPD-3
-  `b5b252a`, `6706870`; FEED-14 `4de65ec`), so a feed reconnect and a profile apply close neither,
-  and the main feed reconnects with no wait. What is not built is the give-way path: the depth
-  sockets are still fixed at three and none closes to free a slot.
+- **The websocket budget is built** (FEED-7, §6ae to §6am): no reconnect the budget grants can make
+  a sixth, the depth pool gives way for the main feed and the order-update socket, and the 805 rule
+  (FEED-8) is the backstop. Whether the order-update socket counts at all is row 58, and whether
+  Dhan closes an empty depth socket is row 66; the depth probe answers both (§6an, §6ao). Corrected
+  2026-09-30: this entry still said the give-way path was unbuilt.
 - **Broker updates still pass through the pre-trade stage and its 32-slot line** (PRE-5, not
   built). The worst an update batched with an entry can wait is 9 s: quote permit 2, quote 2,
   margin permit 2, margin call 3. Nothing has been dropped.
 - **Index drains still send MARKET** (ORD-1, not built).
+
 **Found reviewing step 1's close (`1d92bc6` to `aac0ea7`), 2026-09-30.** Step 1 is accepted:
-1,093 Rust tests pass at `fb0fb7d`, re-run by the planning agent. To fix before the operator runs
-the probe (P1 to P4), and in step 2 (W1, N1):
-- **P1, medium: the probe can misread an empty-socket close as the budget.** Every depth socket the
-  probe opens stays empty until its last stage. If Dhan closes an empty depth socket (row 66), the
-  first 60 s hold sees the drop, prints "fewer sockets than the engine's budget expects" and stops,
-  never reaching rows 58 or 66. **Fix:** keep the depth sockets carrying the probe's contract
-  through the budget holds, and hold one socket empty in a stage of its own. Classify each drop by
-  what ended it: Dhan's disconnect code, a close frame, or the stream ending.
-- **P2, medium: "six held" has two readings.** Six sockets held with the engine's mix means either
-  Dhan does not count the order-update socket, or depth sockets do not share the main feed's five.
-  One 805 cannot tell them apart. **Fix:** print both readings, and that the engine's budget of
-  five stays safe either way; relaxing it is the operator's call.
-- **P3, low:** a websocket close frame's code (1000 and the like) is printed as "code", which reads
-  like Dhan's 8xx codes. Label it as the close frame's.
-- **P4, low:** the probe does not remind the operator to stop the engine first, and its sockets
-  count against the same account. Print it first.
-- **W1, low: held windows use the wall clock** (`now_millis`), while `CLOSE_WAIT_MILLIS` uses
-  tokio's. A forward step of the system clock shortens a 40 s window, which is the one error that
-  could make a sixth. **Fix:** a monotonic clock for the windows.
-- **N1, low:** `EngineState::socket_admits` reserves the slot when it grants, so a caller that
-  only wants to look would take one. Name it for what it does.
+1,093 Rust tests pass at `fb0fb7d`, re-run by the planning agent. P1 to P4, W1 and N1 are fixed
+(§6ao). Left:
 - **For the latency audit:** `plan_slots` looks contracts up in a `Vec` with `contains`, about
   40,000 string comparisons at 200 contracts, on the trading runtime, on every watchlist change.
 

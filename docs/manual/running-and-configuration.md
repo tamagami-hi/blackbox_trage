@@ -20,18 +20,28 @@ cargo run -- --depth-probe 43492  # Dhan's websocket budget, live, with the engi
 `--box-scan` only means something in a release build; a debug build's timings say
 nothing about the deployed binary.
 
-**`--depth-probe <security_id>` is the operator's websocket diagnostic.** Run it with the engine
-stopped: its sockets count against the same Dhan account, and a sixth drops the first, which would
-be a running engine's main feed. It prints only and writes nothing.
+**`--depth-probe <security_id>` is the operator's websocket diagnostic.** Its first line says to stop
+the engine first: its sockets count against the same Dhan account, and a sixth drops the first,
+which would be a running engine's main feed. It prints only and writes nothing.
 
 - It opens the main feed, the order-update socket and two 20-level depth sockets and holds a minute;
-  then a third and holds again; then one more.
-- An 805 on that last one means Dhan counts the order-update socket among its five (plan row 58). It
-  names the socket Dhan dropped and **stops there** — Dhan's annexure warns that further requests
-  may block the account, so the probe causes at most one 805.
-- With no 805 it holds a depth socket empty for five minutes (row 66), then subscribes the security
-  id and times its first bid and first ask.
-- Every socket's connect time is printed.
+  then a third and holds again; then one more. **The main feed and every depth socket subscribe the
+  security id as they open and carry it through these holds,** so a socket Dhan closes for carrying
+  nothing cannot be read as the budget; the order-update socket has nothing to subscribe.
+- **Every drop is classified by what ended it:** Dhan's disconnect code, a websocket close frame
+  (its code labelled as the close frame's, never as Dhan's), or the stream ending. Only an 805, or a
+  drop of the first socket, is the budget; any other drop stops the probe and says it was not.
+- An 805 at six means Dhan counts the order-update socket among its five (plan row 58). It names the
+  socket Dhan dropped and **stops there**: Dhan's annexure warns that further requests may block the
+  account, so the probe causes at most one 805, and row 66 is then left for another way.
+- **Six held has two readings,** which one probe cannot tell apart: Dhan does not count the
+  order-update socket, or its depth sockets do not share the main feed's five. The probe prints
+  both, and that the engine's budget of five is safe either way; relaxing it is the operator's call.
+- It then holds one depth socket empty for five minutes, a stage of its own, by unsubscribing it
+  (row 66). A close of that socket answers row 66; it is not the budget.
+- Every socket's connect time is printed, and each depth socket's first bid and first ask after its
+  own subscribe. The last lines are the answers to paste to the planning agent.
+- It takes about eight minutes: three 60 s holds and the 300 s empty hold.
 
 **The websocket budget it measures.** Dhan allows five. Fixed are the main feed, two warm base depth
 sockets and, while live trading is on, the order-update socket. The depth pool grows into whatever
@@ -40,7 +50,8 @@ open ones carry, at 96 contracts wanted with two open and 146 with three, and cl
 socket once it has emptied. Any 805 gives one up for the session. When the main feed or the
 order-update socket must reconnect and the five are in use, a depth socket gives way first, dynamic
 before base; a close that does not confirm in two seconds counts as held and the next one gives way;
-only when nothing is left does the feed wait out a 40 s window. The engine never opens a sixth.
+only when nothing is left does the feed wait out a 40 s window, measured on the monotonic clock so a
+step of the system clock cannot shorten it. The engine never opens a sixth.
 
 **Two runtimes, and one line at startup.** The engine runs no single shared runtime. `main` builds
 two multi-thread tokio runtimes of two workers each and drives itself with the background one:

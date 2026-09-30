@@ -307,16 +307,23 @@ the operator's session, like `--order-reads`, and is the operator's to run.
     requests or connections. Further requests may result in the user being blocked", so the probe
     causes at most one. No 805 means the order-update socket does not count.
 - **An empty socket:** it holds one depth socket empty for several minutes and reports whether
-  Dhan closes it (row 66).
+  Dhan closes it (row 66). **Built in `0df7a45` and `74541cd` as a stage of its own:** the main
+  feed and every depth socket carry the probe's contract through the budget holds, and the last
+  depth socket unsubscribes once six have held, so an empty-socket close can never be read as the
+  budget. Every drop is classified by what ended it (Dhan's disconnect code, a close frame, or the
+  stream ending); only an 805, or a drop of the first socket, is the budget. Six held prints both of
+  its readings (P2).
 - **The first book:** it subscribes one contract and reports whether a book arrives without a
   change in the market, and how fast. Run outside market hours, a book can only come from a
-  snapshot sent on subscribe.
+  snapshot sent on subscribe. **As built,** each depth socket's first bid and first ask are timed
+  from its own subscribe, during the holds.
 - **Connect time** for each socket.
 - **Printed only:** it changes nothing and writes nothing.
 
 ### 7.1 How the operator runs it (recommended 2026-09-30)
 
-- **After the probe's fixes land** (step 2, item 0: P1 to P4), and are reviewed.
+- **After the probe's fixes land** (step 2, item 0: P1 to P4, built in `0df7a45` and `74541cd`),
+  and are reviewed.
 - **On the workstation,** with the new build: `cargo run --release -- --depth-probe <security_id>`.
   The server runs `0.1.1-dev.329`, which has no probe.
 - **In the evening, after the 15:45 reset and before the next morning's login.** Then the server's
@@ -328,13 +335,13 @@ the operator's session, like `--order-reads`, and is the operator's to run.
   before the next session.
 - **The contract:** any NSE F&O option id from Dhan's instrument list, for example the front-expiry
   NIFTY at-the-money call.
-- **It takes about ten minutes:** three 60 s holds, the 300 s empty hold, and up to 60 s waiting for
-  the first book.
+- **It takes about eight minutes:** three 60 s holds and the 300 s empty hold. The first books are
+  timed during the holds, from each depth socket's own subscribe (as built in `0df7a45`).
 - **Out of market hours,** a first book can only come from a snapshot sent on subscribe, which is
   itself an answer. Market-hours first-book times come from the engine once it runs (FEED-13), so the
   probe never needs to run beside a trading engine.
-- **The output is pasted to the planning agent,** which records rows 58 and 66. The budget stays at
-  five either way (P2).
+- **The output is pasted to the planning agent,** which records rows 58 and 66: the probe ends by
+  printing the answers in a few lines for exactly that. The budget stays at five either way (P2).
 
 ## 8. Build order and tests
 

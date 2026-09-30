@@ -60,7 +60,7 @@ add the row for the task:
 | a server's findings | `docs/reports/<date>/` |
 | the earlier TypeScript system's formulas | `docs/reference/arbitrage-engine/` (skip `ARBITRAGE_ALGO.md` unless asked) |
 
-## Where the project stands (2026-09-29)
+## Where the project stands (2026-09-30)
 
 - **Roles:** the operator and the planning agent write the context; a build agent builds from
   it; both review each build before the next step. The planning agent writes no code (SAF-7).
@@ -83,9 +83,11 @@ add the row for the task:
   - **the main feed's immediate recovery** (FEED-14, `4de65ec`, `b4b7ae8`): a loss reconnects at
     once, only a failed attempt or a flap waits (1 s, 2 s, then 5 s in market hours), Dhan's
     disconnect code decides the path, and the depth pool outlives the feed's connection.
-- **Step 1 is built** (handoff §6ah to §6an). **What only the operator can do now:** run
-  `--depth-probe` to answer rows 58 and 66.
-- **Building next:** step 2.
+- **Step 1 is built** (handoff §6ah to §6an).
+- **Step 2 is being built** (handoff §6ao on). Item 0, the depth probe's fixes and monotonic
+  socket windows, is built (`0df7a45`, `74541cd`). **What only the operator can do, once it is
+  reviewed:** run `--depth-probe` to answer rows 58 and 66 (sockets plan §7.1). Next: item 0b,
+  spots by REST and the capacity guard (FEED-16, FEED-17), before the rest of step 2.
 - **Decided, not built** (decisions.md, with the plans in `docs/plans/next/`):
   - hedge-first entries with the partial-entry fail-safe;
   - exits to the entry's standard and the exit's own depth rule (cover 2);
