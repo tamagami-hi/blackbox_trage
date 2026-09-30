@@ -102,7 +102,9 @@ add the row for the task:
     the console redesign (step 4b, `docs/plans/next/console-redesign-plan.md`; its 8-row tables and
     parsed postbacks come early, with step 2).
 - **Servers:**
-  - `algo_engine` (console.algogon.xyz) runs `0.1.1-dev.329` (`16a9c5a`). Nothing since is
+  - `algo_engine` (console.algogon.xyz) runs `0.1.1-dev.329` (`16a9c5a`). **Since 2026-09-30 it builds
+    no universe:** 218 chains at ±5 with spots come to 5,014 instruments, 14 over one connection. The
+    operator leaves it down until the candidate; the fix is FEED-16 and FEED-17, step 2. Nothing since is
     deployed, and the operator deploys nothing more until the pre-deploy audit (AUD-1). The
     candidate is cut after build step 2 (`docs/plans/next/pre-deploy-audit-plan.md`).
   - `algo_engine_2` is not configured.

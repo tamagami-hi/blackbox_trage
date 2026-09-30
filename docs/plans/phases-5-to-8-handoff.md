@@ -512,6 +512,13 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
 [decisions.md](decisions.md). Closed entries were moved to the archive's §10 on 2026-09-29.
 
 **Risks until a decided fix is built:**
+- **`algo_engine` has had no feed since the morning of 2026-09-30.** NSE's F&O list grew to 213
+  stocks and 5 indices, 218 chains. At ±5 with spots that is 5,014 instruments, 14 over one
+  connection, so `0.1.1-dev.329` builds no universe, and every cycle fails with "no subscribable
+  universe was built". Its only exclusion list is compiled in (`EXCLUDED_UNDERLYINGS`), so nothing
+  can be changed at runtime.
+  - The operator leaves it so, rather than hotfix a version without the margin pacing fixes (SAF-2).
+  - The fix is FEED-16 and FEED-17, step 2, item 0b. `main` fails the same way until then.
 - **The websocket budget is half built** (FEED-7, §6ae, §6ah). Review findings R1–R6 are fixed
   (`ccd91b8`), so no reconnect the budget grants can make a sixth socket by miscounting. Until the
   give-way path is built, a reconnect that needs a slot still has none to take: the depth sockets
