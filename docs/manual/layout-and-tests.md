@@ -56,7 +56,7 @@ src/
   market_data/    retained option state, routing, coverage, the published snapshot, the
                   separate 20-level books (deep.rs, state/deep.rs), and spots.rs, the spot
                   desk: every spot's latest REST price and when it arrived
-  metrics/        latency rings and rate-limit consumption
+  metrics/        latency rings and rate-limit consumption; rates.rs counts a second at a time
   otp.rs          RFC 6238 codes, shared by the Dhan login and the Telegram command gate
   pipeline.rs     the ten startup stages and their statuses
   runtime.rs      the two tokio runtimes, trading and background: their named threads, the
@@ -76,7 +76,8 @@ src/
                   is the one serialised frame every tab is sent,
                   state/watcher_views.rs holds the evaluation, proposal and mark views,
                   state/opportunities.rs the boxes qualifying on the current pass,
-                  state/depth.rs the 20-level depth feed's view,
+                  state/depth.rs the 20-level depth feed's view and state/depth_cells.rs
+                  the per-socket atomics, rings and followed snapshot it is built from,
                   state/sockets.rs Dhan's five-websocket budget and the session channel;
                   bench/ the credential-free --telemetry-bench
   storage/        activity journal, end-of-day drain, retention, PostgreSQL and its migrations
@@ -101,8 +102,11 @@ ui/src/           the operator console, served by the engine at its own origin
   dhan/           the Dhan login panel
   telegram/       the Telegram panel: website mode and authenticator enrolment
   the rest        shared: App, api client, components, the engine store, generic panels,
-                  among them panels/DepthFeed.tsx, the 20-level depth feed
-ui/tests/         console tests mirroring ui/src
+                  among them panels/DepthFeed.tsx, the 20-level depth feed, with its lines in
+                  panels/depthFigures.ts; types/api.ts re-exports types/feed.ts and
+                  types/metrics.ts
+ui/tests/         console tests mirroring ui/src; support/factories.ts re-exports the feed and
+                  metrics factories of support/feed.ts
 ui/scripts/       e2e, screenshot and layout checks, driven by a local Playwright install
 sidecar/          the Playwright login service that drives Dhan's consent page
 release_manager/  build, ship and deploy for both hosts

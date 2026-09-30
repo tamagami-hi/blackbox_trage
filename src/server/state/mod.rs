@@ -2,6 +2,7 @@ pub(crate) mod build;
 pub(crate) mod charges;
 pub(crate) mod collector;
 pub(crate) mod depth;
+pub(crate) mod depth_cells;
 pub(crate) mod execution;
 pub(crate) mod execution_pass;
 pub(crate) mod funds;

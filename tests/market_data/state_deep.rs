@@ -8,6 +8,8 @@ use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::market_data::state::tests::{fixture, nifty_call};
 
+const SECOND: i64 = 1_790_000_000;
+
 fn levels(from_units: i64, step_units: i64) -> DeepLevels {
     std::array::from_fn(|at| DepthSide {
         price_units: Some(from_units + step_units * at as i64),
@@ -60,18 +62,24 @@ fn a_watched_contract_keeps_twenty_levels_apart_from_its_five_level_book() {
     built.state.watch_deep(&watched(&[target]));
     let now = Instant::now();
 
-    built.state.apply_deep(one(
-        target,
-        DeepSide::Bid,
-        levels(10_200_000, -5_000),
-        now - Duration::from_millis(11),
-    ));
-    built.state.apply_deep(one(
-        target,
-        DeepSide::Ask,
-        levels(10_250_000, 5_000),
-        now - Duration::from_millis(10),
-    ));
+    built.state.apply_deep(
+        one(
+            target,
+            DeepSide::Bid,
+            levels(10_200_000, -5_000),
+            now - Duration::from_millis(11),
+        ),
+        SECOND,
+    );
+    built.state.apply_deep(
+        one(
+            target,
+            DeepSide::Ask,
+            levels(10_250_000, 5_000),
+            now - Duration::from_millis(10),
+        ),
+        SECOND,
+    );
     let snapshot = captured(&mut built.state, now);
 
     let at = snapshot
@@ -102,14 +110,17 @@ fn a_packet_for_a_contract_not_watched_is_counted_and_stored_nowhere() {
     built.state.begin_generation();
     let target = nifty_call(&built.state, 25_100);
 
-    let routed = built.state.apply_deep(one(
-        target,
-        DeepSide::Bid,
-        levels(10_200_000, -5_000),
-        Instant::now(),
-    ));
+    let applied = built.state.apply_deep(
+        one(
+            target,
+            DeepSide::Bid,
+            levels(10_200_000, -5_000),
+            Instant::now(),
+        ),
+        SECOND,
+    );
 
-    assert_eq!(routed, 0);
+    assert_eq!(applied.routed, 0);
     assert_eq!(built.state.coverage().deep_unrouted, 1);
     assert!(captured(&mut built.state, Instant::now()).deep.is_empty());
 }
@@ -122,12 +133,15 @@ fn a_contract_dropped_from_the_watch_loses_its_book() {
     let dropped = nifty_call(&built.state, 25_200);
     built.state.watch_deep(&watched(&[kept, dropped]));
     for id in [kept, dropped] {
-        built.state.apply_deep(one(
-            id,
-            DeepSide::Bid,
-            levels(10_200_000, -5_000),
-            Instant::now(),
-        ));
+        built.state.apply_deep(
+            one(
+                id,
+                DeepSide::Bid,
+                levels(10_200_000, -5_000),
+                Instant::now(),
+            ),
+            SECOND,
+        );
     }
 
     built.state.watch_deep(&watched(&[kept]));
@@ -144,24 +158,30 @@ fn a_book_with_one_side_is_not_live_and_a_main_feed_reconnect_leaves_a_live_one_
     built.state.begin_generation();
     let target = nifty_call(&built.state, 25_100);
     built.state.watch_deep(&watched(&[target]));
-    built.state.apply_deep(one(
-        target,
-        DeepSide::Bid,
-        levels(10_200_000, -5_000),
-        Instant::now(),
-    ));
+    built.state.apply_deep(
+        one(
+            target,
+            DeepSide::Bid,
+            levels(10_200_000, -5_000),
+            Instant::now(),
+        ),
+        SECOND,
+    );
 
     assert!(
         !captured(&mut built.state, Instant::now()).deep[0].live,
         "no ask has arrived yet"
     );
 
-    built.state.apply_deep(one(
-        target,
-        DeepSide::Ask,
-        levels(10_250_000, 5_000),
-        Instant::now(),
-    ));
+    built.state.apply_deep(
+        one(
+            target,
+            DeepSide::Ask,
+            levels(10_250_000, 5_000),
+            Instant::now(),
+        ),
+        SECOND,
+    );
     assert!(captured(&mut built.state, Instant::now()).deep[0].live);
 
     built.state.begin_generation();
@@ -179,12 +199,10 @@ fn a_depth_sockets_own_reconnect_makes_its_contracts_books_not_live_again() {
     let target = nifty_call(&built.state, 25_100);
     built.state.watch_deep(&watched(&[target]));
     for side in [DeepSide::Bid, DeepSide::Ask] {
-        built.state.apply_deep(one(
-            target,
-            side,
-            levels(10_200_000, -5_000),
-            Instant::now(),
-        ));
+        built.state.apply_deep(
+            one(target, side, levels(10_200_000, -5_000), Instant::now()),
+            SECOND,
+        );
     }
     assert!(captured(&mut built.state, Instant::now()).deep[0].live);
 
@@ -195,12 +213,15 @@ fn a_depth_sockets_own_reconnect_makes_its_contracts_books_not_live_again() {
         captured(&mut built.state, Instant::now()).deep.is_empty(),
         "the socket carrying it dropped, so its book is gone until both sides arrive again"
     );
-    built.state.apply_deep(one(
-        target,
-        DeepSide::Bid,
-        levels(10_200_000, -5_000),
-        Instant::now(),
-    ));
+    built.state.apply_deep(
+        one(
+            target,
+            DeepSide::Bid,
+            levels(10_200_000, -5_000),
+            Instant::now(),
+        ),
+        SECOND,
+    );
     assert!(
         !captured(&mut built.state, Instant::now()).deep[0].live,
         "one side back is not a book"
@@ -216,20 +237,23 @@ fn the_newest_side_of_a_gap_is_the_one_the_book_takes() {
     let now = Instant::now();
     let gap_began = now - Duration::from_secs(3);
 
-    built.state.apply_deep(arrived(&[
-        (
-            frame(target, DeepSide::Bid, levels(10_100_000, -5_000)),
-            gap_began,
-        ),
-        (
-            frame(target, DeepSide::Ask, levels(10_150_000, 5_000)),
-            gap_began,
-        ),
-        (
-            frame(target, DeepSide::Bid, levels(10_200_000, -5_000)),
-            now,
-        ),
-    ]));
+    built.state.apply_deep(
+        arrived(&[
+            (
+                frame(target, DeepSide::Bid, levels(10_100_000, -5_000)),
+                gap_began,
+            ),
+            (
+                frame(target, DeepSide::Ask, levels(10_150_000, 5_000)),
+                gap_began,
+            ),
+            (
+                frame(target, DeepSide::Bid, levels(10_200_000, -5_000)),
+                now,
+            ),
+        ]),
+        SECOND,
+    );
 
     let snapshot = captured(&mut built.state, now);
     assert_eq!(
@@ -244,4 +268,106 @@ fn the_newest_side_of_a_gap_is_the_one_the_book_takes() {
          arrived, not the time the loop got to it"
     );
     assert_eq!(built.state.coverage().deep_superseded, 1);
+}
+
+fn nse(security_id: i32) -> [(ExchangeSegment, i32); 1] {
+    [(ExchangeSegment::NseFno, security_id)]
+}
+
+#[test]
+fn the_first_book_is_timed_from_the_contracts_own_subscribe_to_its_second_side() {
+    let mut built = fixture(&[("NIFTY", 25_000), ("BANKNIFTY", 55_000)]);
+    built.state.begin_generation();
+    let early = nifty_call(&built.state, 25_200);
+    let target = nifty_call(&built.state, 25_100);
+    built.state.watch_deep(&watched(&[early, target]));
+    let now = Instant::now();
+    let waiting = Waiting::default();
+    waiting.subscribed(nse(early), now - Duration::from_secs(6));
+    let asked = now - Duration::from_secs(1);
+    waiting.subscribed(nse(target), asked);
+    waiting.offer(
+        frame(target, DeepSide::Bid, levels(10_200_000, -5_000)),
+        asked + Duration::from_millis(100),
+    );
+    waiting.offer(
+        frame(target, DeepSide::Ask, levels(10_250_000, 5_000)),
+        asked + Duration::from_millis(300),
+    );
+
+    let applied = built.state.apply_deep(waiting.take(), SECOND);
+
+    assert_eq!(
+        applied.first_books,
+        vec![300_000],
+        "from the target's own subscribe to its second side; the socket opened five seconds \
+         earlier with another contract, and that is not how long the target waited"
+    );
+}
+
+#[test]
+fn a_contract_subscribed_again_is_timed_from_the_latest_subscribe() {
+    let mut built = fixture(&[("NIFTY", 25_000), ("BANKNIFTY", 55_000)]);
+    built.state.begin_generation();
+    let target = nifty_call(&built.state, 25_100);
+    built.state.watch_deep(&watched(&[target]));
+    let now = Instant::now();
+    let waiting = Waiting::default();
+    waiting.subscribed(nse(target), now - Duration::from_secs(10));
+    built.state.apply_deep(waiting.take(), SECOND);
+    built.state.watch_deep(&watched(&[]));
+    built.state.watch_deep(&watched(&[target]));
+
+    let again = now - Duration::from_millis(500);
+    waiting.subscribed(nse(target), again);
+    waiting.offer(
+        frame(target, DeepSide::Bid, levels(10_200_000, -5_000)),
+        again + Duration::from_millis(50),
+    );
+    waiting.offer(
+        frame(target, DeepSide::Ask, levels(10_250_000, 5_000)),
+        again + Duration::from_millis(200),
+    );
+    let applied = built.state.apply_deep(waiting.take(), SECOND);
+
+    assert_eq!(
+        applied.first_books,
+        vec![200_000],
+        "its socket dropped before any book and subscribed it again; the wait is from that \
+         subscribe, not the one ten seconds before"
+    );
+}
+
+#[test]
+fn a_contract_is_counted_once_a_second_however_many_sides_arrive() {
+    let mut built = fixture(&[("NIFTY", 25_000), ("BANKNIFTY", 55_000)]);
+    built.state.begin_generation();
+    let first = nifty_call(&built.state, 25_100);
+    let second = nifty_call(&built.state, 25_200);
+    built.state.watch_deep(&watched(&[first, second]));
+    let now = Instant::now();
+
+    let applied = built.state.apply_deep(
+        arrived(&[
+            (frame(first, DeepSide::Bid, levels(10_200_000, -5_000)), now),
+            (frame(first, DeepSide::Ask, levels(10_250_000, 5_000)), now),
+            (frame(second, DeepSide::Bid, levels(9_200_000, -5_000)), now),
+        ]),
+        SECOND,
+    );
+    assert_eq!((applied.routed, applied.fresh), (3, 2));
+
+    let again = built.state.apply_deep(
+        one(first, DeepSide::Ask, levels(10_300_000, 5_000), now),
+        SECOND,
+    );
+    assert_eq!(
+        again.fresh, 0,
+        "the first contract was counted in this second already"
+    );
+    let next = built.state.apply_deep(
+        one(first, DeepSide::Bid, levels(10_250_000, -5_000), now),
+        SECOND + 1,
+    );
+    assert_eq!(next.fresh, 1);
 }

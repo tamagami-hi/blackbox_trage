@@ -98,8 +98,13 @@ fn a_frames_refused_packets_are_counted_even_when_it_carries_no_book() {
     );
 
     let taken = waiting.take();
-    assert_eq!(taken.counts.malformed, 3);
+    assert_eq!(taken.counts.malformed, 2);
+    assert_eq!(taken.counts.length_mismatch, 1);
     assert_eq!(taken.counts.unordered, 3);
-    assert_eq!(taken.counts.unrouted, 2);
+    assert_eq!(
+        (taken.counts.unknown_segment, taken.counts.unsupported),
+        (1, 1),
+        "each fault keeps its own count, so the console can name the one Dhan sent (FEED-13)"
+    );
     assert!(taken.packets.is_empty());
 }

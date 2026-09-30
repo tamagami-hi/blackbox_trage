@@ -159,6 +159,9 @@ pub(crate) struct MarketDataView {
     pub(crate) deep_routed: u64,
     pub(crate) deep_unrouted: u64,
     pub(crate) deep_malformed: u64,
+    pub(crate) deep_length_mismatch: u64,
+    pub(crate) deep_unknown_segment: u64,
+    pub(crate) deep_unsupported: u64,
     pub(crate) deep_unordered: u64,
     pub(crate) deep_superseded: u64,
     pub(crate) deep_books: usize,
@@ -186,6 +189,9 @@ impl MarketDataView {
         self.deep_routed = coverage.deep_routed;
         self.deep_unrouted = coverage.deep_unrouted;
         self.deep_malformed = coverage.deep_malformed;
+        self.deep_length_mismatch = coverage.deep_length_mismatch;
+        self.deep_unknown_segment = coverage.deep_unknown_segment;
+        self.deep_unsupported = coverage.deep_unsupported;
         self.deep_unordered = coverage.deep_unordered;
         self.deep_superseded = coverage.deep_superseded;
         self.deep_books = coverage.deep_books;

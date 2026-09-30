@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::{mpsc, watch};
@@ -17,7 +17,9 @@ use super::instruments::subscription::Subscription;
 use super::sockets::{Admission, Socket};
 use crate::box_arbitrage::execution::orders::Exposure;
 use crate::box_arbitrage::watcher::watchlist::Watched;
-use crate::server::state::EngineState;
+use crate::market::clock::elapsed_us;
+use crate::server::state::depth_cells::DepthFrame;
+use crate::server::state::{EngineState, now_millis};
 
 pub(crate) const TOO_MANY_CONNECTIONS: i16 = 805;
 const RETRY_AFTER: [Duration; 4] = [
@@ -234,6 +236,7 @@ async fn link(mut link: Link) {
     let mut failures = 0usize;
     loop {
         while !link.want.borrow_and_update().open {
+            link.state.depth_idle(link.slot);
             if link.want.changed().await.is_err() {
                 return;
             }
@@ -279,18 +282,22 @@ async fn link(mut link: Link) {
 }
 
 async fn session(link: &mut Link) -> Ended {
+    let connecting = Instant::now();
     let mut socket = match connect_async(&link.url).await {
         Ok((socket, _)) => socket,
         Err(error) => {
             return Ended::Failed(format!("the depth socket would not open: {error}"));
         }
     };
-    link.state.depth_connected(link.slot);
+    let carrying = !link.want.borrow().instruments.is_empty();
+    link.state
+        .depth_connected(link.slot, elapsed_us(connecting), carrying);
     link.state.socket_opened(Socket::Depth(link.slot));
     if !link.report(Report::Opened(link.slot)).await {
         return Ended::Gone;
     }
     let mut live: BTreeSet<Subscription> = BTreeSet::new();
+    let mut previous: Option<Instant> = None;
 
     loop {
         let next = link.want.borrow_and_update().clone();
@@ -313,6 +320,8 @@ async fn session(link: &mut Link) -> Ended {
                     ));
                 }
             }
+            link.waiting
+                .subscribed(added.iter().filter_map(Subscription::key), Instant::now());
             live = next.instruments;
             if !link.publish(live.clone()).await {
                 return Ended::Gone;
@@ -330,12 +339,9 @@ async fn session(link: &mut Link) -> Ended {
                 None => return Ended::Failed("the depth socket ended".to_owned()),
                 Some(Err(error)) => return Ended::Failed(format!("the depth socket failed: {error}")),
                 Some(Ok(Message::Binary(data))) => {
-                    let frame = decode_deep_frame(&data);
-                    link.state.depth_frame(data.len());
-                    if let Some(code) = frame.disconnect {
+                    if let Some(code) = received(link, &data, &mut previous) {
                         return Ended::Refused(code);
                     }
-                    link.waiting.offer(frame, std::time::Instant::now());
                 }
                 Some(Ok(Message::Ping(data))) => {
                     if let Err(error) = socket.send(Message::Pong(data)).await {
@@ -352,6 +358,28 @@ async fn session(link: &mut Link) -> Ended {
     }
 }
 
+fn received(link: &Link, data: &[u8], previous: &mut Option<Instant>) -> Option<i16> {
+    let arrived = Instant::now();
+    let frame = decode_deep_frame(data);
+    let disconnect = frame.disconnect;
+    let packets = frame.packets.len();
+    if disconnect.is_none() {
+        link.waiting.offer(frame, arrived);
+    }
+    link.state.depth_frame(
+        link.slot,
+        &DepthFrame {
+            bytes: data.len(),
+            packets,
+            gap_us: previous.map(|at| arrived.saturating_duration_since(at).as_micros() as u64),
+            decode_us: elapsed_us(arrived),
+            at_ms: now_millis(),
+        },
+    );
+    *previous = Some(arrived);
+    disconnect
+}
+
 async fn hold_for_the_budget(state: &EngineState, socket: Socket) {
     loop {
         let Admission::Wait { until_ms } = state.reserve_socket_slot(socket) else {
@@ -365,3 +393,7 @@ async fn hold_for_the_budget(state: &EngineState, socket: Socket) {
         tokio::time::sleep(Duration::from_millis(left as u64)).await;
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/dhan/depth_ws.rs"]
+mod tests;

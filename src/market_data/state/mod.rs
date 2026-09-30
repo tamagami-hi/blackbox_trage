@@ -29,6 +29,7 @@ pub(crate) struct MarketState {
     sweep: Sweep,
     deep: BTreeMap<usize, DeepBook>,
     deep_watched: BTreeSet<usize>,
+    deep_subscribed: BTreeMap<usize, std::time::Instant>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -57,6 +58,8 @@ impl Default for Sweep {
 mod build;
 mod capture;
 mod deep;
+
+pub(crate) use deep::DeepApplied;
 
 impl MarketState {
     pub(crate) fn coverage(&self) -> Coverage {

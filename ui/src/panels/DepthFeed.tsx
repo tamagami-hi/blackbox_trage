@@ -4,6 +4,15 @@ import { Pill, type Tone } from "../components/Pill";
 import { formatBytes, formatInteger } from "../components/Value";
 import { useEngine } from "../stores/engine";
 import type { DepthFeedView, SocketRow } from "../types/api";
+import {
+  booksLive,
+  connectionLine,
+  diagnostics,
+  lastRecovery,
+  oldestBook,
+  spreadLine,
+  updatesLine,
+} from "./depthFigures";
 
 function standing(depth: DepthFeedView): [Tone, string] {
   const open = depth.connections.filter((connection) => connection.open).length;
@@ -11,7 +20,8 @@ function standing(depth: DepthFeedView): [Tone, string] {
     return ["bad", "off for the session"];
   }
   if (open > 0) {
-    return [depth.shed > 0 ? "warn" : "good", "streaming"];
+    const quiet = depth.connections.some((connection) => connection.quiet);
+    return [depth.shed > 0 || quiet ? "warn" : "good", quiet ? "streaming, one quiet" : "streaming"];
   }
   return depth.wanted > 0 ? ["busy", "connecting"] : ["neutral", "idle"];
 }
@@ -42,10 +52,12 @@ export const DepthFeed = memo(function DepthFeed() {
   const market = snapshot.feed.market_data;
   const [tone, label] = standing(depth);
   const open = depth.connections.filter((connection) => connection.open).length;
+  const faults = diagnostics(market, depth);
+  const latency = depth.latency;
 
   return (
     <Panel title="20-level depth" span={3} aside={<Pill tone={tone}>{label}</Pill>}>
-      <Group label="Connections">
+      <Group label="Key figures">
         <Facts
           paired
           rows={[
@@ -55,6 +67,18 @@ export const DepthFeed = memo(function DepthFeed() {
                 depth.max_connections,
               )} at most)`,
             ],
+            ["books live", booksLive(depth, market)],
+            ["updates a second", updatesLine(depth, market)],
+            ["oldest book", oldestBook(depth)],
+            ["last recovery", lastRecovery(depth)],
+          ]}
+        />
+      </Group>
+
+      <Group label="Connections">
+        <Facts
+          paired
+          rows={[
             [
               "next socket at",
               depth.sockets >= depth.ceiling
@@ -67,7 +91,6 @@ export const DepthFeed = memo(function DepthFeed() {
               "contracts",
               `${formatInteger(depth.placed)} on the feed of ${formatInteger(depth.wanted)} wanted`,
             ],
-            ["books held", formatInteger(market.deep_books)],
             ["received", formatBytes(depth.bytes)],
             [
               "given up",
@@ -75,7 +98,30 @@ export const DepthFeed = memo(function DepthFeed() {
                 ? "none"
                 : `${formatInteger(depth.shed)} after code ${depth.last_shed_code ?? "?"}`,
             ],
+          ]}
+        />
+      </Group>
 
+      <Group label="Each connection">
+        <Facts
+          rows={depth.connections.map((connection, at) => [
+            `connection ${at + 1}`,
+            connectionLine(connection),
+          ])}
+        />
+      </Group>
+
+      <Group label="Latency">
+        <Facts
+          rows={[
+            [
+              "first book after subscribe",
+              spreadLine(latency.first_book, "worst", "no book has completed yet"),
+            ],
+            ["connect", spreadLine(latency.connect, "worst", "no depth socket has opened yet")],
+            ["frame gap", spreadLine(latency.frame_gap, "p99", "fewer than two frames yet")],
+            ["decode a frame", spreadLine(latency.decode, "p99", "no frame decoded yet")],
+            ["apply to the books", spreadLine(latency.apply, "p99", "nothing applied yet")],
           ]}
         />
       </Group>
@@ -88,15 +134,13 @@ export const DepthFeed = memo(function DepthFeed() {
               ? []
               : [["taken by the frame loop", formatInteger(market.deep_packets)] as [string, string]]),
             ["routed", formatInteger(market.deep_routed)],
-            ["for nothing watched", formatInteger(market.deep_unrouted)],
-            ["malformed", formatInteger(market.deep_malformed)],
             [
               "superseded waiting",
               market.deep_superseded === 0
                 ? "none: no packet was replaced before the book read it"
                 : `${formatInteger(market.deep_superseded)} replaced by a newer side of the same book`,
             ],
-            ["out of price order", formatInteger(market.deep_unordered)],
+            ...faults,
           ]}
         />
       </Group>
@@ -134,19 +178,6 @@ export const DepthFeed = memo(function DepthFeed() {
                 : `${formatInteger(sockets.waits)} reconnect(s) waited for a slot`,
             ],
           ]}
-        />
-      </Group>
-
-      <Group label="Each connection">
-        <Facts
-          rows={depth.connections.map((connection, at) => [
-            `connection ${at + 1}`,
-            `${connection.open ? "open" : "closed"}, ${formatInteger(
-              connection.instruments,
-            )} contracts, ${formatInteger(connection.connects)} opened, ${formatInteger(
-              connection.losses,
-            )} lost${connection.last_error === null ? "" : `: ${connection.last_error}`}`,
-          ])}
         />
       </Group>
     </Panel>

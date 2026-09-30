@@ -187,6 +187,31 @@ The spots by REST and the capacity guard of 2026-09-30 (FEED-16, FEED-17) change
   boxes a pass held back because their strike pair is open or in flight in either direction; Live
   evaluation's "In flight" group shows it.
 
+The depth feed's health figures of 2026-09-30 (FEED-13, step 4) added these, all written by the
+depth path into `state/depth_cells.rs` and built with the view, never under the console's lock:
+
+- `feed.depth` gained the key figures: `updates_last_second` (bid and ask packets, every socket),
+  `contracts_updated_last_second` (each watched contract once a second), `books_live` and
+  `books_waiting` (watched contracts with both sides arrived on their socket's current connection,
+  and those still waiting for a first book), `oldest_book_age_ms` (the oldest live book, aged from
+  the latest evaluation snapshot to now), and `last_recovery_ms` (the latest loss to first frame
+  on any depth socket).
+- `feed.depth.latency` holds five spreads in µs, each `p50`, `p99`, `worst` and `samples`:
+  `first_book` (a contract's own subscribe to its second side), `connect`, `frame_gap` (between
+  frames on one connection), `decode` (the link's decode and hand-over) and `apply` (the frame
+  loop's take and apply).
+- Each `feed.depth.connections` row gained `frames`, `bytes`, `frame_age_ms`,
+  `updates_last_second`, `last_recovery_ms` and `quiet`: open, carrying contracts, and nothing
+  heard for more than 40 s. A quiet socket is shown and never acted on; the link has no silence
+  timeout.
+- `feed.market_data` gained `deep_length_mismatch`, `deep_unknown_segment` and `deep_unsupported`,
+  split out of `deep_malformed` and `deep_unrouted`, which now counts only packets for nothing
+  watched.
+
+Master Control's "20-level depth" panel leads with the key figures, then the connections, a row
+per socket, the latency, and the packets; each decode fault and the last text message show only
+once there is one.
+
 Money crosses the wire as decimal strings and is added in paise, never as a float.
 
 `BLACKBOX_PUBLISH_INTERVAL_MS` caps how often the stream publishes, defaulting to 250 ms.

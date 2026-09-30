@@ -11,6 +11,7 @@ pub(crate) struct DeepBook {
     pub(crate) bid_at: Option<Instant>,
     pub(crate) ask_at: Option<Instant>,
     pub(crate) revision: u64,
+    pub(crate) counted_second: Option<i64>,
 }
 
 impl DeepBook {
@@ -22,7 +23,12 @@ impl DeepBook {
             bid_at: None,
             ask_at: None,
             revision: 0,
+            counted_second: None,
         }
+    }
+
+    pub(crate) const fn is_live(&self) -> bool {
+        self.bid_at.is_some() && self.ask_at.is_some()
     }
 
     pub(crate) fn updated(self, side: DeepSide, levels: DeepLevels, arrived: Instant) -> Self {

@@ -38,6 +38,7 @@ impl EngineState {
 
     pub(crate) fn derive_into(&self, snapshot: &mut Snapshot, now_ms: i64) {
         self.feed_into(snapshot);
+        self.depth_into(&mut snapshot.feed, now_ms);
         if let Some(report) = &*Arc::clone(&self.wire.execution.borrow()) {
             fill(&mut snapshot.execution, report);
         }
@@ -70,8 +71,6 @@ impl EngineState {
         feed.last_frame_at_ms = wire.feed.last_frame_at_ms();
         feed.market_data
             .absorb(wire.feed.coverage(), wire.feed.origin_ms());
-        feed.depth.frames = wire.depth.frames();
-        feed.depth.bytes = wire.depth.bytes();
         let selector = *wire.selector.borrow();
         let view = &mut snapshot.evaluation;
         view.sequence = wire.feed.capture_sequence();

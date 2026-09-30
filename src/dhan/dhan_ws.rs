@@ -130,6 +130,7 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
     state.note(EventKind::Feed, detail);
 
     let (mut publisher, snapshots) = SnapshotPublisher::new(CAPTURE_FLOOR_US);
+    state.follow_snapshots(snapshots.clone(), since);
     let launch = Launch {
         state,
         client_id,
@@ -186,7 +187,10 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
                 continue;
             }
             () = waiting.ready() => {
-                market.apply_deep(waiting.take());
+                let applying = Instant::now();
+                let second = now_millis().div_euclid(1_000);
+                let applied = market.apply_deep(waiting.take(), second);
+                state.depth_applied(&applied, elapsed_us(applying), second);
                 if publisher.capture(market, since) {
                     state.feed_snapshot(publisher.sequence());
                 }
@@ -296,13 +300,7 @@ fn watched_ids(
 ) -> std::collections::BTreeSet<(ExchangeSegment, i32)> {
     live.iter()
         .flatten()
-        .filter_map(|instrument| {
-            instrument
-                .security_id
-                .parse::<i32>()
-                .ok()
-                .map(|id| (instrument.segment, id))
-        })
+        .filter_map(Subscription::key)
         .collect()
 }
 

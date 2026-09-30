@@ -33,6 +33,9 @@ fn distinct() -> Coverage {
         deep_unordered: 24,
         deep_superseded: 25,
         deep_books: 26,
+        deep_length_mismatch: 27,
+        deep_unknown_segment: 28,
+        deep_unsupported: 29,
     }
 }
 

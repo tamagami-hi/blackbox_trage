@@ -17,6 +17,8 @@ use crate::box_arbitrage::watcher::summaries::Arm;
 use crate::common::money::Money;
 use crate::control::profiles::{MarginSettings, MarginSource};
 use crate::market_data::Coverage;
+use crate::market_data::state::DeepApplied;
+use crate::server::state::depth_cells::DepthFrame;
 use crate::server::state::views::EventKind;
 
 fn budget() -> Budget {
@@ -57,7 +59,25 @@ fn priced_mark() -> BoxMark {
 fn the_trading_path_writes(engine: &EngineState) {
     engine.feed_frame(64, Coverage::default(), &[900], Some(420), 0);
     engine.feed_snapshot(7);
-    engine.depth_frame(128);
+    engine.depth_frame(
+        0,
+        &DepthFrame {
+            bytes: 128,
+            packets: 2,
+            gap_us: Some(900),
+            decode_us: 12,
+            at_ms: now_millis(),
+        },
+    );
+    engine.depth_applied(
+        &DeepApplied {
+            routed: 2,
+            fresh: 1,
+            first_books: vec![250_000],
+        },
+        18,
+        now_millis().div_euclid(1_000),
+    );
     engine.selector_ran(SelectorSummary::default(), 30);
     engine.watcher_evaluated(
         Arm::DepthAware,
@@ -97,14 +117,25 @@ fn the_trading_path_never_waits_for_the_console() {
     writing.join().expect("the writer thread finishes");
     assert!(
         in_time,
-        "a frame, a capture, a depth frame, a selector pass, a watcher pass, a quote timing, an \
-         executioner report and an event must all complete while a tab holds the console's lock"
+        "a frame, a capture, a depth frame and its apply, a selector pass, a watcher pass, a quote \
+         timing, an executioner report and an event must all complete while a tab holds the \
+         console's lock"
     );
 
     let snapshot = engine.snapshot();
     assert_eq!(snapshot.feed.frames, 1);
     assert_eq!(snapshot.evaluation.sequence, 7);
     assert_eq!(snapshot.feed.depth.frames, 1);
+    let depth = snapshot.feed.depth.latency;
+    assert_eq!(
+        (
+            depth.decode.worst,
+            depth.apply.worst,
+            depth.first_book.worst
+        ),
+        (Some(12), Some(18), Some(250_000)),
+        "the depth path's own timings reach the console without the lock"
+    );
     let latency = snapshot.metrics.expect("the metrics are derived").latency;
     assert_eq!(latency.universe_scan.last.value, Some(700));
     assert_eq!(latency.tick_to_signal.last.value, Some(810));

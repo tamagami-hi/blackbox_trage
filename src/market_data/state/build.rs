@@ -38,6 +38,7 @@ impl MarketState {
             sweep: Sweep::default(),
             deep: BTreeMap::new(),
             deep_watched: BTreeSet::new(),
+            deep_subscribed: BTreeMap::new(),
         };
         let mut report = UniverseReport {
             chains: ladders.len(),

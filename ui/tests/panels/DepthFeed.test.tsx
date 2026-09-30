@@ -2,7 +2,15 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import { DepthFeed } from "../../src/panels/DepthFeed";
 import { resetEngine, useEngine } from "../../src/stores/engine";
-import { depthFeed, feed, marketData, snapshot, socketBudget } from "../support/factories";
+import {
+  depthConnection,
+  depthFeed,
+  feed,
+  marketData,
+  snapshot,
+  socketBudget,
+  spread,
+} from "../support/factories";
 import type { DepthFeedView, SocketBudgetView } from "../../src/types/api";
 
 function valueOf(label: string): string {
@@ -44,6 +52,15 @@ const openOne = depthFeed().connections.map((connection, at) =>
   at === 0 ? { ...connection, open: true, instruments: 32, connects: 1 } : connection,
 );
 
+const faults: [string, keyof ReturnType<typeof marketData>][] = [
+  ["malformed", "deep_malformed"],
+  ["length mismatches", "deep_length_mismatch"],
+  ["unknown segments", "deep_unknown_segment"],
+  ["out of price order", "deep_unordered"],
+  ["for nothing watched", "deep_unrouted"],
+  ["unsupported codes", "deep_unsupported"],
+];
+
 describe("the 20-level depth panel", () => {
   beforeEach(() => {
     resetEngine();
@@ -60,12 +77,12 @@ describe("the 20-level depth panel", () => {
   });
 
   it("says how many connections are open against the allowance and what they carry", () => {
-    show({ connections: openOne, wanted: 32, placed: 32 }, 32);
+    show({ connections: openOne, wanted: 32, placed: 32, books_waiting: 32 }, 32);
 
     expect(screen.getByText("streaming")).toBeInTheDocument();
     expect(valueOf("open")).toBe("1 of 4 this mode allows (4 at most)");
     expect(valueOf("contracts")).toBe("32 on the feed of 32 wanted");
-    expect(valueOf("books held")).toBe("32");
+    expect(valueOf("books live")).toBe("0 of 32 watched, 32 waiting for a first book");
   });
 
   it("shows a connection given up after Dhan's 805, so the main feed is kept", () => {
@@ -170,5 +187,105 @@ describe("the 20-level packets the frame loop took", () => {
   it("counts every packet taken, routed or not", () => {
     show({}, 0, { deep_packets: 1_234, deep_routed: 1_200, deep_unrouted: 34 });
     expect(valueOf("taken by the frame loop")).toBe("1,234");
+  });
+});
+
+describe("the depth feed's health, like the main feed's (FEED-13)", () => {
+  beforeEach(() => {
+    resetEngine();
+  });
+
+  it("says why before any figure exists", () => {
+    show({});
+
+    expect(valueOf("books live")).toBe(
+      "none watched: no open box and no box near the gate wants the depth feed",
+    );
+    expect(valueOf("updates a second")).toBe("nothing received yet");
+    expect(valueOf("oldest book")).toBe("no live book yet");
+    expect(valueOf("last recovery")).toBe("no depth socket has been lost and come back");
+    expect(valueOf("first book after subscribe")).toBe("no book has completed yet");
+    expect(valueOf("frame gap")).toBe("fewer than two frames yet");
+  });
+
+  it("gives the key figures once books are live", () => {
+    show(
+      {
+        connections: openOne,
+        frames: 900,
+        books_live: 30,
+        books_waiting: 2,
+        updates_last_second: 412,
+        contracts_updated_last_second: 27,
+        oldest_book_age_ms: 2_400,
+        last_recovery_ms: 830,
+      },
+      32,
+    );
+
+    expect(valueOf("books live")).toBe("30 of 32 watched, 2 waiting for a first book");
+    expect(valueOf("updates a second")).toBe("412 in the last second, 27 of 32 contracts");
+    expect(valueOf("oldest book")).toBe("2.40 s");
+    expect(valueOf("last recovery")).toBe("830 ms, loss to first frame");
+  });
+
+  it("shows a quiet socket as quiet and left open, never as failed", () => {
+    const quiet = depthFeed().connections.map((connection, at) =>
+      at === 0
+        ? depthConnection({
+            open: true,
+            instruments: 12,
+            connects: 1,
+            frames: 40,
+            bytes: 53_280,
+            frame_age_ms: 47_000,
+            quiet: true,
+          })
+        : connection,
+    );
+    show({ connections: quiet, wanted: 12, placed: 12 }, 12);
+
+    expect(screen.getByText("streaming, one quiet")).toBeInTheDocument();
+    expect(valueOf("connection 1")).toBe(
+      "open, quiet: nothing for 47.0 s, left open, since an illiquid book can stay still, 12 contracts, last frame 47.0 s ago, 0 updates in the last second, 40 frames, 52.0 KB, 1 opened, 0 lost",
+    );
+  });
+
+  it("gives each latency as p50 with its worst or p99", () => {
+    show({
+      latency: {
+        first_book: spread({ p50: 180_000, p99: 610_000, worst: 900_000, samples: 14 }),
+        connect: spread({ p50: 140_000, p99: 200_000, worst: 260_000, samples: 3 }),
+        frame_gap: spread({ p50: 4_200, p99: 95_000, worst: 1_200_000, samples: 256 }),
+        decode: spread({ p50: 6, p99: 21, worst: 40, samples: 256 }),
+        apply: spread({ p50: 11, p99: 48, worst: 90, samples: 256 }),
+      },
+    });
+
+    expect(valueOf("first book after subscribe")).toBe("p50 180 ms, worst 900 ms (14 measured)");
+    expect(valueOf("connect")).toBe("p50 140 ms, worst 260 ms (3 measured)");
+    expect(valueOf("frame gap")).toBe("p50 4.20 ms, p99 95.0 ms (256 measured)");
+    expect(valueOf("decode a frame")).toBe("p50 6 µs, p99 21 µs (256 measured)");
+    expect(valueOf("apply to the books")).toBe("p50 11 µs, p99 48 µs (256 measured)");
+  });
+
+  it.each(faults)("shows %s only while its counter is not zero", (label, field) => {
+    show({}, 0, { [field]: 0 });
+    expect(screen.queryByText(label)).toBeNull();
+  });
+
+  it.each(faults)("counts %s once Dhan sends one", (label, field) => {
+    show({}, 0, { [field]: 3 });
+    expect(valueOf(label)).toBe("3");
+  });
+
+  it("has no text message line until Dhan sends one", () => {
+    show({});
+    expect(screen.queryByText("last text message")).toBeNull();
+  });
+
+  it("shows Dhan's last text message on the depth socket once there is one", () => {
+    show({ last_text: "subscription limit reached" });
+    expect(valueOf("last text message")).toBe("subscription limit reached");
   });
 });

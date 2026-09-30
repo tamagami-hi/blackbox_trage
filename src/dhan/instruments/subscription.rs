@@ -11,6 +11,15 @@ pub(crate) struct Subscription {
     pub(crate) security_id: String,
 }
 
+impl Subscription {
+    pub(crate) fn key(&self) -> Option<(ExchangeSegment, i32)> {
+        self.security_id
+            .parse::<i32>()
+            .ok()
+            .map(|id| (self.segment, id))
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Pool {
     pub(crate) instruments: Vec<Subscription>,

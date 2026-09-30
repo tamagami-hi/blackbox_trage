@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
 use tokio::sync::watch;
 
+use super::depth_cells::DepthCells;
 use super::watcher_pass::WatcherReport;
 use crate::box_arbitrage::execution::executioner::ExecutionReport;
 use crate::box_arbitrage::strategy::selector::SelectorSummary;
@@ -11,7 +12,7 @@ use crate::market_data::{Coverage, Staleness};
 use crate::metrics::latency::Latency;
 use crate::metrics::limits::OrderSecond;
 
-const COVERAGE_CELLS: usize = 27;
+const COVERAGE_CELLS: usize = 30;
 const NO_TIME: u64 = u64::MAX;
 
 #[derive(Debug)]
@@ -74,6 +75,9 @@ fn flattened(coverage: &Coverage) -> [u64; COVERAGE_CELLS] {
         coverage.deep_unordered,
         coverage.deep_superseded,
         coverage.deep_books as u64,
+        coverage.deep_length_mismatch,
+        coverage.deep_unknown_segment,
+        coverage.deep_unsupported,
     ]
 }
 
@@ -102,6 +106,9 @@ fn coverage_of(cells: &[u64; COVERAGE_CELLS]) -> Coverage {
         deep_unordered: cells[24],
         deep_superseded: cells[25],
         deep_books: cells[26] as usize,
+        deep_length_mismatch: cells[27],
+        deep_unknown_segment: cells[28],
+        deep_unsupported: cells[29],
     }
 }
 
@@ -186,32 +193,6 @@ impl FeedCells {
         self.last_frame_at_ms.store(0, Ordering::Relaxed);
         self.lost.store(false, Ordering::Relaxed);
         self.coverage.store(&Coverage::default());
-    }
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct DepthCells {
-    frames: AtomicU64,
-    bytes: AtomicU64,
-}
-
-impl DepthCells {
-    pub(crate) fn frame(&self, bytes: usize) {
-        self.frames.fetch_add(1, Ordering::Relaxed);
-        self.bytes.fetch_add(bytes as u64, Ordering::Relaxed);
-    }
-
-    pub(crate) fn frames(&self) -> u64 {
-        self.frames.load(Ordering::Relaxed)
-    }
-
-    pub(crate) fn bytes(&self) -> u64 {
-        self.bytes.load(Ordering::Relaxed)
-    }
-
-    pub(crate) fn reset(&self) {
-        self.frames.store(0, Ordering::Relaxed);
-        self.bytes.store(0, Ordering::Relaxed);
     }
 }
 
