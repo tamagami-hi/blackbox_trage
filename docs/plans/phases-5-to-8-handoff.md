@@ -800,6 +800,39 @@ Some("2026-09-23-000001")`; with the contract unread, `left: None right: Some("N
 **Only a live session can confirm** the body's field names and shapes; no live postback has been
 captured (§10).
 
+## 6az. Audit fixes: postbacks as evidence, no false disconnects, the slot lookup, 2026-09-30
+
+**Built by the planning agent** from its review of `7486f49` and the first area of the pre-deploy
+audit (server, access and secrets), with the operator's leave to choose ("proceed as you like").
+
+- **A1, high for live (`dcaf298`): postbacks are evidence only (UPD-6).** The postback route takes
+  an unauthenticated POST, and every readable body used to reach the executioner. `route_of`
+  matches a leg by correlation id, whose shape is guessable, or by Dhan's order id, so a forged
+  TRADED could journal a fill that never happened and a forged REJECTED could start a rewind, real
+  orders when live. `algo_engine` serves the default path. Now a postback is journalled, answered
+  200 and shown parsed on Trade Telemetry, and nothing reaches the executioner from it; broker
+  updates come only from the order-update socket, which logs in with the token and is connected
+  whenever live is on (UPD-3). The route stores through an injected function
+  (`http/execution.rs` `receive`), so its test proves the update lane stays empty without writing to
+  `data/`. Paper was never exposed.
+- **R1, low (`7517a17`): a cycle that never opened the feed is not a disconnect.** A failed login or
+  an unbuilt universe called `feed_disconnected`, so on a day like 2026-09-30 the count rose every 5
+  minutes and the fifth sent "the market feed keeps disconnecting". Now `feed_not_started` sets the
+  same phase and detail and an event, with no disconnect counted and no loss time. A socket that
+  failed to open still counts, as FEED-14 decided.
+- **The `plan_slots` lookup (`4cac39d`), §10's latency note:** the kept contracts are also held in a
+  `BTreeSet` for membership, while the vector keeps the placement order. Same results (its 14 tests);
+  not measured, as the watchlist path has no latency ring yet (FEED-13).
+
+**Also cleared in the audit's first area:** the access token in the feed and depth URLs cannot reach
+a log through a connect error (tokio-tungstenite 0.30 maps connect failures to `Error::Io`; the sync
+client's `UnableToConnect(uri)` is not used); the Telegram bot token in the Bot API URL is dropped
+with reqwest's error text on both paths.
+
+**Verified.** 1,134 Rust tests, 257 console, 6 sidecar; e2e 23 of 23; fmt and clippy clean. Guards
+watched failing: with forwarding restored, the update lane received the forged TRADED; with the
+count restored, one failed cycle read `left: 1 right: 0` disconnects.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
@@ -881,9 +914,7 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
 
 **Found reviewing step 1's close (`1d92bc6` to `aac0ea7`), 2026-09-30.** Step 1 is accepted:
 1,093 Rust tests pass at `fb0fb7d`, re-run by the planning agent. P1 to P4, W1 and N1 are fixed
-(§6ao). Left:
-- **For the latency audit:** `plan_slots` looks contracts up in a `Vec` with `contains`, about
-  40,000 string comparisons at 200 contracts, on the trading runtime, on every watchlist change.
+(§6ao). The one note left, `plan_slots`'s quadratic lookup, is fixed in `4cac39d` (§6az).
 
 **Never exercised live:**
 - **No broker round trip has been timed.** The numbers on the wire today are the engine's own

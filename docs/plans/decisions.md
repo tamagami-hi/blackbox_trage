@@ -170,9 +170,10 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | id | decision | since | status |
 | --- | --- | --- | --- |
 | UPD-1 | **A fill is a rise in cumulative filled quantity,** identified as `order_id:cumulative`; its price is derived from the averages. `exchangeTradeId` is not depended on. | `de31879`; history §6g | in force |
-| UPD-2 | **The order-update socket and postbacks race;** the first valid newer state wins; REST reads are the fallback. | history §6g | in force |
+| UPD-2 | **The order-update socket and postbacks race;** the first valid newer state wins; REST reads are the fallback. | history §6g | in force; since UPD-6 (`dcaf298`) postbacks no longer race, as they are evidence only |
 | UPD-3 | **The order-update socket stays connected the whole time live trading is on,** and does not depend on the main feed or a profile apply. It is an engine-level task on the trading runtime, following the session on a watch channel the cycle publishes, so a new day's token reconnects it and nothing else does. An unconfigured `order_stream_tail_ms` is read as no tail, not no socket. | operator 2026-09-29 | in force (`b5b252a`, `6706870`) |
 | UPD-4 | A cancel withdraws the remainder only; filled quantity is reversed separately. | history §6g | in force |
+| UPD-6 | **Postbacks are evidence only:** journalled, answered 200 and shown parsed, never applied to the book. Broker updates come from the order-update socket, which authenticates with the token (UPD-3); a postback route anyone can reach must not move a box (audit A1). | planning agent, operator's leave, 2026-09-30 | in force (`dcaf298`) |
 | UPD-5 | A leg the broker settled at expiry is told apart from one the master lost; neither marks a box flat. | `9a9fff2` | in force |
 
 ## 12. REST pacing
