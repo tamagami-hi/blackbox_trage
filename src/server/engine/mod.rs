@@ -31,11 +31,12 @@ use crate::box_arbitrage::execution::records::Record;
 use crate::box_arbitrage::execution::venue::Venue;
 use crate::box_arbitrage::margin::exact::{self, ExactStage};
 use crate::box_arbitrage::universe::Catalog;
+use crate::box_arbitrage::watcher::watchlist::Watched;
 use crate::control::Switch;
+use crate::dhan::depth_slots::Capacity;
 use crate::dhan::depth_waiting::Waiting;
 use crate::dhan::depth_ws::LiveSlots;
 use crate::dhan::instruments::segments::ExchangeSegment;
-use crate::dhan::instruments::subscription::Subscription;
 use crate::dhan::orders::venue::DhanVenue;
 use crate::dhan::pacing::Pacer;
 use crate::market::clock;
@@ -53,8 +54,8 @@ const DISCONNECTS_BEFORE_ALERT: u64 = 5;
 pub(super) struct Attached<'held> {
     pub(super) pacer: &'held Pacer,
     pub(super) background: &'held Handle,
-    pub(super) watchlist: &'held watch::Sender<Arc<Vec<Subscription>>>,
-    pub(super) depth_sockets: &'held watch::Receiver<usize>,
+    pub(super) watchlist: &'held watch::Sender<Arc<Watched>>,
+    pub(super) depth_sockets: &'held watch::Receiver<Capacity>,
     pub(super) deep_live: &'held mut watch::Receiver<LiveSlots>,
     pub(super) waiting: &'held Arc<Waiting>,
 }
@@ -73,9 +74,9 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
         engine.clone(),
         engine.sessions(),
     )));
-    let (watchlist, watched) = watch::channel(Arc::new(Vec::new()));
-    let sockets_in_force = Arc::new(watch::Sender::new(engine.depth_sockets_in_force()));
-    let depth_sockets = sockets_in_force.subscribe();
+    let (watchlist, watched) = watch::channel(Arc::new(Watched::default()));
+    let capacity = Arc::new(watch::Sender::new(engine.depth_capacity()));
+    let depth_sockets = capacity.subscribe();
     let live_slots = Arc::new(watch::Sender::new(LiveSlots::default()));
     let mut deep_live = live_slots.subscribe();
     let waiting = Arc::new(Waiting::default());
@@ -84,7 +85,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
         engine.sessions(),
         depth_feed::Channels {
             watchlist: watched,
-            sockets_in_force,
+            capacity,
             live: live_slots,
             waiting: Arc::clone(&waiting),
         },

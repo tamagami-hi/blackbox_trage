@@ -8,11 +8,15 @@ use tokio::task::JoinSet;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
 use super::depth_packets::{decode_deep_frame, subscribe_request, unsubscribe_request};
-use super::depth_slots::{MAX_DEPTH_CONNECTIONS, Slots, changes, open_legs, plan_slots};
+use super::depth_slots::{
+    Capacity, MAX_DEPTH_CONNECTIONS, Slots, Want, changes, depth_ceiling, open_legs, plan_slots,
+    sockets_wanted,
+};
 use super::depth_waiting::Waiting;
 use super::instruments::subscription::Subscription;
 use super::sockets::{Admission, Socket};
 use crate::box_arbitrage::execution::orders::Exposure;
+use crate::box_arbitrage::watcher::watchlist::Watched;
 use crate::server::state::EngineState;
 
 pub(crate) const TOO_MANY_CONNECTIONS: i16 = 805;
@@ -25,7 +29,15 @@ const RETRY_AFTER: [Duration; 4] = [
 
 pub(crate) type LiveSlots = Arc<Slots>;
 
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct SlotWant {
+    pub(crate) open: bool,
+    pub(crate) instruments: BTreeSet<Subscription>,
+}
+
 enum Report {
+    Opened(usize),
+    Down(usize),
     Live {
         slot: usize,
         instruments: BTreeSet<Subscription>,
@@ -34,7 +46,7 @@ enum Report {
 }
 
 enum Ended {
-    Emptied,
+    Released,
     Closed(String),
     Refused(i16),
     Failed(String),
@@ -44,8 +56,8 @@ enum Ended {
 pub(crate) struct DepthPool {
     pub(crate) url: String,
     pub(crate) exposure: watch::Receiver<Arc<Exposure>>,
-    pub(crate) watchlist: watch::Receiver<Arc<Vec<Subscription>>>,
-    pub(crate) sockets_in_force: Arc<watch::Sender<usize>>,
+    pub(crate) watchlist: watch::Receiver<Arc<Watched>>,
+    pub(crate) capacity: Arc<watch::Sender<Capacity>>,
     pub(crate) live: Arc<watch::Sender<LiveSlots>>,
     pub(crate) waiting: Arc<Waiting>,
     pub(crate) state: EngineState,
@@ -56,21 +68,21 @@ pub(crate) async fn run(pool: DepthPool) {
         url,
         mut exposure,
         mut watchlist,
-        sockets_in_force,
+        capacity,
         live,
         waiting,
         state,
     } = pool;
     let mut links = JoinSet::new();
-    let (report_tx, mut reports) = mpsc::channel::<Report>(MAX_DEPTH_CONNECTIONS * 2);
+    let (report_tx, mut reports) = mpsc::channel::<Report>(MAX_DEPTH_CONNECTIONS * 4);
     let mut senders = Vec::with_capacity(MAX_DEPTH_CONNECTIONS);
     for slot in 0..MAX_DEPTH_CONNECTIONS {
-        let (sender, desired) = watch::channel(BTreeSet::new());
+        let (sender, want) = watch::channel(SlotWant::default());
         senders.push(sender);
         links.spawn(link(Link {
             slot,
             url: url.clone(),
-            desired,
+            want,
             waiting: Arc::clone(&waiting),
             reports: report_tx.clone(),
             state: state.clone(),
@@ -81,13 +93,24 @@ pub(crate) async fn run(pool: DepthPool) {
     };
 
     let mut slots: Slots = Vec::new();
+    let mut connected = [false; MAX_DEPTH_CONNECTIONS];
     loop {
-        let limit = state.depth_limit();
-        let mut wanted = open_legs(&exposure.borrow_and_update());
-        wanted.extend(watchlist.borrow_and_update().iter().cloned());
-        slots = plan_slots(&slots, &wanted, limit);
+        let held = exposure.borrow_and_update().clone();
+        let watched = watchlist.borrow_and_update().clone();
+        let ceiling = depth_ceiling(
+            super::order_stream::wanted(&held) > 0,
+            state.depth_shed_count(),
+        );
+        let mut wanted = open_legs(&held);
+        wanted.extend(watched.ranked.iter().cloned());
+        let demand = demanded(&wanted) + watched.beyond_the_cap;
+        let sockets = sockets_wanted(demand, &slots, ceiling);
+        slots = plan_slots(&slots, &wanted, &connected, sockets);
         for (at, sender) in senders.iter().enumerate() {
-            let next = slots.get(at).cloned().unwrap_or_default();
+            let next = SlotWant {
+                open: at < sockets,
+                instruments: slots.get(at).cloned().unwrap_or_default(),
+            };
             sender.send_if_modified(|current| {
                 if *current == next {
                     return false;
@@ -96,9 +119,12 @@ pub(crate) async fn run(pool: DepthPool) {
                 true
             });
         }
-        state.depth_planned(wanted.len(), &slots, limit);
-        sockets_in_force.send_if_modified(|current| {
-            let next = limit.min(MAX_DEPTH_CONNECTIONS);
+        state.depth_planned(demand, &slots, ceiling);
+        capacity.send_if_modified(|current| {
+            let next = Capacity {
+                ceiling,
+                open: connected.iter().filter(|open| **open).count(),
+            };
             if *current == next {
                 return false;
             }
@@ -118,6 +144,16 @@ pub(crate) async fn run(pool: DepthPool) {
             }
             Some(report) = reports.recv() => match report {
                 Report::Refused(code) => state.depth_shed(code),
+                Report::Opened(slot) => {
+                    if let Some(open) = connected.get_mut(slot) {
+                        *open = true;
+                    }
+                }
+                Report::Down(slot) => {
+                    if let Some(open) = connected.get_mut(slot) {
+                        *open = false;
+                    }
+                }
                 Report::Live { slot, instruments } => {
                     live.send_if_modified(|current| {
                         let mut next = current.as_ref().clone();
@@ -135,6 +171,14 @@ pub(crate) async fn run(pool: DepthPool) {
             },
         }
     }
+}
+
+fn demanded(wanted: &[Want]) -> usize {
+    let mut seen: BTreeSet<&Subscription> = BTreeSet::new();
+    for want in wanted {
+        seen.insert(&want.instrument);
+    }
+    seen.len()
 }
 
 struct ReleasingLiveSlots {
@@ -156,21 +200,23 @@ impl Drop for ReleasingLiveSlots {
 struct Link {
     slot: usize,
     url: String,
-    desired: watch::Receiver<BTreeSet<Subscription>>,
+    want: watch::Receiver<SlotWant>,
     waiting: Arc<Waiting>,
     reports: mpsc::Sender<Report>,
     state: EngineState,
 }
 
 impl Link {
+    async fn report(&self, report: Report) -> bool {
+        self.reports.send(report).await.is_ok()
+    }
+
     async fn publish(&self, instruments: BTreeSet<Subscription>) -> bool {
-        self.reports
-            .send(Report::Live {
-                slot: self.slot,
-                instruments,
-            })
-            .await
-            .is_ok()
+        self.report(Report::Live {
+            slot: self.slot,
+            instruments,
+        })
+        .await
     }
 }
 
@@ -179,18 +225,18 @@ async fn link(mut link: Link) {
     let _closing = link.state.socket_closes_on_drop(socket);
     let mut failures = 0usize;
     loop {
-        while link.desired.borrow_and_update().is_empty() {
-            if link.desired.changed().await.is_err() {
+        while !link.want.borrow_and_update().open {
+            if link.want.changed().await.is_err() {
                 return;
             }
         }
         hold_for_the_budget(&link.state, socket).await;
         let ended = session(&mut link).await;
-        if !link.publish(BTreeSet::new()).await {
+        if !link.publish(BTreeSet::new()).await || !link.report(Report::Down(link.slot)).await {
             return;
         }
         match ended {
-            Ended::Emptied => {
+            Ended::Released => {
                 link.state.socket_closed_cleanly(socket);
                 failures = 0;
                 continue;
@@ -209,9 +255,7 @@ async fn link(mut link: Link) {
                     link.slot,
                     format!("Dhan disconnected the depth socket with code {code}"),
                 );
-                if code == TOO_MANY_CONNECTIONS
-                    && link.reports.send(Report::Refused(code)).await.is_err()
-                {
+                if code == TOO_MANY_CONNECTIONS && !link.report(Report::Refused(code)).await {
                     return;
                 }
             }
@@ -235,16 +279,19 @@ async fn session(link: &mut Link) -> Ended {
     };
     link.state.depth_connected(link.slot);
     link.state.socket_opened(Socket::Depth(link.slot));
+    if !link.report(Report::Opened(link.slot)).await {
+        return Ended::Gone;
+    }
     let mut live: BTreeSet<Subscription> = BTreeSet::new();
 
     loop {
-        let next = link.desired.borrow_and_update().clone();
-        if next.is_empty() {
+        let next = link.want.borrow_and_update().clone();
+        if !next.open {
             drop(socket.close(None).await);
-            return Ended::Emptied;
+            return Ended::Released;
         }
-        if next != live {
-            let (added, removed) = changes(&live, &next);
+        if next.instruments != live {
+            let (added, removed) = changes(&live, &next.instruments);
             for request in [
                 (!removed.is_empty()).then(|| unsubscribe_request(&removed)),
                 (!added.is_empty()).then(|| subscribe_request(&added)),
@@ -258,14 +305,14 @@ async fn session(link: &mut Link) -> Ended {
                     ));
                 }
             }
-            live = next;
+            live = next.instruments;
             if !link.publish(live.clone()).await {
                 return Ended::Gone;
             }
         }
 
         tokio::select! {
-            changed = link.desired.changed() => {
+            changed = link.want.changed() => {
                 if changed.is_err() {
                     drop(socket.close(None).await);
                     return Ended::Gone;

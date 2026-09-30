@@ -1,20 +1,28 @@
 use super::*;
 
+use crate::dhan::depth_slots::DEPTH_SOCKETS_WITH_LIVE;
+
 const NOW: i64 = 1_790_000_000_000;
+
+const LIVE_DEPTH_SOCKETS: usize = DEPTH_SOCKETS_WITH_LIVE;
+const LAST_LIVE_DEPTH_SLOT: usize = LIVE_DEPTH_SOCKETS - 1;
 
 fn full() -> Budget {
     let mut budget = Budget::default();
     budget.opened(Socket::MainFeed);
     budget.opened(Socket::OrderUpdate);
-    for slot in 0..MAX_DEPTH_CONNECTIONS {
+    for slot in 0..LIVE_DEPTH_SOCKETS {
         budget.opened(Socket::Depth(slot));
     }
     budget
 }
 
 fn paper() -> Budget {
-    let mut budget = full();
-    budget.closed_cleanly(Socket::OrderUpdate);
+    let mut budget = Budget::default();
+    budget.opened(Socket::MainFeed);
+    for slot in 0..MAX_DEPTH_CONNECTIONS {
+        budget.opened(Socket::Depth(slot));
+    }
     budget
 }
 
@@ -24,7 +32,7 @@ fn the_operators_budget_is_five_and_all_five_are_counted() {
     assert_eq!(
         budget.counted(NOW),
         DHAN_WEBSOCKETS,
-        "one main feed, three depth sockets and the order update socket fill Dhan's five"
+        "one main feed, three depth sockets and the order update socket fill Dhan's five in live"
     );
 }
 
@@ -56,6 +64,7 @@ fn a_depth_socket_that_would_make_six_waits_for_the_held_window_to_end() {
 #[test]
 fn a_slot_reopened_inside_its_window_keeps_counting_the_connection_dhan_may_still_hold() {
     let mut budget = paper();
+    budget.closed_cleanly(Socket::Depth(3));
     budget.held(Socket::Depth(1), NOW);
     assert_eq!(
         budget.counted(NOW),
@@ -77,9 +86,7 @@ fn a_slot_reopened_inside_its_window_keeps_counting_the_connection_dhan_may_stil
     );
     assert_eq!(
         budget.admits(Socket::OrderUpdate, NOW),
-        Admission::CloseDepthFirst {
-            slot: MAX_DEPTH_CONNECTIONS - 1
-        },
+        Admission::CloseDepthFirst { slot: 2 },
         "live turning on must not make Dhan's sixth, which would drop the main feed"
     );
     assert_eq!(
@@ -94,6 +101,7 @@ fn admission_reserves_the_slot_so_two_sockets_cannot_open_into_a_sixth() {
     let mut budget = paper();
     budget.closed_cleanly(Socket::Depth(1));
     budget.closed_cleanly(Socket::Depth(2));
+    budget.closed_cleanly(Socket::Depth(3));
     budget.opened(Socket::OrderUpdate);
 
     assert_eq!(budget.counted(NOW), 3);
@@ -130,6 +138,7 @@ fn admission_reserves_the_slot_so_two_sockets_cannot_open_into_a_sixth() {
 fn a_connect_that_never_opened_holds_no_slot() {
     let mut budget = paper();
     budget.closed_cleanly(Socket::Depth(2));
+    budget.closed_cleanly(Socket::Depth(3));
     assert_eq!(budget.reserve(Socket::Depth(2), NOW), Admission::Open);
 
     assert!(
@@ -142,6 +151,7 @@ fn a_connect_that_never_opened_holds_no_slot() {
         3,
         "the failed reservation is given back at once"
     );
+    drop(paper());
 }
 
 #[test]
@@ -182,7 +192,7 @@ fn the_main_feed_and_the_order_socket_never_wait_on_a_window() {
     assert_eq!(
         budget.admits(Socket::MainFeed, NOW),
         Admission::CloseDepthFirst {
-            slot: MAX_DEPTH_CONNECTIONS - 1
+            slot: LAST_LIVE_DEPTH_SLOT
         },
         "the feed is what the engine is for, so the lowest-ranked depth socket goes instead"
     );
@@ -192,7 +202,7 @@ fn the_main_feed_and_the_order_socket_never_wait_on_a_window() {
     assert_eq!(
         waiting.admits(Socket::OrderUpdate, NOW),
         Admission::CloseDepthFirst {
-            slot: MAX_DEPTH_CONNECTIONS - 1
+            slot: LAST_LIVE_DEPTH_SLOT
         },
         "an order update the engine cannot hear is worse than a box without its 20-level book"
     );
@@ -202,7 +212,7 @@ fn the_main_feed_and_the_order_socket_never_wait_on_a_window() {
 fn the_depth_socket_given_up_is_the_lowest_ranked_one_still_open() {
     let mut budget = full();
     budget.held(Socket::MainFeed, NOW);
-    budget.held(Socket::Depth(2), NOW);
+    budget.held(Socket::Depth(LAST_LIVE_DEPTH_SLOT), NOW);
 
     assert_eq!(
         budget.admits(Socket::MainFeed, NOW),
@@ -215,6 +225,7 @@ fn the_depth_socket_given_up_is_the_lowest_ranked_one_still_open() {
 #[test]
 fn paper_with_the_order_socket_closed_leaves_a_slot_free_so_nothing_waits() {
     let mut budget = paper();
+    budget.closed_cleanly(Socket::Depth(3));
     budget.held(Socket::Depth(0), NOW);
 
     assert_eq!(budget.counted(NOW), DHAN_WEBSOCKETS - 1);
@@ -231,7 +242,7 @@ fn a_feed_with_nothing_left_to_close_waits_a_bounded_time_rather_than_making_six
     budget.opened(Socket::MainFeed);
     budget.held(Socket::MainFeed, NOW);
     budget.opened(Socket::OrderUpdate);
-    for slot in 0..MAX_DEPTH_CONNECTIONS {
+    for slot in 0..LIVE_DEPTH_SOCKETS {
         budget.opened(Socket::Depth(slot));
         budget.held(Socket::Depth(slot), NOW);
     }

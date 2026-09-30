@@ -5,7 +5,7 @@ use super::outcome::{WatchBox, WatchRank};
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::common::money::Money;
 use crate::dhan::depth_packets::DEEP_PER_CONNECTION;
-use crate::dhan::depth_slots::MAX_DEPTH_CONNECTIONS;
+use crate::dhan::depth_slots::{MAX_DEPTH_CONNECTIONS, Tier, Want};
 use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::dhan::instruments::subscription::Subscription;
 
@@ -13,6 +13,12 @@ pub(crate) const MAX_WATCHED_BOXES: usize = DEEP_PER_CONNECTION * MAX_DEPTH_CONN
 
 pub(crate) fn watched_boxes(depth_sockets: usize) -> usize {
     DEEP_PER_CONNECTION * depth_sockets.min(MAX_DEPTH_CONNECTIONS) / BOX_LEGS
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Watched {
+    pub(crate) ranked: Vec<Want>,
+    pub(crate) beyond_the_cap: usize,
 }
 
 fn standing(rank: WatchRank) -> (u8, Reverse<i64>) {
@@ -79,7 +85,7 @@ impl Watchlist {
         now_ms: i64,
         linger_ms: i64,
         cap: usize,
-    ) -> Vec<Subscription> {
+    ) -> Watched {
         for seen in watch {
             self.held.insert(seen.contract_ids, (seen.rank, now_ms));
         }
@@ -87,15 +93,28 @@ impl Watchlist {
             .retain(|_, (_, seen_ms)| now_ms.saturating_sub(*seen_ms) <= linger_ms);
         let mut ordered: Vec<(&[i32; BOX_LEGS], &(WatchRank, i64))> = self.held.iter().collect();
         ordered.sort_by_key(|(_, (rank, seen_ms))| (standing(*rank), Reverse(*seen_ms)));
-        ordered
+        let beyond_the_cap = ordered.len().saturating_sub(cap) * BOX_LEGS;
+        let ranked = ordered
             .into_iter()
             .take(cap)
-            .flat_map(|(ids, _)| ids.iter())
-            .map(|security_id| Subscription {
-                segment: ExchangeSegment::NseFno,
-                security_id: security_id.to_string(),
+            .flat_map(|(ids, (rank, _))| {
+                let tier = match rank {
+                    WatchRank::Qualifying => Tier::Qualifying,
+                    WatchRank::Near { .. } => Tier::Near,
+                };
+                ids.iter().map(move |security_id| Want {
+                    instrument: Subscription {
+                        segment: ExchangeSegment::NseFno,
+                        security_id: security_id.to_string(),
+                    },
+                    tier,
+                })
             })
-            .collect()
+            .collect();
+        Watched {
+            ranked,
+            beyond_the_cap,
+        }
     }
 }
 

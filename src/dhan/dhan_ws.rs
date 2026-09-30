@@ -7,6 +7,7 @@ use tokio::runtime::Handle;
 use tokio::sync::watch;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
+use super::depth_slots::Capacity;
 use super::depth_waiting::Waiting;
 use super::depth_ws::LiveSlots;
 use super::feed_packets::decode_frame;
@@ -15,6 +16,7 @@ use super::instruments::subscription::{MAX_PER_MESSAGE, Subscription};
 use super::pacing::Pacer;
 use super::sockets::Socket;
 use crate::box_arbitrage::watcher::launch::Launch;
+use crate::box_arbitrage::watcher::watchlist::Watched;
 use crate::market::clock::elapsed_us;
 use crate::market::{clock, session};
 use crate::market_data::MarketState;
@@ -47,8 +49,8 @@ pub(crate) struct Connection<'parts> {
     pub(crate) channels: ExecutionChannels,
     pub(crate) pacer: Pacer,
     pub(crate) background: &'parts Handle,
-    pub(crate) watchlist: &'parts watch::Sender<Arc<Vec<Subscription>>>,
-    pub(crate) depth_sockets: &'parts watch::Receiver<usize>,
+    pub(crate) watchlist: &'parts watch::Sender<Arc<Watched>>,
+    pub(crate) depth_sockets: &'parts watch::Receiver<Capacity>,
     pub(crate) deep_live: &'parts mut watch::Receiver<LiveSlots>,
     pub(crate) waiting: &'parts Arc<Waiting>,
 }

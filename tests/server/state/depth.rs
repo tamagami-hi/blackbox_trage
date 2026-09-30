@@ -15,14 +15,14 @@ fn slot(ids: std::ops::Range<u32>) -> BTreeSet<Subscription> {
 #[test]
 fn an_805_gives_up_one_depth_connection_and_never_goes_below_none() {
     let engine = EngineState::new();
-    assert_eq!(engine.depth_limit(), MAX_DEPTH_CONNECTIONS);
+    assert_eq!(engine.snapshot().feed.depth.ceiling, MAX_DEPTH_CONNECTIONS);
 
     for _ in 0..MAX_DEPTH_CONNECTIONS + 2 {
         engine.depth_shed(805);
     }
 
     assert_eq!(
-        engine.depth_limit(),
+        engine.snapshot().feed.depth.ceiling,
         0,
         "every 805 costs one depth connection, down to none, so the main feed is kept"
     );

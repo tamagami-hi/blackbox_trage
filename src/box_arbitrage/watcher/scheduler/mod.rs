@@ -10,7 +10,7 @@ use super::monitor::{MonitoredBox, locate, monitor};
 use super::pending::{Settling, Unconfirmed};
 pub(crate) use super::stats::WatcherStats;
 use super::watchlist::watched_boxes;
-use crate::dhan::depth_slots::MAX_DEPTH_CONNECTIONS;
+use crate::dhan::depth_slots::Capacity;
 
 mod positions;
 use crate::box_arbitrage::execution::line::{CommandLine, InFlight};
@@ -59,7 +59,7 @@ pub(crate) struct Watcher {
     budget_since_ms: i64,
     realised_before_today: Option<Ledgers>,
     budget: Budget,
-    depth_sockets: watch::Receiver<usize>,
+    depth_sockets: watch::Receiver<Capacity>,
     stats: WatcherStats,
     evaluated_sequence: u64,
     deferred_by_hold: BTreeSet<Arc<str>>,
@@ -89,7 +89,7 @@ impl Watcher {
             unconfirmed: Unconfirmed::default(),
             margin: watch::channel(Arc::new(MarginTable::default())).1,
             funds: watch::channel(Arc::new(FundState::default())).1,
-            depth_sockets: watch::channel(MAX_DEPTH_CONNECTIONS).1,
+            depth_sockets: watch::channel(Capacity::default()).1,
             authority,
             exposure,
             line,
@@ -167,7 +167,7 @@ impl Watcher {
         self
     }
 
-    pub(crate) fn with_depth_sockets(mut self, sockets: watch::Receiver<usize>) -> Self {
+    pub(crate) fn with_depth_sockets(mut self, sockets: watch::Receiver<Capacity>) -> Self {
         self.depth_sockets = sockets;
         self
     }
@@ -250,7 +250,7 @@ impl Watcher {
                     budget: &self.budget,
                     in_flight: &self.in_flight,
                     now_ms,
-                    watched_boxes: watched_boxes(*self.depth_sockets.borrow_and_update()),
+                    watched_boxes: watched_boxes(self.depth_sockets.borrow_and_update().ceiling),
                 };
                 evaluate(
                     snapshot,

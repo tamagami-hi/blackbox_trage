@@ -9,7 +9,7 @@ use super::config::WatcherConfig;
 use super::cycle::run;
 use super::dispatch::Dispatch;
 use super::scheduler::Watcher;
-use super::watchlist::{Watchlist, watched_boxes};
+use super::watchlist::{Watched, Watchlist, watched_boxes};
 use crate::box_arbitrage::execution::orders::Exposure;
 use crate::box_arbitrage::margin::budget::Ledgers;
 use crate::box_arbitrage::margin::funds::{self, FundReader, FundState};
@@ -18,8 +18,8 @@ use crate::box_arbitrage::strategy::selection::{self, Selection};
 use crate::box_arbitrage::strategy::selector::{ScanBand, Selector};
 use crate::collector::totals;
 use crate::control::profiles::MarginSettings;
+use crate::dhan::depth_slots::Capacity;
 use crate::dhan::instruments::segments::ExchangeSegment;
-use crate::dhan::instruments::subscription::Subscription;
 use crate::dhan::pacing::Pacer;
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::server::engine::ExecutionChannels;
@@ -33,8 +33,8 @@ pub(crate) struct Launch<'parts> {
     pub(crate) pacer: &'parts Pacer,
     pub(crate) channels: &'parts ExecutionChannels,
     pub(crate) snapshots: &'parts watch::Receiver<Arc<EvaluationSnapshot>>,
-    pub(crate) watchlist: &'parts watch::Sender<Arc<Vec<Subscription>>>,
-    pub(crate) depth_sockets: &'parts watch::Receiver<usize>,
+    pub(crate) watchlist: &'parts watch::Sender<Arc<Watched>>,
+    pub(crate) depth_sockets: &'parts watch::Receiver<Capacity>,
     pub(crate) background: &'parts Handle,
     pub(crate) since: Instant,
 }
@@ -235,10 +235,10 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
                 &outcome.watch,
                 now_millis(),
                 linger_ms,
-                watched_boxes(*sockets.borrow()),
+                watched_boxes(sockets.borrow().open),
             );
             watchlist.send_if_modified(|current| {
-                if current.as_slice() == wanted.as_slice() {
+                if current.as_ref() == &wanted {
                     return false;
                 }
                 *current = Arc::new(wanted);

@@ -1,5 +1,5 @@
 use super::*;
-use crate::dhan::depth_slots::MAX_DEPTH_CONNECTIONS;
+use crate::dhan::depth_slots::{DEPTH_SOCKETS_WITH_LIVE, MAX_DEPTH_CONNECTIONS};
 
 const NOW: i64 = 1_790_000_000_000;
 
@@ -10,11 +10,12 @@ fn the_panel_lists_all_five_of_dhans_websockets_from_the_start() {
     assert_eq!(view.ceiling, DHAN_WEBSOCKETS);
     assert_eq!(
         view.rows.len(),
-        DHAN_WEBSOCKETS,
-        "the operator must see every socket the budget counts, not only the open ones"
+        MAX_DEPTH_CONNECTIONS + 2,
+        "there is a row per slot: four depth slots exist, though only five sockets may be open at \
+         once"
     );
     assert_eq!(view.rows[0].socket, "main feed");
-    assert_eq!(view.rows[DHAN_WEBSOCKETS - 1].socket, "order update");
+    assert_eq!(view.rows[MAX_DEPTH_CONNECTIONS + 1].socket, "order update");
     assert!(
         view.rows.iter().all(|row| row.standing == "closed"),
         "nothing is open before the engine connects"
@@ -77,19 +78,21 @@ fn the_engine_state_owns_one_count_that_every_socket_asks() {
 
     engine.socket_opened(Socket::MainFeed);
     engine.socket_opened(Socket::OrderUpdate);
-    for slot in 0..MAX_DEPTH_CONNECTIONS {
+    for slot in 0..DEPTH_SOCKETS_WITH_LIVE {
         engine.socket_opened(Socket::Depth(slot));
     }
 
     let published = engine.snapshot();
     assert_eq!(published.feed.sockets.counted, DHAN_WEBSOCKETS);
-    assert!(
+    assert_eq!(
         published
             .feed
             .sockets
             .rows
             .iter()
-            .all(|row| row.standing == "open")
+            .filter(|row| row.standing == "open")
+            .count(),
+        DHAN_WEBSOCKETS
     );
 
     engine.socket_held(Socket::Depth(0), "the depth socket ended");
@@ -191,14 +194,19 @@ fn a_socket_whose_task_is_aborted_reports_itself_closed() {
 }
 
 #[test]
-fn the_depth_sockets_in_force_fall_with_a_shed_and_never_rise_above_the_slots() {
+fn the_depth_ceiling_falls_with_a_shed_and_never_rises_above_the_slots() {
     let engine = EngineState::new();
-    assert_eq!(engine.depth_sockets_in_force(), MAX_DEPTH_CONNECTIONS);
+    assert_eq!(engine.depth_capacity().ceiling, MAX_DEPTH_CONNECTIONS);
 
     engine.depth_shed(805);
     assert_eq!(
-        engine.depth_sockets_in_force(),
+        engine.depth_capacity().ceiling,
         MAX_DEPTH_CONNECTIONS - 1,
         "the 805 backstop gives up one depth socket for the session, so the watchlist must shrink"
+    );
+    assert_eq!(
+        engine.depth_shed_count(),
+        1,
+        "the pool reads the sheds to work out the ceiling its mode allows"
     );
 }

@@ -7,7 +7,7 @@ import type { DepthFeedView, SocketRow } from "../types/api";
 
 function standing(depth: DepthFeedView): [Tone, string] {
   const open = depth.connections.filter((connection) => connection.open).length;
-  if (depth.limit === 0) {
+  if (depth.ceiling === 0) {
     return ["bad", "off for the session"];
   }
   if (open > 0) {
@@ -51,9 +51,17 @@ export const DepthFeed = memo(function DepthFeed() {
           rows={[
             [
               "open",
-              `${formatInteger(open)} of ${formatInteger(depth.limit)} allowed (${formatInteger(
+              `${formatInteger(open)} of ${formatInteger(depth.ceiling)} this mode allows (${formatInteger(
                 depth.max_connections,
               )} at most)`,
+            ],
+            [
+              "next socket at",
+              depth.sockets >= depth.ceiling
+                ? "none: every socket this mode allows is planned"
+                : `${formatInteger(depth.next_socket_at)} contracts wanted, one box short of what ${formatInteger(
+                    depth.sockets,
+                  )} carry`,
             ],
             [
               "contracts",

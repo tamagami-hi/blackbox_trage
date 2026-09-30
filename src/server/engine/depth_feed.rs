@@ -3,14 +3,15 @@ use std::sync::Arc;
 use tokio::sync::watch;
 
 use super::session::Session;
+use crate::box_arbitrage::watcher::watchlist::Watched;
+use crate::dhan::depth_slots::Capacity;
 use crate::dhan::depth_waiting::Waiting;
 use crate::dhan::depth_ws::{self, DepthPool, LiveSlots};
-use crate::dhan::instruments::subscription::Subscription;
 use crate::server::state::{EngineState, EventKind};
 
 pub(crate) struct Channels {
-    pub(crate) watchlist: watch::Receiver<Arc<Vec<Subscription>>>,
-    pub(crate) sockets_in_force: Arc<watch::Sender<usize>>,
+    pub(crate) watchlist: watch::Receiver<Arc<Watched>>,
+    pub(crate) capacity: Arc<watch::Sender<Capacity>>,
     pub(crate) live: Arc<watch::Sender<LiveSlots>>,
     pub(crate) waiting: Arc<Waiting>,
 }
@@ -32,7 +33,7 @@ pub(crate) async fn run(
             url: session.depth_url.clone(),
             exposure: session.exposure.clone(),
             watchlist: channels.watchlist.clone(),
-            sockets_in_force: Arc::clone(&channels.sockets_in_force),
+            capacity: Arc::clone(&channels.capacity),
             live: Arc::clone(&channels.live),
             waiting: Arc::clone(&channels.waiting),
             state: engine.clone(),

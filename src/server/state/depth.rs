@@ -1,7 +1,9 @@
 use serde::Serialize;
 
 use super::{EngineState, EventKind};
-use crate::dhan::depth_slots::{MAX_DEPTH_CONNECTIONS, Slots};
+use crate::dhan::depth_slots::{
+    BASE_DEPTH_SOCKETS, MAX_DEPTH_CONNECTIONS, Slots, THIRD_SOCKET_CONTRACTS, trigger_for,
+};
 
 const TEXT_KEPT: usize = 160;
 
@@ -16,7 +18,10 @@ pub(crate) struct DepthConnectionView {
 
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct DepthFeedView {
-    pub(crate) limit: usize,
+    pub(crate) ceiling: usize,
+    pub(crate) sockets: usize,
+    pub(crate) base_sockets: usize,
+    pub(crate) next_socket_at: usize,
     pub(crate) max_connections: usize,
     pub(crate) wanted: usize,
     pub(crate) placed: usize,
@@ -31,7 +36,10 @@ pub(crate) struct DepthFeedView {
 impl Default for DepthFeedView {
     fn default() -> Self {
         Self {
-            limit: MAX_DEPTH_CONNECTIONS,
+            ceiling: MAX_DEPTH_CONNECTIONS,
+            sockets: 0,
+            base_sockets: BASE_DEPTH_SOCKETS,
+            next_socket_at: THIRD_SOCKET_CONTRACTS,
             max_connections: MAX_DEPTH_CONNECTIONS,
             wanted: 0,
             placed: 0,
@@ -46,17 +54,20 @@ impl Default for DepthFeedView {
 }
 
 impl EngineState {
-    pub(crate) fn depth_limit(&self) -> usize {
-        self.sender.borrow().feed.depth.limit
+    pub(crate) fn depth_shed_count(&self) -> usize {
+        self.sender.borrow().feed.depth.shed as usize
     }
 
-    pub(crate) fn depth_planned(&self, wanted: usize, slots: &Slots, limit: usize) {
+    pub(crate) fn depth_planned(&self, wanted: usize, slots: &Slots, ceiling: usize) {
         let sizes: Vec<usize> = slots.iter().map(std::collections::BTreeSet::len).collect();
+        let sockets = sizes.len();
         self.update(move |snapshot, _| {
             let depth = &mut snapshot.feed.depth;
             depth.wanted = wanted;
             depth.placed = sizes.iter().sum();
-            depth.limit = limit;
+            depth.ceiling = ceiling;
+            depth.sockets = sockets;
+            depth.next_socket_at = trigger_for(sockets.max(BASE_DEPTH_SOCKETS));
             for (at, connection) in depth.connections.iter_mut().enumerate() {
                 connection.instruments = sizes.get(at).copied().unwrap_or(0);
             }
@@ -104,8 +115,8 @@ impl EngineState {
         eprintln!("{detail}");
         self.update(move |snapshot, now| {
             let depth = &mut snapshot.feed.depth;
-            depth.limit = depth.limit.saturating_sub(1);
             depth.shed += 1;
+            depth.ceiling = depth.ceiling.saturating_sub(1);
             depth.last_shed_code = Some(code);
             snapshot.record(EventKind::Problem, detail.clone(), now);
         });

@@ -92,7 +92,10 @@ export interface DepthConnectionView {
 }
 
 export interface DepthFeedView {
-  limit: number;
+  ceiling: number;
+  sockets: number;
+  base_sockets: number;
+  next_socket_at: number;
   max_connections: number;
   wanted: number;
   placed: number;

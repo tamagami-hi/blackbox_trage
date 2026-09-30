@@ -14,11 +14,30 @@ use crate::server::engine::session::Session;
 
 const PATIENCE: Duration = Duration::from_millis(400);
 
-fn watched() -> Arc<Vec<Subscription>> {
-    Arc::new(vec![Subscription {
-        segment: ExchangeSegment::NseFno,
-        security_id: "43492".to_owned(),
-    }])
+async fn until_open(engine: &EngineState, row: usize) {
+    for _ in 0..200 {
+        if engine.snapshot().feed.sockets.rows[row].standing == "open" {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    panic!(
+        "socket row {row} never opened: {:?}",
+        engine.snapshot().feed.sockets.rows[row]
+    );
+}
+
+fn watched() -> Arc<Watched> {
+    Arc::new(Watched {
+        ranked: vec![crate::dhan::depth_slots::Want {
+            instrument: crate::dhan::instruments::subscription::Subscription {
+                segment: ExchangeSegment::NseFno,
+                security_id: "43492".to_owned(),
+            },
+            tier: crate::dhan::depth_slots::Tier::Qualifying,
+        }],
+        beyond_the_cap: 0,
+    })
 }
 
 fn session(url: &str, token: &str, exposure: watch::Receiver<Arc<Exposure>>) -> Session {
@@ -39,7 +58,9 @@ async fn the_depth_sockets_outlive_the_main_feeds_connection_and_follow_only_a_n
     let engine = EngineState::new();
     let (_exposing, exposure) = watch::channel(Arc::new(Exposure::default()));
     let (_watching, watchlist) = watch::channel(watched());
-    let sockets_in_force = Arc::new(watch::Sender::new(0));
+    let capacity = Arc::new(watch::Sender::new(
+        crate::dhan::depth_slots::Capacity::default(),
+    ));
     let live = Arc::new(watch::Sender::new(LiveSlots::default()));
     let mut live_seen = live.subscribe();
     let waiting = Arc::new(crate::dhan::depth_waiting::Waiting::default());
@@ -48,7 +69,7 @@ async fn the_depth_sockets_outlive_the_main_feeds_connection_and_follow_only_a_n
         engine.sessions(),
         Channels {
             watchlist,
-            sockets_in_force,
+            capacity,
             live: Arc::clone(&live),
             waiting: Arc::clone(&waiting),
         },
@@ -63,11 +84,13 @@ async fn the_depth_sockets_outlive_the_main_feeds_connection_and_follow_only_a_n
         "the socket subscribes what the watchlist wants: {subscribed:?}"
     );
     live_seen.changed().await.expect("the live slots publish");
-    assert_eq!(
-        engine.snapshot().feed.sockets.rows[1].standing,
-        "open",
-        "the pool now runs above the main feed's connection"
-    );
+    let (spare, _) = tokio::time::timeout(Duration::from_secs(5), listener.accept())
+        .await
+        .expect("the second base socket opens with the feed, warm")
+        .expect("the stream connects");
+    let mut second_base = accept_async(spare).await.expect("the handshake completes");
+    until_open(&engine, 1).await;
+    until_open(&engine, 2).await;
 
     engine.publish_session(Some(session(&url, "token-one", exposure.clone())));
     engine.publish_session(Some(session(&url, "token-one", exposure.clone())));
@@ -78,6 +101,12 @@ async fn the_depth_sockets_outlive_the_main_feeds_connection_and_follow_only_a_n
          20-level book through it"
     );
     assert_eq!(engine.snapshot().feed.sockets.rows[1].standing, "open");
+    assert!(
+        tokio::time::timeout(PATIENCE, second_base.next())
+            .await
+            .is_err(),
+        "the warm base socket carrying nothing is not closed either"
+    );
 
     engine.publish_session(Some(session(&url, "token-two", exposure)));
     let reopened = tokio::time::timeout(Duration::from_secs(5), listener.accept()).await;

@@ -63,16 +63,30 @@ describe("the 20-level depth panel", () => {
     show({ connections: openOne, wanted: 32, placed: 32 }, 32);
 
     expect(screen.getByText("streaming")).toBeInTheDocument();
-    expect(valueOf("open")).toBe("1 of 3 allowed (3 at most)");
+    expect(valueOf("open")).toBe("1 of 4 this mode allows (4 at most)");
     expect(valueOf("contracts")).toBe("32 on the feed of 32 wanted");
     expect(valueOf("books held")).toBe("32");
   });
 
   it("shows a connection given up after Dhan's 805, so the main feed is kept", () => {
-    show({ connections: openOne, limit: 2, shed: 1, last_shed_code: 805, wanted: 32 });
+    show({ connections: openOne, ceiling: 3, shed: 1, last_shed_code: 805, wanted: 32 });
 
     expect(valueOf("given up")).toBe("1 after code 805");
-    expect(valueOf("open")).toBe("1 of 2 allowed (3 at most)");
+    expect(valueOf("open")).toBe("1 of 3 this mode allows (4 at most)");
+  });
+
+  it("names the demand that opens the next socket, one box short of what the open ones carry", () => {
+    show({ connections: openOne, sockets: 2, ceiling: 4, next_socket_at: 96, wanted: 60 });
+
+    expect(valueOf("next socket at")).toBe(
+      "96 contracts wanted, one box short of what 2 carry",
+    );
+  });
+
+  it("says nothing more can open once the mode's ceiling is planned", () => {
+    show({ connections: openOne, sockets: 3, ceiling: 3, wanted: 140 });
+
+    expect(valueOf("next socket at")).toBe("none: every socket this mode allows is planned");
   });
 
   it("says nothing was superseded while the pool outlived the main feed", () => {
@@ -92,7 +106,7 @@ describe("the 20-level depth panel", () => {
   });
 
   it("reads as given up when no depth connection is allowed any more", () => {
-    show({ limit: 0, shed: 3, last_shed_code: 805, wanted: 32 });
+    show({ ceiling: 0, shed: 4, last_shed_code: 805, wanted: 32 });
 
     expect(screen.getByText("off for the session")).toBeInTheDocument();
   });

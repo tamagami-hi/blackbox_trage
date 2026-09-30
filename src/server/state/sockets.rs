@@ -156,12 +156,11 @@ impl EngineState {
         });
     }
 
-    pub(crate) fn depth_sockets_in_force(&self) -> usize {
+    pub(crate) fn depth_capacity(&self) -> crate::dhan::depth_slots::Capacity {
         let held = self.sender.borrow();
-        held.feed
-            .depth
-            .limit
-            .min(held.feed.sockets.budget.depth.len())
+        let ceiling = crate::dhan::depth_slots::depth_ceiling(false, held.feed.depth.shed as usize)
+            .min(held.feed.sockets.budget.depth.len());
+        crate::dhan::depth_slots::Capacity { ceiling, open: 0 }
     }
 
     pub(crate) fn sessions(&self) -> tokio::sync::watch::Receiver<Option<Session>> {

@@ -286,8 +286,11 @@ export function marketData(
 
 export function depthFeed(overrides: Partial<DepthFeedView> = {}): DepthFeedView {
   return {
-    limit: 3,
-    max_connections: 3,
+    ceiling: 4,
+    sockets: 2,
+    base_sockets: 2,
+    next_socket_at: 96,
+    max_connections: 4,
     wanted: 0,
     placed: 0,
     frames: 0,
@@ -295,7 +298,7 @@ export function depthFeed(overrides: Partial<DepthFeedView> = {}): DepthFeedView
     shed: 0,
     last_shed_code: null,
     last_text: null,
-    connections: [0, 1, 2].map(() => ({
+    connections: [0, 1, 2, 3].map(() => ({
       open: false,
       instruments: 0,
       connects: 0,
@@ -320,6 +323,7 @@ export function socketBudget(
       { socket: "20-level depth 0", standing: "open", held_ms_left: null, counts: 1 },
       { socket: "20-level depth 1", standing: "open", held_ms_left: null, counts: 1 },
       { socket: "20-level depth 2", standing: "open", held_ms_left: null, counts: 1 },
+      { socket: "20-level depth 3", standing: "closed", held_ms_left: null, counts: 0 },
       { socket: "order update", standing: "open", held_ms_left: null, counts: 1 },
     ],
     ...overrides,
