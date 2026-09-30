@@ -169,3 +169,25 @@ async fn a_permit_that_comes_in_time_lets_the_margin_call_through() {
         "an unpaused category grants at once and the call is made"
     );
 }
+
+#[test]
+fn a_quote_that_got_no_answer_is_unquoted_and_only_an_answer_that_refused_is_refused() {
+    assert!(matches!(books_of(Ok(Quotes::default())), Books::Read(_)));
+    assert_eq!(
+        books_of(Err(Unread::NoAnswer("timed out".to_owned()))),
+        Books::Unquoted("timed out".to_owned()),
+        "a timeout, a connection error or a body cut off mid-read is no answer, so the spots \
+         riding with it did not cause it"
+    );
+    assert_eq!(
+        books_of(Err(Unread::Refused("HTTP 400".to_owned()))),
+        Books::Refused("HTTP 400".to_owned())
+    );
+    assert!(
+        matches!(
+            books_of(Err(Unread::Throttled("HTTP 429".to_owned()))),
+            Books::Held { .. }
+        ),
+        "a 429 holds for the pause, as before"
+    );
+}

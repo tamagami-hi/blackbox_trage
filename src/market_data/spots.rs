@@ -79,20 +79,28 @@ impl Spots {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Carrier {
+    Quote,
+    Selector,
+}
+
 #[derive(Debug, Default)]
 struct Carriage {
     instruments: Vec<Subscription>,
     interval: Option<Duration>,
     carried_at: Option<Instant>,
     carrying: bool,
+    riding_stopped: bool,
 }
 
 impl Carriage {
-    fn due(&self, now: Instant) -> bool {
+    fn due(&self, now: Instant, carrier: Carrier) -> bool {
         let Some(interval) = self.interval else {
             return false;
         };
-        !self.carrying
+        (carrier == Carrier::Selector || !self.riding_stopped)
+            && !self.carrying
             && !self.instruments.is_empty()
             && self
                 .carried_at
@@ -148,18 +156,23 @@ impl SpotDesk {
         self.carriage().interval = Some(interval);
     }
 
-    pub(crate) fn due(&self, now: Instant) -> usize {
+    pub(crate) fn due(&self, now: Instant, carrier: Carrier) -> usize {
         let carriage = self.carriage();
-        if carriage.due(now) {
+        if carriage.due(now, carrier) {
             carriage.instruments.len()
         } else {
             0
         }
     }
 
-    pub(crate) fn claim(&self, now: Instant, room: usize) -> Option<Vec<Subscription>> {
+    pub(crate) fn claim(
+        &self,
+        now: Instant,
+        room: usize,
+        carrier: Carrier,
+    ) -> Option<Vec<Subscription>> {
         let mut carriage = self.carriage();
-        if !carriage.due(now) || carriage.instruments.len() > room {
+        if !carriage.due(now, carrier) || carriage.instruments.len() > room {
             return None;
         }
         carriage.carrying = true;
@@ -192,6 +205,16 @@ impl SpotDesk {
 
     pub(crate) fn release(&self) {
         self.carriage().carrying = false;
+    }
+
+    pub(crate) fn stop_riding(&self) -> bool {
+        let mut carriage = self.carriage();
+        carriage.carrying = false;
+        !std::mem::replace(&mut carriage.riding_stopped, true)
+    }
+
+    pub(crate) fn restore_riding(&self) {
+        self.carriage().riding_stopped = false;
     }
 }
 

@@ -22,6 +22,7 @@ struct Scripted {
     leave_out: Option<i32>,
     crossed: Option<i32>,
     books: Option<Books>,
+    spots_answer: Option<Books>,
     measure_pause_ms: u64,
     pacer: Option<crate::dhan::pacing::Pacer>,
 }
@@ -60,7 +61,11 @@ impl Quote for Scripted {
             .lock()
             .expect("unpoisoned")
             .push(spots.len());
-        let scripted = self.books.clone();
+        let scripted = if spots.is_empty() {
+            self.books.clone()
+        } else {
+            self.spots_answer.clone().or_else(|| self.books.clone())
+        };
         let leave_out = self.leave_out;
         let crossed = self.crossed;
         let asked = security_ids.to_vec();
@@ -542,5 +547,124 @@ async fn a_quote_call_with_the_spots_riding_stays_within_a_thousand_instruments(
         asked[1..].iter().map(Vec::len).sum::<usize>(),
         (waiting - 195) * BOX_LEGS,
         "the boxes that did not fit are quoted next, with no spot, since the spots were carried"
+    );
+}
+
+async fn through_noting(
+    stage: Arc<Scripted>,
+    commands: Vec<(u64, Command)>,
+    desk: SpotDesk,
+) -> (Vec<Ticketed>, Vec<String>) {
+    let (inbound_send, inbound) = mpsc::channel(8);
+    let (outbound, mut received) = mpsc::channel(8);
+    for (ticket, command) in commands {
+        inbound_send
+            .send(Ticketed { ticket, command })
+            .await
+            .expect("the stage is listening");
+    }
+    drop(inbound_send);
+    let notes = Arc::new(Mutex::new(Vec::new()));
+    let noting = Arc::clone(&notes);
+    let forwarding = tokio::spawn(async move {
+        forward(inbound, outbound, stage.as_ref(), &desk, move |note| {
+            if let Note::Problem(text) = note {
+                noting.lock().expect("unpoisoned").push(text);
+            }
+        })
+        .await;
+    });
+    let mut seen = Vec::new();
+    while let Some(queued) = received.recv().await {
+        seen.push(queued);
+    }
+    forwarding.await.expect("the stage finishes");
+    let notes = notes.lock().expect("unpoisoned").clone();
+    (seen, notes)
+}
+
+fn stopped_alerts(notes: &[String]) -> usize {
+    notes
+        .iter()
+        .filter(|text| text.contains("stop riding the quotes for today"))
+        .count()
+}
+
+#[tokio::test]
+async fn a_riding_call_dhan_refuses_stops_the_riding_for_the_day_and_alerts_once() {
+    let desk = due_desk();
+    let stage = Arc::new(Scripted {
+        spots_answer: Some(Books::Refused(
+            "Dhan's quote answered HTTP 400: an unknown segment".to_owned(),
+        )),
+        ..Scripted::default()
+    });
+
+    let (first, first_notes) =
+        through_noting(Arc::clone(&stage), distinct_entries(1), desk.clone()).await;
+    let (second, second_notes) =
+        through_noting(Arc::clone(&stage), distinct_entries(1), desk.clone()).await;
+
+    assert_eq!(
+        stage.asked_spots.lock().expect("unpoisoned").clone(),
+        vec![218, 0],
+        "once Dhan refused a call carrying the spots, the next confirmation goes without them"
+    );
+    assert_eq!(
+        first[0].command.label(),
+        "quote refusal",
+        "the batch that met the refusal is held as an unquoted batch always was"
+    );
+    assert_eq!(
+        second[0].command.label(),
+        "enter",
+        "the spots never cost the next entry"
+    );
+    assert_eq!(
+        stopped_alerts(&first_notes) + stopped_alerts(&second_notes),
+        1,
+        "one alert says the riding stopped, not one per confirmation"
+    );
+}
+
+#[tokio::test]
+async fn a_riding_call_that_got_no_answer_does_not_stop_the_riding() {
+    let desk = due_desk();
+    let stage = Arc::new(Scripted {
+        spots_answer: Some(Books::Unquoted(
+            "the Dhan quote request failed: operation timed out".to_owned(),
+        )),
+        ..Scripted::default()
+    });
+
+    let (_, first_notes) =
+        through_noting(Arc::clone(&stage), distinct_entries(1), desk.clone()).await;
+    let (_, second_notes) =
+        through_noting(Arc::clone(&stage), distinct_entries(1), desk.clone()).await;
+
+    assert_eq!(
+        stage.asked_spots.lock().expect("unpoisoned").clone(),
+        vec![218, 218],
+        "a timeout or a connection error is no answer, so the spots did not cause it and ride \
+         the next call"
+    );
+    assert_eq!(
+        stopped_alerts(&first_notes) + stopped_alerts(&second_notes),
+        0
+    );
+}
+
+#[test]
+fn the_alert_says_the_spots_stopped_riding_and_who_carries_them_now() {
+    let text =
+        riding_stopped("Dhan's quote answered HTTP 400: an unknown segment").render(1_790_000_000);
+
+    assert!(text.starts_with("PROBLEM · feed"), "{text}");
+    assert!(
+        text.contains("stop riding the quotes for today")
+            && text.contains("HTTP 400")
+            && text.contains("the selector's own spot call carries them each interval instead")
+            && text.contains("the day's reset lets them ride again"),
+        "{text}"
     );
 }

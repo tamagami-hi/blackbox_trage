@@ -156,6 +156,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
                 crate::collector::task::collect(&engine, &label).await;
                 execution = None;
                 engine.session_reset(&label);
+                engine.spot_desk().restore_riding();
                 engine.journal_sweep();
                 loaded_for = None;
                 market = None;

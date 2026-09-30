@@ -21,7 +21,7 @@ use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::dhan::instruments::subscription::Subscription;
 use crate::dhan::margin_calculator::{Asking, Holding, MarginKey, fetch};
 use crate::dhan::pacing::{self, Bucket, Pacer, Priority};
-use crate::dhan::quotes::{QuoteAsk, Quotes, depths};
+use crate::dhan::quotes::{QuoteAsk, Quotes, Unread, depths};
 use crate::dhan::rate_limit::Refusal;
 use crate::market_data::spots::SpotDesk;
 use crate::server::state::now_millis;
@@ -145,6 +145,7 @@ pub(crate) trait Measure {
 pub(crate) enum Books {
     Read(Quotes),
     Unquoted(String),
+    Refused(String),
     Held { detail: String, until_ms: i64 },
 }
 
@@ -215,14 +216,19 @@ impl ExactStage {
         let asked = std::time::Instant::now();
         let answered = depths(&ask, security_ids, spots).await;
         (self.timed)(crate::market::clock::elapsed_us(asked), !spots.is_empty());
-        match answered {
-            Ok(found) => Books::Read(found),
-            Err(refusal) if refusal.throttled() => {
-                self.pacer.note_throttled(Bucket::Quote).await;
-                held_books(refusal.into_detail())
-            }
-            Err(refusal) => Books::Unquoted(refusal.into_detail()),
+        if matches!(answered, Err(Unread::Throttled(_))) {
+            self.pacer.note_throttled(Bucket::Quote).await;
         }
+        books_of(answered)
+    }
+}
+
+pub(crate) fn books_of(answered: Result<Quotes, Unread>) -> Books {
+    match answered {
+        Ok(found) => Books::Read(found),
+        Err(Unread::Throttled(detail)) => held_books(detail),
+        Err(Unread::NoAnswer(detail)) => Books::Unquoted(detail),
+        Err(Unread::Refused(detail)) => Books::Refused(detail),
     }
 }
 

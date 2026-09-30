@@ -34,12 +34,15 @@ fn spots_ride_only_once_an_interval_has_passed_since_they_last_arrived() {
     let desk = desk_carried_at(arrived);
 
     assert_eq!(
-        desk.due(arrived + INTERVAL - Duration::from_millis(1)),
+        desk.due(
+            arrived + INTERVAL - Duration::from_millis(1),
+            Carrier::Quote
+        ),
         0,
         "inside the selector's interval the spots are fresh enough, so no call carries them"
     );
     assert_eq!(
-        desk.due(arrived + INTERVAL),
+        desk.due(arrived + INTERVAL, Carrier::Quote),
         218,
         "once the interval has passed every spot of the day is due"
     );
@@ -51,22 +54,28 @@ fn a_claim_holds_the_carriage_so_one_call_carries_the_spots_in_an_interval() {
     let desk = desk_carried_at(arrived);
     let due = arrived + INTERVAL;
 
-    let carried = desk.claim(due, 218).expect("the spots are due");
+    let carried = desk
+        .claim(due, 218, Carrier::Quote)
+        .expect("the spots are due");
     assert_eq!(carried.len(), 218);
     assert!(
-        desk.claim(due, 218).is_none(),
+        desk.claim(due, 218, Carrier::Quote).is_none(),
         "a second carrier inside the same interval would carry them twice"
     );
     assert_eq!(
-        desk.due(due),
+        desk.due(due, Carrier::Quote),
         0,
         "nothing else reserves room while they are carried"
     );
 
     desk.absorb(&priced(&carried, 2_451_000_000), due, 1_790_000_001_000);
     assert!(
-        desk.claim(due + INTERVAL - Duration::from_millis(1), usize::MAX)
-            .is_none(),
+        desk.claim(
+            due + INTERVAL - Duration::from_millis(1),
+            usize::MAX,
+            Carrier::Quote
+        )
+        .is_none(),
         "the answer starts a new interval"
     );
 }
@@ -78,18 +87,20 @@ fn the_selectors_own_call_goes_only_when_no_quote_call_carried_the_spots_in_the_
     let riding = morning + INTERVAL + Duration::from_millis(300);
 
     let carried = desk
-        .claim(riding, 218)
+        .claim(riding, 218, Carrier::Quote)
         .expect("a quote call carries the spots once they are due");
     desk.absorb(&priced(&carried, 2_452_000_000), riding, 1_790_000_001_300);
 
     let next_tick = morning + INTERVAL * 2;
     assert!(
-        desk.claim(next_tick, usize::MAX).is_none(),
+        desk.claim(next_tick, usize::MAX, Carrier::Selector)
+            .is_none(),
         "the selector's tick finds the spots carried 700 ms ago, inside its interval, so it sends \
          nothing of its own"
     );
     assert!(
-        desk.claim(riding + INTERVAL, usize::MAX).is_some(),
+        desk.claim(riding + INTERVAL, usize::MAX, Carrier::Selector)
+            .is_some(),
         "no quote call carried them for a whole interval, so the selector sends its own"
     );
 }
@@ -100,11 +111,11 @@ fn a_failed_carry_leaves_the_spots_due_for_the_next_carrier() {
     let desk = desk_carried_at(arrived);
     let due = arrived + INTERVAL;
 
-    assert!(desk.claim(due, 218).is_some());
+    assert!(desk.claim(due, 218, Carrier::Quote).is_some());
     desk.release();
 
     assert_eq!(
-        desk.due(due),
+        desk.due(due, Carrier::Quote),
         218,
         "nothing arrived, so the spots are as old as before and still due"
     );
@@ -116,7 +127,8 @@ fn a_claim_that_would_not_fit_the_room_kept_is_refused() {
     let desk = desk_carried_at(arrived);
 
     assert!(
-        desk.claim(arrived + INTERVAL, 217).is_none(),
+        desk.claim(arrived + INTERVAL, 217, Carrier::Quote)
+            .is_none(),
         "the batch kept room for fewer spots than the day has, so they wait for another call"
     );
 }
@@ -155,8 +167,42 @@ fn a_new_day_starts_with_no_price_and_nothing_is_due_without_an_interval() {
     assert_eq!(desk.latest().priced(), 0);
     assert_eq!(desk.latest().tracked(), 218);
     assert_eq!(
-        desk.due(Instant::now()),
+        desk.due(Instant::now(), Carrier::Quote),
         0,
         "with no selector running there is no interval, so no call carries the spots"
+    );
+}
+
+#[test]
+fn a_stopped_ride_leaves_the_spots_to_the_selectors_call_until_the_days_reset() {
+    let arrived = Instant::now();
+    let desk = desk_carried_at(arrived);
+    let due = arrived + INTERVAL;
+
+    assert!(
+        desk.stop_riding(),
+        "the first refused answer stops the riding"
+    );
+    assert!(
+        !desk.stop_riding(),
+        "a later one finds it stopped already, so the alert goes once"
+    );
+    assert_eq!(
+        desk.due(due, Carrier::Quote),
+        0,
+        "no quote keeps room for the spots for the rest of the day"
+    );
+    assert!(desk.claim(due, 218, Carrier::Quote).is_none());
+    assert!(
+        desk.claim(due, usize::MAX, Carrier::Selector).is_some(),
+        "the selector's own call carries them each interval instead"
+    );
+
+    desk.release();
+    desk.restore_riding();
+    assert_eq!(
+        desk.due(due, Carrier::Quote),
+        218,
+        "the day's reset lets them ride again"
     );
 }

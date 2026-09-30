@@ -194,8 +194,32 @@ async fn a_call_with_the_spots_riding_is_refused_past_a_thousand_instruments() {
 
     let refused = depths(&ask, &ids, &spots).await;
 
-    let Err(Refusal::Failed(detail)) = refused else {
+    let Err(Unread::NoAnswer(detail)) = refused else {
         panic!("1,018 instruments must be refused before anything is sent: {refused:?}");
     };
-    assert!(detail.contains("1018 instruments"), "{detail}");
+    assert!(
+        detail.contains("1018 instruments") && detail.contains("nothing was sent"),
+        "no answer arrived, so it must not read as Dhan refusing the spots: {detail}"
+    );
+}
+
+#[test]
+fn only_an_answer_dhan_sent_can_read_as_a_refusal_and_a_429_never_does() {
+    let status = |code: u16| reqwest::StatusCode::from_u16(code).expect("a status code");
+    assert_eq!(
+        unread_of_status(status(429), "slow down".to_owned()),
+        Unread::Throttled("slow down".to_owned()),
+        "a 429 pauses the category; it says nothing about the spots"
+    );
+    for code in [400, 401, 500, 503] {
+        assert_eq!(
+            unread_of_status(status(code), format!("HTTP {code}")),
+            Unread::Refused(format!("HTTP {code}")),
+            "Dhan answered {code}, so the answer arrived and refused; a 5xx stays on the safe side"
+        );
+    }
+    assert!(
+        parse(br#"{"status":"failure"}"#, &[96_649], &[]).is_err(),
+        "a status other than success is an answer that cannot be used"
+    );
 }

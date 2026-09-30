@@ -9,13 +9,27 @@ use super::feed_packets::{Depth, DepthSide};
 use super::instruments::master::{security_id_of, to_price_units};
 use super::instruments::segments::ExchangeSegment;
 use super::instruments::subscription::Subscription;
-use super::rate_limit::Refusal;
 
 pub(crate) const MAX_CONTRACTS_PER_QUOTE: usize = 1_000;
 pub(crate) const MAX_BOXES_PER_QUOTE: usize = 250;
 pub(crate) const QUOTED_SEGMENT: ExchangeSegment = ExchangeSegment::NseFno;
 const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 const CLIPPED_REPLY_CHARS: usize = 160;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Unread {
+    Throttled(String),
+    NoAnswer(String),
+    Refused(String),
+}
+
+pub(crate) fn unread_of_status(status: reqwest::StatusCode, detail: String) -> Unread {
+    if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        Unread::Throttled(detail)
+    } else {
+        Unread::Refused(detail)
+    }
+}
 
 pub(crate) struct QuoteAsk<'call> {
     pub(crate) client: &'call Client,
@@ -105,11 +119,12 @@ pub(crate) async fn depths(
     ask: &QuoteAsk<'_>,
     security_ids: &[i32],
     spots: &[Subscription],
-) -> Result<Quotes, Refusal> {
+) -> Result<Quotes, Unread> {
     let asked = security_ids.len() + spots.len();
     if asked > MAX_CONTRACTS_PER_QUOTE {
-        return Err(Refusal::Failed(format!(
-            "{asked} instruments exceeds the {MAX_CONTRACTS_PER_QUOTE} Dhan quotes in one request"
+        return Err(Unread::NoAnswer(format!(
+            "{asked} instruments exceeds the {MAX_CONTRACTS_PER_QUOTE} Dhan quotes in one \
+             request, so nothing was sent"
         )));
     }
     let body = body(security_ids, spots);
@@ -124,14 +139,14 @@ pub(crate) async fn depths(
         .json(&body)
         .send()
         .await
-        .map_err(|error| Refusal::Failed(format!("the Dhan quote request failed: {error}")))?;
+        .map_err(|error| Unread::NoAnswer(format!("the Dhan quote request failed: {error}")))?;
     let status = response.status();
     let bytes = response
         .bytes()
         .await
-        .map_err(|error| Refusal::Failed(format!("could not read Dhan's quote: {error}")))?;
+        .map_err(|error| Unread::NoAnswer(format!("could not read Dhan's quote: {error}")))?;
     if bytes.len() > MAX_RESPONSE_BYTES {
-        return Err(Refusal::Failed(
+        return Err(Unread::Refused(
             "Dhan's quote exceeded the size limit".to_owned(),
         ));
     }
@@ -140,12 +155,12 @@ pub(crate) async fn depths(
             .chars()
             .take(CLIPPED_REPLY_CHARS)
             .collect();
-        return Err(Refusal::of_status(
+        return Err(unread_of_status(
             status,
             format!("Dhan's quote answered HTTP {status}: {clipped}"),
         ));
     }
-    parse(&bytes, security_ids, spots).map_err(Refusal::Failed)
+    parse(&bytes, security_ids, spots).map_err(Unread::Refused)
 }
 
 pub(crate) fn parse(

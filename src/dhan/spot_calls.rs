@@ -1,10 +1,13 @@
+use std::future::Future;
 use std::time::Duration;
 
 use tokio::time::{Instant, MissedTickBehavior};
 
-use super::dhan_rest_polls::last_prices;
+use super::dhan_rest_polls::{Prices, last_prices};
+use super::instruments::subscription::Subscription;
 use super::pacing::{Bucket, Pacer, Priority};
-use crate::market_data::spots::SpotDesk;
+use super::rate_limit::Refusal;
+use crate::market_data::spots::{Carrier, SpotDesk};
 use crate::server::state::now_millis;
 
 pub(crate) struct SpotCall {
@@ -14,43 +17,81 @@ pub(crate) struct SpotCall {
     pub(crate) desk: SpotDesk,
 }
 
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) enum Tick {
+    NotDue,
+    NoPermit,
+    CarriedMeanwhile,
+    Fetched,
+    Failed(Refusal),
+}
+
+pub(crate) async fn tick<Fetch, Fetched>(
+    desk: &SpotDesk,
+    pacer: &Pacer,
+    every: Duration,
+    fetch: Fetch,
+) -> Tick
+where
+    Fetch: FnOnce(Vec<Subscription>) -> Fetched,
+    Fetched: Future<Output = Result<Prices, Refusal>>,
+{
+    if desk.due(Instant::now(), Carrier::Selector) == 0 {
+        return Tick::NotDue;
+    }
+    if !pacer
+        .permit_within(Bucket::Quote, Priority::Spare, every)
+        .await
+    {
+        return Tick::NoPermit;
+    }
+    let Some(instruments) = desk.claim(Instant::now(), usize::MAX, Carrier::Selector) else {
+        return Tick::CarriedMeanwhile;
+    };
+    match fetch(instruments).await {
+        Ok(prices) => {
+            desk.absorb(&prices.units, Instant::now(), now_millis());
+            Tick::Fetched
+        }
+        Err(refusal) => {
+            desk.release();
+            if refusal.throttled() {
+                pacer.note_throttled(Bucket::Quote).await;
+            }
+            Tick::Failed(refusal)
+        }
+    }
+}
+
 pub(crate) async fn run(call: SpotCall, every: Duration, failed: impl Fn(String)) {
     let mut ticks = tokio::time::interval(every);
     ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut failing = false;
     loop {
         ticks.tick().await;
-        let Some(instruments) = call.desk.claim(Instant::now(), usize::MAX) else {
-            continue;
-        };
-        if !call
-            .pacer
-            .permit_within(Bucket::Quote, Priority::Spare, every)
-            .await
-        {
-            call.desk.release();
-            continue;
-        }
-        match last_prices(&call.client_id, &call.access_token, &instruments).await {
-            Ok(prices) => {
-                call.desk
-                    .absorb(&prices.units, Instant::now(), now_millis());
-                failing = false;
-            }
-            Err(refusal) => {
-                call.desk.release();
-                if refusal.throttled() {
-                    call.pacer.note_throttled(Bucket::Quote).await;
-                }
+        let client_id = call.client_id.clone();
+        let access_token = call.access_token.clone();
+        let fetched = tick(&call.desk, &call.pacer, every, |instruments| async move {
+            last_prices(&client_id, &access_token, &instruments).await
+        })
+        .await;
+        match fetched {
+            Tick::Fetched => failing = false,
+            Tick::Failed(refusal) => {
                 if !failing {
                     failed(format!(
                         "the selector's own spot call failed, so its spot prices age until a \
-                         quote call carries them: {}",
+                         call carries them: {}",
                         refusal.into_detail()
                     ));
                 }
                 failing = true;
             }
+            Tick::NotDue | Tick::NoPermit | Tick::CarriedMeanwhile => {}
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/dhan/spot_calls.rs"]
+mod tests;

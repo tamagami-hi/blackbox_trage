@@ -8,8 +8,9 @@ use crate::box_arbitrage::execution::line::Ticketed;
 use crate::box_arbitrage::execution::orders::{Command, EntryOrder};
 use crate::box_arbitrage::strategy::box_math::{BOX_LEGS, Forced};
 use crate::dhan::quotes::{MAX_BOXES_PER_QUOTE, MAX_CONTRACTS_PER_QUOTE};
-use crate::market_data::spots::SpotDesk;
+use crate::market_data::spots::{Carrier, SpotDesk};
 use crate::server::state::now_millis;
+use crate::telegram::{Notice, Topic};
 
 pub(crate) fn quote_ids(command: &Command) -> Option<[i32; BOX_LEGS]> {
     match command {
@@ -91,7 +92,9 @@ fn gather(
 fn books_for(books: &Books, ids: [i32; BOX_LEGS]) -> Quoted {
     let read = match books {
         Books::Read(read) => read,
-        Books::Unquoted(detail) => return Quoted::Unquoted(detail.clone()),
+        Books::Unquoted(detail) | Books::Refused(detail) => {
+            return Quoted::Unquoted(detail.clone());
+        }
         Books::Held { detail, until_ms } => {
             return Quoted::Held {
                 detail: detail.clone(),
@@ -257,8 +260,25 @@ async fn measured(
     forwarded
 }
 
-async fn quoted(stage: &impl Quote, ids: &[i32], desk: &SpotDesk, room: usize) -> Books {
-    let riding = desk.claim(tokio::time::Instant::now(), room);
+pub(crate) fn riding_stopped(detail: &str) -> Notice {
+    Notice::problem(
+        Topic::Feed,
+        "Dhan refused a quote carrying the spots, so they stop riding the quotes for today",
+    )
+    .error(detail.to_owned())
+    .next(
+        "the selector's own spot call carries them each interval instead; the day's reset lets \
+         them ride again",
+    )
+}
+
+async fn quoted(
+    stage: &impl Quote,
+    (ids, room): (&[i32], usize),
+    desk: &SpotDesk,
+    report: &impl Fn(Note),
+) -> Books {
+    let riding = desk.claim(tokio::time::Instant::now(), room, Carrier::Quote);
     let books = stage
         .quote_many(ids, riding.as_deref().unwrap_or_default())
         .await;
@@ -266,6 +286,15 @@ async fn quoted(stage: &impl Quote, ids: &[i32], desk: &SpotDesk, room: usize) -
         match &books {
             Books::Read(quotes) => {
                 desk.absorb(&quotes.spots, tokio::time::Instant::now(), now_millis());
+            }
+            Books::Refused(detail) => {
+                if desk.stop_riding() {
+                    let notice = riding_stopped(detail);
+                    report(Note::Problem(
+                        notice.render(crate::market::clock::now_seconds()),
+                    ));
+                    notice.send();
+                }
             }
             Books::Unquoted(_) | Books::Held { .. } => desk.release(),
         }
@@ -289,13 +318,17 @@ pub(crate) async fn forward(
                 None => return,
             },
         };
-        let (gathered, over) = gather(first, &mut inbound, desk.due(tokio::time::Instant::now()));
+        let (gathered, over) = gather(
+            first,
+            &mut inbound,
+            desk.due(tokio::time::Instant::now(), Carrier::Quote),
+        );
         carried = over;
         let ids = gathered.ids();
         let books = if ids.is_empty() {
             Books::Read(crate::dhan::quotes::Quotes::default())
         } else {
-            quoted(stage, &ids, desk, gathered.spots).await
+            quoted(stage, (&ids, gathered.spots), desk, &report).await
         };
         let staged: Vec<(u64, Staged)> = gathered
             .waiting
