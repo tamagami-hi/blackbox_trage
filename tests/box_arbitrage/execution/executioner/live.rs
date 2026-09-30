@@ -33,17 +33,24 @@ async fn trade_all(bench: &mut Bench, legs: &[VenueLeg]) {
     }
 }
 
+async fn fill_entry(bench: &mut Bench, venue: &ScriptedVenue) {
+    let buys = venue.placed();
+    trade_all(bench, &buys).await;
+    let sells: Vec<VenueLeg> = venue.placed().into_iter().skip(buys.len()).collect();
+    trade_all(bench, &sells).await;
+}
+
 #[tokio::test]
 async fn a_live_entry_places_every_leg_and_waits_for_the_broker_before_deciding() {
     let (mut bench, venue) = live_bench().await;
     bench.executioner.accept(entry(&entry_book())).await;
 
-    let placed = venue.placed();
-    assert_eq!(placed.len(), BOX_LEGS);
+    let buys = venue.placed();
+    assert_eq!(buys.len(), 2, "hedge-first (ENT-2): the two buys go first");
     assert!(
-        placed
-            .iter()
-            .all(|leg| leg.kind == crate::dhan::orders::request::Kind::Entry)
+        buys.iter()
+            .all(|leg| leg.kind == crate::dhan::orders::request::Kind::Entry
+                && leg.side == crate::common::depth::Side::Buy)
     );
     let stats = bench.executioner.report().stats;
     assert_eq!(stats.entries_accepted, 1);
@@ -51,12 +58,25 @@ async fn a_live_entry_places_every_leg_and_waits_for_the_broker_before_deciding(
         stats.entries_established, 0,
         "an acknowledged order is not a fill; the box waits for the broker"
     );
-    assert_eq!(
-        bench.exposure.borrow_and_update().orders_in_flight,
-        BOX_LEGS
-    );
+    assert_eq!(bench.exposure.borrow_and_update().orders_in_flight, 2);
 
-    trade_all(&mut bench, &placed).await;
+    trade_all(&mut bench, &buys[..1]).await;
+    assert_eq!(
+        venue.placed().len(),
+        2,
+        "no sell goes while a buy is unfilled, so no strike can hold a synthetic future"
+    );
+    trade_all(&mut bench, &buys[1..]).await;
+    let sells: Vec<VenueLeg> = venue.placed().into_iter().skip(2).collect();
+    assert_eq!(sells.len(), 2, "both sells go once both buys are filled");
+    assert!(
+        sells
+            .iter()
+            .all(|leg| leg.side == crate::common::depth::Side::Sell)
+    );
+    assert_eq!(bench.executioner.report().stats.entries_established, 0);
+
+    trade_all(&mut bench, &sells).await;
 
     let stats = bench.executioner.report().stats;
     assert_eq!(stats.entries_established, 1);
@@ -138,19 +158,16 @@ async fn a_leg_the_broker_rejects_stops_the_dispatch_and_withdraws_what_was_plac
 
     assert_eq!(
         venue.placed().len(),
-        BOX_LEGS,
-        "every leg goes out before any reply, as the operator set on 2026-09-25"
+        2,
+        "hedge-first: only the two buys went, and a refused buy means no sell ever goes"
     );
-    let mut cancelled = venue.cancelled.lock().expect("unpoisoned").clone();
-    cancelled.sort();
-    let mut expected: Vec<String> = working
-        .iter()
-        .map(|tag| crate::box_arbitrage::execution::support::broker_ref_of(tag))
-        .collect();
-    expected.sort();
+    let cancelled = venue.cancelled.lock().expect("unpoisoned").clone();
     assert_eq!(
-        cancelled, expected,
-        "all or none: the refusal rewinds, and every leg still working is cancelled at once"
+        cancelled,
+        vec![crate::box_arbitrage::execution::support::broker_ref_of(
+            &working[0]
+        )],
+        "all or none: the refusal rewinds, and the buy still working is cancelled at once"
     );
     let stats = bench.executioner.report().stats;
     assert_eq!(stats.entries_aborted, 1);
@@ -181,7 +198,7 @@ async fn a_leg_the_broker_rejects_stops_the_dispatch_and_withdraws_what_was_plac
 async fn a_kill_over_live_exposure_closes_the_book_before_it_halts() {
     let (mut bench, venue) = live_bench().await;
     bench.executioner.accept(entry(&entry_book())).await;
-    trade_all(&mut bench, &venue.placed()).await;
+    fill_entry(&mut bench, &venue).await;
     assert_eq!(bench.executioner.report().stats.entries_established, 1);
 
     bench.authority.send_replace(Authority {
@@ -236,10 +253,10 @@ async fn the_switch_alone_decides_each_entry_and_every_box_keeps_its_own_venue()
     bench.executioner.accept(entry(&entry_book())).await;
     assert_eq!(
         venue.placed().len(),
-        BOX_LEGS,
-        "switch on: the entry places real orders"
+        2,
+        "switch on: the entry places real orders, the buys first"
     );
-    trade_all(&mut bench, &venue.placed()).await;
+    fill_entry(&mut bench, &venue).await;
     assert_eq!(bench.executioner.report().stats.entries_established, 1);
     let intent = bench.exposure.borrow_and_update().positions[0]
         .intent
@@ -310,22 +327,28 @@ async fn a_status_read_applies_what_the_broker_says_of_every_working_leg() {
         1,
         "a box with working legs is published for the watcher to price"
     );
-    for leg in venue.placed() {
-        venue.answer_read(read_of(
-            &leg,
-            Status::Traded,
-            leg.quantity_units,
-            Some(leg.limit_units),
-        ));
+    for _ in 0..2 {
+        for leg in venue.placed() {
+            venue.answer_read(read_of(
+                &leg,
+                Status::Traded,
+                leg.quantity_units,
+                Some(leg.limit_units),
+            ));
+        }
+        bench
+            .executioner
+            .accept(Command::Verify(Arc::clone(&intent)))
+            .await;
     }
 
-    bench
-        .executioner
-        .accept(Command::Verify(Arc::clone(&intent)))
-        .await;
-
     let stats = bench.executioner.report().stats;
-    assert_eq!(stats.status_reads, 1);
+    assert_eq!(
+        venue.placed().len(),
+        BOX_LEGS,
+        "the first read found both buys filled, so the sells went, and the second read found them"
+    );
+    assert_eq!(stats.status_reads, 2);
     assert_eq!(stats.entries_established, 1);
     assert!(bench.exposure.borrow_and_update().unconfirmed.is_empty());
     drop(bench.scratch);
@@ -358,8 +381,8 @@ async fn a_rewind_cancels_what_works_and_leaves_what_filled_for_the_unwind() {
 
     assert_eq!(
         venue.cancelled.lock().expect("unpoisoned").len(),
-        BOX_LEGS - 1,
-        "every order still working is cancelled; the filled one is not"
+        1,
+        "the other buy, still working, is cancelled; the filled one is not; no sell was sent"
     );
     let stats = bench.executioner.report().stats;
     assert_eq!(stats.rewinds, 1);
@@ -423,8 +446,8 @@ async fn an_unexplained_rejection_is_read_back_and_the_broker_reason_decides() {
     let (bench, venue) = rejected_then_read(Some("RMS: Margin Exceeds")).await;
     assert_eq!(
         venue.cancelled.lock().expect("unpoisoned").len(),
-        BOX_LEGS - 1,
-        "a refusal rewinds at once: every other working leg is cancelled"
+        1,
+        "a refusal rewinds at once: the other working buy is cancelled, and no sell ever went"
     );
     drop(bench.scratch);
 
@@ -432,7 +455,7 @@ async fn an_unexplained_rejection_is_read_back_and_the_broker_reason_decides() {
     assert_eq!(bench.executioner.report().stats.status_reads, 1);
     assert_eq!(
         venue.cancelled.lock().expect("unpoisoned").len(),
-        BOX_LEGS - 1,
+        1,
         "a rejection nobody can explain is not retried: all or none rewinds"
     );
     drop(bench.scratch);
@@ -519,8 +542,7 @@ async fn a_fill_the_postback_cannot_price_is_read_back_from_dhan_at_once() {
 async fn a_restart_reads_back_a_live_unwind_and_finishes_it_flat() {
     let (mut bench, venue) = live_bench().await;
     bench.executioner.accept(entry(&entry_book())).await;
-    let entry_legs = venue.placed();
-    for leg in &entry_legs[..2] {
+    for leg in &venue.placed() {
         bench
             .executioner
             .accept(Command::BrokerUpdate(Box::new(broker_says(
@@ -531,6 +553,12 @@ async fn a_restart_reads_back_a_live_unwind_and_finishes_it_flat() {
             ))))
             .await;
     }
+    let entry_legs = venue.placed();
+    assert_eq!(
+        entry_legs.len(),
+        BOX_LEGS,
+        "both buys filled, so both sells went"
+    );
     venue.answer_read(read_of(&entry_legs[3], Status::Cancelled, 0, None));
     let mut refused = broker_says(&entry_legs[2], Status::Rejected, 0, None);
     refused.reason = Some("RMS: Margin Exceeds".to_owned());
@@ -541,7 +569,11 @@ async fn a_restart_reads_back_a_live_unwind_and_finishes_it_flat() {
     let residual = bench.exposure.borrow_and_update().residual[0].clone();
     bench.executioner.accept(unwind_for(&residual)).await;
     let unwind_legs: Vec<VenueLeg> = venue.placed().into_iter().skip(BOX_LEGS).collect();
-    assert_eq!(unwind_legs.len(), 2, "only the two filled legs are unwound");
+    assert_eq!(
+        unwind_legs.len(),
+        2,
+        "only the two filled buys are unwound: long options, never a synthetic future"
+    );
     let intent = only_intent(&bench);
     assert_eq!(
         bench
@@ -631,7 +663,7 @@ impl Venue for SlowVenue {
 }
 
 #[tokio::test]
-async fn every_leg_goes_out_before_any_reply_and_the_sells_keep_the_gap() {
+async fn both_buys_go_out_before_any_reply_and_no_sell_goes_until_they_fill() {
     use crate::common::depth::Side;
 
     let scratch = tempfile::tempdir().expect("a scratch directory");
@@ -643,9 +675,8 @@ async fn every_leg_goes_out_before_any_reply_and_the_sells_keep_the_gap() {
         live_permitted: true,
         ..running()
     });
-    let mut order = crate::box_arbitrage::execution::walkthrough::order(&entry_book())
+    let order = crate::box_arbitrage::execution::walkthrough::order(&entry_book())
         .expect("the fixture prices");
-    order.execution.leg_gap_ms = 20;
 
     let began = std::time::Instant::now();
     bench
@@ -655,26 +686,18 @@ async fn every_leg_goes_out_before_any_reply_and_the_sells_keep_the_gap() {
     let took = began.elapsed();
 
     let started = venue.started.lock().expect("unpoisoned").clone();
-    assert_eq!(started.len(), BOX_LEGS);
     assert_eq!(
         started.iter().map(|(side, _)| *side).collect::<Vec<_>>(),
-        vec![Side::Buy, Side::Buy, Side::Sell, Side::Sell],
-        "buys go first"
-    );
-    let first = started[0].1;
-    let last = started[BOX_LEGS - 1].1;
-    assert!(
-        last.duration_since(first) < std::time::Duration::from_millis(150),
-        "the last leg left {:?} after the first, before the first 200 ms reply",
-        last.duration_since(first)
+        vec![Side::Buy, Side::Buy],
+        "hedge-first (ENT-2): the buys go, and no sell goes before both are confirmed filled"
     );
     assert!(
-        started[2].1.duration_since(started[1].1) >= std::time::Duration::from_millis(20),
-        "the sells wait the operator's gap after the last buy"
+        started[1].1.duration_since(started[0].1) < std::time::Duration::from_millis(150),
+        "the second buy left before the first 200 ms reply"
     );
     assert!(
-        took < std::time::Duration::from_millis(600),
-        "four 200 ms replies waited one by one would take 800 ms; this took {took:?}"
+        took < std::time::Duration::from_millis(350),
+        "two 200 ms replies waited one by one would take 400 ms; this took {took:?}"
     );
     drop(bench.scratch);
 }

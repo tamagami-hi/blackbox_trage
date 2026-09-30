@@ -16,12 +16,14 @@ use crate::dhan::orders::request::check_correlation;
 
 mod dispatch;
 mod finish;
+mod hedge;
 mod live;
 mod session;
 mod unwind;
 
 use dispatch::{Working, work};
 pub(crate) use finish::{finish_entry, finish_exit};
+pub(crate) use hedge::{stage_two, stage_two_due};
 pub(crate) use session::Session;
 pub(crate) use unwind::{finish_unwind, unwind};
 
@@ -71,6 +73,9 @@ pub(crate) async fn enter(
         session,
     )
     .await?;
+    if stage_two_due(book, &identifier) {
+        stage_two(journal, book, session, &identifier, &quotes).await?;
+    }
 
     let filled = book
         .get(&identifier)

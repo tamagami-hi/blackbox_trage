@@ -33,7 +33,7 @@ pub(super) async fn send(
     let mut previous: Option<Side> = None;
     for at in dispatch_order(&working.legs, working.buy_first) {
         let leg = &working.legs[at];
-        if leg.quantity_units == 0 {
+        if leg.quantity_units == 0 || super::hedge::held_back(book, working, at) {
             continue;
         }
         if previous == Some(Side::Buy) && leg.side == Side::Sell && !working.leg_gap.is_zero() {

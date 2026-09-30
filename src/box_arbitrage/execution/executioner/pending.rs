@@ -2,7 +2,7 @@ use anyhow::Result;
 
 use super::Executioner;
 use crate::box_arbitrage::execution::driver::{
-    EntryOutcome, finish_entry, finish_exit, finish_unwind, working,
+    EntryOutcome, finish_entry, finish_exit, finish_unwind, stage_two, stage_two_due, working,
 };
 use crate::box_arbitrage::execution::orders::{EntryOrder, ExitOrder, Refutation, UnwindOrder};
 use crate::box_arbitrage::execution::records::BoxPhase;
@@ -38,6 +38,26 @@ impl Executioner {
         if phase == BoxPhase::Entry && (self.rewind_due(intent) || self.rewinding.contains(intent))
         {
             self.withdraw(intent, phase).await?;
+        }
+        if phase == BoxPhase::Entry
+            && !self.rewinding.contains(intent)
+            && stage_two_due(&self.book, intent)
+        {
+            let quotes = match self.pending.get(intent) {
+                Some(Pending::Entry(order)) => {
+                    std::array::from_fn(|at| order.proposal.legs[at].depth)
+                }
+                _ => std::array::from_fn(|_| Default::default()),
+            };
+            stage_two(
+                &mut self.journal,
+                &mut self.book,
+                &mut self.session,
+                intent,
+                &quotes,
+            )
+            .await?;
+            self.collect_endings();
         }
         if working(&self.book, intent, phase) {
             return Ok(());

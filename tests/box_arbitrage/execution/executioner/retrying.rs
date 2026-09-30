@@ -254,8 +254,8 @@ async fn a_rate_limited_leg_keeps_what_was_placed_and_is_placed_again_on_the_ret
         .await;
     assert_eq!(
         venue.placed().len(),
-        BOX_LEGS,
-        "every leg goes out before any reply comes back"
+        2,
+        "both buys go out before any reply comes back; the sells wait for them (ENT-2)"
     );
     assert!(
         venue.cancelled.lock().expect("unpoisoned").is_empty(),
@@ -306,14 +306,41 @@ async fn a_rate_limited_leg_keeps_what_was_placed_and_is_placed_again_on_the_ret
         })))
         .await;
 
-    let retried: Vec<_> = venue.placed().into_iter().skip(BOX_LEGS).collect();
-    assert_eq!(retried.len(), 1, "only the leg still unfilled is placed");
+    let retried: Vec<_> = venue.placed().into_iter().skip(2).collect();
+    assert_eq!(
+        retried.len(),
+        1,
+        "only the buy still unfilled is placed; no sell goes before it fills"
+    );
     assert!(
         retried
             .iter()
             .any(|leg| leg.correlation.ends_with(&format!("-e{refused_leg}r1")))
     );
     for leg in &retried {
+        bench
+            .executioner
+            .accept(Command::BrokerUpdate(Box::new(broker_says(
+                leg,
+                Status::Traded,
+                leg.quantity_units,
+                Some(leg.limit_units),
+            ))))
+            .await;
+    }
+    let sells: Vec<_> = venue.placed().into_iter().skip(3).collect();
+    assert_eq!(
+        sells.len(),
+        2,
+        "with both buys filled, both sells go in the same round"
+    );
+    assert!(
+        sells
+            .iter()
+            .all(|leg| leg.side == crate::common::depth::Side::Sell
+                && leg.correlation.ends_with("r1"))
+    );
+    for leg in &sells {
         bench
             .executioner
             .accept(Command::BrokerUpdate(Box::new(broker_says(

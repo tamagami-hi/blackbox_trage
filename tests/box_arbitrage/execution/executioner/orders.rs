@@ -38,11 +38,11 @@ async fn every_live_leg_sent_is_counted_against_the_day() {
     bench.executioner.session.orders = OrderMeter::with_room(8);
     bench.executioner.accept(entry(&entry_book())).await;
 
-    assert_eq!(venue.placed().len(), BOX_LEGS);
+    assert_eq!(venue.placed().len(), 2);
     assert_eq!(
         bench.executioner.session.orders.room_today(),
-        4,
-        "four legs went, and four remain for the exit"
+        6,
+        "the two buys went; the sells wait for their fills (ENT-2), and six remain"
     );
     drop(bench.scratch);
 }
