@@ -78,10 +78,14 @@ describe("live evaluation beside the controls", () => {
     expect(screen.getByText("unreadable, so no entry is admitted")).toBeInTheDocument();
   });
 
-  it("says the profile's close-by has closed entries while exits carry on", () => {
-    withWatcher({ past_close_by: true, entries_after_close_by: 12 });
-    render(<LiveEvaluation />);
+  it("says the entry stop has closed entries while exits carry on until the close-by", () => {
+    withWatcher({ past_entries_stop: true, entries_after_entry_stop: 12 });
+    const { unmount } = render(<LiveEvaluation />);
+    expect(screen.getByText(/the profile's entry stop has passed/)).toBeInTheDocument();
+    unmount();
 
+    withWatcher({ past_entries_stop: true, past_close_by: true });
+    render(<LiveEvaluation />);
     expect(screen.getByText(/the profile's close-by has passed/)).toBeInTheDocument();
   });
 

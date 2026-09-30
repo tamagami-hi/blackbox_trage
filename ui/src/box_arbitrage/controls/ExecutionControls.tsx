@@ -50,6 +50,7 @@ export const ExecutionControls = memo(function ExecutionControls() {
     edit((held) => ({ ...held, execution: { ...execution, ...change } }));
 
   const lead = CLOSE_MINUTE - execution.close_by_ist_minute;
+  const entriesStop = execution.entries_stop_ist_minute ?? execution.close_by_ist_minute;
 
   return (
     <Panel title="Execution" span={6} tone="control">
@@ -93,8 +94,17 @@ export const ExecutionControls = memo(function ExecutionControls() {
           onChange={(chosen) => set({ carry_overnight: chosen === "carry" })}
         />
         <TimeField
+          label="entries stop"
+          hint="No new box is proposed from this time. A box already open keeps its retries, rewinds, unwinds and exits on their merits until the close-by. It must fall at or before the close-by; a profile saved without it stops entries at its close-by."
+          minute={entriesStop}
+          onChange={(entries_stop_ist_minute) => set({ entries_stop_ist_minute })}
+        />
+        {entriesStop > execution.close_by_ist_minute ? (
+          <p className="error">after the close-by, which the engine will refuse</p>
+        ) : null}
+        <TimeField
           label="close by"
-          hint="New entries stop at this time, or at 15:20 if that comes first, so exits have room. From here the choice above applies: every box is closed, or only those expiring today. An intraday profile must be flat five minutes before 15:18, when Dhan starts squaring intraday positions off."
+          hint="From this time the choice above applies: every box is closed, or only those expiring today, at limits on Dhan's quote. Entries have stopped by then, at the entry stop or at 15:20 if that comes first. An intraday profile must be flat five minutes before 15:25, when Dhan starts squaring intraday positions off."
           minute={execution.close_by_ist_minute}
           onChange={(close_by_ist_minute) => set({ close_by_ist_minute })}
         />

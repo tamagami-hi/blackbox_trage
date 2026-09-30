@@ -172,6 +172,7 @@ fn bench_config() -> WatcherConfig {
         duplication: crate::control::profiles::Duplication::HighestExpectedNet,
         product: crate::control::profiles::ProductKind::Margin,
         close_by_minute: crate::market::session::CLOSE_MINUTE - 10,
+        entries_stop_minute: crate::market::session::CLOSE_MINUTE - 10,
         carry_overnight: false,
         expiry_safety_minutes: 0,
         minimum_hold_ms: 0,

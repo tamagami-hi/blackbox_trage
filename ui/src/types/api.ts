@@ -221,6 +221,7 @@ export interface MarketView {
   tradeable: boolean;
   login_window: string;
   market_session: string;
+  engine_stops_at: string;
   feed_closes_at: string;
   until_feed_close: string;
   feed_window_open: boolean;

@@ -376,15 +376,47 @@ fn an_intraday_profile_never_carries_and_closes_before_dhan_squares_off() {
     assert_eq!(validate(&profile), Err(Invalid::IntradayCarried));
     profile.execution.carry_overnight = false;
 
-    profile.execution.close_by_ist_minute =
-        DHAN_INTRADAY_SQUARE_OFF_MINUTE - MIN_ENTRY_STOP_LEAD_MINUTES;
-    assert_eq!(validate(&profile), Ok(()));
-    profile.execution.close_by_ist_minute += 1;
+    profile.execution.close_by_ist_minute = 15 * 60 + 20;
     assert_eq!(
         validate(&profile),
-        Err(Invalid::IntradayCloseByTooLate),
-        "Dhan starts squaring intraday off at 15:18; the engine must be flat before it"
+        Ok(()),
+        "Dhan squares intraday off at 15:25 (CLK-4), so a 15:20 close-by leaves its five minutes"
     );
+    profile.execution.close_by_ist_minute = 15 * 60 + 21;
+    assert_eq!(validate(&profile), Err(Invalid::IntradayCloseByTooLate));
+}
+
+#[test]
+fn a_profile_saved_before_the_entry_stop_stops_entries_at_its_close_by() {
+    let mut saved = serde_json::to_value(sane()).expect("the fixture serialises");
+    saved["execution"]
+        .as_object_mut()
+        .expect("execution is an object")
+        .remove("entries_stop_ist_minute");
+    let read: Profile = serde_json::from_value(saved).expect("an older profile still reads");
+    assert_eq!(read.execution.entries_stop_ist_minute, None);
+    assert_eq!(
+        read.execution.entries_stop_minute(),
+        read.execution.close_by_ist_minute,
+        "the profile's own close-by, as before CLK-3, not an invented minute"
+    );
+}
+
+#[test]
+fn the_entry_stop_falls_inside_the_session_and_at_or_before_the_close_by() {
+    let mut profile = sane();
+    profile.execution.close_by_ist_minute = 15 * 60 + 20;
+
+    profile.execution.entries_stop_ist_minute = Some(15 * 60 + 10);
+    assert_eq!(validate(&profile), Ok(()));
+    assert_eq!(profile.execution.entries_stop_minute(), 15 * 60 + 10);
+    profile.execution.entries_stop_ist_minute = Some(15 * 60 + 20);
+    assert_eq!(validate(&profile), Ok(()), "at the close-by is allowed");
+
+    profile.execution.entries_stop_ist_minute = Some(15 * 60 + 21);
+    assert_eq!(validate(&profile), Err(Invalid::EntriesStopAfterCloseBy));
+    profile.execution.entries_stop_ist_minute = Some(9 * 60);
+    assert_eq!(validate(&profile), Err(Invalid::EntriesStopOutsideSession));
 }
 
 #[test]

@@ -301,6 +301,7 @@ pub(crate) struct MarketView {
     pub(crate) tradeable: bool,
     pub(crate) login_window: &'static str,
     pub(crate) market_session: &'static str,
+    pub(crate) engine_stops_at: &'static str,
     pub(crate) feed_closes_at: &'static str,
     pub(crate) until_feed_close: String,
     pub(crate) feed_window_open: bool,

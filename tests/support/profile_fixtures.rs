@@ -43,6 +43,7 @@ pub(crate) fn sane() -> Profile {
             lot_multiplier: 1,
             carry_overnight: false,
             close_by_ist_minute: 15 * 60 + 15,
+            entries_stop_ist_minute: None,
             confirmation_poll_percent: Some(80),
             rewind_percent: Some(10),
             order_stream_tail_ms: Some(30_000),

@@ -231,11 +231,13 @@ impl Watcher {
 
         let past_close_by = self.past_close_by();
         self.stats.past_close_by = past_close_by;
+        let past_entries_stop = self.past_entries_stop();
+        self.stats.past_entries_stop = past_entries_stop;
         let live_on_touch =
             exposure.mode == Mode::Live && self.config.authorising_arm() == Arm::TouchOnly;
         self.stats.live_needs_depth = live_on_touch;
         let mut outcome = match plan {
-            Some(plan) if state.admits_entries() && !past_close_by && !live_on_touch => {
+            Some(plan) if state.admits_entries() && !past_entries_stop && !live_on_touch => {
                 let mut admission = AdmissionState {
                     margin: MarginRead {
                         table: &table,
@@ -268,7 +270,7 @@ impl Watcher {
                 } else if live_on_touch {
                     self.stats.entries_live_on_touch += 1;
                 } else if state.admits_entries() {
-                    self.stats.entries_after_close_by += 1;
+                    self.stats.entries_after_entry_stop += 1;
                 } else {
                     self.stats.entries_drained += 1;
                 }

@@ -134,8 +134,8 @@ pub(crate) fn empty_reason(
     if matches!(stats.run_state, RunState::Draining(_)) {
         return "entries are closed: the engine is draining what is open".to_owned();
     }
-    if stats.past_close_by {
-        return "entries are closed: the pass is past the profile's close-by minute".to_owned();
+    if stats.past_entries_stop {
+        return "entries are closed: the pass is past the profile's entry stop".to_owned();
     }
     if stats.admission.entries_stopped
         || stats.admission.insufficient_headroom > 0

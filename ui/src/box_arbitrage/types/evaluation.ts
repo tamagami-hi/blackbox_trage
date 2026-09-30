@@ -117,9 +117,10 @@ export interface WatcherView {
   exits_deferred_by_hold: number;
   commands_dropped: number;
   past_close_by: boolean;
+  past_entries_stop: boolean;
   held_overnight: number;
   expiring_open: number;
-  entries_after_close_by: number;
+  entries_after_entry_stop: number;
   revision: number | null;
   budget_since_ms: number | null;
   budget_realised_gains: string | null;

@@ -68,6 +68,7 @@ export function starterProfile(tariffs: Tariffs): SavedProfile {
       lot_multiplier: 1,
       carry_overnight: false,
       close_by_ist_minute: CLOSE_BY_IST_MINUTE,
+      entries_stop_ist_minute: null,
       confirmation_poll_percent: null,
       rewind_percent: null,
       order_stream_tail_ms: null,

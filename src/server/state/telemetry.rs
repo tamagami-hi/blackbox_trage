@@ -289,9 +289,10 @@ impl EngineState {
                 exits_deferred_by_hold: stats.exits_deferred_by_hold,
                 commands_dropped: stats.commands_dropped,
                 past_close_by: stats.past_close_by,
+                past_entries_stop: stats.past_entries_stop,
                 held_overnight: stats.held_overnight,
                 expiring_open: stats.expiring_open,
-                entries_after_close_by: stats.entries_after_close_by,
+                entries_after_entry_stop: stats.entries_after_entry_stop,
                 revision: stats.revision,
                 budget_since_ms: stats.budget_since_ms.filter(|since| *since != i64::MIN),
                 budget_realised_gains: stats

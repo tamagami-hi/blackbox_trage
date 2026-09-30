@@ -33,6 +33,11 @@ impl Watcher {
             .is_some_and(|clock| clock.minute >= self.config.close_by_minute)
     }
 
+    pub(super) fn past_entries_stop(&self) -> bool {
+        self.clock
+            .is_some_and(|clock| clock.minute >= self.config.entries_stop_minute)
+    }
+
     pub(crate) fn unwindable(&self) -> Vec<(ResidualBox, [usize; BOX_LEGS])> {
         self.residual
             .iter()

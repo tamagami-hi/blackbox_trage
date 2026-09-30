@@ -46,6 +46,7 @@ const PROFILE: SavedProfile = {
     lot_multiplier: 1,
     carry_overnight: false,
     close_by_ist_minute: 15 * 60 + 15,
+    entries_stop_ist_minute: null,
     confirmation_poll_percent: 80,
     rewind_percent: 10,
     order_stream_tail_ms: 30_000,

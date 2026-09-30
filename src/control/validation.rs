@@ -30,6 +30,8 @@ pub(crate) enum Invalid {
     PercentOutOfRange(&'static str),
     CloseByOutsideSession,
     CloseByTooLate,
+    EntriesStopOutsideSession,
+    EntriesStopAfterCloseBy,
     ExpirySafetyOutOfRange,
     MinimumHoldOutOfRange,
     DepthPadOutOfRange,
@@ -121,6 +123,12 @@ impl Invalid {
                 "close_by_ist_minute must leave at least {MIN_ENTRY_STOP_LEAD_MINUTES} minutes \
                  before the market closes"
             ),
+            Self::EntriesStopOutsideSession => {
+                "entries_stop_ist_minute must fall inside the trading session".to_owned()
+            }
+            Self::EntriesStopAfterCloseBy => "entries_stop_ist_minute must be at or before \
+                 close_by_ist_minute: no box may be entered once boxes are being closed"
+                .to_owned(),
             Self::ExpirySafetyOutOfRange => {
                 "expiry_safety_minutes must be between 0 and 360".to_owned()
             }
@@ -131,8 +139,10 @@ impl Invalid {
                  day, so an intraday profile cannot carry boxes overnight"
                 .to_owned(),
             Self::IntradayCloseByTooLate => format!(
-                "Dhan starts squaring off intraday positions at 15:18, so an intraday \
-                 profile's close-by must leave {MIN_ENTRY_STOP_LEAD_MINUTES} minutes before it"
+                "Dhan starts squaring off intraday positions at {:02}:{:02}, so an intraday \
+                 profile's close-by must leave {MIN_ENTRY_STOP_LEAD_MINUTES} minutes before it",
+                DHAN_INTRADAY_SQUARE_OFF_MINUTE / 60,
+                DHAN_INTRADAY_SQUARE_OFF_MINUTE % 60
             ),
             Self::MinimumHoldOutOfRange => {
                 format!("minimum_hold_ms must be between 0 and {MAX_MINIMUM_HOLD_MS} milliseconds")
@@ -363,6 +373,14 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
     }
     if close - execution.close_by_ist_minute < MIN_ENTRY_STOP_LEAD_MINUTES {
         return Err(Invalid::CloseByTooLate);
+    }
+    if let Some(stop) = execution.entries_stop_ist_minute {
+        if !(open..=close).contains(&stop) {
+            return Err(Invalid::EntriesStopOutsideSession);
+        }
+        if stop > execution.close_by_ist_minute {
+            return Err(Invalid::EntriesStopAfterCloseBy);
+        }
     }
     if execution.product == ProductKind::Intraday {
         if execution.carry_overnight {

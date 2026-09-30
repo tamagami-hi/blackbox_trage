@@ -151,6 +151,7 @@ impl Snapshot {
             tradeable: state.is_tradeable(),
             login_window: session::LOGIN_LABEL,
             market_session: session::MARKET_LABEL,
+            engine_stops_at: session::MARKET_CLOSE_LABEL,
             feed_closes_at: session::FEED_CLOSE_LABEL,
             until_feed_close: clock::describe(session::seconds_until_feed_close(now)),
             feed_window_open: session::feed_window_open(now),

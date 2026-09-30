@@ -163,10 +163,10 @@ fn each_block_is_named_ahead_of_the_one_it_hides() {
     );
 
     let closed = WatcherStats {
-        past_close_by: true,
+        past_entries_stop: true,
         ..clear
     };
-    assert!(empty_reason(&closed, budget(20_509_762), None, Some(900)).contains("close-by minute"));
+    assert!(empty_reason(&closed, budget(20_509_762), None, Some(900)).contains("entry stop"));
 }
 
 #[test]

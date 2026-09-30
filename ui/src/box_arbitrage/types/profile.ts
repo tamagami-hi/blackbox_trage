@@ -85,6 +85,7 @@ export interface ExecutionSettings {
   lot_multiplier: number;
   carry_overnight: boolean;
   close_by_ist_minute: number;
+  entries_stop_ist_minute: number | null;
   confirmation_poll_percent: number | null;
   rewind_percent: number | null;
   order_stream_tail_ms: number | null;

@@ -29,7 +29,7 @@ pub(crate) const OPERATOR_DEPTH_PAD_PERCENT: u32 = 10;
 pub(crate) const MAX_DEPTH_PAD_PERCENT: u32 = 90;
 pub(crate) const MAX_NEAR_PERCENT: u32 = 99;
 pub(crate) const MAX_NEAR_LINGER_MS: u64 = 300_000;
-pub(crate) const DHAN_INTRADAY_SQUARE_OFF_MINUTE: i64 = 15 * 60 + 18;
+pub(crate) const DHAN_INTRADAY_SQUARE_OFF_MINUTE: i64 = 15 * 60 + 25;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -156,6 +156,8 @@ pub(crate) struct ExecutionSettings {
     pub(crate) carry_overnight: bool,
     pub(crate) close_by_ist_minute: i64,
     #[serde(default)]
+    pub(crate) entries_stop_ist_minute: Option<i64>,
+    #[serde(default)]
     pub(crate) confirmation_poll_percent: Option<u32>,
     #[serde(default)]
     pub(crate) rewind_percent: Option<u32>,
@@ -173,6 +175,13 @@ pub(crate) struct ExecutionSettings {
     pub(crate) aggressive_limit_ticks: u32,
     pub(crate) validity: Validity,
     pub(crate) product: ProductKind,
+}
+
+impl ExecutionSettings {
+    pub(crate) fn entries_stop_minute(&self) -> i64 {
+        self.entries_stop_ist_minute
+            .unwrap_or(self.close_by_ist_minute)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

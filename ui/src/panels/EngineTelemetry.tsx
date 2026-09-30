@@ -49,7 +49,8 @@ export const EngineTelemetry = memo(function EngineTelemetry() {
               market?.until_next_session ?? <span className="value waiting">—</span>,
             ],
             ["login window", market?.login_window ?? "—"],
-            ["market session", market?.market_session ?? "—"],
+            ["NSE derivatives session", market?.market_session ?? "—"],
+            ["engine stops at", market?.engine_stops_at ?? "—"],
             ["feed closes at", market?.feed_closes_at ?? "—"],
             ["resets at", market?.resets_at ?? "—"],
             [
