@@ -297,3 +297,20 @@ fn the_oldest_spot_is_the_rest_stores_age_on_the_feed_and_the_selector() {
         selector.facts
     );
 }
+
+#[test]
+fn a_cycle_that_never_opened_the_feed_is_not_counted_as_a_disconnect() {
+    let state = engine();
+    state.feed_not_started("no subscribable universe was built for 2026-09-30");
+    let snapshot = state.snapshot();
+    assert_eq!(
+        snapshot.feed.disconnects, 0,
+        "five of these must not read as a feed that keeps disconnecting"
+    );
+    assert_eq!(snapshot.feed.lost_at_ms, None);
+    assert!(!snapshot.feed.connected);
+    assert!(snapshot.detail.contains("no subscribable universe"));
+
+    state.feed_disconnected("the Dhan feed socket failed");
+    assert_eq!(state.snapshot().feed.disconnects, 1);
+}

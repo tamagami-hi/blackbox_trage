@@ -176,7 +176,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
         } else if let Cycled::LoginFailed(detail) | Cycled::UniverseFailed(detail) = &cycled {
             eprintln!("engine cycle failed: {detail}");
             if engine.snapshot().phase != Phase::AuthFailed {
-                engine.feed_disconnected(detail.clone());
+                engine.feed_not_started(detail.clone());
             }
         }
 

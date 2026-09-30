@@ -51,6 +51,18 @@ impl EngineState {
         });
     }
 
+    pub(crate) fn feed_not_started(&self, detail: impl Into<String>) {
+        let detail = truncate(&detail.into());
+        self.update(move |snapshot, now| {
+            snapshot.phase = Phase::FeedDisconnected;
+            snapshot.detail = detail.clone();
+            snapshot.feed.connected = false;
+            snapshot.feed.subscribed = 0;
+            snapshot.limits.clear_universe();
+            snapshot.record(EventKind::Feed, format!("feed not started: {detail}"), now);
+        });
+    }
+
     pub(crate) fn feed_disconnected(&self, detail: impl Into<String>) {
         let detail = truncate(&detail.into());
         self.update(move |snapshot, now| {
