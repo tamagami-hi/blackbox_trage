@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { paceLine } from "../../../src/box_arbitrage/controls/EntryControls";
+import { paceLine } from "../../../src/box_arbitrage/controls/SetupControls";
 
 describe("the selector's pace beside its setting (UNI-4)", () => {
   it("says it has not run before the first pass", () => {

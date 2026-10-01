@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { Panel } from "../../components/Panel";
 import { Pill } from "../../components/Pill";
 import { RuntimeFlow } from "../flowchart/RuntimeFlow";
-import { EntryControls } from "../controls/EntryControls";
+import { StageTwoControls } from "../controls/DepthWatch";
+import { MarginControls, UniverseControls } from "../controls/SetupControls";
+import { StageOneControls } from "../controls/StageOneControls";
 import { ExecutionBook } from "../controls/ExecutionBook";
-import { ExecutionControls } from "../controls/ExecutionControls";
+import { OrderControls, TradingDayControls } from "../controls/ExecutionControls";
 import { ExitControls } from "../controls/ExitControls";
 import { LiveEvaluation } from "../controls/LiveEvaluation";
 import { NodeReport } from "../controls/NodeReport";
@@ -210,9 +212,13 @@ function Controls() {
           data-locked={!editing || spectator}
         >
           <legend className="visually-hidden">profile controls</legend>
-          <EntryControls />
-          <ExecutionControls />
+          <UniverseControls />
+          <MarginControls />
+          <StageOneControls />
+          <StageTwoControls />
+          <OrderControls />
           <ExitControls />
+          <TradingDayControls />
           <TariffControls />
         </fieldset>
       </div>

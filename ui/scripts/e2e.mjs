@@ -185,7 +185,7 @@ const measure = (page) =>
         ?.getBoundingClientRect() ?? null;
     return {
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      entry: box("Entry"),
+      entry: box("Universe and selector"),
       flow: box("Engine flow"),
       profile: box("Profile"),
       run: box("Run"),

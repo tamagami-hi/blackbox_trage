@@ -214,19 +214,6 @@ describe("the 20-level book decides (EVAL-9 step 2)", () => {
   });
 });
 
-describe("the 20-level exit walk", () => {
-  it("loads off and turns on without 20-level confirmation, which gates entries only", async () => {
-    const setWatcher = vi.fn();
-    render(<DepthWatchGroup watcher={watcher()} setWatcher={setWatcher} />);
-    const toggle = screen.getByLabelText("20-level exit walk off") as HTMLButtonElement;
-    expect(toggle.disabled).toBe(false);
-
-    await userEvent.click(toggle);
-
-    expect(setWatcher).toHaveBeenLastCalledWith({ twenty_level_exits: true });
-  });
-});
-
 describe("the quote at promotion (PRE-7)", () => {
   beforeEach(() => {
     resetEngine();

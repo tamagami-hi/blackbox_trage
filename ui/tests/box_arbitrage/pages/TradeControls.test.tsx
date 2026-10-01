@@ -115,6 +115,31 @@ describe("the trade controls page", () => {
     vi.restoreAllMocks();
   });
 
+  it("groups the settings by stage, in the order data flows", async () => {
+    await openPage({ editing: false });
+    const groups = [...document.querySelectorAll(".trade-controls h2")].map(
+      (heading) => heading.textContent,
+    );
+    expect(groups).toEqual([
+      "Universe and selector",
+      "Margin and budget",
+      "Stage 1 · 5 levels",
+      "Stage 2 · 20 levels",
+      "Entries and orders",
+      "Exits",
+      "The trading day",
+      "Charges",
+    ]);
+    expect(
+      screen.getByLabelText("quote before orders on").closest("section")?.querySelector("h2")
+        ?.textContent,
+    ).toBe("Entries and orders");
+    expect(
+      screen.getByLabelText("20-level exit walk off").closest("section")?.querySelector("h2")
+        ?.textContent,
+    ).toBe("Exits");
+  });
+
   it("says there is nothing to edit rather than showing empty controls", () => {
     act(() => {
       useEngine.setState({

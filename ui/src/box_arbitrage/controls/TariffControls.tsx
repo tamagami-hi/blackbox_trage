@@ -111,7 +111,7 @@ export const TariffControls = memo(function TariffControls() {
 
   if (draft === null) {
     return (
-      <Panel title="Statutory charges" span={6} tone="control">
+      <Panel title="Charges" span={6} tone="control">
         <p className="muted">no profile is loaded</p>
       </Panel>
     );
@@ -120,7 +120,7 @@ export const TariffControls = memo(function TariffControls() {
   const tariffs = draft.tariffs as Tariffs | undefined;
   if (tariffs === undefined) {
     return (
-      <Panel title="Statutory charges" span={6} tone="control">
+      <Panel title="Charges" span={6} tone="control">
         <p className="error">this profile carries no tariffs group</p>
       </Panel>
     );
@@ -132,7 +132,7 @@ export const TariffControls = memo(function TariffControls() {
 
   return (
     <Panel
-      title="Statutory charges"
+      title="Charges"
       span={6}
       tone="control"
       aside={active === null ? null : <span className="pill">{active.version}</span>}

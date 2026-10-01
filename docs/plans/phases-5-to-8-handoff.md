@@ -646,6 +646,33 @@ Control. REST pacing takes a full row. 302 console tests, e2e 23 of 23.
   specific to trading and live on Trade Controls only. The e2e now checks the master page draws no
   flow (watched failing with it put back: 1 drawn). e2e 24 of 24.
 
+## 6ca. Step 4b, item 5 part 2: Trade Controls in eight groups, in flow order (CON-5), 2026-10-01
+
+**Built by the planning agent,** with the operator's switch placement of 01:50 IST.
+
+- **The groups,** each its own panel: 1 Universe and selector (box around ATM, selector refresh
+  with its pace, minimum days, lots per box, directions; eligible strikes); 2 Margin and budget
+  (budget, source, increase and decrease, Margin Sense refresh and pad; the ledger and the exact
+  margin's gap); 3 Stage 1 · 5 levels (quantity awareness first, then entry gate, safety buffer,
+  entry and exit slippage **each with its per-unit rate on the same row**, the depth pad, heartbeat,
+  duplication; this pass's arms); 4 Stage 2 · 20 levels (quote before 20-level, 20-level confirmation
+  and decides, near share and linger, with their metrics); 5 Entries and orders (quote before orders
+  first, order type, validity, product, the unconfirmed legs' shares and retries, box versus
+  broker; refusals at the quote, retries and rewinds today); 6 Exits (convergence, profit capture,
+  minimum hold with the pre-quote share and exit depth cover, **the 20-level exit walk, moved here
+  from the depth group**, expiry safety); 7 The trading day (at close-by, entries stop, close by;
+  held overnight, expiring open, passes after the stop); 8 Charges. Live Trading stays in the Run
+  switches.
+- **Code:** `ControlPanel.tsx` reads the draft's groups once for every panel; the old Entry and
+  Execution panels became `SetupControls.tsx`, `StageOneControls.tsx`, `DepthWatch.tsx`'s
+  `StageTwoControls` and `ExecutionControls.tsx`'s `OrderControls` and `TradingDayControls`;
+  `EntryControls.tsx` is gone. A pair of fields shares a row and stacks under 520 px of panel.
+- **Checked by eye** in the dev server with a starter profile at 1,280 and 375 px. **Tests:** the
+  exit walk's test moved with the toggle; the execution tests render the new panels; a new guard
+  holds the eight groups in order and the two moved switches in theirs (watched failing with two
+  groups swapped). A first draft drew the depth pad's figure twice; the page test caught it. 307
+  console tests, e2e 24 of 24.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
