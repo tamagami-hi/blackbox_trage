@@ -3,7 +3,6 @@ import { Choice, MoneyField, NumberField, Toggle } from "../../components/Field"
 import { Group } from "../../components/Panel";
 import { useEngine } from "../../stores/engine";
 import type { Band, MarginSource } from "../../types/api";
-import { BudgetLedger } from "../panels/BudgetLedger";
 import { ControlPanel } from "./ControlPanel";
 
 const MAX_MARGIN_REFRESH_SECONDS = 22_500;
@@ -14,49 +13,6 @@ const MIN_SELECTOR_REFRESH_MS = 10;
 const MAX_SELECTOR_REFRESH_MS = 60_000;
 const MIN_DAYS_TO_EXPIRY = 1;
 const MAX_DAYS_TO_EXPIRY = 30;
-
-export function paceLine(intervalMs: number, coverMs: number): string {
-  if (intervalMs === 0) {
-    return "the selector has not run yet";
-  }
-  const seconds = (millis: number) => `${(millis / 1_000).toFixed(1)} s`;
-  if (coverMs > 0 && coverMs >= intervalMs) {
-    return `running every ${seconds(intervalMs)}: Margin Sense needs ${seconds(
-      coverMs,
-    )} to measure the boxes the last re-centre added`;
-  }
-  return `running every ${seconds(intervalMs)}, as set`;
-}
-
-function SelectorPace() {
-  const interval = useEngine((store) => store.snapshot?.evaluation.selector_interval_ms ?? 0);
-  const cover = useEngine((store) => store.snapshot?.evaluation.selector_cover_ms ?? 0);
-  return (
-    <p className="muted" aria-label="selector pace">
-      {paceLine(interval, cover)}
-    </p>
-  );
-}
-
-function Eligible() {
-  const eligible = useEngine((store) => store.snapshot?.evaluation?.eligible_strikes ?? null);
-  return eligible === null ? null : (
-    <p className="muted">{eligible} strikes eligible in the live universe</p>
-  );
-}
-
-function MarginGapLine() {
-  const gap = useEngine((store) => store.snapshot?.execution.margin_gap ?? null);
-  return (
-    <p className="muted" aria-label="margin gap metric">
-      {gap === null || gap.samples === 0
-        ? "exact margin against Margin Sense: no entry measured yet"
-        : `exact margin against Margin Sense: median ${gap.p50 ?? "+0.00%"} · 90th ${
-            gap.p90 ?? "+0.00%"
-          } · ${gap.samples} entries`}
-    </p>
-  );
-}
 
 export const UniverseControls = memo(function UniverseControls() {
   return (
@@ -97,7 +53,6 @@ export const UniverseControls = memo(function UniverseControls() {
                 max={MAX_SELECTOR_REFRESH_MS}
                 onChange={(refresh_ms) => setSelector({ refresh_ms })}
               />
-              <SelectorPace />
               <NumberField
                 label="min days to expiry"
                 hint="The front series must be at least this many trading days away, counting weekends and listed holidays out. A nearer series is skipped for the next one. 1 keeps today's expiry out, which matters because most F&O underlyings are physically settled stock options. Takes effect when the universe is next built, each trading morning or on an engine restart; the running feed is not resubscribed."
@@ -107,7 +62,6 @@ export const UniverseControls = memo(function UniverseControls() {
                 max={MAX_DAYS_TO_EXPIRY}
                 onChange={(min_days_to_expiry) => setSelector({ min_days_to_expiry })}
               />
-              <Eligible />
             </Group>
             <Group label="Directions">
               <Toggle
@@ -175,9 +129,6 @@ function MarginFields() {
               setMargin({ decrease_with_realised_loss })
             }
           />
-          <div aria-label="authoritative margin, live">
-            <BudgetLedger />
-          </div>
           <NumberField
             label="margin sense refresh"
             hint="How long one box's measurement is trusted before the rotation measures it again. After three intervals it is stale and blocks entries on that box rather than reading as a number. 0 measures each width once per session. A failed call is retried after a minute."
@@ -196,7 +147,6 @@ function MarginFields() {
             max={MAX_MARGIN_PAD_PERCENT}
             onChange={(pad_percent) => setMargin({ pad_percent })}
           />
-          <MarginGapLine />
         </>
       )}
     </ControlPanel>

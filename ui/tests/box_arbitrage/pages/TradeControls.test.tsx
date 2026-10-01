@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { api } from "../../../src/api/client";
 import { TradeControls } from "../../../src/box_arbitrage/pages/TradeControls";
@@ -288,6 +288,7 @@ describe("the trade controls page", () => {
             tariffs: tariffsView(),
           }),
           watcher: watcherView({
+            configured: true,
             exits_waiting_hold: 1,
             exits_deferred_by_hold: 3,
             exits_awaiting_prequote: 2,
@@ -298,13 +299,22 @@ describe("the trade controls page", () => {
     });
 
     expect(screen.getByLabelText("minimum hold")).toHaveValue("2000");
-    expect(screen.getByLabelText("minimum hold metrics")).toHaveTextContent(
-      "waiting out the hold now: 1 · boxes whose exit it deferred: 3 · past the hold, waiting for Dhan's pre-quote: 2 · fastest round trip today: 2.14 s",
+    const exits = screen.getByRole("region", { name: "Exits" });
+    expect(within(exits).getByText("waiting out the hold").nextSibling).toHaveTextContent("1");
+    expect(within(exits).getByText("deferred by the hold").nextSibling).toHaveTextContent("3");
+    expect(within(exits).getByText("waiting for the pre-quote").nextSibling).toHaveTextContent(
+      "2",
     );
+    expect(within(exits).getByText("fastest round trip").nextSibling).toHaveTextContent("2.14 s");
   });
 
   it("shows how far exact margins sat from Margin Sense's estimates (MRG-10)", async () => {
     await openPage();
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({ watcher: watcherView({ configured: true }) }),
+      });
+    });
     expect(screen.getByLabelText("margin gap metric")).toHaveTextContent(
       "exact margin against Margin Sense: no entry measured yet",
     );
@@ -318,6 +328,7 @@ describe("the trade controls page", () => {
             active_revision: 11,
             tariffs: tariffsView(),
           }),
+          watcher: watcherView({ configured: true }),
           execution: executionView({
             margin_gap: { p50: "+20.00%", p90: "+88.00%", samples: 9 },
           }),
@@ -341,7 +352,7 @@ describe("the trade controls page", () => {
             active_revision: 11,
             tariffs: tariffsView(),
           }),
-          watcher: watcherView({ depth_thinned: 7, depth_pad_percent: 10 }),
+          watcher: watcherView({ configured: true, depth_thinned: 7, depth_pad_percent: 10 }),
         }),
       });
     });
@@ -350,6 +361,13 @@ describe("the trade controls page", () => {
     expect(screen.getByLabelText("depth pad metric")).toHaveTextContent(
       "strikes the 10% pad left too thin for the size in the latest pass: 7",
     );
+    const settings = document.querySelector(".trade-controls") as HTMLElement;
+    for (const live of ["depth pad metric", "margin gap metric", "selector pace"]) {
+      expect(
+        within(settings).queryByLabelText(live),
+        `${live} is a live figure, so it lives in live evaluation, not among the settings`,
+      ).toBeNull();
+    }
   });
 
   it("shows the close-by time as a clock and the lead it leaves", async () => {

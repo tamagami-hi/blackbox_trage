@@ -8,6 +8,7 @@ import { paiseOf } from "../panels/BudgetLedger";
 import { ScrollTable } from "../../components/ScrollTable";
 import { QuoteAgreement } from "./QuoteAgreement";
 import { Admission, Budget, DayClose, InFlight, StageOne, StageTwo } from "./EvaluationCards";
+import { ChargesCard, ExitsCard, OrdersCard, RealTimeCard, UniverseCard } from "./LiveCards";
 
 const RUN_TONE = {
   running: "good",
@@ -157,13 +158,18 @@ export const LiveEvaluation = memo(function LiveEvaluation() {
         </p>
       ) : null}
       <div className="eval-grid">
-        <StageOne watcher={watcher} />
-        <StageTwo watcher={watcher} />
-        <QuoteAgreement quote={quote} />
+        <UniverseCard />
         <Admission watcher={watcher} />
         <Budget watcher={watcher} />
+        <StageOne watcher={watcher} />
+        <StageTwo watcher={watcher} />
+        <RealTimeCard />
+        <QuoteAgreement quote={quote} />
+        <OrdersCard />
         <InFlight watcher={watcher} />
+        <ExitsCard />
         <DayClose watcher={watcher} />
+        <ChargesCard />
       </div>
       <Proposals rows={watcher.proposals_detail} />
       <Exits rows={watcher.exits_detail} />

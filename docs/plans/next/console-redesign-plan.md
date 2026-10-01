@@ -22,8 +22,9 @@ commits 1 and 2 of §8 (the table, the parsed postbacks), which go with step 2 (
    number is the engine's.
 4. **Every table shows 8 rows, then scrolls,** with its header fixed and newest first, and a count
    of the rows it holds ("12 rows, newest first").
-5. **A setting shows its effect beside it,** as the depth pad, the minimum hold and the stage-2
-   line do today. Change it, and watch what it governs.
+5. ~~A setting shows its effect beside it.~~ **Revised by the operator, 2026-10-01:** the settings
+   panels hold settings only, each with its own description; every live figure lives in Live
+   evaluation's cards (handoff §6cc).
 6. **The page works at 375 px,** with nothing wider than the screen, and respects reduced motion.
    The e2e check keeps measuring both.
 7. **The visual language stays:** the tokens in `ui/src/styles/tokens.css`, the dark theme, the

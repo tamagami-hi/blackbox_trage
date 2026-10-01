@@ -1,90 +1,11 @@
 import { memo } from "react";
 import { NumberField, Toggle } from "../../components/Field";
 import { Group } from "../../components/Panel";
-import { formatInteger } from "../../components/Value";
-import { useEngine } from "../../stores/engine";
-import type { AtQuoteView, RealTimeView, WatcherSettings } from "../../types/api";
+import type { WatcherSettings } from "../../types/api";
 import { ControlPanel } from "./ControlPanel";
 
 const MAX_NEAR_PERCENT = 99;
 const MAX_NEAR_LINGER_MS = 300_000;
-
-function DepthStageMetric() {
-  const passed = useEngine((store) => store.snapshot?.watcher.deep_passed ?? 0);
-  const waiting = useEngine((store) => store.snapshot?.watcher.deep_awaiting ?? 0);
-  const short = useEngine((store) => store.snapshot?.watcher.deep_short ?? 0);
-  return (
-    <p className="muted" aria-label="depth stage metric">
-      {`latest pass on 20 levels: ${passed} passed, ${waiting} awaiting depth, ${short} short`}
-    </p>
-  );
-}
-
-function signedMillis(micros: number): string {
-  const millis = micros / 1_000;
-  return `${millis > 0 ? "+" : ""}${millis.toFixed(1)} ms`;
-}
-
-function realTimeLine(real: RealTimeView, watched: number): string {
-  if (watched === 0) {
-    return "real time: no contract on the depth feed yet";
-  }
-  if (real.compared === 0 && real.depth_touches + real.main_touches === 0) {
-    return "real time: no contract has both its books live yet, so the feeds are not compared";
-  }
-  const lead =
-    real.lead_us.p50 === null
-      ? "no touch shown by both yet"
-      : `median lead ${signedMillis(real.lead_us.p50)}`;
-  return `real time: ${formatInteger(real.depth_updates_last_second)} updates a second on 20 levels against the main feed's ${formatInteger(
-    real.main_updates_last_second,
-  )}; touches missed ${formatInteger(real.missed_by_depth)} by 20 levels, ${formatInteger(
-    real.missed_by_main,
-  )} by the main feed; ${lead}`;
-}
-
-function DepthRealTimeMetric() {
-  const real = useEngine((store) => store.snapshot?.feed.depth.real_time ?? null);
-  const watched = useEngine((store) => store.snapshot?.feed.market_data.deep_books ?? 0);
-  return (
-    <p className="muted" aria-label="depth real time metric">
-      {real === null ? "real time: waiting for the engine" : realTimeLine(real, watched)}
-    </p>
-  );
-}
-
-export function atQuoteLine(quote: AtQuoteView): string {
-  if (quote.compared === 0 && quote.touch_gap.samples === 0) {
-    return "at Dhan's quote: no quote call has covered a 20-level book yet";
-  }
-  return `at Dhan's quote: the 20-level touch sits ${quote.touch_gap.p50 ?? "₹0.00"} from the quote at the median, ${
-    quote.touch_gap.p90 ?? "₹0.00"
-  } at the 90th, over ${formatInteger(quote.compared)} contracts; 20-level passed, quote refused: ${formatInteger(
-    quote.deep_passed_quote_refused,
-  )}`;
-}
-
-function DepthQuoteMetric() {
-  const quote = useEngine((store) => store.snapshot?.feed.depth.at_quote ?? null);
-  return (
-    <p className="muted" aria-label="depth quote agreement metric">
-      {quote === null ? "at Dhan's quote: waiting for the engine" : atQuoteLine(quote)}
-    </p>
-  );
-}
-
-function PromotionMetric() {
-  const waiting = useEngine((store) => store.snapshot?.watcher.promotions_waiting ?? 0);
-  const promoted = useEngine((store) => store.snapshot?.watcher.promotions_promoted ?? 0);
-  const refused = useEngine((store) => store.snapshot?.watcher.promotions_refused ?? 0);
-  return (
-    <p className="muted" aria-label="promotion quote metric">
-      {`waiting for Dhan's quote: ${formatInteger(waiting)} · promoted to the 20-level socket: ${formatInteger(
-        promoted,
-      )} · refused at the quote this run: ${formatInteger(refused)}`}
-    </p>
-  );
-}
 
 export function DepthWatchGroup({
   watcher,
@@ -106,7 +27,6 @@ export function DepthWatchGroup({
             : "the feed's list goes straight to the 20-level socket"
         }
       />
-      <PromotionMetric />
       <Toggle
         label="20-level confirmation"
         hint="On, a box that qualifies on the 5-level feed is walked again on Dhan's 20-level book, with the same pad, charges and gate, before it goes to Dhan's quote. A box whose legs have no 20-level book yet waits. Off, the 20-level book is watched and shown but does not gate an entry."
@@ -124,7 +44,6 @@ export function DepthWatchGroup({
             : "the 20-level book does not gate entries"
         }
       />
-      <DepthRealTimeMetric />
       <Toggle
         label="20-level decides"
         hint="On, a box whose four legs all have a live 20-level book is decided on those books alone: one the 5-level feed prices under the gate is proposed when the 20-level walk clears it, and one the 5-level feed passes is held back when the 20-level walk falls short. A box without four live books is decided on the 5-level feed and waits for depth. Dhan's quote still gates every order. Needs 20-level confirmation on."
@@ -139,7 +58,6 @@ export function DepthWatchGroup({
             : "needs 20-level confirmation on"
         }
       />
-      <DepthQuoteMetric />
       <NumberField
         label="near share"
         hint="A box whose expected net reaches this share of its entry gate, without clearing it, is shown as near in the opportunity table and its legs are put on the 20-level feed ahead of time. 0 leaves only open and qualifying boxes on the feed."
@@ -162,7 +80,6 @@ export function DepthWatchGroup({
         max={MAX_NEAR_LINGER_MS}
         onChange={(near_linger_ms) => setWatcher({ near_linger_ms })}
       />
-      <DepthStageMetric />
     </Group>
   );
 }

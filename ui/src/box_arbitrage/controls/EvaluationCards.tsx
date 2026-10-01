@@ -2,7 +2,9 @@ import type { ReactNode } from "react";
 import { Facts } from "../../components/Panel";
 import { ScrollTable } from "../../components/ScrollTable";
 import { formatInstant, formatInteger } from "../../components/Value";
+import { useEngine } from "../../stores/engine";
 import type { WatcherView } from "../../types/api";
+import { BudgetLedger } from "../panels/BudgetLedger";
 
 type Row = [string, string];
 
@@ -76,6 +78,9 @@ export function StageOne({ watcher }: { watcher: WatcherView }) {
           ))}
         </tbody>
       </ScrollTable>
+      <p className="muted eval-note" aria-label="depth pad metric">
+        {`strikes the ${watcher.depth_pad_percent}% pad left too thin for the size in the latest pass: ${watcher.depth_thinned}`}
+      </p>
     </section>
   );
 }
@@ -93,6 +98,19 @@ export function StageTwo({ watcher }: { watcher: WatcherView }) {
         ["refused at promotion", formatInteger(watcher.promotions_refused)],
       ]}
     />
+  );
+}
+
+function MarginGap() {
+  const gap = useEngine((store) => store.snapshot?.execution.margin_gap ?? null);
+  return (
+    <p className="muted eval-note" aria-label="margin gap metric">
+      {gap === null || gap.samples === 0
+        ? "exact margin against Margin Sense: no entry measured yet"
+        : `exact margin against Margin Sense: median ${gap.p50 ?? "+0.00%"} · 90th ${
+            gap.p90 ?? "+0.00%"
+          } · ${gap.samples} entries`}
+    </p>
   );
 }
 
@@ -117,7 +135,9 @@ export function Admission({ watcher }: { watcher: WatcherView }) {
           watcher.margin_oldest_ms === null ? "—" : formatInstant(watcher.margin_oldest_ms),
         ],
       ]}
-    />
+    >
+      <MarginGap />
+    </Card>
   );
 }
 
@@ -140,7 +160,9 @@ export function Budget({ watcher }: { watcher: WatcherView }) {
         ["committed", watcher.committed_margin ?? "nothing held"],
         ["reserved this pass", watcher.reserved_this_pass],
       ]}
-    />
+    >
+      <BudgetLedger />
+    </Card>
   );
 }
 

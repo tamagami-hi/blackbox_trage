@@ -1,7 +1,6 @@
 import { memo } from "react";
 import { Choice, MoneyField, NumberField, Toggle } from "../../components/Field";
 import { Group } from "../../components/Panel";
-import { useEngine } from "../../stores/engine";
 import type { ExitFloor } from "../../types/api";
 import { ControlPanel } from "./ControlPanel";
 
@@ -9,26 +8,6 @@ const MAX_EXPIRY_SAFETY_MINUTES = 360;
 const MAX_MINIMUM_HOLD_MS = 300_000;
 const MAX_EXIT_DEPTH_COVER = 4_294_967_295;
 const MAX_PREQUOTE_PERCENT = 100;
-
-function seconds(ms: number): string {
-  return `${(ms / 1000).toFixed(2)} s`;
-}
-
-function HoldMetrics() {
-  const waiting = useEngine((store) => store.snapshot?.watcher.exits_waiting_hold ?? 0);
-  const deferred = useEngine((store) => store.snapshot?.watcher.exits_deferred_by_hold ?? 0);
-  const awaiting = useEngine((store) => store.snapshot?.watcher.exits_awaiting_prequote ?? 0);
-  const fastest = useEngine(
-    (store) => store.snapshot?.execution.fastest_round_trip_ms ?? null,
-  );
-  return (
-    <p className="muted" aria-label="minimum hold metrics">
-      {`waiting out the hold now: ${waiting} · boxes whose exit it deferred: ${deferred} · past the hold, waiting for Dhan's pre-quote: ${awaiting} · fastest round trip today: ${
-        fastest === null ? "no box closed yet" : seconds(fastest)
-      }`}
-    </p>
-  );
-}
 
 export const ExitControls = memo(function ExitControls() {
   return (
@@ -131,7 +110,6 @@ export const ExitControls = memo(function ExitControls() {
               max={MAX_EXIT_DEPTH_COVER}
               onChange={(cover) => set({ exit_depth_cover: cover > 0 ? cover : null })}
             />
-            <HoldMetrics />
           </Group>
 
           <Group label="20-level exit walk">

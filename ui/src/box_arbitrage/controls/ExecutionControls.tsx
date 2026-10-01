@@ -14,30 +14,6 @@ const OPEN_MINUTE = 9 * 60 + 15;
 const CLOSE_MINUTE = 15 * 60 + 30;
 const MIN_ENTRY_STOP_LEAD_MINUTES = 5;
 
-function OrderMetric() {
-  const execution = useEngine((store) => store.snapshot?.execution ?? null);
-  if (execution === null) {
-    return null;
-  }
-  return (
-    <p className="muted" aria-label="order metric">
-      {`today: refused at Dhan's quote ${execution.entries_refused_quote} · retries ${execution.retries} · rewinds ${execution.rewinds}`}
-    </p>
-  );
-}
-
-function DayMetric() {
-  const watcher = useEngine((store) => store.snapshot?.watcher ?? null);
-  if (watcher === null) {
-    return null;
-  }
-  return (
-    <p className="muted" aria-label="trading day metric">
-      {`held overnight ${watcher.held_overnight} · expiring open ${watcher.expiring_open} · passes after the entry stop ${watcher.entries_after_entry_stop}`}
-    </p>
-  );
-}
-
 export const OrderControls = memo(function OrderControls() {
   const live = useEngine(
     (store) =>
@@ -64,7 +40,6 @@ export const OrderControls = memo(function OrderControls() {
                   : "entries the 20-level book decided go without Dhan's quote"
               }
             />
-            <OrderMetric />
             <Group label="Order">
               <Choice<OrderType>
                 label="order type"
@@ -220,7 +195,6 @@ export const TradingDayControls = memo(function TradingDayControls() {
                 ? "before the market opens, which the engine will refuse"
                 : `${lead} minutes before the close; at least ${MIN_ENTRY_STOP_LEAD_MINUTES} are required`}
             </p>
-            <DayMetric />
           </>
         );
       }}

@@ -1,38 +1,11 @@
 import { memo } from "react";
 import { Choice, MoneyField, NumberField, Toggle } from "../../components/Field";
-import { useEngine } from "../../stores/engine";
 import type { Duplication } from "../../types/api";
 import { ControlPanel, FieldPair } from "./ControlPanel";
 
 const MIN_HEARTBEAT_MS = 5;
 const MAX_HEARTBEAT_MS = 1_000;
 const MAX_DEPTH_PAD_PERCENT = 90;
-
-function DepthPadMetric() {
-  const thinned = useEngine((store) => store.snapshot?.watcher.depth_thinned ?? 0);
-  const applied = useEngine((store) => store.snapshot?.watcher.depth_pad_percent ?? 0);
-  return (
-    <p className="muted" aria-label="depth pad metric">
-      {`strikes the ${applied}% pad left too thin for the size in the latest pass: ${thinned}`}
-    </p>
-  );
-}
-
-function ArmsMetric() {
-  const watcher = useEngine((store) => store.snapshot?.watcher ?? null);
-  if (watcher === null || !watcher.configured) {
-    return null;
-  }
-  return (
-    <p className="muted" aria-label="arms metric">
-      {`this pass: touch ${watcher.touch_qualified} of ${watcher.touch_evaluated}, best ${
-        watcher.touch_best_net ?? "—"
-      } · depth ${watcher.depth_qualified} of ${watcher.depth_evaluated}, best ${
-        watcher.depth_best_net ?? "—"
-      }`}
-    </p>
-  );
-}
 
 export const StageOneControls = memo(function StageOneControls() {
   return (
@@ -50,7 +23,6 @@ export const StageOneControls = memo(function StageOneControls() {
                 : "the touch authorises, with no quantity sufficiency"
             }
           />
-          <ArmsMetric />
           <FieldPair>
             <MoneyField
               label="entry gate"
@@ -122,7 +94,6 @@ export const StageOneControls = memo(function StageOneControls() {
             max={MAX_DEPTH_PAD_PERCENT}
             onChange={(depth_pad_percent) => setWatcher({ depth_pad_percent })}
           />
-          <DepthPadMetric />
           <NumberField
             label="heartbeat"
             hint="How often the latest snapshot is evaluated. An overrun skips the backlog rather than queueing it."

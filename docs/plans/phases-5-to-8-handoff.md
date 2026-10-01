@@ -695,6 +695,27 @@ websockets and the money, and strategy settings live on Trade Controls).
   as the last second's count, and the non-trading row reading 0. 1,309 Rust tests, 308 console,
   e2e 24 of 24.
 
+## 6cc. Settings hold settings; live figures live in Live evaluation's cards, 2026-10-01
+
+**The operator, from the console:** "the entry panel is only for setting and no real time updates
+or view there." The plan's rule 5 (a setting shows its effect beside it) is revised.
+
+- **Out of the eight settings panels:** the selector's pace and eligible strikes, the budget ledger
+  and the exact margin's gap, this pass's arms and the depth pad's thinned count, the promotion,
+  real-time, at-quote and stage-2 lines, the order and trading-day lines, the minimum-hold line and
+  the charge check. Each setting keeps its own description and its validation.
+- **Into Live evaluation,** twelve cards in flow order: universe and selector (new), admission (with
+  the margin gap), budget (with the ledger), stage 1 (with the pad's count), stage 2, 20-level real
+  time (new, metric 1 as short rows), 20-level vs Dhan's quote, orders today (new), in flight, exits
+  (new: the hold, the pre-quote, the fastest round trip), the day's close, charges against Dhan
+  (new: the check and its table). Lines the cards already carried (promotions, the at-quote line,
+  stage 2's counts, the trading day's) were dropped, not moved. `LiveCards.tsx` holds the new cards
+  and `paceLine` and `checkSummary`.
+- **Tests:** eleven rewritten because they read a live line in its old place; metric 1's moved to the
+  new card as rows; the at-quote and agreement-line tests went with the line, the quote card's tests
+  covering the same figures. A guard holds that no live figure sits among the settings (watched
+  failing with one put back). 304 console tests, e2e 33 of 33.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

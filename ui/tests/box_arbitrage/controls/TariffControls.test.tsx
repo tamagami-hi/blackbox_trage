@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkSummary } from "../../../src/box_arbitrage/controls/TariffControls";
+import { checkSummary } from "../../../src/box_arbitrage/controls/LiveCards";
 import type { ChargeCheck } from "../../../src/types/api";
 
 function check(change: Partial<ChargeCheck>): ChargeCheck {
