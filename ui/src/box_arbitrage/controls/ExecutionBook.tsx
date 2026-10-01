@@ -219,7 +219,12 @@ function BrokerUpdates({ view }: { view: ExecutionView }) {
             "of them, by the loss fail-safe",
             String(view.rewinds_fail_safe),
           ],
-          ["failed legs placed again", String(view.retries)],
+          ["failed legs placed again at the cycle's quote", String(view.retries)],
+          ["fresh Dhan quotes once retries were spent", String(view.requotes)],
+          [
+            "of them, finishing a box below its gate",
+            String(view.requotes_finishing),
+          ],
           ["retries for an attempt already past", String(view.retries_stale)],
           [
             "retries rewound by a drain or the close-by",

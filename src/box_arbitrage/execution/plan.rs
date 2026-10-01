@@ -101,17 +101,6 @@ pub(crate) const fn exit_order_type(configured: OrderType) -> OrderType {
     }
 }
 
-pub(crate) fn dispatch_order(legs: &[LegIntent; BOX_LEGS], buy_first: bool) -> [usize; BOX_LEGS] {
-    let mut order = [0, 1, 2, 3];
-    if buy_first {
-        order.sort_by_key(|at| match legs[*at].side {
-            Side::Buy => 0,
-            Side::Sell => 1,
-        });
-    }
-    order
-}
-
 pub(crate) fn priced_limit(
     walked: Price,
     side: Side,

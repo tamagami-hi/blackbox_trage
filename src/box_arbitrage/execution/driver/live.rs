@@ -6,14 +6,12 @@ use tokio::task::JoinHandle;
 
 use super::super::book::Book;
 use super::super::journal::Journal;
-use super::super::plan::dispatch_order;
 use super::super::records::{Acknowledged, Event, Rejected, correlation};
 use super::super::retry::{Class, Ending, classify};
 use super::super::venue::{Placed, Venue, VenueLeg};
 use super::dispatch::{Working, dispatched};
 use super::{Session, commit};
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
-use crate::common::depth::Side;
 use crate::market::clock::elapsed_us;
 use crate::metrics::latency::LegStage;
 
@@ -26,20 +24,13 @@ pub(super) async fn send(
     journal: &mut Journal,
     book: &mut Book,
     working: &Working,
+    round: &[usize],
     venue: &Arc<dyn Venue>,
     session: &mut Session,
 ) -> Result<()> {
     let mut sent: Vec<Sent> = Vec::with_capacity(BOX_LEGS);
-    let mut previous: Option<Side> = None;
-    for at in dispatch_order(&working.legs, working.buy_first) {
+    for at in round.iter().copied() {
         let leg = &working.legs[at];
-        if leg.quantity_units == 0 || super::hedge::held_back(book, working, at) {
-            continue;
-        }
-        if previous == Some(Side::Buy) && leg.side == Side::Sell && !working.leg_gap.is_zero() {
-            tokio::time::sleep(working.leg_gap).await;
-        }
-        previous = Some(leg.side);
         session.orders.pace().await?;
         session
             .order_seconds

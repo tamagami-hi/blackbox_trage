@@ -1,5 +1,5 @@
 use super::live::{live_bench, read_of};
-use super::retrying::{retry_of, thin_order, waiting};
+use super::retrying::{next_attempt, retry_of, thin_order, waiting};
 use super::*;
 use crate::box_arbitrage::execution::support::broker_says;
 use crate::dhan::orders::reply::Status;
@@ -25,15 +25,20 @@ async fn a_retry_that_arrives_while_the_engine_drains_rewinds_the_partial_entry(
         .accept(Command::Enter(Box::new(thin_order(2))))
         .await;
     let intent = waiting(&mut bench).intent;
+    let attempt = next_attempt(&mut bench);
+    let retried = bench.executioner.report().stats.retries;
     bench.authority.send_replace(draining());
 
     bench
         .executioner
-        .accept(retry_of(&intent, 1, entry_book()[1].depth))
+        .accept(retry_of(&intent, attempt, entry_book()[1].depth))
         .await;
 
     let stats = bench.executioner.report().stats;
-    assert_eq!(stats.retries, 0, "no leg is placed again while draining");
+    assert_eq!(
+        stats.retries, retried,
+        "no leg is placed again while draining"
+    );
     assert_eq!(stats.retries_wound_down, 1);
     assert_eq!(
         stats.entries_aborted, 1,
@@ -84,15 +89,17 @@ async fn a_retry_that_arrives_after_the_close_by_rewinds_the_partial_entry() {
         .accept(Command::Enter(Box::new(order)))
         .await;
     let intent = waiting(&mut bench).intent;
+    let attempt = next_attempt(&mut bench);
+    let retried = bench.executioner.report().stats.retries;
     bench.executioner.now_seconds = a_minute_later;
 
     bench
         .executioner
-        .accept(retry_of(&intent, 1, entry_book()[1].depth))
+        .accept(retry_of(&intent, attempt, entry_book()[1].depth))
         .await;
 
     let stats = bench.executioner.report().stats;
-    assert_eq!(stats.retries, 0);
+    assert_eq!(stats.retries, retried);
     assert_eq!(stats.retries_wound_down, 1);
     assert_eq!(stats.entries_aborted, 1);
 }

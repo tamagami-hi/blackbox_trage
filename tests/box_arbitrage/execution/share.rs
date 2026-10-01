@@ -23,6 +23,8 @@ fn long_box(expected_rupees: i64) -> UnconfirmedBox {
         expected_net: Money::from_rupees(expected_rupees),
         entry_gate: Money::ZERO,
         card: DHAN_NSE_OPTIONS,
+        tick_units: 5_000,
+        opened_at_ms: 0,
         rewinding: false,
         awaiting_retry: false,
         retries: 0,

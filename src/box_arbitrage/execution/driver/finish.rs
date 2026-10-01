@@ -17,6 +17,7 @@ pub(crate) async fn finish_entry(
     book: &mut Book,
     identifier: &str,
     order: &EntryOrder,
+    finishing: bool,
 ) -> Result<EntryOutcome> {
     let held = book
         .get(identifier)
@@ -48,7 +49,7 @@ pub(crate) async fn finish_entry(
         &order.budgets,
     )
     .ok_or_else(|| anyhow::anyhow!("the entry net after the fill overflowed"))?;
-    if expected_net < order.budgets.entry_gate {
+    if expected_net < order.budgets.entry_gate && !finishing {
         commit(
             journal,
             book,

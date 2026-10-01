@@ -23,6 +23,7 @@ use crate::market::clock;
 
 mod accept;
 mod broker;
+mod cycle;
 mod pending;
 mod publish;
 mod reconcile;
@@ -47,7 +48,7 @@ pub(crate) struct Executioner {
     rewinding: BTreeMap<String, RewindReason>,
     awaiting: BTreeSet<String>,
     retry_paused: BTreeMap<String, (u32, i64)>,
-    rounds: BTreeMap<String, u32>,
+    cycles: BTreeMap<String, cycle::Cycle>,
     endings: BTreeMap<(String, usize), crate::box_arbitrage::execution::retry::Ending>,
     unpriced: Vec<(String, String)>,
     refuted: VecDeque<Refutation>,
@@ -115,7 +116,7 @@ impl Executioner {
             rewinding: BTreeMap::new(),
             awaiting: BTreeSet::new(),
             retry_paused: BTreeMap::new(),
-            rounds: BTreeMap::new(),
+            cycles: BTreeMap::new(),
             endings: BTreeMap::new(),
             unpriced: Vec::new(),
             refuted: VecDeque::new(),
@@ -226,7 +227,7 @@ impl Executioner {
             Command::BrokerUpdate(update) => self.accept_update(&update).await,
             Command::Verify(intent) => self.verify(&intent).await,
             Command::Rewind(intent, reason) => self.rewind(&intent, reason).await,
-            Command::Retry(order) => self.retry_legs(&order).await,
+            Command::Retry(order) => self.requoted(&order).await,
             Command::RetryPaused(paused) => self.pause_retry(&paused).await,
             Command::MarginRefused(_) | Command::QuoteRefused(_) => Ok(()),
         };

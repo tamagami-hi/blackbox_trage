@@ -1,9 +1,10 @@
 use anyhow::Result;
 
 use super::Executioner;
+use super::cycle::Step;
 use crate::box_arbitrage::execution::driver::{
-    EntryOutcome, abort_entry, entry_filled, finish_entry, finish_exit, finish_unwind, stage_two,
-    stage_two_due, working,
+    EntryOutcome, abort_entry, advance, entry_filled, finish_entry, finish_exit, finish_unwind,
+    working,
 };
 use crate::box_arbitrage::execution::orders::{EntryOrder, ExitOrder, Refutation, UnwindOrder};
 use crate::box_arbitrage::execution::records::BoxPhase;
@@ -20,7 +21,7 @@ pub(super) enum Pending {
 }
 
 impl Pending {
-    fn quotes(&self) -> [crate::dhan::feed_packets::Depth; BOX_LEGS] {
+    pub(super) fn quotes(&self) -> [crate::dhan::feed_packets::Depth; BOX_LEGS] {
         match self {
             Self::Entry(order) => std::array::from_fn(|at| order.proposal.legs[at].depth),
             Self::Exit(order) => order.quotes,
@@ -42,50 +43,52 @@ impl Executioner {
         let Some(phase) = self.pending.get(intent).map(Pending::phase) else {
             return Ok(());
         };
-        if phase == BoxPhase::Entry {
-            self.confirm_rejections(intent).await?;
-        }
-        if phase == BoxPhase::Entry
-            && (self.rewind_due(intent) || self.rewinding.contains_key(intent))
-        {
-            self.withdraw(intent, phase).await?;
-        }
-        if !(phase == BoxPhase::Entry && self.rewinding.contains_key(intent))
-            && stage_two_due(&self.book, intent, phase)
-        {
-            let quotes = self.pending.get(intent).map_or_else(
-                || std::array::from_fn(|_| Default::default()),
-                Pending::quotes,
-            );
-            stage_two(
-                &mut self.journal,
-                &mut self.book,
-                &mut self.session,
-                (intent, phase),
-                &quotes,
-            )
-            .await?;
-            self.collect_endings();
-        }
-        if working(&self.book, intent, phase) {
-            return Ok(());
-        }
-        if phase == BoxPhase::Entry && self.retry_due(intent) {
-            self.awaiting.insert(intent.to_owned());
-            return Ok(());
+        loop {
+            let rewinding = phase == BoxPhase::Entry && self.rewinding_now(intent).await?;
+            if !rewinding && let Some(plan) = self.progress_plan(intent, phase) {
+                advance(
+                    &mut self.journal,
+                    &mut self.book,
+                    &mut self.session,
+                    (intent, phase),
+                    &plan,
+                )
+                .await?;
+                self.collect_endings();
+            }
+            if working(&self.book, intent, phase) {
+                return Ok(());
+            }
+            if phase != BoxPhase::Entry || rewinding {
+                break;
+            }
+            match self.next_step(intent) {
+                Step::Retry(plan) => {
+                    if !self.retry_round(intent, &plan).await? {
+                        break;
+                    }
+                }
+                Step::Requote => {
+                    self.awaiting.insert(intent.to_owned());
+                    return Ok(());
+                }
+                Step::Finish => break,
+            }
         }
         let short = self.why_short(intent);
+        let finishing = self.cycles.get(intent).is_some_and(|cycle| cycle.finishing);
         let Some(pending) = self.pending.remove(intent) else {
             return Ok(());
         };
         self.rewinding.remove(intent);
         self.awaiting.remove(intent);
         self.retry_paused.remove(intent);
-        self.rounds.remove(intent);
+        self.cycles.remove(intent);
         match pending {
             Pending::Entry(order) => {
                 let outcome = if entry_filled(&self.book, intent) {
-                    finish_entry(&mut self.journal, &mut self.book, intent, &order).await?
+                    finish_entry(&mut self.journal, &mut self.book, intent, &order, finishing)
+                        .await?
                 } else {
                     abort_entry(
                         &mut self.journal,
@@ -126,6 +129,15 @@ impl Executioner {
             }
         }
         Ok(())
+    }
+
+    async fn rewinding_now(&mut self, intent: &str) -> Result<bool> {
+        self.confirm_rejections(intent).await?;
+        let rewinding = self.rewind_due(intent) || self.rewinding.contains_key(intent);
+        if rewinding {
+            self.withdraw(intent, BoxPhase::Entry).await?;
+        }
+        Ok(rewinding)
     }
 
     pub(super) fn entered(&mut self, intent: &str, order: &EntryOrder, outcome: EntryOutcome) {

@@ -216,7 +216,7 @@ pub(super) async fn abort(
     let (identifier, outcome) = enter(journal, book, session, &thin).await?;
     let outcome = match outcome {
         Some(decided) => Some(decided),
-        None => Some(finish_entry(journal, book, &identifier, &thin).await?),
+        None => Some(finish_entry(journal, book, &identifier, &thin, false).await?),
     };
 
     let held = book

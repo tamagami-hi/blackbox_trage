@@ -119,10 +119,7 @@ async fn a_leg_the_broker_rejects_stops_the_dispatch_and_withdraws_what_was_plac
         "2026-09-23-000001",
         BoxPhase::Entry,
         0,
-        crate::box_arbitrage::execution::plan::dispatch_order(
-            &crate::box_arbitrage::execution::support::long_legs(),
-            true,
-        )[1],
+        [0_usize, 2, 1, 3][1],
     );
     venue.script(
         &rejected,
@@ -136,10 +133,7 @@ async fn a_leg_the_broker_rejects_stops_the_dispatch_and_withdraws_what_was_plac
         "2026-09-23-000001",
         BoxPhase::Entry,
         0,
-        crate::box_arbitrage::execution::plan::dispatch_order(
-            &crate::box_arbitrage::execution::support::long_legs(),
-            true,
-        )[0],
+        [0_usize, 2, 1, 3][0],
     );
     let mut cancelled_read = broker_says(
         &VenueLeg {
@@ -159,10 +153,7 @@ async fn a_leg_the_broker_rejects_stops_the_dispatch_and_withdraws_what_was_plac
     );
     cancelled_read.source = crate::dhan::orders::updates::Source::Read;
     venue.answer_read(cancelled_read.clone());
-    let order = crate::box_arbitrage::execution::plan::dispatch_order(
-        &crate::box_arbitrage::execution::support::long_legs(),
-        true,
-    );
+    let order = [0_usize, 2, 1, 3];
     let working: Vec<String> = [order[0], order[2], order[3]]
         .into_iter()
         .map(|leg| {

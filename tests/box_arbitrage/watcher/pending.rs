@@ -1,4 +1,5 @@
 use super::*;
+use crate::box_arbitrage::execution::orders::RetryBasis;
 use crate::box_arbitrage::execution::share::UnconfirmedBox;
 use crate::box_arbitrage::watcher::support::{Ladder, snapshot_with};
 use crate::common::money::Money;
@@ -48,6 +49,8 @@ fn waiting() -> UnconfirmedBox {
         expected_net: Money::from_rupees(1_000),
         entry_gate: Money::from_rupees(900),
         card: crate::common::fees::DHAN_NSE_OPTIONS,
+        tick_units: 5_000,
+        opened_at_ms: 0,
         rewinding: false,
         awaiting_retry: false,
         retries: 0,
@@ -188,61 +191,42 @@ fn short_of_seventy() -> UnconfirmedBox {
 }
 
 #[test]
-fn a_short_box_still_holding_the_retry_share_is_retried_at_a_fresh_walked_limit() {
-    let mut unconfirmed = Unconfirmed::default();
-    let decided = unconfirmed.assess(&deep_book(99), &[short_of_seventy()], SHARES, NOW);
+fn a_box_whose_retries_are_spent_asks_for_a_re_quote_and_the_feed_never_prices_it() {
+    for feed in [deep_book(99), deep_book(97)] {
+        let mut unconfirmed = Unconfirmed::default();
+        let decided = unconfirmed.assess(&feed, &[short_of_seventy()], SHARES, NOW);
 
-    let [Settling::Retry(order)] = decided.as_slice() else {
-        panic!("₹1,000 of ₹1,000 still holds 90%, so it retries: {decided:?}");
-    };
-    assert_eq!(order.attempt, 1);
-    let legs: Vec<usize> = (0..BOX_LEGS)
-        .filter(|at| order.legs[*at].is_some())
-        .collect();
-    assert_eq!(
-        legs,
-        vec![1],
-        "only the leg that could not fill is placed again"
-    );
-    let fresh = order.legs[1].expect("the short leg is priced");
-    assert_eq!(fresh.limit.units(), 99 * 100_000);
-    assert_eq!(fresh.tick_units, 5_000);
+        let [Settling::Retry(order)] = decided.as_slice() else {
+            panic!("a box out of retries asks for a fresh Dhan quote: {decided:?}");
+        };
+        assert_eq!(order.attempt, 1);
+        assert!(
+            order.legs.iter().all(Option::is_none),
+            "no limit is walked on the feed; the quote prices every leg still needed"
+        );
+        assert_eq!(order.basis, RetryBasis::Asked);
+        assert_eq!(
+            (order.check.retry_percent, order.check.floor_percent),
+            (SHARES.retry_percent, SHARES.rewind_percent)
+        );
+        assert!(
+            unconfirmed
+                .assess(&feed, &[short_of_seventy()], SHARES, NOW)
+                .is_empty(),
+            "one request per attempt"
+        );
+    }
 
-    assert!(
-        unconfirmed
-            .assess(&deep_book(99), &[short_of_seventy()], SHARES, NOW)
-            .is_empty(),
-        "one decision per attempt"
-    );
-}
-
-#[test]
-fn a_short_box_that_no_longer_holds_the_retry_share_is_rewound() {
-    let mut unconfirmed = Unconfirmed::default();
-    assert_eq!(
-        unconfirmed.assess(&deep_book(97), &[short_of_seventy()], SHARES, NOW),
-        vec![Settling::Rewind(
-            Arc::from("2026-09-23-000001"),
-            RewindReason::Disappeared {
-                net: Money::from_rupees(860),
-                on: PricedOn::Feed
-            }
-        )],
-        "70 sold ₹2 lower costs ₹140, leaving ₹860, under 90% of ₹1,000"
-    );
-}
-
-#[test]
-fn a_short_box_whose_leg_cannot_be_priced_is_rewound_rather_than_retried_blind() {
-    let mut unconfirmed = Unconfirmed::default();
     let mut elsewhere = short_of_seventy();
     elsewhere.security_ids = [70, 71, 72, 73];
-    assert_eq!(
-        unconfirmed.assess(&deep_book(99), &[elsewhere], SHARES, NOW),
-        vec![Settling::Rewind(
-            Arc::from("2026-09-23-000001"),
-            RewindReason::Unpriced(PricedOn::Feed)
-        )]
+    assert!(
+        matches!(
+            Unconfirmed::default()
+                .assess(&deep_book(99), &[elsewhere], SHARES, NOW)
+                .as_slice(),
+            [Settling::Retry(_)]
+        ),
+        "a box the feed does not carry is still re-quoted, never rewound for the feed's sake"
     );
 }
 
@@ -385,34 +369,6 @@ fn the_charges_paid_and_the_unwinds_charges_count_toward_the_limit() {
     };
     assert!(*loss > *expected_net);
     assert!(*loss > Money::from_rupees(900));
-}
-
-#[test]
-fn a_retry_must_clear_the_entry_gate_as_well_as_the_retry_share() {
-    let gated_at = |gate_rupees| UnconfirmedBox {
-        entry_gate: Money::from_rupees(gate_rupees),
-        ..short_of_seventy()
-    };
-
-    let mut above_the_gate = Unconfirmed::default();
-    assert_eq!(
-        above_the_gate.assess(&deep_book(98), &[gated_at(950)], SHARES, NOW),
-        vec![Settling::Rewind(
-            Arc::from("2026-09-23-000001"),
-            RewindReason::Disappeared {
-                net: Money::from_rupees(930),
-                on: PricedOn::Feed
-            }
-        )],
-        "70 sold ₹1 lower leave ₹930: 93% holds the 90% share, but not a ₹950 entry gate"
-    );
-
-    let mut at_the_gate = Unconfirmed::default();
-    let decided = at_the_gate.assess(&deep_book(98), &[gated_at(930)], SHARES, NOW);
-    assert!(
-        matches!(decided.as_slice(), [Settling::Retry(_)]),
-        "at the gate itself the box still qualifies: {decided:?}"
-    );
 }
 
 fn paused_until(until_ms: i64) -> UnconfirmedBox {

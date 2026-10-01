@@ -1,5 +1,6 @@
 use super::*;
 use crate::box_arbitrage::execution::orders::{EntryOrder, RetryCheck};
+use crate::box_arbitrage::execution::rewind::{PricedOn, RewindReason};
 use crate::box_arbitrage::execution::share::UnconfirmedBox;
 use crate::box_arbitrage::execution::synthetic::entry_book;
 use crate::box_arbitrage::execution::walkthrough::order;
@@ -9,7 +10,6 @@ use crate::common::money::PRICE_UNITS_PER_RUPEE;
 const RUPEE: i64 = PRICE_UNITS_PER_RUPEE as i64;
 const LOWER_CALL: usize = 0;
 const UPPER_CALL: usize = 1;
-const UPPER_PUT: usize = 2;
 
 fn placed() -> EntryOrder {
     let mut placed = order(&entry_book()).expect("the fixture prices");
@@ -53,6 +53,8 @@ fn waiting_on_upper_call(placed: &EntryOrder) -> UnconfirmedBox {
         expected_net: placed.proposal.expected_net,
         entry_gate: placed.budgets.entry_gate,
         card: placed.card,
+        tick_units: placed.quoting.tick_size_units,
+        opened_at_ms: 0,
         rewinding: false,
         awaiting_retry: true,
         retries: 0,
@@ -60,22 +62,25 @@ fn waiting_on_upper_call(placed: &EntryOrder) -> UnconfirmedBox {
     }
 }
 
-fn retry_on(placed: &EntryOrder, retry_percent: u32) -> RetryOrder {
+fn retry_on(placed: &EntryOrder, retry_percent: u32, floor_percent: u32) -> RetryOrder {
     let held = waiting_on_upper_call(placed);
-    let mut legs = [None; BOX_LEGS];
-    legs[UPPER_CALL] = Some(RetryLeg {
-        limit: placed.proposal.legs[UPPER_CALL].limit,
-        tick_units: placed.quoting.tick_size_units,
-        depth: placed.proposal.legs[UPPER_CALL].depth,
-    });
     RetryOrder {
         intent: Arc::clone(&held.intent),
         attempt: 1,
-        legs,
+        legs: [None; BOX_LEGS],
         check: RetryCheck {
             held,
             retry_percent,
+            floor_percent,
         },
+        basis: RetryBasis::Asked,
+    }
+}
+
+fn retried(decided: &Command) -> Option<(RetryBasis, Option<RetryLeg>)> {
+    match decided {
+        Command::Retry(order) => Some((order.basis, order.legs[UPPER_CALL])),
+        _ => None,
     }
 }
 
@@ -87,43 +92,53 @@ fn rewound_because(decided: &Command) -> Option<RewindReason> {
 }
 
 #[test]
-fn a_retry_goes_out_at_dhans_price_while_it_clears_the_gate_and_the_share() {
+fn at_a_re_quote_whose_box_still_clears_the_gate_it_is_tried_again_at_dhans_prices() {
     let placed = placed();
     let books = books();
 
-    let Command::Retry(retried) = confirm_retry(retry_on(&placed, 95), &books) else {
-        panic!("at the entry's own book the box nets its gate exactly, so it is retried");
+    let decided = confirm_retry(retry_on(&placed, 95, 50), &books);
+
+    let Some((RetryBasis::GateHolds { net }, Some(leg))) = retried(&decided) else {
+        panic!("at the entry's own book the box nets its gate exactly: {decided:?}");
     };
-    let leg = retried.legs[UPPER_CALL].expect("the short leg");
+    assert_eq!(net, placed.proposal.expected_net);
     assert_eq!(leg.limit, placed.proposal.legs[UPPER_CALL].limit);
     assert_eq!(leg.depth, books[UPPER_CALL]);
 }
 
 #[test]
-fn a_retry_dhans_book_no_longer_holds_the_share_for_has_disappeared() {
-    let placed = placed();
-    let mut dead = books();
-    dead[UPPER_CALL] = shifted(dead[UPPER_CALL], Side::Sell, -10);
-    dead[UPPER_PUT] = shifted(dead[UPPER_PUT], Side::Buy, 10);
-    assert!(
-        matches!(
-            rewound_because(&confirm_retry(retry_on(&placed, 95), &dead)),
-            Some(RewindReason::Disappeared {
-                on: PricedOn::Quote,
-                ..
-            })
-        ),
-        "retrying at the stale 100 is what sent ADANIENT's 19.70 five times"
-    );
-}
-
-#[test]
-fn a_retry_that_holds_its_share_at_dhan_but_not_the_entry_gate_is_rewound() {
+fn a_box_whose_gate_has_gone_finishes_when_that_beats_unwinding_and_holds_the_floor() {
     let placed = placed();
     let mut lower = books();
     lower[UPPER_CALL] = shifted(lower[UPPER_CALL], Side::Sell, -1);
 
-    let decided = confirm_retry(retry_on(&placed, 50), &lower);
+    let decided = confirm_retry(retry_on(&placed, 50, 40), &lower);
+
+    let Some((RetryBasis::Finishing { net, unwinding }, Some(leg))) = retried(&decided) else {
+        panic!("₹100 under its gate, finishing still beats unwinding: {decided:?}");
+    };
+    let expected = placed.proposal.expected_net;
+    assert_eq!(
+        net,
+        expected.sub(Money::from_rupees(100)).expect("no overflow")
+    );
+    assert!(
+        net >= unwinding,
+        "finishing nets {net:?}, unwinding leaves {unwinding:?}"
+    );
+    assert_eq!(
+        leg.depth, lower[UPPER_CALL],
+        "the finishing cycle prices at the fresh quote"
+    );
+}
+
+#[test]
+fn a_box_whose_gate_has_gone_and_that_cannot_hold_the_floor_is_rewound() {
+    let placed = placed();
+    let mut lower = books();
+    lower[UPPER_CALL] = shifted(lower[UPPER_CALL], Side::Sell, -1);
+
+    let decided = confirm_retry(retry_on(&placed, 50, 99), &lower);
 
     let expected = placed.proposal.expected_net;
     assert_eq!(
@@ -132,17 +147,40 @@ fn a_retry_that_holds_its_share_at_dhan_but_not_the_entry_gate_is_rewound() {
             net: expected.sub(Money::from_rupees(100)).expect("no overflow"),
             on: PricedOn::Quote,
         }),
-        "100 sold ₹1 lower nets ₹100 less: over half the expected net, under its gate of all of it"
+        "₹100 under the gate is under 99% of the expected net too"
     );
 }
 
 #[test]
-fn filled_legs_that_would_lose_more_than_the_expected_net_at_dhan_rewind_as_the_fail_safe() {
+fn a_box_that_unwinding_would_leave_better_off_is_rewound() {
+    let placed = placed();
+    let mut moved = books();
+    moved[UPPER_CALL] = shifted(moved[UPPER_CALL], Side::Sell, -1);
+    moved[LOWER_CALL] = shifted(moved[LOWER_CALL], Side::Sell, 50);
+
+    let decided = confirm_retry(retry_on(&placed, 50, 40), &moved);
+
+    assert!(
+        matches!(
+            rewound_because(&decided),
+            Some(RewindReason::Disappeared {
+                on: PricedOn::Quote,
+                ..
+            })
+        ),
+        "the bought K1 call's bid rose ₹50, so selling the fills back beats finishing: \
+         {decided:?}"
+    );
+}
+
+#[test]
+fn the_fail_safe_names_a_loss_past_the_expected_net_once_the_gate_has_gone() {
     let placed = placed();
     let mut collapsed = books();
     collapsed[LOWER_CALL] = shifted(collapsed[LOWER_CALL], Side::Sell, -30);
+    collapsed[UPPER_CALL] = shifted(collapsed[UPPER_CALL], Side::Sell, -1);
 
-    let decided = confirm_retry(retry_on(&placed, 50), &collapsed);
+    let decided = confirm_retry(retry_on(&placed, 50, 99), &collapsed);
 
     let Some(RewindReason::FailSafe {
         loss,
@@ -153,9 +191,24 @@ fn filled_legs_that_would_lose_more_than_the_expected_net_at_dhan_rewind_as_the_
         panic!("the bought lower call's bid fell ₹30 at Dhan: {decided:?}");
     };
     assert_eq!(expected_net, placed.proposal.expected_net);
+    assert!(loss > expected_net);
+}
+
+#[test]
+fn the_fail_safe_never_rewinds_a_box_that_can_still_be_finished_above_the_gate() {
+    let placed = placed();
+    let mut collapsed = books();
+    collapsed[LOWER_CALL] = shifted(collapsed[LOWER_CALL], Side::Sell, -30);
+
+    let decided = confirm_retry(retry_on(&placed, 50, 40), &collapsed);
+
     assert!(
-        loss > expected_net,
-        "the missing leg would still complete the box, but the loss comes first"
+        matches!(
+            retried(&decided),
+            Some((RetryBasis::GateHolds { .. }, Some(_)))
+        ),
+        "unwinding the fills would lose more than the box earns, but the missing leg still \
+         finishes it at its gate, and a finished box keeps what it locked: {decided:?}"
     );
 }
 
@@ -165,7 +218,7 @@ fn a_leg_dhan_cannot_price_for_its_remaining_units_rewinds_the_box() {
     let mut empty = books();
     empty[UPPER_CALL] = Depth::default();
     assert_eq!(
-        rewound_because(&confirm_retry(retry_on(&placed, 50), &empty)),
+        rewound_because(&confirm_retry(retry_on(&placed, 50, 40), &empty)),
         Some(RewindReason::Unpriced(PricedOn::Quote))
     );
 }

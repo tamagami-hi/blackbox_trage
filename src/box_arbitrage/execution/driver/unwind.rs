@@ -1,9 +1,6 @@
 use anyhow::Result;
 
-use super::{
-    Session, Working, charges_of, commit, entered_with, stage_two, stage_two_due, terms_of, work,
-    working,
-};
+use super::{Plan, Session, advance, charges_of, commit, working};
 use crate::box_arbitrage::execution::book::Book;
 use crate::box_arbitrage::execution::journal::Journal;
 use crate::box_arbitrage::execution::orders::UnwindOrder;
@@ -12,9 +9,7 @@ use crate::box_arbitrage::execution::records::{BoxPhase, Event, LegIntent, Unwin
 use crate::box_arbitrage::strategy::box_math::{BOX_LEGS, net_debit, realised_net};
 use crate::common::fees::RateCard;
 use crate::common::money::{Money, Price};
-use crate::control::profiles::OrderType;
 use crate::dhan::feed_packets::Depth;
-use crate::dhan::orders::request::Kind;
 
 pub(crate) async fn unwind(
     journal: &mut Journal,
@@ -24,7 +19,6 @@ pub(crate) async fn unwind(
 ) -> Result<Option<bool>> {
     let identifier = order.intent.to_string();
     let attempt = next_unwind_attempt(book, &identifier);
-    let (validity, product) = terms_of(book, &identifier)?;
     let legs: [LegIntent; BOX_LEGS] = std::array::from_fn(|at| {
         let leg = &order.legs[at];
         LegIntent {
@@ -39,7 +33,6 @@ pub(crate) async fn unwind(
             reference_turnover_units: leg.reference_turnover.units(),
         }
     });
-    let (buy_first, leg_gap) = entered_with(book, &identifier);
     commit(
         journal,
         book,
@@ -53,36 +46,19 @@ pub(crate) async fn unwind(
     .await?;
 
     let quotes: [Depth; BOX_LEGS] = std::array::from_fn(|at| order.legs[at].depth);
-    work(
+    advance(
         journal,
         book,
-        &Working {
-            intent: identifier.clone(),
-            phase: BoxPhase::Unwind,
+        session,
+        (&identifier, BoxPhase::Unwind),
+        &Plan {
             attempt,
             legs,
-            buy_first,
-            order_type: OrderType::Limit,
-            leg_gap,
-            kind: Kind::Exit,
-            validity,
-            product,
+            quotes,
             taken: [0; BOX_LEGS],
         },
-        &quotes,
-        session,
     )
     .await?;
-    if stage_two_due(book, &identifier, BoxPhase::Unwind) {
-        stage_two(
-            journal,
-            book,
-            session,
-            (&identifier, BoxPhase::Unwind),
-            &quotes,
-        )
-        .await?;
-    }
 
     if working(book, &identifier, BoxPhase::Unwind) {
         return Ok(None);

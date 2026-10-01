@@ -129,6 +129,8 @@ pub(super) fn fill(view: &mut ExecutionView, report: &ExecutionReport) {
     view.retries_stale = stats.retries_stale;
     view.retries_wound_down = stats.retries_wound_down;
     view.retries_paused = stats.retries_paused;
+    view.requotes = stats.requotes;
+    view.requotes_finishing = stats.requotes_finishing;
     view.unwinds_requested = stats.unwinds_requested;
     view.unwinds_accepted = stats.unwinds_accepted;
     view.unwinds_flattened = stats.unwinds_flattened;

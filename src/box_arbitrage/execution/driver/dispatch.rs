@@ -1,11 +1,10 @@
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use anyhow::Result;
 
 use super::super::book::Book;
 use super::super::journal::Journal;
 use super::super::paper::Liquidity;
-use super::super::plan::dispatch_order;
 use super::super::records::{
     Acknowledged, BoxPhase, Cancelled, Dispatched, Event, Fill, LegIntent, correlation, fill_id,
 };
@@ -13,7 +12,6 @@ use super::super::retry::Ending;
 use super::super::venue::Placer;
 use super::{Session, commit};
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
-use crate::common::depth::Side;
 use crate::control::profiles::{OrderType, ProductKind, Validity};
 use crate::dhan::feed_packets::Depth;
 use crate::dhan::orders::request::Kind;
@@ -24,9 +22,7 @@ pub(super) struct Working {
     pub(super) phase: BoxPhase,
     pub(super) attempt: u32,
     pub(super) legs: [LegIntent; BOX_LEGS],
-    pub(super) buy_first: bool,
     pub(super) order_type: OrderType,
-    pub(super) leg_gap: Duration,
     pub(super) kind: Kind,
     pub(super) validity: Validity,
     pub(super) product: ProductKind,
@@ -39,7 +35,7 @@ pub(super) async fn work(
     working: &Working,
     quotes: &[Depth; BOX_LEGS],
     session: &mut Session,
-) -> Result<()> {
+) -> Result<usize> {
     let mut liquidity = Liquidity::taken(working.legs.iter().zip(working.taken).zip(quotes).map(
         |((leg, units), depth)| {
             let shared = session.paper.consumed_on(leg.security_id, leg.side, depth);
@@ -61,41 +57,42 @@ pub(super) async fn work(
         Placer::Live(venue) => Some(venue),
     };
     if let Some(venue) = venue {
-        return super::live::send(journal, book, working, &venue, session).await;
+        let round = super::advance::next_round(book, working, quotes);
+        super::live::send(journal, book, working, &round, &venue, session).await?;
+        return Ok(round.len());
     }
-    let mut previous: Option<Side> = None;
-    for at in dispatch_order(&working.legs, working.buy_first) {
-        let leg = &working.legs[at];
-        if leg.quantity_units == 0 || super::hedge::held_back(book, working, at) {
-            continue;
+    let mut sent = 0;
+    loop {
+        let round = super::advance::next_round(book, working, quotes);
+        if round.is_empty() {
+            break;
         }
-        if previous == Some(Side::Buy) && leg.side == Side::Sell && !working.leg_gap.is_zero() {
-            tokio::time::sleep(working.leg_gap).await;
+        for at in round {
+            let tag = correlation(&working.intent, working.phase, working.attempt, at);
+            let leg_began = Instant::now();
+            dispatched(journal, book, working, at, &tag).await?;
+            session.note(LegStage::Dispatch, leg_began);
+            let placing = Placing {
+                working,
+                at,
+                tag: &tag,
+                began: leg_began,
+            };
+            fill_on_paper(
+                journal,
+                book,
+                &placing,
+                &quotes[at],
+                &mut liquidity,
+                session,
+            )
+            .await?;
+            sent += 1;
         }
-        previous = Some(leg.side);
-        let tag = correlation(&working.intent, working.phase, working.attempt, at);
-        let leg_began = Instant::now();
-        dispatched(journal, book, working, at, &tag).await?;
-        session.note(LegStage::Dispatch, leg_began);
-        let placing = Placing {
-            working,
-            at,
-            tag: &tag,
-            began: leg_began,
-        };
-        fill_on_paper(
-            journal,
-            book,
-            &placing,
-            &quotes[at],
-            &mut liquidity,
-            session,
-        )
-        .await?;
     }
     let worked: Vec<(LegIntent, Depth)> = working.legs.iter().copied().zip(*quotes).collect();
     session.paper.absorb(&liquidity, &worked);
-    Ok(())
+    Ok(sent)
 }
 
 pub(super) async fn dispatched(

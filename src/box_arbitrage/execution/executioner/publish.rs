@@ -144,6 +144,8 @@ fn unconfirmed_of(held: &BoxRecord, order: &EntryOrder) -> UnconfirmedBox {
         expected_net: Money::from_units(held.entry.expected_net_units),
         entry_gate: order.budgets.entry_gate,
         card: order.card,
+        tick_units: order.quoting.tick_size_units,
+        opened_at_ms: held.opened_at_ms,
         rewinding: false,
         awaiting_retry: false,
         retries: 0,

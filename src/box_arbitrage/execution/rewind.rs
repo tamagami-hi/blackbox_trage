@@ -40,6 +40,9 @@ pub(crate) enum RewindReason {
     RetriesSpent {
         allowed: u32,
     },
+    RequotesSpent {
+        requotes: u32,
+    },
     Unfilled,
 }
 
@@ -94,6 +97,10 @@ impl RewindReason {
             Self::RetriesSpent { allowed } => format!(
                 "retries spent: all {allowed} retries retry_attempts allows are placed, and a \
                  leg still could not fill"
+            ),
+            Self::RequotesSpent { requotes } => format!(
+                "re-quotes spent: every retry was placed at each of {requotes} fresh Dhan \
+                 quotes requote_attempts allows, and a leg still could not fill"
             ),
             Self::Unfilled => UNFILLED.to_owned(),
         }

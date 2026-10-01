@@ -89,7 +89,7 @@ async fn a_partial_fill_aborts_with_residual_and_keeps_the_margin() {
         outcome, None,
         "a short box is left to the retry rule rather than decided here"
     );
-    let outcome = finish_entry(&mut journal, &mut book, &intent, &placed)
+    let outcome = finish_entry(&mut journal, &mut book, &intent, &placed, false)
         .await
         .expect("the abort journals");
     assert_eq!(outcome, EntryOutcome::Aborted { residual: true });
@@ -114,7 +114,7 @@ async fn a_book_that_fills_nothing_aborts_flat_and_releases_the_margin() {
         outcome, None,
         "a short box is left to the retry rule rather than decided here"
     );
-    let outcome = finish_entry(&mut journal, &mut book, &intent, &placed)
+    let outcome = finish_entry(&mut journal, &mut book, &intent, &placed, false)
         .await
         .expect("the abort journals");
     assert_eq!(outcome, EntryOutcome::Aborted { residual: false });

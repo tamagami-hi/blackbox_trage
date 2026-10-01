@@ -76,18 +76,21 @@ async fn opened_live() -> (Bench, Arc<ScriptedVenue>) {
     (bench, venue)
 }
 
-#[tokio::test]
-async fn a_live_exit_whose_buy_back_does_not_fill_sells_nothing_and_leaves_a_residual() {
-    let (mut bench, venue) = opened_live().await;
+async fn exit_with_one_buy_back_cancelled(bench: &mut Bench, venue: &ScriptedVenue) -> VenueLeg {
     let held = bench.exposure.borrow_and_update().positions[0].clone();
     bench
         .executioner
         .accept(closing_order(&held.intent, &held.position))
         .await;
     let buy_backs: Vec<VenueLeg> = venue.placed().into_iter().skip(BOX_LEGS).collect();
-    assert_eq!(buy_backs.len(), 2);
+    assert_eq!(
+        buy_backs.len(),
+        2,
+        "both buy-backs go together, one at each strike"
+    );
+    assert!(buy_backs.iter().all(|leg| leg.side == Side::Buy));
 
-    trade_all(&mut bench, &buy_backs[..1]).await;
+    trade_all(bench, &buy_backs[..1]).await;
     bench
         .executioner
         .accept(Command::BrokerUpdate(Box::new(broker_says(
@@ -97,12 +100,23 @@ async fn a_live_exit_whose_buy_back_does_not_fill_sells_nothing_and_leaves_a_res
             None,
         ))))
         .await;
-
+    let freed: Vec<VenueLeg> = venue.placed().into_iter().skip(BOX_LEGS + 2).collect();
     assert_eq!(
-        venue.placed().len(),
-        BOX_LEGS + 2,
-        "no long leg is sold while a short leg is still open"
+        freed.len(),
+        1,
+        "the long whose own short was bought back is sold; the other long still covers its short"
     );
+    assert_eq!(freed[0].side, Side::Sell);
+    freed[0].clone()
+}
+
+#[tokio::test]
+async fn a_live_exit_whose_buy_back_does_not_fill_still_sells_the_other_types_long() {
+    let (mut bench, venue) = opened_live().await;
+    let freed = exit_with_one_buy_back_cancelled(&mut bench, &venue).await;
+    trade_all(&mut bench, std::slice::from_ref(&freed)).await;
+
+    assert_eq!(venue.placed().len(), BOX_LEGS + 3, "nothing else may go");
     let residual = bench.exposure.borrow_and_update().residual[0].clone();
     assert_eq!(
         residual
@@ -110,8 +124,8 @@ async fn a_live_exit_whose_buy_back_does_not_fill_sells_nothing_and_leaves_a_res
             .iter()
             .filter(|units| **units > 0)
             .count(),
-        3,
-        "the short left open and both longs remain, a bounded position, to be completed"
+        2,
+        "the short left open and the long that covers it remain: a vertical, unwound next"
     );
     drop(bench.scratch);
 }
@@ -119,22 +133,8 @@ async fn a_live_exit_whose_buy_back_does_not_fill_sells_nothing_and_leaves_a_res
 #[tokio::test]
 async fn a_live_unwind_buys_a_short_back_before_it_sells_a_long() {
     let (mut bench, venue) = opened_live().await;
-    let held = bench.exposure.borrow_and_update().positions[0].clone();
-    bench
-        .executioner
-        .accept(closing_order(&held.intent, &held.position))
-        .await;
-    let buy_backs: Vec<VenueLeg> = venue.placed().into_iter().skip(BOX_LEGS).collect();
-    trade_all(&mut bench, &buy_backs[..1]).await;
-    bench
-        .executioner
-        .accept(Command::BrokerUpdate(Box::new(broker_says(
-            &buy_backs[1],
-            Status::Cancelled,
-            0,
-            None,
-        ))))
-        .await;
+    let freed = exit_with_one_buy_back_cancelled(&mut bench, &venue).await;
+    trade_all(&mut bench, std::slice::from_ref(&freed)).await;
     let residual = bench.exposure.borrow_and_update().residual[0].clone();
     let before = venue.placed().len();
 
@@ -145,7 +145,7 @@ async fn a_live_unwind_buys_a_short_back_before_it_sells_a_long() {
     assert_eq!(first[0].side, Side::Buy);
     trade_all(&mut bench, &first).await;
     let then: Vec<VenueLeg> = venue.placed().into_iter().skip(before + 1).collect();
-    assert_eq!(then.len(), 2);
+    assert_eq!(then.len(), 1, "then the long it no longer has to cover");
     assert!(then.iter().all(|leg| leg.side == Side::Sell));
     drop(bench.scratch);
 }

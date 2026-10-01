@@ -1,20 +1,24 @@
 use super::*;
 use crate::box_arbitrage::execution::boxes::BoxState;
-use crate::box_arbitrage::execution::orders::{EntryOrder, RetryCheck, RetryLeg, RetryOrder};
-use crate::box_arbitrage::execution::records::BoxPhase;
+use crate::box_arbitrage::execution::orders::{
+    EntryOrder, RetryBasis, RetryCheck, RetryLeg, RetryOrder,
+};
+use crate::box_arbitrage::execution::records::{BoxPhase, correlation};
+use crate::box_arbitrage::execution::rewind::RewindReason;
 use crate::box_arbitrage::execution::support::{ScriptedVenue, broker_says};
-use crate::box_arbitrage::execution::venue::{Placed, Venue};
-use crate::common::money::Price;
+use crate::box_arbitrage::execution::venue::{Placed, Venue, VenueLeg};
+use crate::common::money::{PRICE_UNITS_PER_RUPEE, Price};
+use crate::dhan::feed_packets::Depth;
 use crate::dhan::orders::reply::Status;
 
 const SHORT_LEG: usize = 1;
+const RUPEE: i64 = PRICE_UNITS_PER_RUPEE as i64;
+const FIRST_BOX: &str = "2026-09-23-000001";
 
-fn retrying(
-    attempts: u32,
-    depth_of: impl Fn(usize) -> crate::dhan::feed_packets::Depth,
-) -> EntryOrder {
+fn retrying(attempts: u32, requotes: Option<u32>, depth_of: impl Fn(usize) -> Depth) -> EntryOrder {
     let mut placed = order(&entry_book()).expect("the fixture prices");
     placed.execution.retry_attempts = Some(attempts);
+    placed.execution.requote_attempts = requotes;
     placed.proposal.legs = std::array::from_fn(|at| {
         let mut leg = placed.proposal.legs[at];
         leg.depth = depth_of(at);
@@ -25,17 +29,30 @@ fn retrying(
 
 pub(super) fn thin_order(attempts: u32) -> EntryOrder {
     let thin = thin_book();
-    retrying(attempts, |at| thin[at].depth)
+    retrying(attempts, Some(1), |at| thin[at].depth)
 }
 
-pub(super) fn retry_of(
+pub(super) fn thin_without_requote(attempts: u32) -> EntryOrder {
+    let thin = thin_book();
+    retrying(attempts, None, |at| thin[at].depth)
+}
+
+fn bids_lower(depth: Depth, rupees: i64) -> Depth {
+    depth.map(|mut level| {
+        level.bid.price_units = level.bid.price_units.map(|units| units - rupees * RUPEE);
+        level
+    })
+}
+
+fn requote_of(
     intent: &Arc<str>,
     attempt: u32,
-    depth: crate::dhan::feed_packets::Depth,
+    (depth, limit_rupees): (Depth, i64),
+    basis: RetryBasis,
 ) -> Command {
     let mut legs = [None; BOX_LEGS];
     legs[SHORT_LEG] = Some(RetryLeg {
-        limit: Price::from_units(99 * 100_000).expect("a price"),
+        limit: Price::from_units(limit_rupees * RUPEE).expect("a price"),
         tick_units: 5_000,
         depth,
     });
@@ -44,7 +61,17 @@ pub(super) fn retry_of(
         attempt,
         legs,
         check: unchecked(intent),
+        basis,
     }))
+}
+
+pub(super) fn retry_of(intent: &Arc<str>, attempt: u32, depth: Depth) -> Command {
+    requote_of(
+        intent,
+        attempt,
+        (depth, 99),
+        RetryBasis::GateHolds { net: Money::ZERO },
+    )
 }
 
 fn unchecked(intent: &Arc<str>) -> RetryCheck {
@@ -60,12 +87,15 @@ fn unchecked(intent: &Arc<str>) -> RetryCheck {
             expected_net: Money::ZERO,
             entry_gate: Money::ZERO,
             card: crate::common::fees::DHAN_NSE_OPTIONS,
+            tick_units: 5_000,
+            opened_at_ms: 0,
             rewinding: false,
             awaiting_retry: true,
             retries: 0,
             retry_paused_until_ms: None,
         },
         retry_percent: 0,
+        floor_percent: 0,
     }
 }
 
@@ -79,59 +109,100 @@ pub(super) fn waiting(bench: &mut Bench) -> crate::box_arbitrage::execution::sha
         .expect("the short box is published")
 }
 
+pub(super) fn next_attempt(bench: &mut Bench) -> u32 {
+    waiting(bench).retries + 1
+}
+
+fn aborted_because(bench: &Bench, intent: &str) -> Option<String> {
+    bench
+        .executioner
+        .book
+        .get(intent)
+        .and_then(|held| held.detail.clone())
+}
+
 #[tokio::test]
-async fn a_paper_leg_the_book_could_not_fill_waits_for_the_retry_rule_and_fills_on_the_retry() {
+async fn a_leg_that_could_not_fill_is_placed_again_at_once_up_to_its_retries_then_rewound() {
+    let mut bench = bench().await;
+    bench
+        .executioner
+        .accept(Command::Enter(Box::new(thin_without_requote(2))))
+        .await;
+
+    let stats = bench.executioner.report().stats;
+    assert_eq!(
+        stats.retries, 2,
+        "the executioner places the short leg again itself, with no watcher pass and no quote"
+    );
+    assert_eq!(stats.entries_aborted, 1);
+    let held = bench
+        .executioner
+        .book
+        .get(FIRST_BOX)
+        .expect("the box is on the book");
+    assert_eq!(held.legs[SHORT_LEG].retries, 2);
+    assert_eq!(held.legs[SHORT_LEG].filled_units, 30);
+    assert_eq!(
+        held.legs[SHORT_LEG].correlation.as_deref(),
+        Some(format!("{FIRST_BOX}-e{SHORT_LEG}r2").as_str())
+    );
+    assert_eq!(
+        aborted_because(&bench, FIRST_BOX),
+        Some(RewindReason::RetriesSpent { allowed: 2 }.detail())
+    );
+    assert!(bench.exposure.borrow_and_update().unconfirmed.is_empty());
+}
+
+#[tokio::test]
+async fn a_box_whose_retries_are_spent_waits_for_a_re_quote_and_completes_at_it() {
     let mut bench = bench().await;
     bench
         .executioner
         .accept(Command::Enter(Box::new(thin_order(1))))
         .await;
 
-    let stats = bench.executioner.report().stats;
-    assert_eq!(
-        stats.entries_aborted, 0,
-        "a retryable short leg is not an abort yet"
-    );
-    assert_eq!(stats.entries_established, 0);
     let box_waiting = waiting(&mut bench);
-    assert!(box_waiting.awaiting_retry);
-    assert_eq!(box_waiting.retries, 0);
+    assert!(
+        box_waiting.awaiting_retry,
+        "its one retry is spent, so it waits for a fresh Dhan quote"
+    );
+    assert_eq!(box_waiting.retries, 1);
     assert_eq!(box_waiting.filled_units[SHORT_LEG], 30);
+    assert_eq!(bench.executioner.report().stats.entries_aborted, 0);
 
     bench
         .executioner
         .accept(retry_of(
             &box_waiting.intent,
-            1,
+            2,
             entry_book()[SHORT_LEG].depth,
         ))
         .await;
 
     let stats = bench.executioner.report().stats;
-    assert_eq!(stats.retries, 1);
+    assert_eq!(stats.requotes, 1);
+    assert_eq!(stats.retries, 2);
     assert_eq!(stats.entries_established, 1);
-    let held = bench
+    let leg = &bench
         .executioner
         .book
         .get(&box_waiting.intent)
-        .expect("the box is on the book");
-    let leg = &held.legs[SHORT_LEG];
+        .expect("the box is on the book")
+        .legs[SHORT_LEG];
     assert_eq!(leg.filled_units, 100);
-    assert_eq!(leg.retries, 1);
     assert_eq!(
         leg.correlation.as_deref(),
-        Some(format!("{}-e{SHORT_LEG}r1", box_waiting.intent).as_str()),
-        "the retry is a new order with its own correlation id"
+        Some(format!("{}-e{SHORT_LEG}r2", box_waiting.intent).as_str())
     );
     assert_eq!(
         leg.turnover,
-        Money::from_rupees(30 * 100 + 30 * 100 + 40 * 99),
-        "the first 30 at the touch were already taken, so the retry walks past them"
+        Money::from_rupees(30 * 100 + 60 * 100 + 10 * 99),
+        "a fresh quote is today's book, so it is walked from its touch"
     );
 }
 
 #[tokio::test]
-async fn a_box_whose_retries_are_spent_is_rewound() {
+async fn a_re_quote_cycle_has_its_own_try_and_retries_and_the_box_rewinds_once_they_are_spent() {
     let mut bench = bench().await;
     bench
         .executioner
@@ -141,18 +212,18 @@ async fn a_box_whose_retries_are_spent_is_rewound() {
 
     bench
         .executioner
-        .accept(retry_of(&intent, 1, thin_book()[SHORT_LEG].depth))
+        .accept(retry_of(&intent, 2, thin_book()[SHORT_LEG].depth))
         .await;
 
     let stats = bench.executioner.report().stats;
-    assert_eq!(stats.retries, 1);
     assert_eq!(
-        stats.entries_aborted, 1,
-        "one attempt was allowed and it came up short"
+        stats.retries, 3,
+        "one retry at the entry's quote, then the re-quote's own try and one more retry"
     );
+    assert_eq!(stats.entries_aborted, 1);
     assert_eq!(
-        bench.executioner.book.get(&intent).map(|held| held.state),
-        Some(BoxState::NeedsIntervention)
+        aborted_because(&bench, &intent),
+        Some(RewindReason::RequotesSpent { requotes: 1 }.detail())
     );
 }
 
@@ -161,35 +232,52 @@ async fn no_retry_is_attempted_when_the_profile_allows_none() {
     let mut bench = bench().await;
     bench
         .executioner
-        .accept(Command::Enter(Box::new(thin_order(0))))
+        .accept(Command::Enter(Box::new(thin_without_requote(0))))
         .await;
     assert_eq!(bench.executioner.report().stats.entries_aborted, 1);
     assert!(bench.exposure.borrow_and_update().unconfirmed.is_empty());
 }
 
 #[tokio::test]
-async fn a_retry_for_an_attempt_already_past_is_ignored() {
+async fn with_no_retries_a_box_asks_for_its_re_quote_at_once() {
+    let mut bench = bench().await;
+    bench
+        .executioner
+        .accept(Command::Enter(Box::new(thin_order(0))))
+        .await;
+
+    let box_waiting = waiting(&mut bench);
+    assert!(box_waiting.awaiting_retry);
+    assert_eq!(box_waiting.retries, 0);
+    assert_eq!(bench.executioner.report().stats.retries, 0);
+}
+
+#[tokio::test]
+async fn a_re_quote_for_an_attempt_already_past_is_ignored() {
     let mut bench = bench().await;
     bench
         .executioner
         .accept(Command::Enter(Box::new(thin_order(2))))
         .await;
     let intent = waiting(&mut bench).intent;
+    let stale = next_attempt(&mut bench) + 1;
     let before = bench.executioner.journal.written();
+    let retried = bench.executioner.report().stats.retries;
 
     bench
         .executioner
-        .accept(retry_of(&intent, 2, entry_book()[SHORT_LEG].depth))
+        .accept(retry_of(&intent, stale, entry_book()[SHORT_LEG].depth))
         .await;
 
     assert_eq!(bench.executioner.journal.written(), before);
     let stats = bench.executioner.report().stats;
     assert_eq!(stats.retries_stale, 1);
-    assert_eq!(stats.retries, 0);
+    assert_eq!(stats.retries, retried);
+    assert_eq!(stats.requotes, 0);
 }
 
 #[tokio::test]
-async fn a_rewind_instead_of_a_retry_aborts_the_box() {
+async fn a_rewind_instead_of_a_re_quote_aborts_the_box() {
     let mut bench = bench().await;
     bench
         .executioner
@@ -199,16 +287,68 @@ async fn a_rewind_instead_of_a_retry_aborts_the_box() {
 
     bench
         .executioner
-        .accept(Command::Rewind(
-            Arc::clone(&intent),
-            crate::box_arbitrage::execution::rewind::RewindReason::Unfilled,
-        ))
+        .accept(Command::Rewind(Arc::clone(&intent), RewindReason::Unfilled))
         .await;
 
     let stats = bench.executioner.report().stats;
     assert_eq!(stats.entries_aborted, 1);
-    assert_eq!(stats.retries, 0);
+    assert_eq!(stats.requotes, 0);
     assert!(bench.exposure.borrow_and_update().unconfirmed.is_empty());
+}
+
+async fn finished_at_a_lower_quote(basis: RetryBasis) -> (Bench, Arc<str>) {
+    let mut bench = bench().await;
+    let mut placed = thin_order(0);
+    placed.budgets.entry_gate = placed.proposal.expected_net;
+    bench
+        .executioner
+        .accept(Command::Enter(Box::new(placed)))
+        .await;
+    let intent = waiting(&mut bench).intent;
+    let lower = bids_lower(entry_book()[SHORT_LEG].depth, 10);
+
+    bench
+        .executioner
+        .accept(requote_of(&intent, 1, (lower, 89), basis))
+        .await;
+    (bench, intent)
+}
+
+#[tokio::test]
+async fn a_finishing_cycle_establishes_its_box_below_the_gate() {
+    let (mut bench, intent) = finished_at_a_lower_quote(RetryBasis::Finishing {
+        net: Money::from_rupees(1),
+        unwinding: Money::ZERO,
+    })
+    .await;
+
+    let stats = bench.executioner.report().stats;
+    assert_eq!(stats.requotes_finishing, 1);
+    assert_eq!(
+        stats.entries_established, 1,
+        "finishing was chosen over unwinding, so the box is kept though its fills miss the gate"
+    );
+    assert_eq!(
+        bench.executioner.book.get(&intent).map(|held| held.state),
+        Some(BoxState::Open)
+    );
+}
+
+#[tokio::test]
+async fn a_box_whose_fills_miss_the_gate_outside_a_finishing_cycle_is_still_missed() {
+    let (mut bench, intent) =
+        finished_at_a_lower_quote(RetryBasis::GateHolds { net: Money::ZERO }).await;
+
+    let stats = bench.executioner.report().stats;
+    assert_eq!(stats.entries_established, 0);
+    assert_eq!(
+        stats.entries_missed, 1,
+        "EVAL-10 still governs every other cycle"
+    );
+    assert_eq!(
+        bench.executioner.book.get(&intent).map(|held| held.state),
+        Some(BoxState::NeedsIntervention)
+    );
 }
 
 async fn live(attempts: u32) -> (Bench, Arc<ScriptedVenue>, EntryOrder) {
@@ -224,33 +364,41 @@ async fn live(attempts: u32) -> (Bench, Arc<ScriptedVenue>, EntryOrder) {
     (
         bench,
         venue,
-        retrying(attempts, |at| entry_book()[at].depth),
+        retrying(attempts, None, |at| entry_book()[at].depth),
     )
 }
 
-fn second_in_line() -> (usize, String) {
-    let order = crate::box_arbitrage::execution::plan::dispatch_order(
-        &crate::box_arbitrage::execution::support::long_legs(),
-        true,
-    );
-    let leg = order[1];
-    (
-        leg,
-        crate::box_arbitrage::execution::records::correlation(
-            "2026-09-23-000001",
-            BoxPhase::Entry,
-            0,
+const UPPER_PUT: usize = 2;
+
+fn tag_of(leg: usize, attempt: u32) -> String {
+    correlation(FIRST_BOX, BoxPhase::Entry, attempt, leg)
+}
+
+async fn traded(bench: &mut Bench, leg: &VenueLeg) {
+    bench
+        .executioner
+        .accept(Command::BrokerUpdate(Box::new(broker_says(
             leg,
-        ),
-    )
+            Status::Traded,
+            leg.quantity_units,
+            Some(leg.limit_units),
+        ))))
+        .await;
+}
+
+fn placed_as(venue: &ScriptedVenue, tag: &str) -> VenueLeg {
+    venue
+        .placed()
+        .into_iter()
+        .find(|leg| leg.correlation == tag)
+        .unwrap_or_else(|| panic!("{tag} was placed"))
 }
 
 #[tokio::test]
-async fn a_rate_limited_leg_keeps_what_was_placed_and_is_placed_again_on_the_retry() {
+async fn a_rate_limited_buy_is_placed_again_at_once_at_the_entry_quotes_limit() {
     let (mut bench, venue, placed) = live(1).await;
-    let (refused_leg, refused) = second_in_line();
     venue.script(
-        &refused,
+        &tag_of(UPPER_PUT, 0),
         Placed::Rejected {
             broker_ref: None,
             code: Some("DH-904".to_owned()),
@@ -262,114 +410,55 @@ async fn a_rate_limited_leg_keeps_what_was_placed_and_is_placed_again_on_the_ret
         .executioner
         .accept(Command::Enter(Box::new(placed)))
         .await;
-    assert_eq!(
-        venue.placed().len(),
-        2,
-        "both buys go out before any reply comes back; the sells wait for them (ENT-2)"
-    );
+    assert_eq!(venue.placed().len(), 2, "both buys go together");
     assert!(
         venue.cancelled.lock().expect("unpoisoned").is_empty(),
         "a rate limit is retryable, so the legs already placed are not withdrawn"
     );
-    for leg in venue
-        .placed()
-        .into_iter()
-        .filter(|leg| leg.correlation != refused)
-    {
-        bench
-            .executioner
-            .accept(Command::BrokerUpdate(Box::new(broker_says(
-                &leg,
-                Status::Traded,
-                leg.quantity_units,
-                Some(leg.limit_units),
-            ))))
-            .await;
-    }
 
-    let box_waiting = waiting(&mut bench);
-    assert!(box_waiting.awaiting_retry);
-    let mut legs = [None; BOX_LEGS];
-    for (at, slot) in legs.iter_mut().enumerate() {
-        if box_waiting.filled_units[at] < box_waiting.quantity_units {
-            *slot = Some(RetryLeg {
-                limit: Price::from_units(
-                    entry_book()[at].depth[1]
-                        .ask
-                        .price_units
-                        .expect("a price")
-                        .max(entry_book()[at].depth[1].bid.price_units.expect("a price")),
-                )
-                .expect("a price"),
-                tick_units: 5_000,
-                depth: entry_book()[at].depth,
-            });
-        }
-    }
-    bench
+    let lower_call = placed_as(&venue, &tag_of(0, 0));
+    traded(&mut bench, &lower_call).await;
+    let cover = placed_as(&venue, &tag_of(SHORT_LEG, 0));
+    assert_eq!(
+        cover.side,
+        crate::common::depth::Side::Sell,
+        "the K1 call filled, so the K2 call sale that covers it goes while the K2 put waits"
+    );
+    assert_eq!(venue.placed().len(), 3);
+
+    traded(&mut bench, &cover).await;
+    let again = placed_as(&venue, &tag_of(UPPER_PUT, 1));
+    let entered = bench
         .executioner
-        .accept(Command::Retry(Box::new(RetryOrder {
-            intent: Arc::clone(&box_waiting.intent),
-            attempt: 1,
-            legs,
-            check: unchecked(&box_waiting.intent),
-        })))
-        .await;
+        .book
+        .get(FIRST_BOX)
+        .expect("the box is on the book")
+        .legs[UPPER_PUT]
+        .intent;
+    assert_eq!(
+        again.limit_units, entered.limit_units,
+        "the retry goes at the entry quote's limit, with no watcher pass and no new quote"
+    );
+    assert_eq!(
+        venue.placed().len(),
+        4,
+        "the K1 put sale still waits for the K2 put"
+    );
 
-    let retried: Vec<_> = venue.placed().into_iter().skip(2).collect();
-    assert_eq!(
-        retried.len(),
-        1,
-        "only the buy still unfilled is placed; no sell goes before it fills"
-    );
-    assert!(
-        retried
-            .iter()
-            .any(|leg| leg.correlation.ends_with(&format!("-e{refused_leg}r1")))
-    );
-    for leg in &retried {
-        bench
-            .executioner
-            .accept(Command::BrokerUpdate(Box::new(broker_says(
-                leg,
-                Status::Traded,
-                leg.quantity_units,
-                Some(leg.limit_units),
-            ))))
-            .await;
-    }
-    let sells: Vec<_> = venue.placed().into_iter().skip(3).collect();
-    assert_eq!(
-        sells.len(),
-        2,
-        "with both buys filled, both sells go in the same round"
-    );
-    assert!(
-        sells
-            .iter()
-            .all(|leg| leg.side == crate::common::depth::Side::Sell
-                && leg.correlation.ends_with("r1"))
-    );
-    for leg in &sells {
-        bench
-            .executioner
-            .accept(Command::BrokerUpdate(Box::new(broker_says(
-                leg,
-                Status::Traded,
-                leg.quantity_units,
-                Some(leg.limit_units),
-            ))))
-            .await;
-    }
+    traded(&mut bench, &again).await;
+    let last = placed_as(&venue, &tag_of(3, 1));
+    traded(&mut bench, &last).await;
+
     let stats = bench.executioner.report().stats;
     assert_eq!(stats.retries, 1);
+    assert_eq!(stats.requotes, 0);
     assert_eq!(stats.entries_established, 1);
 }
 
 #[tokio::test]
 async fn a_placement_that_failed_on_the_network_is_never_retried_blind() {
     let (mut bench, venue, placed) = live(3).await;
-    let (_, lost) = second_in_line();
+    let lost = tag_of(UPPER_PUT, 0);
     venue.script(
         &lost,
         Placed::Unknown("the call did not complete".to_owned()),
@@ -383,8 +472,7 @@ async fn a_placement_that_failed_on_the_network_is_never_retried_blind() {
     let held = bench
         .executioner
         .book
-        .iter()
-        .next()
+        .get(FIRST_BOX)
         .expect("the box is on the book")
         .clone();
     let unknown = held
@@ -407,7 +495,7 @@ async fn a_placement_that_failed_on_the_network_is_never_retried_blind() {
 #[tokio::test]
 async fn a_network_code_on_placement_is_read_first_rather_than_taken_as_a_rejection() {
     let (mut bench, venue, placed) = live(3).await;
-    let (_, lost) = second_in_line();
+    let lost = tag_of(UPPER_PUT, 0);
     venue.script(
         &lost,
         Placed::Rejected {
@@ -425,8 +513,7 @@ async fn a_network_code_on_placement_is_read_first_rather_than_taken_as_a_reject
     let held = bench
         .executioner
         .book
-        .iter()
-        .next()
+        .get(FIRST_BOX)
         .expect("the box is on the book")
         .clone();
     let leg = held

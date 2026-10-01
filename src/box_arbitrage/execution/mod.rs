@@ -16,6 +16,7 @@ pub(crate) mod recovery;
 pub(crate) mod report;
 pub(crate) mod retry;
 pub(crate) mod rewind;
+pub(crate) mod rounds;
 pub(crate) mod share;
 pub(crate) mod stats;
 pub(crate) mod synthetic;

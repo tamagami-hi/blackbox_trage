@@ -51,6 +51,8 @@ pub(crate) struct ExecutionStats {
     pub(crate) retries_stale: u64,
     pub(crate) retries_wound_down: u64,
     pub(crate) retries_paused: u64,
+    pub(crate) requotes: u64,
+    pub(crate) requotes_finishing: u64,
     pub(crate) realised: Ledger,
     pub(crate) committed: Option<Money>,
 }

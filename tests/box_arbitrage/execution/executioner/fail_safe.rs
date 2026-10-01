@@ -75,6 +75,7 @@ async fn a_paper_partial_entry_whose_filled_legs_fall_past_its_expected_net_is_r
         .await;
     let held = waiting(&mut bench);
     assert!(held.awaiting_retry);
+    let retried = bench.executioner.report().stats.retries;
 
     let at_entry = judged(&held, &feed_where_leg_bids(0, 349));
     assert!(
@@ -94,7 +95,10 @@ async fn a_paper_partial_entry_whose_filled_legs_fall_past_its_expected_net_is_r
     assert_eq!(stats.rewinds, 1);
     assert_eq!(stats.rewinds_fail_safe, 1);
     assert_eq!(stats.entries_aborted, 1);
-    assert_eq!(stats.retries, 0, "the missing leg is never placed again");
+    assert_eq!(
+        stats.retries, retried,
+        "the missing leg is never placed again"
+    );
     let rewound = bench
         .executioner
         .book

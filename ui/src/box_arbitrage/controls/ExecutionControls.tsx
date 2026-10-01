@@ -9,6 +9,7 @@ const MAX_SHARE_PERCENT = 100;
 const MIN_ORDER_STREAM_TAIL_MS = 1_000;
 const MAX_ORDER_STREAM_TAIL_MS = 900_000;
 const MAX_RETRY_ATTEMPTS = 10;
+const MAX_REQUOTE_ATTEMPTS = 10;
 const MAX_AGGRESSIVE_LIMIT_TICKS = 100;
 const OPEN_MINUTE = 9 * 60 + 15;
 const CLOSE_MINUTE = 15 * 60 + 30;
@@ -94,7 +95,7 @@ export const OrderControls = memo(function OrderControls() {
               />
               <NumberField
                 label="retry share"
-                hint="During an entry, a leg that ends with part of its quantity unfilled (expired, cancelled by the broker, or refused for a rate limit) is placed again for what is left, at a fresh limit walked on the current book, as a new order with its own id. It is retried only while the box, priced on its confirmed fills and that fresh walk, still holds this share of the expected net it was entered on: 90% retries a ₹1,000 box while it would still earn ₹900. It must sit above the confirmation poll. Any other refusal rewinds the box at once, and a leg whose fate is unknown is read from the broker, never placed blind."
+                hint="The share of the expected net a box must still earn at a fresh Dhan quote, with the entry gate, to be tried again there once its retries are spent: 90% re-tries a ₹1,000 box while it would still earn ₹900 at that quote. It must sit above the confirmation poll. A refusal rewinds the box at once, and a leg whose fate is unknown is read from the broker, never placed blind."
                 unit="%"
                 value={execution.retry_percent ?? 0}
                 min={1}
@@ -103,11 +104,19 @@ export const OrderControls = memo(function OrderControls() {
               />
               <NumberField
                 label="retry attempts"
-                hint="How many times each leg that could not fill may be placed again before the box is rewound. 0 rewinds on the first short leg. Paper uses the same rule, retrying against the current book."
+                hint="How many times each leg that could not fill (expired, cancelled by the broker, refused for a rate limit) is placed again at the prices of the quote the box was entered on, by the executioner at once, with no new quote. A sale still waits for the leg that covers it, and two legs of one strike never work together. Paper uses the same rule."
                 value={execution.retry_attempts ?? 0}
                 min={0}
                 max={MAX_RETRY_ATTEMPTS}
                 onChange={(retry_attempts) => set({ retry_attempts })}
+              />
+              <NumberField
+                label="re-quotes"
+                hint="Once a box's retries are spent, how many fresh Dhan quotes it may take. At each, the box is tried again at the new prices while it still clears the entry gate and the retry share; with the gate gone, it is finished only if that beats unwinding and keeps the rewind share of its expected net, and is otherwise rewound. Each re-quote starts its own try and retries. 0 rewinds a box once its retries are spent."
+                value={execution.requote_attempts ?? 0}
+                min={0}
+                max={MAX_REQUOTE_ATTEMPTS}
+                onChange={(requote_attempts) => set({ requote_attempts })}
               />
               <NumberField
                 label="order stream tail"

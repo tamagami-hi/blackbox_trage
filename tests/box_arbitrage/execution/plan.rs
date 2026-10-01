@@ -3,9 +3,7 @@ use crate::box_arbitrage::execution::orders::{
     BoxIdentity, EntryOrder, EntryProposal, ExitOrder, MarginHold, Pricing, Quoting,
 };
 use crate::box_arbitrage::execution::records::{BoxPhase, MarginBasis, correlation};
-use crate::box_arbitrage::execution::support::{
-    QUANTITY, SECURITY_IDS, leg_intent, long_legs, settings, units,
-};
+use crate::box_arbitrage::execution::support::{QUANTITY, SECURITY_IDS, settings, units};
 use crate::box_arbitrage::strategy::box_math::{
     BoxRequest, ClosingLeg, Direction, EntryBudgets, ExitReason, Role, evaluate_entry,
 };
@@ -69,24 +67,6 @@ fn order(direction: Direction) -> EntryOrder {
             book_revisions: [0; BOX_LEGS],
         },
     }
-}
-
-#[test]
-fn buy_first_puts_both_buys_ahead_of_both_sells_and_keeps_the_role_order() {
-    let legs = long_legs();
-    assert_eq!(dispatch_order(&legs, true), [0, 2, 1, 3]);
-    assert_eq!(dispatch_order(&legs, false), [0, 1, 2, 3]);
-}
-
-#[test]
-fn buy_first_on_a_short_box_orders_the_mirrored_sides() {
-    let legs = [
-        leg_intent(0, Side::Sell, 349, QUANTITY),
-        leg_intent(1, Side::Buy, 101, QUANTITY),
-        leg_intent(2, Side::Sell, 329, QUANTITY),
-        leg_intent(3, Side::Buy, 105, QUANTITY),
-    ];
-    assert_eq!(dispatch_order(&legs, true), [1, 3, 0, 2]);
 }
 
 #[test]

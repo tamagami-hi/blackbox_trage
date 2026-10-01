@@ -1,4 +1,4 @@
-use super::retrying::{retry_of, thin_order, waiting};
+use super::retrying::{next_attempt, retry_of, thin_order, waiting};
 use super::*;
 use crate::box_arbitrage::execution::orders::RetryPaused;
 use crate::box_arbitrage::execution::rewind::RewindReason;
@@ -21,8 +21,10 @@ async fn a_retry_held_by_a_quote_pause_keeps_the_box_waiting_and_goes_out_after_
         .accept(Command::Enter(Box::new(thin_order(2))))
         .await;
     let intent = waiting(&mut bench).intent;
+    let attempt = next_attempt(&mut bench);
+    let retried = bench.executioner.report().stats.retries;
 
-    bench.executioner.accept(paused(&intent, 1)).await;
+    bench.executioner.accept(paused(&intent, attempt)).await;
 
     let stats = bench.executioner.report().stats;
     assert_eq!(stats.retries_paused, 1);
@@ -40,14 +42,16 @@ async fn a_retry_held_by_a_quote_pause_keeps_the_box_waiting_and_goes_out_after_
 
     bench
         .executioner
-        .accept(retry_of(&intent, 1, entry_book()[1].depth))
+        .accept(retry_of(&intent, attempt, entry_book()[1].depth))
         .await;
 
     let stats = bench.executioner.report().stats;
     assert_eq!(
-        stats.retries, 1,
+        stats.retries,
+        retried + 1,
         "the same round goes out once the pause is over"
     );
+    assert_eq!(stats.requotes, 1);
     assert_eq!(stats.entries_established, 1);
 }
 
@@ -59,8 +63,9 @@ async fn a_pause_for_a_round_that_is_not_awaited_changes_nothing() {
         .accept(Command::Enter(Box::new(thin_order(2))))
         .await;
     let intent = waiting(&mut bench).intent;
+    let stale = next_attempt(&mut bench) + 1;
 
-    bench.executioner.accept(paused(&intent, 2)).await;
+    bench.executioner.accept(paused(&intent, stale)).await;
 
     let stats = bench.executioner.report().stats;
     assert_eq!(stats.retries_stale, 1);
@@ -76,12 +81,13 @@ async fn a_pause_that_meets_a_drain_rewinds_rather_than_waiting() {
         .accept(Command::Enter(Box::new(thin_order(2))))
         .await;
     let intent = waiting(&mut bench).intent;
+    let attempt = next_attempt(&mut bench);
     bench.authority.send_replace(Authority {
         entries_open: false,
         ..running()
     });
 
-    bench.executioner.accept(paused(&intent, 1)).await;
+    bench.executioner.accept(paused(&intent, attempt)).await;
 
     let stats = bench.executioner.report().stats;
     assert_eq!(stats.retries_paused, 0);

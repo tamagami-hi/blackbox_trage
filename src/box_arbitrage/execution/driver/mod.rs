@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use anyhow::{Result, bail};
 
 use super::book::Book;
@@ -11,19 +9,17 @@ use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::common::fees::{LegCharges, RateCard};
 use crate::common::money::{Money, Quantity};
 use crate::dhan::feed_packets::Depth;
-use crate::dhan::orders::request::Kind;
 use crate::dhan::orders::request::check_correlation;
 
+mod advance;
 mod dispatch;
 mod finish;
-mod hedge;
 mod live;
 mod session;
 mod unwind;
 
-use dispatch::{Working, work};
+pub(crate) use advance::{Plan, advance, closing_plan, would_send};
 pub(crate) use finish::{abort_entry, finish_entry, finish_exit};
-pub(crate) use hedge::{stage_two, stage_two_due};
 pub(crate) use session::Session;
 pub(crate) use unwind::{finish_unwind, unwind};
 
@@ -44,100 +40,38 @@ pub(crate) async fn enter(
 ) -> Result<(String, Option<EntryOutcome>)> {
     let identifier = session.next_intent();
     let intent = entry_intent(identifier.clone(), session.mode(), order);
-    let validity = intent.validity;
-    let product = intent.product;
     let legs = intent.legs;
-    let buy_first = intent.buy_first;
-    let order_type = intent.order_type;
-    let leg_gap = Duration::from_millis(intent.leg_gap_ms);
     commit(journal, book, Event::EntryIntent(Box::new(intent))).await?;
 
-    let quotes: [Depth; BOX_LEGS] = std::array::from_fn(|at| order.proposal.legs[at].depth);
-    work(
+    advance(
         journal,
         book,
-        &Working {
-            intent: identifier.clone(),
-            phase: BoxPhase::Entry,
+        session,
+        (&identifier, BoxPhase::Entry),
+        &Plan {
             attempt: 0,
             legs,
-            buy_first,
-            order_type,
-            leg_gap,
-            kind: Kind::Entry,
-            validity,
-            product,
+            quotes: entry_quotes(order),
             taken: [0; BOX_LEGS],
         },
-        &quotes,
-        session,
     )
     .await?;
-    if stage_two_due(book, &identifier, BoxPhase::Entry) {
-        stage_two(
-            journal,
-            book,
-            session,
-            (&identifier, BoxPhase::Entry),
-            &quotes,
-        )
-        .await?;
-    }
 
     let filled = entry_filled(book, &identifier);
     if !filled {
         return Ok((identifier, None));
     }
-    let outcome = finish_entry(journal, book, &identifier, order).await?;
+    let outcome = finish_entry(journal, book, &identifier, order, false).await?;
     Ok((identifier, Some(outcome)))
+}
+
+pub(crate) fn entry_quotes(order: &EntryOrder) -> [Depth; BOX_LEGS] {
+    std::array::from_fn(|at| order.proposal.legs[at].depth)
 }
 
 pub(crate) fn entry_filled(book: &Book, identifier: &str) -> bool {
     book.get(identifier)
         .is_some_and(|held| held.legs.iter().all(super::legs::LegRecord::is_filled))
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct RetryPlan {
-    pub(crate) attempt: u32,
-    pub(crate) legs: [super::records::LegIntent; BOX_LEGS],
-    pub(crate) quotes: [Depth; BOX_LEGS],
-    pub(crate) taken: [u32; BOX_LEGS],
-}
-
-pub(crate) async fn retry(
-    journal: &mut Journal,
-    book: &mut Book,
-    session: &mut Session,
-    identifier: &str,
-    plan: &RetryPlan,
-) -> Result<()> {
-    let (buy_first, leg_gap) = entered_with(book, identifier);
-    let (validity, product) = terms_of(book, identifier)?;
-    let order_type = book
-        .get(identifier)
-        .map(|held| held.entry.order_type)
-        .ok_or_else(|| anyhow::anyhow!("{identifier} is not on the book"))?;
-    work(
-        journal,
-        book,
-        &Working {
-            intent: identifier.to_owned(),
-            phase: BoxPhase::Entry,
-            attempt: plan.attempt,
-            legs: plan.legs,
-            buy_first,
-            order_type,
-            leg_gap,
-            kind: Kind::Entry,
-            validity,
-            product,
-            taken: plan.taken,
-        },
-        &plan.quotes,
-        session,
-    )
-    .await
 }
 
 pub(crate) fn working(book: &Book, identifier: &str, phase: BoxPhase) -> bool {
@@ -162,41 +96,21 @@ pub(crate) async fn exit(
     let attempt = next_attempt(book, &identifier);
     let intent = exit_intent(identifier.clone(), attempt, quantity, order);
     let legs = intent.legs;
-    let order_type = intent.order_type;
-    let (buy_first, leg_gap) = entered_with(book, &identifier);
-    let (validity, product) = terms_of(book, &identifier)?;
     commit(journal, book, Event::ExitIntent(intent)).await?;
 
-    work(
+    advance(
         journal,
         book,
-        &Working {
-            intent: identifier.clone(),
-            phase: BoxPhase::Exit,
+        session,
+        (&identifier, BoxPhase::Exit),
+        &Plan {
             attempt,
             legs,
-            buy_first,
-            order_type,
-            leg_gap,
-            kind: Kind::for_exit(order.reason),
-            validity,
-            product,
+            quotes: order.quotes,
             taken: [0; BOX_LEGS],
         },
-        &order.quotes,
-        session,
     )
     .await?;
-    if stage_two_due(book, &identifier, BoxPhase::Exit) {
-        stage_two(
-            journal,
-            book,
-            session,
-            (&identifier, BoxPhase::Exit),
-            &order.quotes,
-        )
-        .await?;
-    }
 
     if working(book, &identifier, BoxPhase::Exit) {
         return Ok(None);
@@ -216,16 +130,6 @@ pub(super) fn terms_of(
     book.get(identifier)
         .map(|held| (held.entry.validity, held.entry.product))
         .ok_or_else(|| anyhow::anyhow!("{identifier} is not on the book"))
-}
-
-fn entered_with(book: &Book, identifier: &str) -> (bool, Duration) {
-    book.get(identifier)
-        .map_or((false, Duration::ZERO), |held| {
-            (
-                held.entry.buy_first,
-                Duration::from_millis(held.entry.leg_gap_ms),
-            )
-        })
 }
 
 pub(super) fn charges_of(

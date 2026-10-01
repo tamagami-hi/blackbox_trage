@@ -1,5 +1,5 @@
 use super::live::{live_bench, read_of};
-use super::retrying::{retry_of, thin_order, waiting};
+use super::retrying::{next_attempt, retry_of, thin_order, thin_without_requote, waiting};
 use super::*;
 use crate::box_arbitrage::execution::rewind::{PricedOn, RewindReason};
 use crate::box_arbitrage::execution::support::broker_says;
@@ -30,7 +30,7 @@ async fn an_entry_that_allows_no_retry_says_its_retries_are_spent() {
     let mut bench = bench().await;
     bench
         .executioner
-        .accept(Command::Enter(Box::new(thin_order(0))))
+        .accept(Command::Enter(Box::new(thin_without_requote(0))))
         .await;
     let intent = only_box(&bench);
     assert_eq!(bench.executioner.report().stats.entries_aborted, 1);
@@ -45,13 +45,9 @@ async fn an_entry_whose_last_retry_came_up_short_says_its_retries_are_spent() {
     let mut bench = bench().await;
     bench
         .executioner
-        .accept(Command::Enter(Box::new(thin_order(1))))
+        .accept(Command::Enter(Box::new(thin_without_requote(1))))
         .await;
-    let intent = waiting(&mut bench).intent;
-    bench
-        .executioner
-        .accept(retry_of(&intent, 1, thin_book()[1].depth))
-        .await;
+    let intent = only_box(&bench);
     assert_eq!(bench.executioner.report().stats.entries_aborted, 1);
     let detail = journalled_detail(&bench, &intent);
     assert!(
@@ -68,13 +64,14 @@ async fn a_retry_that_arrives_while_draining_says_the_engine_is_winding_down() {
         .accept(Command::Enter(Box::new(thin_order(2))))
         .await;
     let intent = waiting(&mut bench).intent;
+    let attempt = next_attempt(&mut bench);
     bench.authority.send_replace(Authority {
         entries_open: false,
         ..running()
     });
     bench
         .executioner
-        .accept(retry_of(&intent, 1, entry_book()[1].depth))
+        .accept(retry_of(&intent, attempt, entry_book()[1].depth))
         .await;
     assert_eq!(bench.executioner.report().stats.retries_wound_down, 1);
     assert_eq!(

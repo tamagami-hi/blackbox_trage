@@ -2,12 +2,11 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use super::monitor::locate;
-use crate::box_arbitrage::execution::orders::{RetryCheck, RetryLeg, RetryOrder};
+use crate::box_arbitrage::execution::orders::{RetryBasis, RetryCheck, RetryOrder};
 use crate::box_arbitrage::execution::rewind::{PricedOn, RewindReason};
 use crate::box_arbitrage::execution::share::{UnconfirmedBox, at_or_below};
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
-use crate::common::depth::{Side, walk};
-use crate::common::money::{Money, Quantity};
+use crate::common::depth::Side;
 use crate::market_data::snapshot::EvaluationSnapshot;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -72,7 +71,7 @@ impl Unconfirmed {
                     .retried
                     .insert((Arc::clone(&held.intent), held.retries, pause))
                 {
-                    settling.push(retry_or_rewind(snapshot, held, shares.retry_percent));
+                    settling.push(requote(held, shares));
                 }
                 continue;
             }
@@ -117,61 +116,18 @@ impl Unconfirmed {
     }
 }
 
-fn retry_or_rewind(
-    snapshot: &EvaluationSnapshot,
-    held: &UnconfirmedBox,
-    retry_percent: u32,
-) -> Settling {
-    let rewind = |reason| Settling::Rewind(Arc::clone(&held.intent), reason);
-    let unpriced = rewind(RewindReason::Unpriced(PricedOn::Feed));
-    let Some(legs) = locate(snapshot, held.security_ids) else {
-        return unpriced;
-    };
-    let mut fresh: [Option<RetryLeg>; BOX_LEGS] = [None; BOX_LEGS];
-    let mut walked: [Option<Money>; BOX_LEGS] = [None; BOX_LEGS];
-    for (at, contract_at) in legs.into_iter().enumerate() {
-        let Some(rest) = Quantity::from_units(held.remaining_units(at)) else {
-            continue;
-        };
-        let priced = snapshot
-            .contract(contract_at)
-            .filter(|contract| contract.book_live)
-            .and_then(|contract| {
-                let summary = walk(&contract.depth, held.sides[at], rest)?;
-                let tick_units = contract.terms.tick_size_units;
-                Some((
-                    RetryLeg {
-                        limit: summary.limit_price(tick_units)?,
-                        tick_units,
-                        depth: contract.depth,
-                    },
-                    summary.turnover,
-                ))
-            });
-        let Some((leg, turnover)) = priced else {
-            return unpriced;
-        };
-        fresh[at] = Some(leg);
-        walked[at] = Some(turnover);
-    }
-    let Some(net) = held.retry_net(walked) else {
-        return unpriced;
-    };
-    match held.clears_retry_floor(net, retry_percent) {
-        Some(true) => Settling::Retry(Box::new(RetryOrder {
-            intent: Arc::clone(&held.intent),
-            attempt: held.retries + 1,
-            legs: fresh,
-            check: RetryCheck {
-                held: held.clone(),
-                retry_percent,
-            },
-        })),
-        Some(false) | None => rewind(RewindReason::Disappeared {
-            net,
-            on: PricedOn::Feed,
-        }),
-    }
+fn requote(held: &UnconfirmedBox, shares: Shares) -> Settling {
+    Settling::Retry(Box::new(RetryOrder {
+        intent: Arc::clone(&held.intent),
+        attempt: held.retries + 1,
+        legs: [None; BOX_LEGS],
+        check: RetryCheck {
+            held: held.clone(),
+            retry_percent: shares.retry_percent,
+            floor_percent: shares.rewind_percent,
+        },
+        basis: RetryBasis::Asked,
+    }))
 }
 
 fn touches(

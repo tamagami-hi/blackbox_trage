@@ -891,6 +891,61 @@ per category between the two accounts is solid, since it doubles the polling cap
   only a denial withdraws; the first three and the denial guards fail with the second bucket
   ignored or the codes unread. 1,212 Rust tests, clippy clean. Not checked against Dhan.
 
+## 6ck. Cover-led rounds for entries, exits and unwinds (ENT-11, ENT-15, EXT-8), 2026-10-02
+
+**The operator:** hedging is not "buys first, then sells": any two legs may go at once, never two
+of one strike, and a sell never before the leg that covers it; when a leg fails, try the other
+legs. Read with the playbook the operator prepared ([cover-led plan](next/cover-led-legging-and-requote-plan.md)).
+
+- **`execution/rounds.rs`** (pure): `LegView` per leg (the phase's side, units held, units still
+  needed, working, sendable, just failed, units the book offers within the limit);
+  `covered(legs, at, phase)`, the cover rule per option type (calls `0`/`1`, puts `2`/`3`); and
+  `round(legs, phase)`: at most one leg per strike (K1 `{0, 3}`, K2 `{1, 2}`), a strike with a
+  working leg taking none; a strike takes a leg that has not just failed first, then a sell, then
+  the harder leg; the picked legs go harder first. `within_limit(depth, side, limit)`.
+- **`driver/advance.rs`** replaces `driver/hedge.rs`: a `Plan` (attempt, legs with limits and
+  quantities, quotes, units already taken from those quotes) is turned into views from the book,
+  and `work()` places a round: paper loops rounds until none is left, live places one and the
+  next comes from the broker update that ends it. A leg is sendable once per attempt (its
+  correlation), so no order is ever sent twice. `stage_two`, `held_back`, `dispatch_order` and
+  the `buy_first`/`leg_gap` plumbing are gone; entry intents still journal `buy_first: true` and a
+  0 ms gap for replay (ENT-10).
+- **Exits and unwinds** run the same rounds on the attempt's own legs; a closing attempt never
+  re-sends a leg, and what it leaves goes to the unwind as before (EXT-0, EXT-4).
+- Checked: the module's ten guards, the live and paper entry, exit and unwind tests rewritten to
+  the rule (a failed buy-back now sells the other type's long; an unwind of a vertical is one
+  buy-back then one sale). Mutations: the cover rule made always true fails 27 tests; the strike
+  rule removed fails 8.
+
+## 6cl. Retries at the cycle's quote, and the re-quote (ENT-12, ENT-13), 2026-10-02
+
+**The operator:** keep the prices of the quote taken before entry until the box completes;
+retry each leg up to `retry_attempts` at them; then quote again and try again only while the
+gate holds; with the gate gone, the playbook's stuck-state rule.
+
+- **`executioner/cycle.rs`**: a `Cycle` per entry holds the limits and depths it trades at (the
+  pre-trade quote's at first), each leg's retries and fills when it began, its re-quote count and
+  whether it is finishing. `settle` is a loop: a progress round (legs never sent), then, with
+  nothing working, `next_step`: a **retry round** at the cycle's prices for legs whose budget in
+  the cycle is left (`retry_attempts`, plus one in a re-quote cycle for its own try), a
+  **re-quote** (`awaiting`, which the watcher turns into a request) while `requote_attempts`
+  allows, or finish (rewind with `RetriesSpent` or `RequotesSpent`). No retry waits for the
+  watcher, and none is priced on the feed.
+- **The watcher** asks for a re-quote with no prices (`RetryBasis::Asked`), carrying
+  `retry_percent` and `rewind_percent` as the floor. **`margin/retry.rs` decides at the quote**:
+  the finishing net clears the gate and `retry_percent` → `GateHolds`; else finishing at least
+  `rewind_percent` of the expected net and at least what unwinding at the quote leaves →
+  `Finishing`; else `FailSafe` (loss past the expected net) or `Disappeared`; a leg the quote
+  cannot price → `Unpriced`. A finishing cycle's box is established below the gate (EVAL-10's
+  exemption); `finish_entry` takes `finishing`.
+- **`execution.requote_attempts`** (0 to 10, unset = 0) on Trade Controls as "re-quotes"; the
+  retry share and attempts hints rewritten. Counters `requotes` and `requotes_finishing` on the
+  execution page. `UnconfirmedBox` carries `tick_units` and `opened_at_ms`.
+- Checked: 1,223 Rust tests and 277 console tests; clippy clean. Mutations: the cycle's price
+  offset fails 5 tests, the re-quote cap 11, the per-leg budget 6, the finishing exemption 1,
+  the gate at the re-quote 4, the finishing floor 1. The fail-safe and the shares still read the
+  feed until §6cm.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

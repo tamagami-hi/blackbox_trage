@@ -267,6 +267,14 @@ pub(crate) struct RetryLeg {
 pub(crate) struct RetryCheck {
     pub(crate) held: super::share::UnconfirmedBox,
     pub(crate) retry_percent: u32,
+    pub(crate) floor_percent: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum RetryBasis {
+    Asked,
+    GateHolds { net: Money },
+    Finishing { net: Money, unwinding: Money },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -275,6 +283,7 @@ pub(crate) struct RetryOrder {
     pub(crate) attempt: u32,
     pub(crate) legs: [Option<RetryLeg>; BOX_LEGS],
     pub(crate) check: RetryCheck,
+    pub(crate) basis: RetryBasis,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

@@ -117,6 +117,8 @@ pub(crate) struct ExecutionView {
     pub(crate) retries_stale: u64,
     pub(crate) retries_wound_down: u64,
     pub(crate) retries_paused: u64,
+    pub(crate) requotes: u64,
+    pub(crate) requotes_finishing: u64,
     pub(crate) open: Vec<HeldBoxView>,
     pub(crate) unresolved: Vec<HeldBoxView>,
     pub(crate) residual: Vec<ResidualBoxView>,

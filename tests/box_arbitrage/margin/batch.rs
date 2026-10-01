@@ -120,6 +120,8 @@ fn retry_waiting() -> RetryOrder {
         expected_net: Money::from_rupees(1_200),
         entry_gate: Money::from_rupees(1_200),
         card: crate::common::fees::DHAN_NSE_OPTIONS,
+        tick_units: 5_000,
+        opened_at_ms: 0,
         rewinding: false,
         awaiting_retry: true,
         retries: 0,
@@ -132,7 +134,9 @@ fn retry_waiting() -> RetryOrder {
         check: RetryCheck {
             held,
             retry_percent: 95,
+            floor_percent: 50,
         },
+        basis: crate::box_arbitrage::execution::orders::RetryBasis::Asked,
     }
 }
 

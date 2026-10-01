@@ -88,6 +88,7 @@ export interface ExecutionSettings {
   order_stream_tail_ms: number | null;
   retry_percent: number | null;
   retry_attempts: number | null;
+  requote_attempts: number | null;
   order_type: OrderType;
   aggressive_limit_ticks: number;
   validity: Validity;

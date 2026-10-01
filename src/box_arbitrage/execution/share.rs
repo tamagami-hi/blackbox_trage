@@ -19,6 +19,8 @@ pub(crate) struct UnconfirmedBox {
     pub(crate) expected_net: Money,
     pub(crate) entry_gate: Money,
     pub(crate) card: RateCard,
+    pub(crate) tick_units: i64,
+    pub(crate) opened_at_ms: i64,
     pub(crate) rewinding: bool,
     pub(crate) awaiting_retry: bool,
     pub(crate) retries: u32,
