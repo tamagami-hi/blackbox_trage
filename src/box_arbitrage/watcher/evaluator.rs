@@ -61,6 +61,10 @@ pub(crate) fn evaluate(
         let Some(underlying) = snapshot.underlyings.get(window.underlying) else {
             continue;
         };
+        if taken.unsettled(&underlying.symbol) {
+            outcome.duplication.underlying_held += 1;
+            continue;
+        }
         let Some(quantity) = Quantity::from_lots(underlying.lot_size, config.lot_multiplier) else {
             continue;
         };

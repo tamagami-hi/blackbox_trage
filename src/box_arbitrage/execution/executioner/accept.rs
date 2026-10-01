@@ -24,6 +24,13 @@ impl Executioner {
             self.stats.entries_refused_duplicate += 1;
             return Ok(());
         }
+        if self
+            .unsettled()
+            .contains(order.proposal.identity.symbol.as_str())
+        {
+            self.stats.entries_refused_unsettled += 1;
+            return Ok(());
+        }
         if self.orders_spent(2 * BOX_LEGS, self.session.mode()) {
             return Ok(());
         }
@@ -172,6 +179,14 @@ impl Executioner {
         )
         .await
         .map(|_| ())
+    }
+
+    pub(super) fn unsettled(&self) -> BTreeSet<Arc<str>> {
+        self.book
+            .iter()
+            .filter(|held| held.state.mid_way() || self.pending.contains_key(held.intent()))
+            .map(|held| Arc::from(held.entry.symbol.as_str()))
+            .collect()
     }
 
     pub(super) fn live_keys(&self) -> BTreeSet<Arc<str>> {

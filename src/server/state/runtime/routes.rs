@@ -8,6 +8,7 @@ fn entry_count(snapshot: &Snapshot) -> u64 {
     let view = &snapshot.execution;
     view.entries_accepted
         + view.entries_refused_duplicate
+        + view.entries_refused_unsettled
         + view.entries_refused_draining
         + view.entries_refused_quote
         + view.entries_unquoted
@@ -24,6 +25,7 @@ fn recovery_count(snapshot: &Snapshot) -> u64 {
         + view.unwinds_accepted
         + view.unwinds_refused_unknown
         + view.retries
+        + view.requotes
         + view.rewinds
         + view.status_reads
 }

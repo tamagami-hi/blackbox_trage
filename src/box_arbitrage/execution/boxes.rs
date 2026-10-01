@@ -40,6 +40,13 @@ impl BoxState {
         )
     }
 
+    pub(crate) const fn mid_way(self) -> bool {
+        matches!(
+            self,
+            Self::Establishing | Self::Closing | Self::Unwinding | Self::NeedsIntervention
+        )
+    }
+
     pub(crate) const fn awaits_unwind(self) -> bool {
         matches!(self, Self::NeedsIntervention)
     }

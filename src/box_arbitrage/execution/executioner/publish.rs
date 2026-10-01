@@ -66,6 +66,7 @@ impl Executioner {
             positions,
             residual,
             live_keys: self.live_keys(),
+            unsettled: self.unsettled(),
             exit_requested: self.exit_requested.clone(),
             held_legs: self.book.held_legs(),
             processed: self.processed,

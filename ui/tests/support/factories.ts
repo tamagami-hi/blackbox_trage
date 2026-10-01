@@ -430,6 +430,7 @@ export function executionView(overrides: Partial<ExecutionView> = {}): Execution
     retries_stale: 0,
     retries_wound_down: 0,
     retries_paused: 0,
+    entries_refused_unsettled: 0,
     requotes: 0,
     requotes_finishing: 0,
     open: [],

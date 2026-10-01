@@ -11,6 +11,7 @@ use crate::control::profiles::Duplication;
 #[derive(Debug, Default)]
 pub(crate) struct Taken<'held> {
     pairs: BTreeSet<Pair<'held>>,
+    unsettled: BTreeSet<&'held str>,
 }
 
 impl<'held> Taken<'held> {
@@ -29,7 +30,22 @@ impl<'held> Taken<'held> {
                 .chain(&in_flight.entries)
                 .filter_map(|key| pair_of(key))
                 .collect(),
+            unsettled: live
+                .unsettled
+                .iter()
+                .map(AsRef::as_ref)
+                .chain(
+                    in_flight
+                        .entries
+                        .iter()
+                        .filter_map(|key| key.split_once('|').map(|(symbol, _)| symbol)),
+                )
+                .collect(),
         }
+    }
+
+    pub(crate) fn unsettled(&self, symbol: &str) -> bool {
+        self.unsettled.contains(symbol)
     }
 
     pub(crate) fn holds(&self, symbol: &str, expiry: &str, lower: i64, upper: i64) -> bool {

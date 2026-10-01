@@ -966,6 +966,24 @@ gate holds; with the gate gone, the playbook's stuck-state rule.
   fail-safe yields to a finishable box. Each fails with its line removed.
 - Checked: 1,225 Rust tests, clippy clean.
 
+## 6cn. The underlying guard for boxes mid-way (EVAL-13), 2026-10-02
+
+**The operator:** entries stay allowed on expiry day and the playbook's other no-entry days, but
+no new entry on an underlying while a box on it is mid-way; a complete, locked box does not block
+(its answer, 2026-10-02).
+
+- `BoxState::mid_way`: `Establishing`, `Closing`, `Unwinding`, `NeedsIntervention`. The
+  executioner refuses an entry whose symbol has a box mid-way or pending
+  (`entries_refused_unsettled`, on the execution page and in the flow's entry count) and publishes
+  the set as `Exposure::unsettled`.
+- The watcher's `multiple_per_underlying` mode skips such an underlying's whole window before
+  anything is priced, counting `underlying_held`, for an unsettled box or an entry still in the
+  line; one box per underlying already holds any exposed underlying. EVAL-12's test now checks an
+  open box holds back only its pair.
+- Checked: three executioner guards (refused while legging in, admitted beside a locked box,
+  another underlying goes) and one watcher guard, each failing with its line mutated; 1,229 Rust
+  tests, 277 console tests, clippy clean.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

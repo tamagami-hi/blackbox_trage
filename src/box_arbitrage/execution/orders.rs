@@ -367,6 +367,7 @@ pub(crate) struct Exposure {
     pub(crate) positions: Vec<HeldPosition>,
     pub(crate) residual: Vec<ResidualBox>,
     pub(crate) live_keys: BTreeSet<Arc<str>>,
+    pub(crate) unsettled: BTreeSet<Arc<str>>,
     pub(crate) exit_requested: BTreeSet<Arc<str>>,
     pub(crate) held_legs: BTreeMap<i32, String>,
     pub(crate) live: bool,

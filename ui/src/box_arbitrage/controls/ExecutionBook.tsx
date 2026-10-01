@@ -154,6 +154,7 @@ function Refusals({ view }: { view: ExecutionView }) {
       ["entries refused while draining", view.entries_refused_draining],
       ["refused, day's orders spent", view.commands_refused_order_day],
       ["duplicate entries refused", view.entries_refused_duplicate],
+      ["entries refused: a box on the underlying is mid-way", view.entries_refused_unsettled],
       [
         "entries refused, exact margin over headroom",
         view.entries_refused_exact_margin,

@@ -45,6 +45,7 @@ export interface ExecutionView {
   fastest_round_trip_ms: number | null;
   margin_gap: GapView;
   entries_refused_duplicate: number;
+  entries_refused_unsettled: number;
   entries_refused_exact_margin: number;
   entries_refused_quote: number;
   entries_unquoted: number;

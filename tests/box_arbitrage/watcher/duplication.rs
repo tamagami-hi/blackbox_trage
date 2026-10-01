@@ -134,7 +134,7 @@ fn every_pair_that_clears_the_gate_is_proposed_once_in_its_better_direction() {
 }
 
 #[test]
-fn a_pair_open_or_in_flight_is_skipped_before_pricing_in_either_direction() {
+fn a_pair_open_is_skipped_before_pricing_in_either_direction() {
     let snapshot = one_underlying();
     let settings = multiple();
     let free = pass(&snapshot, &settings, &nothing_live(), InFlight::default());
@@ -150,33 +150,23 @@ fn a_pair_open_or_in_flight_is_skipped_before_pricing_in_either_direction() {
         &live_on(reversed.clone()),
         InFlight::default(),
     );
-    let in_flight = pass(
-        &snapshot,
-        &settings,
-        &nothing_live(),
-        InFlight {
-            entries: [Arc::from(reversed.as_str())].into_iter().collect(),
-            ..InFlight::default()
-        },
-    );
 
-    for (what, outcome) in [("open", &open), ("in flight", &in_flight)] {
-        assert!(
-            !strikes_of(outcome).contains(&held),
-            "a pair {what} the other way is never proposed again: {held:?}"
-        );
-        assert_eq!(
-            outcome.proposals.len(),
-            free.proposals.len() - 1,
-            "only that pair is held back while it is {what}"
-        );
-        assert_eq!(
-            outcome.depth.evaluated + 2,
-            free.depth.evaluated,
-            "a pair {what} is skipped before it is priced, in both directions"
-        );
-        assert_eq!(outcome.duplication.pair_taken, 2);
-    }
+    assert!(
+        !strikes_of(&open).contains(&held),
+        "a pair open the other way is never proposed again: {held:?}"
+    );
+    assert_eq!(
+        open.proposals.len(),
+        free.proposals.len() - 1,
+        "only that pair is held back while its box is open and locked; one still entering holds \
+         the whole underlying (EVAL-13)"
+    );
+    assert_eq!(
+        open.depth.evaluated + 2,
+        free.depth.evaluated,
+        "a pair open is skipped before it is priced, in both directions"
+    );
+    assert_eq!(open.duplication.pair_taken, 2);
 }
 
 #[test]
@@ -246,4 +236,45 @@ fn with_one_per_underlying_nothing_changes() {
     );
     assert_eq!(held.duplication.underlying_held, 1);
     assert_eq!(held.duplication.pair_taken, 0);
+}
+
+#[test]
+fn an_underlying_with_a_box_mid_way_is_skipped_whole_before_anything_is_priced() {
+    let snapshot = one_underlying();
+    let settings = multiple();
+    let free = pass(&snapshot, &settings, &nothing_live(), InFlight::default());
+    assert!(!free.proposals.is_empty());
+    let symbol = Arc::clone(&free.proposals[0].symbol);
+    let elsewhere = format!("{symbol}|2026-10-29|1|2|long");
+
+    let unsettled = pass(
+        &snapshot,
+        &settings,
+        &Exposure {
+            unsettled: [Arc::clone(&symbol)].into_iter().collect(),
+            ..Exposure::default()
+        },
+        InFlight::default(),
+    );
+    let entering = pass(
+        &snapshot,
+        &settings,
+        &nothing_live(),
+        InFlight {
+            entries: [Arc::from(elsewhere.as_str())].into_iter().collect(),
+            ..InFlight::default()
+        },
+    );
+
+    for (what, outcome) in [("mid-way", &unsettled), ("entering", &entering)] {
+        assert!(
+            outcome.proposals.is_empty(),
+            "with a box {what} on {symbol}, nothing on it is proposed (EVAL-13)"
+        );
+        assert_eq!(outcome.duplication.underlying_held, 1);
+        assert_eq!(
+            outcome.depth.evaluated, 0,
+            "no quote or margin call is spent on an entry the executioner would refuse"
+        );
+    }
 }
