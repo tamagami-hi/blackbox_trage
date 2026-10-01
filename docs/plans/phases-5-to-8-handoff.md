@@ -475,6 +475,33 @@ to `docs/completed/execution/`.
 - **Only a live session can say** how often Dhan's buy limits come back dearer than the feed's, and
   how far the estimate sits from the exact figure now.
 
+## 6bt. Step 8's housekeeping (REC-5, REC-6, ENT-10, ENT-8, CON-4), built, 2026-10-01
+
+**Built by the planning agent** (`1d90d6d`, `f6a05e9`, `19b5511`, `6c552c9`, and the exit guard and
+these docs after them). REC-8, retention, is the rest of step 8 and is not built.
+
+- **REC-5 and REC-6** (`1d90d6d`): the book keeps each finished exit or unwind attempt
+  (`BoxRecord.finished`, `FinishedAttempt`) when a new attempt replaces it or an unwind finishes,
+  and the projection writes every attempt. Migration `0003_attempts` adds
+  `execution_order.attempt` (entries 0) to the key `(intent, phase, attempt, leg)` and drops
+  `0001_init`'s four empty tables. Tested on `postgres:17-alpine`: 0001, 0002, a row in the old
+  shape, then 0003 twice; the old row stays as attempt 0 and the second run changes nothing.
+- **ENT-10** (`f6a05e9`): `execution.buy_first_dispatch` and `execution.leg_gap_ms` leave the
+  profile, validation and Trade Controls. A saved profile naming them still loads; the journal
+  keeps both fields, and new entries record buys first with no gap.
+- **ENT-8** (`19b5511`): the session remembers, per contract and side, the quoted book each paper
+  fill was taken from and the units taken (`paper.rs` `PaperBooks`); the same book finds them gone,
+  a changed book starts whole. `--paper-box` resets them before its second box. Live is untouched.
+- **CON-4** (`6c552c9`): every `StreamFrame` carries `ready` and `ready_reasons` from the function
+  `/ready` uses, and the console's link state follows each frame.
+- **The exit archive's guard:** a second exit attempt on a closing box is refused and archives
+  nothing (`book/finished.rs`). No transition takes a closing box back to open, so `begin_exit`'s
+  archive is reached only through its state check; the guard holds that order.
+- **Verified,** guards watched failing: three for REC-5/6, two for ENT-8, the exit archive moved
+  before the state check (`left: None, right: Some(1)`), and CON-4's frame (`left: (true, [])`,
+  `right: (false, ["no instrument universe is loaded"])`) and client (6 console tests failed with
+  the frame-driven link undone). 1,292 Rust tests.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
