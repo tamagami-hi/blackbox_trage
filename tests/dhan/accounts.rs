@@ -1,22 +1,32 @@
 use super::*;
 
+use crate::dhan::pacing::Choice;
+
 #[test]
-fn turns_alternate_between_the_accounts_only_while_the_helper_is_ready() {
-    let with_helper: Vec<Account> = (0..4).map(|turn| account_for(turn, true)).collect();
+fn a_call_is_offered_to_every_account_that_holds_a_session() {
     assert_eq!(
-        with_helper,
-        vec![
-            Account::Trading,
-            Account::Helper,
-            Account::Trading,
-            Account::Helper
-        ],
-        "one call from each account in turn"
+        Lane::Quote.choice(true, true),
+        Some(Choice::either(Bucket::Quote, Bucket::HelperQuote)),
+        "with both logged in, the pacer picks whichever window is free"
     );
-    assert!(
-        (0..4).all(|turn| account_for(turn, false) == Account::Trading),
+    assert_eq!(
+        Lane::MarginEstimate.choice(true, false),
+        Some(Choice::of(Bucket::NonTrading)),
         "without the helper every call goes from the trading account"
     );
+    assert_eq!(
+        Lane::Quote.choice(false, true),
+        Some(Choice::of(Bucket::HelperQuote))
+    );
+    assert_eq!(Lane::Quote.choice(false, false), None);
+}
+
+#[test]
+fn a_grant_names_the_account_whose_window_it_spent() {
+    assert_eq!(account_of(Bucket::Quote), Account::Trading);
+    assert_eq!(account_of(Bucket::NonTrading), Account::Trading);
+    assert_eq!(account_of(Bucket::HelperQuote), Account::Helper);
+    assert_eq!(account_of(Bucket::HelperNonTrading), Account::Helper);
 }
 
 #[test]

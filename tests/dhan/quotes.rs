@@ -211,11 +211,18 @@ fn only_an_answer_dhan_sent_can_read_as_a_refusal_and_a_429_never_does() {
         Unread::Throttled("slow down".to_owned()),
         "a 429 pauses the category; it says nothing about the spots"
     );
-    for code in [400, 401, 500, 503] {
+    for code in [400, 500, 503] {
         assert_eq!(
             unread_of_status(status(code), format!("HTTP {code}")),
             Unread::Refused(format!("HTTP {code}")),
             "Dhan answered {code}, so the answer arrived and refused; a 5xx stays on the safe side"
+        );
+    }
+    for (code, body) in [(401, ""), (403, ""), (400, "DH-902")] {
+        assert_eq!(
+            unread_of_status(status(code), format!("HTTP {code}: {body}")),
+            Unread::Denied(format!("HTTP {code}: {body}")),
+            "Dhan answered {code} {body}: the account itself is refused"
         );
     }
     assert!(

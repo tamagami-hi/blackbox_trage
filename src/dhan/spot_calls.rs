@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use tokio::time::{Instant, MissedTickBehavior};
 
-use super::accounts::{Lane, Turn, next_turn};
+use super::accounts::{self, Lane, Missed, Turn, take_turn};
 use super::dhan_oauth::DhanCredentials;
 use super::dhan_rest_polls::{Prices, last_prices};
 use super::instruments::subscription::Subscription;
@@ -28,8 +28,7 @@ pub(crate) enum Tick {
 
 pub(crate) async fn tick<Fetch, Fetched>(
     (desk, pacer): (&SpotDesk, &Pacer),
-    every: Duration,
-    turn: impl Future<Output = Option<Turn>>,
+    turn: impl Future<Output = Result<Turn, Missed>>,
     fetch: Fetch,
 ) -> Tick
 where
@@ -39,15 +38,9 @@ where
     if desk.due(Instant::now(), Carrier::Selector) == 0 {
         return Tick::NotDue;
     }
-    let Some(turn) = turn.await else {
+    let Ok(turn) = turn.await else {
         return Tick::NoPermit;
     };
-    if !pacer
-        .permit_within(turn.bucket, Priority::Spare, every)
-        .await
-    {
-        return Tick::NoPermit;
-    }
     let Some(instruments) = desk.claim(Instant::now(), usize::MAX, Carrier::Selector) else {
         return Tick::CarriedMeanwhile;
     };
@@ -60,6 +53,9 @@ where
             desk.release();
             if refusal.throttled() {
                 pacer.note_throttled(turn.bucket).await;
+            }
+            if refusal.denied() {
+                accounts::denied(turn.account, refusal.detail());
             }
             Tick::Failed(refusal)
         }
@@ -74,8 +70,7 @@ pub(crate) async fn run(call: SpotCall, every: Duration, failed: impl Fn(String)
         ticks.tick().await;
         let fetched = tick(
             (&call.desk, &call.pacer),
-            every,
-            next_turn(Lane::Quote),
+            take_turn(&call.pacer, Lane::Quote, Priority::Spare, every),
             |credentials: DhanCredentials, instruments| async move {
                 last_prices(
                     &credentials.client_id,

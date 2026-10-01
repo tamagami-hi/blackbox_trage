@@ -183,6 +183,11 @@ fn a_quote_that_got_no_answer_is_unquoted_and_only_an_answer_that_refused_is_ref
         books_of(Err(Unread::Refused("HTTP 400".to_owned()))),
         Books::Refused("HTTP 400".to_owned())
     );
+    assert_eq!(
+        books_of(Err(Unread::Denied("HTTP 401".to_owned()))),
+        Books::Refused("HTTP 401".to_owned()),
+        "an account Dhan will not serve refuses the call like any other answer"
+    );
     assert!(
         matches!(
             books_of(Err(Unread::Throttled("HTTP 429".to_owned()))),

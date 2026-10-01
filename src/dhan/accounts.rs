@@ -1,9 +1,7 @@
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use tokio::time::Duration;
 
 use super::dhan_oauth::{Account, DhanCredentials, cached_credentials, helper};
-use super::pacing::Bucket;
+use super::pacing::{Bucket, Choice, Pacer, Priority};
 use crate::metrics::limits::{QUOTE_GUARD_MILLIS, QUOTES_PER_SECOND};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -18,16 +16,13 @@ pub(crate) struct Turn {
     pub(crate) bucket: Bucket,
 }
 
-static TURNS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Missed {
+    NoSession,
+    NoPermit,
+}
 
 impl Lane {
-    const fn at(self) -> usize {
-        match self {
-            Self::Quote => 0,
-            Self::MarginEstimate => 1,
-        }
-    }
-
     pub(crate) const fn bucket(self, account: Account) -> Bucket {
         match (self, account) {
             (Self::Quote, Account::Trading) => Bucket::Quote,
@@ -36,29 +31,58 @@ impl Lane {
             (Self::MarginEstimate, Account::Helper) => Bucket::HelperNonTrading,
         }
     }
-}
 
-pub(crate) fn account_for(turn: u64, helper_ready: bool) -> Account {
-    if helper_ready && turn % 2 == 1 {
-        Account::Helper
-    } else {
-        Account::Trading
+    pub(crate) const fn choice(self, trading: bool, helper: bool) -> Option<Choice> {
+        match (trading, helper) {
+            (true, true) => Some(Choice::either(
+                self.bucket(Account::Trading),
+                self.bucket(Account::Helper),
+            )),
+            (true, false) => Some(Choice::of(self.bucket(Account::Trading))),
+            (false, true) => Some(Choice::of(self.bucket(Account::Helper))),
+            (false, false) => None,
+        }
     }
 }
 
-pub(crate) async fn next_turn(lane: Lane) -> Option<Turn> {
-    let helper = helper::credentials();
-    let turn = TURNS[lane.at()].fetch_add(1, Ordering::Relaxed);
-    let account = account_for(turn, helper.is_some());
-    let credentials = match (account, helper) {
-        (Account::Helper, Some(credentials)) => credentials,
-        _ => cached_credentials().await?,
-    };
-    Some(Turn {
+pub(crate) const fn account_of(bucket: Bucket) -> Account {
+    match bucket {
+        Bucket::HelperQuote | Bucket::HelperNonTrading => Account::Helper,
+        Bucket::Order | Bucket::Data | Bucket::Quote | Bucket::NonTrading => Account::Trading,
+    }
+}
+
+pub(crate) async fn take_turn(
+    pacer: &Pacer,
+    lane: Lane,
+    priority: Priority,
+    within: Duration,
+) -> Result<Turn, Missed> {
+    let trading = cached_credentials().await.is_some();
+    let choice = lane
+        .choice(trading, helper::credentials().is_some())
+        .ok_or(Missed::NoSession)?;
+    let bucket = pacer
+        .permit_any_within(choice, priority, within)
+        .await
+        .ok_or(Missed::NoPermit)?;
+    let account = account_of(bucket);
+    let credentials = match account {
+        Account::Helper => helper::credentials(),
+        Account::Trading => cached_credentials().await,
+    }
+    .ok_or(Missed::NoSession)?;
+    Ok(Turn {
         account,
         credentials,
-        bucket: lane.bucket(account),
+        bucket,
     })
+}
+
+pub(crate) fn denied(account: Account, detail: &str) {
+    if account == Account::Helper {
+        helper::refused(detail);
+    }
 }
 
 pub(crate) fn count() -> u32 {

@@ -190,9 +190,11 @@ add the row for the task:
 - **Websockets:** the main feed and, while live, the order-update socket; `dhan/sockets.rs` counts
   each with the 40 s window a connection lost without a clean close keeps, so Dhan's five are never
   reached. The order-update socket runs at the engine's level, above the feed's connection.
-- **REST accounts** (`dhan/accounts.rs`): quote and Margin Sense calls alternate between the trading
-  and the helper account, each on its own pacer bucket; everything about orders stays on the
-  trading account.
+- **REST accounts** (`dhan/accounts.rs`): a quote or Margin Sense call is offered to the trading and
+  the helper account's pacer buckets together, and the pacer grants it from whichever is free, the
+  one used less recently first (`pacing::Choice`); a 429 pauses one account's bucket only.
+  Everything about orders stays on the trading account. Only a denial (401, 403, DH-901 to 903)
+  withdraws the helper.
 - **Feed → Selector → Margin Sense → Watcher → pre-trade stage (Dhan's quote and exact margin) →
   Executioner.** The watcher, the selector and Margin Sense all read the feed's snapshot.
   - `dhan/dhan_ws.rs` feeds `market_data/`, which publishes a snapshot. The main feed carries

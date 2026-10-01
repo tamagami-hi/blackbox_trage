@@ -213,6 +213,10 @@ impl Meter {
         }
     }
 
+    pub(super) fn last_grant(&self) -> Option<Instant> {
+        self.grants.back().copied()
+    }
+
     pub(super) fn grant(&mut self, now: Instant, priority: Priority) {
         self.grants.push_back(now);
         if priority == Priority::Background {

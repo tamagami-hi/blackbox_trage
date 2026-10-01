@@ -22,6 +22,7 @@ pub(crate) struct MarginKey {
     pub(crate) limit_units: [i64; BOX_LEGS],
 }
 const MAX_RESPONSE_BYTES: usize = 256 * 1024;
+const CLIPPED_REPLY_CHARS: usize = 160;
 
 #[derive(Debug, Serialize)]
 pub(crate) struct LegRequest {
@@ -163,9 +164,10 @@ pub(crate) async fn fetch(asking: &Asking<'_>, key: &MarginKey) -> Result<Money,
         ));
     }
     if !status.is_success() {
+        let clipped: String = body.chars().take(CLIPPED_REPLY_CHARS).collect();
         return Err(Refusal::of_status(
             status,
-            format!("the margin request answered HTTP {status}"),
+            format!("the margin request answered HTTP {status}: {clipped}"),
         ));
     }
     read_total(&body).map_err(Refusal::Failed)

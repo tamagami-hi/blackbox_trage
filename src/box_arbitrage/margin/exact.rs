@@ -17,8 +17,8 @@ use crate::box_arbitrage::margin::poll::{Legs, Track};
 use crate::box_arbitrage::margin::table::BoxKey;
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::common::money::Money;
-use crate::dhan::accounts::{Lane, next_turn};
-use crate::dhan::dhan_oauth::{Account, cached_credentials};
+use crate::dhan::accounts::{self, Lane, Missed, take_turn};
+use crate::dhan::dhan_oauth::cached_credentials;
 use crate::dhan::feed_packets::Depth;
 use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::dhan::instruments::subscription::Subscription;
@@ -230,19 +230,26 @@ impl ExactStage {
     }
 
     async fn quoted(&self, security_ids: &[i32], spots: &[Subscription]) -> Books {
-        let Some(turn) = next_turn(Lane::Quote).await else {
-            return Books::Unquoted("no Dhan session is cached".to_owned());
-        };
-        if !self
-            .pacer
-            .permit_within(turn.bucket, Priority::Critical, QUOTE_PERMIT_WAIT)
-            .await
+        let turn = match take_turn(
+            &self.pacer,
+            Lane::Quote,
+            Priority::Critical,
+            QUOTE_PERMIT_WAIT,
+        )
+        .await
         {
-            return held_books(format!(
-                "no quote permit came within {}s, so Dhan's rate limit is still in force",
-                QUOTE_PERMIT_WAIT.as_secs()
-            ));
-        }
+            Ok(turn) => turn,
+            Err(Missed::NoSession) => {
+                return Books::Unquoted("no Dhan session is cached".to_owned());
+            }
+            Err(Missed::NoPermit) => {
+                return held_books(format!(
+                    "no quote permit came within {}s on either account, so Dhan's rate limit is \
+                     still in force",
+                    QUOTE_PERMIT_WAIT.as_secs()
+                ));
+            }
+        };
         let ask = QuoteAsk {
             client: &self.client,
             client_id: &turn.credentials.client_id,
@@ -254,9 +261,7 @@ impl ExactStage {
         (self.timed)(crate::market::clock::elapsed_us(asked), !spots.is_empty());
         match &answered {
             Err(Unread::Throttled(_)) => self.pacer.note_throttled(turn.bucket).await,
-            Err(Unread::Refused(detail)) if turn.account == Account::Helper => {
-                crate::dhan::dhan_oauth::helper::refused(detail);
-            }
+            Err(Unread::Denied(detail)) => accounts::denied(turn.account, detail),
             _ => {}
         }
         books_of(answered)
@@ -268,7 +273,7 @@ pub(crate) fn books_of(answered: Result<Quotes, Unread>) -> Books {
         Ok(found) => Books::Read(found),
         Err(Unread::Throttled(detail)) => held_books(detail),
         Err(Unread::NoAnswer(detail)) => Books::Unquoted(detail),
-        Err(Unread::Refused(detail)) => Books::Refused(detail),
+        Err(Unread::Denied(detail) | Unread::Refused(detail)) => Books::Refused(detail),
     }
 }
 

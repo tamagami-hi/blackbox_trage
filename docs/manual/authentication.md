@@ -49,13 +49,15 @@ seed once it is set.
 ## The helper account
 
 A second Dhan account, set by the `HELPER_DHAN_*` variables (the same six names with the prefix),
-shares Dhan's quote calls and Margin Sense's estimate calls with the trading account, one call
-from each in turn. It never places, modifies or closes an order; exact margins, fund limits, order
+shares Dhan's quote calls and Margin Sense's estimate calls with the trading account: each call is
+offered to both, and the pacer grants it from whichever account's window is free, the one used less
+recently first, so a 429 on one account moves the calls to the other rather than waiting. It never places, modifies or closes an order; exact margins, fund limits, order
 and trade reads and both websockets stay on the trading account. It logs in through the sidecar
 right after the trading account inside the 08:00-08:30 window, or from the Login panel at any
 hour, and keeps its own session file. It needs its own API key registered with the same redirect
-URL, and Dhan's Data API subscription on that account. Missing, logged out or refused, it leaves
-every call on the trading account (decisions ACC-1).
+URL, and Dhan's Data API subscription on that account. Missing, logged out or denied (HTTP 401 or
+403, or Dhan's DH-901, DH-902 or DH-903), it leaves every call on the trading account until it logs
+in again; a 5xx, a timeout or an unreadable reply fails that one call only (decisions ACC-1).
 
 ## The login sidecar
 

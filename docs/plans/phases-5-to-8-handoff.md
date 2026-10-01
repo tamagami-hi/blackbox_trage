@@ -863,6 +863,34 @@ their own open and close times.
   (18:55 on an 18:15-19:15 session reads 15:10), the panels' add, remove and refusal; the routes in
   the sandbox; the row at 1600 and 375 px. 1,205 Rust tests, 277 console tests, e2e 33 of 33.
 
+## 6cj. The two accounts share each category by the pacer's choice, and only a denial withdraws the helper (ACC-1), 2026-10-01
+
+**The operator:** the helper's six variables are set; make sure the code that shares the REST limits
+per category between the two accounts is solid, since it doubles the polling capacity.
+
+- **What was weak:** `next_turn` alternated the accounts blindly, then waited on the bucket it had
+  picked. With one account paused by a 429 (5 s), every other call waited on the paused one while
+  the other sat free: a pre-trade quote gave up after 2 s and its entry was held, and a Margin Sense
+  batch stalled on half its keys. And any non-429 answer on a helper quote (a 5xx, a size breach,
+  an unreadable body) withdrew the helper for the day.
+- **The pacer chooses** (`pacing::Choice`, `Pacer::permit_any`, `permit_any_within`): a ticket
+  names one bucket or two, and the scheduler grants it from whichever is free now, the one granted
+  less recently first, and answers with that bucket. A Background ticket drops any bucket that
+  reserves no background share. `accounts::take_turn(pacer, lane, priority, within)` offers the
+  lane's bucket on each account holding a session and returns the credentials of the account whose
+  window the grant spent, so a call is always metered on its own account. `next_turn`, the turn
+  counters and `account_for` are gone.
+- **Denial** (`rate_limit::denies_account`): HTTP 401 or 403, or DH-901, DH-902 or DH-903 in the
+  reply, as `Refusal::Denied` and `Unread::Denied`; the margin calculator's refusal now carries
+  160 characters of Dhan's reply so the code can be read. The pre-trade quote, the selector's spot
+  call and Margin Sense each withdraw the helper on a denial (`accounts::denied`); any other
+  failure fails that call alone.
+- Checked: guards that a paused account is routed around at once, that six quotes alternate and
+  take 2.4 s with neither account inside its own 1.2 s, that Margin Sense reaches 8 a second per
+  account and 16 together, that a paused helper leaves it at 8 on the trading account, and that
+  only a denial withdraws; the first three and the denial guards fail with the second bucket
+  ignored or the codes unread. 1,212 Rust tests, clippy clean. Not checked against Dhan.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

@@ -418,3 +418,135 @@ async fn the_spacing_never_delays_a_critical_call() {
         "an exact margin goes at once, whatever background work just went"
     );
 }
+
+const BOTH_QUOTES: Choice = Choice::either(Bucket::Quote, Bucket::HelperQuote);
+const BOTH_MARGINS: Choice = Choice::either(Bucket::NonTrading, Bucket::HelperNonTrading);
+
+fn taken_by(taken: &[(Bucket, Instant)], bucket: Bucket) -> Vec<Instant> {
+    taken
+        .iter()
+        .filter(|(held, _)| *held == bucket)
+        .map(|(_, at)| *at)
+        .collect()
+}
+
+async fn take(
+    pacer: &Pacer,
+    choice: Choice,
+    priority: Priority,
+    count: usize,
+) -> Vec<(Bucket, Instant)> {
+    let mut taken = Vec::with_capacity(count);
+    for _ in 0..count {
+        let bucket = pacer
+            .permit_any(choice, priority)
+            .await
+            .expect("the pacer refused a permit it should have granted");
+        taken.push((bucket, Instant::now()));
+    }
+    taken
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_call_either_account_may_make_goes_from_the_one_dhan_has_not_paused() {
+    let pacer = started(ceilings());
+    pacer.note_throttled(Bucket::Quote).await;
+    let asked = Instant::now();
+
+    let granted = pacer
+        .permit_any_within(BOTH_QUOTES, Priority::Critical, Duration::from_secs(2))
+        .await;
+
+    assert_eq!(
+        granted,
+        Some(Bucket::HelperQuote),
+        "the trading account's quotes are paused, so the helper's window serves the call"
+    );
+    assert!(
+        Instant::now().duration_since(asked) < Duration::from_millis(1),
+        "a free account answers at once rather than after the other's pause"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_accounts_take_turns_and_double_the_quote_rate_without_either_passing_its_window() {
+    let pacer = started(ceilings());
+
+    let taken = take(&pacer, BOTH_QUOTES, Priority::Critical, 6).await;
+
+    let order: Vec<Bucket> = taken.iter().map(|(bucket, _)| *bucket).collect();
+    assert_eq!(
+        order,
+        [
+            Bucket::Quote,
+            Bucket::HelperQuote,
+            Bucket::Quote,
+            Bucket::HelperQuote,
+            Bucket::Quote,
+            Bucket::HelperQuote
+        ],
+        "the account used least recently takes the next call"
+    );
+    for bucket in [Bucket::Quote, Bucket::HelperQuote] {
+        for pair in taken_by(&taken, bucket).windows(2) {
+            assert!(
+                pair[1].duration_since(pair[0])
+                    >= Duration::from_millis(1_000 + QUOTE_GUARD_MILLIS),
+                "{} took two quotes inside its own 1.2 s window",
+                bucket.label()
+            );
+        }
+    }
+    let span = taken[5].1.duration_since(taken[0].1);
+    assert!(
+        span <= Duration::from_millis(2 * (1_000 + QUOTE_GUARD_MILLIS)),
+        "six quotes across two accounts took {span:?}; one account alone needs 6 s"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn margin_sense_spends_eight_a_second_on_each_account_and_sixteen_together() {
+    let pacer = started(ceilings());
+
+    let taken = take(&pacer, BOTH_MARGINS, Priority::Background, 16).await;
+
+    for bucket in [Bucket::NonTrading, Bucket::HelperNonTrading] {
+        assert_eq!(
+            busiest_second(&taken_by(&taken, bucket)),
+            8,
+            "{} keeps its own background share",
+            bucket.label()
+        );
+    }
+    let span = taken[15].1.duration_since(taken[0].1);
+    assert!(
+        span < Duration::from_secs(1),
+        "sixteen estimates across two accounts fit in one second, not {span:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_paused_helper_leaves_margin_sense_on_the_trading_accounts_share_alone() {
+    let pacer = started(ceilings());
+    pacer.note_throttled(Bucket::HelperNonTrading).await;
+
+    let taken = take(&pacer, BOTH_MARGINS, Priority::Background, 9).await;
+
+    assert!(
+        taken
+            .iter()
+            .all(|(bucket, _)| *bucket == Bucket::NonTrading),
+        "no estimate goes to a paused helper"
+    );
+    assert_eq!(busiest_second(&taken_by(&taken, Bucket::NonTrading)), 8);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_background_call_is_refused_at_once_when_neither_account_reserves_a_share() {
+    let pacer = started(ceilings());
+
+    assert_eq!(
+        pacer.permit_any(BOTH_QUOTES, Priority::Background).await,
+        None
+    );
+}

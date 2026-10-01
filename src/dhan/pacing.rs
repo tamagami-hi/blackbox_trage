@@ -59,6 +59,41 @@ impl Bucket {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Choice {
+    first: Bucket,
+    second: Option<Bucket>,
+}
+
+impl Choice {
+    pub(crate) const fn of(bucket: Bucket) -> Self {
+        Self {
+            first: bucket,
+            second: None,
+        }
+    }
+
+    pub(crate) const fn either(first: Bucket, second: Bucket) -> Self {
+        Self {
+            first,
+            second: Some(second),
+        }
+    }
+
+    fn buckets(self) -> impl Iterator<Item = Bucket> {
+        std::iter::once(self.first).chain(self.second)
+    }
+
+    fn kept(self, keep: impl Fn(Bucket) -> bool) -> Option<Self> {
+        let mut kept = self.buckets().filter(|bucket| keep(*bucket));
+        let first = kept.next()?;
+        Some(Self {
+            first,
+            second: kept.next(),
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Priority {
     Critical,
     Background,
@@ -66,9 +101,9 @@ pub(crate) enum Priority {
 }
 
 struct Ticket {
-    bucket: Bucket,
+    choice: Choice,
     priority: Priority,
-    reply: oneshot::Sender<()>,
+    reply: oneshot::Sender<Bucket>,
 }
 
 #[derive(Debug)]
@@ -95,7 +130,7 @@ impl std::fmt::Debug for Ticket {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Ticket")
-            .field("bucket", &self.bucket)
+            .field("choice", &self.choice)
             .field("priority", &self.priority)
             .finish_non_exhaustive()
     }
@@ -108,23 +143,27 @@ impl Pacer {
     }
 
     pub(crate) async fn permit(&self, bucket: Bucket, priority: Priority) -> bool {
-        if priority == Priority::Background && self.ceilings.reserves_none(bucket) {
-            return false;
-        }
+        self.permit_any(Choice::of(bucket), priority)
+            .await
+            .is_some()
+    }
+
+    pub(crate) async fn permit_any(&self, choice: Choice, priority: Priority) -> Option<Bucket> {
+        let choice = if priority == Priority::Background {
+            choice.kept(|bucket| !self.ceilings.reserves_none(bucket))?
+        } else {
+            choice
+        };
         let (reply, answer) = oneshot::channel();
-        if self
-            .tickets
+        self.tickets
             .send(Message::Asked(Ticket {
-                bucket,
+                choice,
                 priority,
                 reply,
             }))
             .await
-            .is_err()
-        {
-            return false;
-        }
-        answer.await.is_ok()
+            .ok()?;
+        answer.await.ok()
     }
 
     pub(crate) async fn permit_within(
@@ -133,9 +172,21 @@ impl Pacer {
         priority: Priority,
         within: Duration,
     ) -> bool {
-        tokio::time::timeout(within, self.permit(bucket, priority))
+        self.permit_any_within(Choice::of(bucket), priority, within)
             .await
-            .unwrap_or(false)
+            .is_some()
+    }
+
+    pub(crate) async fn permit_any_within(
+        &self,
+        choice: Choice,
+        priority: Priority,
+        within: Duration,
+    ) -> Option<Bucket> {
+        tokio::time::timeout(within, self.permit_any(choice, priority))
+            .await
+            .ok()
+            .flatten()
     }
 
     pub(crate) async fn note_throttled(&self, bucket: Bucket) {
@@ -194,16 +245,13 @@ pub(crate) async fn run(scheduler: Scheduler) {
             meter.prune(now);
         }
 
-        if let Some(at) = servable(&waiting, &meters, now) {
+        if let Some((at, bucket)) = servable(&waiting, &meters, now) {
             let ticket = waiting.remove(at);
-            if ticket.reply.send(()).is_err() {
+            if ticket.reply.send(bucket).is_err() {
                 continue;
             }
-            super::usage::note_grant(ticket.bucket);
-            if let Some((_, meter)) = meters
-                .iter_mut()
-                .find(|(bucket, _)| *bucket == ticket.bucket)
-            {
+            super::usage::note_grant(bucket);
+            if let Some((_, meter)) = meters.iter_mut().find(|(held, _)| *held == bucket) {
                 meter.grant(now, ticket.priority);
             }
             continue;
@@ -227,30 +275,55 @@ pub(crate) async fn run(scheduler: Scheduler) {
     }
 }
 
-fn servable(waiting: &[Ticket], meters: &[(Bucket, Meter)], now: Instant) -> Option<usize> {
-    for priority in [Priority::Critical, Priority::Background, Priority::Spare] {
-        let found = waiting.iter().position(|ticket| {
-            ticket.priority == priority
-                && meters
-                    .iter()
-                    .find(|(bucket, _)| *bucket == ticket.bucket)
-                    .is_none_or(|(_, meter)| meter.ready_at(now, priority).is_none())
-        });
-        if found.is_some() {
-            return found;
-        }
-    }
-    None
+fn meter_of(meters: &[(Bucket, Meter)], bucket: Bucket) -> Option<&Meter> {
+    meters
+        .iter()
+        .find(|(held, _)| *held == bucket)
+        .map(|(_, meter)| meter)
+}
+
+fn freest(ticket: &Ticket, meters: &[(Bucket, Meter)], now: Instant) -> Option<Bucket> {
+    ticket
+        .choice
+        .buckets()
+        .filter_map(|bucket| match meter_of(meters, bucket) {
+            None => Some((bucket, None)),
+            Some(meter) => meter
+                .ready_at(now, ticket.priority)
+                .is_none()
+                .then(|| (bucket, meter.last_grant())),
+        })
+        .min_by_key(|(_, last)| *last)
+        .map(|(bucket, _)| bucket)
+}
+
+fn servable(
+    waiting: &[Ticket],
+    meters: &[(Bucket, Meter)],
+    now: Instant,
+) -> Option<(usize, Bucket)> {
+    [Priority::Critical, Priority::Background, Priority::Spare]
+        .into_iter()
+        .find_map(|priority| {
+            waiting
+                .iter()
+                .enumerate()
+                .filter(|(_, ticket)| ticket.priority == priority)
+                .find_map(|(at, ticket)| freest(ticket, meters, now).map(|bucket| (at, bucket)))
+        })
 }
 
 fn soonest(waiting: &[Ticket], meters: &[(Bucket, Meter)], now: Instant) -> Option<Instant> {
     waiting
         .iter()
         .filter_map(|ticket| {
-            meters
-                .iter()
-                .find(|(bucket, _)| *bucket == ticket.bucket)
-                .and_then(|(_, meter)| meter.ready_at(now, ticket.priority))
+            ticket
+                .choice
+                .buckets()
+                .filter_map(|bucket| {
+                    meter_of(meters, bucket).and_then(|meter| meter.ready_at(now, ticket.priority))
+                })
+                .min()
         })
         .min()
         .map(|at| at.max(now + Duration::from_millis(1)))

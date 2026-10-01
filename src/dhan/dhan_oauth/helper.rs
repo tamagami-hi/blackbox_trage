@@ -49,7 +49,7 @@ pub(crate) fn refused(detail: &str) {
     }
     eprintln!("Dhan refused a call from the helper account: {detail}");
     REFUSAL.notify_one();
-    Notice::problem(Topic::Login, "Dhan refused the helper account's quote")
+    Notice::problem(Topic::Login, "Dhan refused the helper account")
         .error(detail.to_owned())
         .next(
             "the trading account carries every call; check the helper's Data API subscription, \
@@ -140,7 +140,7 @@ async fn attempt(engine: &EngineState, pacer: &Pacer, attempts: &mut u32) -> boo
             let left = clock::describe(saved.expires_at - clock::now_seconds());
             engine.helper_changed(view(
                 HelperState::Ready,
-                format!("logged in; quotes and Margin Sense alternate with the trading account; token valid for {left}"),
+                format!("logged in; quotes and Margin Sense share both accounts' windows; token valid for {left}"),
                 *attempts,
             ));
             Notice::info(Topic::Login, "the helper account is logged in")
@@ -244,7 +244,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer) {
                 engine.helper_changed(view(
                     HelperState::Ready,
                     format!(
-                        "logged in; quotes and Margin Sense alternate with the trading account; \
+                        "logged in; quotes and Margin Sense share both accounts' windows; \
                          token valid for {}",
                         clock::describe(held.expires_at - now)
                     ),

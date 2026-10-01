@@ -20,12 +20,15 @@ const CLIPPED_REPLY_CHARS: usize = 160;
 pub(crate) enum Unread {
     Throttled(String),
     NoAnswer(String),
+    Denied(String),
     Refused(String),
 }
 
 pub(crate) fn unread_of_status(status: reqwest::StatusCode, detail: String) -> Unread {
     if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
         Unread::Throttled(detail)
+    } else if super::rate_limit::denies_account(status, &detail) {
+        Unread::Denied(detail)
     } else {
         Unread::Refused(detail)
     }

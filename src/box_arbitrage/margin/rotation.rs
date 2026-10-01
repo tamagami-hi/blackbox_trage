@@ -12,7 +12,7 @@ use crate::box_arbitrage::strategy::box_math::Direction;
 use crate::box_arbitrage::strategy::selection::Selection;
 use crate::common::money::Money;
 use crate::control::profiles::ProductKind;
-use crate::dhan::accounts::{Lane, next_turn};
+use crate::dhan::accounts::{self, Lane, Missed, take_turn};
 use crate::dhan::dhan_oauth::DhanCredentials;
 use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::dhan::margin_calculator::{Asking, Holding, MarginKey, ROTATION_TIMEOUT, fetch};
@@ -200,21 +200,30 @@ async fn permitted(
     rotation: &Rotation,
     asked: &MarginKey,
 ) -> Option<(Bucket, u64, Result<Money, Refusal>)> {
-    let Some(turn) = next_turn(Lane::MarginEstimate).await else {
-        return Some((
-            Bucket::of_margin_calculator(),
-            0,
-            Err(Refusal::Failed("no Dhan session is cached".to_owned())),
-        ));
-    };
-    if !rotation
-        .pacer
-        .permit(turn.bucket, Priority::Background)
-        .await
+    let turn = match take_turn(
+        &rotation.pacer,
+        Lane::MarginEstimate,
+        Priority::Background,
+        Duration::MAX,
+    )
+    .await
     {
-        return None;
-    }
+        Ok(turn) => turn,
+        Err(Missed::NoSession) => {
+            return Some((
+                Bucket::of_margin_calculator(),
+                0,
+                Err(Refusal::Failed("no Dhan session is cached".to_owned())),
+            ));
+        }
+        Err(Missed::NoPermit) => return None,
+    };
     let (micros, fetched) = measure(rotation, asked, &turn.credentials).await;
+    if let Err(refusal) = &fetched
+        && refusal.denied()
+    {
+        accounts::denied(turn.account, refusal.detail());
+    }
     Some((turn.bucket, micros, fetched))
 }
 
