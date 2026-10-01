@@ -232,6 +232,43 @@ async function tablesWithin(page, where) {
   );
 }
 
+async function labelsClear(page, where) {
+  const overlapping = await page.locator(".facts dt").evaluateAll((all) =>
+    all
+      .filter((label) => {
+        const value = label.nextElementSibling;
+        if (value === null || value.tagName !== "DD") return false;
+        const text = (node) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return range.getBoundingClientRect();
+        };
+        const a = text(label);
+        const b = text(value);
+        if (a.width === 0 || b.width === 0) return false;
+        const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        return across > 1 && down > 1;
+      })
+      .map((label) => label.textContent),
+  );
+  check(
+    `no label runs under its value on ${where}`,
+    overlapping.length === 0,
+    overlapping.slice(0, 3).join(", ") || "none",
+  );
+}
+
+async function everyPageClear(page, width) {
+  for (const name of ["Engine master control", "Trade controls", "Trade telemetry"]) {
+    await page.getByRole("button", { name }).click();
+    await page.waitForTimeout(300);
+    await labelsClear(page, `${name.toLowerCase()} at ${width}px`);
+  }
+  await page.getByRole("button", { name: "Trade controls" }).click();
+  await page.waitForTimeout(300);
+}
+
 async function narrow(page) {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.waitForTimeout(300);
@@ -302,7 +339,12 @@ async function main() {
     await saveAndApply(page);
     engine = await reconnect(page, engine, home);
     await wide(page);
+    await everyPageClear(page, 1600);
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await everyPageClear(page, 1024);
+    await page.setViewportSize({ width: 1600, height: 1000 });
     await narrow(page);
+    await everyPageClear(page, 375);
     await reducedMotion(browser);
   } catch (error) {
     check(String(error), false);

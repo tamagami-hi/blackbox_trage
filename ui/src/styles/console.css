@@ -190,7 +190,7 @@
 }
 
 .facts.tight {
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(7rem, 1fr) minmax(0, max-content);
 }
 
 .facts.tight dt {
