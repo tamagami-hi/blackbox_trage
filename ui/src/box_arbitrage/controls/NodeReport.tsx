@@ -45,24 +45,22 @@ function Card({
 export const NodeReport = memo(function NodeReport({
   selected,
   onSelect,
-  span = 6,
 }: {
   selected: RuntimeNode | null;
   onSelect: (node: RuntimeNode | null) => void;
-  span?: number;
 }) {
   const nodes = useEngine((store) => store.snapshot?.runtime.nodes ?? null);
 
   if (nodes === null || nodes.length === 0) {
     return (
-      <Panel title="Engine report" span={span} tone="telemetry">
+      <Panel title="Engine report" span={6} tone="telemetry">
         <p className="muted">waiting for the engine</p>
       </Panel>
     );
   }
 
   return (
-    <Panel title="Engine report" span={span} tone="telemetry">
+    <Panel title="Engine report" span={6} tone="telemetry">
       <div className="node-summary" role="list" aria-label="nodes by state">
         {tally(nodes).map(([state, count]) => (
           <div key={state} role="listitem" data-state={state} data-empty={count === 0}>

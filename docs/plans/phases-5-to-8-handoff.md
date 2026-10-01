@@ -642,6 +642,9 @@ Control. REST pacing takes a full row. 302 console tests, e2e 23 of 23.
   counts its attempts when authentication fails. Checked in the sandbox: "stopped at auto login:
   blocked · the 08:00-08:30 IST window has already passed and no login ran today … · waiting for the
   login window: 21h 12m". 307 console tests.
+- **The engine flow and its engine report left the Engine page,** at the operator's word: they are
+  specific to trading and live on Trade Controls only. The e2e now checks the master page draws no
+  flow (watched failing with it put back: 1 drawn). e2e 24 of 24.
 
 ## 7. Conventions
 

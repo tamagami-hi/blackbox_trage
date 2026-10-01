@@ -248,6 +248,8 @@ async function narrow(page) {
   await page.waitForTimeout(300);
   const master = await measure(page);
   check("no horizontal scroll on the master page at 375px", master.overflow <= 0, `overflow ${master.overflow}px`);
+  const flows = await page.locator(".runtime-flow").count();
+  check("the engine flow lives on Trade Controls only, never on the master page", flows === 0, `${flows} drawn`);
   await tablesWithin(page, "the master page");
   await shot(page, "master-375");
 }
