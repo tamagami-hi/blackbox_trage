@@ -87,6 +87,8 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
     samples: frontendSamples,
   };
 
+  const grouped = stages(latency, frontend);
+  const measurements = grouped.reduce((sum, [, rows]) => sum + rows.length, 0);
   return (
     <Panel
       title="Latency"
@@ -99,7 +101,11 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
         />
       }
     >
-      <ScrollTable className="measurements" rows={stages(latency, frontend).reduce((sum, [, rows]) => sum + rows.length, 0)}>
+      <ScrollTable
+        className="measurements"
+        rows={measurements}
+        visibleRows={measurements + grouped.length}
+      >
         <thead>
           <tr>
             <th>measurement</th>
@@ -109,7 +115,7 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
             <th>samples</th>
           </tr>
         </thead>
-        {stages(latency, frontend).map(([stage, rows]) => (
+        {grouped.map(([stage, rows]) => (
           <tbody key={stage}>
             <tr>
               <th scope="rowgroup" colSpan={5}>

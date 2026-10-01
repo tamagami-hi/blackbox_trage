@@ -64,16 +64,19 @@ export const DepthFeed = memo(function DepthFeed() {
         </Group>
       )}
 
+      <Group label="Each socket">
+        <Facts
+          rows={depth.connections.map((connection, at) => [
+            `socket ${at + 1}`,
+            connectionLine(connection),
+          ])}
+        />
+      </Group>
+      <Group label="Dhan's five websockets">
+        <Facts rows={budgetRows(snapshot.feed.sockets)} />
+      </Group>
       <details className="more">
         <summary>more</summary>
-        <Group label="Each socket">
-          <Facts
-            rows={depth.connections.map((connection, at) => [
-              `socket ${at + 1}`,
-              connectionLine(connection),
-            ])}
-          />
-        </Group>
         <Group label="Latency, p50 · p99 or worst">
           <Facts
             paired
@@ -103,9 +106,6 @@ export const DepthFeed = memo(function DepthFeed() {
               ],
             ]}
           />
-        </Group>
-        <Group label="Dhan's five websockets">
-          <Facts rows={budgetRows(snapshot.feed.sockets)} />
         </Group>
       </details>
     </Panel>
