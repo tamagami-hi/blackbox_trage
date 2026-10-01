@@ -5,8 +5,8 @@ import { DepthFeed } from "../panels/DepthFeed";
 import { FeedTelemetry } from "../panels/FeedTelemetry";
 import { LatencyUniverse } from "../panels/LatencyUniverse";
 import { Limits } from "../panels/Limits";
+import { LivePipeline } from "../panels/LivePipeline";
 import { LoginPanel } from "../dhan/LoginPanel";
-import { StartOfDay } from "../panels/StartOfDay";
 import { StatusStrip } from "../panels/StatusStrip";
 import { SubscriptionTelemetry } from "../panels/SubscriptionTelemetry";
 import { NodeReport } from "../box_arbitrage/controls/NodeReport";
@@ -20,14 +20,14 @@ export function EngineMasterControl() {
       <StatusStrip />
       <ControlSwitches />
       <LoginPanel />
-      <StartOfDay />
+      <SubscriptionTelemetry />
+      <LivePipeline />
       <FeedTelemetry />
       <DepthFeed />
-      <SubscriptionTelemetry />
+      <LatencyUniverse />
       <RuntimeFlow selected={selected} onSelect={setSelected} span={12} />
       <NodeReport selected={selected} onSelect={setSelected} span={12} />
       <Limits />
-      <LatencyUniverse />
       <ActivityLog />
     </div>
   );

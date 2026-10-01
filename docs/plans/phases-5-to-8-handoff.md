@@ -627,6 +627,14 @@ in this single panel".
   table drawn without the shared component, and the e2e caught the top row collapsing when the wide
   row's rule changed; both fixed. 296 console tests, e2e 23 of 23.
 
+## 6bz. The Live pipeline kept on the Engine page (CON-9 revised), 2026-10-01
+
+**The operator's decision from the console:** the boot sequence's diagram (the Live pipeline, login to
+trading engine with each stage's time) is informative and stays; C1's start-of-day stepper, built in
+§6bx, is removed. `Flowchart.tsx`, `LivePipeline.tsx` and their test are restored from `41d1166^`,
+`armed` moves into `LivePipeline.tsx` with the panel it serves, and the panel sits full width under
+Control. REST pacing takes a full row. 302 console tests, e2e 23 of 23.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

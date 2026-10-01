@@ -61,7 +61,7 @@ export const Limits = memo(function Limits() {
   const limits = useEngine((store) => store.snapshot?.metrics?.limits ?? null);
 
   return (
-    <Panel title="REST pacing" span={6} tone="telemetry">
+    <Panel title="REST pacing" span={12} tone="telemetry">
       {limits === null ? (
         <p className="muted">waiting for the engine</p>
       ) : (

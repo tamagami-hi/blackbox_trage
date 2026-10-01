@@ -63,47 +63,6 @@
   overflow-wrap: anywhere;
 }
 
-.start-of-day {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-family: var(--mono);
-  font-size: 12px;
-}
-
-.start-of-day li {
-  display: grid;
-  grid-template-columns: 12px minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: baseline;
-  color: var(--dim);
-}
-
-.start-of-day .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--faint);
-}
-
-.start-of-day li[data-status="done"] .dot {
-  background: var(--done);
-}
-
-.start-of-day li[data-status="running"] .dot {
-  background: var(--running);
-}
-
-.start-of-day li[data-status="failed"] .dot {
-  background: var(--failed);
-}
-
-.start-of-day li[data-status="done"] {
-  color: var(--text);
-}
-
 .more {
   margin-top: 8px;
   border-top: 1px solid var(--rule);
