@@ -376,15 +376,45 @@ async fn a_spare_quote_waits_behind_an_order_confirmation_queued_after_it() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn margin_sense_may_take_sixteen_non_trading_calls_a_second_and_no_more() {
+async fn margin_sense_may_take_eight_non_trading_calls_a_second_and_no_more() {
     let pacer = started(ceilings());
 
     let background = grants(&pacer, Bucket::NonTrading, Priority::Background, 17).await;
 
     assert_eq!(
         busiest_second(&background),
-        16,
-        "16 of the 20 go to background work; the rest are kept for exact margins, fund reads and \
-         login"
+        8,
+        "8 of the 20 go to background work, the share that drew no 429 before 2026-10-01; 16 \
+         drew 21 in 15 minutes"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn background_calls_are_spread_across_the_second_never_sent_as_a_burst() {
+    let pacer = started(ceilings());
+
+    let background = grants(&pacer, Bucket::NonTrading, Priority::Background, 8).await;
+
+    for pair in background.windows(2) {
+        assert!(
+            pair[1].duration_since(pair[0]) >= Duration::from_millis(125),
+            "each background call waits an eighth of a second after the last"
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_spacing_never_delays_a_critical_call() {
+    let pacer = started(ceilings());
+    let began = Instant::now();
+
+    drop(grants(&pacer, Bucket::NonTrading, Priority::Background, 1).await);
+    let critical = grants(&pacer, Bucket::NonTrading, Priority::Critical, 4).await;
+
+    assert!(
+        critical
+            .iter()
+            .all(|at| at.duration_since(began) < Duration::from_millis(1)),
+        "an exact margin goes at once, whatever background work just went"
     );
 }

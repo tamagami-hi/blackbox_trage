@@ -532,6 +532,26 @@ these docs after them). REC-8, retention, is the rest of step 8 and is not built
 - **Guards watched failing:** a sell's slippage signed the wrong way; the prune naming a kept table;
   a `DELETE FROM` a kept table anywhere in `src/`; an eighth day listed; pruning allowed from 15:30.
 
+## 6bv. Margin Sense's share back to 8, spread evenly (MRG-8 reduced), 2026-10-01
+
+**A live fix by the planning agent,** from `algo_engine`'s state at 10:30 IST (paper, version
+`0.1.1-dev.505`): the pacer had counted 21 Non-trading 429s in the 15 minutes since the restart,
+Margin Sense's last failure read "the margin request answered HTTP 429 Too Many Requests", and quote
+429s were 0. All 1,294 boxes of the band were measured, so the rotation was refreshing without pause:
+16 calls sent together every 1.1 s. Each 429 paused the whole category for 5 s, exact margins too.
+
+- **The pacer** (`dhan/meters.rs`): a background grant waits `second / background share` after the
+  last background grant, 125 ms at 8, so background calls never leave as a burst. Critical calls
+  (exact margins, login) are never spaced.
+- **Margin Sense** (`margin/rotation.rs`): each call is sent the moment its permit arrives, rather
+  than all permits first and every call together; batches of 8 (`BATCH`), at least 1.1 s apart.
+- **The share is 8** (`NON_TRADING_BACKGROUND_PER_SECOND`), the figure that drew no 429 from
+  2026-09-28 to 09-30. A full sweep of 1,294 boxes takes about 3 minutes; a re-centre's cover is
+  `ceil(added / 8) x 1.1 s`, still capped at the selector's 60 s. Raising it is §0a row 100.
+- **Tests rewritten** because they encoded the 16: the share test (now 8) and the cover time (now per
+  8). **Guards watched failing:** background grants spaced (the spacing applied to the wrong class),
+  and a critical call never delayed (the spacing applied to it).
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

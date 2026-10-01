@@ -21,7 +21,7 @@ use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::server::state::now_millis;
 
 const IDLE_WAIT: Duration = Duration::from_millis(500);
-pub(crate) const BATCH: usize = 16;
+pub(crate) const BATCH: usize = 8;
 pub(crate) const BATCH_SPACING: Duration = Duration::from_millis(1_100);
 
 pub(crate) struct Rotation {
@@ -163,21 +163,17 @@ pub(crate) async fn run<Measured, Swept, Failed>(
         tokio::time::sleep(batch_wait(last_batch.map(|began| began.elapsed()))).await;
         sweep_began.get_or_insert_with(Instant::now);
         last_batch = Some(tokio::time::Instant::now());
-        let mut asking = Vec::with_capacity(picked.len());
-        for at in picked {
-            let Some((key, Some(asked))) = keys.get(at).cloned() else {
-                continue;
-            };
-            if !rotation
-                .pacer
-                .permit(Bucket::of_margin_calculator(), Priority::Background)
-                .await
-            {
-                return;
-            }
-            asking.push((key, asked));
-        }
-        let answers = join_all(asking.iter().map(|(_, asked)| measure(&rotation, asked))).await;
+        let asking: Vec<(BoxKey, MarginKey)> = picked
+            .into_iter()
+            .filter_map(|at| match keys.get(at).cloned() {
+                Some((key, Some(asked))) => Some((key, asked)),
+                _ => None,
+            })
+            .collect();
+        let answers = join_all(asking.iter().map(|(_, asked)| permitted(&rotation, asked))).await;
+        let Some(answers) = answers.into_iter().collect::<Option<Vec<_>>>() else {
+            return;
+        };
         let mut recorded = Arc::clone(&table.borrow());
         let mut throttled = false;
         for ((key, _), (micros, fetched)) in asking.into_iter().zip(answers) {
@@ -198,6 +194,20 @@ pub(crate) async fn run<Measured, Swept, Failed>(
                 .await;
         }
     }
+}
+
+async fn permitted(
+    rotation: &Rotation,
+    asked: &MarginKey,
+) -> Option<(u64, Result<Money, Refusal>)> {
+    let granted = rotation
+        .pacer
+        .permit(Bucket::of_margin_calculator(), Priority::Background)
+        .await;
+    if !granted {
+        return None;
+    }
+    Some(measure(rotation, asked).await)
 }
 
 async fn measure(rotation: &Rotation, asked: &MarginKey) -> (u64, Result<Money, Refusal>) {

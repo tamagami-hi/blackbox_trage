@@ -136,7 +136,8 @@ fn a_batch_fits_margin_senses_share_of_the_non_trading_second() {
     assert_eq!(
         BATCH as u64,
         crate::dhan::meters::NON_TRADING_BACKGROUND_PER_SECOND,
-        "16 of Dhan's 20, with 3 kept for exact margins, fund reads and login and 1 free"
+        "8 of Dhan's 20, the share that drew no 429; the rest stay with exact margins, fund reads \
+         and login"
     );
 }
 
@@ -155,12 +156,12 @@ fn the_next_batch_starts_no_sooner_than_one_point_one_seconds_after_the_last_beg
 }
 
 #[test]
-fn the_cover_time_is_one_spacing_per_sixteen_boxes_a_recentre_adds() {
+fn the_cover_time_is_one_spacing_per_eight_boxes_a_recentre_adds() {
     assert_eq!(cover_time(0), Duration::ZERO);
     assert_eq!(cover_time(1), Duration::from_millis(1_100));
-    assert_eq!(cover_time(16), Duration::from_millis(1_100));
-    assert_eq!(cover_time(17), Duration::from_millis(2_200));
-    assert_eq!(cover_time(1_270), Duration::from_millis(88_000));
+    assert_eq!(cover_time(8), Duration::from_millis(1_100));
+    assert_eq!(cover_time(9), Duration::from_millis(2_200));
+    assert_eq!(cover_time(1_270), Duration::from_millis(174_900));
 
     let before =
         MarginTable::for_day(1).banded(wide(1..11).into_iter().map(|(key, _)| key).collect());

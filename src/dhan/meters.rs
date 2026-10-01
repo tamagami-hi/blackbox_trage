@@ -8,7 +8,7 @@ use crate::metrics::limits::{
     ORDERS_PER_MINUTE, ORDERS_PER_SECOND, QUOTE_GUARD_MILLIS, QUOTES_PER_SECOND,
 };
 
-pub(crate) const NON_TRADING_BACKGROUND_PER_SECOND: u64 = 16;
+pub(crate) const NON_TRADING_BACKGROUND_PER_SECOND: u64 = 8;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Window {
@@ -50,6 +50,13 @@ impl Window {
 
     const fn second(&self) -> Duration {
         Duration::from_millis(1_000 + self.guard_millis)
+    }
+
+    pub(crate) fn background_spacing(&self) -> Duration {
+        u32::try_from(self.background_per_second)
+            .ok()
+            .filter(|share| *share > 0)
+            .map_or(Duration::ZERO, |share| self.second() / share)
     }
 
     const fn longest(&self) -> Duration {
@@ -194,7 +201,16 @@ impl Meter {
         if let Some(cap) = self.window.per_day {
             consider(Duration::from_secs(86_400), cap, &self.grants);
         }
-        blocked_until
+        let spaced = self
+            .background
+            .back()
+            .filter(|_| priority == Priority::Background)
+            .map(|last| *last + self.window.background_spacing())
+            .filter(|at| *at > now);
+        match (blocked_until, spaced) {
+            (Some(held), Some(at)) => Some(held.max(at)),
+            (held, at) => held.or(at),
+        }
     }
 
     pub(super) fn grant(&mut self, now: Instant, priority: Priority) {
