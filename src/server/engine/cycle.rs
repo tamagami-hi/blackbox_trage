@@ -1,4 +1,3 @@
-use super::maintenance::prune_daily_data;
 use super::recovery::{Cycled, Ended};
 use super::session::Session;
 use super::universe::DayUniverse;
@@ -75,7 +74,6 @@ pub(super) async fn cycle(
             Ok(built) => {
                 report_catalog(&built);
                 write_list(&built, &as_of, STRIKES_PER_SIDE).await;
-                prune_daily_data(engine).await;
                 engine.set_catalog(&as_of, &built);
 
                 let overrun = trading_session::universe_overrun_seconds(clock::now_seconds());

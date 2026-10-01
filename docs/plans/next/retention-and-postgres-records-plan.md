@@ -1,7 +1,9 @@
 # Retention: what goes to PostgreSQL and how long it stays — plan, 2026-09-30
 
-**Status: decided by the operator on 2026-09-30 (REC-8), not built; step 8, housekeeping** (the
-operator placed it there the same day). The candidate audited at `130d4fe` ships without it.
+**Status: decided by the operator on 2026-09-30 (REC-8), built on 2026-10-01 but for the
+stdout/stderr capture and marks per box** (handoff §6bu; plan §0a rows 97 to 99). The migration
+became `0004_records`, since `0003` went to REC-5. Pruning runs once a day from 15:45 IST, never in
+market hours (the operator, 2026-10-01).
 
 ## 1. The rule, in the operator's words
 

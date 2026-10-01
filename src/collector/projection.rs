@@ -1,5 +1,6 @@
 use anyhow::{Result, anyhow};
 
+use super::figures::{FigureRow, figure_row};
 use super::history::realised;
 use crate::box_arbitrage::execution::book::Book;
 use crate::box_arbitrage::execution::boxes::BoxRecord;
@@ -81,6 +82,7 @@ pub(crate) struct Projection {
     pub(crate) orders: Vec<OrderRow>,
     pub(crate) fills: Vec<FillRow>,
     pub(crate) events: Vec<EventRow>,
+    pub(crate) figures: Vec<FigureRow>,
 }
 
 fn big(field: &str, intent: &str, units: i128) -> Result<i64> {
@@ -242,9 +244,11 @@ pub(crate) fn project(journal_day: &str, journal: &[Record], book: &Book) -> Res
     let (events, fills) = event_rows(journal_day, journal)?;
     let mut boxes = Vec::new();
     let mut orders = Vec::new();
+    let mut figures = Vec::new();
     for record in book.iter() {
         boxes.push(box_row(record, journal)?);
         orders.extend(order_rows(record)?);
+        figures.push(figure_row(record, journal)?);
     }
     Ok(Projection {
         journal_day: journal_day.to_owned(),
@@ -252,6 +256,7 @@ pub(crate) fn project(journal_day: &str, journal: &[Record], book: &Book) -> Res
         orders,
         fills,
         events,
+        figures,
     })
 }
 

@@ -5,6 +5,7 @@ use tokio::sync::watch;
 
 use super::session::Session;
 use crate::collector::charges::{self, ChargeCheck};
+use crate::collector::records;
 use crate::common::fees::RateCard;
 use crate::dhan::dhan_oauth::cached_credentials;
 use crate::dhan::pacing::{Bucket, Pacer};
@@ -52,6 +53,7 @@ pub(crate) async fn run(
                 read_after_stop_for = Some(today);
             }
             check(&engine, &client, &pacer).await;
+            keep(&engine).await;
         }
         seen = resolved;
         tokio::select! {
@@ -114,6 +116,25 @@ async fn check(engine: &EngineState, client: &Client, pacer: &Pacer) {
             }
             engine.charges_failed(&day, refusal.into_detail());
         }
+    }
+}
+
+async fn keep(engine: &EngineState) {
+    let Some(check) = engine.snapshot().charges.clone() else {
+        return;
+    };
+    let path = records::charges_path(&check.day);
+    let kept = async {
+        let body = serde_json::to_vec(&check)?;
+        if let Some(directory) = path.parent() {
+            tokio::fs::create_dir_all(directory).await?;
+        }
+        tokio::fs::write(&path, body).await?;
+        Ok::<_, anyhow::Error>(())
+    }
+    .await;
+    if let Err(error) = kept {
+        eprintln!("the charge check could not be kept on disk: {error:#}");
     }
 }
 

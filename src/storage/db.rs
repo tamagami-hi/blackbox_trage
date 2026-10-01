@@ -19,6 +19,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0003_attempts",
         include_str!("../../migrations/0003_attempts.sql"),
     ),
+    (
+        "0004_records",
+        include_str!("../../migrations/0004_records.sql"),
+    ),
 ];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]

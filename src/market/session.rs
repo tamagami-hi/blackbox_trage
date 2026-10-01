@@ -120,6 +120,10 @@ pub(crate) fn feed_window_open(unix_seconds: i64) -> bool {
     clock::second_of_ist_day(unix_seconds) < FEED_CLOSES_AT
 }
 
+pub(crate) fn after_hours(unix_seconds: i64) -> bool {
+    clock::second_of_ist_day(unix_seconds) >= RESETS_AT
+}
+
 pub(crate) fn market_closed(unix_seconds: i64) -> bool {
     clock::second_of_ist_day(unix_seconds) >= MARKET_CLOSES_AT
 }

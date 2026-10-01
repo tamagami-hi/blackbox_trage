@@ -211,6 +211,13 @@ the IST trading day. If today's file is already there it is reused and no downlo
 happens, so repeated restarts cost nothing. The same date drives the option-chain expiry
 filter, so the file and the chains can never disagree about which day it is.
 
-A daily sweep keeps seven days of instrument masters and fourteen of subscription lists.
-Nothing under `data/execution/` is swept: a journal can still hold a box that carries into
-the next day.
+A daily sweep, once a day from 15:45 IST and never in market hours, keeps seven days of
+instrument masters, subscription lists, activity logs, postbacks, raw order-update socket
+messages and charge checks (REC-8). The execution journals (`data/execution/execution-<day>.jsonl`)
+are never swept: a journal can still hold a box that carries into the next day.
+
+With `DATABASE_URL` set, the collector (background runtime) also copies those files into
+PostgreSQL every 30 s: `broker_message`, `charge_check` and `box_figures` (each box's stage times,
+slippage against its quoted walk, the sources it was priced on and Margin Sense's estimate) are kept
+forever and have no delete path; `activity_record`, `pipeline_run` and `limit_usage` lose rows older
+than seven days in the same after-hours sweep.

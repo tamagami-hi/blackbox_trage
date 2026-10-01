@@ -2,14 +2,19 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
 
+use super::broker;
 use super::outbox::{self, Cursor, Notice};
 use super::projection::{self, day_start_ms};
+use super::records::{self, Progress};
 use super::store;
 use crate::box_arbitrage::execution::book::Book;
 use crate::box_arbitrage::execution::journal::{self, replay};
 use crate::box_arbitrage::execution::records::Record;
-use crate::server::state::EngineState;
+use crate::market::{clock, session};
+use crate::server::engine::maintenance::prune_daily_data;
 use crate::server::state::collector::{CollectorRun, Projected};
+use crate::server::state::{EngineState, EventKind};
+use crate::storage::activity;
 use crate::storage::retention;
 use crate::telegram::Channel;
 use crate::telegram::notify::outbound_enabled;
@@ -177,6 +182,49 @@ pub(crate) async fn collect(engine: &EngineState, day: &str) {
     });
 }
 
+async fn records(engine: &EngineState, progress: &mut Progress, housekeeping: Option<i64>) {
+    let database = engine.database();
+    if !database.configured() {
+        return;
+    }
+    let today = clock::ist_day_number(clock::now_seconds());
+    let kept = async {
+        database.ensure_schema().await?;
+        let client = database.connect().await?;
+        let listed = records::sources(today, &broker::root(), &activity::root());
+        progress.retain(|path, _| listed.iter().any(|source| &source.path == path));
+        for source in &listed {
+            records::project(&client, source, progress).await?;
+        }
+        let removed = match housekeeping {
+            Some(day) => records::prune(&client, day).await?,
+            None => 0,
+        };
+        Ok::<_, anyhow::Error>(removed)
+    }
+    .await;
+    match kept {
+        Ok(0) => {}
+        Ok(removed) => engine.note(
+            EventKind::Catalog,
+            format!("pruned {removed} row(s) older than seven days from PostgreSQL"),
+        ),
+        Err(error) => eprintln!("the records could not reach PostgreSQL: {error:#}"),
+    }
+}
+
+async fn housekeep(engine: &EngineState, done: &mut Option<i64>) -> Option<i64> {
+    let now = clock::now_seconds();
+    let today = clock::ist_day_number(now);
+    if !session::after_hours(now) || *done == Some(today) {
+        return None;
+    }
+    *done = Some(today);
+    prune_daily_data(engine).await;
+    engine.journal_sweep();
+    Some(today)
+}
+
 async fn sweep(engine: &EngineState) {
     let Ok(today) = crate::market::ist_today() else {
         return;
@@ -195,8 +243,12 @@ async fn sweep(engine: &EngineState) {
 }
 
 pub(crate) async fn run(engine: EngineState) {
+    let mut progress = Progress::new();
+    let mut housekept = None;
     loop {
         sweep(&engine).await;
+        let housekeeping = housekeep(&engine, &mut housekept).await;
+        records(&engine, &mut progress, housekeeping).await;
         tokio::select! {
             () = engine.wait_for_execution_change() => {}
             () = tokio::time::sleep(PERIOD) => {}

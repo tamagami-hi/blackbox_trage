@@ -282,6 +282,9 @@ it is the specification for two new controls as well as a correction to three ex
 | 3 | `EngineRun` on | the engine runs |
 | 4 | `EngineRun` off | idle |
 | 96 | An idle poll call (PRE-8) takes the quote window like any call, so a command that arrives just after one waits up to one window (1.2 s) it would not have waited before. Should an idle call yield, for example by skipping a window after a command or running at a lower pacer priority? (`13c830c`) | As built: an idle call is made only while legs are carried (the pre-quote set, or promotions once PRE-7 is built), at the same priority as a command; with neither, nothing changes from before. |
+| 97 | REC-8 counts the engine's own stdout and stderr lines as logs for PostgreSQL. Capturing them needs the process's output redirected through a pipe the engine reads; Docker's json-file log keeps them meanwhile. Build it, and how? (REC-8, handoff §6bu) | Not built: the tables, writers and prune came first, as the handover allowed. Docker's log (5 files of 10 MB) stays the only copy. |
+| 98 | REC-8's per-box figures include "its marks while open". Marks are computed each pass and never journalled, so the collector cannot project them. Journal a mark per box at some interval, or keep the figures to what the journal holds? (handoff §6bu) | As built: `box_figures` holds the stage times, entry slippage, sources and margin estimate, all from the journal; no marks. |
+| 99 | The charge check is stored one row per day with its heads (as JSON), not per order: the check compares heads over the day's orders, not order by order. Is per day enough? (handoff §6bu) | As built: one row per day, upserted when a later check of the same day differs. |
 
 `LiveTrading` appears nowhere in that table on purpose. It never decides whether the engine
 runs, only whether the orders it places are real. It is subordinate to all four rows.

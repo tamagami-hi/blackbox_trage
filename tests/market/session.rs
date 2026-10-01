@@ -346,3 +346,12 @@ fn the_feed_close_countdown_never_returns_zero_or_negative() {
         );
     }
 }
+
+#[test]
+fn housekeeping_waits_until_the_feed_has_closed() {
+    assert!(!after_hours(at("2026-10-01", 9, 15, 0)));
+    assert!(!after_hours(at("2026-10-01", 15, 30, 0)));
+    assert!(!after_hours(at("2026-10-01", 15, 44, 59)));
+    assert!(after_hours(at("2026-10-01", 15, 45, 0)));
+    assert!(after_hours(at("2026-10-01", 23, 59, 59)));
+}

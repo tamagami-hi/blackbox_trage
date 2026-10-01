@@ -163,6 +163,7 @@ impl EngineState {
 
     pub(crate) fn attach_journal(&self) {
         self.journal.attach(activity::root());
+        crate::collector::broker::attach(crate::collector::broker::root());
     }
 
     pub(crate) fn journal_sweep(&self) {

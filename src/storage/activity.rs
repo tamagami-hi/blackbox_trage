@@ -56,9 +56,6 @@ impl Journal {
         std::thread::Builder::new()
             .name("activity-journal".to_owned())
             .spawn(move || {
-                if let Err(error) = sweep(&root, clock::now_seconds()) {
-                    eprintln!("activity retention sweep failed: {error:#}");
-                }
                 while let Ok(command) = receiver.recv() {
                     match command {
                         Command::Append(record) => {

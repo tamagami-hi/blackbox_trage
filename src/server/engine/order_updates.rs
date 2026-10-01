@@ -3,6 +3,7 @@ use std::sync::Arc;
 use tokio::sync::watch;
 
 use super::session::Session;
+use crate::collector::broker;
 use crate::dhan::order_stream;
 use crate::dhan::socket_admission::Budgeted;
 use crate::dhan::sockets::Socket;
@@ -28,7 +29,11 @@ pub(crate) async fn run(engine: EngineState, mut sessions: watch::Receiver<Optio
                 state: engine.clone(),
                 socket: Socket::OrderUpdate,
             }),
-            move |update| {
+            move |raw: &str, update| {
+                broker::keep(raw);
+                let Some(update) = update else {
+                    return;
+                };
                 if let Err(detail) = forwarding.forward_update(update) {
                     eprintln!("an order stream update did not reach the executioner: {detail}");
                 }

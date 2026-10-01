@@ -51,12 +51,15 @@ pub(super) async fn drain_day(engine: &EngineState, trading_day: &str) {
     }
 }
 
-const DAILY_DATA: [(&str, &str, &str, i64); 2] = [
+const DAILY_DATA: [(&str, &str, &str, i64); 5] = [
     ("data/instruments", "", ".csv", 7),
-    ("data/subscriptions", "", ".json", 14),
+    ("data/subscriptions", "", ".json", 7),
+    ("data/execution", "postbacks-", ".jsonl", 7),
+    ("data/execution", "order-updates-", ".jsonl", 7),
+    ("data/execution", "charges-", ".json", 7),
 ];
 
-pub(super) async fn prune_daily_data(engine: &EngineState) {
+pub(crate) async fn prune_daily_data(engine: &EngineState) {
     let now = clock::now_seconds();
     let outcome = tokio::task::spawn_blocking(move || {
         let mut swept = Vec::new();

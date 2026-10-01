@@ -123,7 +123,11 @@ async fn a_local_server_sees_the_login_the_update_reaches_the_executioner_and_th
         tail,
         watched,
         std::sync::Arc::new(Unbudgeted),
-        move |update| drop(forwarded.send(update)),
+        move |_: &str, update: Option<OrderUpdate>| {
+            if let Some(update) = update {
+                drop(forwarded.send(update));
+            }
+        },
         |detail| panic!("the stream reported {detail}"),
         |_| {},
     ));

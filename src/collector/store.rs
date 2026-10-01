@@ -2,6 +2,7 @@ use anyhow::{Context, Result};
 use time::OffsetDateTime;
 use tokio_postgres::Client;
 
+use super::figures::put_figures;
 use super::projection::{BoxRow, EventRow, FillRow, OrderRow, Projection};
 use crate::storage::drain::parse_day;
 
@@ -43,11 +44,12 @@ pub(crate) struct Written {
     pub(crate) orders: u64,
     pub(crate) fills: u64,
     pub(crate) events: u64,
+    pub(crate) figures: u64,
 }
 
 impl Written {
     pub(crate) const fn rows(self) -> u64 {
-        self.boxes + self.orders + self.fills + self.events
+        self.boxes + self.orders + self.fills + self.events + self.figures
     }
 }
 
@@ -189,6 +191,9 @@ pub(crate) async fn write(client: &mut Client, projection: &Projection) -> Resul
     }
     for row in &projection.events {
         written.events += put_event(&transaction, row, day).await?;
+    }
+    for row in &projection.figures {
+        written.figures += put_figures(&transaction, row, day).await?;
     }
     transaction
         .commit()

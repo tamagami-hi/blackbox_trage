@@ -120,7 +120,7 @@ pub(crate) async fn run(
     mut tail: watch::Receiver<Duration>,
     mut exposure: watch::Receiver<Arc<Exposure>>,
     admits: Arc<dyn Admits>,
-    forward: impl Fn(OrderUpdate) + Send,
+    forward: impl Fn(&str, Option<OrderUpdate>) + Send,
     report: impl Fn(String) + Send,
     standing: impl Fn(Standing) + Send,
 ) {
@@ -185,7 +185,7 @@ async fn serve(
     exposure: &mut watch::Receiver<Arc<Exposure>>,
     tail: &mut watch::Receiver<Duration>,
     admits: &dyn Admits,
-    forward: &impl Fn(OrderUpdate),
+    forward: &impl Fn(&str, Option<OrderUpdate>),
     standing: &impl Fn(Standing),
 ) -> Result<Ended, String> {
     let admitted = admits.admit().await;
@@ -213,10 +213,11 @@ async fn serve(
         tokio::select! {
             message = socket.next() => match message {
                 Some(Ok(Message::Text(text))) => match read_stream(text.as_str()) {
-                    Streamed::Update(update) => forward(*update),
-                    Streamed::Other => {}
+                    Streamed::Update(update) => forward(text.as_str(), Some(*update)),
+                    Streamed::Other => forward(text.as_str(), None),
                     Streamed::Unreadable(detail) => {
                         eprintln!("an order stream message could not be read: {detail}");
+                        forward(text.as_str(), None);
                     }
                 },
                 Some(Ok(Message::Close(_))) | None | Some(Err(_)) => return Ok(Ended::Dropped),

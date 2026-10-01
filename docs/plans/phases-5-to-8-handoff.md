@@ -502,6 +502,36 @@ these docs after them). REC-8, retention, is the rest of step 8 and is not built
   `right: (false, ["no instrument universe is loaded"])`) and client (6 console tests failed with
   the frame-driven link undone). 1,292 Rust tests.
 
+## 6bu. Retention in PostgreSQL (REC-8), built but for the process log, 2026-10-01
+
+**Built by the planning agent.** With it step 8 is built, but for the stdout/stderr capture (plan
+§0a row 97) and marks per box (row 98).
+
+- **Migration `0004_records`:** `box_figures`, `broker_message`, `charge_check`, `activity_record`.
+  Tested on `postgres:17-alpine`: 0001 to 0004, then 0004 again, which changes nothing.
+- **Box figures, forever** (`collector/figures.rs`): projected with each journal day, one row per
+  box: signal, first dispatch and last entry fill times, the entry's slippage against each leg's
+  quoted walk (signed so positive is worse; none until every leg fills), the PRE-9 sources and
+  Margin Sense's estimate, as journalled.
+- **Raw broker messages, forever:** the order-update socket hands every text message, read or not,
+  to `collector/broker.rs`, whose own thread appends it to `data/execution/order-updates-<day>.jsonl`
+  (fsynced, mode 0600) in the postbacks' line format; the trading path only sends on a channel. The
+  socket opens only in live, so only live messages exist.
+- **The charge check, forever:** each check is written to `data/execution/charges-<day>.json`.
+- **The collector** (`collector/records.rs`, background runtime) copies the last seven days of
+  postbacks, order-update messages, activity logs and charge checks into PostgreSQL every 30 s,
+  keyed by day and line, so a restart or a PostgreSQL outage re-sends without duplicating.
+- **One after-hours sweep** (the operator, 2026-10-01: never in market hours): from 15:45 IST, once a
+  day, the collector prunes the files (instrument masters, subscriptions now 7 days not 14,
+  postbacks, order-update messages, charge files, the activity log, which no longer sweeps at
+  start) and deletes rows older than seven days from `activity_record`, `pipeline_run` and
+  `limit_usage`. The universe load no longer sweeps. Execution journals are never swept.
+- **Verified on PostgreSQL 17** with the real writers: 2 postbacks (a torn last line skipped), 1
+  order-update message, 2 activity records and 1 charge check; a second pass wrote nothing; box
+  figures upserted twice; the prune removed an 8-day-old activity row and kept today's two.
+- **Guards watched failing:** a sell's slippage signed the wrong way; the prune naming a kept table;
+  a `DELETE FROM` a kept table anywhere in `src/`; an eighth day listed; pruning allowed from 15:30.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

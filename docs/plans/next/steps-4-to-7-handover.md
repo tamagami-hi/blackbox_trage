@@ -264,7 +264,8 @@ clippy clean. Pushed by the operator up to `126601c`; everything after is local.
 **The 05:20 run** stopped after 28 turns with nothing committed but the exit archive's guard. At
 08:00 IST the planning agent did items 1 and 2 (handoff §6bt) and the verification of item 6 on
 `main` before the open (`docs/reports/2026-10-01/pre-open-verification.md`); the operator deploys.
-Items 3, 4 and 5 remain, then the review and audit.
+Item 3, REC-8, was then built (handoff §6bu) but for the stdout capture and marks (§0a rows 97, 98);
+items 4 and 5 remain, then the review and audit.
 
 **Remaining, in the operator's order:**
 1. **CON-4's guards:** undo `ready`/`ready_reasons` in `stream_frame` (Rust test must fail) and the

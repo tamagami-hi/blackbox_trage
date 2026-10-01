@@ -48,8 +48,10 @@ fn the_schema_defines_the_tables_the_plan_names() {
 
 #[test]
 fn the_empty_tables_are_dropped_and_orders_are_keyed_by_their_attempt() {
-    let (id, sql) = MIGRATIONS.last().expect("migrations exist");
-    assert_eq!(*id, "0003_attempts");
+    let (_, sql) = MIGRATIONS
+        .iter()
+        .find(|(id, _)| *id == "0003_attempts")
+        .expect("0003 is listed");
     for table in ["box_fill", "box_order", "box_candidate", "pnl_day"] {
         assert!(
             sql.contains(&format!("DROP TABLE IF EXISTS {table};")),
@@ -60,6 +62,25 @@ fn the_empty_tables_are_dropped_and_orders_are_keyed_by_their_attempt() {
         sql.contains("ADD PRIMARY KEY (intent, phase, attempt, leg)"),
         "finished attempts keep their own rows (REC-5)"
     );
+}
+
+#[test]
+fn the_records_migration_adds_the_four_tables_retention_names() {
+    let (_, sql) = MIGRATIONS
+        .iter()
+        .find(|(id, _)| *id == "0004_records")
+        .expect("0004 is listed");
+    for table in [
+        "box_figures",
+        "broker_message",
+        "charge_check",
+        "activity_record",
+    ] {
+        assert!(
+            sql.contains(&format!("CREATE TABLE IF NOT EXISTS {table} (")),
+            "{table} is created (REC-8)"
+        );
+    }
 }
 
 #[test]
