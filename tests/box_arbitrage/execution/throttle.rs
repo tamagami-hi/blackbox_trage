@@ -97,3 +97,26 @@ fn a_restart_resumes_todays_live_count_and_ignores_carried_and_paper_records() {
         "a paper leg never reached Dhan, so it spends none of the day's orders"
     );
 }
+
+#[test]
+fn after_dhan_refuses_an_order_for_its_rate_the_next_waits_out_the_second() {
+    let start = Instant::now();
+    let mut meter = OrderMeter::default();
+    meter.take(start).expect("inside the ceiling");
+
+    meter.throttled(at(start, 100));
+
+    assert_eq!(
+        meter.wait(at(start, 100)),
+        Duration::from_secs(1),
+        "Dhan counted more than this meter did, so the next order waits a whole window"
+    );
+    assert!(
+        meter.take(at(start, 600)).is_err(),
+        "an order inside the window is refused, never sent"
+    );
+    meter
+        .take(at(start, 1_100))
+        .expect("the window Dhan refused in has passed");
+    assert_eq!(meter.today(), 2, "the refused placement was never sent, so it is not counted");
+}

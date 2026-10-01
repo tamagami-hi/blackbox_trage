@@ -180,6 +180,7 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | ORD-5 | **A 429 on an order (`DH-904`) is a retry;** orders are never paused. | row 41 | in force |
 | ORD-6 | **Paper and live are one structure; the Live Trading switch alone decides whether a new entry's orders are real.** Everything else (the quote gate, the holds, hedge-first once built, exits, unwinds) runs the same in both. The switch never refuses a close, and every box stays on the venue it opened on. | 2026-09-25; operator 2026-09-29 | in force |
 | ORD-7 | A MARKET order sends a price of `0.0`. | `2f32733`; row 3 | retired by ORD-1 (`1f17775`): no MARKET order is sent, and the code that priced one is gone |
+| ORD-8 | **After Dhan refuses a placement for its rate (`DH-904`), the next placement waits out that second.** The engine's own meters never send more than 10 a second, so a 429 means something else drew on the account's window; an immediate retry would land in the same second and spend the leg's retries for nothing. The retry still happens (ORD-5), a second later; nothing is paused for longer, and cancels and reads are unaffected. | bug hunt 2026-10-02 (the operator: no rate-limit hits on orders) | in force (handoff §6co); amends ORD-5 |
 
 ## 11. Broker updates and reconciliation
 

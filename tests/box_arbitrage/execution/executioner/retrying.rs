@@ -395,7 +395,7 @@ fn placed_as(venue: &ScriptedVenue, tag: &str) -> VenueLeg {
 }
 
 #[tokio::test]
-async fn a_rate_limited_buy_is_placed_again_at_once_at_the_entry_quotes_limit() {
+async fn a_rate_limited_buy_is_placed_again_at_the_entry_quotes_limit_once_dhans_second_passes() {
     let (mut bench, venue, placed) = live(1).await;
     venue.script(
         &tag_of(UPPER_PUT, 0),
@@ -406,6 +406,7 @@ async fn a_rate_limited_buy_is_placed_again_at_once_at_the_entry_quotes_limit() 
         },
     );
 
+    let refused_at = std::time::Instant::now();
     bench
         .executioner
         .accept(Command::Enter(Box::new(placed)))
@@ -428,6 +429,11 @@ async fn a_rate_limited_buy_is_placed_again_at_once_at_the_entry_quotes_limit() 
 
     traded(&mut bench, &cover).await;
     let again = placed_as(&venue, &tag_of(UPPER_PUT, 1));
+    assert!(
+        refused_at.elapsed() >= std::time::Duration::from_millis(900),
+        "Dhan refused a placement for its rate, so the next order waits out that second rather \
+         than burning the retry inside it"
+    );
     let entered = bench
         .executioner
         .book

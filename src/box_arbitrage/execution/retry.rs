@@ -49,7 +49,7 @@ pub(crate) const COULD_NOT_FILL_UNVERIFIED: &[&str] = &[
     "counter party",
 ];
 
-const RATE_LIMITED: &str = "DH-904";
+pub(crate) const RATE_LIMITED: &str = "DH-904";
 const ORDER_ERROR: &str = "DH-906";
 const READ_FIRST_CODES: [&str; 2] = ["DH-908", "DH-909"];
 

@@ -7,7 +7,7 @@ use tokio::task::JoinHandle;
 use super::super::book::Book;
 use super::super::journal::Journal;
 use super::super::records::{Acknowledged, Event, Rejected, correlation};
-use super::super::retry::{Class, Ending, classify};
+use super::super::retry::{Class, Ending, RATE_LIMITED, classify};
 use super::super::venue::{Placed, Venue, VenueLeg};
 use super::dispatch::{Working, dispatched};
 use super::{Session, commit};
@@ -91,6 +91,9 @@ async fn settle(
             reason: Some(detail.clone()),
         }) != Class::ReadFirst =>
         {
+            if code.as_deref() == Some(RATE_LIMITED) {
+                session.orders.throttled(Instant::now());
+            }
             session.ended(
                 &working.intent,
                 working.phase,

@@ -984,6 +984,31 @@ no new entry on an underlying while a box on it is mid-way; a complete, locked b
   another underlying goes) and one watcher guard, each failing with its line mutated; 1,229 Rust
   tests, 277 console tests, clippy clean.
 
+## 6co. The executioner bug hunt: accounts, order limits, the new loops (ORD-8), 2026-10-02
+
+**The operator:** hunt for bugs in the executioner stage, and for any way these actions could hit
+Dhan's order limits; every order goes through the main account, never the helper.
+
+- **Accounts:** orders, cancels and order reads (`dhan/orders/venue.rs`) build their desk from
+  `cached_credentials()`, which reads only the trading session (`data/sessions/dhan_oauth.json`,
+  `DHAN_*`); the exact margin, fund reads, trade history and the order-update socket also use it.
+  The helper's token is reachable only through `accounts::take_turn`, whose lanes are the quote and
+  Margin Sense's estimate. No order path can reach it.
+- **Order limits:** every placement passes the session's `OrderMeter` (10 a second, 250 a minute,
+  1,000 an hour, 7,000 a day, sliding windows) and the pacer's order bucket, which also meters
+  cancels and reads; no order is modified. **Found:** with retries now immediate, a placement Dhan
+  refuses with `DH-904` was sent again inside the same second, spending the leg's retries for
+  nothing. **Fixed (ORD-8):** `OrderMeter::throttled` holds the next placement until that second
+  has passed; the live test fails without it.
+- **The loops are finite:** a retry round re-sends only legs with budget left in the cycle, and a
+  leg's `retries` counts each re-send; a progress round sends only legs never sent; re-quotes stop
+  at `requote_attempts`. A late fill while a box awaits its re-quote may let a cover go at the
+  cycle's price, which can only complete the box at or better than the entry's edge.
+- **Open (§0a row 106):** a failing unwind is re-sent as each attempt ends, paced only by the
+  quote calls; stuck for minutes it could fill the order windows and slow every other box's
+  orders. Left to the operator (EXT-4, EXT-5).
+- Checked: 1,230 Rust tests, 277 console tests, e2e 33 of 33, clippy clean.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

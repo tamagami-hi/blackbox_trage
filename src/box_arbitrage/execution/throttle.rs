@@ -22,6 +22,7 @@ pub(crate) struct OrderMeter {
     sent: VecDeque<Instant>,
     today: u64,
     busiest_second: u64,
+    held_until: Option<Instant>,
 }
 
 impl OrderMeter {
@@ -67,6 +68,9 @@ impl OrderMeter {
 
     pub(crate) fn wait(&mut self, now: Instant) -> Duration {
         self.forget(now);
+        let held = self
+            .held_until
+            .map_or(Duration::ZERO, |until| until.saturating_duration_since(now));
         WINDOWS
             .iter()
             .filter_map(|(span, cap)| {
@@ -77,6 +81,12 @@ impl OrderMeter {
             })
             .max()
             .unwrap_or(Duration::ZERO)
+            .max(held)
+    }
+
+    pub(crate) fn throttled(&mut self, now: Instant) {
+        let until = now + SECOND;
+        self.held_until = Some(self.held_until.map_or(until, |held| held.max(until)));
     }
 
     pub(crate) const fn room_today(&self) -> u64 {
