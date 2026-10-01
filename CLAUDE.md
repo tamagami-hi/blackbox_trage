@@ -69,6 +69,14 @@ add the row for the task:
   included; a **helper Dhan account** shares the quote and Margin Sense calls, never trading
   (ACC-1); the **budget is a day's budget** and the account margin works in paper (MRG-11);
   **special holidays and trading days** are set on Master Control (CLK-9).
+- **Changed on 2026-10-02 (handoff §6ck to §6co,
+  `docs/plans/next/cover-led-legging-and-requote-plan.md`):** legs go by the **cover rule**, never
+  two of one strike in flight (ENT-11, ENT-15, EXT-8); a failed leg is **retried at the cycle's
+  quote prices** by the executioner, then the box is **re-quoted** and tried again while its gate
+  holds, finished below it only if that beats unwinding, else rewound (ENT-12, ENT-13,
+  `execution.requote_attempts`); the in-flight checks read **Dhan's quote** and the fail-safe yields
+  to a finishable box (ENT-14); **no entry on an underlying while one of its boxes is mid-way**
+  (EVAL-13); after a `DH-904` the next order waits out the second (ORD-8).
 
 - **Roles:** the operator and the planning agent write the context; a build agent builds from
   it; both review each build before the next step. The planning agent writes no code (SAF-7).
@@ -196,7 +204,9 @@ add the row for the task:
   Everything about orders stays on the trading account. Only a denial (401, 403, DH-901 to 903)
   withdraws the helper.
 - **Feed → Selector → Margin Sense → Watcher → pre-trade stage (Dhan's quote and exact margin) →
-  Executioner.** The watcher, the selector and Margin Sense all read the feed's snapshot.
+  Executioner.** The watcher, the selector and Margin Sense all read the feed's snapshot. The
+  executioner places legs in rounds (`execution/rounds.rs`, `driver/advance.rs`) and keeps each
+  entry's cycle of prices (`executioner/cycle.rs`).
   - `dhan/dhan_ws.rs` feeds `market_data/`, which publishes a snapshot. The main feed carries
     option legs only: ATM ±5, or ±4 on a day ±5 does not fit one connection (FEED-17). The universe
     also retains every leg of a box still holding exposure, outside the entry ladders.

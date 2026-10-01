@@ -11,17 +11,18 @@ src/
     strategy/     box arithmetic: box_math.rs for entry, exit_math.rs for the exit policy,
                   reasons and economics; the selector, thresholds, reports
     watcher/      snapshot evaluation, both measurement arms, scheduling, and the monitor that
-                  marks every open box to the feed each pass; deep_stage.rs re-checks a pass on
-                  the 20-level book, watchlist.rs the boxes the depth feed should carry,
-                  duplication.rs how many boxes an underlying may hold and which strike pairs
-                  are taken
+                  marks every open box on Dhan's quote; near.rs how near a pass came to the gate,
+                  pending.rs the checks on a box still entering (on Dhan's quote) and its
+                  re-quote request, duplication.rs how many boxes an underlying may hold, which
+                  strike pairs are taken and which underlyings have a box mid-way
     execution/    the order side: the durable journal, its reducer, paper fills, the Executioner, day carry;
-                  share.rs an unfinished entry's completion net and the fail-safe's rewind loss,
-                  rewind.rs why a partial entry is rewound, the reason its Aborted record names
+                  rounds.rs the cover rule and which legs a round places, driver/advance.rs
+                  placing rounds, executioner/cycle.rs an entry's cycle of quote prices, its
+                  retries and re-quotes, share.rs an unfinished entry's completion net and the
+                  fail-safe's rewind loss, rewind.rs why a partial entry is rewound
     margin/       budget, admission, Margin Sense, the exact stage with margin/batch.rs quoting
-                  every waiting command in one call, margin/retry.rs judging a retry at Dhan's
-                  quote, margin/agreement.rs the 20-level book against each quote (FEED-12's
-                  metric 2), the fund-limit rebase
+                  every waiting command in one call, margin/retry.rs deciding a re-quote at
+                  Dhan's quote (the gate holds, finish, or rewind), the fund-limit rebase
     universe/     which securities box arbitrage watches: the catalog of underlyings and front
                   expiries, the ATM strike ladders, fit.rs the day's band (±5, or ±4 when ±5
                   overflows one connection), the saved subscription list, the loader
