@@ -118,5 +118,9 @@ fn after_dhan_refuses_an_order_for_its_rate_the_next_waits_out_the_second() {
     meter
         .take(at(start, 1_100))
         .expect("the window Dhan refused in has passed");
-    assert_eq!(meter.today(), 2, "the refused placement was never sent, so it is not counted");
+    assert_eq!(
+        meter.today(),
+        2,
+        "the refused placement was never sent, so it is not counted"
+    );
 }
