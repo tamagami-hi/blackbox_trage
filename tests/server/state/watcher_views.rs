@@ -23,7 +23,7 @@ fn mark(intent: &str, mode: Mode, mark: Mark) -> BoxMark {
         mode,
         opened_at_ms: 1_790_000_000_000,
         book_age_us: Some(3_400_000),
-        book: MarkBook::Depth20,
+        book: MarkBook::Quote,
         mark,
     }
 }
@@ -48,7 +48,7 @@ fn a_priced_mark_carries_its_gap_to_the_target_and_the_book_it_was_priced_on() {
     );
     assert_eq!(row.held_ms, 60_000);
     assert_eq!(row.book_age_ms, Some(3_400));
-    assert_eq!(row.book, "20-level depth");
+    assert_eq!(row.book, "Dhan's quote");
     assert_eq!(row.unpriced_reason, None);
 }
 

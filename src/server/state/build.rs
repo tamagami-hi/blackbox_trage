@@ -38,11 +38,10 @@ impl EngineState {
 
     pub(crate) fn derive_into(&self, snapshot: &mut Snapshot, now_ms: i64) {
         self.feed_into(snapshot);
-        self.depth_into(&mut snapshot.feed, now_ms);
         if let Some(report) = &*Arc::clone(&self.wire.execution.borrow()) {
             fill(&mut snapshot.execution, report);
         }
-        snapshot.execution.margin_gap = super::trust::percent_gap(&self.wire.margin_gaps);
+        snapshot.execution.margin_gap = super::gaps::percent_gap(&self.wire.margin_gaps);
         self.watcher_into(snapshot, now_ms);
         snapshot.feed.market_data.spot_quotes = StalenessView::of_spots(&self.spots.latest());
         snapshot.derive(

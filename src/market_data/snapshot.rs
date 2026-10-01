@@ -9,7 +9,6 @@ use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::market::clock::elapsed_us;
 
 use super::contract::ContractTerms;
-use super::deep::DeepQuote;
 use super::spots::SpotKey;
 use super::state::MarketState;
 
@@ -69,7 +68,6 @@ pub(crate) struct EvaluationSnapshot {
     pub(crate) newest_update_us: Option<u64>,
     pub(crate) underlyings: Vec<UnderlyingQuote>,
     pub(crate) contracts: Vec<ContractQuote>,
-    pub(crate) deep: Vec<DeepQuote>,
     pub(crate) stats: CaptureStats,
 }
 
@@ -83,20 +81,12 @@ impl EvaluationSnapshot {
             newest_update_us: None,
             underlyings: Vec::new(),
             contracts: Vec::new(),
-            deep: Vec::new(),
             stats: CaptureStats::default(),
         }
     }
 
     pub(crate) fn contract(&self, at: usize) -> Option<&ContractQuote> {
         self.contracts.get(at)
-    }
-
-    pub(crate) fn deep_book(&self, at: usize) -> Option<&DeepQuote> {
-        self.deep
-            .binary_search_by_key(&at, |quote| quote.at)
-            .ok()
-            .and_then(|found| self.deep.get(found))
     }
 }
 
@@ -183,7 +173,7 @@ impl SnapshotPublisher {
         self.held_back = false;
 
         let mut buffer = self.pool.take();
-        market.capture_into(&mut buffer, now_us, Instant::now());
+        market.capture_into(&mut buffer, now_us);
         self.sequence = buffer.sequence;
         self.last_capture_us = Some(now_us);
 

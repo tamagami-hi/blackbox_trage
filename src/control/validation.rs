@@ -2,10 +2,9 @@ use super::profiles::{
     DHAN_INTRADAY_SQUARE_OFF_MINUTE, MAX_AGGRESSIVE_LIMIT_TICKS, MAX_BROKERAGE_PAISE,
     MAX_DEPTH_PAD_PERCENT, MAX_HEARTBEAT_MS, MAX_LOT_MULTIPLIER, MAX_MARGIN_PAD_PERCENT,
     MAX_MARGIN_REFRESH_SECONDS, MAX_MIN_DAYS_TO_EXPIRY, MAX_MINIMUM_HOLD_MS, MAX_NAME_BYTES,
-    MAX_NEAR_LINGER_MS, MAX_NEAR_PERCENT, MAX_ORDER_STREAM_TAIL_MS, MAX_RETRY_ATTEMPTS,
-    MAX_SELECTOR_REFRESH_MS, MAX_SHARE_PERCENT, MIN_ENTRY_STOP_LEAD_MINUTES, MIN_HEARTBEAT_MS,
-    MIN_MARGIN_PAD_PERCENT, MIN_ORDER_STREAM_TAIL_MS, MIN_SELECTOR_REFRESH_MS, OrderType,
-    ProductKind, Profile,
+    MAX_NEAR_PERCENT, MAX_ORDER_STREAM_TAIL_MS, MAX_RETRY_ATTEMPTS, MAX_SELECTOR_REFRESH_MS,
+    MAX_SHARE_PERCENT, MIN_ENTRY_STOP_LEAD_MINUTES, MIN_HEARTBEAT_MS, MIN_MARGIN_PAD_PERCENT,
+    MIN_ORDER_STREAM_TAIL_MS, MIN_SELECTOR_REFRESH_MS, OrderType, ProductKind, Profile,
 };
 use crate::common::fees::MAX_MICRO_PERCENT;
 use crate::market::session;
@@ -15,8 +14,7 @@ pub(crate) enum Invalid {
     NameEmpty,
     NameTooLong,
     HeartbeatOutOfRange,
-    NearWatchIncomplete,
-    NearWatchOutOfRange,
+    NearOutOfRange,
     NegativeMoney(&'static str),
     NoDirectionEnabled,
     LotMultiplierOutOfRange,
@@ -35,9 +33,6 @@ pub(crate) enum Invalid {
     ExpirySafetyOutOfRange,
     MinimumHoldOutOfRange,
     DepthPadOutOfRange,
-    TwentyLevelFeedDisabled,
-    TwentyLevelDecidesUnconfirmed,
-    QuoteOffUndecided,
     IntradayCarried,
     IntradayCloseByTooLate,
     MarketEntryRefused,
@@ -56,12 +51,9 @@ impl Invalid {
         match self {
             Self::NameEmpty => "a profile name cannot be empty".to_owned(),
             Self::NameTooLong => format!("a profile name is at most {MAX_NAME_BYTES} bytes"),
-            Self::NearWatchIncomplete => "near_percent and near_linger_ms are set together or \
-                 not at all: a box watched for being near needs both how near and how long"
-                .to_owned(),
-            Self::NearWatchOutOfRange => format!(
+            Self::NearOutOfRange => format!(
                 "near_percent must be between 1 and {MAX_NEAR_PERCENT} (100 is qualifying, not \
-                 near), and near_linger_ms at most {MAX_NEAR_LINGER_MS}"
+                 near)"
             ),
             Self::HeartbeatOutOfRange => {
                 format!("heartbeat_ms must be between {MIN_HEARTBEAT_MS} and {MAX_HEARTBEAT_MS}")
@@ -130,16 +122,6 @@ impl Invalid {
             Self::DepthPadOutOfRange => {
                 format!("depth_pad_percent must be between 0 and {MAX_DEPTH_PAD_PERCENT}")
             }
-            Self::TwentyLevelFeedDisabled => "20-level confirmation, decides and exits need \
-                 twenty_level_feed on; disable them before turning the websocket off"
-                .to_owned(),
-            Self::TwentyLevelDecidesUnconfirmed => "twenty_level_decides needs \
-                 twenty_level_confirmation on: the 20-level book decides only where it confirms"
-                .to_owned(),
-            Self::QuoteOffUndecided => "quote_before_orders off needs twenty_level_decides on: \
-                 without Dhan's quote an order is priced only on the 20-level book, never on the \
-                 5-level feed"
-                .to_owned(),
             Self::IntradayCarried => "an intraday position is squared off by Dhan the same \
                  day, so an intraday profile cannot carry boxes overnight"
                 .to_owned(),
@@ -218,14 +200,11 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
     if !(MIN_HEARTBEAT_MS..=MAX_HEARTBEAT_MS).contains(&watcher.heartbeat_ms) {
         return Err(Invalid::HeartbeatOutOfRange);
     }
-    match (watcher.near_percent, watcher.near_linger_ms) {
-        (None, None) => {}
-        (Some(percent), Some(linger_ms)) => {
-            if !(1..=MAX_NEAR_PERCENT).contains(&percent) || linger_ms > MAX_NEAR_LINGER_MS {
-                return Err(Invalid::NearWatchOutOfRange);
-            }
-        }
-        _ => return Err(Invalid::NearWatchIncomplete),
+    if watcher
+        .near_percent
+        .is_some_and(|percent| !(1..=MAX_NEAR_PERCENT).contains(&percent))
+    {
+        return Err(Invalid::NearOutOfRange);
     }
     for (field, value) in [
         ("entry_gate_paise", watcher.entry_gate_paise),
@@ -337,19 +316,6 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
     }
     if profile.watcher.depth_pad_percent > MAX_DEPTH_PAD_PERCENT {
         return Err(Invalid::DepthPadOutOfRange);
-    }
-    if !profile.watcher.twenty_level_feed
-        && (profile.watcher.twenty_level_confirmation
-            || profile.watcher.twenty_level_decides
-            || profile.watcher.twenty_level_exits)
-    {
-        return Err(Invalid::TwentyLevelFeedDisabled);
-    }
-    if profile.watcher.twenty_level_decides && !profile.watcher.twenty_level_confirmation {
-        return Err(Invalid::TwentyLevelDecidesUnconfirmed);
-    }
-    if !profile.execution.quote_before_orders && !profile.watcher.twenty_level_decides {
-        return Err(Invalid::QuoteOffUndecided);
     }
     if exits.minimum_hold_ms > MAX_MINIMUM_HOLD_MS {
         return Err(Invalid::MinimumHoldOutOfRange);

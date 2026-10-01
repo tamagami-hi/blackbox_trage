@@ -4,8 +4,8 @@ use crate::box_arbitrage::execution::orders::ExitBasis;
 use crate::box_arbitrage::execution::records::Mode;
 use crate::box_arbitrage::margin::poll::QuotedLegs;
 use crate::box_arbitrage::strategy::box_math::{
-    BOX_LEGS, ClosingLeg, DeepLeg, ExitPolicy, ExitReason, Forced, LegQuote, OpenBox,
-    evaluate_exit, plan_exit, plan_exit_deep,
+    BOX_LEGS, ClosingLeg, ExitPolicy, ExitReason, Forced, LegQuote, OpenBox, evaluate_exit,
+    plan_exit,
 };
 use crate::box_arbitrage::strategy::thresholds::PerUnit;
 use crate::common::fees::RateCard;
@@ -53,7 +53,6 @@ pub(crate) enum Mark {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum MarkBook {
     Feed,
-    Depth20,
     Quote,
 }
 
@@ -61,7 +60,6 @@ impl MarkBook {
     pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::Feed => "5-level feed",
-            Self::Depth20 => "20-level depth",
             Self::Quote => "Dhan's quote",
         }
     }
@@ -71,9 +69,7 @@ impl MarkBook {
 pub(crate) struct Prequote<'quotes> {
     pub(crate) quoted: &'quotes QuotedLegs,
     pub(crate) lead_ms: i64,
-    pub(crate) hold_ms: i64,
     pub(crate) now_ms: i64,
-    pub(crate) quote_only: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -156,49 +152,6 @@ struct Read {
     book: MarkBook,
 }
 
-fn deep_age_us(snapshot: &EvaluationSnapshot, legs: [usize; BOX_LEGS]) -> Option<u64> {
-    legs.iter().try_fold(0, |oldest: u64, at| {
-        let age = snapshot.deep_book(*at).and_then(|deep| deep.age_us)?;
-        Some(oldest.max(age))
-    })
-}
-
-fn deep_legs(
-    snapshot: &EvaluationSnapshot,
-    legs: [usize; BOX_LEGS],
-) -> Option<[DeepLeg; BOX_LEGS]> {
-    let leg = |at: usize| {
-        let deep = snapshot.deep_book(at).filter(|deep| deep.live)?;
-        let contract = snapshot.contract(at)?;
-        Some(DeepLeg {
-            bids: deep.bids,
-            asks: deep.asks,
-            terms: contract.terms,
-        })
-    };
-    Some([leg(legs[0])?, leg(legs[1])?, leg(legs[2])?, leg(legs[3])?])
-}
-
-fn closing_of(
-    snapshot: &EvaluationSnapshot,
-    held: &MonitoredBox,
-    legs: &[LegQuote; BOX_LEGS],
-    card: &RateCard,
-) -> (Read, Option<[ClosingLeg; BOX_LEGS]>) {
-    if let Some(deep) = deep_legs(snapshot, held.legs) {
-        let read = Read {
-            age_us: deep_age_us(snapshot, held.legs),
-            book: MarkBook::Depth20,
-        };
-        return (read, plan_exit_deep(&held.position, &deep, card).ok());
-    }
-    let read = Read {
-        age_us: oldest_book_age_us(snapshot, held.legs),
-        book: MarkBook::Feed,
-    };
-    (read, plan_exit(&held.position, legs, card).ok())
-}
-
 fn prequoted(
     prequote: &Prequote<'_>,
     held: &MonitoredBox,
@@ -227,14 +180,13 @@ pub(crate) fn monitor_quoted(
     positions: &[MonitoredBox],
     (policy, per_unit, card): (&ExitPolicy, &PerUnit, &RateCard),
     scope: DrainScope,
-    prequote: Option<Prequote<'_>>,
+    prequote: Prequote<'_>,
 ) -> MonitorOutcome {
     let mut outcome = MonitorOutcome::default();
     outcome.counts.monitored = positions.len();
 
     for held in positions {
-        let quote_only = prequote.is_some_and(|pre| pre.quote_only);
-        let Some(legs) = leg_quotes(snapshot, held.legs, quote_only) else {
+        let Some(legs) = leg_quotes(snapshot, held.legs, false) else {
             let read = Read {
                 age_us: oldest_book_age_us(snapshot, held.legs),
                 book: MarkBook::Feed,
@@ -245,42 +197,31 @@ pub(crate) fn monitor_quoted(
                 .push(marked(held, read, Mark::Unpriced(NO_LIVE_BOOK)));
             continue;
         };
-        let pre = prequote.map(|pre| {
-            let past_hold = pre.now_ms.saturating_sub(held.opened_at_ms) >= pre.hold_ms;
-            (prequoted(&pre, held, &legs), past_hold)
-        });
-        if quote_only && matches!(pre, Some((None, _))) && !forced_exit(held, scope) {
-            outcome.counts.unpriced += 1;
-            outcome.counts.awaiting_prequote += 1;
-            outcome.marks.push(marked(
-                held,
-                Read {
-                    age_us: None,
-                    book: MarkBook::Quote,
-                },
-                Mark::Unpriced(NO_QUOTE),
-            ));
-            continue;
-        }
-        let (read, legs, closing) = match pre {
-            Some((Some((read, quoted)), _)) => {
-                (read, quoted, plan_exit(&held.position, &quoted, card).ok())
-            }
-            _ if quote_only => {
+        let (read, legs, closing) = match prequoted(&prequote, held, &legs) {
+            Some((read, quoted)) => (read, quoted, plan_exit(&held.position, &quoted, card).ok()),
+            None if safety_exit(held, scope) => {
                 let read = Read {
                     age_us: oldest_book_age_us(snapshot, held.legs),
                     book: MarkBook::Feed,
                 };
-                let closing = leg_quotes(snapshot, held.legs, false)
+                let closing = leg_quotes(snapshot, held.legs, true)
                     .and_then(|live| plan_exit(&held.position, &live, card).ok());
                 (read, legs, closing)
             }
-            _ => {
-                let (read, closing) = closing_of(snapshot, held, &legs, card);
-                (read, legs, closing)
+            None => {
+                outcome.counts.unpriced += 1;
+                outcome.counts.awaiting_prequote += 1;
+                outcome.marks.push(marked(
+                    held,
+                    Read {
+                        age_us: None,
+                        book: MarkBook::Quote,
+                    },
+                    Mark::Unpriced(NO_QUOTE),
+                ));
+                continue;
             }
         };
-        let awaiting_prequote = matches!(pre, Some((None, true)));
         let Some(closing) = closing else {
             outcome.counts.unpriced += 1;
             outcome
@@ -337,10 +278,6 @@ pub(crate) fn monitor_quoted(
         let Some(reason) = economics.reason else {
             continue;
         };
-        if awaiting_prequote && forced == Forced::No {
-            outcome.counts.awaiting_prequote += 1;
-            continue;
-        }
         match reason {
             ExitReason::EdgeConverged => outcome.counts.converged += 1,
             ExitReason::ProfitCapture => outcome.counts.captured += 1,
@@ -382,11 +319,11 @@ pub(crate) fn monitor_quoted(
 fn leg_quotes(
     snapshot: &EvaluationSnapshot,
     legs: [usize; BOX_LEGS],
-    quote_only: bool,
+    live_only: bool,
 ) -> Option<[LegQuote; BOX_LEGS]> {
     let quote = |at: usize| {
         snapshot.contract(at).and_then(|contract| {
-            (quote_only || contract.book_live).then_some(LegQuote {
+            (!live_only || contract.book_live).then_some(LegQuote {
                 depth: contract.depth,
                 terms: contract.terms,
             })
@@ -400,9 +337,8 @@ fn leg_quotes(
     ])
 }
 
-fn forced_exit(held: &MonitoredBox, scope: DrainScope) -> bool {
-    held.requested
-        || held.expiring
+fn safety_exit(held: &MonitoredBox, scope: DrainScope) -> bool {
+    held.expiring
         || matches!(scope, DrainScope::Everything)
         || (scope == DrainScope::ExpiringToday && held.expires_today)
 }

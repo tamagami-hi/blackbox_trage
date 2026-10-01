@@ -318,7 +318,6 @@ pub(crate) fn reference_exit_policy() -> ExitPolicy {
         exit_slippage: Money::from_rupees(250),
         floor_basis: FloorBasis::RealisableNet,
         depth_cover: None,
-        twenty_level_walk: false,
     }
 }
 

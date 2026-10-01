@@ -15,19 +15,6 @@ export interface Measurement {
   samples: number;
 }
 
-export interface Spread {
-  p50: number | null;
-  p99: number | null;
-  worst: number | null;
-  samples: number;
-}
-
-export interface Lead {
-  p50: number | null;
-  p90: number | null;
-  samples: number;
-}
-
 export interface LatencyView {
   sweep_interval: Measurement;
   frame_interval: Measurement;

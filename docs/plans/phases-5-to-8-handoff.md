@@ -776,6 +776,35 @@ it, the day's results simply add on, with no cap, and the next day the account d
 - Tests: today only and since the baseline; a baseline from an earlier day starts fresh; the account
   margin in paper with today's result; both guards watched failing with their change undone.
 
+## 6cg. The 20-level depth feed retired; every exit on Dhan's quote; Stage 1 is the Watcher again (FEED-19), 2026-10-01
+
+**The operator:** "leave the lvl 20 ws and drop its code"; the main feed stays as it is. Stage 1 is
+the watcher, so it carries that name again. A manual exit is decided on the quote poll too.
+
+- **Removed** (about 5,000 lines with their tests): `dhan/depth_{ws,packets,slots,waiting,probe,
+  findings}.rs`, `server/engine/depth_feed.rs`, `watcher/{deep_stage,promotion,watchlist}.rs`,
+  `margin/{twenty,agreement}.rs`, `market_data/{deep,state/deep,state/touches}.rs`,
+  `server/state/{depth,depth_cells,trust}.rs`, `metrics/rates.rs`, `--depth-probe`, the profile's
+  `twenty_level_*`, `quote_before_depth`, `quote_before_orders` and `near_linger_ms` (serde skips
+  them, so the r11 revision on `algo_engine` loads and applies; a guard checks it). `nearness` moved
+  to `watcher/near.rs`, the margin gap to `state/gaps.rs`; the price ladder is `Ladder`, Dhan's five.
+- **Kept:** the main feed, the watcher's touch and depth arms (the 5-level depth arm and its pad),
+  `near_percent` (the qualifying table's near rows), the exit depth cover within Dhan's five.
+- **Exits:** `monitor_quoted` always takes the quote poll (`Prequote` is no longer optional); a box
+  with no quote since `prequote_percent` of its hold is unpriced and waits, except a drain, the
+  close-by or the expiry guard, which fall back to the 5-level book. **A manual exit waits for the
+  quote**, in the monitor and at the pre-trade stage (an unread quote refuses it until the next poll).
+- **Sockets:** the budget counts the main feed and the order-update socket; with two sockets Dhan's
+  five cannot be reached, so the admission wait and the depth socket's giving way are gone.
+- **The flow** draws twelve nodes: the Watcher sends entries and exits straight to Quote + margin.
+  Live evaluation loses the Stage 2, 20-level real time and 20-level-vs-quote cards; Engine Master
+  Control loses the 20-level depth panel; Trade Controls loses the Stage 2 panel and the quote and
+  20-level exit switches.
+- **Found:** `tests/box_arbitrage/watcher/monitor_prequote.rs` had been unmounted since `13c830c`, so
+  its six guards never ran; it is mounted now and passes.
+- Checked: 1,197 Rust tests, clippy clean, 272 console tests, e2e 33 of 33, the flow drawn in the
+  sandbox engine with the operator's r11 profile; the manual-exit guards watched failing.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

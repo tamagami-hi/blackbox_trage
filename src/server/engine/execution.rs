@@ -116,8 +116,6 @@ pub(super) async fn ensure_execution(
     let (staged, priced) = tokio::sync::mpsc::channel(COMMAND_CAPACITY);
     let reporting = engine.clone();
     let timing = engine.clone();
-    let following = engine.clone();
-    let agreeing = engine.clone();
     let gapping = engine.clone();
     drop(tokio::spawn(exact::run(
         ExactStage {
@@ -125,8 +123,6 @@ pub(super) async fn ensure_execution(
             pacer: pacer.clone(),
             segment: ExchangeSegment::NseFno,
             timed: Arc::new(move |micros, riding| timing.quote_call_measured(micros, riding)),
-            latest: Arc::new(move || following.latest_snapshot()),
-            agreed: Arc::new(move |agreement| agreeing.agreed(agreement)),
             riders: riders_of(ridden.clone()),
             tracked: tracked_into(quoting, ridden),
             estimates: estimates_of(engine.margin_table().subscribe()),

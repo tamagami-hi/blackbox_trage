@@ -23,12 +23,6 @@
   stroke-dasharray: 1 6;
 }
 
-.runtime-node[data-state="bypassed"] .node-box {
-  fill: transparent;
-  stroke: var(--faint);
-  stroke-dasharray: 4 4;
-}
-
 .runtime-legend {
   color: var(--dim);
   font-size: 0.75rem;

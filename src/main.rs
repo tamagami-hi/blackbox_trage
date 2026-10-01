@@ -34,7 +34,6 @@ fn main() -> Result<()> {
         Some("--paper-box") => on_background(box_arbitrage::execution::report::run()),
         Some("--order-reads") => on_background(server::order_reads_only()),
         Some("--order-stream") => on_background(server::order_stream_only()),
-        Some("--depth-probe") => on_background(server::depth_probe_only(std::env::args().nth(2))),
         _ => serve(),
     }
 }

@@ -71,41 +71,6 @@ pub(crate) async fn order_stream_only() -> Result<()> {
         .map_err(|detail| anyhow::anyhow!(detail))
 }
 
-pub(crate) async fn depth_probe_only(security_id: Option<String>) -> Result<()> {
-    println!("{}", crate::dhan::depth_probe::STOP_THE_ENGINE_FIRST);
-    let Some(security_id) = security_id else {
-        anyhow::bail!(
-            "--depth-probe needs a live contract's security id from today's instrument master: \
-             cargo run -- --depth-probe 51382"
-        );
-    };
-    let engine = EngineState::new();
-    let pacer = paced(&Handle::current())?;
-    let credentials =
-        crate::dhan::dhan_oauth::get_credentials(&engine, Some(state::LoginDrive::Cached), &pacer)
-            .await
-            .context("the depth probe can only run with a session already on disk")?;
-    let probe = crate::dhan::depth_probe::Probe {
-        feed_url: crate::dhan::dhan_ws::feed_url(&credentials.client_id, &credentials.access_token),
-        depth_url: crate::dhan::depth_packets::depth_url(
-            &credentials.client_id,
-            &credentials.access_token,
-        ),
-        order: crate::dhan::order_stream::Endpoint::dhan(
-            &credentials.client_id,
-            &credentials.access_token,
-        ),
-        security_id,
-        hold: crate::dhan::depth_probe::HOLD,
-        empty_hold: crate::dhan::depth_probe::EMPTY_HOLD,
-    };
-    let findings = crate::dhan::depth_probe::run(&probe)
-        .await
-        .map_err(|detail| anyhow::anyhow!(detail))?;
-    println!("{}", findings.summary());
-    Ok(())
-}
-
 pub(crate) async fn login_only() -> Result<()> {
     let engine = EngineState::new();
     engine.attach_journal();

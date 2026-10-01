@@ -166,7 +166,6 @@ pub(crate) fn snapshot_of(
         newest_update_us: Some(900),
         underlyings: books,
         contracts,
-        deep: Vec::new(),
         stats: CaptureStats::default(),
     }
 }
@@ -203,7 +202,6 @@ pub(crate) fn config(band: ScanBand, quantity_aware: bool, gate_rupees: i64) -> 
             exit_slippage: Money::from_rupees(250),
             floor_basis: FloorBasis::RealisableNet,
             depth_cover: None,
-            twenty_level_walk: false,
         },
         long_enabled: true,
         short_enabled: true,
@@ -218,10 +216,7 @@ pub(crate) fn config(band: ScanBand, quantity_aware: bool, gate_rupees: i64) -> 
         prequote_ms: None,
         depth_pad_percent: 0,
         shares: None,
-        near: None,
-        stage_two: crate::box_arbitrage::watcher::deep_stage::StageTwo::Off,
-        depth_feed: true,
-        quote_before_depth: false,
+        near_percent: None,
     }
 }
 
@@ -293,7 +288,6 @@ impl Admission {
             committed: &self.reservations,
             budget: &self.budget,
             in_flight: &self.in_flight,
-            watched_boxes: crate::box_arbitrage::watcher::watchlist::MAX_WATCHED_BOXES,
         }
     }
 }
@@ -423,4 +417,32 @@ pub(crate) fn trading_midday() -> i64 {
     }
     day * crate::market::clock::SECONDS_PER_DAY + 11 * 3_600
         - crate::market::clock::IST_OFFSET_SECONDS
+}
+
+pub(crate) fn quoting(
+    watcher: crate::box_arbitrage::watcher::scheduler::Watcher,
+    snapshot: &crate::market_data::snapshot::EvaluationSnapshot,
+) -> crate::box_arbitrage::watcher::scheduler::Watcher {
+    use crate::box_arbitrage::margin::poll::{QuotedLeg, QuotedLegs};
+    let legs: QuotedLegs = snapshot
+        .contracts
+        .iter()
+        .filter(|contract| contract.book_live)
+        .map(|contract| {
+            (
+                contract.security_id,
+                QuotedLeg {
+                    depth: contract.depth,
+                    at_ms: i64::MAX / 4,
+                },
+            )
+        })
+        .collect();
+    let (_sender, quoted) = tokio::sync::watch::channel(std::sync::Arc::new(legs));
+    watcher.with_quotes(
+        quoted,
+        std::sync::Arc::new(tokio::sync::watch::Sender::new(std::sync::Arc::new(
+            Vec::new(),
+        ))),
+    )
 }

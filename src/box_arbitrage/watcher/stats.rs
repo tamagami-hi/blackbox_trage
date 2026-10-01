@@ -1,6 +1,5 @@
 use super::evaluator::{AdmissionCounts, ArmCounts, DuplicationCounts};
 use super::monitor::MonitorCounts;
-use super::promotion::PromotionCounts;
 use crate::box_arbitrage::margin::budget::Ledger;
 use crate::box_arbitrage::margin::table::Coverage;
 use crate::common::money::Money;
@@ -43,5 +42,4 @@ pub(crate) struct WatcherStats {
     pub(crate) budget_since_ms: Option<i64>,
     pub(crate) budget_realised: Option<Ledger>,
     pub(crate) revision: Option<u64>,
-    pub(crate) promotions: PromotionCounts,
 }

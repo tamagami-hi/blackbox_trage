@@ -2,7 +2,6 @@ import type { Tone } from "../../components/Pill";
 import type { NodeState } from "../../types/api";
 
 export const STATE_WORD: Record<NodeState, string> = {
-  bypassed: "bypassed",
   waiting: "waiting",
   ready: "ready",
   active: "active",
@@ -14,7 +13,6 @@ export const STATE_WORD: Record<NodeState, string> = {
 };
 
 export const STATE_TONE: Record<NodeState, Tone> = {
-  bypassed: "off",
   waiting: "off",
   ready: "neutral",
   active: "good",

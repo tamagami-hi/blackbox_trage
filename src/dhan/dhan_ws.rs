@@ -1,23 +1,16 @@
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::json;
 use tokio::runtime::Handle;
-use tokio::sync::watch;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
-use super::depth_slots::Capacity;
-use super::depth_waiting::Waiting;
-use super::depth_ws::LiveSlots;
 use super::feed_loop::FrameClock;
-use super::instruments::segments::ExchangeSegment;
 use super::instruments::subscription::{MAX_PER_MESSAGE, Subscription};
 use super::pacing::Pacer;
 use super::socket_admission::wait_for_a_slot;
 use super::sockets::Socket;
 use crate::box_arbitrage::watcher::launch::Launch;
-use crate::box_arbitrage::watcher::watchlist::Watched;
 use crate::market::clock::elapsed_us;
 use crate::market::{clock, session};
 use crate::market_data::MarketState;
@@ -53,10 +46,6 @@ pub(crate) struct Connection<'parts> {
     pub(crate) channels: ExecutionChannels,
     pub(crate) pacer: Pacer,
     pub(crate) background: &'parts Handle,
-    pub(crate) watchlist: &'parts watch::Sender<Arc<Watched>>,
-    pub(crate) depth_sockets: &'parts watch::Receiver<Capacity>,
-    pub(crate) deep_live: &'parts mut watch::Receiver<LiveSlots>,
-    pub(crate) waiting: &'parts Arc<Waiting>,
 }
 
 pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut MarketState) -> Ended {
@@ -67,21 +56,16 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
         channels,
         pacer,
         background,
-        watchlist,
-        depth_sockets,
-        deep_live,
-        waiting,
     } = parts;
     let ws_url = feed_url(client_id, access_token);
 
-    let admitted = wait_for_a_slot(state, Socket::MainFeed).await;
+    wait_for_a_slot(state, Socket::MainFeed).await;
     let (mut ws_stream, response) = match connect_async(&ws_url).await {
         Ok(opened) => opened,
         Err(error) => {
             return Ended::NeverOpened(format!("the Dhan feed socket would not open: {error}"));
         }
     };
-    drop(admitted);
 
     println!("Dhan feed connected: HTTP {}", response.status());
     state.feed_connected();
@@ -89,7 +73,6 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
 
     let generation = market.begin_generation();
     let since = Instant::now();
-    market.timed_from(since);
     let origin_ms = now_millis();
     let closing = tokio::time::sleep(clock::wait_of(session::seconds_until_feed_close(
         clock::now_seconds(),
@@ -131,7 +114,6 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
     state.note(EventKind::Feed, detail);
 
     let (mut publisher, snapshots) = SnapshotPublisher::new(CAPTURE_FLOOR_US);
-    state.follow_snapshots(snapshots.clone(), since);
     let launch = Launch {
         state,
         client_id,
@@ -139,13 +121,10 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
         pacer: &pacer,
         channels: &channels,
         snapshots: &snapshots,
-        watchlist,
-        depth_sockets,
         background,
         since,
     };
     let mut evaluation = crate::box_arbitrage::watcher::launch::launch(&launch).await;
-    market.watch_deep(&watched_ids(&deep_live.borrow_and_update()));
     let mut frames = FrameClock::new(since, origin_ms);
     let mut reported_depth = false;
     let mut delivering = false;
@@ -176,23 +155,6 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
                 continue;
             }
             () = tokio::time::sleep(held_back.unwrap_or_default()), if held_back.is_some() => {
-                if publisher.capture(market, since) {
-                    state.feed_snapshot(publisher.sequence());
-                }
-                continue;
-            }
-            changed = deep_live.changed() => {
-                if changed.is_ok() {
-                    market.watch_deep(&watched_ids(&deep_live.borrow_and_update()));
-                }
-                continue;
-            }
-            () = waiting.ready() => {
-                let applying = Instant::now();
-                let second = now_millis().div_euclid(1_000);
-                let applied = market.apply_deep(waiting.take(), second);
-                state.depth_applied(&applied, elapsed_us(applying), second);
-                market.drain_touches(|tally| state.touched(tally));
                 if publisher.capture(market, since) {
                     state.feed_snapshot(publisher.sequence());
                 }
@@ -295,15 +257,6 @@ pub(crate) async fn ws_dhan_connection(parts: Connection<'_>, market: &mut Marke
             Message::Pong(_) | Message::Frame(_) => {}
         }
     }
-}
-
-fn watched_ids(
-    live: &[std::collections::BTreeSet<Subscription>],
-) -> std::collections::BTreeSet<(ExchangeSegment, i32)> {
-    live.iter()
-        .flatten()
-        .filter_map(Subscription::key)
-        .collect()
 }
 
 fn settled(since: Instant, frames_seen: u64) -> bool {

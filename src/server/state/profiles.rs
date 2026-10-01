@@ -44,13 +44,6 @@ impl EngineState {
         let now_ms = now_millis();
         let applied = profiles.apply(&name, revision, expected_active, now_ms)?;
         self.persist_profiles(profiles).await?;
-        self.depth_feed.send_if_modified(|enabled| {
-            if *enabled == applied.watcher.twenty_level_feed {
-                return false;
-            }
-            *enabled = applied.watcher.twenty_level_feed;
-            true
-        });
         self.profile_signal.notify_one();
         self.refresh_order_stream_tail().await;
         Notice::info(

@@ -6,7 +6,6 @@ use crate::box_arbitrage::execution::orders::{Because, Command, RetryCheck, Retr
 use crate::box_arbitrage::execution::share::UnconfirmedBox;
 use crate::box_arbitrage::execution::synthetic::entry_book;
 use crate::box_arbitrage::execution::walkthrough::order;
-use crate::box_arbitrage::margin::agreement::Compare;
 use crate::box_arbitrage::margin::exact::{Books, Exact, Measure, Quote};
 use crate::box_arbitrage::margin::poll::{Track, forward};
 use crate::common::depth::Side;
@@ -27,7 +26,6 @@ struct Scripted {
     spots_answer: Option<Books>,
     measure_pause_ms: u64,
     pacer: Option<crate::dhan::pacing::Pacer>,
-    snapshot: Option<Arc<crate::market_data::snapshot::EvaluationSnapshot>>,
 }
 
 impl Measure for Scripted {
@@ -51,12 +49,6 @@ impl Measure for Scripted {
 }
 
 impl Track for Scripted {}
-
-impl Compare for Scripted {
-    fn latest(&self) -> Option<Arc<crate::market_data::snapshot::EvaluationSnapshot>> {
-        self.snapshot.clone()
-    }
-}
 
 impl Quote for Scripted {
     fn quote_many<'call>(
@@ -697,5 +689,56 @@ fn the_alert_says_the_spots_stopped_riding_and_who_carries_them_now() {
     );
 }
 
-#[path = "batch_twenty.rs"]
-mod twenty;
+fn exit_forced(forced: crate::box_arbitrage::strategy::box_math::Forced) -> Command {
+    use crate::box_arbitrage::execution::orders::{ExitBasis, ExitOrder};
+    use crate::box_arbitrage::strategy::exit_math::{ClosingLeg, ExitReason};
+    use crate::common::money::Price;
+    Command::Exit(Box::new(ExitOrder {
+        intent: Arc::from("2026-10-01-000009"),
+        reason: ExitReason::Manual,
+        closing: std::array::from_fn(|at| ClosingLeg {
+            side: if at % 2 == 0 { Side::Sell } else { Side::Buy },
+            turnover: Money::from_rupees(1_000),
+            limit_price: Price::from_units(35_000_000).expect("a price"),
+            charges: Money::from_rupees(20),
+        }),
+        security_ids: admitted(0).proposal.identity.security_ids,
+        quotes: [crate::dhan::feed_packets::Depth::default(); BOX_LEGS],
+        closing_credit: Money::from_rupees(50_000),
+        exit_charge_estimate: Money::from_rupees(200),
+        net_pnl: Money::from_rupees(1_400),
+        realisable_net: Money::from_rupees(1_200),
+        card: crate::common::fees::DHAN_NSE_OPTIONS,
+        order_type: crate::control::profiles::OrderType::Limit,
+        aggressive_limit_ticks: 0,
+        basis: ExitBasis {
+            forced,
+            ..crate::box_arbitrage::strategy::fixtures::exit_basis()
+        },
+    }))
+}
+
+#[tokio::test]
+async fn a_manual_exit_waits_for_dhans_quote_while_a_drain_goes_on_the_feed() {
+    use crate::box_arbitrage::strategy::box_math::Forced;
+    let unread = || {
+        Arc::new(Scripted {
+            books: Some(Books::Unquoted("the call timed out".to_owned())),
+            ..Scripted::default()
+        })
+    };
+
+    let manual = through(unread(), vec![(1, exit_forced(Forced::Manual))]).await;
+    assert_eq!(
+        manual[0].command.label(),
+        "quote refusal",
+        "the operator's exit is priced on Dhan's quote; it waits for the next poll"
+    );
+
+    let drained = through(unread(), vec![(1, exit_forced(Forced::Drain))]).await;
+    assert!(
+        matches!(drained[0].command, Command::Exit(_)),
+        "a drain is a safety exit and never stalls on the quote: {}",
+        drained[0].command.label()
+    );
+}

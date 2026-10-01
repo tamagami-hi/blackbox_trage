@@ -1,69 +1,10 @@
 import type {
-  AtQuoteView,
-  DepthConnectionView,
-  DepthFeedView,
   FeedView,
   MarketDataView,
   Measurement,
   MetricsView,
-  RealTimeView,
   SocketBudgetView,
-  Spread,
 } from "../../src/types/api";
-
-export function spread(overrides: Partial<Spread> = {}): Spread {
-  return { p50: null, p99: null, worst: null, samples: 0, ...overrides };
-}
-
-export function atQuote(overrides: Partial<AtQuoteView> = {}): AtQuoteView {
-  return {
-    compared: 0,
-    touch_gap: { p50: null, p90: null, samples: 0 },
-    net_gap: { p50: null, p90: null, samples: 0 },
-    deep_age_ms: { p50: null, p90: null, samples: 0 },
-    both_passed: 0,
-    both_refused: 0,
-    deep_passed_quote_refused: 0,
-    deep_refused_quote_passed: 0,
-    not_comparable: 0,
-    last_disagreement: null,
-    ...overrides,
-  };
-}
-
-export function realTime(overrides: Partial<RealTimeView> = {}): RealTimeView {
-  return {
-    compared: 0,
-    depth_updates_last_second: 0,
-    main_updates_last_second: 0,
-    depth_touches: 0,
-    main_touches: 0,
-    matched: 0,
-    missed_by_depth: 0,
-    missed_by_main: 0,
-    lead_us: { p50: null, p90: null, samples: 0 },
-    ...overrides,
-  };
-}
-
-export function depthConnection(
-  overrides: Partial<DepthConnectionView> = {},
-): DepthConnectionView {
-  return {
-    open: false,
-    instruments: 0,
-    connects: 0,
-    losses: 0,
-    last_error: null,
-    frames: 0,
-    bytes: 0,
-    frame_age_ms: null,
-    quiet: false,
-    updates_last_second: 0,
-    last_recovery_ms: null,
-    ...overrides,
-  };
-}
 
 export function marketData(
   overrides: Partial<MarketDataView> = {},
@@ -88,50 +29,6 @@ export function marketData(
     length_mismatch: 0,
     depth_unordered: 0,
     negative_quantity: 0,
-    deep_packets: 0,
-    deep_routed: 0,
-    deep_unrouted: 0,
-    deep_malformed: 0,
-    deep_length_mismatch: 0,
-    deep_unknown_segment: 0,
-    deep_unsupported: 0,
-    deep_unordered: 0,
-    deep_superseded: 0,
-    deep_books: 0,
-    ...overrides,
-  };
-}
-
-export function depthFeed(overrides: Partial<DepthFeedView> = {}): DepthFeedView {
-  return {
-    ceiling: 4,
-    sockets: 2,
-    base_sockets: 2,
-    next_socket_at: 96,
-    max_connections: 4,
-    wanted: 0,
-    placed: 0,
-    frames: 0,
-    bytes: 0,
-    shed: 0,
-    last_shed_code: null,
-    last_text: null,
-    updates_last_second: 0,
-    contracts_updated_last_second: 0,
-    books_live: 0,
-    books_waiting: 0,
-    oldest_book_age_ms: null,
-    last_recovery_ms: null,
-    latency: {
-      first_book: spread(),
-      connect: spread(),
-      frame_gap: spread(),
-      decode: spread(),
-      apply: spread(),
-    },
-    real_time: realTime(),
-    at_quote: atQuote(),
-    connections: [0, 1, 2, 3].map(() => depthConnection()),
     ...overrides,
   };
 }
@@ -141,19 +38,11 @@ export function socketBudget(
 ): SocketBudgetView {
   return {
     ceiling: 5,
-    counted: 5,
+    counted: 2,
     held_millis: 40_000,
     held_evidence: "dhan-ping-timeout-40s-documented-unverified",
-    waits: 0,
-    gave_way: 0,
-    unconfirmed_closes: 0,
-    giving_way: [],
     rows: [
       { socket: "main feed", standing: "open", held_ms_left: null, counts: 1 },
-      { socket: "20-level depth 0", standing: "open", held_ms_left: null, counts: 1 },
-      { socket: "20-level depth 1", standing: "open", held_ms_left: null, counts: 1 },
-      { socket: "20-level depth 2", standing: "open", held_ms_left: null, counts: 1 },
-      { socket: "20-level depth 3", standing: "closed", held_ms_left: null, counts: 0 },
       { socket: "order update", standing: "open", held_ms_left: null, counts: 1 },
     ],
     ...overrides,
@@ -175,7 +64,6 @@ export function feed(overrides: Partial<FeedView> = {}): FeedView {
     last_frame_at_ms: 1_700_000_000_500,
     subscribed: 4945,
     market_data: marketData(),
-    depth: depthFeed(),
     sockets: socketBudget(),
     postbacks_stored: 0,
     postbacks_rejected: 0,

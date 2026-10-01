@@ -7,9 +7,9 @@ const MIN_HEARTBEAT_MS = 5;
 const MAX_HEARTBEAT_MS = 1_000;
 const MAX_DEPTH_PAD_PERCENT = 90;
 
-export const StageOneControls = memo(function StageOneControls() {
+export const WatcherControls = memo(function WatcherControls() {
   return (
-    <ControlPanel title="Stage 1 · 5 levels">
+    <ControlPanel title="Watcher · 5 levels">
       {({ watcher, setWatcher }) => (
         <>
           <Toggle

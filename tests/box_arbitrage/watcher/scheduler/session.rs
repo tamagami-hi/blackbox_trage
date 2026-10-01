@@ -59,6 +59,7 @@ fn the_entry_stop_ends_proposals_while_an_open_box_still_exits_before_the_close_
         exposure,
         crate::box_arbitrage::execution::line::detached(),
     );
+    watcher = crate::box_arbitrage::watcher::support::quoting(watcher, &base);
     funded(&mut watcher, &base, &selector);
 
     watcher.note_clock(SessionClock {

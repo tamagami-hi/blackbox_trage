@@ -483,6 +483,7 @@ async fn the_loop_proposes_nothing_until_the_engine_switch_lets_it() {
     .on_wall(trading_midday);
     let base = snapshot_with(5, 500, &box_ladder);
     let selector = planned(&base, ScanBand::Two);
+    watcher = crate::box_arbitrage::watcher::support::quoting(watcher, &base);
     funded(&mut watcher, &base, &selector);
     let evaluated = watcher.stats().evaluations;
 
@@ -561,6 +562,7 @@ fn a_draining_engine_proposes_nothing_and_keeps_signalling_exits() {
         exposure,
         crate::box_arbitrage::execution::line::detached(),
     );
+    watcher = crate::box_arbitrage::watcher::support::quoting(watcher, &base);
     funded(&mut watcher, &base, &selector);
 
     let open = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
@@ -605,5 +607,4 @@ fn a_draining_engine_proposes_nothing_and_keeps_signalling_exits() {
 
 mod flight;
 mod holds;
-mod promotions;
 mod session;

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::HashMap;
 
 use crate::dhan::feed_packets::{Frame, Packet, Payload};
 use crate::dhan::instruments::master::OptionType;
@@ -6,7 +6,6 @@ use crate::dhan::instruments::subscription::Subscription;
 
 use super::contract::{ContractState, Stamp, UnderlyingState};
 use super::coverage::{Coverage, SecondTally, Staleness};
-use super::deep::DeepBook;
 use super::routing::{Location, Route};
 
 #[derive(Clone, Debug)]
@@ -27,10 +26,6 @@ pub(crate) struct MarketState {
     coverage: Coverage,
     tally: SecondTally,
     sweep: Sweep,
-    deep: BTreeMap<usize, DeepBook>,
-    deep_watched: BTreeSet<usize>,
-    deep_subscribed: BTreeMap<usize, std::time::Instant>,
-    touches: touches::Touches,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -58,26 +53,10 @@ impl Default for Sweep {
 
 mod build;
 mod capture;
-mod deep;
-mod touches;
-
-pub(crate) use deep::DeepApplied;
-pub(crate) use touches::TouchTally;
 
 impl MarketState {
-    pub(crate) fn coverage(&self) -> Coverage {
-        Coverage {
-            deep_compared: self.touches.count(),
-            ..self.coverage
-        }
-    }
-
-    pub(crate) fn timed_from(&mut self, since: std::time::Instant) {
-        self.touches.timed_from(since);
-    }
-
-    pub(crate) fn drain_touches(&mut self, record: impl FnOnce(&TouchTally)) {
-        self.touches.drain(record);
+    pub(crate) const fn coverage(&self) -> Coverage {
+        self.coverage
     }
 
     pub(crate) const fn contracts(&self) -> usize {
@@ -105,7 +84,6 @@ impl MarketState {
             started_us: None,
         };
         self.newest_update_us = None;
-        self.touches.retain(|_| false);
         self.clear_dirty();
         self.refresh_staleness();
         self.generation
@@ -262,7 +240,6 @@ impl MarketState {
                     *pair.side_mut(option_type) = next;
                 }
                 self.mark_contract_dirty(flat);
-                self.touched(flat, &previous, &next, packet, stamp.monotonic_us);
             }
             Location::Retained { at } => {
                 let Some(held) = self.retained.get(at) else {
@@ -275,7 +252,6 @@ impl MarketState {
                 }
                 let flat = self.ladder_contracts + at;
                 self.mark_contract_dirty(flat);
-                self.touched(flat, &previous, &next, packet, stamp.monotonic_us);
             }
         }
         self.newest_update_us = Some(

@@ -5,7 +5,6 @@ use anyhow::{Result, bail};
 
 use super::config::WatcherConfig;
 use super::evaluator::{AdmissionState, Scratch, evaluate};
-use super::watchlist::MAX_WATCHED_BOXES;
 use crate::box_arbitrage::margin::admission::MarginRead;
 use crate::box_arbitrage::margin::admission::Reservations;
 use crate::box_arbitrage::margin::budget::{Ledger, effective};
@@ -98,7 +97,6 @@ pub(crate) fn run() -> Result<()> {
             budget: &budget,
             in_flight: &in_flight,
             now_ms: 0,
-            watched_boxes: MAX_WATCHED_BOXES,
         };
         let outcome = evaluate(
             &snapshot,
@@ -165,7 +163,6 @@ fn bench_config() -> WatcherConfig {
             exit_slippage: Money::from_rupees(250),
             floor_basis: FloorBasis::RealisableNet,
             depth_cover: None,
-            twenty_level_walk: false,
         },
         long_enabled: true,
         short_enabled: true,
@@ -180,10 +177,7 @@ fn bench_config() -> WatcherConfig {
         prequote_ms: None,
         depth_pad_percent: 0,
         shares: None,
-        near: None,
-        stage_two: crate::box_arbitrage::watcher::deep_stage::StageTwo::Off,
-        depth_feed: true,
-        quote_before_depth: false,
+        near_percent: None,
     }
 }
 
@@ -292,7 +286,6 @@ fn synthetic_universe() -> (EvaluationSnapshot, Spots) {
         newest_update_us: Some(0),
         underlyings,
         contracts,
-        deep: Vec::new(),
         stats: CaptureStats::default(),
     };
     (

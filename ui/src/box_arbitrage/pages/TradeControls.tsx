@@ -2,9 +2,8 @@ import { useEffect, useState } from "react";
 import { Panel } from "../../components/Panel";
 import { Pill } from "../../components/Pill";
 import { RuntimeFlow } from "../flowchart/RuntimeFlow";
-import { StageTwoControls } from "../controls/DepthWatch";
 import { MarginControls, UniverseControls } from "../controls/SetupControls";
-import { StageOneControls } from "../controls/StageOneControls";
+import { WatcherControls } from "../controls/WatcherControls";
 import { ExecutionBook } from "../controls/ExecutionBook";
 import { OrderControls, TradingDayControls } from "../controls/ExecutionControls";
 import { ExitControls } from "../controls/ExitControls";
@@ -214,8 +213,7 @@ function Controls() {
           <legend className="visually-hidden">profile controls</legend>
           <UniverseControls />
           <MarginControls />
-          <StageOneControls />
-          <StageTwoControls />
+          <WatcherControls />
           <OrderControls />
           <ExitControls />
           <TradingDayControls />

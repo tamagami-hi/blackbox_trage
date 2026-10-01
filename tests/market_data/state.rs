@@ -937,7 +937,7 @@ fn the_scan_reflects_the_frame_that_triggered_it() {
 
 fn captured(state: &mut MarketState, now_us: u64) -> EvaluationSnapshot {
     let mut buffer = EvaluationSnapshot::empty();
-    state.capture_into(&mut buffer, now_us, std::time::Instant::now());
+    state.capture_into(&mut buffer, now_us);
     buffer
 }
 
@@ -969,9 +969,7 @@ fn a_second_capture_copies_only_what_the_feed_touched() {
     let mut fixture = fixture(&[("NIFTY", 24_500), ("BANKNIFTY", 55_000)]);
     fixture.state.begin_generation();
     let mut buffer = EvaluationSnapshot::empty();
-    fixture
-        .state
-        .capture_into(&mut buffer, 1_000, std::time::Instant::now());
+    fixture.state.capture_into(&mut buffer, 1_000);
     let tracked = buffer.stats.tracked_contracts;
     assert!(tracked > 2);
 
@@ -983,9 +981,7 @@ fn a_second_capture_copies_only_what_the_feed_touched() {
         &mut sweeps,
     );
 
-    fixture
-        .state
-        .capture_into(&mut buffer, 3_000, std::time::Instant::now());
+    fixture.state.capture_into(&mut buffer, 3_000);
 
     assert!(!buffer.stats.full_copy);
     assert_eq!(
@@ -1001,13 +997,9 @@ fn a_capture_after_no_updates_copies_nothing_and_still_advances_its_sequence() {
     let mut fixture = fixture(&[("NIFTY", 24_500), ("BANKNIFTY", 55_000)]);
     fixture.state.begin_generation();
     let mut buffer = EvaluationSnapshot::empty();
-    fixture
-        .state
-        .capture_into(&mut buffer, 1_000, std::time::Instant::now());
+    fixture.state.capture_into(&mut buffer, 1_000);
 
-    fixture
-        .state
-        .capture_into(&mut buffer, 2_000, std::time::Instant::now());
+    fixture.state.capture_into(&mut buffer, 2_000);
 
     assert_eq!(buffer.stats.copied_contracts, 0);
     assert_eq!(buffer.stats.sequence, 2);
@@ -1086,15 +1078,11 @@ fn a_new_generation_forces_a_full_copy_and_drops_live_eligibility() {
         &mut sweeps,
     );
     let mut buffer = EvaluationSnapshot::empty();
-    fixture
-        .state
-        .capture_into(&mut buffer, 2_000, std::time::Instant::now());
+    fixture.state.capture_into(&mut buffer, 2_000);
     assert!(depth_of(&buffer, id).book_live);
 
     fixture.state.begin_generation();
-    fixture
-        .state
-        .capture_into(&mut buffer, 3_000, std::time::Instant::now());
+    fixture.state.capture_into(&mut buffer, 3_000);
 
     assert!(buffer.stats.full_copy);
     let quote = depth_of(&buffer, id);
@@ -1143,9 +1131,7 @@ fn a_recycled_buffer_that_missed_a_capture_still_publishes_every_update() {
     let id = nifty_call(&fixture.state, 24_500);
     let mut sweeps = Vec::new();
     let mut older = EvaluationSnapshot::empty();
-    fixture
-        .state
-        .capture_into(&mut older, 1_000, std::time::Instant::now());
+    fixture.state.capture_into(&mut older, 1_000);
 
     fixture.state.apply_frame(
         &decode_frame(&full(id, 120.0, 119.0, 600)),
@@ -1153,12 +1139,8 @@ fn a_recycled_buffer_that_missed_a_capture_still_publishes_every_update() {
         &mut sweeps,
     );
     let mut newer = EvaluationSnapshot::empty();
-    fixture
-        .state
-        .capture_into(&mut newer, 3_000, std::time::Instant::now());
-    fixture
-        .state
-        .capture_into(&mut older, 4_000, std::time::Instant::now());
+    fixture.state.capture_into(&mut newer, 3_000);
+    fixture.state.capture_into(&mut older, 4_000);
 
     let published = depth_of(&older, id);
     assert!(
@@ -1203,9 +1185,7 @@ fn a_held_box_outside_the_entry_ladders_is_subscribed_priced_and_never_offered_f
         built.state.apply_frame(&frame, 10_000, &mut Vec::new());
     }
     let mut snapshot = EvaluationSnapshot::empty();
-    built
-        .state
-        .capture_into(&mut snapshot, 20_000, std::time::Instant::now());
+    built.state.capture_into(&mut snapshot, 20_000);
     let legs = crate::box_arbitrage::watcher::monitor::locate(
         &snapshot,
         [900_001, 900_002, 900_003, 900_004],

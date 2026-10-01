@@ -1,10 +1,10 @@
 use serde::{Deserialize, Serialize};
 
 use super::box_math::{BOX_LEGS, LegQuote, OpenBox, Role, Unavailable, net_debit, signed_payoff};
-use crate::common::depth::{Side, walk, walk_resting};
+use crate::common::depth::{Side, walk};
 use crate::common::fees::{LegCharges, RateCard};
 use crate::common::money::{Money, Price, Rate, Rounding, sum};
-use crate::dhan::depth_packets::DeepLevels;
+use crate::dhan::feed_packets::Ladder;
 use crate::market_data::ContractTerms;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -23,7 +23,6 @@ pub(crate) struct ExitPolicy {
     pub(crate) exit_slippage: Money,
     pub(crate) floor_basis: FloorBasis,
     pub(crate) depth_cover: Option<std::num::NonZeroU32>,
-    pub(crate) twenty_level_walk: bool,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -120,43 +119,10 @@ pub(crate) fn plan_exit(
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct DeepLeg {
-    pub(crate) bids: DeepLevels,
-    pub(crate) asks: DeepLevels,
+pub(crate) struct LadderLeg {
+    pub(crate) bids: Ladder,
+    pub(crate) asks: Ladder,
     pub(crate) terms: ContractTerms,
-}
-
-pub(crate) fn plan_exit_deep(
-    position: &OpenBox,
-    legs: &[DeepLeg; BOX_LEGS],
-    card: &RateCard,
-) -> Result<[ClosingLeg; BOX_LEGS], Unavailable> {
-    let close = |index: usize, role: Role| -> Result<ClosingLeg, Unavailable> {
-        let side = role.entry_side(position.direction).reversed();
-        let resting = match side {
-            Side::Buy => &legs[index].asks,
-            Side::Sell => &legs[index].bids,
-        };
-        let walked = walk_resting(resting, side, position.quantity)
-            .ok_or(Unavailable::InsufficientDepth(role))?;
-        Ok(ClosingLeg {
-            side,
-            turnover: walked.turnover,
-            limit_price: walked
-                .limit_price(legs[index].terms.tick_size_units)
-                .ok_or(Unavailable::Overflow)?,
-            charges: LegCharges::of(card, side, walked.turnover)
-                .ok_or(Unavailable::UnpricedCharges)?
-                .total,
-        })
-    };
-
-    Ok([
-        close(0, Role::LowerCall)?,
-        close(1, Role::UpperCall)?,
-        close(2, Role::UpperPut)?,
-        close(3, Role::LowerPut)?,
-    ])
 }
 
 pub(crate) fn evaluate_exit(

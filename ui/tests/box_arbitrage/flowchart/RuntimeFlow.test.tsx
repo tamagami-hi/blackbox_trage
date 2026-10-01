@@ -48,8 +48,8 @@ describe("the runtime flow", () => {
 
     expect(screen.getByRole("button", { name: "Dhan orders · not built" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Main feed · active" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Stage 2 · active" })).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: / · / })).toHaveLength(14);
+    expect(screen.getByRole("button", { name: "Watcher · active" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: / · / })).toHaveLength(12);
   });
 
   it("moves an edge only when its counter moves between frames", () => {
@@ -106,7 +106,7 @@ describe("the runtime flow", () => {
     }
     const { container } = render(<Page />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Stage 1 · blocked" }));
+    await userEvent.click(screen.getByRole("button", { name: "Watcher · blocked" }));
 
     const card = container.querySelector('.node-card[data-selected="true"]') as HTMLElement;
     expect(card, "selecting a node in the flow selects its report card").not.toBeNull();
@@ -133,35 +133,24 @@ describe("the engine flow's pills", () => {
 describe("applied routes", () => {
   beforeEach(() => resetEngine());
 
-  it("shows a bypassed stage in words and cannot pulse its disabled entry path", () => {
-    const disabled = { ...runtimeEdge("stage_two", "pre_trade", 4), enabled: false };
-    const direct = runtimeEdge("watcher", "pre_trade", 4);
-    publish(runtimeView({ nodes: [runtimeNode("stage_two", { state: "bypassed" })], edges: [disabled, direct] }));
+  it("cannot pulse a route the engine has disabled", () => {
+    const route = runtimeEdge("watcher", "pre_trade", 4);
+    publish(runtimeView({ edges: [{ ...route, enabled: false }] }));
     const { container } = render(<RuntimeFlow />);
+    publish(runtimeView({ edges: [{ ...route, count: 5, enabled: false }] }));
 
-    expect(screen.getByRole("button", { name: "Stage 2 · bypassed" })).toBeInTheDocument();
-    publish(runtimeView({ edges: [{ ...disabled, count: 5 }, { ...direct, count: 5 }] }));
-
-    expect(edgeState(container, "stage_two", "pre_trade")).toBe("disabled");
-    expect(edgeState(container, "watcher", "pre_trade")).toBe("flowing");
+    expect(edgeState(container, "watcher", "pre_trade")).toBe("disabled");
   });
 
   it("drops a pulse as soon as that route is disabled", () => {
-    const route = runtimeEdge("stage_two", "pre_trade", 10);
+    const route = runtimeEdge("watcher", "pre_trade", 10);
     publish(runtimeView({ edges: [route] }));
     const { container } = render(<RuntimeFlow />);
     publish(runtimeView({ edges: [{ ...route, count: 11 }] }));
-    expect(edgeState(container, "stage_two", "pre_trade")).toBe("flowing");
+    expect(edgeState(container, "watcher", "pre_trade")).toBe("flowing");
 
     publish(runtimeView({ edges: [{ ...route, count: 11, enabled: false }] }));
-    expect(edgeState(container, "stage_two", "pre_trade")).toBe("disabled");
-  });
-
-  it("draws the open legs and returned depth books the backend publishes", () => {
-    publish(runtimeView({ edges: [runtimeEdge("executioner", "depth", null), runtimeEdge("depth", "watcher", 4)] }));
-    const { container } = render(<RuntimeFlow />);
-    expect(edgeState(container, "executioner", "depth")).toBe("untracked");
-    expect(edgeState(container, "depth", "watcher")).toBe("idle");
+    expect(edgeState(container, "watcher", "pre_trade")).toBe("disabled");
   });
 
   it("does not carry a paper pulse into the live mode", () => {
@@ -171,12 +160,5 @@ describe("applied routes", () => {
     expect(edgeState(container, "feed", "selector")).toBe("flowing");
     publish(withCounts(11, null, "live"));
     expect(edgeState(container, "feed", "selector")).toBe("idle");
-  });
-
-  it("counts a bypassed node in the engine report's summary", () => {
-    publish(runtimeView({ nodes: [runtimeNode("stage_two", { state: "bypassed" })] }));
-    render(<NodeReport selected={null} onSelect={() => undefined} />);
-    const summary = screen.getByRole("list", { name: "nodes by state" });
-    expect(within(summary).getByText("bypassed")).toBeInTheDocument();
   });
 });

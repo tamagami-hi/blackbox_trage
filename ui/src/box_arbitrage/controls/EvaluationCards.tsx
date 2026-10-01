@@ -32,7 +32,7 @@ export function whenAny(rows: [string, number][]): Row[] {
     .map(([label, count]): Row => [label, formatInteger(count)]);
 }
 
-export function StageOne({ watcher }: { watcher: WatcherView }) {
+export function WatcherPass({ watcher }: { watcher: WatcherView }) {
   const depth = watcher.authorising_arm === "depth_aware";
   const unpriced = watcher.touch_unpriced + watcher.depth_unpriced > 0;
   const arms = [
@@ -54,8 +54,8 @@ export function StageOne({ watcher }: { watcher: WatcherView }) {
     },
   ];
   return (
-    <section className="eval-card" aria-label="Stage 1">
-      <h3>Stage 1 · this pass</h3>
+    <section className="eval-card" aria-label="Watcher">
+      <h3>Watcher · this pass</h3>
       <ScrollTable className="eval-arms" rows={arms.length}>
         <thead>
           <tr>
@@ -82,22 +82,6 @@ export function StageOne({ watcher }: { watcher: WatcherView }) {
         {`strikes the ${watcher.depth_pad_percent}% pad left too thin for the size in the latest pass: ${watcher.depth_thinned}`}
       </p>
     </section>
-  );
-}
-
-export function StageTwo({ watcher }: { watcher: WatcherView }) {
-  return (
-    <Card
-      title="Stage 2 · 20 levels"
-      rows={[
-        ["passed", formatInteger(watcher.deep_passed)],
-        ["awaiting books", formatInteger(watcher.deep_awaiting)],
-        ["short", formatInteger(watcher.deep_short)],
-        ["promoted", formatInteger(watcher.promotions_promoted)],
-        ["promotion waiting", formatInteger(watcher.promotions_waiting)],
-        ["refused at promotion", formatInteger(watcher.promotions_refused)],
-      ]}
-    />
   );
 }
 

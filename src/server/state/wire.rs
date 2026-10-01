@@ -4,8 +4,6 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
 use tokio::sync::watch;
 
-use super::depth_cells::DepthCells;
-use super::trust::{AgreementCells, TouchCells};
 use super::watcher_pass::WatcherReport;
 use crate::box_arbitrage::execution::executioner::ExecutionReport;
 use crate::box_arbitrage::strategy::selector::SelectorSummary;
@@ -14,7 +12,7 @@ use crate::market_data::{Coverage, Staleness};
 use crate::metrics::latency::Latency;
 use crate::metrics::limits::OrderSecond;
 
-const COVERAGE_CELLS: usize = 31;
+const COVERAGE_CELLS: usize = 20;
 const NO_TIME: u64 = u64::MAX;
 
 #[derive(Debug)]
@@ -70,17 +68,6 @@ fn flattened(coverage: &Coverage) -> [u64; COVERAGE_CELLS] {
         coverage.length_mismatch,
         coverage.depth_unordered,
         coverage.negative_quantity,
-        coverage.deep_packets,
-        coverage.deep_routed,
-        coverage.deep_unrouted,
-        coverage.deep_malformed,
-        coverage.deep_unordered,
-        coverage.deep_superseded,
-        coverage.deep_books as u64,
-        coverage.deep_length_mismatch,
-        coverage.deep_unknown_segment,
-        coverage.deep_unsupported,
-        coverage.deep_compared as u64,
     ]
 }
 
@@ -102,17 +89,6 @@ fn coverage_of(cells: &[u64; COVERAGE_CELLS]) -> Coverage {
         length_mismatch: cells[17],
         depth_unordered: cells[18],
         negative_quantity: cells[19],
-        deep_packets: cells[20],
-        deep_routed: cells[21],
-        deep_unrouted: cells[22],
-        deep_malformed: cells[23],
-        deep_unordered: cells[24],
-        deep_superseded: cells[25],
-        deep_books: cells[26] as usize,
-        deep_length_mismatch: cells[27],
-        deep_unknown_segment: cells[28],
-        deep_unsupported: cells[29],
-        deep_compared: cells[30] as usize,
     }
 }
 
@@ -207,9 +183,6 @@ pub(crate) struct Sighted {
 
 pub(crate) struct Wire {
     pub(crate) feed: FeedCells,
-    pub(crate) depth: DepthCells,
-    pub(crate) touches: TouchCells,
-    pub(crate) agreement: AgreementCells,
     pub(crate) margin_gaps: LeadRing,
     pub(crate) latency: Latency,
     pub(crate) orders: OrderSecond,
@@ -228,9 +201,6 @@ impl Default for Wire {
         let (sighted, sightings) = mpsc::channel();
         Self {
             feed: FeedCells::default(),
-            depth: DepthCells::default(),
-            touches: TouchCells::default(),
-            agreement: AgreementCells::default(),
             margin_gaps: LeadRing::default(),
             latency: Latency::default(),
             orders: OrderSecond::default(),
@@ -283,7 +253,6 @@ impl Wire {
         [
             self.feed.frames(),
             self.feed.capture_sequence(),
-            self.depth.frames(),
             self.passes.load(Ordering::Relaxed),
             self.reports.load(Ordering::Relaxed),
             self.selections.load(Ordering::Relaxed),

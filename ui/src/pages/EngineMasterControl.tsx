@@ -1,6 +1,5 @@
 import { ActivityLog } from "../panels/ActivityLog";
 import { ControlSwitches } from "../panels/ControlSwitches";
-import { DepthFeed } from "../panels/DepthFeed";
 import { FeedTelemetry } from "../panels/FeedTelemetry";
 import { LatencyUniverse } from "../panels/LatencyUniverse";
 import { Limits } from "../panels/Limits";
@@ -18,7 +17,6 @@ export function EngineMasterControl() {
       <SubscriptionTelemetry />
       <LivePipeline />
       <FeedTelemetry />
-      <DepthFeed />
       <LatencyUniverse />
       <Limits />
       <ActivityLog />

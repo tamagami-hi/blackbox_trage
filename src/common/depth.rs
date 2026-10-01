@@ -160,16 +160,6 @@ pub(crate) fn padded(depth: &Depth, pad_percent: u32) -> Depth {
     })
 }
 
-pub(crate) fn thinned<const LEVELS: usize>(
-    resting: &[DepthSide; LEVELS],
-    pad_percent: u32,
-) -> [DepthSide; LEVELS] {
-    resting.map(|level| DepthSide {
-        quantity: shrunk(level.quantity, pad_percent),
-        ..level
-    })
-}
-
 pub(crate) fn touch(depth: &Depth, side: Side, quantity: Quantity) -> Option<SideSummary> {
     let (level, resting) = depth
         .iter()

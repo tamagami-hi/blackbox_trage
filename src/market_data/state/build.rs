@@ -1,7 +1,6 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use super::touches::Touches;
 use super::{MarketState, Retained, Sweep};
 use crate::box_arbitrage::universe::band::Ladder;
 use crate::dhan::instruments::master::{ChainKind, OptionContract, OptionType, UnderlyingKey};
@@ -37,10 +36,6 @@ impl MarketState {
             coverage: Coverage::default(),
             tally: SecondTally::default(),
             sweep: Sweep::default(),
-            deep: BTreeMap::new(),
-            deep_watched: BTreeSet::new(),
-            deep_subscribed: BTreeMap::new(),
-            touches: Touches::default(),
         };
         let mut report = UniverseReport {
             chains: ladders.len(),
@@ -138,7 +133,6 @@ impl MarketState {
         contract_base += state.retained.len();
         state.total_contracts = contract_base;
         state.contract_marked = vec![false; contract_base];
-        state.touches = Touches::sized(contract_base);
         state.dirty_contracts = Vec::with_capacity(contract_base);
         state.contract_changed = vec![0; contract_base];
 

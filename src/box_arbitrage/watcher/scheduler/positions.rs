@@ -1,13 +1,10 @@
 use std::sync::Arc;
 
 use super::Watcher;
-use crate::box_arbitrage::execution::orders::Command;
 use crate::box_arbitrage::execution::orders::{Exposure, ResidualBox};
-use crate::box_arbitrage::margin::poll::{Legs, QuotedLegs};
+use crate::box_arbitrage::margin::poll::Legs;
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
-use crate::box_arbitrage::watcher::evaluator::Evaluation;
 use crate::box_arbitrage::watcher::monitor::{DrainScope, ExitSignal, MonitoredBox, locate};
-use crate::box_arbitrage::watcher::promotion::{PromotionCounts, Sieve};
 use crate::control::RunState;
 use crate::control::authority::Drain;
 use crate::market_data::snapshot::EvaluationSnapshot;
@@ -82,50 +79,15 @@ impl Watcher {
         }
     }
 
-    pub(super) fn promote(
-        &mut self,
-        snapshot: &EvaluationSnapshot,
-        outcome: &mut Evaluation,
-        quoted: &QuotedLegs,
-        now_ms: i64,
-    ) -> Vec<Legs> {
-        if !self.config.depth_feed {
-            outcome.watch.clear();
-            self.stats.promotions = PromotionCounts::default();
-            return Vec::new();
-        }
-        if !self.config.quote_before_depth {
-            self.stats.promotions = PromotionCounts::default();
-            return Vec::new();
-        }
-        let sieve = Sieve {
-            snapshot,
-            quoted,
-            card: &self.config.card,
-            near_percent: self.config.near.map(|near| near.percent),
-            now_ms,
-        };
-        let sifted = self
-            .promotions
-            .sift(std::mem::take(&mut outcome.watch), &sieve);
-        outcome.watch = sifted.promoted;
-        for refused in sifted.refusals {
-            self.line.send(Command::QuoteRefused(Box::new(refused)));
-        }
-        self.stats.promotions = sifted.counts;
-        sifted.asked
-    }
-
-    pub(super) fn ride(&self, promoting: Vec<Legs>) {
+    pub(super) fn ride(&self) {
         let Some(riding) = &self.riding else {
             return;
         };
-        let open = self
+        let wanted: Vec<Legs> = self
             .positions
             .iter()
-            .filter(|_| self.config.prequote_ms.is_some() || !self.config.depth_feed)
-            .map(|held| held.security_ids);
-        let wanted: Vec<Legs> = open.chain(promoting).collect();
+            .map(|held| held.security_ids)
+            .collect();
         riding.send_if_modified(|current| {
             if current.as_slice() == wanted.as_slice() {
                 return false;

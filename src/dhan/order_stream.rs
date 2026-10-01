@@ -188,12 +188,11 @@ async fn serve(
     forward: &impl Fn(&str, Option<OrderUpdate>),
     standing: &impl Fn(Standing),
 ) -> Result<Ended, String> {
-    let admitted = admits.admit().await;
+    admits.admit().await;
     let (mut socket, _) = connect_async(endpoint.url.as_str())
         .await
         .map_err(|error| format!("{error}"))?;
     standing(Standing::Opened);
-    drop(admitted);
     socket
         .send(Message::Text(endpoint.login.clone().into()))
         .await

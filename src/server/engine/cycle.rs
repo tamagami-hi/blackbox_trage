@@ -130,10 +130,6 @@ pub(super) async fn cycle(
             channels,
             pacer: parts.pacer.clone(),
             background: parts.background,
-            watchlist: parts.watchlist,
-            depth_sockets: parts.depth_sockets,
-            deep_live: parts.deep_live,
-            waiting: parts.waiting,
         },
         market,
     )

@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use super::deep_stage::StageTwo;
 use super::pending::Shares;
 use super::summaries::Arm;
 use crate::box_arbitrage::strategy::box_math::{Direction, EntryBudgets, ExitPolicy, FloorBasis};
@@ -32,16 +31,7 @@ pub(crate) struct WatcherConfig {
     pub(crate) prequote_ms: Option<i64>,
     pub(crate) depth_pad_percent: u32,
     pub(crate) shares: Option<Shares>,
-    pub(crate) near: Option<NearWatch>,
-    pub(crate) stage_two: StageTwo,
-    pub(crate) depth_feed: bool,
-    pub(crate) quote_before_depth: bool,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct NearWatch {
-    pub(crate) percent: u32,
-    pub(crate) linger_ms: i64,
+    pub(crate) near_percent: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -103,7 +93,6 @@ impl WatcherConfig {
                     ExitFloor::Net => FloorBasis::Net,
                 },
                 depth_cover: exits.exit_depth_cover,
-                twenty_level_walk: watcher.twenty_level_exits,
             },
             long_enabled: watcher.long_boxes,
             short_enabled: watcher.short_boxes,
@@ -119,19 +108,7 @@ impl WatcherConfig {
                 i64::try_from(exits.minimum_hold_ms.saturating_mul(u64::from(percent)) / 100).ok()
             }),
             depth_pad_percent: watcher.depth_pad_percent,
-            near: watcher
-                .near_percent
-                .zip(watcher.near_linger_ms)
-                .map(|(percent, linger_ms)| NearWatch {
-                    percent,
-                    linger_ms: i64::try_from(linger_ms).unwrap_or(i64::MAX),
-                }),
-            stage_two: StageTwo::of(
-                watcher.twenty_level_confirmation,
-                watcher.twenty_level_decides,
-            ),
-            depth_feed: watcher.twenty_level_feed,
-            quote_before_depth: watcher.quote_before_depth,
+            near_percent: watcher.near_percent,
             shares: match (
                 profile.execution.retry_percent,
                 profile.execution.confirmation_poll_percent,

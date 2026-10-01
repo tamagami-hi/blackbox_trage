@@ -1,6 +1,5 @@
 pub(crate) mod contract;
 pub(crate) mod coverage;
-pub(crate) mod deep;
 pub(crate) mod routing;
 pub(crate) mod snapshot;
 pub(crate) mod spots;

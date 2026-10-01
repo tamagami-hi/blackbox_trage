@@ -25,12 +25,8 @@ pub(crate) const MAX_RETRY_ATTEMPTS: u32 = 10;
 pub(crate) const OPERATOR_MINIMUM_HOLD_MS: u64 = 2_000;
 pub(crate) const MAX_MINIMUM_HOLD_MS: u64 = 300_000;
 pub(crate) const OPERATOR_DEPTH_PAD_PERCENT: u32 = 10;
-pub(crate) const OPERATOR_QUOTE_BEFORE_DEPTH: bool = true;
-pub(crate) const OPERATOR_QUOTE_BEFORE_ORDERS: bool = true;
-pub(crate) const OPERATOR_TWENTY_LEVEL_FEED: bool = true;
 pub(crate) const MAX_DEPTH_PAD_PERCENT: u32 = 90;
 pub(crate) const MAX_NEAR_PERCENT: u32 = 99;
-pub(crate) const MAX_NEAR_LINGER_MS: u64 = 300_000;
 pub(crate) const DHAN_INTRADAY_SQUARE_OFF_MINUTE: i64 = 15 * 60 + 25;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -141,34 +137,10 @@ pub(crate) struct WatcherSettings {
     pub(crate) depth_pad_percent: u32,
     #[serde(default)]
     pub(crate) near_percent: Option<u32>,
-    #[serde(default)]
-    pub(crate) near_linger_ms: Option<u64>,
-    #[serde(default = "operator_twenty_level_feed")]
-    pub(crate) twenty_level_feed: bool,
-    #[serde(default)]
-    pub(crate) twenty_level_confirmation: bool,
-    #[serde(default)]
-    pub(crate) twenty_level_decides: bool,
-    #[serde(default)]
-    pub(crate) twenty_level_exits: bool,
-    #[serde(default = "operator_quote_before_depth")]
-    pub(crate) quote_before_depth: bool,
-}
-
-const fn operator_twenty_level_feed() -> bool {
-    OPERATOR_TWENTY_LEVEL_FEED
 }
 
 const fn operator_depth_pad_percent() -> u32 {
     OPERATOR_DEPTH_PAD_PERCENT
-}
-
-const fn operator_quote_before_depth() -> bool {
-    OPERATOR_QUOTE_BEFORE_DEPTH
-}
-
-const fn operator_quote_before_orders() -> bool {
-    OPERATOR_QUOTE_BEFORE_ORDERS
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -194,8 +166,6 @@ pub(crate) struct ExecutionSettings {
     pub(crate) aggressive_limit_ticks: u32,
     pub(crate) validity: Validity,
     pub(crate) product: ProductKind,
-    #[serde(default = "operator_quote_before_orders")]
-    pub(crate) quote_before_orders: bool,
 }
 
 impl ExecutionSettings {

@@ -343,33 +343,11 @@ fn the_main_feed_card_carries_only_the_main_feed_in_short_values() {
 }
 
 #[test]
-fn the_depth_card_gives_its_first_book_and_reconnects() {
-    let (mut snapshot, now) = derived();
-    assert_eq!(
-        fact(&of(&snapshot, now), Node::Depth, "first book"),
-        "none yet"
-    );
-
-    snapshot.feed.depth.latency.first_book = crate::metrics::latency::Spread {
-        p50: Some(128_000),
-        worst: Some(203_000),
-        ..crate::metrics::latency::Spread::default()
-    };
-    snapshot.feed.depth.connections[0].connects = 3;
-    let view = of(&snapshot, now);
-    assert_eq!(
-        fact(&view, Node::Depth, "first book"),
-        "128 ms · worst 203 ms"
-    );
-    assert_eq!(fact(&view, Node::Depth, "reconnects"), "2");
-}
-
-#[test]
-fn the_flow_draws_fourteen_nodes_in_three_lanes_with_every_edge_between_drawn_nodes() {
+fn the_flow_draws_twelve_nodes_with_every_edge_between_drawn_nodes() {
     let (snapshot, now) = derived();
     let view = of(&snapshot, now);
 
-    assert_eq!(view.nodes.len(), 14);
+    assert_eq!(view.nodes.len(), 12);
     let drawn: Vec<Node> = view.nodes.iter().map(|entry| entry.node).collect();
     for edge in &view.edges {
         assert!(
@@ -380,12 +358,10 @@ fn the_flow_draws_fourteen_nodes_in_three_lanes_with_every_edge_between_drawn_no
         );
     }
     for (from, to) in [
-        (Node::Depth, Node::StageTwo),
-        (Node::Watcher, Node::StageTwo),
+        (Node::Watcher, Node::PreTrade),
         (Node::PreTrade, Node::Executioner),
         (Node::PreTrade, Node::Watcher),
         (Node::OrderUpdates, Node::Executioner),
-        (Node::Executioner, Node::Depth),
     ] {
         assert!(
             view.edges
@@ -394,19 +370,6 @@ fn the_flow_draws_fourteen_nodes_in_three_lanes_with_every_edge_between_drawn_no
             "{from:?} to {to:?} is drawn"
         );
     }
-}
-
-#[test]
-fn stage_two_waits_while_no_profile_is_applied() {
-    let (snapshot, now) = derived();
-    let view = of(&snapshot, now);
-    let stage = view
-        .nodes
-        .iter()
-        .find(|entry| entry.node == Node::StageTwo)
-        .expect("stage 2 is drawn");
-    assert_eq!(stage.state, NodeState::Waiting);
-    assert!(stage.reason.contains("no profile is applied"));
 }
 
 #[test]
@@ -423,25 +386,6 @@ fn the_order_update_socket_is_not_in_use_in_paper() {
         state_of(&of(&snapshot, now), Node::OrderUpdates),
         NodeState::Degraded,
         "live with no open order socket is a fault, not a wait"
-    );
-}
-
-#[test]
-fn a_wanted_contract_with_no_depth_socket_degrades_the_depth_node() {
-    let (mut snapshot, now) = derived();
-    snapshot.feed.depth.ceiling = 3;
-    snapshot.feed.depth.sockets = 2;
-    snapshot.feed.depth.wanted = 60;
-    snapshot.feed.depth.placed = 50;
-    assert_eq!(
-        state_of(&of(&snapshot, now), Node::Depth),
-        NodeState::Degraded
-    );
-
-    snapshot.feed.depth.placed = 60;
-    assert_eq!(
-        state_of(&of(&snapshot, now), Node::Depth),
-        NodeState::Active
     );
 }
 

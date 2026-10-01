@@ -1,11 +1,10 @@
 pub(crate) mod build;
 pub(crate) mod charges;
 pub(crate) mod collector;
-pub(crate) mod depth;
-pub(crate) mod depth_cells;
 pub(crate) mod execution;
 pub(crate) mod execution_pass;
 pub(crate) mod funds;
+pub(crate) mod gaps;
 pub(crate) mod hub;
 pub(crate) mod later;
 pub(crate) mod lifecycle;
@@ -18,7 +17,6 @@ pub(crate) mod snapshot;
 pub(crate) mod sockets;
 pub(crate) mod telegram;
 pub(crate) mod telemetry;
-pub(crate) mod trust;
 pub(crate) mod views;
 pub(crate) mod watcher_pass;
 pub(crate) mod watcher_views;
@@ -26,7 +24,6 @@ pub(crate) mod wire;
 
 pub(crate) use profile_views::*;
 pub(crate) use snapshot::Snapshot;
-pub(crate) use sockets::GivingWay;
 pub(crate) use views::*;
 
 use std::sync::Arc;
@@ -62,7 +59,6 @@ pub(crate) struct EngineState {
     login_signal: Arc<Notify>,
     control_signal: Arc<Notify>,
     profile_signal: Arc<Notify>,
-    giving_way_signal: Arc<Notify>,
     execution_signal: Arc<Notify>,
     holidays: Arc<Holidays>,
     journal: Arc<Journal>,
@@ -76,7 +72,6 @@ pub(crate) struct EngineState {
     built: Arc<std::sync::Mutex<build::Built>>,
     hub: Arc<hub::Hub>,
     margin_table: Arc<watch::Sender<Arc<crate::box_arbitrage::margin::table::MarginTable>>>,
-    depth_feed: Arc<watch::Sender<bool>>,
     socket_clock: tokio::time::Instant,
     spots: crate::market_data::spots::SpotDesk,
 }
@@ -120,10 +115,6 @@ impl EngineState {
         initial.profiles_view = ProfilesView::of(&profiles);
         initial.profiles = profiles;
         initial.settings = settings;
-        let depth_feed = initial
-            .profiles
-            .active_profile()
-            .is_none_or(|profile| profile.watcher.twenty_level_feed);
         let (sender, _) = watch::channel(initial);
         let (authority, _) = watch::channel(Authority::of(&settings, market, clock::now_seconds()));
         Self {
@@ -133,7 +124,6 @@ impl EngineState {
             login_signal: Arc::new(Notify::new()),
             control_signal: Arc::new(Notify::new()),
             profile_signal: Arc::new(Notify::new()),
-            giving_way_signal: Arc::new(Notify::new()),
             execution_signal: Arc::new(Notify::new()),
             holidays: Arc::new(holidays),
             journal: Arc::new(Journal::detached()),
@@ -147,7 +137,6 @@ impl EngineState {
             built: Arc::new(std::sync::Mutex::new(build::Built::default())),
             hub: Arc::new(hub::Hub::default()),
             margin_table: Arc::new(watch::channel(Arc::default()).0),
-            depth_feed: Arc::new(watch::channel(depth_feed).0),
             socket_clock: tokio::time::Instant::now(),
             spots: crate::market_data::spots::SpotDesk::default(),
         }
@@ -157,10 +146,6 @@ impl EngineState {
         &self,
     ) -> Arc<watch::Sender<Arc<crate::box_arbitrage::margin::table::MarginTable>>> {
         Arc::clone(&self.margin_table)
-    }
-
-    pub(crate) fn depth_feed_changes(&self) -> watch::Receiver<bool> {
-        self.depth_feed.subscribe()
     }
 
     pub(crate) fn spot_desk(&self) -> crate::market_data::spots::SpotDesk {

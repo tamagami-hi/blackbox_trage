@@ -70,8 +70,6 @@ pub(crate) struct LegIntent {
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct SourcedLeg {
     pub(crate) feed_turnover_units: i128,
-    pub(crate) deep_turnover_units: Option<i128>,
-    pub(crate) deep_age_us: Option<u64>,
     pub(crate) quote_turnover_units: Option<i128>,
 }
 
@@ -84,8 +82,6 @@ pub(crate) struct JournalledEstimate {
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct EntrySources {
     pub(crate) feed_net_units: i128,
-    pub(crate) deep_net_units: Option<i128>,
-    pub(crate) deep_passed: Option<bool>,
     pub(crate) quote_net_units: Option<i128>,
     pub(crate) legs: [SourcedLeg; BOX_LEGS],
 }

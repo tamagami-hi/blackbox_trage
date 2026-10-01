@@ -28,7 +28,6 @@ fn session(url: &str, token: &str, exposure: watch::Receiver<Arc<Exposure>>) -> 
             url: url.to_owned(),
             login: format!(r#"{{"LoginReq":{{"MsgCode":42,"Token":"{token}"}}}}"#),
         },
-        depth_url: format!("{url}/depth?token={token}"),
         exposure,
     }
 }
@@ -81,8 +80,7 @@ async fn a_profile_apply_and_a_feed_reconnect_leave_the_socket_open_and_a_new_se
         "the socket logs in with the session the cycle published"
     );
     assert_eq!(
-        engine.snapshot().feed.sockets.rows[crate::dhan::depth_slots::MAX_DEPTH_CONNECTIONS + 1]
-            .standing,
+        engine.snapshot().feed.sockets.rows[1].standing,
         "open",
         "live trading is on, so the order update socket is up before the first live leg"
     );
@@ -95,11 +93,7 @@ async fn a_profile_apply_and_a_feed_reconnect_leave_the_socket_open_and_a_new_se
         "a profile apply and a main-feed reconnect both republish the same session, and neither \
          may close the order update socket"
     );
-    assert_eq!(
-        engine.snapshot().feed.sockets.rows[crate::dhan::depth_slots::MAX_DEPTH_CONNECTIONS + 1]
-            .standing,
-        "open"
-    );
+    assert_eq!(engine.snapshot().feed.sockets.rows[1].standing, "open");
 
     engine.publish_session(Some(session(&url, "token-two", exposure.clone())));
     let (tcp, _) = tokio::time::timeout(Duration::from_secs(5), listener.accept())
@@ -210,10 +204,6 @@ async fn a_profile_apply_that_changes_only_the_tail_leaves_the_socket_open() {
         "the tail is not part of the session, so changing it must not make a deaf window while a \
          live order could be filling"
     );
-    assert_eq!(
-        engine.snapshot().feed.sockets.rows[crate::dhan::depth_slots::MAX_DEPTH_CONNECTIONS + 1]
-            .standing,
-        "open"
-    );
+    assert_eq!(engine.snapshot().feed.sockets.rows[1].standing, "open");
     task.abort();
 }

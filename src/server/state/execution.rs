@@ -81,7 +81,7 @@ pub(crate) struct ExecutionView {
     pub(crate) entries_aborted: u64,
     pub(crate) entries_missed: u64,
     pub(crate) fastest_round_trip_ms: Option<i64>,
-    pub(crate) margin_gap: super::trust::GapView,
+    pub(crate) margin_gap: super::gaps::GapView,
     pub(crate) entries_refused_duplicate: u64,
     pub(crate) entries_refused_exact_margin: u64,
     pub(crate) entries_refused_quote: u64,

@@ -1,6 +1,5 @@
 pub(crate) mod charges;
 pub(crate) mod cycle;
-pub(crate) mod depth_feed;
 mod execution;
 mod hold;
 pub(crate) mod maintenance;
@@ -10,12 +9,10 @@ pub(crate) mod schedule;
 pub(crate) mod session;
 mod universe;
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
 use tokio::runtime::Handle;
-use tokio::sync::watch;
 
 use self::cycle::cycle;
 use self::execution::{Execution, ensure_execution};
@@ -25,11 +22,7 @@ use self::recovery::{
     SETTLED_EVIDENCE, SETTLED_MILLIS, Standing, recovery_of,
 };
 use self::universe::DayUniverse;
-use crate::box_arbitrage::watcher::watchlist::Watched;
 use crate::control::Switch;
-use crate::dhan::depth_slots::Capacity;
-use crate::dhan::depth_waiting::Waiting;
-use crate::dhan::depth_ws::LiveSlots;
 use crate::dhan::pacing::Pacer;
 use crate::market::clock;
 use crate::market::session as trading_session;
@@ -46,10 +39,6 @@ const DISCONNECTS_BEFORE_ALERT: u64 = 5;
 pub(super) struct Attached<'held> {
     pub(super) pacer: &'held Pacer,
     pub(super) background: &'held Handle,
-    pub(super) watchlist: &'held watch::Sender<Arc<Watched>>,
-    pub(super) depth_sockets: &'held watch::Receiver<Capacity>,
-    pub(super) deep_live: &'held mut watch::Receiver<LiveSlots>,
-    pub(super) waiting: &'held Arc<Waiting>,
 }
 
 pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -> Result<()> {
@@ -69,23 +58,6 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
         engine.sessions(),
         pacer.clone(),
     )));
-    let (watchlist, watched) = watch::channel(Arc::new(Watched::default()));
-    let capacity = Arc::new(watch::Sender::new(engine.depth_capacity()));
-    let depth_sockets = capacity.subscribe();
-    let live_slots = Arc::new(watch::Sender::new(LiveSlots::default()));
-    let mut deep_live = live_slots.subscribe();
-    let waiting = Arc::new(Waiting::default());
-    drop(tokio::spawn(depth_feed::run(
-        engine.clone(),
-        engine.sessions(),
-        depth_feed::Channels {
-            watchlist: watched,
-            capacity,
-            live: live_slots,
-            waiting: Arc::clone(&waiting),
-        },
-    )));
-
     loop {
         let killed = engine.switch_value(Switch::Kill);
         let draining = killed && execution.as_ref().is_some_and(Execution::holds_live);
@@ -120,10 +92,6 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
             let mut parts = Attached {
                 pacer: &pacer,
                 background: &background,
-                watchlist: &watchlist,
-                depth_sockets: &depth_sockets,
-                deep_live: &mut deep_live,
-                waiting: &waiting,
             };
             tokio::select! {
                 cycled = cycle(&engine, &mut universe, channels, &mut parts) => Wake::Cycle(cycled),

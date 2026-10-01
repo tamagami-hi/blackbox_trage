@@ -75,12 +75,6 @@ export interface WatcherSettings {
   quantity_aware: boolean;
   depth_pad_percent: number;
   near_percent: number | null;
-  near_linger_ms: number | null;
-  twenty_level_feed: boolean;
-  twenty_level_confirmation: boolean;
-  twenty_level_decides: boolean;
-  twenty_level_exits: boolean;
-  quote_before_depth: boolean;
 }
 
 export interface ExecutionSettings {
@@ -98,7 +92,6 @@ export interface ExecutionSettings {
   aggressive_limit_ticks: number;
   validity: Validity;
   product: ProductKind;
-  quote_before_orders: boolean;
 }
 
 export interface ExitSettings {

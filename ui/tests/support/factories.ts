@@ -33,18 +33,7 @@ import type {
 } from "../../src/types/api";
 import { feed, metrics } from "./feed";
 
-export {
-  atQuote,
-  depthConnection,
-  depthFeed,
-  feed,
-  marketData,
-  measurement,
-  metrics,
-  realTime,
-  socketBudget,
-  spread,
-} from "./feed";
+export { feed, marketData, measurement, metrics, socketBudget } from "./feed";
 
 export function catalog(overrides: Partial<CatalogView> = {}): CatalogView {
   return {
@@ -215,17 +204,11 @@ export function watcherView(overrides: Partial<WatcherView> = {}): WatcherView {
     exits_held: 0,
     exits_refuted: 0,
     depth_thinned: 0,
-    deep_passed: 0,
-    deep_awaiting: 0,
-    deep_short: 0,
     depth_pad_percent: 10,
     minimum_hold_ms: 2000,
     exits_waiting_hold: 0,
     exits_deferred_by_hold: 0,
     exits_awaiting_prequote: 0,
-    promotions_waiting: 0,
-    promotions_promoted: 0,
-    promotions_refused: 0,
     commands_dropped: 0,
     past_close_by: false,
     past_entries_stop: false,
@@ -459,12 +442,10 @@ export function executionView(overrides: Partial<ExecutionView> = {}): Execution
 
 const RUNTIME_LABELS: Record<RuntimeNode, string> = {
   feed: "Main feed",
-  depth: "20-level depth",
   order_updates: "Order updates",
   selector: "Selector",
   margin_sense: "Margin Sense",
-  watcher: "Stage 1",
-  stage_two: "Stage 2",
+  watcher: "Watcher",
   pre_trade: "Quote + margin",
   executioner: "Executioner",
   broker: "Dhan orders",

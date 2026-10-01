@@ -155,16 +155,6 @@ pub(crate) struct MarketDataView {
     pub(crate) length_mismatch: u64,
     pub(crate) depth_unordered: u64,
     pub(crate) negative_quantity: u64,
-    pub(crate) deep_packets: u64,
-    pub(crate) deep_routed: u64,
-    pub(crate) deep_unrouted: u64,
-    pub(crate) deep_malformed: u64,
-    pub(crate) deep_length_mismatch: u64,
-    pub(crate) deep_unknown_segment: u64,
-    pub(crate) deep_unsupported: u64,
-    pub(crate) deep_unordered: u64,
-    pub(crate) deep_superseded: u64,
-    pub(crate) deep_books: usize,
 }
 
 impl MarketDataView {
@@ -185,16 +175,6 @@ impl MarketDataView {
         self.length_mismatch = coverage.length_mismatch;
         self.depth_unordered = coverage.depth_unordered;
         self.negative_quantity = coverage.negative_quantity;
-        self.deep_packets = coverage.deep_packets;
-        self.deep_routed = coverage.deep_routed;
-        self.deep_unrouted = coverage.deep_unrouted;
-        self.deep_malformed = coverage.deep_malformed;
-        self.deep_length_mismatch = coverage.deep_length_mismatch;
-        self.deep_unknown_segment = coverage.deep_unknown_segment;
-        self.deep_unsupported = coverage.deep_unsupported;
-        self.deep_unordered = coverage.deep_unordered;
-        self.deep_superseded = coverage.deep_superseded;
-        self.deep_books = coverage.deep_books;
     }
 
     pub(super) fn age(&mut self, now_ms: i64) {
@@ -219,7 +199,6 @@ pub(crate) struct FeedView {
     pub(crate) slowest_recovery_ms: Option<i64>,
     pub(crate) retrying: bool,
     pub(crate) market_data: MarketDataView,
-    pub(crate) depth: super::depth::DepthFeedView,
     pub(crate) sockets: super::sockets::SocketBudgetView,
     pub(crate) postbacks_stored: u64,
     pub(crate) postbacks_rejected: u64,

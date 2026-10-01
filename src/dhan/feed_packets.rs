@@ -87,6 +87,7 @@ pub(crate) struct DepthLevel {
 }
 
 pub(crate) type Depth = [DepthLevel; DEPTH_LEVELS];
+pub(crate) type Ladder = [DepthSide; DEPTH_LEVELS];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Book {

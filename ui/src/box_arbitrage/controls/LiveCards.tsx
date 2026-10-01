@@ -1,10 +1,8 @@
 import { ScrollTable } from "../../components/ScrollTable";
 import { formatClock, formatInteger } from "../../components/Value";
 import { useEngine } from "../../stores/engine";
-import type { ChargeCheck, RealTimeView } from "../../types/api";
+import type { ChargeCheck } from "../../types/api";
 import { Card } from "./EvaluationCards";
-
-type Row = [string, string];
 
 export function paceLine(intervalMs: number, coverMs: number): string {
   if (intervalMs === 0) {
@@ -31,46 +29,6 @@ export function UniverseCard() {
       <p className="muted eval-note" aria-label="selector pace">
         {paceLine(interval, cover)}
       </p>
-    </Card>
-  );
-}
-
-function signedMillis(micros: number): string {
-  const millis = micros / 1_000;
-  return `${millis > 0 ? "+" : ""}${millis.toFixed(1)} ms`;
-}
-
-export function realTimeRows(real: RealTimeView, watched: number): Row[] | string {
-  if (watched === 0) {
-    return "no contract on the depth feed yet";
-  }
-  if (real.compared === 0 && real.depth_touches + real.main_touches === 0) {
-    return "no contract has both its books live yet, so the feeds are not compared";
-  }
-  return [
-    [
-      "updates a second",
-      `${formatInteger(real.depth_updates_last_second)} on 20 levels · ${formatInteger(
-        real.main_updates_last_second,
-      )} main`,
-    ],
-    [
-      "touches missed",
-      `${formatInteger(real.missed_by_depth)} by 20 levels · ${formatInteger(
-        real.missed_by_main,
-      )} by main`,
-    ],
-    ["median lead", real.lead_us.p50 === null ? "—" : signedMillis(real.lead_us.p50)],
-  ];
-}
-
-export function RealTimeCard() {
-  const real = useEngine((store) => store.snapshot?.feed.depth.real_time ?? null);
-  const watched = useEngine((store) => store.snapshot?.feed.market_data.deep_books ?? 0);
-  const rows = real === null ? "waiting for the engine" : realTimeRows(real, watched);
-  return (
-    <Card title="20-level real time" rows={typeof rows === "string" ? [] : rows}>
-      {typeof rows === "string" ? <p className="muted eval-note">{rows}</p> : null}
     </Card>
   );
 }

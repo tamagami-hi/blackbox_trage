@@ -1,13 +1,5 @@
 use super::{EdgeView, Node, Snapshot};
 
-fn entries_enabled(snapshot: &Snapshot) -> bool {
-    snapshot.watcher.configured
-        && snapshot.watcher.run_state == "running"
-        && !snapshot.watcher.entries_stopped
-        && !snapshot.watcher.past_entries_stop
-        && !snapshot.settings.kill_switch
-}
-
 fn working(snapshot: &Snapshot) -> bool {
     snapshot.watcher.configured && matches!(snapshot.watcher.run_state, "running" | "draining")
 }
@@ -38,15 +30,7 @@ fn recovery_count(snapshot: &Snapshot) -> u64 {
 
 pub(super) fn edges(snapshot: &Snapshot) -> Vec<EdgeView> {
     let execution = &snapshot.execution;
-    let profile = snapshot.profiles.active_profile();
-    let feed_enabled = profile.is_none_or(|profile| profile.watcher.twenty_level_feed);
-    let confirming = profile.is_some_and(|profile| profile.watcher.twenty_level_confirmation);
-    let promoting =
-        feed_enabled && profile.is_some_and(|profile| profile.watcher.quote_before_depth);
-    let prequoted =
-        !feed_enabled || profile.is_some_and(|profile| profile.exits.prequote_percent.is_some());
     let running = working(snapshot);
-    let entries = entries_enabled(snapshot);
     let live_boxes = execution.live.open > 0;
     let live_orders = snapshot.settings.live_trading || live_boxes;
     let updates_open = snapshot.feed.sockets.rows.iter().any(|socket| {
@@ -103,45 +87,9 @@ pub(super) fn edges(snapshot: &Snapshot) -> Vec<EdgeView> {
         ),
         edge(
             Node::Watcher,
-            Node::Depth,
-            if promoting {
-                "quoted watchlist"
-            } else {
-                "watchlist"
-            },
-            None,
-            running && feed_enabled,
-        ),
-        edge(
-            Node::Depth,
-            Node::StageTwo,
-            "20-level books",
-            Some(snapshot.feed.depth.frames),
-            entries && feed_enabled && confirming,
-        ),
-        edge(
-            Node::Watcher,
-            Node::StageTwo,
-            "entry checks",
-            None,
-            entries && feed_enabled && confirming,
-        ),
-        edge(
-            Node::StageTwo,
             Node::PreTrade,
-            "entries",
-            Some(entry_count(snapshot)),
-            entries && feed_enabled && confirming,
-        ),
-        edge(
-            Node::Watcher,
-            Node::PreTrade,
-            if confirming {
-                "exit / recovery"
-            } else {
-                "entries / exits"
-            },
-            Some(recovery_count(snapshot) + if confirming { 0 } else { entry_count(snapshot) }),
+            "entries / exits",
+            Some(entry_count(snapshot) + recovery_count(snapshot)),
             running,
         ),
         edge(
@@ -156,11 +104,7 @@ pub(super) fn edges(snapshot: &Snapshot) -> Vec<EdgeView> {
         edge(
             Node::PreTrade,
             Node::Watcher,
-            if promoting || prequoted {
-                "quotes / refusals"
-            } else {
-                "refusals"
-            },
+            "quotes / refusals",
             None,
             running,
         ),
@@ -177,20 +121,6 @@ pub(super) fn edges(snapshot: &Snapshot) -> Vec<EdgeView> {
             "exposure",
             Some(outcomes),
             running,
-        ),
-        edge(
-            Node::Executioner,
-            Node::Depth,
-            "open legs",
-            None,
-            feed_enabled && (execution.open_boxes > 0 || execution.awaiting_unwind > 0),
-        ),
-        edge(
-            Node::Depth,
-            Node::Watcher,
-            "box marks",
-            Some(snapshot.feed.depth.frames),
-            running && feed_enabled && !prequoted && execution.open_boxes > 0,
         ),
         edge(
             Node::Executioner,

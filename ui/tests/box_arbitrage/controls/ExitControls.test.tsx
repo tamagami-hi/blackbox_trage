@@ -74,20 +74,3 @@ describe("the exit's pre-quote (EXT-6)", () => {
     expect(useProfile.getState().draft?.exits?.prequote_percent).toBeNull();
   });
 });
-
-describe("the 20-level exit walk, among the exit settings", () => {
-  beforeEach(() => resetProfileStore());
-
-  it("loads off and turns on without 20-level confirmation, which gates entries only", async () => {
-    withCover(null);
-    useProfile.setState({ editing: true });
-    render(<ExitControls />);
-    const toggle = screen.getByLabelText("20-level exit walk off") as HTMLButtonElement;
-    expect(toggle.disabled).toBe(false);
-
-    await userEvent.click(toggle);
-
-    const watcher = useProfile.getState().draft?.watcher as { twenty_level_exits?: boolean };
-    expect(watcher.twenty_level_exits).toBe(true);
-  });
-});

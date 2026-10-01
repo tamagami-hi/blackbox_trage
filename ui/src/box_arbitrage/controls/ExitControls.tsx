@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { Choice, MoneyField, NumberField, Toggle } from "../../components/Field";
+import { Choice, MoneyField, NumberField } from "../../components/Field";
 import { Group } from "../../components/Panel";
 import type { ExitFloor } from "../../types/api";
 import { ControlPanel } from "./ControlPanel";
@@ -12,7 +12,7 @@ const MAX_PREQUOTE_PERCENT = 100;
 export const ExitControls = memo(function ExitControls() {
   return (
     <ControlPanel title="Exits">
-      {({ exits, setExits: set, watcher, setWatcher }) => (
+      {({ exits, setExits: set }) => (
         <>
           <p className="muted">
             These decide when an exit is worth taking. Neither drain asks the question:
@@ -94,7 +94,7 @@ export const ExitControls = memo(function ExitControls() {
             />
             <NumberField
               label="pre-quote share"
-              hint="At this share of the minimum hold, an open box's four legs ride Dhan's quote calls, and once the hold ends its merit exit is decided on the first quote taken after that point, rather than on the feed or the 20-level book; a box past the hold with no such quote yet waits for one. The operator's value is 70: 1,400 ms of a 2,000 ms hold. A drain, a kill or the expiry guard never waits for it. 0 leaves it off, and exits are decided on the feed or the 20-level book as before."
+              hint="Open boxes ride Dhan's quote poll, and every mark and exit is decided on Dhan's quote, never on the 5-level feed. This share of the minimum hold is how late that quote must be: once the hold ends, a merit exit is decided on the first quote taken after that point, and a box with no such quote yet waits for one. The operator's value is 70: 1,400 ms of a 2,000 ms hold. 0 takes any quote taken since the box opened. A manual exit waits for the quote too; a drain, a kill or the expiry guard never waits for it."
               unit="% of hold"
               value={exits.prequote_percent ?? 0}
               min={0}
@@ -103,26 +103,12 @@ export const ExitControls = memo(function ExitControls() {
             />
             <NumberField
               label="exit depth cover"
-              hint="A merit exit waits until every closing leg's book at Dhan's quote holds this many times the held quantity, within its five levels, or on the 20-level book's twenty with the 20-level exit walk on, and each limit sits at the level that cover reaches, with the floor checked again as if every unit filled there (EXT-7). The operator's value is 2; any whole number is taken, to test against the market. A drain, a kill or the expiry guard never waits for it. 0 leaves it off."
+              hint="A merit exit waits until every closing leg's book at Dhan's quote holds this many times the held quantity, within its five levels, and each limit sits at the level that cover reaches, with the floor checked again as if every unit filled there (EXT-7). The operator's value is 2; any whole number is taken, to test against the market. A drain, a kill or the expiry guard never waits for it. 0 leaves it off."
               unit="× held"
               value={exits.exit_depth_cover ?? 0}
               min={0}
               max={MAX_EXIT_DEPTH_COVER}
               onChange={(cover) => set({ exit_depth_cover: cover > 0 ? cover : null })}
-            />
-          </Group>
-
-          <Group label="20-level exit walk">
-            <Toggle
-              label="20-level exit walk"
-              hint="On, an exit's depth cover and its limits are walked on each leg's live 20-level book, all twenty levels on their own, never matched against Dhan's quote, while Dhan's quote must still hold the exit at the held quantity before it goes. A leg with no live 20-level book stays on Dhan's five. Off, every exit walk stays within Dhan's five quoted levels. Unwinds stay within Dhan's five either way. For after a live session shows which book the fills agree with."
-              value={watcher.twenty_level_exits ?? false}
-              onChange={(twenty_level_exits) => setWatcher({ twenty_level_exits })}
-              reason={
-                watcher.twenty_level_exits
-                  ? "exit limits come from the 20-level book"
-                  : "exit limits come from Dhan's five quoted levels"
-              }
             />
           </Group>
 

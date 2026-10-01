@@ -1,7 +1,6 @@
 pub(crate) mod latency;
 pub(crate) mod leads;
 pub(crate) mod limits;
-pub(crate) mod rates;
 
 use serde::Serialize;
 

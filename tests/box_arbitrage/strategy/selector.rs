@@ -102,7 +102,6 @@ fn build_snapshot(strikes: usize, holed: Option<usize>) -> EvaluationSnapshot {
             strikes: slots,
         }],
         contracts,
-        deep: Vec::new(),
         stats: CaptureStats::default(),
     }
 }

@@ -10,38 +10,6 @@ fn a_sane_profile_validates() {
 }
 
 #[test]
-fn the_depth_websocket_can_be_disabled_only_without_any_twenty_level_gate() {
-    let profile = sane();
-    let mut value = serde_json::to_value(profile).unwrap();
-    value["watcher"]["twenty_level_feed"] = serde_json::json!(false);
-    let off: Profile = serde_json::from_value(value.clone()).unwrap();
-    assert!(!off.watcher.twenty_level_feed);
-    assert_eq!(validate(&off), Ok(()));
-
-    for key in [
-        "twenty_level_confirmation",
-        "twenty_level_decides",
-        "twenty_level_exits",
-    ] {
-        let mut dependent = value.clone();
-        dependent["watcher"][key] = serde_json::json!(true);
-        let profile: Profile = serde_json::from_value(dependent).unwrap();
-        assert!(validate(&profile).is_err(), "{key} requires the depth feed");
-    }
-}
-
-#[test]
-fn an_older_profile_keeps_its_depth_websocket_enabled_when_it_loads() {
-    let mut value = serde_json::to_value(sane()).unwrap();
-    value["watcher"]
-        .as_object_mut()
-        .unwrap()
-        .remove("twenty_level_feed");
-    let profile: Profile = serde_json::from_value(value).unwrap();
-    assert!(profile.watcher.twenty_level_feed);
-}
-
-#[test]
 fn a_name_must_be_present_and_bounded() {
     assert_eq!(validate_name("   "), Err(Invalid::NameEmpty));
     assert_eq!(validate_name(""), Err(Invalid::NameEmpty));
@@ -188,7 +156,7 @@ fn every_refusal_explains_itself_in_words() {
         Invalid::ExpirySafetyOutOfRange,
         Invalid::MinimumHoldOutOfRange,
         Invalid::DepthPadOutOfRange,
-        Invalid::TwentyLevelDecidesUnconfirmed,
+        Invalid::NearOutOfRange,
         Invalid::IntradayCarried,
         Invalid::IntradayCloseByTooLate,
         Invalid::MarketEntryRefused,
@@ -485,82 +453,40 @@ fn a_profile_saved_before_the_depth_pad_reads_the_operators_ten_percent() {
 }
 
 #[test]
-fn the_twenty_level_book_decides_only_where_it_confirms_and_older_profiles_load_it_off() {
-    let mut saved = serde_json::to_value(sane()).expect("the fixture serialises");
-    saved["watcher"]
-        .as_object_mut()
-        .expect("watcher is an object")
-        .remove("twenty_level_decides");
-    let read: Profile = serde_json::from_value(saved).expect("an older profile still reads");
-    assert!(!read.watcher.twenty_level_decides);
-
-    let mut profile = sane();
-    profile.watcher.twenty_level_decides = true;
-    assert_eq!(
-        validate(&profile),
-        Err(Invalid::TwentyLevelDecidesUnconfirmed)
-    );
-    profile.watcher.twenty_level_confirmation = true;
-    assert_eq!(validate(&profile), Ok(()));
-
-    profile.watcher.twenty_level_decides = false;
-    profile.execution.quote_before_orders = false;
-    assert_eq!(
-        validate(&profile),
-        Err(Invalid::QuoteOffUndecided),
-        "no order goes out on the 5-level feed's prices alone"
-    );
-    profile.watcher.twenty_level_decides = true;
-    assert_eq!(validate(&profile), Ok(()));
-}
-
-#[test]
-fn older_profiles_load_the_quote_before_20_level_on_and_the_other_new_switches_off() {
+fn a_profile_saved_with_the_retired_twenty_level_switches_still_loads() {
     let mut saved = serde_json::to_value(sane()).expect("the fixture serialises");
     let watcher = saved["watcher"]
         .as_object_mut()
         .expect("watcher is an object");
-    watcher.remove("quote_before_depth");
-    watcher.remove("twenty_level_exits");
+    for (key, value) in [
+        ("twenty_level_feed", true),
+        ("twenty_level_confirmation", true),
+        ("twenty_level_decides", true),
+        ("twenty_level_exits", true),
+        ("quote_before_depth", true),
+    ] {
+        watcher.insert(key.to_owned(), serde_json::json!(value));
+    }
+    watcher.insert("near_linger_ms".to_owned(), serde_json::json!(1_000));
     saved["execution"]
         .as_object_mut()
         .expect("execution is an object")
-        .remove("quote_before_orders");
-    saved["exits"]
-        .as_object_mut()
-        .expect("exits is an object")
-        .remove("prequote_percent");
+        .insert("quote_before_orders".to_owned(), serde_json::json!(false));
 
-    let read: Profile = serde_json::from_value(saved).expect("an older profile still reads");
-
-    assert!(
-        read.watcher.quote_before_depth,
-        "the operator decided it on"
-    );
-    assert!(
-        read.execution.quote_before_orders,
-        "the operator decided it on"
-    );
-    assert!(!read.watcher.twenty_level_exits);
-    assert_eq!(read.exits.prequote_percent, None);
+    let read: Profile = serde_json::from_value(saved).expect("the revision on algo_engine reads");
+    assert_eq!(validate(&read), Ok(()));
 }
 
 #[test]
-fn the_near_watch_is_set_whole_or_not_at_all_and_inside_its_range() {
+fn the_near_share_stays_inside_its_range() {
     let mut profile = sane();
     profile.watcher.near_percent = Some(80);
-    assert_eq!(validate(&profile), Err(Invalid::NearWatchIncomplete));
-
-    profile.watcher.near_linger_ms = Some(5_000);
     assert_eq!(validate(&profile), Ok(()));
 
     profile.watcher.near_percent = Some(100);
     assert_eq!(
         validate(&profile),
-        Err(Invalid::NearWatchOutOfRange),
+        Err(Invalid::NearOutOfRange),
         "100% is qualifying, not near"
     );
-    profile.watcher.near_percent = Some(80);
-    profile.watcher.near_linger_ms = Some(MAX_NEAR_LINGER_MS + 1);
-    assert_eq!(validate(&profile), Err(Invalid::NearWatchOutOfRange));
 }

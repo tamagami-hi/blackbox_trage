@@ -43,8 +43,6 @@ impl Quote for Carrying {
     }
 }
 
-impl Compare for Carrying {}
-
 impl Track for Carrying {
     fn riders(&self) -> Vec<Legs> {
         self.riders.clone()

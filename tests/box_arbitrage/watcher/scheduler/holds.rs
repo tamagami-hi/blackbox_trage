@@ -15,7 +15,7 @@ fn held_since(base: &crate::market_data::snapshot::EvaluationSnapshot, held_ms: 
     )
     .on_wall(trading_midday);
     funded(&mut watcher, base, &planned(base, ScanBand::Two));
-    watcher
+    crate::box_arbitrage::watcher::support::quoting(watcher, base)
 }
 
 #[test]
@@ -119,6 +119,7 @@ fn an_exit_asked_for_by_hand_skips_the_minimum_hold_and_names_itself_manual() {
         crate::box_arbitrage::execution::line::detached(),
     )
     .on_wall(trading_midday);
+    watcher = crate::box_arbitrage::watcher::support::quoting(watcher, &base);
     funded(&mut watcher, &base, &planned(&base, ScanBand::Two));
 
     let outcome =

@@ -13,7 +13,6 @@ use crate::box_arbitrage::execution::orders::{
 };
 use crate::box_arbitrage::execution::records::MarginBasis;
 use crate::box_arbitrage::margin::FAILED_RETRY_MS;
-use crate::box_arbitrage::margin::agreement::{Agreement, Compare};
 use crate::box_arbitrage::margin::poll::{Legs, Track};
 use crate::box_arbitrage::margin::table::BoxKey;
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
@@ -26,7 +25,6 @@ use crate::dhan::margin_calculator::{Asking, Holding, MarginKey, fetch};
 use crate::dhan::pacing::{self, Bucket, Pacer, Priority};
 use crate::dhan::quotes::{QuoteAsk, Quotes, Unread, depths};
 use crate::dhan::rate_limit::Refusal;
-use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::market_data::spots::SpotDesk;
 use crate::server::state::now_millis;
 
@@ -65,8 +63,6 @@ pub(crate) fn paused(bucket: Bucket, detail: &str) -> Note {
 }
 
 pub(crate) type QuoteTimer = Arc<dyn Fn(u64, bool) + Send + Sync>;
-pub(crate) type Latest = Arc<dyn Fn() -> Option<Arc<EvaluationSnapshot>> + Send + Sync>;
-pub(crate) type Agreed = Arc<dyn Fn(&Agreement) + Send + Sync>;
 pub(crate) type Riders = Arc<dyn Fn() -> Vec<Legs> + Send + Sync>;
 pub(crate) type Tracked = Arc<dyn Fn(&BTreeMap<i32, Depth>, i64) + Send + Sync>;
 
@@ -75,8 +71,6 @@ pub(crate) struct ExactStage {
     pub(crate) pacer: Pacer,
     pub(crate) segment: ExchangeSegment,
     pub(crate) timed: QuoteTimer,
-    pub(crate) latest: Latest,
-    pub(crate) agreed: Agreed,
     pub(crate) riders: Riders,
     pub(crate) tracked: Tracked,
     pub(crate) estimates: Estimates,
@@ -201,16 +195,6 @@ impl Quote for ExactStage {
         spots: &'call [Subscription],
     ) -> BoxFuture<'call, Books> {
         Box::pin(self.quoted(security_ids, spots))
-    }
-}
-
-impl Compare for ExactStage {
-    fn latest(&self) -> Option<Arc<EvaluationSnapshot>> {
-        (self.latest)()
-    }
-
-    fn compared(&self, agreement: &Agreement) {
-        (self.agreed)(agreement);
     }
 }
 

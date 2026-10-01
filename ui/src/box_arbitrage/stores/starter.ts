@@ -60,12 +60,6 @@ export function starterProfile(tariffs: Tariffs): SavedProfile {
       quantity_aware: true,
       depth_pad_percent: OPERATOR_DEPTH_PAD_PERCENT,
       near_percent: null,
-      near_linger_ms: null,
-      twenty_level_feed: true,
-      twenty_level_confirmation: false,
-      twenty_level_decides: false,
-      twenty_level_exits: false,
-      quote_before_depth: true,
     },
     execution: {
       box_versus_broker_delta: false,
@@ -82,7 +76,6 @@ export function starterProfile(tariffs: Tariffs): SavedProfile {
       aggressive_limit_ticks: 0,
       validity: "day",
       product: "margin",
-      quote_before_orders: true,
     },
     exits: {
       convergence_floor_paise: 0,

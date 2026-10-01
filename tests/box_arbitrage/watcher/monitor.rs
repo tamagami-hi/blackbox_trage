@@ -14,8 +14,34 @@ fn monitor(
     card: &RateCard,
     scope: DrainScope,
 ) -> MonitorOutcome {
-    monitor_quoted(snapshot, positions, (policy, per_unit, card), scope, None)
+    let quoted: crate::box_arbitrage::margin::poll::QuotedLegs = positions
+        .iter()
+        .flat_map(|held| held.security_ids.iter().zip(held.legs))
+        .filter_map(|(id, at)| {
+            let contract = snapshot.contracts.get(at)?;
+            contract.book_live.then_some((
+                *id,
+                crate::box_arbitrage::margin::poll::QuotedLeg {
+                    depth: contract.depth,
+                    at_ms: QUOTED_MS,
+                },
+            ))
+        })
+        .collect();
+    monitor_quoted(
+        snapshot,
+        positions,
+        (policy, per_unit, card),
+        scope,
+        Prequote {
+            quoted: &quoted,
+            lead_ms: 0,
+            now_ms: QUOTED_MS,
+        },
+    )
 }
+
+const QUOTED_MS: i64 = 1_790_000_010_000;
 
 fn held(
     snapshot: &crate::market_data::snapshot::EvaluationSnapshot,
@@ -301,7 +327,7 @@ fn a_box_that_signals_no_exit_is_still_marked_to_the_market() {
 }
 
 #[test]
-fn a_leg_with_no_live_book_is_marked_unpriced_rather_than_zero() {
+fn a_leg_without_dhans_quote_is_marked_unpriced_rather_than_zero() {
     let mut snapshot = snapshot_with(5, 500, &box_ladder);
     let settings = config(ScanBand::Two, true, 1_200);
     let positions = vec![held(&snapshot, 300)];
@@ -318,150 +344,51 @@ fn a_leg_with_no_live_book_is_marked_unpriced_rather_than_zero() {
 
     assert_eq!(outcome.marks.len(), 1);
     match outcome.marks[0].mark {
-        Mark::Unpriced(reason) => assert_eq!(reason, "a leg's book is not live on this pass"),
-        Mark::Priced(_) => panic!("a box with a dead leg must not carry a figure"),
+        Mark::Unpriced(reason) => assert_eq!(reason, "waiting for Dhan's quote to track this box"),
+        Mark::Priced(_) => panic!("a box missing a leg's quote must not carry a figure"),
     }
 }
 
 #[test]
-fn a_mark_carries_the_age_of_its_oldest_leg() {
-    let mut snapshot = snapshot_with(5, 500, &box_ladder);
+fn a_mark_carries_the_age_of_its_oldest_quoted_leg() {
+    use crate::box_arbitrage::margin::poll::{QuotedLeg, QuotedLegs};
+    let snapshot = snapshot_with(5, 500, &box_ladder);
     let settings = config(ScanBand::Two, true, 1_200);
     let positions = vec![held(&snapshot, 300)];
-    snapshot.captured_us = 5_000_000;
-    snapshot.contracts[positions[0].legs[0]].observed_us = Some(4_000_000);
-    snapshot.contracts[positions[0].legs[1]].observed_us = Some(1_500_000);
-    snapshot.contracts[positions[0].legs[2]].observed_us = Some(4_500_000);
-    snapshot.contracts[positions[0].legs[3]].observed_us = Some(4_900_000);
+    let held = &positions[0];
+    let quoted: QuotedLegs = held
+        .security_ids
+        .iter()
+        .zip(held.legs)
+        .zip([4_000, 1_500, 4_500, 4_900])
+        .map(|((id, at), after_ms)| {
+            (
+                *id,
+                QuotedLeg {
+                    depth: snapshot.contracts[at].depth,
+                    at_ms: held.opened_at_ms + after_ms,
+                },
+            )
+        })
+        .collect();
 
-    let outcome = monitor(
+    let outcome = monitor_quoted(
         &snapshot,
         &positions,
-        &settings.exit,
-        &settings.per_unit,
-        &DHAN_NSE_OPTIONS,
+        (&settings.exit, &settings.per_unit, &DHAN_NSE_OPTIONS),
         DrainScope::Nothing,
+        Prequote {
+            quoted: &quoted,
+            lead_ms: 0,
+            now_ms: held.opened_at_ms + 5_000,
+        },
     );
     assert_eq!(
         outcome.marks[0].book_age_us,
         Some(3_500_000),
-        "the oldest leg decides the age, not the newest"
+        "the oldest quoted leg decides the age, not the newest"
     );
-
-    snapshot.contracts[positions[0].legs[3]].observed_us = None;
-    let unseen = monitor(
-        &snapshot,
-        &positions,
-        &settings.exit,
-        &settings.per_unit,
-        &DHAN_NSE_OPTIONS,
-        DrainScope::Nothing,
-    );
-    assert_eq!(
-        unseen.marks[0].book_age_us, None,
-        "a leg never observed leaves the age unknown rather than young"
-    );
-}
-
-fn with_deep_books(
-    snapshot: &mut crate::market_data::snapshot::EvaluationSnapshot,
-    legs: [usize; BOX_LEGS],
-) {
-    use crate::dhan::depth_packets::DEEP_LEVELS;
-    use crate::dhan::feed_packets::DepthSide;
-    use crate::market_data::deep::DeepQuote;
-
-    let mut sorted = legs;
-    sorted.sort_unstable();
-    for at in sorted {
-        let touch = snapshot.contracts[at].depth[0];
-        let tick = snapshot.contracts[at].terms.tick_size_units;
-        let ladder = |from: Option<i64>, step: i64| -> [DepthSide; DEEP_LEVELS] {
-            std::array::from_fn(|level| DepthSide {
-                price_units: from.map(|price| price + step * level as i64),
-                quantity: 500,
-                orders: 1,
-            })
-        };
-        snapshot.deep.push(DeepQuote {
-            at,
-            security_id: snapshot.contracts[at].security_id,
-            bids: ladder(touch.bid.price_units, -tick),
-            asks: ladder(touch.ask.price_units, tick),
-            live: true,
-            revision: 1,
-            age_us: Some(0),
-        });
-    }
-}
-
-fn deep_quantity(snapshot: &crate::market_data::snapshot::EvaluationSnapshot) -> MonitoredBox {
-    let mut box_held = held(snapshot, 300);
-    box_held.position.quantity =
-        Quantity::from_units(4_000).expect("more than five levels of 500 hold, less than twenty");
-    box_held
-}
-
-#[test]
-fn a_quantity_five_levels_cannot_close_is_priced_on_the_twenty_level_book() {
-    let mut snapshot = snapshot_with(5, 500, &box_ladder);
-    let settings = config(ScanBand::Two, true, 1_200);
-    let positions = vec![deep_quantity(&snapshot)];
-    let run = |snapshot: &crate::market_data::snapshot::EvaluationSnapshot| {
-        monitor(
-            snapshot,
-            &positions,
-            &settings.exit,
-            &settings.per_unit,
-            &DHAN_NSE_OPTIONS,
-            DrainScope::Nothing,
-        )
-    };
-
-    let five = run(&snapshot);
-    assert_eq!(five.marks[0].book, MarkBook::Feed);
-    assert!(
-        matches!(five.marks[0].mark, Mark::Unpriced(_)),
-        "five levels of 500 cannot close 4,000 units"
-    );
-
-    with_deep_books(&mut snapshot, positions[0].legs);
-    let twenty = run(&snapshot);
-    assert_eq!(twenty.marks[0].book, MarkBook::Depth20);
-    assert!(
-        matches!(twenty.marks[0].mark, Mark::Priced(_)),
-        "twenty levels of 500 close 4,000 units, so the box is priced"
-    );
-}
-
-#[test]
-fn one_leg_without_a_live_twenty_level_book_keeps_the_mark_on_the_feed() {
-    let mut snapshot = snapshot_with(5, 500, &box_ladder);
-    let settings = config(ScanBand::Two, true, 1_200);
-    let positions = vec![held(&snapshot, 300)];
-    with_deep_books(&mut snapshot, positions[0].legs);
-    let dead = snapshot
-        .deep
-        .iter_mut()
-        .find(|deep| deep.at == positions[0].legs[2])
-        .expect("the leg has a book");
-    dead.live = false;
-
-    let outcome = monitor(
-        &snapshot,
-        &positions,
-        &settings.exit,
-        &settings.per_unit,
-        &DHAN_NSE_OPTIONS,
-        DrainScope::Nothing,
-    );
-
-    assert_eq!(
-        outcome.marks[0].book,
-        MarkBook::Feed,
-        "a box is marked on 20 levels only when all four legs have one live"
-    );
-    assert!(matches!(outcome.marks[0].mark, Mark::Priced(_)));
+    assert_eq!(outcome.marks[0].book, MarkBook::Quote);
 }
 
 #[path = "monitor_prequote.rs"]

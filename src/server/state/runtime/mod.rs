@@ -10,13 +10,12 @@ use self::nodes::{
     broker, collector, database, executioner, margin_sense, selector, session, telegram, watcher,
 };
 use self::routes::edges;
-use self::stages::{depth, order_updates, pre_trade, stage_two};
+use self::stages::{order_updates, pre_trade};
 use super::Snapshot;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum NodeState {
-    Bypassed,
     Waiting,
     Ready,
     Active,
@@ -31,12 +30,10 @@ pub(crate) enum NodeState {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Node {
     Feed,
-    Depth,
     OrderUpdates,
     Selector,
     MarginSense,
     Watcher,
-    StageTwo,
     PreTrade,
     Executioner,
     Broker,
@@ -101,12 +98,10 @@ pub(crate) fn of(snapshot: &Snapshot, now_ms: i64) -> RuntimeView {
         nodes: vec![
             session(snapshot),
             feed(snapshot, now_ms),
-            depth(snapshot),
             order_updates(snapshot),
             selector(snapshot),
             margin_sense(snapshot),
             watcher(snapshot),
-            stage_two(snapshot),
             pre_trade(snapshot),
             executioner(snapshot),
             broker(snapshot),

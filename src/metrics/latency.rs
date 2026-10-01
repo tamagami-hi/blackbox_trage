@@ -116,36 +116,6 @@ pub(crate) struct Measurement {
     pub(crate) samples: usize,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
-pub(crate) struct Spread {
-    pub(crate) p50: Option<u64>,
-    pub(crate) p99: Option<u64>,
-    pub(crate) worst: Option<u64>,
-    pub(crate) samples: usize,
-}
-
-impl Spread {
-    pub(crate) fn of(rings: &[&SampleRing]) -> Self {
-        let mut samples = Vec::new();
-        for shared in rings {
-            let ring = shared.copy();
-            samples.extend_from_slice(&ring.samples[..ring.len]);
-        }
-        samples.sort_unstable();
-        let rank = |percentile: usize| {
-            samples
-                .get((percentile * samples.len()).div_ceil(100).saturating_sub(1))
-                .copied()
-        };
-        Self {
-            p50: rank(50),
-            p99: rank(99),
-            worst: samples.last().copied(),
-            samples: samples.len(),
-        }
-    }
-}
-
 impl Measurement {
     fn from_ring(label: &'static str, shared: &SampleRing) -> Self {
         let ring = shared.copy();

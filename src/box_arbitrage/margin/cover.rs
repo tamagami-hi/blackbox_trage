@@ -1,25 +1,15 @@
 use std::num::NonZeroU32;
 
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
-use crate::box_arbitrage::strategy::exit_math::{ClosingLeg, DeepLeg};
+use crate::box_arbitrage::strategy::exit_math::{ClosingLeg, LadderLeg};
 use crate::common::depth::{Side, walk_resting};
 use crate::common::fees::{LegCharges, RateCard};
 use crate::common::money::{Money, Price, Quantity};
-use crate::dhan::depth_packets::{DEEP_LEVELS, DeepLevels};
-use crate::dhan::feed_packets::{Depth, DepthSide};
+use crate::dhan::feed_packets::{DEPTH_LEVELS, Depth, DepthSide, Ladder};
 use crate::market_data::ContractTerms;
-use crate::market_data::deep::DeepQuote;
 
-pub(crate) type Deeper = [Option<DeepQuote>; BOX_LEGS];
-
-pub(crate) fn ladder(depth: &Depth, deep: Option<&DeepQuote>, side: Side) -> DeepLevels {
-    if let Some(book) = deep {
-        return match side {
-            Side::Buy => book.asks,
-            Side::Sell => book.bids,
-        };
-    }
-    let mut levels = [DepthSide::default(); DEEP_LEVELS];
+pub(crate) fn ladder(depth: &Depth, side: Side) -> Ladder {
+    let mut levels = [DepthSide::default(); DEPTH_LEVELS];
     for (level, entry) in levels.iter_mut().zip(depth) {
         *level = match side {
             Side::Buy => entry.ask,
@@ -31,28 +21,27 @@ pub(crate) fn ladder(depth: &Depth, deep: Option<&DeepQuote>, side: Side) -> Dee
 
 pub(crate) fn ladders(
     quoted: &[Depth; BOX_LEGS],
-    deeper: &Deeper,
     terms: &[ContractTerms; BOX_LEGS],
-) -> [DeepLeg; BOX_LEGS] {
-    std::array::from_fn(|at| DeepLeg {
-        bids: ladder(&quoted[at], deeper[at].as_ref(), Side::Sell),
-        asks: ladder(&quoted[at], deeper[at].as_ref(), Side::Buy),
+) -> [LadderLeg; BOX_LEGS] {
+    std::array::from_fn(|at| LadderLeg {
+        bids: ladder(&quoted[at], Side::Sell),
+        asks: ladder(&quoted[at], Side::Buy),
         terms: terms[at],
     })
 }
 
-pub(crate) fn levels_of(leg: &DeepLeg, side: Side) -> &DeepLevels {
+pub(crate) fn levels_of(leg: &LadderLeg, side: Side) -> &Ladder {
     match side {
         Side::Buy => &leg.asks,
         Side::Sell => &leg.bids,
     }
 }
 
-pub(crate) fn walked_limit(leg: &DeepLeg, side: Side, quantity: Quantity) -> Option<Price> {
+pub(crate) fn walked_limit(leg: &LadderLeg, side: Side, quantity: Quantity) -> Option<Price> {
     walk_resting(levels_of(leg, side), side, quantity)?.limit_price(leg.terms.tick_size_units)
 }
 
-pub(crate) fn deepest(resting: &DeepLevels) -> Option<Price> {
+pub(crate) fn deepest(resting: &Ladder) -> Option<Price> {
     resting
         .iter()
         .rev()
@@ -61,7 +50,7 @@ pub(crate) fn deepest(resting: &DeepLevels) -> Option<Price> {
 }
 
 pub(crate) fn covered_limits(
-    ladders: &[DeepLeg; BOX_LEGS],
+    ladders: &[LadderLeg; BOX_LEGS],
     closing: &[ClosingLeg; BOX_LEGS],
     quantity: Quantity,
     cover: NonZeroU32,

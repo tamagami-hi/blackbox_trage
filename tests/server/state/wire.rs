@@ -26,17 +26,6 @@ fn distinct() -> Coverage {
         length_mismatch: 17,
         depth_unordered: 18,
         negative_quantity: 19,
-        deep_packets: 20,
-        deep_routed: 21,
-        deep_unrouted: 22,
-        deep_malformed: 23,
-        deep_unordered: 24,
-        deep_superseded: 25,
-        deep_books: 26,
-        deep_length_mismatch: 27,
-        deep_unknown_segment: 28,
-        deep_unsupported: 29,
-        deep_compared: 30,
     }
 }
 

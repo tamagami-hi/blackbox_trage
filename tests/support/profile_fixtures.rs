@@ -35,12 +35,6 @@ pub(crate) fn sane() -> Profile {
             quantity_aware: true,
             depth_pad_percent: 10,
             near_percent: None,
-            near_linger_ms: None,
-            twenty_level_feed: true,
-            twenty_level_confirmation: false,
-            twenty_level_decides: false,
-            twenty_level_exits: false,
-            quote_before_depth: true,
         },
         execution: ExecutionSettings {
             box_versus_broker_delta: false,
@@ -57,7 +51,6 @@ pub(crate) fn sane() -> Profile {
             aggressive_limit_ticks: 0,
             validity: Validity::Day,
             product: ProductKind::Margin,
-            quote_before_orders: true,
         },
         exits: ExitSettings {
             convergence_floor_paise: 20_000,

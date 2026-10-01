@@ -144,7 +144,6 @@ impl EngineState {
         let day = day.to_owned();
         self.reset_built();
         self.wire.feed.reset();
-        self.wire.depth.reset();
         self.wire.latency.clear();
         self.margin_table.send_replace(std::sync::Arc::default());
         self.update(move |snapshot, now| {

@@ -64,7 +64,6 @@ pub(crate) struct Candidate {
     pub(crate) stock_option: bool,
     pub(crate) rate_card_version: RateCardVersion,
     pub(crate) pricing: Pricing,
-    pub(crate) twenty_decided: bool,
 }
 
 impl Candidate {
@@ -142,8 +141,6 @@ pub(crate) struct Evaluation {
     pub(crate) settling: Vec<Settling>,
     pub(crate) missed: Vec<MissedBox>,
     pub(crate) detected: Vec<Detection>,
-    pub(crate) deep: DeepCounts,
-    pub(crate) watch: Vec<WatchBox>,
     pub(crate) signalled_us: Vec<u64>,
 }
 
@@ -156,36 +153,6 @@ pub(crate) struct DuplicationCounts {
     pub(crate) refuted: usize,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) struct DeepCounts {
-    pub(crate) passed: usize,
-    pub(crate) waiting: usize,
-    pub(crate) short: usize,
-}
-
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) enum WatchRank {
-    Qualifying,
-    Near { nearness_bp: i64 },
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct WatchAsk {
-    pub(crate) direction: Direction,
-    pub(crate) width_units: i64,
-    pub(crate) quantity: Quantity,
-    pub(crate) budgets: EntryBudgets,
-    pub(crate) legs_at: [usize; BOX_LEGS],
-    pub(crate) pricing: Pricing,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct WatchBox {
-    pub(crate) contract_ids: [i32; BOX_LEGS],
-    pub(crate) rank: WatchRank,
-    pub(crate) ask: WatchAsk,
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Qualifying {
     Proposed,
@@ -195,8 +162,6 @@ pub(crate) enum Qualifying {
     ShortOfHeadroom,
     Refuted,
     EntriesStopped,
-    AwaitingDepth,
-    ShortAtDepth,
     Near,
 }
 
@@ -210,8 +175,6 @@ impl Qualifying {
             Self::ShortOfHeadroom => "short of headroom",
             Self::Refuted => "refuted",
             Self::EntriesStopped => "entries stopped",
-            Self::AwaitingDepth => "awaiting depth",
-            Self::ShortAtDepth => "short at 20 levels",
             Self::Near => "near",
         }
     }

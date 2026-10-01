@@ -8,10 +8,7 @@ use super::config::{SessionClock, WatcherConfig};
 use super::evaluator::{AdmissionState, Evaluation, Scratch, evaluate};
 use super::monitor::{MonitoredBox, Prequote, locate, monitor_quoted};
 use super::pending::{Settling, Unconfirmed};
-use super::promotion::Promotions;
 pub(crate) use super::stats::WatcherStats;
-use super::watchlist::watched_boxes;
-use crate::dhan::depth_slots::Capacity;
 
 mod positions;
 use crate::box_arbitrage::execution::line::{CommandLine, InFlight};
@@ -60,12 +57,10 @@ pub(crate) struct Watcher {
     margin_settings: MarginSettings,
     budget_since_ms: i64,
     budget: Budget,
-    depth_sockets: watch::Receiver<Capacity>,
     stats: WatcherStats,
     deferred_by_hold: BTreeSet<Arc<str>>,
     quoted: watch::Receiver<Arc<QuotedLegs>>,
     riding: Option<Riding>,
-    promotions: Promotions,
 }
 
 pub(crate) type Riding = Arc<watch::Sender<Arc<Vec<Legs>>>>;
@@ -101,7 +96,6 @@ impl Watcher {
             unconfirmed: Unconfirmed::default(),
             margin: watch::channel(Arc::new(MarginTable::default())).1,
             funds: watch::channel(Arc::new(FundState::default())).1,
-            depth_sockets: watch::channel(Capacity::default()).1,
             authority,
             exposure,
             line,
@@ -112,7 +106,6 @@ impl Watcher {
             deferred_by_hold: BTreeSet::new(),
             quoted: watch::channel(Arc::new(QuotedLegs::new())).1,
             riding: None,
-            promotions: Promotions::default(),
         }
     }
 
@@ -183,11 +176,6 @@ impl Watcher {
 
     pub(crate) fn with_margin(mut self, table: watch::Receiver<Arc<MarginTable>>) -> Self {
         self.margin = table;
-        self
-    }
-
-    pub(crate) fn with_depth_sockets(mut self, sockets: watch::Receiver<Capacity>) -> Self {
-        self.depth_sockets = sockets;
         self
     }
 
@@ -268,7 +256,6 @@ impl Watcher {
                     budget: &self.budget,
                     in_flight: &self.in_flight,
                     now_ms,
-                    watched_boxes: watched_boxes(self.depth_sockets.borrow_and_update().ceiling),
                 };
                 evaluate(
                     snapshot,
@@ -296,23 +283,17 @@ impl Watcher {
         };
 
         let quoted = Arc::clone(&self.quoted.borrow());
-        let promoting = self.promote(snapshot, &mut outcome, &quoted, now_ms);
-        self.ride(promoting);
+        self.ride();
         let mut exits = monitor_quoted(
             snapshot,
             &self.positions,
             (&self.config.exit, &self.config.per_unit, &self.config.card),
             self.drain_scope(state, past_close_by),
-            self.config
-                .prequote_ms
-                .or((!self.config.depth_feed).then_some(0))
-                .map(|lead_ms| Prequote {
-                    quoted: &quoted,
-                    lead_ms,
-                    hold_ms: self.config.minimum_hold_ms,
-                    now_ms,
-                    quote_only: !self.config.depth_feed,
-                }),
+            Prequote {
+                quoted: &quoted,
+                lead_ms: self.config.prequote_ms.unwrap_or(0),
+                now_ms,
+            },
         );
         self.stats.held_overnight = if state.closes_unconditionally() {
             exits.counts.carried

@@ -158,7 +158,7 @@ pub(super) fn watcher(snapshot: &Snapshot) -> NodeView {
     } else {
         (NodeState::Active, "evaluating every snapshot".to_owned())
     };
-    node(Node::Watcher, "Stage 1", state, reason, facts)
+    node(Node::Watcher, "Watcher", state, reason, facts)
 }
 
 pub(super) fn executioner(snapshot: &Snapshot) -> NodeView {

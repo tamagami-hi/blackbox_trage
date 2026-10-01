@@ -1,16 +1,16 @@
 use std::collections::BTreeSet;
 
-use super::agreement::{self, Compare, Held, Verdict};
 use super::confirm::{confirm_entry, confirm_unwind, refused_exit, unread_exit};
 use super::exact::{Books, Measure, Note, Quote, Quoted, unquoted_note};
-use super::measure::{Early, measured, measured_early};
+use super::measure::{measured, measured_early};
 use super::poll::Track;
 use super::retry::confirm_retry;
-use super::twenty::{confirm_on_twenty, sources_on_twenty};
 use crate::box_arbitrage::execution::line::Ticketed;
 use crate::box_arbitrage::execution::orders::{Command, EntryOrder, RetryPaused};
+use crate::box_arbitrage::execution::records::{EntrySources, SourcedLeg};
 use crate::box_arbitrage::execution::rewind::RewindReason;
 use crate::box_arbitrage::strategy::box_math::{BOX_LEGS, Forced};
+use crate::common::money::Money;
 use crate::dhan::quotes::{MAX_BOXES_PER_QUOTE, MAX_CONTRACTS_PER_QUOTE};
 use crate::market_data::spots::{Carrier, SpotDesk};
 use crate::server::state::now_millis;
@@ -109,12 +109,22 @@ pub(crate) enum Staged {
     Measuring(Box<EntryOrder>),
 }
 
-fn confirm_one(
-    queued: Command,
-    books: &Books,
-    held: (&Held, &Held),
-    report: &impl Fn(Note),
-) -> Staged {
+fn sources_of(
+    (feed_turnovers, feed_net): ([Money; BOX_LEGS], Money),
+    quoted: &EntryOrder,
+) -> EntrySources {
+    let legs = &quoted.proposal.legs;
+    EntrySources {
+        feed_net_units: feed_net.units(),
+        quote_net_units: Some(quoted.proposal.expected_net.units()),
+        legs: std::array::from_fn(|at| SourcedLeg {
+            feed_turnover_units: feed_turnovers[at].units(),
+            quote_turnover_units: Some(legs[at].reference_turnover.units()),
+        }),
+    }
+}
+
+fn confirm_one(queued: Command, books: &Books, report: &impl Fn(Note)) -> Staged {
     let Some(ids) = quote_ids(&queued) else {
         return Staged::Ready(queued);
     };
@@ -197,13 +207,12 @@ fn confirm_one(
         Command::Exit(order) => {
             let confirmed = match quoted.unread() {
                 None => match quoted {
-                    Quoted::Depths(read) => {
-                        let deeper = agreement::freshest(ids, held);
-                        super::confirm::confirm_exit(*order, &read, &deeper)
-                    }
+                    Quoted::Depths(read) => super::confirm::confirm_exit(*order, &read),
                     _ => Err(refused_exit(&order, None, "Dhan's quote could not be read")),
                 },
-                Some((detail, until_ms)) if order.basis.forced != Forced::No => {
+                Some((detail, until_ms))
+                    if !matches!(order.basis.forced, Forced::No | Forced::Manual) =>
+                {
                     report(unquoted_note(until_ms, detail));
                     report(Note::Execution(format!(
                         "{} exits on the feed's book: Dhan's quote could not be read",
@@ -274,53 +283,13 @@ async fn quoted(
     books
 }
 
-pub(crate) async fn unquoted(
-    batch: Vec<Ticketed>,
-    stage: &(impl Measure + Compare),
-    report: &impl Fn(Note),
-) -> Vec<Ticketed> {
-    let sent = stage.latest();
-    let staged: Vec<(u64, Staged)> = batch
-        .into_iter()
-        .map(|queued| {
-            let Command::Enter(order) = queued.command else {
-                return (queued.ticket, Staged::Ready(queued.command));
-            };
-            let fed = (
-                order.proposal.legs.map(|leg| leg.reference_turnover),
-                order.proposal.expected_net,
-            );
-            match confirm_on_twenty(*order, sent.as_deref()) {
-                Ok((mut order, read)) => {
-                    order.sources = Some(Box::new(sources_on_twenty(fed, &read, &order)));
-                    (queued.ticket, Staged::Measuring(Box::new(order)))
-                }
-                Err(refusal) => {
-                    report(Note::Execution(refusal.detail.clone()));
-                    (queued.ticket, Staged::Ready(Command::QuoteRefused(refusal)))
-                }
-            }
-        })
-        .collect();
-    drop(sent);
-    measured(staged, stage, report, &Early::new()).await
-}
-
 pub(crate) async fn priced(
     gathered: Gathered,
-    stage: &(impl Measure + Quote + Compare + Track),
+    stage: &(impl Measure + Quote + Track),
     desk: &SpotDesk,
     report: &impl Fn(Note),
 ) -> Vec<Ticketed> {
     let ids = gathered.ids();
-    let sent = (!ids.is_empty()).then(|| stage.latest()).flatten();
-    let verdicts: Vec<Verdict> = gathered
-        .waiting
-        .iter()
-        .map(|queued| agreement::verdict(&queued.command, sent.as_deref()))
-        .collect();
-    let at_send = agreement::held(sent.as_deref(), &ids);
-    drop(sent);
     let early_orders: Vec<(u64, EntryOrder)> = gathered
         .waiting
         .iter()
@@ -344,17 +313,10 @@ pub(crate) async fn priced(
     {
         stage.tracked(&read.read, now_millis());
     }
-    let answered = (!ids.is_empty()).then(|| stage.latest()).flatten();
-    let at_answer = agreement::held(answered.as_deref(), &ids);
-    drop(answered);
-    let mut agreed = agreement::contracts(&books, &at_send, &at_answer, now_millis());
     let staged: Vec<(u64, Staged)> = gathered
         .waiting
         .into_iter()
-        .zip(verdicts)
-        .map(|(queued, verdict)| {
-            let read = quote_ids(&queued.command)
-                .is_some_and(|ids| matches!(books_for(&books, ids), Quoted::Depths(_)));
+        .map(|queued| {
             let fed = match &queued.command {
                 Command::Enter(order) => Some((
                     order.proposal.legs.map(|leg| leg.reference_turnover),
@@ -362,25 +324,13 @@ pub(crate) async fn priced(
                 )),
                 _ => None,
             };
-            let mut staged = confirm_one(queued.command, &books, (&at_send, &at_answer), report);
-            let quote_net = match &mut staged {
-                Staged::Measuring(order) => {
-                    if let Some(fed) = fed {
-                        order.sources = Some(Box::new(agreement::sources_of(fed, verdict, order)));
-                    }
-                    Some(order.proposal.expected_net)
-                }
-                Staged::Ready(_) => None,
-            };
-            if read {
-                agreed.entry(verdict, quote_net);
+            let mut staged = confirm_one(queued.command, &books, report);
+            if let (Staged::Measuring(order), Some(fed)) = (&mut staged, fed) {
+                order.sources = Some(Box::new(sources_of(fed, order)));
             }
             (queued.ticket, staged)
         })
         .collect();
-    if !agreed.is_empty() {
-        stage.compared(&agreed);
-    }
     measured(staged, stage, report, &early).await
 }
 

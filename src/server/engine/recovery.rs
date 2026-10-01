@@ -1,7 +1,5 @@
 use std::time::Duration;
 
-use crate::dhan::depth_ws::TOO_MANY_CONNECTIONS;
-
 pub(crate) const FIRST_ATTEMPT_WAIT: Duration = Duration::from_secs(1);
 pub(crate) const SECOND_ATTEMPT_WAIT: Duration = Duration::from_secs(2);
 pub(crate) const MARKET_HOURS_WAIT: Duration = Duration::from_secs(5);
@@ -12,6 +10,7 @@ pub(crate) const LOGIN_LOOP_MILLIS: i64 = 120_000;
 pub(crate) const LOGIN_LOOP_EVIDENCE: &str = "one-relogin-per-2min-build-choice-totp-lockout";
 
 pub(crate) const INTERNAL_SERVER_ERROR: i16 = 800;
+pub(crate) const TOO_MANY_CONNECTIONS: i16 = 805;
 pub(crate) const DATA_APIS_NOT_SUBSCRIBED: i16 = 806;
 pub(crate) const ACCESS_TOKEN_EXPIRED: i16 = 807;
 pub(crate) const AUTHENTICATION_FAILED: i16 = 808;

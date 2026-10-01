@@ -199,7 +199,6 @@ impl Executioner {
                 (Refused::Exit, Because::Unquoted | Because::MarginUnmeasured) => {
                     self.stats.exits_unquoted += 1;
                 }
-                (Refused::Promotion, _) => {}
             }
             eprintln!("{}", refusal.detail);
             self.refute(refusal.refutation);

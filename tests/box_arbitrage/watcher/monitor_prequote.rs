@@ -4,7 +4,6 @@ use crate::dhan::feed_packets::Depth;
 
 const OPENED_MS: i64 = 1_790_000_000_000;
 const LEAD_MS: i64 = 1_400;
-const HOLD_MS: i64 = 2_000;
 
 #[test]
 fn quote_tracking_without_depth_waits_for_its_own_quote_and_ignores_retained_depth() {
@@ -15,16 +14,14 @@ fn quote_tracking_without_depth_waits_for_its_own_quote_and_ignores_retained_dep
     let tracking = |quoted| Prequote {
         quoted,
         lead_ms: 0,
-        hold_ms: 0,
         now_ms: OPENED_MS + 3_000,
-        quote_only: true,
     };
     let waiting = monitor_quoted(
         &snapshot,
         std::slice::from_ref(&held),
         (&settings.exit, &settings.per_unit, &DHAN_NSE_OPTIONS),
         DrainScope::Nothing,
-        Some(tracking(&empty)),
+        tracking(&empty),
     );
     assert!(waiting.signals.is_empty());
     assert_eq!(waiting.marks[0].book, MarkBook::Quote);
@@ -40,7 +37,7 @@ fn quote_tracking_without_depth_waits_for_its_own_quote_and_ignores_retained_dep
         std::slice::from_ref(&held),
         (&settings.exit, &settings.per_unit, &DHAN_NSE_OPTIONS),
         DrainScope::Nothing,
-        Some(tracking(&quoted)),
+        tracking(&quoted),
     );
     assert_eq!(decided.signals.len(), 1);
     assert_eq!(decided.marks[0].book, MarkBook::Quote);
@@ -69,13 +66,11 @@ fn run(
         std::slice::from_ref(held),
         (&settings.exit, &settings.per_unit, &DHAN_NSE_OPTIONS),
         scope,
-        Some(Prequote {
+        Prequote {
             quoted,
             lead_ms: LEAD_MS,
-            hold_ms: HOLD_MS,
             now_ms,
-            quote_only: false,
-        }),
+        },
     )
 }
 
@@ -145,7 +140,7 @@ fn the_signal_carries_dhans_quoted_books_rather_than_the_feeds() {
 }
 
 #[test]
-fn a_forced_exit_and_a_box_inside_its_hold_never_wait_for_the_pre_quote() {
+fn only_a_forced_exit_goes_without_dhans_quote() {
     let snapshot = snapshot_with(5, 500, &box_ladder);
     let held = held(&snapshot, 0);
     let none = QuotedLegs::new();
@@ -165,10 +160,38 @@ fn a_forced_exit_and_a_box_inside_its_hold_never_wait_for_the_pre_quote() {
         &none,
         (OPENED_MS + 1_000, DrainScope::Nothing),
     );
-    assert_eq!(
-        inside.signals.len(),
-        1,
-        "inside the hold the signal goes on for the hold to defer and count"
+    assert!(
+        inside.signals.is_empty(),
+        "a merit exit is decided on Dhan's quote alone, never on the 5-level feed"
     );
-    assert_eq!(inside.counts.awaiting_prequote, 0);
+    assert_eq!(inside.counts.awaiting_prequote, 1);
+}
+
+#[test]
+fn a_manual_exit_is_decided_on_dhans_quote_and_waits_for_one() {
+    let snapshot = snapshot_with(5, 500, &box_ladder);
+    let mut held = held(&snapshot, 0);
+    held.requested = true;
+
+    let waiting = run(
+        &snapshot,
+        &held,
+        &QuotedLegs::new(),
+        (OPENED_MS + 2_500, DrainScope::Nothing),
+    );
+    assert!(
+        waiting.signals.is_empty(),
+        "no manual exit leaves on the feed's book"
+    );
+    assert_eq!(waiting.counts.awaiting_prequote, 1);
+
+    let quoted = quoted_at(&snapshot, &held, OPENED_MS + LEAD_MS);
+    let sent = run(
+        &snapshot,
+        &held,
+        &quoted,
+        (OPENED_MS + 2_500, DrainScope::Nothing),
+    );
+    assert_eq!(sent.signals.len(), 1);
+    assert_eq!(sent.marks[0].book, MarkBook::Quote);
 }

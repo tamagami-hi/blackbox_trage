@@ -6,9 +6,8 @@ import type { ExitSignalView, ProposalView } from "../../types/api";
 import { largestFirst } from "../telemetry/newest";
 import { paiseOf } from "../panels/BudgetLedger";
 import { ScrollTable } from "../../components/ScrollTable";
-import { QuoteAgreement } from "./QuoteAgreement";
-import { Admission, Budget, DayClose, InFlight, StageOne, StageTwo } from "./EvaluationCards";
-import { ChargesCard, ExitsCard, OrdersCard, RealTimeCard, UniverseCard } from "./LiveCards";
+import { Admission, Budget, DayClose, InFlight, WatcherPass } from "./EvaluationCards";
+import { ChargesCard, ExitsCard, OrdersCard, UniverseCard } from "./LiveCards";
 
 const RUN_TONE = {
   running: "good",
@@ -93,7 +92,6 @@ function Exits({ rows }: { rows: ExitSignalView[] }) {
 
 export const LiveEvaluation = memo(function LiveEvaluation() {
   const watcher = useEngine((store) => store.snapshot?.watcher ?? null);
-  const quote = useEngine((store) => store.snapshot?.feed.depth.at_quote ?? null);
   const activeRevision = useEngine(
     (store) => store.snapshot?.profiles_view?.active_revision ?? null,
   );
@@ -161,10 +159,7 @@ export const LiveEvaluation = memo(function LiveEvaluation() {
         <UniverseCard />
         <Admission watcher={watcher} />
         <Budget watcher={watcher} />
-        <StageOne watcher={watcher} />
-        <StageTwo watcher={watcher} />
-        <RealTimeCard />
-        <QuoteAgreement quote={quote} />
+        <WatcherPass watcher={watcher} />
         <OrdersCard />
         <InFlight watcher={watcher} />
         <ExitsCard />

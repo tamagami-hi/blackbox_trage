@@ -123,19 +123,18 @@ describe("the trade controls page", () => {
     expect(groups).toEqual([
       "Universe and selector",
       "Margin and budget",
-      "Stage 1 · 5 levels",
-      "Stage 2 · 20 levels",
+      "Watcher · 5 levels",
       "Entries and orders",
       "Exits",
       "The trading day",
       "Charges",
     ]);
     expect(
-      screen.getByLabelText("quote before orders on").closest("section")?.querySelector("h2")
+      screen.getByLabelText("order type LIMIT").closest("section")?.querySelector("h2")
         ?.textContent,
     ).toBe("Entries and orders");
     expect(
-      screen.getByLabelText("20-level exit walk off").closest("section")?.querySelector("h2")
+      screen.getByLabelText("convergence floor").closest("section")?.querySelector("h2")
         ?.textContent,
     ).toBe("Exits");
   });

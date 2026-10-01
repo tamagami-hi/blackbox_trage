@@ -68,13 +68,14 @@ fn an_exit_is_signalled_once_while_its_command_is_queued() {
     let selector = planned(&base, ScanBand::Two);
     let (published, exposure) = exposed(vec![held_at(&base, 0)], &[]);
     let (line, _queue) = crate::box_arbitrage::execution::line::CommandLine::new(8);
-    let mut watcher = Watcher::new(
+    let watcher = Watcher::new(
         config(ScanBand::Two, true, -1_000_000),
         generous_margin_settings(),
         running(),
         exposure,
         line.clone(),
     );
+    let mut watcher = crate::box_arbitrage::watcher::support::quoting(watcher, &base);
     let dispatch = crate::box_arbitrage::watcher::dispatch::Dispatch {
         commands: line,
         ..idle_dispatch()

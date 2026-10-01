@@ -4,13 +4,9 @@ use crate::box_arbitrage::strategy::box_math::{Direction, Role};
 use crate::common::depth::Side;
 use crate::common::fees::DHAN_NSE_OPTIONS;
 
-fn closing_ladders() -> [DeepLeg; BOX_LEGS] {
+fn closing_ladders() -> [LadderLeg; BOX_LEGS] {
     let book = closing_book();
-    ladders(
-        &book.map(|leg| leg.depth),
-        &[None; BOX_LEGS],
-        &book.map(|leg| leg.terms),
-    )
+    ladders(&book.map(|leg| leg.depth), &book.map(|leg| leg.terms))
 }
 
 fn closing() -> [ClosingLeg; BOX_LEGS] {
@@ -54,31 +50,13 @@ fn the_floor_is_priced_as_if_every_unit_filled_at_its_covered_limit() {
 }
 
 #[test]
-fn a_quote_without_an_agreeing_book_is_its_five_levels_and_nothing_past_them() {
+fn a_quote_is_its_five_levels_and_the_deepest_is_the_last_shown() {
     let depth = closing_book()[0].depth;
-    let five = ladder(&depth, None, Side::Sell);
+    let five = ladder(&depth, Side::Sell);
     assert_eq!(five[..2], [depth[0].bid, depth[1].bid]);
     assert!(five[2..].iter().all(|level| !level.is_available()));
-
-    let mut book = DeepQuote {
-        at: 0,
-        security_id: 1,
-        bids: five,
-        asks: ladder(&depth, None, Side::Buy),
-        live: true,
-        revision: 1,
-        age_us: None,
-    };
-    book.bids[DEEP_LEVELS - 1] = DepthSide {
-        price_units: Some(1),
-        quantity: 1,
-        orders: 1,
-    };
-    assert_eq!(ladder(&depth, Some(&book), Side::Sell), book.bids);
-    assert_eq!(ladder(&depth, Some(&book), Side::Buy), book.asks);
     assert_eq!(
-        deepest(&book.bids).map(Price::units),
-        Some(1),
-        "the deepest of twenty"
+        deepest(&five),
+        Price::from_units(depth[1].bid.price_units.expect("a bid"))
     );
 }
