@@ -283,7 +283,7 @@ impl Watcher {
         };
 
         let quoted = Arc::clone(&self.quoted.borrow());
-        self.ride();
+        self.ride(&exposure.unconfirmed);
         let mut exits = monitor_quoted(
             snapshot,
             &self.positions,
@@ -349,7 +349,7 @@ impl Watcher {
         outcome.marks = exits.marks;
         outcome.settling = self.config.shares.map_or_else(Vec::new, |shares| {
             self.unconfirmed
-                .assess(snapshot, &exposure.unconfirmed, shares, now_ms)
+                .assess(&quoted, &exposure.unconfirmed, shares, now_ms)
         });
         outcome
     }

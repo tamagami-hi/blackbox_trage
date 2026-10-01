@@ -23,9 +23,34 @@ const KINDS: [OptionType; BOX_LEGS] = [
     OptionType::Put,
 ];
 
+const AGAINST_RUPEES: i64 = 20;
+
 fn feed_where_leg_bids(leg: usize, bid_rupees: i64) -> EvaluationSnapshot {
+    quotes_where(leg, bid_rupees, 0)
+}
+
+fn collapsed_where_leg_bids(leg: usize, bid_rupees: i64) -> EvaluationSnapshot {
+    quotes_where(leg, bid_rupees, AGAINST_RUPEES)
+}
+
+fn quotes_where(leg: usize, bid_rupees: i64, others_against: i64) -> EvaluationSnapshot {
     let book = entry_book();
     let mut depths: [Depth; BOX_LEGS] = std::array::from_fn(|at| book[at].depth);
+    for (at, depth) in depths.iter_mut().enumerate() {
+        if at == leg {
+            continue;
+        }
+        for resting in depth.iter_mut() {
+            resting.bid.price_units = resting
+                .bid
+                .price_units
+                .map(|units| units - others_against * 100_000);
+            resting.ask.price_units = resting
+                .ask
+                .price_units
+                .map(|units| units + others_against * 100_000);
+        }
+    }
     for (level, resting) in depths[leg].iter_mut().take(2).enumerate() {
         resting.bid.price_units = Some((bid_rupees - level as i64) * 100_000);
     }
@@ -43,8 +68,14 @@ fn feed_where_leg_bids(leg: usize, bid_rupees: i64) -> EvaluationSnapshot {
 }
 
 fn judged(held: &UnconfirmedBox, feed: &EvaluationSnapshot) -> Vec<Command> {
+    let quoted = crate::box_arbitrage::watcher::support::quoted_legs(feed, held.opened_at_ms);
     Unconfirmed::default()
-        .assess(feed, std::slice::from_ref(held), SHARES, 0)
+        .assess(
+            &quoted,
+            std::slice::from_ref(held),
+            SHARES,
+            held.opened_at_ms,
+        )
         .into_iter()
         .filter_map(|settling| match settling {
             Settling::Rewind(intent, reason) => Some(Command::Rewind(intent, reason)),
@@ -84,7 +115,7 @@ async fn a_paper_partial_entry_whose_filled_legs_fall_past_its_expected_net_is_r
          {at_entry:?}"
     );
 
-    let fallen = judged(&held, &feed_where_leg_bids(0, 330));
+    let fallen = judged(&held, &collapsed_where_leg_bids(0, 330));
     let loss = the_fail_safe(&fallen).expect("the lower call fell ₹19 on 100 units");
     assert!(loss > held.expected_net);
     for command in fallen {
@@ -145,9 +176,11 @@ async fn a_live_partial_entry_on_working_day_legs_is_rewound_by_the_fail_safe_an
         .position(|id| *id == filled.security_id)
         .expect("the filled buy is one of the box's legs");
 
-    let fallen = judged(&held, &feed_where_leg_bids(filled_leg, 300));
-    let loss = the_fail_safe(&fallen)
-        .expect("a fall to 300 on the bought leg is more than the box nets, on the feed's touch");
+    let fallen = judged(&held, &collapsed_where_leg_bids(filled_leg, 300));
+    let loss = the_fail_safe(&fallen).expect(
+        "a fall to 300 on the bought leg is more than the box nets at Dhan's quote, and the legs \
+         still needed no longer finish it",
+    );
     venue.answer_read(read_of(open, Status::Cancelled, 0, None));
     for command in fallen {
         bench.executioner.accept(command).await;

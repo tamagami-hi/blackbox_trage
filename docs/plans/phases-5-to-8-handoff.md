@@ -946,6 +946,26 @@ gate holds; with the gate gone, the playbook's stuck-state rule.
   the gate at the re-quote 4, the finishing floor 1. The fail-safe and the shares still read the
   feed until §6cm.
 
+## 6cm. The in-flight checks on Dhan's quote (ENT-14), 2026-10-02
+
+**The operator:** from placing to exiting, decisions come from the quote, not the feed.
+
+- **The ride list** (`scheduler/positions.rs` `ride`) now carries every entering box's four legs
+  beside the open boxes', so the pre-trade stage's quote poll keeps their quotes in
+  `QuotedLegs`.
+- **`Unconfirmed::assess`** takes `QuotedLegs` instead of the feed snapshot: a box's legs count
+  only with a quote taken at or after the entry began (`opened_at_ms`); with any leg missing,
+  nothing is decided that pass. The fail-safe and the poll and rewind shares read the quote's
+  touch. **The fail-safe yields** while finishing the box at the quote (`margin::retry::
+  finishing_at`) still clears the entry gate and `retry_percent`: completing a box locks its edge
+  whatever its filled legs are worth alone. `PricedOn::Feed` is gone; no rewind is priced on the
+  feed.
+- Tests moved to quoted legs (`watcher::support::quoted_legs`); the fail-safe fixtures now move a
+  leg still needed as well, since a fall in a filled leg alone no longer rewinds a finishable box.
+  New guards: an entering box rides the poll; a quote older than the entry decides nothing; the
+  fail-safe yields to a finishable box. Each fails with its line removed.
+- Checked: 1,225 Rust tests, clippy clean.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

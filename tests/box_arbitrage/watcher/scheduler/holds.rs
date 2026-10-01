@@ -248,3 +248,58 @@ fn with_a_pre_quote_an_open_box_rides_the_quote_poll_and_its_exit_waits_for_the_
         "a stopped watcher carries nothing"
     );
 }
+
+#[test]
+fn an_entering_box_rides_the_quote_poll_so_its_checks_read_dhans_quote() {
+    use crate::box_arbitrage::margin::poll::{Legs, QuotedLegs};
+    let base = snapshot_with(5, 500, &box_ladder);
+    let selector = planned(&base, ScanBand::Two);
+    let entering_ids = [91_001, 91_002, 91_003, 91_004];
+    let exposure = crate::box_arbitrage::execution::orders::Exposure {
+        unconfirmed: vec![crate::box_arbitrage::execution::share::UnconfirmedBox {
+            intent: Arc::from("2026-09-23-000009"),
+            security_ids: entering_ids,
+            sides: [
+                crate::common::depth::Side::Buy,
+                crate::common::depth::Side::Sell,
+                crate::common::depth::Side::Buy,
+                crate::common::depth::Side::Sell,
+            ],
+            quantity_units: 100,
+            filled_units: [100, 0, 0, 0],
+            turnover: [Money::ZERO; crate::box_arbitrage::strategy::box_math::BOX_LEGS],
+            reference_turnover: [Money::ZERO; crate::box_arbitrage::strategy::box_math::BOX_LEGS],
+            expected_net: Money::from_rupees(1_000),
+            entry_gate: Money::from_rupees(900),
+            card: crate::common::fees::DHAN_NSE_OPTIONS,
+            tick_units: 5_000,
+            opened_at_ms: 0,
+            rewinding: false,
+            awaiting_retry: false,
+            retries: 0,
+            retry_paused_until_ms: None,
+        }],
+        ..crate::box_arbitrage::execution::orders::Exposure::default()
+    };
+    let (riding, ridden) = watch::channel(Arc::new(Vec::<Legs>::new()));
+    let (_quoting, quoted) = watch::channel(Arc::new(QuotedLegs::new()));
+    let mut watcher = Watcher::new(
+        config(ScanBand::Two, true, -1_000_000),
+        generous_margin_settings(),
+        running(),
+        watch::channel(Arc::new(exposure)).1,
+        crate::box_arbitrage::execution::line::detached(),
+    )
+    .on_wall(trading_midday)
+    .with_quotes(quoted, Arc::new(riding));
+    funded(&mut watcher, &base, &selector);
+
+    drop(watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running));
+
+    assert_eq!(
+        ridden.borrow().as_slice(),
+        &[entering_ids],
+        "a box still legging in is quoted with the open boxes, so its fail-safe and shares read \
+         Dhan's quote"
+    );
+}

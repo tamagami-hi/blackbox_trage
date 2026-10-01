@@ -4,14 +4,12 @@ pub(crate) const UNFILLED: &str = "the book could not fill every leg at its limi
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum PricedOn {
-    Feed,
     Quote,
 }
 
 impl PricedOn {
     const fn label(self) -> &'static str {
         match self {
-            Self::Feed => "on the feed's book",
             Self::Quote => "at Dhan's quote",
         }
     }

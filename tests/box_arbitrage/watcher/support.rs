@@ -446,3 +446,22 @@ pub(crate) fn quoting(
         ))),
     )
 }
+
+pub(crate) fn quoted_legs(
+    snapshot: &EvaluationSnapshot,
+    at_ms: i64,
+) -> crate::box_arbitrage::margin::poll::QuotedLegs {
+    snapshot
+        .contracts
+        .iter()
+        .map(|contract| {
+            (
+                contract.security_id,
+                crate::box_arbitrage::margin::poll::QuotedLeg {
+                    depth: contract.depth,
+                    at_ms,
+                },
+            )
+        })
+        .collect()
+}

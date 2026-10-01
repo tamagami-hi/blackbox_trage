@@ -1,13 +1,14 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use super::monitor::locate;
 use crate::box_arbitrage::execution::orders::{RetryBasis, RetryCheck, RetryOrder};
 use crate::box_arbitrage::execution::rewind::{PricedOn, RewindReason};
 use crate::box_arbitrage::execution::share::{UnconfirmedBox, at_or_below};
+use crate::box_arbitrage::margin::poll::QuotedLegs;
+use crate::box_arbitrage::margin::retry::finishing_at;
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::common::depth::Side;
-use crate::market_data::snapshot::EvaluationSnapshot;
+use crate::dhan::feed_packets::Depth;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Settling {
@@ -33,7 +34,7 @@ pub(crate) struct Unconfirmed {
 impl Unconfirmed {
     pub(crate) fn assess(
         &mut self,
-        snapshot: &EvaluationSnapshot,
+        quoted: &QuotedLegs,
         boxes: &[UnconfirmedBox],
         shares: Shares,
         now_ms: i64,
@@ -47,9 +48,11 @@ impl Unconfirmed {
             if held.rewinding || self.rewound.contains(&held.intent) {
                 continue;
             }
-            let legs = locate(snapshot, held.security_ids);
-            if let Some(loss) =
-                legs.and_then(|legs| held.loss_over_limit(exits(snapshot, legs, held)))
+            let depths = quoted_since(quoted, held);
+            if let Some(depths) = &depths
+                && let Some(loss) =
+                    held.loss_over_limit(touches(depths, held.sides.map(Side::reversed)))
+                && !finishable(held, depths, shares)
             {
                 self.rewound.insert(Arc::clone(&held.intent));
                 settling.push(Settling::Rewind(
@@ -57,7 +60,7 @@ impl Unconfirmed {
                     RewindReason::FailSafe {
                         loss,
                         expected_net: held.expected_net,
-                        on: PricedOn::Feed,
+                        on: PricedOn::Quote,
                     },
                 ));
                 continue;
@@ -75,8 +78,9 @@ impl Unconfirmed {
                 }
                 continue;
             }
-            let Some(net) =
-                legs.and_then(|legs| held.live_net(touches(snapshot, legs, held.sides)))
+            let Some(net) = depths
+                .as_ref()
+                .and_then(|depths| held.live_net(touches(depths, held.sides)))
             else {
                 continue;
             };
@@ -130,29 +134,30 @@ fn requote(held: &UnconfirmedBox, shares: Shares) -> Settling {
     }))
 }
 
-fn touches(
-    snapshot: &EvaluationSnapshot,
-    legs: [usize; BOX_LEGS],
-    sides: [Side; BOX_LEGS],
-) -> [Option<i64>; BOX_LEGS] {
+fn quoted_since(quoted: &QuotedLegs, held: &UnconfirmedBox) -> Option<[Depth; BOX_LEGS]> {
+    let mut depths = [Depth::default(); BOX_LEGS];
+    for (at, id) in held.security_ids.iter().enumerate() {
+        let leg = quoted
+            .get(id)
+            .filter(|leg| leg.at_ms >= held.opened_at_ms)?;
+        depths[at] = leg.depth;
+    }
+    Some(depths)
+}
+
+fn finishable(held: &UnconfirmedBox, depths: &[Depth; BOX_LEGS], shares: Shares) -> bool {
+    finishing_at(held, depths)
+        .is_some_and(|(_, net)| held.clears_retry_floor(net, shares.retry_percent) == Some(true))
+}
+
+fn touches(depths: &[Depth; BOX_LEGS], sides: [Side; BOX_LEGS]) -> [Option<i64>; BOX_LEGS] {
     std::array::from_fn(|at| {
-        let contract = snapshot
-            .contract(legs[at])
-            .filter(|found| found.book_live)?;
-        let touch = contract.depth[0];
+        let touch = depths[at][0];
         match sides[at] {
             Side::Buy => touch.ask.price_units,
             Side::Sell => touch.bid.price_units,
         }
     })
-}
-
-fn exits(
-    snapshot: &EvaluationSnapshot,
-    legs: [usize; BOX_LEGS],
-    held: &UnconfirmedBox,
-) -> [Option<i64>; BOX_LEGS] {
-    touches(snapshot, legs, held.sides.map(Side::reversed))
 }
 
 #[cfg(test)]

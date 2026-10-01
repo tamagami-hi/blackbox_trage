@@ -1,10 +1,16 @@
 use super::*;
 use crate::box_arbitrage::execution::orders::RetryBasis;
 use crate::box_arbitrage::execution::share::UnconfirmedBox;
-use crate::box_arbitrage::watcher::support::{Ladder, snapshot_with};
+use crate::box_arbitrage::watcher::support::{Ladder, quoted_legs, snapshot_with};
+
 use crate::common::money::Money;
+use crate::market_data::snapshot::EvaluationSnapshot;
 
 const NOW: i64 = 1_790_000_000_000;
+
+fn quoted(snapshot: &EvaluationSnapshot) -> crate::box_arbitrage::margin::poll::QuotedLegs {
+    quoted_legs(snapshot, NOW)
+}
 
 const SHARES: Shares = Shares {
     retry_percent: 90,
@@ -63,12 +69,12 @@ fn nothing_is_asked_while_the_box_holds_more_than_the_poll_share() {
     let mut unconfirmed = Unconfirmed::default();
     assert!(
         unconfirmed
-            .assess(&book(351), &[waiting()], SHARES, NOW)
+            .assess(&quoted(&book(351)), &[waiting()], SHARES, NOW)
             .is_empty()
     );
     assert!(
         unconfirmed
-            .assess(&book(352), &[waiting()], SHARES, NOW)
+            .assess(&quoted(&book(352)), &[waiting()], SHARES, NOW)
             .is_empty(),
         "₹900 left is above 80%"
     );
@@ -80,23 +86,23 @@ fn the_legs_are_read_once_when_the_net_falls_to_the_poll_share_and_again_on_the_
     let intent: Arc<str> = Arc::from("2026-09-23-000001");
 
     assert_eq!(
-        unconfirmed.assess(&book(353), &[waiting()], SHARES, NOW),
+        unconfirmed.assess(&quoted(&book(353)), &[waiting()], SHARES, NOW),
         vec![Settling::Verify(Arc::clone(&intent))],
         "₹800 left is 80%"
     );
     assert!(
         unconfirmed
-            .assess(&book(354), &[waiting()], SHARES, NOW)
+            .assess(&quoted(&book(354)), &[waiting()], SHARES, NOW)
             .is_empty(),
         "a threshold is crossed once; no timer repeats the read"
     );
     assert!(
         unconfirmed
-            .assess(&book(351), &[waiting()], SHARES, NOW)
+            .assess(&quoted(&book(351)), &[waiting()], SHARES, NOW)
             .is_empty()
     );
     assert_eq!(
-        unconfirmed.assess(&book(353), &[waiting()], SHARES, NOW),
+        unconfirmed.assess(&quoted(&book(353)), &[waiting()], SHARES, NOW),
         vec![Settling::Verify(intent)],
         "recovering and falling again is a new crossing"
     );
@@ -107,7 +113,7 @@ fn the_box_is_rewound_once_when_the_net_falls_to_the_rewind_share() {
     let mut unconfirmed = Unconfirmed::default();
     let intent: Arc<str> = Arc::from("2026-09-23-000001");
     assert_eq!(
-        unconfirmed.assess(&book(360), &[waiting()], SHARES, NOW),
+        unconfirmed.assess(&quoted(&book(360)), &[waiting()], SHARES, NOW),
         vec![Settling::Rewind(
             Arc::clone(&intent),
             RewindReason::RewindShare {
@@ -118,7 +124,7 @@ fn the_box_is_rewound_once_when_the_net_falls_to_the_rewind_share() {
     );
     assert!(
         unconfirmed
-            .assess(&book(365), &[waiting()], SHARES, NOW)
+            .assess(&quoted(&book(365)), &[waiting()], SHARES, NOW)
             .is_empty()
     );
 
@@ -127,7 +133,7 @@ fn the_box_is_rewound_once_when_the_net_falls_to_the_rewind_share() {
     let mut fresh = Unconfirmed::default();
     assert!(
         fresh
-            .assess(&book(365), &[rewinding], SHARES, NOW)
+            .assess(&quoted(&book(365)), &[rewinding], SHARES, NOW)
             .is_empty(),
         "a box the executioner is already rewinding is left to it"
     );
@@ -136,10 +142,10 @@ fn the_box_is_rewound_once_when_the_net_falls_to_the_rewind_share() {
 #[test]
 fn a_rewind_that_could_not_be_sent_is_asked_for_again() {
     let mut unconfirmed = Unconfirmed::default();
-    let first = unconfirmed.assess(&book(360), &[waiting()], SHARES, NOW);
+    let first = unconfirmed.assess(&quoted(&book(360)), &[waiting()], SHARES, NOW);
     unconfirmed.unsent(&first[0]);
     assert_eq!(
-        unconfirmed.assess(&book(360), &[waiting()], SHARES, NOW),
+        unconfirmed.assess(&quoted(&book(360)), &[waiting()], SHARES, NOW),
         first
     );
 }
@@ -151,7 +157,7 @@ fn a_box_whose_legs_cannot_be_priced_is_left_alone() {
     elsewhere.security_ids = [70, 71, 72, 73];
     assert!(
         unconfirmed
-            .assess(&book(360), &[elsewhere], SHARES, NOW)
+            .assess(&quoted(&book(360)), &[elsewhere], SHARES, NOW)
             .is_empty()
     );
 }
@@ -194,7 +200,7 @@ fn short_of_seventy() -> UnconfirmedBox {
 fn a_box_whose_retries_are_spent_asks_for_a_re_quote_and_the_feed_never_prices_it() {
     for feed in [deep_book(99), deep_book(97)] {
         let mut unconfirmed = Unconfirmed::default();
-        let decided = unconfirmed.assess(&feed, &[short_of_seventy()], SHARES, NOW);
+        let decided = unconfirmed.assess(&quoted(&feed), &[short_of_seventy()], SHARES, NOW);
 
         let [Settling::Retry(order)] = decided.as_slice() else {
             panic!("a box out of retries asks for a fresh Dhan quote: {decided:?}");
@@ -211,7 +217,7 @@ fn a_box_whose_retries_are_spent_asks_for_a_re_quote_and_the_feed_never_prices_i
         );
         assert!(
             unconfirmed
-                .assess(&feed, &[short_of_seventy()], SHARES, NOW)
+                .assess(&quoted(&feed), &[short_of_seventy()], SHARES, NOW)
                 .is_empty(),
             "one request per attempt"
         );
@@ -222,7 +228,7 @@ fn a_box_whose_retries_are_spent_asks_for_a_re_quote_and_the_feed_never_prices_i
     assert!(
         matches!(
             Unconfirmed::default()
-                .assess(&deep_book(99), &[elsewhere], SHARES, NOW)
+                .assess(&quoted(&deep_book(99)), &[elsewhere], SHARES, NOW)
                 .as_slice(),
             [Settling::Retry(_)]
         ),
@@ -245,7 +251,12 @@ fn free() -> crate::common::fees::RateCard {
     }
 }
 
-fn falling(lower_call_bid: i64) -> EvaluationSnapshot {
+const FAIL_SAFE_SHARES: Shares = Shares {
+    retry_percent: 95,
+    ..SHARES
+};
+
+fn moved(lower_call_bid: i64, upper_put_ask: i64) -> EvaluationSnapshot {
     snapshot_with(2, 100, &|at| {
         if at == 0 {
             Ladder {
@@ -258,11 +269,19 @@ fn falling(lower_call_bid: i64) -> EvaluationSnapshot {
             Ladder {
                 call_bid: 99,
                 call_ask: 100,
-                put_bid: 330,
-                put_ask: 331,
+                put_bid: upper_put_ask - 1,
+                put_ask: upper_put_ask,
             }
         }
     })
+}
+
+fn falling(lower_call_bid: i64) -> EvaluationSnapshot {
+    moved(lower_call_bid, 332)
+}
+
+fn holding(lower_call_bid: i64) -> EvaluationSnapshot {
+    moved(lower_call_bid, 331)
 }
 
 fn bought_the_lower_call() -> UnconfirmedBox {
@@ -281,7 +300,7 @@ fn fail_safe(loss_rupees: i64) -> Settling {
         RewindReason::FailSafe {
             loss: Money::from_rupees(loss_rupees),
             expected_net: Money::from_rupees(1_000),
-            on: PricedOn::Feed,
+            on: PricedOn::Quote,
         },
     )
 }
@@ -292,18 +311,33 @@ fn the_fail_safe_rewinds_once_unwinding_the_filled_legs_would_lose_more_than_the
     let working = bought_the_lower_call();
     assert!(
         unconfirmed
-            .assess(&falling(341), std::slice::from_ref(&working), SHARES, NOW)
+            .assess(
+                &quoted(&falling(341)),
+                std::slice::from_ref(&working),
+                FAIL_SAFE_SHARES,
+                NOW
+            )
             .is_empty(),
         "bought at 351 and sold back at 341 loses ₹1,000, the expected net itself, which is not more"
     );
     assert_eq!(
-        unconfirmed.assess(&falling(340), std::slice::from_ref(&working), SHARES, NOW),
+        unconfirmed.assess(
+            &quoted(&falling(340)),
+            std::slice::from_ref(&working),
+            FAIL_SAFE_SHARES,
+            NOW
+        ),
         vec![fail_safe(1_100)],
         "₹1,100 is more than the ₹1,000 the box was expected to net"
     );
     assert!(
         unconfirmed
-            .assess(&falling(300), std::slice::from_ref(&working), SHARES, NOW)
+            .assess(
+                &quoted(&falling(300)),
+                std::slice::from_ref(&working),
+                FAIL_SAFE_SHARES,
+                NOW
+            )
             .is_empty(),
         "the rewind is asked for once"
     );
@@ -316,28 +350,72 @@ fn the_fail_safe_keeps_watching_a_box_whose_retry_is_already_asked_for() {
         awaiting_retry: true,
         ..bought_the_lower_call()
     };
-    let first = unconfirmed.assess(&falling(345), std::slice::from_ref(&awaiting), SHARES, NOW);
+    let first = unconfirmed.assess(
+        &quoted(&falling(345)),
+        std::slice::from_ref(&awaiting),
+        FAIL_SAFE_SHARES,
+        NOW,
+    );
     assert!(
         matches!(first.as_slice(), [Settling::Retry(order)] if order.attempt == 1),
         "a ₹600 loss is inside the limit, so the missing legs are retried: {first:?}"
     );
     assert_eq!(
-        unconfirmed.assess(&falling(340), std::slice::from_ref(&awaiting), SHARES, NOW),
+        unconfirmed.assess(
+            &quoted(&falling(340)),
+            std::slice::from_ref(&awaiting),
+            FAIL_SAFE_SHARES,
+            NOW
+        ),
         vec![fail_safe(1_100)],
         "the retry is on its way, and the fail-safe still trips on the next pass"
     );
 }
 
 #[test]
-fn a_filled_leg_whose_book_is_not_live_leaves_the_fail_safe_unpriced() {
+fn a_quote_taken_before_the_entry_began_decides_nothing() {
     let mut unconfirmed = Unconfirmed::default();
-    let mut stale = falling(300);
-    stale.contracts[0].book_live = false;
+    let entered_later = UnconfirmedBox {
+        opened_at_ms: NOW + 1,
+        ..bought_the_lower_call()
+    };
     assert!(
         unconfirmed
-            .assess(&stale, &[bought_the_lower_call()], SHARES, NOW)
+            .assess(
+                &quoted(&falling(300)),
+                &[entered_later],
+                FAIL_SAFE_SHARES,
+                NOW
+            )
             .is_empty(),
-        "a ₹5,100 fall on a book that is not live is not read as a loss"
+        "a ₹5,100 fall in a quote older than the entry is not read as a loss"
+    );
+}
+
+#[test]
+fn the_fail_safe_yields_to_a_box_that_can_still_be_finished_above_the_gate() {
+    let mut unconfirmed = Unconfirmed::default();
+    assert!(
+        unconfirmed
+            .assess(
+                &quoted(&holding(340)),
+                &[bought_the_lower_call()],
+                SHARES,
+                NOW
+            )
+            .is_empty(),
+        "unwinding the K1 call would lose ₹1,100, but the three legs still needed quote at their \
+         entry prices, so finishing locks the whole ₹1,000"
+    );
+    assert_eq!(
+        unconfirmed.assess(
+            &quoted(&falling(340)),
+            &[bought_the_lower_call()],
+            FAIL_SAFE_SHARES,
+            NOW
+        ),
+        vec![fail_safe(1_100)],
+        "once finishing no longer clears the retry share, the loss rewinds"
     );
 }
 
@@ -350,12 +428,17 @@ fn the_charges_paid_and_the_unwinds_charges_count_toward_the_limit() {
     let mut free_of_charges = Unconfirmed::default();
     assert!(
         free_of_charges
-            .assess(&falling(342), &[bought_the_lower_call()], SHARES, NOW)
+            .assess(
+                &quoted(&falling(342)),
+                &[bought_the_lower_call()],
+                FAIL_SAFE_SHARES,
+                NOW
+            )
             .is_empty(),
         "₹900 lost on the price alone is inside the limit"
     );
     let mut charged = Unconfirmed::default();
-    let decided = charged.assess(&falling(342), &[priced], SHARES, NOW);
+    let decided = charged.assess(&quoted(&falling(342)), &[priced], FAIL_SAFE_SHARES, NOW);
     let [
         Settling::Rewind(
             _,
@@ -381,14 +464,14 @@ fn paused_until(until_ms: i64) -> UnconfirmedBox {
 #[test]
 fn a_retry_held_by_a_quote_pause_waits_it_out_and_is_asked_for_again_once() {
     let mut unconfirmed = Unconfirmed::default();
-    let asked = unconfirmed.assess(&deep_book(99), &[short_of_seventy()], SHARES, NOW);
+    let asked = unconfirmed.assess(&quoted(&deep_book(99)), &[short_of_seventy()], SHARES, NOW);
     assert!(matches!(asked.as_slice(), [Settling::Retry(_)]));
 
     let until = NOW + 5_000;
     assert!(
         unconfirmed
             .assess(
-                &deep_book(99),
+                &quoted(&deep_book(99)),
                 &[paused_until(until)],
                 SHARES,
                 until - 1_000
@@ -396,7 +479,12 @@ fn a_retry_held_by_a_quote_pause_waits_it_out_and_is_asked_for_again_once() {
             .is_empty(),
         "Dhan's quote is paused, so the retry waits rather than rewinding"
     );
-    let again = unconfirmed.assess(&deep_book(99), &[paused_until(until)], SHARES, until);
+    let again = unconfirmed.assess(
+        &quoted(&deep_book(99)),
+        &[paused_until(until)],
+        SHARES,
+        until,
+    );
     let [Settling::Retry(order)] = again.as_slice() else {
         panic!("once the pause is over the same round is asked for again: {again:?}");
     };
@@ -404,7 +492,7 @@ fn a_retry_held_by_a_quote_pause_waits_it_out_and_is_asked_for_again_once() {
     assert!(
         unconfirmed
             .assess(
-                &deep_book(99),
+                &quoted(&deep_book(99)),
                 &[paused_until(until)],
                 SHARES,
                 until + 1_000
@@ -423,7 +511,12 @@ fn the_fail_safe_keeps_watching_a_retry_that_waits_out_a_pause() {
         ..bought_the_lower_call()
     };
     assert_eq!(
-        unconfirmed.assess(&falling(340), &[waiting_out], SHARES, NOW),
+        unconfirmed.assess(
+            &quoted(&falling(340)),
+            &[waiting_out],
+            FAIL_SAFE_SHARES,
+            NOW
+        ),
         vec![fail_safe(1_100)],
         "the pause holds the retry back, not the rewind"
     );

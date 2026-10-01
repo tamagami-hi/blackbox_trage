@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use super::Watcher;
 use crate::box_arbitrage::execution::orders::{Exposure, ResidualBox};
+use crate::box_arbitrage::execution::share::UnconfirmedBox;
 use crate::box_arbitrage::margin::poll::Legs;
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::box_arbitrage::watcher::monitor::{DrainScope, ExitSignal, MonitoredBox, locate};
@@ -79,7 +80,7 @@ impl Watcher {
         }
     }
 
-    pub(super) fn ride(&self) {
+    pub(super) fn ride(&self, entering: &[UnconfirmedBox]) {
         let Some(riding) = &self.riding else {
             return;
         };
@@ -87,6 +88,7 @@ impl Watcher {
             .positions
             .iter()
             .map(|held| held.security_ids)
+            .chain(entering.iter().map(|held| held.security_ids))
             .collect();
         riding.send_if_modified(|current| {
             if current.as_slice() == wanted.as_slice() {
