@@ -1,0 +1,133 @@
+.status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.status-item strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.status-item[data-alerting="true"] {
+  color: var(--warn);
+}
+
+.socket-slots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.socket-slot {
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--faint);
+  background: transparent;
+}
+
+.socket-slot[data-standing="open"] {
+  background: var(--running);
+  border-color: var(--running);
+}
+
+.socket-slot[data-standing="connecting"] {
+  background: var(--warn);
+  border-color: var(--warn);
+}
+
+.socket-slot[data-held="true"] {
+  border-color: var(--warn);
+}
+
+.status-blocked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--warn);
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.start-of-day {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.start-of-day li {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+  color: var(--dim);
+}
+
+.start-of-day .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.start-of-day li[data-status="done"] .dot {
+  background: var(--done);
+}
+
+.start-of-day li[data-status="running"] .dot {
+  background: var(--running);
+}
+
+.start-of-day li[data-status="failed"] .dot {
+  background: var(--failed);
+}
+
+.start-of-day li[data-status="done"] {
+  color: var(--text);
+}
+
+.more {
+  margin-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+
+.more > summary {
+  cursor: pointer;
+  padding: 6px 0;
+  list-style: none;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.more > summary::before {
+  content: "+ ";
+}
+
+.more[open] > summary::before {
+  content: "- ";
+}

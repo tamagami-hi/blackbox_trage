@@ -1,28 +1,33 @@
+import { useState } from "react";
 import { ActivityLog } from "../panels/ActivityLog";
 import { ControlSwitches } from "../panels/ControlSwitches";
 import { DepthFeed } from "../panels/DepthFeed";
-import { EngineTelemetry } from "../panels/EngineTelemetry";
 import { FeedTelemetry } from "../panels/FeedTelemetry";
 import { LatencyUniverse } from "../panels/LatencyUniverse";
 import { Limits } from "../panels/Limits";
-import { LivePipeline } from "../panels/LivePipeline";
 import { LoginPanel } from "../dhan/LoginPanel";
+import { StartOfDay } from "../panels/StartOfDay";
+import { StatusStrip } from "../panels/StatusStrip";
 import { SubscriptionTelemetry } from "../panels/SubscriptionTelemetry";
-import { TradingEngine } from "../box_arbitrage/panels/TradingEngine";
+import { NodeReport } from "../box_arbitrage/controls/NodeReport";
+import { RuntimeFlow } from "../box_arbitrage/flowchart/RuntimeFlow";
+import type { RuntimeNode } from "../types/api";
 
 export function EngineMasterControl() {
+  const [selected, setSelected] = useState<RuntimeNode | null>(null);
   return (
     <div className="grid">
+      <StatusStrip />
       <ControlSwitches />
-      <Limits />
-      <EngineTelemetry />
+      <LoginPanel />
+      <StartOfDay />
       <FeedTelemetry />
       <DepthFeed />
       <SubscriptionTelemetry />
-      <LoginPanel />
+      <RuntimeFlow selected={selected} onSelect={setSelected} span={12} />
+      <NodeReport selected={selected} onSelect={setSelected} span={12} />
+      <Limits />
       <LatencyUniverse />
-      <LivePipeline />
-      <TradingEngine />
       <ActivityLog />
     </div>
   );

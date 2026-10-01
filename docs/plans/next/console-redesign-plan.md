@@ -257,7 +257,8 @@ guards watched failing:
    stacked lanes at 375 px. **Built** (handoff §6bw): at 375 px the flow scrolls inside its panel
    rather than stacking, as it did before.
 4. **The Engine page:** the status strip, the sections of §3, the stage cards; the Arbitrage engine
-   panel and the boot SVG go (C1, C2).
+   panel and the boot SVG go (C1, C2). **Built** (handoff §6bx), with the operator's simplification of
+   the 20-level depth panel and the node cards (2026-10-01).
 5. **Trade Controls:** the eight groups, per-unit rates on their thresholds' rows, live evaluation by
    stage.
 6. **Trade Telemetry:** the remaining tables on the shared component.

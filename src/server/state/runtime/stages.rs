@@ -1,27 +1,46 @@
 use super::super::Snapshot;
+use super::super::depth::DepthFeedView;
 use super::{Node, NodeState, NodeView, node};
 use crate::box_arbitrage::execution::records::Mode;
 use crate::dhan::sockets::Socket;
 
-fn age(age_ms: Option<u64>) -> String {
-    age_ms.map_or_else(|| "none yet".to_owned(), |age| format!("{age} ms"))
+fn first_book(view: &DepthFeedView) -> String {
+    match (view.latency.first_book.p50, view.latency.first_book.worst) {
+        (Some(p50), Some(worst)) => format!("{} ms · worst {} ms", p50 / 1_000, worst / 1_000),
+        _ => "none yet".to_owned(),
+    }
+}
+
+fn reconnects(view: &DepthFeedView) -> u64 {
+    view.connections
+        .iter()
+        .map(|connection| connection.connects.saturating_sub(1))
+        .sum()
 }
 
 pub(super) fn depth(snapshot: &Snapshot) -> NodeView {
     let view = &snapshot.feed.depth;
+    let sockets = if view.shed == 0 {
+        format!("{} of {}", view.sockets, view.ceiling)
+    } else {
+        format!(
+            "{} of {} · {} given up",
+            view.sockets, view.ceiling, view.shed
+        )
+    };
     let facts = vec![
-        ("sockets", format!("{} of {}", view.sockets, view.ceiling)),
+        ("sockets", sockets),
         (
             "contracts",
-            format!("{} placed of {} wanted", view.placed, view.wanted),
+            format!("{} of {} placed", view.placed, view.wanted),
         ),
         ("updates a second", view.updates_last_second.to_string()),
         (
             "books",
-            format!("{} live, {} waiting", view.books_live, view.books_waiting),
+            format!("{} live · {} waiting", view.books_live, view.books_waiting),
         ),
-        ("oldest book", age(view.oldest_book_age_ms)),
-        ("shed", view.shed.to_string()),
+        ("first book", first_book(view)),
+        ("reconnects", reconnects(view).to_string()),
     ];
     let quiet = view
         .connections

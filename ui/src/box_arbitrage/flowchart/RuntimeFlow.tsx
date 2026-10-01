@@ -110,9 +110,11 @@ function Edge({ edge, flowing }: { edge: RuntimeEdgeView; flowing: boolean }) {
 export const RuntimeFlow = memo(function RuntimeFlow({
   selected = null,
   onSelect = () => undefined,
+  span = 6,
 }: {
   selected?: RuntimeNode | null;
   onSelect?: (node: RuntimeNode | null) => void;
+  span?: number;
 }) {
   const runtime = useEngine((store) => store.snapshot?.runtime ?? null);
   const interval = useEngine((store) => store.publishIntervalMs);
@@ -122,7 +124,7 @@ export const RuntimeFlow = memo(function RuntimeFlow({
 
   if (runtime === null || runtime.nodes.length === 0) {
     return (
-      <Panel title="Engine flow" span={6} tone="telemetry">
+      <Panel title="Engine flow" span={span} tone="telemetry">
         <p className="muted">waiting for the engine</p>
       </Panel>
     );
@@ -133,7 +135,7 @@ export const RuntimeFlow = memo(function RuntimeFlow({
   return (
     <Panel
       title="Engine flow"
-      span={6}
+      span={span}
       tone="telemetry"
       aside={
         <>

@@ -21,6 +21,7 @@
 }
 
 .panel {
+  container: panel / inline-size;
   background: var(--panel);
   border: 1px solid var(--rule);
   border-top: 2px solid color-mix(in oklab, var(--tone) 45%, var(--rule));
@@ -218,6 +219,12 @@
 }
 
 @media (max-width: 760px) {
+  .facts.paired {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container panel (max-width: 520px) {
   .facts.paired {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -574,24 +581,6 @@
   overflow-wrap: anywhere;
 }
 
-.blockers {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 1px;
-  background: var(--rule);
-  border: 1px solid var(--rule);
-}
-
-.blockers li {
-  background: var(--nested);
-  padding: 0.25rem 0.5rem;
-  color: var(--warn);
-  font-size: var(--fs-micro);
-  letter-spacing: 0.04em;
-}
-
 .reasons {
   margin: 0.625rem 0 0;
   padding-left: 1rem;
@@ -722,38 +711,6 @@
   max-width: 24rem;
 }
 
-
-.split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 21rem;
-  gap: var(--gap);
-  align-items: start;
-}
-
-.readiness {
-  border: 1px solid var(--rule);
-  border-top: 2px solid color-mix(in oklab, var(--warn) 55%, var(--rule));
-  background: #14171d;
-  padding: var(--space-2);
-  min-width: 0;
-}
-
-.readiness .group-label {
-  color: var(--warn);
-}
-
-.ready-clear {
-  margin: 0;
-  color: var(--done);
-  font-size: var(--fs-label);
-  letter-spacing: 0.04em;
-}
-
-@media (max-width: 1500px) {
-  .split {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 
 /* ── statutory charges ───────────────────────────────────────────────────── */
 /* Rates are transcribed from NSE and government circulars, so the input is

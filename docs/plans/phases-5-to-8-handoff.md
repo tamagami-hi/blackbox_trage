@@ -576,6 +576,34 @@ Margin Sense's last failure read "the margin request answered HTTP 429 Too Many 
   with every edge between drawn nodes, and one per new node's states); the e2e count is 14. Guard
   watched failing: a node dropped (13 against 14). 1,308 Rust tests, 307 console, e2e 23 of 23.
 
+## 6bx. Step 4b, item 4: the Engine page, and the simpler depth panel and cards (CON-9, CON-10), 2026-10-01
+
+**Built by the planning agent,** with the operator's corrections from the console (2026-10-01): the
+20-level depth panel and the engine report's cards were too long and their labels confusing.
+
+- **The Engine page,** in flow order: the status strip; Control (switches, Dhan login, the
+  start-of-day stepper); Connections (main feed, 20-level depth, subscription universe); the engine
+  flow and the engine report full width; REST pacing and Latency; the activity log. Removed: the
+  "Arbitrage engine" panel (CON-10), the 1,880 px boot SVG (`Flowchart.tsx`, now the stepper, CON-9)
+  and "Engine telemetry" (now the strip), with their tests and their unused styles.
+- **The status strip** (`panels/StatusStrip.tsx`): the phase, the engine's run state, the NSE session,
+  the profile's entry stop and close-by, Live Trading, the kill switch when engaged, the five
+  websocket slots, P&L now per mode, the engine's budget and committed margin, the alert count, the
+  version and uptime, and each readiness reason on its own line.
+- **The 20-level depth panel:** six key figures in plain words (sockets, contracts, books live,
+  updates a second, oldest book, first book); problems only when there are any; each socket, latency,
+  packets and Dhan's five websockets behind a closed "more".
+- **The cards:** the main feed's card carries only the main feed (five figures); its 20-level
+  comparisons, which Trade Controls' stage 2 group already shows, left it; the depth card took the
+  first-book time and reconnects; Margin Sense's long "basis" and "filtered out" lines became short
+  figures. A guard holds every card to six figures.
+- **Paired figures** collapse to one column when their panel is under 520 px wide (a container
+  query), not only on a narrow screen: at span 3 on a desktop they had wrapped to one letter a line.
+- **Checked by eye** in the sandbox at 1,280 px and by the e2e at 375 px. **Tests rewritten** because
+  they encoded the replaced labels: the depth panel's, and the feed card's 20-level figures. Guards
+  watched failing: a seventh figure on a card, the kill switch hidden while live trading is off, and
+  the depth panel's detail left open. 1,309 Rust tests, 295 console, e2e 23 of 23.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

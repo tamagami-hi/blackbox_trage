@@ -76,25 +76,17 @@ pub(super) fn margin_sense(snapshot: &Snapshot) -> NodeView {
                 .unwrap_or_else(|| "nothing held".to_owned()),
         ),
         (
-            "table",
-            format!(
-                "{} of {} measured, {} stale, {} failed",
-                view.margin_measured, view.margin_keys, view.margin_stale, view.margin_failed
-            ),
+            "measured",
+            format!("{} of {}", view.margin_measured, view.margin_keys),
         ),
         (
-            "basis",
-            "one lot per exact box at the touch, unverified".to_owned(),
+            "due again",
+            (view.margin_stale + view.margin_failed).to_string(),
         ),
+        ("over headroom", view.insufficient_headroom.to_string()),
         (
-            "filtered out",
-            format!(
-                "{} over headroom, {} held by an exact figure over it, {} pending, {} unknown",
-                view.insufficient_headroom,
-                view.exact_above_headroom,
-                view.margin_pending,
-                view.margin_unknown
-            ),
+            "held by exact margin",
+            view.exact_above_headroom.to_string(),
         ),
     ];
     let passed = view.depth_evaluated + view.depth_unpriced + view.touch_evaluated;
