@@ -552,6 +552,30 @@ Margin Sense's last failure read "the margin request answered HTTP 429 Too Many 
   8). **Guards watched failing:** background grants spaced (the spacing applied to the wrong class),
   and a critical call never delayed (the spacing applied to it).
 
+## 6bw. Step 4b, item 3: the engine flow in three lanes, 14 nodes (CON-9), 2026-10-01
+
+**Built by the planning agent.**
+
+- **Server** (`server/state/runtime/`): four new nodes in `stages.rs`. **20-level depth** reads its
+  sockets against the ceiling, contracts placed of wanted, live and waiting books, and goes degraded
+  when a wanted contract has no socket or an open socket is quiet. **Order updates** is waiting in
+  paper and degraded in live without an open socket. **Stage 2** waits while 20-level confirmation is
+  off and says whether the walk confirms or decides. **Pre-trade** is degraded once a command went
+  unquoted or a margin unmeasured. The watcher is now "Stage 1", the feed "Main feed", the broker
+  "Dhan orders". The command edge runs stage 2 to pre-trade; new edges are 5-level books, the
+  watchlist, 20-level books, passes, confirmed, refutations, broker updates and open legs.
+- **Console** (`flowchart/runtimeLayout.ts`): four columns and four rows in three lanes (Dhan's
+  websockets; decisions, snaking from the selector to the executioner; outcomes), every edge in the
+  gaps between nodes, labels with a halo. The open-legs edge carries a count but is not drawn: no
+  straight line reaches the depth node without crossing stage 1.
+- **Checked by eye and by measurement** in the sandbox engine at 1,600 px and 375 px: the 19 labels
+  overlap no node and no other label; two titles overflowed their 160 px boxes ("Stage 1 (5
+  levels)" 155 px, "Stage 2 (20 levels)" 163 px) and became "Stage 1" and "Stage 2". At 375 px the
+  page does not scroll sideways; the flow scrolls inside its panel.
+- **Tests:** the edge test for an unwind rewritten, since the command edge moved; five new (14 nodes
+  with every edge between drawn nodes, and one per new node's states); the e2e count is 14. Guard
+  watched failing: a node dropped (13 against 14). 1,308 Rust tests, 307 console, e2e 23 of 23.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

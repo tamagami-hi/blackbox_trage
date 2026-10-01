@@ -83,7 +83,7 @@ src/
                   the per-socket atomics, rings and followed snapshot it is built from,
                   state/trust.rs the two feeds' touch counts and the quote agreement, kept since
                   the engine started,
-                  state/runtime/ the engine flow's nodes (feed_node.rs the Feed card),
+                  state/runtime/ the engine flow's 14 nodes (feed_node.rs the main feed, stages.rs the 20-level depth, order updates, stage 2 and pre-trade),
                   state/sockets.rs Dhan's five-websocket budget and the session channel;
                   bench/ the credential-free --telemetry-bench
   storage/        activity journal, end-of-day drain, retention, PostgreSQL and its migrations

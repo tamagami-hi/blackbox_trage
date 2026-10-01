@@ -185,13 +185,13 @@ fn an_idle_collector_sweep_does_not_move_the_journal_edge() {
 #[test]
 fn an_unwind_the_watcher_sends_moves_the_command_edge() {
     let (mut snapshot, now) = derived();
-    let before = edge_count(&of(&snapshot, now), Node::Watcher, Node::Executioner);
+    let before = edge_count(&of(&snapshot, now), Node::StageTwo, Node::PreTrade);
 
     snapshot.execution.unwinds_accepted += 1;
     snapshot.execution.unwinds_refused_unknown += 1;
 
     assert_eq!(
-        edge_count(&of(&snapshot, now), Node::Watcher, Node::Executioner),
+        edge_count(&of(&snapshot, now), Node::StageTwo, Node::PreTrade),
         before.map(|count| count + 2),
         "an unwind crosses the same channel as an entry or an exit"
     );
@@ -383,4 +383,101 @@ fn the_feed_card_carries_every_real_time_figure_once_they_exist() {
         "1 open, 0 held for the 40 s window, 0 given up"
     );
     assert!(feed_fact(&view, "20-level connect").ends_with("2 reconnects"));
+}
+
+#[test]
+fn the_flow_draws_fourteen_nodes_in_three_lanes_with_every_edge_between_drawn_nodes() {
+    let (snapshot, now) = derived();
+    let view = of(&snapshot, now);
+
+    assert_eq!(view.nodes.len(), 14);
+    let drawn: Vec<Node> = view.nodes.iter().map(|entry| entry.node).collect();
+    for edge in &view.edges {
+        assert!(
+            drawn.contains(&edge.from) && drawn.contains(&edge.to),
+            "{:?} to {:?} joins nodes the flow draws",
+            edge.from,
+            edge.to
+        );
+    }
+    for (from, to) in [
+        (Node::Depth, Node::StageTwo),
+        (Node::Watcher, Node::StageTwo),
+        (Node::PreTrade, Node::Executioner),
+        (Node::PreTrade, Node::Watcher),
+        (Node::OrderUpdates, Node::Executioner),
+        (Node::Executioner, Node::Depth),
+    ] {
+        assert!(
+            view.edges
+                .iter()
+                .any(|edge| edge.from == from && edge.to == to),
+            "{from:?} to {to:?} is drawn"
+        );
+    }
+}
+
+#[test]
+fn stage_two_waits_while_twenty_level_confirmation_is_off() {
+    let (snapshot, now) = derived();
+    let view = of(&snapshot, now);
+    let stage = view
+        .nodes
+        .iter()
+        .find(|entry| entry.node == Node::StageTwo)
+        .expect("stage 2 is drawn");
+    assert_eq!(stage.state, NodeState::Waiting);
+    assert!(stage.reason.contains("confirmation is off"));
+}
+
+#[test]
+fn the_order_update_socket_is_not_in_use_in_paper() {
+    let (mut snapshot, now) = derived();
+    snapshot.execution.mode = "paper";
+    assert_eq!(
+        state_of(&of(&snapshot, now), Node::OrderUpdates),
+        NodeState::Waiting
+    );
+
+    snapshot.execution.mode = "live";
+    assert_eq!(
+        state_of(&of(&snapshot, now), Node::OrderUpdates),
+        NodeState::Degraded,
+        "live with no open order socket is a fault, not a wait"
+    );
+}
+
+#[test]
+fn a_wanted_contract_with_no_depth_socket_degrades_the_depth_node() {
+    let (mut snapshot, now) = derived();
+    snapshot.feed.depth.ceiling = 3;
+    snapshot.feed.depth.sockets = 2;
+    snapshot.feed.depth.wanted = 60;
+    snapshot.feed.depth.placed = 50;
+    assert_eq!(
+        state_of(&of(&snapshot, now), Node::Depth),
+        NodeState::Degraded
+    );
+
+    snapshot.feed.depth.placed = 60;
+    assert_eq!(
+        state_of(&of(&snapshot, now), Node::Depth),
+        NodeState::Active
+    );
+}
+
+#[test]
+fn an_unquoted_command_degrades_the_pre_trade_stage() {
+    let (mut snapshot, now) = derived();
+    snapshot.watcher.configured = true;
+    assert_eq!(
+        state_of(&of(&snapshot, now), Node::PreTrade),
+        NodeState::Ready
+    );
+
+    snapshot.execution.entries_unquoted = 1;
+    assert_eq!(
+        state_of(&of(&snapshot, now), Node::PreTrade),
+        NodeState::Degraded
+    );
 }

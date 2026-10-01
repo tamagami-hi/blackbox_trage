@@ -111,7 +111,18 @@
   animation: flow 0.7s linear infinite;
 }
 
+.runtime-lane {
+  fill: var(--blocked);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
 .runtime-edge text {
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 3px;
   fill: var(--blocked);
   font-family: var(--mono);
   font-size: 9px;

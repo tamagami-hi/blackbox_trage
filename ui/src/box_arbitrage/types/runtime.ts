@@ -10,9 +10,13 @@ export type NodeState =
 
 export type RuntimeNode =
   | "feed"
+  | "depth"
+  | "order_updates"
   | "selector"
   | "margin_sense"
   | "watcher"
+  | "stage_two"
+  | "pre_trade"
   | "executioner"
   | "broker"
   | "collector"

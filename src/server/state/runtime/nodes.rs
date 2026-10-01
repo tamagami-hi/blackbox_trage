@@ -166,7 +166,7 @@ pub(super) fn watcher(snapshot: &Snapshot) -> NodeView {
     } else {
         (NodeState::Active, "evaluating every snapshot".to_owned())
     };
-    node(Node::Watcher, "Watcher", state, reason, facts)
+    node(Node::Watcher, "Stage 1", state, reason, facts)
 }
 
 pub(super) fn executioner(snapshot: &Snapshot) -> NodeView {
@@ -219,7 +219,7 @@ pub(super) fn broker(snapshot: &Snapshot) -> NodeView {
     if !environment().live_execution_built {
         return node(
             Node::Broker,
-            "Dhan Broker",
+            "Dhan orders",
             NodeState::NotBuilt,
             "only paper execution is built, so no order reaches Dhan",
             vec![("orders sent", "none".to_owned())],
@@ -229,7 +229,7 @@ pub(super) fn broker(snapshot: &Snapshot) -> NodeView {
     if snapshot.settings.value(Switch::LiveTrading) {
         return node(
             Node::Broker,
-            "Dhan Broker",
+            "Dhan orders",
             NodeState::Active,
             "live trading is on, so every new entry places real orders",
             facts,
@@ -237,7 +237,7 @@ pub(super) fn broker(snapshot: &Snapshot) -> NodeView {
     }
     node(
         Node::Broker,
-        "Dhan Broker",
+        "Dhan orders",
         NodeState::Ready,
         "live trading is off: new entries trade on paper, and only a box opened live reaches Dhan",
         facts,

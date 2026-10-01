@@ -4,6 +4,7 @@ import { Pill } from "../../components/Pill";
 import { useEngine, useStale } from "../../stores/engine";
 import type { RuntimeEdgeView, RuntimeNode, RuntimeNodeView } from "../../types/api";
 import {
+  LANES,
   NODE_H,
   NODE_W,
   RUNTIME_H,
@@ -172,6 +173,11 @@ export const RuntimeFlow = memo(function RuntimeFlow({
               </marker>
             ))}
           </defs>
+          {LANES.map((lane) => (
+            <text key={lane.label} className="runtime-lane" x={20} y={lane.y}>
+              {lane.label}
+            </text>
+          ))}
           {edges.map((edge) => (
             <Edge key={edgeKey(edge)} edge={edge} flowing={isFlowing(edge)} />
           ))}

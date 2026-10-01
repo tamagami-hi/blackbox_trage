@@ -208,8 +208,8 @@ async function wide(page) {
     all.map((node) => node.getAttribute("data-state")),
   );
   check(
-    "the engine flow draws all ten nodes with a state from the engine",
-    nodes.length === 10 && nodes.every((state) => state !== null && state !== ""),
+    "the engine flow draws all fourteen nodes with a state from the engine",
+    nodes.length === 14 && nodes.every((state) => state !== null && state !== ""),
     nodes.join(" "),
   );
 }

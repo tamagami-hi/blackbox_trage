@@ -47,8 +47,10 @@ describe("the runtime flow", () => {
     publish(runtimeView());
     render(<RuntimeFlow />);
 
-    expect(screen.getByRole("button", { name: "Dhan Broker · not built" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Feed · active" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dhan orders · not built" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Main feed · active" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stage 2 · active" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: / · / })).toHaveLength(14);
   });
 
   it("moves an edge only when its counter moves between frames", () => {
@@ -105,7 +107,7 @@ describe("the runtime flow", () => {
     }
     const { container } = render(<Page />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Watcher · blocked" }));
+    await userEvent.click(screen.getByRole("button", { name: "Stage 1 · blocked" }));
 
     const card = container.querySelector('.node-card[data-selected="true"]') as HTMLElement;
     expect(card, "selecting a node in the flow selects its report card").not.toBeNull();

@@ -254,7 +254,8 @@ guards watched failing:
 2. **Postbacks parsed:** the collector's typed fields, the correlation-to-leg match, the new
    columns, the raw body behind a toggle.
 3. **The engine flow:** the new runtime nodes and edges on the server; the three-lane layout; the
-   stacked lanes at 375 px.
+   stacked lanes at 375 px. **Built** (handoff §6bw): at 375 px the flow scrolls inside its panel
+   rather than stacking, as it did before.
 4. **The Engine page:** the status strip, the sections of §3, the stage cards; the Arbitrage engine
    panel and the boot SVG go (C1, C2).
 5. **Trade Controls:** the eight groups, per-unit rates on their thresholds' rows, live evaluation by

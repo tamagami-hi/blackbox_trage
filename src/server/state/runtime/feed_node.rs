@@ -144,5 +144,5 @@ pub(in super::super) fn feed(snapshot: &Snapshot, now_ms: i64) -> NodeView {
     } else {
         (NodeState::Waiting, snapshot.phase.label().to_owned())
     };
-    node(Node::Feed, "Feed", state, reason, facts)
+    node(Node::Feed, "Main feed", state, reason, facts)
 }

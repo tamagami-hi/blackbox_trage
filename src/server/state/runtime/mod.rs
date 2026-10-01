@@ -1,5 +1,6 @@
 mod feed_node;
 mod nodes;
+mod stages;
 
 use serde::Serialize;
 
@@ -7,6 +8,7 @@ use self::feed_node::feed;
 use self::nodes::{
     broker, collector, database, executioner, margin_sense, selector, session, telegram, watcher,
 };
+use self::stages::{depth, order_updates, pre_trade, stage_two};
 use super::Snapshot;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -26,9 +28,13 @@ pub(crate) enum NodeState {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Node {
     Feed,
+    Depth,
+    OrderUpdates,
     Selector,
     MarginSense,
     Watcher,
+    StageTwo,
+    PreTrade,
     Executioner,
     Broker,
     Collector,
@@ -89,16 +95,20 @@ pub(crate) fn of(snapshot: &Snapshot, now_ms: i64) -> RuntimeView {
     RuntimeView {
         mode: trading_mode(snapshot),
         nodes: vec![
+            session(snapshot),
             feed(snapshot, now_ms),
+            depth(snapshot),
+            order_updates(snapshot),
             selector(snapshot),
             margin_sense(snapshot),
             watcher(snapshot),
+            stage_two(snapshot),
+            pre_trade(snapshot),
             executioner(snapshot),
             broker(snapshot),
             collector(snapshot),
             database(snapshot),
             telegram(snapshot),
-            session(snapshot),
         ],
         edges: edges(snapshot),
     }
@@ -133,6 +143,12 @@ fn edges(snapshot: &Snapshot) -> Vec<EdgeView> {
             Some(snapshot.feed.frames),
         ),
         edge(
+            Node::Feed,
+            Node::Watcher,
+            "5-level books",
+            Some(snapshot.feed.frames),
+        ),
+        edge(
             Node::Selector,
             Node::MarginSense,
             "strike windows",
@@ -146,11 +162,53 @@ fn edges(snapshot: &Snapshot) -> Vec<EdgeView> {
         ),
         edge(
             Node::Watcher,
-            Node::Executioner,
+            Node::Depth,
+            "watchlist",
+            Some(snapshot.feed.depth.wanted as u64),
+        ),
+        edge(
+            Node::Depth,
+            Node::StageTwo,
+            "20-level books",
+            Some(snapshot.feed.depth.frames),
+        ),
+        edge(
+            Node::Watcher,
+            Node::StageTwo,
+            "passes",
+            Some(snapshot.watcher.deep_passed as u64),
+        ),
+        edge(
+            Node::StageTwo,
+            Node::PreTrade,
             "proposals and exits",
             Some(commands),
         ),
+        edge(
+            Node::PreTrade,
+            Node::Executioner,
+            "confirmed",
+            Some(execution.entries_accepted + execution.exits_accepted),
+        ),
+        edge(
+            Node::PreTrade,
+            Node::Watcher,
+            "refutations",
+            Some(execution.entries_refused_quote + execution.exits_refused_quote),
+        ),
+        edge(
+            Node::OrderUpdates,
+            Node::Executioner,
+            "broker updates",
+            Some(execution.broker_updates),
+        ),
         edge(Node::Executioner, Node::Watcher, "outcomes", Some(outcomes)),
+        edge(
+            Node::Executioner,
+            Node::Depth,
+            "open legs",
+            Some(execution.open_boxes as u64 * 4),
+        ),
         edge(Node::Executioner, Node::Broker, "orders", None),
         edge(
             Node::Executioner,

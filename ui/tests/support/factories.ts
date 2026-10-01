@@ -458,12 +458,16 @@ export function executionView(overrides: Partial<ExecutionView> = {}): Execution
 }
 
 const RUNTIME_LABELS: Record<RuntimeNode, string> = {
-  feed: "Feed",
+  feed: "Main feed",
+  depth: "20-level depth",
+  order_updates: "Order updates",
   selector: "Selector",
   margin_sense: "Margin Sense",
-  watcher: "Watcher",
+  watcher: "Stage 1",
+  stage_two: "Stage 2",
+  pre_trade: "Pre-trade",
   executioner: "Executioner",
-  broker: "Dhan Broker",
+  broker: "Dhan orders",
   collector: "Collector",
   database: "PostgreSQL",
   telegram: "Telegram",
