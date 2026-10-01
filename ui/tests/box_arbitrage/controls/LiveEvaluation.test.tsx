@@ -65,17 +65,26 @@ describe("live evaluation beside the controls", () => {
     });
     render(<LiveEvaluation />);
 
-    expect(screen.getByText("entries sent, not yet processed").nextSibling).toHaveTextContent("2");
+    expect(screen.getByText("entries").nextSibling).toHaveTextContent("2");
     expect(screen.getByText("margin they hold").nextSibling).toHaveTextContent("90000.00");
-    expect(screen.getByText("exit signals held back as already sent").nextSibling).toHaveTextContent("1");
-    expect(screen.getByText("commands dropped on a full queue").nextSibling).toHaveTextContent("3");
+    expect(screen.getByText("exits held: already sent").nextSibling).toHaveTextContent("1");
+    expect(screen.getByText("dropped: queue full").nextSibling).toHaveTextContent("3");
+  });
+
+  it("shows a hold-back counter only once it is not zero", () => {
+    withWatcher({ duplicate_in_flight: 0, duplicate_refuted: 2, commands_dropped: 0 });
+    render(<LiveEvaluation />);
+
+    expect(screen.queryByText("held: already sent")).toBeNull();
+    expect(screen.queryByText("dropped: queue full")).toBeNull();
+    expect(screen.getByText("held: quote refuted").nextSibling).toHaveTextContent("2");
   });
 
   it("refuses to read an unreadable in-flight margin as zero", () => {
     withWatcher({ in_flight_margin: null });
     render(<LiveEvaluation />);
 
-    expect(screen.getByText("unreadable, so no entry is admitted")).toBeInTheDocument();
+    expect(screen.getByText("unreadable, so none admitted")).toBeInTheDocument();
   });
 
   it("says the entry stop has closed entries while exits carry on until the close-by", () => {
@@ -97,7 +106,7 @@ describe("live evaluation beside the controls", () => {
 
     withWatcher({ budget_realised_gains: null, budget_realised_losses: null });
     render(<LiveEvaluation />);
-    expect(screen.getByText(/earlier journal days could not be read/)).toBeInTheDocument();
+    expect(screen.getByText("unknown: earlier days unreadable")).toBeInTheDocument();
   });
 
   it("marks which arm is authorising without hiding the other", () => {
@@ -118,11 +127,7 @@ describe("live evaluation beside the controls", () => {
     withWatcher({ margin_unknown: 3 });
     render(<LiveEvaluation />);
 
-    expect(
-      screen.getByText(
-        "An unknown margin blocks admission rather than being treated as zero.",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText("margin unknown, blocks").nextSibling).toHaveTextContent("3");
   });
 
   it("says nothing qualified rather than rendering an empty table", () => {
@@ -205,28 +210,20 @@ describe("the figures surfaced from the engine (CON-7)", () => {
   it("shows how much of Margin Sense's table is unmeasured and how old its oldest figure is", () => {
     withWatcher({ margin_unmeasured: 4, margin_keys: 18, margin_oldest_ms: null });
     const { unmount } = render(<LiveEvaluation />);
-    expect(
-      screen.getByText("Margin Sense: boxes in the band not measured").nextSibling,
-    ).toHaveTextContent("4 of 18");
-    expect(screen.getByText("Margin Sense: oldest measurement").nextSibling).toHaveTextContent(
-      "nothing measured yet",
-    );
+    expect(screen.getByText("margins unmeasured").nextSibling).toHaveTextContent("4 of 18");
+    expect(screen.getByText("oldest margin").nextSibling).toHaveTextContent("—");
     unmount();
 
     withWatcher({ margin_unmeasured: 0, margin_keys: 18, margin_oldest_ms: 1_790_000_000_000 });
     render(<LiveEvaluation />);
-    expect(
-      screen.getByText("Margin Sense: oldest measurement").nextSibling?.textContent,
-    ).not.toBe("nothing measured yet");
+    expect(screen.getByText("oldest margin").nextSibling?.textContent).not.toBe("—");
   });
 
   it("counts what the day's close is doing", () => {
     withWatcher({ expiring_open: 2, held_overnight: 3, entries_after_entry_stop: 12 });
     render(<LiveEvaluation />);
-    expect(screen.getByText("open boxes expiring today").nextSibling).toHaveTextContent("2");
-    expect(screen.getByText("boxes held for the next session").nextSibling).toHaveTextContent("3");
-    expect(
-      screen.getByText("passes with entries closed by the entry stop").nextSibling,
-    ).toHaveTextContent("12");
+    expect(screen.getByText("expiring today").nextSibling).toHaveTextContent("2");
+    expect(screen.getByText("held overnight").nextSibling).toHaveTextContent("3");
+    expect(screen.getByText("passes after entry stop").nextSibling).toHaveTextContent("12");
   });
 });

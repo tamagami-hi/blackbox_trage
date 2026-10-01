@@ -604,6 +604,29 @@ Margin Sense's last failure read "the margin request answered HTTP 429 Too Many 
   watched failing: a seventh figure on a card, the kill switch hidden while live trading is off, and
   the depth panel's detail left open. 1,309 Rust tests, 295 console, e2e 23 of 23.
 
+## 6by. Step 4b, item 5 part 1: live evaluation by stage, in cards (CON-5), 2026-10-01
+
+**Built by the planning agent** at the operator's word from the console: "too much info is packed
+in this single panel".
+
+- **Live evaluation** (`controls/LiveEvaluation.tsx`, cards in `EvaluationCards.tsx`) is a grid of
+  seven cards in flow order, each at most six short figures: stage 1 (both arms; unpriced only when
+  any), stage 2 (passed, awaiting books, short, promotions), 20-level vs Dhan's quote (the PRE-9
+  gaps, the verdicts as "pass · refuse" pairs, the last touch apart as a note), admission, budget,
+  in flight, the day's close. The eleven hold-back counters and margin unknown or pending show only
+  when not zero. Proposals and exit signals stay as tables below, and the panel takes the full width
+  with the execution book under it, as the plan's §4 orders.
+- **Every number is the engine's:** a "measured" count first drawn as keys less unmeasured was put
+  back to the engine's "unmeasured, X of Y".
+- **Tight figures wrap their labels** rather than running under the value, in every card.
+- **Checked by eye** with the test factories loaded into the Vite dev server, at 1,280 and 375 px
+  with the operator's numbers from the console (1,247 a pass, 51 over headroom, the budget's
+  ₹299,950.01): no label overlaps its value, and nothing scrolls sideways at 375 px.
+- **Tests rewritten** for the replaced labels (six in live evaluation, two for the quote card); one
+  new guard, a zero hold-back counter is hidden. The shared-table guard (CON-11) caught the stage 1
+  table drawn without the shared component, and the e2e caught the top row collapsing when the wide
+  row's rule changed; both fixed. 296 console tests, e2e 23 of 23.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

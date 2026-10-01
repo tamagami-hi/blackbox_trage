@@ -3,21 +3,24 @@ import { render, screen } from "@testing-library/react";
 import { QuoteAgreement } from "../../../src/box_arbitrage/controls/QuoteAgreement";
 import { atQuote } from "../../support/factories";
 
-function groupOf(text: string): string | null | undefined {
-  return screen.getByText(text).closest(".group")?.querySelector(".group-label")
-    ?.textContent;
+function cardOf(text: string): string | null | undefined {
+  return screen.getByText(text).closest(".eval-card")?.querySelector("h3")?.textContent;
+}
+
+function valueOf(label: string): string | null | undefined {
+  return screen.getByText(label).nextSibling?.textContent;
 }
 
 describe("the 20-level book at Dhan's quote", () => {
   it("says why before any quote call has covered a 20-level book, never zeros", () => {
     render(<QuoteAgreement quote={atQuote()} />);
-    expect(groupOf("no quote call has covered a 20-level book yet")).toBe(
-      "20-level book at Dhan's quote",
+    expect(cardOf("no quote call has covered a 20-level book yet")).toBe(
+      "20-level vs Dhan's quote",
     );
-    expect(screen.queryByText("contracts compared")).toBeNull();
+    expect(screen.queryByText("compared")).toBeNull();
   });
 
-  it("shows the gaps, the verdicts and the last touch apart in its own group", () => {
+  it("shows the gaps, the verdicts and the last touch apart in its own card", () => {
     render(
       <QuoteAgreement
         quote={atQuote({
@@ -41,11 +44,14 @@ describe("the 20-level book at Dhan's quote", () => {
         })}
       />,
     );
-    expect(groupOf("contracts compared")).toBe("20-level book at Dhan's quote");
-    expect(screen.getByText("median ₹0.05 · 90th ₹0.40 · 80 sides")).toBeTruthy();
-    expect(screen.getByText("median -₹2.50 · 90th ₹10.00 · 7 entries")).toBeTruthy();
-    expect(screen.getByText("median 3 ms · 90th 12 ms")).toBeTruthy();
-    expect(screen.getByText("20-level passed, quote refused")).toBeTruthy();
+    expect(cardOf("compared")).toBe("20-level vs Dhan's quote");
+    expect(valueOf("compared")).toBe("40");
+    expect(valueOf("touch gap")).toBe("₹0.05 · 90th ₹0.40");
+    expect(valueOf("net gap")).toBe("-₹2.50 · 90th ₹10.00");
+    expect(valueOf("book age")).toBe("3 ms · 90th 12 ms");
+    expect(valueOf("both: pass · refuse")).toBe("5 · 2");
+    expect(valueOf("one side: 20-level · quote")).toBe("1 · 0");
+    expect(valueOf("no four 20-level books")).toBe("4");
     expect(
       screen.getByText(
         /51382 at .*: quote 100.25 \/ 100.30, 20-level 100.20 \/ empty/,

@@ -193,8 +193,13 @@
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
+.facts.tight dt {
+  white-space: normal;
+}
+
 .facts.tight dd {
   justify-content: flex-end;
+  text-align: right;
 }
 
 .facts.paired {

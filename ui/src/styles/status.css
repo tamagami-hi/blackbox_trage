@@ -131,3 +131,59 @@
 .more[open] > summary::before {
   content: "- ";
 }
+
+.eval-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--gap);
+  margin-bottom: var(--gap);
+}
+
+.eval-card {
+  min-width: 0;
+  border: 1px solid var(--rule);
+  background: var(--nested);
+  padding: 8px 10px;
+}
+
+.eval-card h3 {
+  margin: 0 0 6px;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.eval-arms {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.eval-arms th {
+  color: var(--dim);
+  font-weight: 400;
+  text-align: left;
+  padding: 2px 4px 2px 0;
+}
+
+.eval-arms td {
+  padding: 2px 4px 2px 0;
+}
+
+.eval-arms .n {
+  text-align: right;
+}
+
+.eval-arms tr[data-near="true"] td {
+  color: var(--warn);
+}
+
+.eval-note {
+  margin: 6px 0 0;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}

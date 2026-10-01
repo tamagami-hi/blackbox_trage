@@ -62,6 +62,10 @@
   align-items: stretch;
 }
 
+.trade-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .trade-top > .panel,
 .trade-wide > .panel {
   grid-column: auto;
