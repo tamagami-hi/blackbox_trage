@@ -76,6 +76,7 @@ pub(crate) struct EngineState {
     built: Arc<std::sync::Mutex<build::Built>>,
     hub: Arc<hub::Hub>,
     margin_table: Arc<watch::Sender<Arc<crate::box_arbitrage::margin::table::MarginTable>>>,
+    depth_feed: Arc<watch::Sender<bool>>,
     socket_clock: tokio::time::Instant,
     spots: crate::market_data::spots::SpotDesk,
 }
@@ -119,6 +120,10 @@ impl EngineState {
         initial.profiles_view = ProfilesView::of(&profiles);
         initial.profiles = profiles;
         initial.settings = settings;
+        let depth_feed = initial
+            .profiles
+            .active_profile()
+            .is_none_or(|profile| profile.watcher.twenty_level_feed);
         let (sender, _) = watch::channel(initial);
         let (authority, _) = watch::channel(Authority::of(&settings, market, clock::now_seconds()));
         Self {
@@ -142,6 +147,7 @@ impl EngineState {
             built: Arc::new(std::sync::Mutex::new(build::Built::default())),
             hub: Arc::new(hub::Hub::default()),
             margin_table: Arc::new(watch::channel(Arc::default()).0),
+            depth_feed: Arc::new(watch::channel(depth_feed).0),
             socket_clock: tokio::time::Instant::now(),
             spots: crate::market_data::spots::SpotDesk::default(),
         }
@@ -151,6 +157,10 @@ impl EngineState {
         &self,
     ) -> Arc<watch::Sender<Arc<crate::box_arbitrage::margin::table::MarginTable>>> {
         Arc::clone(&self.margin_table)
+    }
+
+    pub(crate) fn depth_feed_changes(&self) -> watch::Receiver<bool> {
+        self.depth_feed.subscribe()
     }
 
     pub(crate) fn spot_desk(&self) -> crate::market_data::spots::SpotDesk {

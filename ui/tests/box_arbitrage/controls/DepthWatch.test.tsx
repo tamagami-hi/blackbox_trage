@@ -23,6 +23,7 @@ function watcher(change: Partial<WatcherSettings> = {}): WatcherSettings {
     depth_pad_percent: 20,
     near_percent: 80,
     near_linger_ms: 5_000,
+    twenty_level_feed: true,
     twenty_level_confirmation: false,
     twenty_level_decides: false,
     twenty_level_exits: false,
@@ -32,6 +33,30 @@ function watcher(change: Partial<WatcherSettings> = {}): WatcherSettings {
 }
 
 describe("the 20-level depth controls", () => {
+  it("turns the websocket off together with its dependent gates", async () => {
+    const setWatcher = vi.fn();
+    const requireQuote = vi.fn();
+    render(<DepthWatchGroup watcher={watcher({ twenty_level_confirmation: true, twenty_level_decides: true, twenty_level_exits: true })} setWatcher={setWatcher} requireQuote={requireQuote} />);
+
+    await userEvent.click(screen.getByLabelText("20-level websocket on"));
+
+    expect(setWatcher).toHaveBeenLastCalledWith({
+      twenty_level_feed: false,
+      twenty_level_confirmation: false,
+      twenty_level_decides: false,
+      twenty_level_exits: false,
+    });
+    expect(requireQuote).toHaveBeenCalledOnce();
+  });
+
+  it("locks depth gates while the websocket is off but leaves the near-table rule editable", () => {
+    render(<DepthWatchGroup watcher={watcher({ twenty_level_feed: false })} setWatcher={vi.fn()} />);
+    expect(screen.getByLabelText("20-level confirmation off")).toBeDisabled();
+    expect(screen.getByLabelText("20-level decides off")).toBeDisabled();
+    expect(screen.getByLabelText("quote before 20-level on")).toBeDisabled();
+    expect(screen.getByLabelText("near share")).toBeEnabled();
+  });
+
   it("turns the confirmation on from off", async () => {
     const setWatcher = vi.fn();
     render(<DepthWatchGroup watcher={watcher()} setWatcher={setWatcher} />);

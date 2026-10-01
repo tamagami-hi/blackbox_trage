@@ -185,13 +185,13 @@ fn an_idle_collector_sweep_does_not_move_the_journal_edge() {
 #[test]
 fn an_unwind_the_watcher_sends_moves_the_command_edge() {
     let (mut snapshot, now) = derived();
-    let before = edge_count(&of(&snapshot, now), Node::StageTwo, Node::PreTrade);
+    let before = edge_count(&of(&snapshot, now), Node::Watcher, Node::PreTrade);
 
     snapshot.execution.unwinds_accepted += 1;
     snapshot.execution.unwinds_refused_unknown += 1;
 
     assert_eq!(
-        edge_count(&of(&snapshot, now), Node::StageTwo, Node::PreTrade),
+        edge_count(&of(&snapshot, now), Node::Watcher, Node::PreTrade),
         before.map(|count| count + 2),
         "an unwind crosses the same channel as an entry or an exit"
     );
@@ -397,7 +397,7 @@ fn the_flow_draws_fourteen_nodes_in_three_lanes_with_every_edge_between_drawn_no
 }
 
 #[test]
-fn stage_two_waits_while_twenty_level_confirmation_is_off() {
+fn stage_two_waits_while_no_profile_is_applied() {
     let (snapshot, now) = derived();
     let view = of(&snapshot, now);
     let stage = view
@@ -406,7 +406,7 @@ fn stage_two_waits_while_twenty_level_confirmation_is_off() {
         .find(|entry| entry.node == Node::StageTwo)
         .expect("stage 2 is drawn");
     assert_eq!(stage.state, NodeState::Waiting);
-    assert!(stage.reason.contains("confirmation is off"));
+    assert!(stage.reason.contains("no profile is applied"));
 }
 
 #[test]

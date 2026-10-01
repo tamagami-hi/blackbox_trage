@@ -89,6 +89,11 @@ impl Watcher {
         quoted: &QuotedLegs,
         now_ms: i64,
     ) -> Vec<Legs> {
+        if !self.config.depth_feed {
+            outcome.watch.clear();
+            self.stats.promotions = PromotionCounts::default();
+            return Vec::new();
+        }
         if !self.config.quote_before_depth {
             self.stats.promotions = PromotionCounts::default();
             return Vec::new();
@@ -118,7 +123,7 @@ impl Watcher {
         let open = self
             .positions
             .iter()
-            .filter(|_| self.config.prequote_ms.is_some())
+            .filter(|_| self.config.prequote_ms.is_some() || !self.config.depth_feed)
             .map(|held| held.security_ids);
         let wanted: Vec<Legs> = open.chain(promoting).collect();
         riding.send_if_modified(|current| {

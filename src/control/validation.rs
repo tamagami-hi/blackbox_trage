@@ -35,6 +35,7 @@ pub(crate) enum Invalid {
     ExpirySafetyOutOfRange,
     MinimumHoldOutOfRange,
     DepthPadOutOfRange,
+    TwentyLevelFeedDisabled,
     TwentyLevelDecidesUnconfirmed,
     QuoteOffUndecided,
     IntradayCarried,
@@ -129,6 +130,9 @@ impl Invalid {
             Self::DepthPadOutOfRange => {
                 format!("depth_pad_percent must be between 0 and {MAX_DEPTH_PAD_PERCENT}")
             }
+            Self::TwentyLevelFeedDisabled => "20-level confirmation, decides and exits need \
+                 twenty_level_feed on; disable them before turning the websocket off"
+                .to_owned(),
             Self::TwentyLevelDecidesUnconfirmed => "twenty_level_decides needs \
                  twenty_level_confirmation on: the 20-level book decides only where it confirms"
                 .to_owned(),
@@ -333,6 +337,13 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
     }
     if profile.watcher.depth_pad_percent > MAX_DEPTH_PAD_PERCENT {
         return Err(Invalid::DepthPadOutOfRange);
+    }
+    if !profile.watcher.twenty_level_feed
+        && (profile.watcher.twenty_level_confirmation
+            || profile.watcher.twenty_level_decides
+            || profile.watcher.twenty_level_exits)
+    {
+        return Err(Invalid::TwentyLevelFeedDisabled);
     }
     if profile.watcher.twenty_level_decides && !profile.watcher.twenty_level_confirmation {
         return Err(Invalid::TwentyLevelDecidesUnconfirmed);

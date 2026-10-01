@@ -731,6 +731,33 @@ broker postbacks were too squeezed; show 15 rows, and let a row's detail expand 
   opened, 1,477 px with the detail in full. Tests: the row count and grow on the shared table, and a
   trade table at 15 that grows and shrinks with its detail. 306 console tests.
 
+## 6ce. The 20-level websocket switch and an engine flow that follows the applied profile (FEED-18), 2026-10-01
+
+**The operator:** with the 20-level stage off on `algo_engine`, Stage 2 said waiting while the
+diagram routed every trade through it. Let stage 1 and Dhan's quote alone decide entries and exits
+when the 20-level websocket is off, keep the qualifying table's rule, and make the flow show what
+the backend runs. Started by a build agent that hit its limit; finished, tested and committed here.
+
+- **`watcher.twenty_level_feed`** (loaded on). Off: the depth pool's ceiling and demand are zero, so
+  it opens nothing and closes what it holds (`dhan/depth_ws.rs`, one watch channel the apply flips);
+  `promote()` returns nothing and clears the watchlist; open boxes ride the shared quote poll and
+  `monitor_quoted` marks and exits them on Dhan's quote only (`quote_only`), a forced exit falling
+  back to the 5-level book. Validation refuses confirmation, decides or the 20-level exit walk with it
+  off, so `quote_before_orders` stays on. The Stage 2 panel's first toggle is the switch.
+- **Turning confirmation off alone** (what `algo_engine` runs at r11) already bypasses stage 2:
+  stage 1's proposals go straight to the pre-trade quote and exact margin. Only the sockets keep
+  running, and an open box is still marked on four live 20-level books when it has them.
+- **The flow's routes come from the applied profile** (`state/runtime/routes.rs`): every edge carries
+  `enabled`; stage 2 and the depth node can be `bypassed`; `Watcher → Quote + margin` carries the
+  entries when stage 2 does not; the stopped, draining and kill-switch states disable what they stop.
+  A disabled route is dotted and never pulses; a mode change drops a pulse left from the old path.
+  Two lines were re-routed so nothing crosses or overlaps (stage 1 to the quote, the quote's
+  refusals back, and the broker updates' label).
+- **Checked:** 9 route guards (the websocket-off guard watched failing with the gate undone), the
+  monitor's quote-only marks and the switch's validation; in the sandbox engine with the operator's
+  r11 profile and the switch off, the flow drawn at full resolution, with every route and as
+  published. 1,323 Rust tests, 313 console tests, e2e 33 of 33.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

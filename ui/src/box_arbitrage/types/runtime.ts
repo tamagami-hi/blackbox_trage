@@ -1,4 +1,5 @@
 export type NodeState =
+  | "bypassed"
   | "waiting"
   | "ready"
   | "active"
@@ -37,6 +38,7 @@ export interface RuntimeEdgeView {
   to: RuntimeNode;
   carries: string;
   count: number | null;
+  enabled: boolean;
 }
 
 export interface RuntimeView {

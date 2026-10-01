@@ -465,7 +465,7 @@ const RUNTIME_LABELS: Record<RuntimeNode, string> = {
   margin_sense: "Margin Sense",
   watcher: "Stage 1",
   stage_two: "Stage 2",
-  pre_trade: "Pre-trade",
+  pre_trade: "Quote + margin",
   executioner: "Executioner",
   broker: "Dhan orders",
   collector: "Collector",
@@ -493,7 +493,7 @@ export function runtimeEdge(
   to: RuntimeNode,
   count: number | null,
 ): RuntimeEdgeView {
-  return { from, to, carries: `${from} to ${to}`, count };
+  return { from, to, carries: `${from} to ${to}`, count, enabled: true };
 }
 
 export function runtimeView(overrides: Partial<RuntimeView> = {}): RuntimeView {

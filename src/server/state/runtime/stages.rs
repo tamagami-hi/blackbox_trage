@@ -47,7 +47,16 @@ pub(super) fn depth(snapshot: &Snapshot) -> NodeView {
         .iter()
         .filter(|connection| connection.open && connection.quiet)
         .count();
-    let (state, reason) = if view.ceiling == 0 {
+    let feed_enabled = snapshot
+        .profiles
+        .active_profile()
+        .is_none_or(|profile| profile.watcher.twenty_level_feed);
+    let (state, reason) = if !feed_enabled {
+        (
+            NodeState::Bypassed,
+            "20-level websocket is off; boxes are tracked on Dhan's quote poll".to_owned(),
+        )
+    } else if view.ceiling == 0 {
         (
             NodeState::Waiting,
             "no depth socket is allowed yet".to_owned(),
@@ -137,10 +146,31 @@ pub(super) fn stage_two(snapshot: &Snapshot) -> NodeView {
             ),
         ),
     ];
-    let (state, reason) = if !confirming {
+    let (state, reason) = if snapshot.settings.kill_switch {
+        (
+            NodeState::Halted,
+            "the kill switch stops entry checks".to_owned(),
+        )
+    } else if profile.is_none() {
+        (NodeState::Waiting, "no profile is applied".to_owned())
+    } else if profile.is_some_and(|profile| !profile.watcher.twenty_level_feed) {
+        (NodeState::Bypassed, "20-level websocket is off: entries bypass stage 2; stage 1 and Dhan's quote decide entries and exits".to_owned())
+    } else if !confirming {
+        (
+            NodeState::Bypassed,
+            "20-level confirmation is off: entries bypass stage 2 and go from stage 1 to \
+             Dhan's quote and the exact margin check; the depth sockets still run"
+                .to_owned(),
+        )
+    } else if !view.configured || view.run_state == "stopped" {
         (
             NodeState::Waiting,
-            "20-level confirmation is off, so stage 1 decides alone".to_owned(),
+            "entry checks wait for the watcher to run".to_owned(),
+        )
+    } else if view.run_state == "draining" || view.entries_stopped || view.past_entries_stop {
+        (
+            NodeState::Blocked,
+            "entries are stopped; exits and recovery bypass stage 2".to_owned(),
         )
     } else if view.deep_awaiting > 0 && view.deep_passed == 0 {
         (
@@ -168,7 +198,21 @@ pub(super) fn pre_trade(snapshot: &Snapshot) -> NodeView {
     let view = &snapshot.execution;
     let refused = view.entries_refused_quote + view.exits_refused_quote;
     let unquoted = view.entries_unquoted + view.exits_unquoted;
+    let quote_calls = snapshot.metrics.as_ref().and_then(|metrics| {
+        metrics
+            .limits
+            .categories
+            .iter()
+            .find(|category| category.category == "quote")
+    });
     let facts = vec![
+        (
+            "quotes today",
+            quote_calls.map_or_else(
+                || "not reported".to_owned(),
+                |calls| calls.granted_today.to_string(),
+            ),
+        ),
         ("refused at the quote", refused.to_string()),
         ("unquoted", unquoted.to_string()),
         (
@@ -184,7 +228,9 @@ pub(super) fn pre_trade(snapshot: &Snapshot) -> NodeView {
         .profiles
         .active_profile()
         .is_none_or(|profile| profile.execution.quote_before_orders);
-    let (state, reason) = if !snapshot.watcher.configured {
+    let (state, reason) = if snapshot.settings.kill_switch && view.live.open == 0 {
+        (NodeState::Halted, "the kill switch is engaged".to_owned())
+    } else if !snapshot.watcher.configured || snapshot.watcher.run_state == "stopped" {
         (NodeState::Waiting, "it starts with the watcher".to_owned())
     } else if unquoted > 0 || view.entries_margin_unmeasured > 0 {
         (
@@ -197,7 +243,9 @@ pub(super) fn pre_trade(snapshot: &Snapshot) -> NodeView {
     } else if quoting {
         (
             NodeState::Ready,
-            "every order is priced on Dhan's quote first".to_owned(),
+            "Dhan's quote rechecks the entry gate and exit rules; every entry also needs its \
+             exact margin. Open-box pre-quotes and promotion quotes share this poll"
+                .to_owned(),
         )
     } else {
         (
@@ -205,5 +253,5 @@ pub(super) fn pre_trade(snapshot: &Snapshot) -> NodeView {
             "entries the 20-level book decided skip the quote (PRE-6)".to_owned(),
         )
     };
-    node(Node::PreTrade, "Pre-trade", state, reason, facts)
+    node(Node::PreTrade, "Quote + margin", state, reason, facts)
 }

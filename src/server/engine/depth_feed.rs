@@ -37,6 +37,7 @@ pub(crate) async fn run(
             live: Arc::clone(&channels.live),
             waiting: Arc::clone(&channels.waiting),
             state: engine.clone(),
+            enabled: engine.depth_feed_changes(),
         });
         tokio::pin!(pooling);
         loop {

@@ -182,6 +182,7 @@ fn bench_config() -> WatcherConfig {
         shares: None,
         near: None,
         stage_two: crate::box_arbitrage::watcher::deep_stage::StageTwo::Off,
+        depth_feed: true,
         quote_before_depth: false,
     }
 }

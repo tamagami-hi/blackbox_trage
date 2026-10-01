@@ -36,6 +36,7 @@ pub(crate) fn sane() -> Profile {
             depth_pad_percent: 10,
             near_percent: None,
             near_linger_ms: None,
+            twenty_level_feed: true,
             twenty_level_confirmation: false,
             twenty_level_decides: false,
             twenty_level_exits: false,

@@ -10,6 +10,38 @@ fn a_sane_profile_validates() {
 }
 
 #[test]
+fn the_depth_websocket_can_be_disabled_only_without_any_twenty_level_gate() {
+    let profile = sane();
+    let mut value = serde_json::to_value(profile).unwrap();
+    value["watcher"]["twenty_level_feed"] = serde_json::json!(false);
+    let off: Profile = serde_json::from_value(value.clone()).unwrap();
+    assert!(!off.watcher.twenty_level_feed);
+    assert_eq!(validate(&off), Ok(()));
+
+    for key in [
+        "twenty_level_confirmation",
+        "twenty_level_decides",
+        "twenty_level_exits",
+    ] {
+        let mut dependent = value.clone();
+        dependent["watcher"][key] = serde_json::json!(true);
+        let profile: Profile = serde_json::from_value(dependent).unwrap();
+        assert!(validate(&profile).is_err(), "{key} requires the depth feed");
+    }
+}
+
+#[test]
+fn an_older_profile_keeps_its_depth_websocket_enabled_when_it_loads() {
+    let mut value = serde_json::to_value(sane()).unwrap();
+    value["watcher"]
+        .as_object_mut()
+        .unwrap()
+        .remove("twenty_level_feed");
+    let profile: Profile = serde_json::from_value(value).unwrap();
+    assert!(profile.watcher.twenty_level_feed);
+}
+
+#[test]
 fn a_name_must_be_present_and_bounded() {
     assert_eq!(validate_name("   "), Err(Invalid::NameEmpty));
     assert_eq!(validate_name(""), Err(Invalid::NameEmpty));

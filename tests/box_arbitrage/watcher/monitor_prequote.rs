@@ -6,6 +6,46 @@ const OPENED_MS: i64 = 1_790_000_000_000;
 const LEAD_MS: i64 = 1_400;
 const HOLD_MS: i64 = 2_000;
 
+#[test]
+fn quote_tracking_without_depth_waits_for_its_own_quote_and_ignores_retained_depth() {
+    let snapshot = snapshot_with(5, 500, &box_ladder);
+    let held = held(&snapshot, 0);
+    let settings = config(ScanBand::Two, true, 1_200);
+    let empty = QuotedLegs::new();
+    let tracking = |quoted| Prequote {
+        quoted,
+        lead_ms: 0,
+        hold_ms: 0,
+        now_ms: OPENED_MS + 3_000,
+        quote_only: true,
+    };
+    let waiting = monitor_quoted(
+        &snapshot,
+        std::slice::from_ref(&held),
+        (&settings.exit, &settings.per_unit, &DHAN_NSE_OPTIONS),
+        DrainScope::Nothing,
+        Some(tracking(&empty)),
+    );
+    assert!(waiting.signals.is_empty());
+    assert_eq!(waiting.marks[0].book, MarkBook::Quote);
+    assert!(matches!(waiting.marks[0].mark, Mark::Unpriced(_)));
+
+    let mut no_feed = snapshot.clone();
+    for contract in &mut no_feed.contracts {
+        contract.book_live = false;
+    }
+    let quoted = quoted_at(&snapshot, &held, OPENED_MS + 2_500);
+    let decided = monitor_quoted(
+        &no_feed,
+        std::slice::from_ref(&held),
+        (&settings.exit, &settings.per_unit, &DHAN_NSE_OPTIONS),
+        DrainScope::Nothing,
+        Some(tracking(&quoted)),
+    );
+    assert_eq!(decided.signals.len(), 1);
+    assert_eq!(decided.marks[0].book, MarkBook::Quote);
+}
+
 fn quoted_at(snapshot: &EvaluationSnapshot, held: &MonitoredBox, at_ms: i64) -> QuotedLegs {
     held.security_ids
         .iter()
@@ -34,6 +74,7 @@ fn run(
             lead_ms: LEAD_MS,
             hold_ms: HOLD_MS,
             now_ms,
+            quote_only: false,
         }),
     )
 }

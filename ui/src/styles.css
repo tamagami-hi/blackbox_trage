@@ -4,6 +4,7 @@
 @import "./styles/flowchart.css";
 @import "./styles/trade.css";
 @import "./styles/runtime.css";
+@import "./styles/runtime-routes.css";
 @import "./styles/latency.css";
 @import "./styles/activity.css";
 @import "./styles/report.css";

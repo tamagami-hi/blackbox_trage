@@ -5,7 +5,7 @@ import { STATE_TONE, STATE_WORD } from "../flowchart/states";
 import { useEngine } from "../../stores/engine";
 import type { NodeState, RuntimeNode, RuntimeNodeView } from "../../types/api";
 
-const SUMMARY: NodeState[] = ["active", "ready", "waiting", "blocked", "degraded", "halted"];
+const SUMMARY: NodeState[] = ["active", "ready", "waiting", "bypassed", "blocked", "degraded", "recovering", "halted"];
 
 export function tally(nodes: RuntimeNodeView[]): [NodeState, number][] {
   return SUMMARY.map((state) => [state, nodes.filter((node) => node.state === state).length]);

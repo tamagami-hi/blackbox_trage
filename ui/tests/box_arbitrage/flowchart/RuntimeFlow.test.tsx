@@ -22,8 +22,7 @@ function publish(runtime: RuntimeView, link: "open" | "reconnecting" = "open") {
 }
 
 const edgeState = (container: HTMLElement, from: string, to: string): string | null => {
-  const edges = [...container.querySelectorAll(".runtime-edge")];
-  const found = edges.find((edge) => edge.textContent === `${from} to ${to}`);
+  const found = container.querySelector(`.runtime-edge[data-from="${from}"][data-to="${to}"]`);
   return found?.getAttribute("data-state") ?? null;
 };
 
@@ -128,5 +127,56 @@ describe("the engine flow's pills", () => {
     expect(screen.queryByText("live"), "live means live trading, not a fresh stream").toBeNull();
     expect(screen.getByText(/^streaming/)).toBeInTheDocument();
     expect(screen.getByText("idle")).toBeInTheDocument();
+  });
+});
+
+describe("applied routes", () => {
+  beforeEach(() => resetEngine());
+
+  it("shows a bypassed stage in words and cannot pulse its disabled entry path", () => {
+    const disabled = { ...runtimeEdge("stage_two", "pre_trade", 4), enabled: false };
+    const direct = runtimeEdge("watcher", "pre_trade", 4);
+    publish(runtimeView({ nodes: [runtimeNode("stage_two", { state: "bypassed" })], edges: [disabled, direct] }));
+    const { container } = render(<RuntimeFlow />);
+
+    expect(screen.getByRole("button", { name: "Stage 2 · bypassed" })).toBeInTheDocument();
+    publish(runtimeView({ edges: [{ ...disabled, count: 5 }, { ...direct, count: 5 }] }));
+
+    expect(edgeState(container, "stage_two", "pre_trade")).toBe("disabled");
+    expect(edgeState(container, "watcher", "pre_trade")).toBe("flowing");
+  });
+
+  it("drops a pulse as soon as that route is disabled", () => {
+    const route = runtimeEdge("stage_two", "pre_trade", 10);
+    publish(runtimeView({ edges: [route] }));
+    const { container } = render(<RuntimeFlow />);
+    publish(runtimeView({ edges: [{ ...route, count: 11 }] }));
+    expect(edgeState(container, "stage_two", "pre_trade")).toBe("flowing");
+
+    publish(runtimeView({ edges: [{ ...route, count: 11, enabled: false }] }));
+    expect(edgeState(container, "stage_two", "pre_trade")).toBe("disabled");
+  });
+
+  it("draws the open legs and returned depth books the backend publishes", () => {
+    publish(runtimeView({ edges: [runtimeEdge("executioner", "depth", null), runtimeEdge("depth", "watcher", 4)] }));
+    const { container } = render(<RuntimeFlow />);
+    expect(edgeState(container, "executioner", "depth")).toBe("untracked");
+    expect(edgeState(container, "depth", "watcher")).toBe("idle");
+  });
+
+  it("does not carry a paper pulse into the live mode", () => {
+    publish(withCounts(10, null));
+    const { container } = render(<RuntimeFlow />);
+    publish(withCounts(11, null));
+    expect(edgeState(container, "feed", "selector")).toBe("flowing");
+    publish(withCounts(11, null, "live"));
+    expect(edgeState(container, "feed", "selector")).toBe("idle");
+  });
+
+  it("counts a bypassed node in the engine report's summary", () => {
+    publish(runtimeView({ nodes: [runtimeNode("stage_two", { state: "bypassed" })] }));
+    render(<NodeReport selected={null} onSelect={() => undefined} />);
+    const summary = screen.getByRole("list", { name: "nodes by state" });
+    expect(within(summary).getByText("bypassed")).toBeInTheDocument();
   });
 });

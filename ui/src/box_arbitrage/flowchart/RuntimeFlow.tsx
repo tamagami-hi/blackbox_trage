@@ -18,25 +18,32 @@ import {
 import { MODE_TONE, STATE_WORD } from "./states";
 
 const HOLD_MS = 1_200;
+const NO_EDGES: RuntimeEdgeView[] = [];
 
 function useFlowing(edges: RuntimeEdgeView[], mode: string, live: boolean) {
   const previous = useRef<Map<string, number>>(new Map());
+  const previousMode = useRef(mode);
   const [until, setUntil] = useState<Record<string, number>>({});
 
   useEffect(() => {
-    const moved = live ? advanced(previous.current, edges, mode) : [];
+    const changedMode = previousMode.current !== mode;
+    const moved = live && !changedMode ? advanced(previous.current, edges, mode) : [];
     previous.current = counts(edges);
-    if (moved.length > 0) {
-      const expires = Date.now() + HOLD_MS;
-      setUntil((current) => ({
-        ...current,
-        ...Object.fromEntries(moved.map((key) => [key, expires])),
-      }));
-    }
+    previousMode.current = mode;
+    const now = Date.now();
+    const enabled = new Set(edges.filter((edge) => edge.enabled !== false).map(edgeKey));
+    setUntil((current) => ({
+      ...Object.fromEntries(
+        Object.entries(current).filter(([key, expires]) =>
+          live && !changedMode && enabled.has(key) && expires > now,
+        ),
+      ),
+      ...Object.fromEntries(moved.map((key) => [key, now + HOLD_MS])),
+    }));
   }, [edges, mode, live]);
 
   return (edge: RuntimeEdgeView): boolean =>
-    live && (until[edgeKey(edge)] ?? 0) > Date.now();
+    live && edge.enabled !== false && (until[edgeKey(edge)] ?? 0) > Date.now();
 }
 
 function NodeBox({
@@ -90,16 +97,18 @@ function Edge({ edge, flowing }: { edge: RuntimeEdgeView; flowing: boolean }) {
   if (line === undefined) {
     return null;
   }
-  const state = edge.count === null ? "untracked" : flowing ? "flowing" : "idle";
+  const state = edge.enabled === false ? "disabled" : edge.count === null ? "untracked" : flowing ? "flowing" : "idle";
+  const common = { markerEnd: `url(#runtime-arrow-${state})` };
   return (
-    <g className="runtime-edge" data-state={state}>
-      <line
+    <g className="runtime-edge" data-state={state} data-from={edge.from} data-to={edge.to}>
+      <title>{`${edge.carries}: ${state}${edge.count === null ? "; traffic is not counted" : `; ${edge.count} recorded`}`}</title>
+      {line.points === undefined ? <line
         x1={line.x1}
         y1={line.y1}
         x2={line.x2}
         y2={line.y2}
-        markerEnd={`url(#runtime-arrow-${state})`}
-      />
+        {...common}
+      /> : <polyline points={line.points} {...common} />}
       <text x={line.lx} y={line.ly} textAnchor={line.anchor}>
         {edge.carries}
       </text>
@@ -117,7 +126,7 @@ export const RuntimeFlow = memo(function RuntimeFlow({
   const runtime = useEngine((store) => store.snapshot?.runtime ?? null);
   const interval = useEngine((store) => store.publishIntervalMs);
   const live = !useStale();
-  const edges = runtime?.edges ?? [];
+  const edges = runtime?.edges ?? NO_EDGES;
   const isFlowing = useFlowing(edges, runtime?.mode ?? "", live);
 
   if (runtime === null || runtime.nodes.length === 0) {
@@ -158,7 +167,7 @@ export const RuntimeFlow = memo(function RuntimeFlow({
           aria-label="The engine's runtime flow; the node report below carries the same states as text"
         >
           <defs>
-            {["idle", "flowing", "untracked"].map((state) => (
+            {["idle", "flowing", "untracked", "disabled"].map((state) => (
               <marker
                 key={state}
                 id={`runtime-arrow-${state}`}
@@ -191,6 +200,7 @@ export const RuntimeFlow = memo(function RuntimeFlow({
           ))}
         </svg>
       </div>
+      <p className="runtime-legend">Solid routes are enabled; dotted routes are disabled. A pulse means a recorded counter increased.</p>
     </Panel>
   );
 });

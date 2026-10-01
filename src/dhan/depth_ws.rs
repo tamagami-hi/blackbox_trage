@@ -63,6 +63,7 @@ pub(crate) struct DepthPool {
     pub(crate) live: Arc<watch::Sender<LiveSlots>>,
     pub(crate) waiting: Arc<Waiting>,
     pub(crate) state: EngineState,
+    pub(crate) enabled: watch::Receiver<bool>,
 }
 
 pub(crate) async fn run(pool: DepthPool) {
@@ -74,6 +75,7 @@ pub(crate) async fn run(pool: DepthPool) {
         live,
         waiting,
         state,
+        mut enabled,
     } = pool;
     let mut links = JoinSet::new();
     let (report_tx, mut reports) = mpsc::channel::<Report>(MAX_DEPTH_CONNECTIONS * 4);
@@ -99,14 +101,33 @@ pub(crate) async fn run(pool: DepthPool) {
     loop {
         let held = exposure.borrow_and_update().clone();
         let watched = watchlist.borrow_and_update().clone();
-        let ceiling = depth_ceiling(
-            super::order_stream::wanted(&held) > 0,
-            state.depth_shed_count(),
-        );
-        let mut wanted = open_legs(&held);
-        wanted.extend(watched.ranked.iter().cloned());
-        let demand = demanded(&wanted) + watched.beyond_the_cap;
-        let sockets = sockets_wanted(demand, &slots, ceiling);
+        let is_enabled = *enabled.borrow_and_update();
+        let ceiling = if is_enabled {
+            depth_ceiling(
+                super::order_stream::wanted(&held) > 0,
+                state.depth_shed_count(),
+            )
+        } else {
+            0
+        };
+        let mut wanted = if is_enabled {
+            open_legs(&held)
+        } else {
+            Vec::new()
+        };
+        if is_enabled {
+            wanted.extend(watched.ranked.iter().cloned());
+        }
+        let demand = if is_enabled {
+            demanded(&wanted) + watched.beyond_the_cap
+        } else {
+            0
+        };
+        let sockets = if is_enabled {
+            sockets_wanted(demand, &slots, ceiling)
+        } else {
+            0
+        };
         let given_way = state.depth_giving_way();
         let mut available = connected;
         for slot in &given_way {
@@ -141,6 +162,11 @@ pub(crate) async fn run(pool: DepthPool) {
             true
         });
         tokio::select! {
+            changed = enabled.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+            }
             changed = exposure.changed() => {
                 if changed.is_err() {
                     return;
@@ -242,6 +268,9 @@ async fn link(mut link: Link) {
             }
         }
         hold_for_the_budget(&link.state, socket).await;
+        if !link.want.borrow().open {
+            continue;
+        }
         let ended = session(&mut link).await;
         if !link.publish(BTreeSet::new()).await || !link.report(Report::Down(link.slot)).await {
             return;

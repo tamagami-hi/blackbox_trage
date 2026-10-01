@@ -61,6 +61,7 @@ export function starterProfile(tariffs: Tariffs): SavedProfile {
       depth_pad_percent: OPERATOR_DEPTH_PAD_PERCENT,
       near_percent: null,
       near_linger_ms: null,
+      twenty_level_feed: true,
       twenty_level_confirmation: false,
       twenty_level_decides: false,
       twenty_level_exits: false,

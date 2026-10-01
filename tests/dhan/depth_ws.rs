@@ -10,6 +10,45 @@ use crate::dhan::instruments::segments::ExchangeSegment;
 
 const LATER: Duration = Duration::from_millis(300);
 
+#[tokio::test]
+async fn switching_the_depth_feed_off_closes_both_warm_sockets_and_clears_its_capacity() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let state = EngineState::new();
+    let (_exposing, exposure) = watch::channel(Arc::new(Exposure::default()));
+    let (_watching, watchlist) = watch::channel(Arc::new(Watched::default()));
+    let (enabled, changes) = watch::channel(true);
+    let capacity = Arc::new(watch::Sender::new(Capacity::default()));
+    let live = Arc::new(watch::Sender::new(LiveSlots::default()));
+    let task = tokio::spawn(run(DepthPool {
+        url: format!("ws://{}", listener.local_addr().unwrap()),
+        exposure,
+        watchlist,
+        capacity: Arc::clone(&capacity),
+        live: Arc::clone(&live),
+        waiting: Arc::new(Waiting::default()),
+        state,
+        enabled: changes,
+    }));
+    let mut first = opened(&listener).await;
+    let mut second = opened(&listener).await;
+    enabled.send_replace(false);
+    for socket in [&mut first, &mut second] {
+        let closed = tokio::time::timeout(Duration::from_secs(2), socket.next())
+            .await
+            .unwrap();
+        assert!(
+            matches!(closed, Some(Ok(Message::Close(_))) | None),
+            "{closed:?}"
+        );
+    }
+    let no_reconnect = tokio::time::timeout(Duration::from_millis(100), listener.accept()).await;
+    assert!(no_reconnect.is_err(), "disabled sockets stay closed");
+    assert_eq!(capacity.borrow().ceiling, 0);
+    assert_eq!(capacity.borrow().open, 0);
+    assert!(live.borrow().iter().all(BTreeSet::is_empty));
+    task.abort();
+}
+
 fn contract(id: u32) -> Subscription {
     Subscription {
         segment: ExchangeSegment::NseFno,

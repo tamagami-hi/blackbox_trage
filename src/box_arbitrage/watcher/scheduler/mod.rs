@@ -307,12 +307,16 @@ impl Watcher {
             &self.positions,
             (&self.config.exit, &self.config.per_unit, &self.config.card),
             self.drain_scope(state, past_close_by),
-            self.config.prequote_ms.map(|lead_ms| Prequote {
-                quoted: &quoted,
-                lead_ms,
-                hold_ms: self.config.minimum_hold_ms,
-                now_ms,
-            }),
+            self.config
+                .prequote_ms
+                .or((!self.config.depth_feed).then_some(0))
+                .map(|lead_ms| Prequote {
+                    quoted: &quoted,
+                    lead_ms,
+                    hold_ms: self.config.minimum_hold_ms,
+                    now_ms,
+                    quote_only: !self.config.depth_feed,
+                }),
         );
         self.stats.held_overnight = if state.closes_unconditionally() {
             exits.counts.carried
