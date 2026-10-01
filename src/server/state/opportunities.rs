@@ -137,17 +137,32 @@ pub(crate) fn empty_reason(
     if stats.past_entries_stop {
         return "entries are closed: the pass is past the profile's entry stop".to_owned();
     }
-    if stats.admission.entries_stopped
-        || stats.admission.insufficient_headroom > 0
-        || stats.admission.margin_unknown > 0
-        || stats.admission.margin_pending > 0
-    {
+    let admission = &stats.admission;
+    let priced = stats.touch.evaluated + stats.depth.evaluated;
+    let blocked =
+        admission.insufficient_headroom + admission.margin_unknown + admission.margin_pending > 0;
+    if admission.entries_stopped || (priced == 0 && blocked) {
         return format!(
             "Margin Sense admitted nothing: {}",
             headroom(budget, committed)
         );
     }
-    "no box cleared the entry gate on this pass".to_owned()
+    let gate = "no box cleared the entry gate on this pass";
+    let Some(best) = stats.depth.best_net_units.or(stats.touch.best_net_units) else {
+        return gate.to_owned();
+    };
+    let left_out = if admission.insufficient_headroom > 0 {
+        format!(
+            "; {} boxes over the headroom were not priced",
+            admission.insufficient_headroom
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        "{gate}: the best expected net was {}{left_out}",
+        format_units(best)
+    )
 }
 
 fn headroom(budget: Budget, committed: Option<Money>) -> String {

@@ -135,6 +135,22 @@ fn an_empty_pass_names_the_margin_block_with_its_headroom() {
 }
 
 #[test]
+fn a_pass_that_priced_boxes_is_not_blamed_on_margin_for_the_few_it_left_out() {
+    let mut stats = WatcherStats::default();
+    stats.admission.insufficient_headroom = 51;
+    stats.depth.evaluated = 1_247;
+    stats.depth.best_net_units = Some(Money::from_paise(-56_556).units());
+    let reason = empty_reason(&stats, budget(29_995_001), Some(Money::ZERO), Some(900));
+
+    assert_eq!(
+        reason,
+        "no box cleared the entry gate on this pass: the best expected net was -565.56; 51 boxes \
+         over the headroom were not priced",
+        "1,247 boxes were priced, so the gate, not Margin Sense, left the table empty"
+    );
+}
+
+#[test]
 fn each_block_is_named_ahead_of_the_one_it_hides() {
     let clear = WatcherStats::default();
     assert_eq!(
