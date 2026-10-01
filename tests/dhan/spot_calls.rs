@@ -6,8 +6,22 @@ use crate::dhan::instruments::segments::ExchangeSegment;
 
 const EVERY: Duration = Duration::from_secs(5);
 
-fn must_not_fetch(_: Vec<Subscription>) -> std::future::Ready<Result<Prices, Refusal>> {
+fn must_not_fetch(
+    _: DhanCredentials,
+    _: Vec<Subscription>,
+) -> std::future::Ready<Result<Prices, Refusal>> {
     panic!("nothing may be fetched here")
+}
+
+fn trading() -> std::future::Ready<Option<Turn>> {
+    std::future::ready(Some(Turn {
+        account: crate::dhan::dhan_oauth::Account::Trading,
+        credentials: DhanCredentials {
+            client_id: "100001".to_owned(),
+            access_token: "token".to_owned(),
+        },
+        bucket: crate::dhan::pacing::Bucket::Quote,
+    }))
 }
 
 fn the_days_spots() -> Vec<Subscription> {
@@ -31,14 +45,16 @@ async fn the_selectors_call_sends_nothing_when_a_quote_carried_the_spots_while_i
     let desk = due_desk();
     let pacer = crate::dhan::fixtures::idle();
     assert!(
-        pacer.permit(Bucket::Quote, Priority::Critical).await,
+        pacer
+            .permit(crate::dhan::pacing::Bucket::Quote, Priority::Critical)
+            .await,
         "a confirmation holds the quote window"
     );
 
     let waiting = tokio::spawn({
         let desk = desk.clone();
         let pacer = pacer.clone();
-        async move { tick(&desk, &pacer, EVERY, must_not_fetch).await }
+        async move { tick((&desk, &pacer), EVERY, trading(), must_not_fetch).await }
     });
     tokio::time::sleep(Duration::from_millis(100)).await;
 
@@ -64,22 +80,27 @@ async fn the_selectors_call_fetches_the_spots_when_nothing_carried_them() {
     let desk = due_desk();
     let pacer = crate::dhan::fixtures::idle();
 
-    let fetched = tick(&desk, &pacer, EVERY, |instruments| async move {
-        Ok(Prices {
-            units: instruments
-                .iter()
-                .map(|spot| (spot.clone(), 1_400_000_000))
-                .collect(),
-            requested: instruments.len(),
-            missing: Vec::new(),
-        })
-    })
+    let fetched = tick(
+        (&desk, &pacer),
+        EVERY,
+        trading(),
+        |_, instruments| async move {
+            Ok(Prices {
+                units: instruments
+                    .iter()
+                    .map(|spot| (spot.clone(), 1_400_000_000))
+                    .collect(),
+                requested: instruments.len(),
+                missing: Vec::new(),
+            })
+        },
+    )
     .await;
 
     assert_eq!(fetched, Tick::Fetched);
     assert_eq!(desk.latest().priced(), 218);
     assert_eq!(
-        tick(&desk, &pacer, EVERY, must_not_fetch).await,
+        tick((&desk, &pacer), EVERY, trading(), must_not_fetch).await,
         Tick::NotDue
     );
 }

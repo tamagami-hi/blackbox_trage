@@ -114,8 +114,8 @@ impl Ceilings {
         match bucket {
             Bucket::Order => self.order,
             Bucket::Data => self.data,
-            Bucket::Quote => self.quote,
-            Bucket::NonTrading => self.non_trading,
+            Bucket::Quote | Bucket::HelperQuote => self.quote,
+            Bucket::NonTrading | Bucket::HelperNonTrading => self.non_trading,
         }
     }
 

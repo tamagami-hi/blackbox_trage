@@ -20,6 +20,7 @@ import type {
   Pipeline,
   Stage,
   StageView,
+  HelperView,
   LoginView,
   Readiness,
   Snapshot,
@@ -222,6 +223,18 @@ export function watcherView(overrides: Partial<WatcherView> = {}): WatcherView {
     proposals_detail: [],
     exits_detail: [],
     marks: marksView(),
+    ...overrides,
+  };
+}
+
+export function helper(overrides: Partial<HelperView> = {}): HelperView {
+  return {
+    configured: false,
+    state: "not_configured",
+    detail: "not configured",
+    client_id: null,
+    expires_at_ms: null,
+    attempts_today: 0,
     ...overrides,
   };
 }
@@ -568,6 +581,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     charges: null,
     profiles_view: profilesView(),
     login: login(),
+    helper: helper(),
     market: market(),
     metrics: metrics(),
     switches: switches(),

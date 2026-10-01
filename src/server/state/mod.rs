@@ -5,6 +5,7 @@ pub(crate) mod execution;
 pub(crate) mod execution_pass;
 pub(crate) mod funds;
 pub(crate) mod gaps;
+pub(crate) mod helper;
 pub(crate) mod hub;
 pub(crate) mod later;
 pub(crate) mod lifecycle;
@@ -57,6 +58,7 @@ pub(crate) struct EngineState {
     authority: Arc<watch::Sender<Authority>>,
     login_request: Arc<AtomicU8>,
     login_signal: Arc<Notify>,
+    helper_signal: Arc<Notify>,
     control_signal: Arc<Notify>,
     profile_signal: Arc<Notify>,
     execution_signal: Arc<Notify>,
@@ -122,6 +124,7 @@ impl EngineState {
             authority: Arc::new(authority),
             login_request: Arc::new(AtomicU8::new(0)),
             login_signal: Arc::new(Notify::new()),
+            helper_signal: Arc::new(Notify::new()),
             control_signal: Arc::new(Notify::new()),
             profile_signal: Arc::new(Notify::new()),
             execution_signal: Arc::new(Notify::new()),

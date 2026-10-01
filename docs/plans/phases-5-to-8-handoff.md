@@ -805,6 +805,39 @@ the watcher, so it carries that name again. A manual exit is decided on the quot
 - Checked: 1,197 Rust tests, clippy clean, 272 console tests, e2e 33 of 33, the flow drawn in the
   sandbox engine with the operator's r11 profile; the manual-exit guards watched failing.
 
+## 6ch. The helper account (ACC-1), and the engine flow drawn as the backend runs, 2026-10-01
+
+**The operator:** a second Dhan account to fetch quotes faster; no trade from it; both log in
+automatically one after the other in the 08:00-08:30 window; the API calls go from the accounts
+in turn, except order placing and closing, from the main account only; a dedicated helper card on
+Master Control's pipeline; on the engine flow, Order updates below Dhan orders beside the
+Executioner. Asked whether the flow shows the real data path.
+
+- **Accounts** (`dhan_oauth::Account`): `Config::of`, `totp::current_code_of`,
+  `browser::drive(.., account)` and `session::path_of` read `DHAN_*` or `HELPER_DHAN_*`; the
+  helper's token lives in `data/sessions/helper_dhan_oauth.json`.
+- **Login** (`dhan_oauth/helper.rs`, a background task): reuses a valid session from disk;
+  otherwise in the window it waits for the trading account's login of the day (at most until ten
+  minutes before the window closes), then up to five attempts 20 s apart. `LOGIN_TURN`, a mutex
+  both logins take, keeps them from overlapping on the shared callback route. Sidecar only.
+  `POST /api/dhan/helper/login` (the Login panel's button) logs it in at any hour; live trading
+  does not block it, because the trading token is untouched.
+- **Turns** (`dhan/accounts.rs`): `next_turn(Lane::Quote | Lane::MarginEstimate)` alternates the
+  accounts while the helper holds a token and is not refused, and names the bucket to wait on
+  (`Quote`/`HelperQuote`, `NonTrading`/`HelperNonTrading`, each Dhan's window for one account). A
+  429 pauses only that account's bucket. A helper quote Dhan refuses (no Data API, for example)
+  stops the helper for the day with one alert. The poll runs every 1.2 s per account in use;
+  Margin Sense's batch is 8 per account. Orders, exact margins, fund reads, order reads, the charge
+  check and the morning spot poll stay on the trading account.
+- **The engine flow, checked against the code:** the watcher, the selector and Margin Sense all
+  read the feed's snapshot, and the watcher takes the selector's windows itself. Added Main feed to
+  Margin Sense (touch prices) and Selector to Watcher (strike windows). Order updates sits below
+  Dhan orders and feeds the Executioner; outcomes move to a fifth row.
+- **The Live pipeline** draws a helper account card above the token cache, reached from
+  Authenticate, with its state in words; the Login panel carries its button and state.
+- Checked: 1,202 Rust tests, clippy clean, 274 console tests, e2e 33 of 33, both diagrams drawn in
+  the sandbox. Not checked: a real helper login and quote, which need the helper's keys.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

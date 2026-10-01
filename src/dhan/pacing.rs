@@ -17,10 +17,19 @@ pub(crate) enum Bucket {
     Data,
     Quote,
     NonTrading,
+    HelperQuote,
+    HelperNonTrading,
 }
 
 impl Bucket {
-    pub(crate) const ALL: [Self; 4] = [Self::Order, Self::Data, Self::Quote, Self::NonTrading];
+    pub(crate) const ALL: [Self; 6] = [
+        Self::Order,
+        Self::Data,
+        Self::Quote,
+        Self::NonTrading,
+        Self::HelperQuote,
+        Self::HelperNonTrading,
+    ];
 
     pub(crate) const fn label(self) -> &'static str {
         match self {
@@ -28,11 +37,16 @@ impl Bucket {
             Self::Data => "data",
             Self::Quote => "quote",
             Self::NonTrading => "non-trading",
+            Self::HelperQuote => "helper quote",
+            Self::HelperNonTrading => "helper non-trading",
         }
     }
 
     pub(crate) const fn pauses_on_throttle(self) -> bool {
-        matches!(self, Self::Quote | Self::NonTrading)
+        matches!(
+            self,
+            Self::Quote | Self::NonTrading | Self::HelperQuote | Self::HelperNonTrading
+        )
     }
 
     pub(crate) const fn of_margin_calculator() -> Self {

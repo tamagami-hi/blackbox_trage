@@ -59,6 +59,7 @@ export const LivePipeline = memo(function LivePipeline() {
   const stages = useEngine((store) => store.snapshot?.pipeline.stages ?? null);
   const catalog = useEngine((store) => store.snapshot?.catalog ?? null);
   const login = useEngine((store) => store.snapshot?.login ?? null);
+  const helper = useEngine((store) => store.snapshot?.helper ?? null);
 
   if (stages === null) {
     return (
@@ -80,7 +81,12 @@ export const LivePipeline = memo(function LivePipeline() {
         </Pill>
       }
     >
-      <Flowchart stages={stages} catalog={catalog} />
+      <Flowchart stages={stages} catalog={catalog} helper={helper} />
+      {helper === null || helper.state === "not_configured" ? null : (
+        <p className="pipeline-where" aria-label="helper account">
+          {`helper account: ${helper.detail}`}
+        </p>
+      )}
       <p
         className={armed(stages) ? "pipeline-where" : "pipeline-where pipeline-where--held"}
         aria-label="where the start-up stands"

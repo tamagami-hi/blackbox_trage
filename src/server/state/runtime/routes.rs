@@ -71,9 +71,17 @@ pub(super) fn edges(snapshot: &Snapshot) -> Vec<EdgeView> {
             Some(snapshot.feed.frames),
             running,
         ),
+        edge(Node::Feed, Node::MarginSense, "touch prices", None, running),
         edge(
             Node::Selector,
             Node::MarginSense,
+            "strike windows",
+            Some(snapshot.evaluation.selector_rebuilds),
+            running,
+        ),
+        edge(
+            Node::Selector,
+            Node::Watcher,
             "strike windows",
             Some(snapshot.evaluation.selector_rebuilds),
             running,

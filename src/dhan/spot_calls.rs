@@ -3,16 +3,16 @@ use std::time::Duration;
 
 use tokio::time::{Instant, MissedTickBehavior};
 
+use super::accounts::{Lane, Turn, next_turn};
+use super::dhan_oauth::DhanCredentials;
 use super::dhan_rest_polls::{Prices, last_prices};
 use super::instruments::subscription::Subscription;
-use super::pacing::{Bucket, Pacer, Priority};
+use super::pacing::{Pacer, Priority};
 use super::rate_limit::Refusal;
 use crate::market_data::spots::{Carrier, SpotDesk};
 use crate::server::state::now_millis;
 
 pub(crate) struct SpotCall {
-    pub(crate) client_id: String,
-    pub(crate) access_token: String,
     pub(crate) pacer: Pacer,
     pub(crate) desk: SpotDesk,
 }
@@ -27,20 +27,23 @@ pub(crate) enum Tick {
 }
 
 pub(crate) async fn tick<Fetch, Fetched>(
-    desk: &SpotDesk,
-    pacer: &Pacer,
+    (desk, pacer): (&SpotDesk, &Pacer),
     every: Duration,
+    turn: impl Future<Output = Option<Turn>>,
     fetch: Fetch,
 ) -> Tick
 where
-    Fetch: FnOnce(Vec<Subscription>) -> Fetched,
+    Fetch: FnOnce(DhanCredentials, Vec<Subscription>) -> Fetched,
     Fetched: Future<Output = Result<Prices, Refusal>>,
 {
     if desk.due(Instant::now(), Carrier::Selector) == 0 {
         return Tick::NotDue;
     }
+    let Some(turn) = turn.await else {
+        return Tick::NoPermit;
+    };
     if !pacer
-        .permit_within(Bucket::Quote, Priority::Spare, every)
+        .permit_within(turn.bucket, Priority::Spare, every)
         .await
     {
         return Tick::NoPermit;
@@ -48,7 +51,7 @@ where
     let Some(instruments) = desk.claim(Instant::now(), usize::MAX, Carrier::Selector) else {
         return Tick::CarriedMeanwhile;
     };
-    match fetch(instruments).await {
+    match fetch(turn.credentials, instruments).await {
         Ok(prices) => {
             desk.absorb(&prices.units, Instant::now(), now_millis());
             Tick::Fetched
@@ -56,7 +59,7 @@ where
         Err(refusal) => {
             desk.release();
             if refusal.throttled() {
-                pacer.note_throttled(Bucket::Quote).await;
+                pacer.note_throttled(turn.bucket).await;
             }
             Tick::Failed(refusal)
         }
@@ -69,11 +72,19 @@ pub(crate) async fn run(call: SpotCall, every: Duration, failed: impl Fn(String)
     let mut failing = false;
     loop {
         ticks.tick().await;
-        let client_id = call.client_id.clone();
-        let access_token = call.access_token.clone();
-        let fetched = tick(&call.desk, &call.pacer, every, |instruments| async move {
-            last_prices(&client_id, &access_token, &instruments).await
-        })
+        let fetched = tick(
+            (&call.desk, &call.pacer),
+            every,
+            next_turn(Lane::Quote),
+            |credentials: DhanCredentials, instruments| async move {
+                last_prices(
+                    &credentials.client_id,
+                    &credentials.access_token,
+                    &instruments,
+                )
+                .await
+            },
+        )
         .await;
         match fetched {
             Tick::Fetched => failing = false,

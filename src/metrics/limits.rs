@@ -58,8 +58,8 @@ const fn per_second(bucket: Bucket) -> u64 {
     match bucket {
         Bucket::Order => ORDERS_PER_SECOND,
         Bucket::Data => DATA_PER_SECOND,
-        Bucket::Quote => QUOTES_PER_SECOND,
-        Bucket::NonTrading => NON_TRADING_PER_SECOND,
+        Bucket::Quote | Bucket::HelperQuote => QUOTES_PER_SECOND,
+        Bucket::NonTrading | Bucket::HelperNonTrading => NON_TRADING_PER_SECOND,
     }
 }
 

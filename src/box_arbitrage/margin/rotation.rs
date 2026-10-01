@@ -12,6 +12,8 @@ use crate::box_arbitrage::strategy::box_math::Direction;
 use crate::box_arbitrage::strategy::selection::Selection;
 use crate::common::money::Money;
 use crate::control::profiles::ProductKind;
+use crate::dhan::accounts::{Lane, next_turn};
+use crate::dhan::dhan_oauth::DhanCredentials;
 use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::dhan::margin_calculator::{Asking, Holding, MarginKey, ROTATION_TIMEOUT, fetch};
 use crate::dhan::pacing::{Bucket, Pacer, Priority};
@@ -26,8 +28,6 @@ pub(crate) const BATCH_SPACING: Duration = Duration::from_millis(1_100);
 
 pub(crate) struct Rotation {
     pub(crate) client: Client,
-    pub(crate) client_id: String,
-    pub(crate) access_token: String,
     pub(crate) segment: ExchangeSegment,
     pub(crate) pacer: Pacer,
     pub(crate) directions: Vec<Direction>,
@@ -74,7 +74,7 @@ pub(crate) fn due(
     unmeasured
         .into_iter()
         .chain(stale.into_iter().map(|(_, at)| at))
-        .take(BATCH)
+        .take(BATCH * crate::dhan::accounts::count() as usize)
         .collect()
 }
 
@@ -85,7 +85,8 @@ pub(crate) fn batch_wait(since_last: Option<Duration>) -> Duration {
 }
 
 pub(crate) fn cover_time(added: usize) -> Duration {
-    BATCH_SPACING.saturating_mul(u32::try_from(added.div_ceil(BATCH)).unwrap_or(u32::MAX))
+    let batch = BATCH * crate::dhan::accounts::count() as usize;
+    BATCH_SPACING.saturating_mul(u32::try_from(added.div_ceil(batch)).unwrap_or(u32::MAX))
 }
 
 pub(crate) fn measured_entry(fetched: &Result<Money, Refusal>, at_ms: i64) -> Option<Entry> {
@@ -175,23 +176,22 @@ pub(crate) async fn run<Measured, Swept, Failed>(
             return;
         };
         let mut recorded = Arc::clone(&table.borrow());
-        let mut throttled = false;
-        for ((key, _), (micros, fetched)) in asking.into_iter().zip(answers) {
+        let mut throttled: Vec<Bucket> = Vec::new();
+        for ((key, _), (bucket, micros, fetched)) in asking.into_iter().zip(answers) {
             (observers.measured)(micros);
             if let Err(refusal) = &fetched {
                 (observers.failed)(format!("{}: {}", key.describe(), refusal.detail()));
-                throttled |= refusal.throttled();
+                if refusal.throttled() && !throttled.contains(&bucket) {
+                    throttled.push(bucket);
+                }
             }
             if let Some(entry) = measured_entry(&fetched, now_millis()) {
                 recorded = Arc::new(recorded.recorded(key, entry));
             }
         }
         table.send_replace(recorded);
-        if throttled {
-            rotation
-                .pacer
-                .note_throttled(Bucket::of_margin_calculator())
-                .await;
+        for bucket in throttled {
+            rotation.pacer.note_throttled(bucket).await;
         }
     }
 }
@@ -199,24 +199,36 @@ pub(crate) async fn run<Measured, Swept, Failed>(
 async fn permitted(
     rotation: &Rotation,
     asked: &MarginKey,
-) -> Option<(u64, Result<Money, Refusal>)> {
-    let granted = rotation
+) -> Option<(Bucket, u64, Result<Money, Refusal>)> {
+    let Some(turn) = next_turn(Lane::MarginEstimate).await else {
+        return Some((
+            Bucket::of_margin_calculator(),
+            0,
+            Err(Refusal::Failed("no Dhan session is cached".to_owned())),
+        ));
+    };
+    if !rotation
         .pacer
-        .permit(Bucket::of_margin_calculator(), Priority::Background)
-        .await;
-    if !granted {
+        .permit(turn.bucket, Priority::Background)
+        .await
+    {
         return None;
     }
-    Some(measure(rotation, asked).await)
+    let (micros, fetched) = measure(rotation, asked, &turn.credentials).await;
+    Some((turn.bucket, micros, fetched))
 }
 
-async fn measure(rotation: &Rotation, asked: &MarginKey) -> (u64, Result<Money, Refusal>) {
+async fn measure(
+    rotation: &Rotation,
+    asked: &MarginKey,
+    credentials: &DhanCredentials,
+) -> (u64, Result<Money, Refusal>) {
     let started = Instant::now();
     let fetched = fetch(
         &Asking {
             client: &rotation.client,
-            client_id: &rotation.client_id,
-            access_token: &rotation.access_token,
+            client_id: &credentials.client_id,
+            access_token: &credentials.access_token,
             segment: rotation.segment,
             holding: Holding::Alone,
             timeout: ROTATION_TIMEOUT,

@@ -69,8 +69,6 @@ fn call_for_spots(parts: &Launch<'_>, every: Duration) -> JoinHandle<()> {
     let observer = parts.state.clone();
     parts.background.spawn(spot_calls::run(
         SpotCall {
-            client_id: parts.client_id.to_owned(),
-            access_token: parts.access_token.to_owned(),
             pacer: parts.pacer.clone(),
             desk,
         },
@@ -96,8 +94,6 @@ fn rotate_margin(
     parts.background.spawn(rotation::run(
         Rotation {
             client: reqwest::Client::new(),
-            client_id: parts.client_id.to_owned(),
-            access_token: parts.access_token.to_owned(),
             segment: ExchangeSegment::NseFno,
             pacer: parts.pacer.clone(),
             directions: config.directions(),

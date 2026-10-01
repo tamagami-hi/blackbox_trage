@@ -8,10 +8,9 @@ use serde::{Deserialize, Serialize};
 use crate::otp::{STEP_SECONDS, now_seconds, step_of};
 
 use super::totp;
+use super::types::Account;
 
 const ENDPOINT_VARIABLE: &str = "DHAN_BROWSER_URL";
-const ACCOUNT_VARIABLE: &str = "DHAN_ACCOUNT_ID";
-const PIN_VARIABLE: &str = "DHAN_ACCOUNT_PIN";
 const REPLY_TIMEOUT_SECONDS: u64 = 150;
 const MIN_CODE_LIFETIME_SECONDS: u64 = 25;
 const MAX_REPLY_BYTES: usize = 64 * 1024;
@@ -91,10 +90,14 @@ pub(super) fn endpoint() -> Option<String> {
 }
 
 pub(crate) fn is_configured() -> bool {
+    is_configured_for(Account::Trading)
+}
+
+pub(crate) fn is_configured_for(account: Account) -> bool {
     endpoint().is_some()
-        && [ACCOUNT_VARIABLE, PIN_VARIABLE]
+        && ["ACCOUNT_ID", "ACCOUNT_PIN"]
             .iter()
-            .all(|variable| required(variable).is_ok())
+            .all(|name| required(&account.variable(name)).is_ok())
 }
 
 #[derive(Serialize)]
@@ -118,10 +121,14 @@ struct Reply {
     error: Option<String>,
 }
 
-pub(super) async fn drive(endpoint: &str, consent_url: &str, redirect_url: &str) -> Result<String> {
-    let account_id = required(ACCOUNT_VARIABLE)?;
-    let pin = required(PIN_VARIABLE)?;
-    let code = fresh_code().await?;
+pub(super) async fn drive(
+    endpoint: &str,
+    (consent_url, redirect_url): (&str, &str),
+    account: Account,
+) -> Result<String> {
+    let account_id = required(&account.variable("ACCOUNT_ID"))?;
+    let pin = required(&account.variable("ACCOUNT_PIN"))?;
+    let code = fresh_code(account).await?;
 
     let client = Client::builder()
         .timeout(Duration::from_secs(REPLY_TIMEOUT_SECONDS))
@@ -171,7 +178,7 @@ pub(super) async fn drive(endpoint: &str, consent_url: &str, redirect_url: &str)
     }
 }
 
-async fn fresh_code() -> Result<String> {
+async fn fresh_code(account: Account) -> Result<String> {
     loop {
         let last = Some(LAST_STEP.load(Ordering::Relaxed)).filter(|step| *step != NO_STEP);
         let wait = wait_for_fresh_code(last, now_seconds());
@@ -181,7 +188,7 @@ async fn fresh_code() -> Result<String> {
         tokio::time::sleep(Duration::from_secs(wait)).await;
     }
     let now = now_seconds();
-    let (code, _) = totp::current_code()?;
+    let (code, _) = totp::current_code_of(account)?;
     LAST_STEP.store(step_of(now), Ordering::Relaxed);
     Ok(code)
 }

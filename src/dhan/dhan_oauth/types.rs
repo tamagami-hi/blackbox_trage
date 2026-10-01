@@ -3,6 +3,26 @@ use serde::{Deserialize, Serialize};
 
 pub(super) const EXPIRY_MARGIN_SECONDS: i64 = 60;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Account {
+    Trading,
+    Helper,
+}
+
+impl Account {
+    const fn prefix(self) -> &'static str {
+        match self {
+            Self::Trading => "DHAN_",
+            Self::Helper => "HELPER_DHAN_",
+        }
+    }
+
+    pub(crate) fn variable(self, name: &str) -> String {
+        format!("{}{name}", self.prefix())
+    }
+}
+
+#[derive(Clone)]
 pub(crate) struct DhanCredentials {
     pub(crate) client_id: String,
     pub(crate) access_token: String,
@@ -19,14 +39,22 @@ pub(crate) struct Config {
 }
 
 impl Config {
+    #[cfg(test)]
     pub(crate) fn new(client_id: &str, api_key: &str, api_secret: &str) -> Result<Self> {
+        Self::checked(Account::Trading, client_id, api_key, api_secret)
+    }
+
+    fn checked(account: Account, client_id: &str, api_key: &str, api_secret: &str) -> Result<Self> {
         for (name, value) in [
-            ("DHAN_CLIENT_ID", client_id),
-            ("DHAN_API_KEY", api_key),
-            ("DHAN_API_SECRET", api_secret),
+            ("CLIENT_ID", client_id),
+            ("API_KEY", api_key),
+            ("API_SECRET", api_secret),
         ] {
             if !is_valid_token(value) {
-                bail!("{name} must contain nonempty printable ASCII without whitespace");
+                bail!(
+                    "{} must contain nonempty printable ASCII without whitespace",
+                    account.variable(name)
+                );
             }
         }
         Ok(Self {
@@ -37,10 +65,20 @@ impl Config {
     }
 
     pub(crate) fn from_env() -> Result<Self> {
-        let client_id = std::env::var("DHAN_CLIENT_ID").context("Missing DHAN_CLIENT_ID")?;
-        let api_key = std::env::var("DHAN_API_KEY").context("Missing DHAN_API_KEY")?;
-        let api_secret = std::env::var("DHAN_API_SECRET").context("Missing DHAN_API_SECRET")?;
-        Self::new(&client_id, &api_key, &api_secret)
+        Self::of(Account::Trading)
+    }
+
+    pub(crate) fn of(account: Account) -> Result<Self> {
+        let read = |name: &str| {
+            let variable = account.variable(name);
+            std::env::var(&variable).with_context(|| format!("Missing {variable}"))
+        };
+        Self::checked(
+            account,
+            &read("CLIENT_ID")?,
+            &read("API_KEY")?,
+            &read("API_SECRET")?,
+        )
     }
 }
 

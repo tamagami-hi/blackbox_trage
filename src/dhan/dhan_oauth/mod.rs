@@ -1,5 +1,6 @@
 mod browser;
 pub(crate) mod callback;
+pub(crate) mod helper;
 mod server_callbacks;
 mod session;
 pub(crate) mod totp;
@@ -17,7 +18,7 @@ use tokio::time::{Duration, Instant, timeout_at};
 use types::{Config, DhanSession};
 
 pub(crate) use browser::is_configured as browser_configured;
-pub(crate) use types::DhanCredentials;
+pub(crate) use types::{Account, DhanCredentials};
 
 use crate::control::Switch;
 use crate::dhan::pacing::Pacer;
@@ -32,6 +33,7 @@ const AUTOMATED_TIMEOUT: Duration = Duration::from_secs(200);
 const RETRY_GAP: Duration = Duration::from_secs(20);
 const MAX_WINDOW_ATTEMPTS: u32 = 5;
 
+pub(super) static LOGIN_TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static CACHED_ANNOUNCED: AtomicI64 = AtomicI64::new(i64::MIN);
 static ATTEMPT_ANNOUNCED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -133,6 +135,7 @@ pub(crate) async fn login(
     pacer: &Pacer,
 ) -> Result<DhanSession> {
     let config = Config::from_env()?;
+    let _turn = LOGIN_TURN.lock().await;
     engine.login_requested();
     ATTEMPT_ANNOUNCED.store(false, Ordering::Relaxed);
     match interactive_login(&config, engine, drive, pacer).await {
@@ -418,7 +421,8 @@ async fn interactive_login(
                     "the browser sidecar is driving the consent page"
                 },
             );
-            match browser::drive(&endpoint, &login_url, redirect.as_str()).await {
+            match browser::drive(&endpoint, (&login_url, redirect.as_str()), Account::Trading).await
+            {
                 Ok(token_id) => {
                     engine.stage_done(Stage::AutoLogin, "the sidecar returned a tokenId");
                     browser::record_success();

@@ -20,6 +20,27 @@ pub(super) async fn api_dhan_login_automated(State(state): State<EngineState>) -
     start_login(&state, LoginDrive::Automated)
 }
 
+pub(super) async fn api_dhan_helper_login(State(state): State<EngineState>) -> Response {
+    if !crate::dhan::dhan_oauth::helper::configured() {
+        return encoded(
+            StatusCode::CONFLICT,
+            &serde_json::json!({
+                "requested": false,
+                "detail": "the helper account is not configured in .env",
+            }),
+        );
+    }
+    state.request_helper_login();
+    state.note(
+        EventKind::Login,
+        "a helper account login was requested from the console",
+    );
+    encoded(
+        StatusCode::ACCEPTED,
+        &serde_json::json!({ "requested": true }),
+    )
+}
+
 pub(super) async fn api_dhan_login_cached(State(state): State<EngineState>) -> Response {
     start_login(&state, LoginDrive::Cached)
 }

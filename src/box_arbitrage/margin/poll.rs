@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::Duration;
 
 use tokio::sync::mpsc;
 use tokio::time::Instant;
@@ -10,10 +9,6 @@ use crate::box_arbitrage::execution::line::Ticketed;
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::dhan::feed_packets::Depth;
 use crate::market_data::spots::{Carrier, SpotDesk};
-use crate::metrics::limits::{QUOTE_GUARD_MILLIS, QUOTES_PER_SECOND};
-
-pub(crate) const POLL_EVERY: Duration =
-    Duration::from_millis(1_000 / QUOTES_PER_SECOND + QUOTE_GUARD_MILLIS);
 
 pub(crate) type Legs = [i32; BOX_LEGS];
 
@@ -92,7 +87,7 @@ pub(crate) async fn forward(
     report: impl Fn(Note),
 ) {
     let mut carried: Option<Ticketed> = None;
-    let mut due = Instant::now() + POLL_EVERY;
+    let mut due = Instant::now() + crate::dhan::accounts::poll_every();
     loop {
         let first = match carried.take() {
             Some(queued) => Some(queued),
@@ -106,7 +101,7 @@ pub(crate) async fn forward(
         };
         let riders = stage.riders();
         if first.is_none() && riders.is_empty() {
-            due = Instant::now() + POLL_EVERY;
+            due = Instant::now() + crate::dhan::accounts::poll_every();
             continue;
         }
         let (gathered, over) = gather(
@@ -121,7 +116,7 @@ pub(crate) async fn forward(
                 return;
             }
         }
-        due = Instant::now() + POLL_EVERY;
+        due = Instant::now() + crate::dhan::accounts::poll_every();
     }
 }
 

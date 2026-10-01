@@ -70,7 +70,8 @@ async fn idle_for(stage: Arc<Carrying>, windows: u32) -> Arc<Carrying> {
         )
         .await;
     });
-    tokio::time::sleep(POLL_EVERY * windows + POLL_EVERY / 2).await;
+    let every = crate::dhan::accounts::poll_every();
+    tokio::time::sleep(every * windows + every / 2).await;
     drop(keep);
     running.await.expect("the poll ends with its line");
     stage

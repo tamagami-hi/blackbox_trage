@@ -10,7 +10,14 @@ use std::{
 const MAX_SESSION_BYTES: u64 = 64 * 1024;
 
 pub(super) fn path() -> PathBuf {
-    crate::config::data_path("data/sessions/dhan_oauth.json")
+    path_of(super::types::Account::Trading)
+}
+
+pub(super) fn path_of(account: super::types::Account) -> PathBuf {
+    crate::config::data_path(match account {
+        super::types::Account::Trading => "data/sessions/dhan_oauth.json",
+        super::types::Account::Helper => "data/sessions/helper_dhan_oauth.json",
+    })
 }
 
 #[cfg(test)]

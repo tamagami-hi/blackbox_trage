@@ -51,6 +51,7 @@ pub(crate) struct Snapshot {
     pub(crate) charges: Option<crate::collector::charges::ChargeCheck>,
     pub(crate) profiles_view: ProfilesView,
     pub(crate) login: LoginView,
+    pub(crate) helper: super::helper::HelperView,
     pub(crate) market: Option<MarketView>,
     pub(crate) metrics: Option<MetricsView>,
     pub(crate) switches: Vec<SwitchView>,
@@ -115,6 +116,7 @@ impl Snapshot {
                 window: crate::market::session::LOGIN_LABEL,
                 ..LoginView::default()
             },
+            helper: super::helper::HelperView::default(),
             events: VecDeque::new(),
             events_recorded: 0,
         }

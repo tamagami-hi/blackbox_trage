@@ -51,6 +51,23 @@ export interface LoginRequested {
   detail: string;
 }
 
+export type HelperState =
+  | "not_configured"
+  | "waiting"
+  | "logging_in"
+  | "ready"
+  | "failed"
+  | "refused";
+
+export interface HelperView {
+  configured: boolean;
+  state: HelperState;
+  detail: string;
+  client_id: string | null;
+  expires_at_ms: number | null;
+  attempts_today: number;
+}
+
 export interface LoginView {
   pending: boolean;
   totp_configured: boolean;
@@ -243,6 +260,7 @@ export interface Snapshot {
   charges: ChargeCheck | null;
   profiles_view: ProfilesView;
   login: LoginView;
+  helper: HelperView;
   market: MarketView | null;
   metrics: MetricsView | null;
   switches: SwitchView[];

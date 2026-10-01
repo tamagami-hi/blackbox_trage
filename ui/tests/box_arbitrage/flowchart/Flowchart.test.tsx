@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { edgeState, pollLabel, subscribeLabel } from "../../../src/box_arbitrage/flowchart/Flowchart";
+import { render } from "@testing-library/react";
+import {
+  Flowchart,
+  edgeState,
+  helperStatus,
+  pollLabel,
+  subscribeLabel,
+} from "../../../src/box_arbitrage/flowchart/Flowchart";
 import { armed } from "../../../src/panels/LivePipeline";
-import { catalog, pipeline, stage } from "../../support/factories";
+import { catalog, helper, pipeline, stage } from "../../support/factories";
 import type { StageView } from "../../../src/types/api";
 
 const at = (stages: StageView[], id: string): StageView =>
@@ -82,5 +89,27 @@ describe("the flowchart rail labels", () => {
     );
     expect(subscribeLabel(null)).toBe("one WS conn · awaiting the band");
     expect(pollLabel(null)).toBe("REST · spots ride the quotes");
+  });
+});
+
+describe("the helper account card", () => {
+  it("draws the helper beside the trading login with its own state in words", () => {
+    const { container } = render(
+      <Flowchart
+        stages={pipeline().stages}
+        catalog={null}
+        helper={helper({ configured: true, state: "ready", detail: "logged in" })}
+      />,
+    );
+    const card = container.querySelector('[data-stage="helper_account"]');
+    expect(card?.getAttribute("data-status")).toBe("done");
+    expect(card?.textContent).toContain("ready · shares quotes");
+  });
+
+  it("reads a refusal or a failed login as failed and a missing setup as blocked", () => {
+    expect(helperStatus(helper({ state: "refused" }))).toBe("failed");
+    expect(helperStatus(helper({ state: "failed" }))).toBe("failed");
+    expect(helperStatus(helper({ state: "not_configured" }))).toBe("blocked");
+    expect(helperStatus(helper({ state: "logging_in" }))).toBe("running");
   });
 });

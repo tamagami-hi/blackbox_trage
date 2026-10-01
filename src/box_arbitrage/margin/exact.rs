@@ -17,7 +17,8 @@ use crate::box_arbitrage::margin::poll::{Legs, Track};
 use crate::box_arbitrage::margin::table::BoxKey;
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::common::money::Money;
-use crate::dhan::dhan_oauth::cached_credentials;
+use crate::dhan::accounts::{Lane, next_turn};
+use crate::dhan::dhan_oauth::{Account, cached_credentials};
 use crate::dhan::feed_packets::Depth;
 use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::dhan::instruments::subscription::Subscription;
@@ -229,12 +230,12 @@ impl ExactStage {
     }
 
     async fn quoted(&self, security_ids: &[i32], spots: &[Subscription]) -> Books {
-        let Some(credentials) = cached_credentials().await else {
+        let Some(turn) = next_turn(Lane::Quote).await else {
             return Books::Unquoted("no Dhan session is cached".to_owned());
         };
         if !self
             .pacer
-            .permit_within(Bucket::Quote, Priority::Critical, QUOTE_PERMIT_WAIT)
+            .permit_within(turn.bucket, Priority::Critical, QUOTE_PERMIT_WAIT)
             .await
         {
             return held_books(format!(
@@ -244,15 +245,19 @@ impl ExactStage {
         }
         let ask = QuoteAsk {
             client: &self.client,
-            client_id: &credentials.client_id,
-            access_token: &credentials.access_token,
+            client_id: &turn.credentials.client_id,
+            access_token: &turn.credentials.access_token,
             timeout: QUOTE_TIMEOUT,
         };
         let asked = std::time::Instant::now();
         let answered = depths(&ask, security_ids, spots).await;
         (self.timed)(crate::market::clock::elapsed_us(asked), !spots.is_empty());
-        if matches!(answered, Err(Unread::Throttled(_))) {
-            self.pacer.note_throttled(Bucket::Quote).await;
+        match &answered {
+            Err(Unread::Throttled(_)) => self.pacer.note_throttled(turn.bucket).await,
+            Err(Unread::Refused(detail)) if turn.account == Account::Helper => {
+                crate::dhan::dhan_oauth::helper::refused(detail);
+            }
+            _ => {}
         }
         books_of(answered)
     }
