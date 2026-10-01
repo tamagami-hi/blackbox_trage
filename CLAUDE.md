@@ -61,7 +61,14 @@ add the row for the task:
 | a server's findings | `docs/reports/<date>/` |
 | the earlier TypeScript system's formulas | `docs/reference/arbitrage-engine/` (skip `ARBITRAGE_ALGO.md` unless asked) |
 
-## Where the project stands (2026-09-30)
+## Where the project stands (2026-10-01)
+
+- **Changed on 2026-10-01 (handoff §6ce to §6ci), superseding the 20-level lines below:** the
+  20-level depth feed, stage 2 and the promotion quote are **retired** (FEED-19); the watcher finds
+  boxes on the 5-level feed and **Dhan's quote decides every entry and every exit**, a manual exit
+  included; a **helper Dhan account** shares the quote and Margin Sense calls, never trading
+  (ACC-1); the **budget is a day's budget** and the account margin works in paper (MRG-11);
+  **special holidays and trading days** are set on Master Control (CLK-9).
 
 - **Roles:** the operator and the planning agent write the context; a build agent builds from
   it; both review each build before the next step. The planning agent writes no code (SAF-7).
@@ -180,22 +187,23 @@ add the row for the task:
   the market state, the watcher, the pre-trade stage, the executioner, the order stream and the
   pacer; **background** runs HTTP and SSE, the schedule, the collector, Telegram, Margin Sense's
   rotation and fund reads, at nice +10.
-- **Websockets:** Dhan allows five, and a sixth drops the first, the main feed. `dhan/sockets.rs`
-  counts one main feed, three 20-level depth sockets and one order-update socket; each slot holds a
-  standing and, apart from it, the 40 s window a connection lost without a clean close keeps, so a
-  slot reopened inside its window counts twice. Any 805 gives up a depth socket for the session.
-  The order-update socket and the depth pool run at the engine's level, above the feed's
-  connection, each following the session on one watch channel the cycle publishes.
-- **Feed → Selector → Margin Sense → Watcher (stage 1, then stage 2) → pre-trade stage →
-  Executioner.**
+- **Websockets:** the main feed and, while live, the order-update socket; `dhan/sockets.rs` counts
+  each with the 40 s window a connection lost without a clean close keeps, so Dhan's five are never
+  reached. The order-update socket runs at the engine's level, above the feed's connection.
+- **REST accounts** (`dhan/accounts.rs`): quote and Margin Sense calls alternate between the trading
+  and the helper account, each on its own pacer bucket; everything about orders stays on the
+  trading account.
+- **Feed → Selector → Margin Sense → Watcher → pre-trade stage (Dhan's quote and exact margin) →
+  Executioner.** The watcher, the selector and Margin Sense all read the feed's snapshot.
   - `dhan/dhan_ws.rs` feeds `market_data/`, which publishes a snapshot. The main feed carries
     option legs only: ATM ±5, or ±4 on a day ±5 does not fit one connection (FEED-17). The universe
     also retains every leg of a box still holding exposure, outside the entry ladders.
   - **Spots come by REST** into `market_data/spots.rs` (FEED-16): the morning poll, then riding the
     pre-trade stage's quote call at most once a selector interval, else the selector's own
     `/marketfeed/ltp` call at the pacer's lowest priority.
-  - `dhan/depth_ws.rs` streams 20-level books for open boxes' legs and boxes near the gate, kept
-    apart from the 5-level book; `watcher/deep_stage.rs` walks a stage-1 pass again on them.
+  - Open boxes ride Dhan's quote poll; every mark and merit or manual exit is decided on it
+    (`watcher/monitor.rs`), and only a drain, the close-by or the expiry guard falls back to the
+    5-level book when the quote cannot be read.
   - The selector runs on its own timer (`selector.refresh_ms`), centres on the REST spots and
     publishes strike windows; a window is used only against the feed generation it was built from.
   - Margin Sense filters each window by width, in strike steps, before anything is priced.
@@ -286,12 +294,11 @@ The full list is `docs/plans/decisions.md` §22.
   sent together (a paper pass whose buys fill at once), and step 8 removes them (ENT-10).
 - Margin releases only on an executioner-confirmed close (history §5a has the one exception).
 - The profile requires `retry_percent > confirmation_poll_percent > rewind_percent`.
-- The 5-level feed, the 20-level socket and Dhan's quote are independent sources in a moving market:
-  never check one for equality with another, only measure how far apart they are (PRE-9). Dhan's
-  quote is the authority before every order until the operator's switch says otherwise (PRE-6).
-- Order limits come from Dhan's REST quote, not the websocket, except for an entry the 20-level book
-  decided while the operator has turned `execution.quote_before_orders` off (PRE-6). LIMIT is the padded walk's
-  deepest level; AVERAGE is the fill.
+- The 5-level feed and Dhan's quote are independent sources in a moving market: never check one
+  for equality with the other, only measure how far apart they are (PRE-9). Dhan's quote is the
+  authority before every order (FEED-19).
+- Order limits come from Dhan's REST quote, never the websocket. LIMIT is the padded walk's deepest
+  level; AVERAGE is the fill.
 
 ## Diagnostics
 
