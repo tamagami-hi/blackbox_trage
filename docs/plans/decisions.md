@@ -52,6 +52,7 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | CLK-6 | **Nothing enters a same-day expiry:** `selector.min_days_to_expiry`, in trading days, 1 to 30. | `26e590c` | in force |
 | CLK-7 | **A box may pass overnight, never past its expiry.** At 15:30 the profile's carry-overnight setting decides; a box expiring that day is always closed. | `d264650` | in force |
 | CLK-8 | **A minimum hold** (`exits.minimum_hold_ms`) before a box may close on its merits; a forced exit skips it. | `899c0ea` | in force |
+| CLK-9 | **The market calendar is set from the console.** **Special holidays** (a weekday; the holidays file still counts) close the market for the engine. **Special trading days** open a day, a weekend included, from its own open to its own close (09:00 at the earliest, 23:40 at the latest, 15 minutes at least); a day is a holiday or a session, never both. On a special day the day's close moves with the session: entries close, the profile's entry stop and close-by, the expiry guard, the feed window and the reset keep the same distance from that day's close as from 15:30 (the session clock reads that day's minutes shifted to the regular day); the auto start follows the session's open; the login window and the universe build stay in the morning. Saved in `data/market/calendar.json`; a change wakes the schedule at once. | the operator 2026-10-01 | in force (handoff §6ci) |
 
 ## 3. Universe and selector
 

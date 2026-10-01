@@ -13,7 +13,6 @@ use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::common::money::Price;
 use crate::control::profiles::ExecutionSettings;
 use crate::dhan::orders::reply::Status;
-use crate::market::clock;
 
 impl Executioner {
     pub(super) fn collect_endings(&mut self) {
@@ -138,7 +137,7 @@ impl Executioner {
     }
 
     fn winding_down(&self, execution: &ExecutionSettings) -> bool {
-        let minute = clock::second_of_ist_day((self.now_seconds)()) / 60;
+        let minute = crate::market::session::session_minute((self.now_seconds)());
         !self.state().admits_entries() || minute >= execution.close_by_ist_minute
     }
 

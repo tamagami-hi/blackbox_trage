@@ -355,3 +355,36 @@ fn housekeeping_waits_until_the_feed_has_closed() {
     assert!(after_hours(at("2026-10-01", 15, 45, 0)));
     assert!(after_hours(at("2026-10-01", 23, 59, 59)));
 }
+
+#[test]
+fn a_special_session_shifts_the_day_close_so_the_profiles_minutes_keep_their_meaning() {
+    use crate::market::calendar::{Session, Special};
+    let special = Special::default()
+        .add_session(
+            "2026-10-03",
+            Session {
+                opens_minute: 18 * 60 + 15,
+                closes_minute: 19 * 60 + 15,
+            },
+        )
+        .unwrap();
+    let calendar = std::sync::Arc::new(Holidays::none().with_special(&special));
+    crate::market::calendar::install(std::sync::Arc::clone(&calendar));
+    let saturday = clock::day_began_ms("2026-10-03").unwrap() / 1_000;
+    let at = |hours: i64, minutes: i64| saturday + hours * 3_600 + minutes * 60;
+
+    assert_eq!(state_at(at(18, 0), &calendar), MarketState::PreOpen);
+    assert_eq!(state_at(at(18, 30), &calendar), MarketState::Open);
+    assert_eq!(state_at(at(19, 20), &calendar), MarketState::PostClose);
+    assert_eq!(
+        session_minute(at(18, 55)),
+        15 * 60 + 10,
+        "twenty minutes before this session's close reads as the regular 15:10"
+    );
+    assert!(entries_open(at(18, 30)));
+    assert!(
+        !entries_open(at(19, 6)),
+        "entries close ten minutes before the close"
+    );
+    crate::market::calendar::install(std::sync::Arc::new(Holidays::none()));
+}

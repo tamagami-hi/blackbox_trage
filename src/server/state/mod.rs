@@ -9,6 +9,7 @@ pub(crate) mod helper;
 pub(crate) mod hub;
 pub(crate) mod later;
 pub(crate) mod lifecycle;
+pub(crate) mod market_calendar;
 pub(crate) mod missed;
 pub(crate) mod opportunities;
 pub(crate) mod profile_views;
@@ -62,7 +63,9 @@ pub(crate) struct EngineState {
     control_signal: Arc<Notify>,
     profile_signal: Arc<Notify>,
     execution_signal: Arc<Notify>,
-    holidays: Arc<Holidays>,
+    file_holidays: Arc<Holidays>,
+    special: Arc<std::sync::Mutex<crate::market::calendar::Special>>,
+    calendar_signal: Arc<Notify>,
     journal: Arc<Journal>,
     database: Arc<Database>,
     execution_commands: Arc<std::sync::Mutex<Option<CommandLine>>>,
@@ -88,10 +91,14 @@ pub(super) use crate::common::money::format_units as rupee_string;
 
 impl EngineState {
     pub(crate) fn new() -> Self {
-        let holidays = calendar::load(&calendar::path());
+        let (file_holidays, special) = market_calendar::loaded();
+        let holidays = calendar::current();
         println!(
-            "Market calendar: {} holiday(s) configured, weekends always closed",
-            holidays.len()
+            "Market calendar: {} holiday(s) in the file, {} special holiday(s) and {} special \
+             session(s) from the console, weekends closed unless a special session opens them",
+            file_holidays.len(),
+            special.holidays.len(),
+            special.sessions.len()
         );
         let settings = control::load(&control::path());
         crate::telegram::set_outbound_enabled(settings.telegram_updates);
@@ -116,6 +123,7 @@ impl EngineState {
         let mut initial = Snapshot::new(now_millis());
         initial.profiles_view = ProfilesView::of(&profiles);
         initial.profiles = profiles;
+        initial.calendar = market_calendar::CalendarView::of(&special, file_holidays.len());
         initial.settings = settings;
         let (sender, _) = watch::channel(initial);
         let (authority, _) = watch::channel(Authority::of(&settings, market, clock::now_seconds()));
@@ -128,7 +136,9 @@ impl EngineState {
             control_signal: Arc::new(Notify::new()),
             profile_signal: Arc::new(Notify::new()),
             execution_signal: Arc::new(Notify::new()),
-            holidays: Arc::new(holidays),
+            file_holidays: Arc::clone(&file_holidays),
+            special: Arc::new(std::sync::Mutex::new(special.clone())),
+            calendar_signal: Arc::new(Notify::new()),
             journal: Arc::new(Journal::detached()),
             database: Arc::new(Database::from_env()),
             execution_commands: Arc::new(std::sync::Mutex::new(None)),
@@ -186,11 +196,11 @@ impl EngineState {
     }
 
     pub(crate) fn market_state(&self) -> MarketState {
-        session::state_at(clock::now_seconds(), &self.holidays)
+        session::state_at(clock::now_seconds(), &calendar::current())
     }
 
-    pub(crate) fn holidays(&self) -> &Holidays {
-        &self.holidays
+    pub(crate) fn holidays(&self) -> Arc<Holidays> {
+        calendar::current()
     }
 
     pub(crate) fn halted(&self, detail: impl Into<String>) {

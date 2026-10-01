@@ -55,20 +55,72 @@ impl MarketState {
     }
 }
 
-pub(crate) fn state_at(unix_seconds: i64, holidays: &Holidays) -> MarketState {
-    let day = clock::ist_day_number(unix_seconds);
-    if clock::is_weekend(day) {
-        return MarketState::ClosedWeekend;
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Day {
+    pub(crate) opens: i64,
+    pub(crate) closes: i64,
+}
+
+impl Day {
+    pub(crate) fn of(day_number: i64, holidays: &Holidays) -> Self {
+        holidays.session_on(day_number).map_or(
+            Self {
+                opens: MARKET_OPENS_AT,
+                closes: MARKET_CLOSES_AT,
+            },
+            |session| Self {
+                opens: session.opens_minute * 60,
+                closes: session.closes_minute * 60,
+            },
+        )
     }
-    if holidays.contains(day) {
-        return MarketState::ClosedHoliday;
+
+    fn at(unix_seconds: i64) -> Self {
+        Self::of(clock::ist_day_number(unix_seconds), &calendar::current())
+    }
+
+    const fn shift(self) -> i64 {
+        self.closes - MARKET_CLOSES_AT
+    }
+
+    const fn feed_opens(self) -> i64 {
+        self.opens - (MARKET_OPENS_AT - FEED_OPENS_AT)
+    }
+
+    const fn entries_close(self) -> i64 {
+        ENTRIES_CLOSE_AT + self.shift()
+    }
+
+    const fn feed_closes(self) -> i64 {
+        FEED_CLOSES_AT + self.shift()
+    }
+
+    const fn resets(self) -> i64 {
+        RESETS_AT + self.shift()
+    }
+}
+
+pub(crate) fn session_minute(unix_seconds: i64) -> i64 {
+    (clock::second_of_ist_day(unix_seconds) - Day::at(unix_seconds).shift()).div_euclid(60)
+}
+
+pub(crate) fn state_at(unix_seconds: i64, holidays: &Holidays) -> MarketState {
+    let day_number = clock::ist_day_number(unix_seconds);
+    let day = Day::of(day_number, holidays);
+    if holidays.session_on(day_number).is_none() {
+        if clock::is_weekend(day_number) {
+            return MarketState::ClosedWeekend;
+        }
+        if holidays.contains(day_number) {
+            return MarketState::ClosedHoliday;
+        }
     }
     let second = clock::second_of_ist_day(unix_seconds);
-    if second < MARKET_OPENS_AT {
+    if second < day.opens {
         MarketState::PreOpen
-    } else if second < MARKET_CLOSES_AT {
+    } else if second < day.closes {
         MarketState::Open
-    } else if second < RESETS_AT {
+    } else if second < day.resets() {
         MarketState::PostClose
     } else {
         MarketState::Reset
@@ -113,33 +165,36 @@ pub(crate) fn seconds_until_universe_phase(unix_seconds: i64) -> i64 {
 }
 
 pub(crate) fn seconds_until_feed_phase(unix_seconds: i64) -> i64 {
-    seconds_until_today(unix_seconds, FEED_OPENS_AT)
+    seconds_until_today(unix_seconds, Day::at(unix_seconds).feed_opens())
 }
 
 pub(crate) fn feed_window_open(unix_seconds: i64) -> bool {
-    clock::second_of_ist_day(unix_seconds) < FEED_CLOSES_AT
+    clock::second_of_ist_day(unix_seconds) < Day::at(unix_seconds).feed_closes()
 }
 
 pub(crate) fn after_hours(unix_seconds: i64) -> bool {
-    clock::second_of_ist_day(unix_seconds) >= RESETS_AT
+    clock::second_of_ist_day(unix_seconds) >= Day::at(unix_seconds).resets()
 }
 
 pub(crate) fn market_closed(unix_seconds: i64) -> bool {
-    clock::second_of_ist_day(unix_seconds) >= MARKET_CLOSES_AT
+    clock::second_of_ist_day(unix_seconds) >= Day::at(unix_seconds).closes
 }
 
 pub(crate) fn seconds_until_feed_close(unix_seconds: i64) -> i64 {
     let second = clock::second_of_ist_day(unix_seconds);
-    if second < FEED_CLOSES_AT {
-        FEED_CLOSES_AT - second
+    let today = Day::at(unix_seconds).feed_closes();
+    if second < today {
+        today - second
     } else {
-        clock::SECONDS_PER_DAY - second + FEED_CLOSES_AT
+        let tomorrow = Day::at(unix_seconds + clock::SECONDS_PER_DAY).feed_closes();
+        clock::SECONDS_PER_DAY - second + tomorrow
     }
 }
 
 pub(crate) fn feed_close_left_today(unix_seconds: i64) -> Option<i64> {
     let second = clock::second_of_ist_day(unix_seconds);
-    (second < FEED_CLOSES_AT).then(|| FEED_CLOSES_AT - second)
+    let closes = Day::at(unix_seconds).feed_closes();
+    (second < closes).then(|| closes - second)
 }
 
 pub(crate) fn universe_overrun_seconds(unix_seconds: i64) -> i64 {
@@ -172,55 +227,63 @@ pub(crate) fn seconds_left_in_login_window(unix_seconds: i64) -> i64 {
 }
 
 pub(crate) fn reset_due(unix_seconds: i64) -> bool {
-    clock::second_of_ist_day(unix_seconds) >= RESETS_AT
+    clock::second_of_ist_day(unix_seconds) >= Day::at(unix_seconds).resets()
 }
 
 pub(crate) fn seconds_until_reset(unix_seconds: i64) -> i64 {
     let second = clock::second_of_ist_day(unix_seconds);
-    if second < RESETS_AT {
-        RESETS_AT - second
+    let today = Day::at(unix_seconds).resets();
+    if second < today {
+        today - second
     } else {
-        clock::SECONDS_PER_DAY - second + RESETS_AT
+        let tomorrow = Day::at(unix_seconds + clock::SECONDS_PER_DAY).resets();
+        clock::SECONDS_PER_DAY - second + tomorrow
     }
 }
 
 pub(crate) fn seconds_until_market_open(unix_seconds: i64) -> Option<i64> {
     let second = clock::second_of_ist_day(unix_seconds);
-    (second < MARKET_OPENS_AT).then(|| MARKET_OPENS_AT - second)
+    let opens = Day::at(unix_seconds).opens;
+    (second < opens).then(|| opens - second)
 }
 
 pub(crate) fn entries_open(unix_seconds: i64) -> bool {
-    (MARKET_OPENS_AT..ENTRIES_CLOSE_AT).contains(&clock::second_of_ist_day(unix_seconds))
+    let day = Day::at(unix_seconds);
+    (day.opens..day.entries_close()).contains(&clock::second_of_ist_day(unix_seconds))
 }
 
 pub(crate) fn seconds_until_entries_close(unix_seconds: i64) -> Option<i64> {
     let second = clock::second_of_ist_day(unix_seconds);
-    (second < ENTRIES_CLOSE_AT).then(|| ENTRIES_CLOSE_AT - second)
+    let closes = Day::at(unix_seconds).entries_close();
+    (second < closes).then(|| closes - second)
 }
 
 pub(crate) fn seconds_until_market_close(unix_seconds: i64) -> Option<i64> {
     let second = clock::second_of_ist_day(unix_seconds);
-    (second < MARKET_CLOSES_AT).then(|| MARKET_CLOSES_AT - second)
+    let closes = Day::at(unix_seconds).closes;
+    (second < closes).then(|| closes - second)
 }
 
 pub(crate) fn seconds_until_next_market_open(unix_seconds: i64, holidays: &Holidays) -> i64 {
     let day = clock::ist_day_number(unix_seconds);
     let second = clock::second_of_ist_day(unix_seconds);
-    if calendar::is_trading_day(day, holidays) && second < MARKET_OPENS_AT {
-        return MARKET_OPENS_AT - second;
+    let opens = Day::of(day, holidays).opens;
+    if calendar::is_trading_day(day, holidays) && second < opens {
+        return opens - second;
     }
     let next = calendar::next_trading_day(day, holidays);
-    (next - day) * clock::SECONDS_PER_DAY - second + MARKET_OPENS_AT
+    (next - day) * clock::SECONDS_PER_DAY - second + Day::of(next, holidays).opens
 }
 
 pub(crate) fn next_trading_day_iso(unix_seconds: i64, holidays: &Holidays) -> String {
     let day = clock::ist_day_number(unix_seconds);
     let second = clock::second_of_ist_day(unix_seconds);
-    let target = if calendar::is_trading_day(day, holidays) && second < MARKET_CLOSES_AT {
-        day
-    } else {
-        calendar::next_trading_day(day, holidays)
-    };
+    let target =
+        if calendar::is_trading_day(day, holidays) && second < Day::of(day, holidays).closes {
+            day
+        } else {
+            calendar::next_trading_day(day, holidays)
+        };
     format!(
         "{} ({})",
         clock::iso_date(target),

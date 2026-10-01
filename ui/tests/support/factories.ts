@@ -582,6 +582,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     profiles_view: profilesView(),
     login: login(),
     helper: helper(),
+    calendar: { holidays: [], sessions: [], file_holidays: 0 },
     market: market(),
     metrics: metrics(),
     switches: switches(),

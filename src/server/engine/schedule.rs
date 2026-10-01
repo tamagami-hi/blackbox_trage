@@ -77,17 +77,20 @@ async fn held_by_choice(engine: &EngineState) -> Option<String> {
 pub(crate) async fn run(engine: EngineState) {
     loop {
         engine.settle_carried_run().await;
-        let (edge, wait) = next_edge(clock::now_seconds(), engine.holidays());
+        let (edge, wait) = next_edge(clock::now_seconds(), &engine.holidays());
         let wait = wait.max(1);
         println!(
             "the engine switch moves {} in {}",
             edge.label(),
             clock::describe(wait)
         );
-        tokio::time::sleep(crate::market::clock::wait_of(wait)).await;
+        tokio::select! {
+            () = tokio::time::sleep(crate::market::clock::wait_of(wait)) => {}
+            () = engine.wait_for_calendar_change() => continue,
+        }
         engine.settle_carried_run().await;
 
-        let (pending, _) = next_edge(clock::now_seconds(), engine.holidays());
+        let (pending, _) = next_edge(clock::now_seconds(), &engine.holidays());
         if pending == edge {
             continue;
         }

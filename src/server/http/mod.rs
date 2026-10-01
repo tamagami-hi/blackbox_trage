@@ -1,3 +1,4 @@
+mod calendar;
 mod callback_page;
 mod execution;
 mod login;
@@ -84,6 +85,12 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
             get(api_profile_latest).post(api_profile_save),
         )
         .route("/api/profiles/{name}/apply", post(api_profile_apply))
+        .route("/api/calendar/holidays", post(calendar::api_holiday_add))
+        .route("/api/calendar/sessions", post(calendar::api_session_add))
+        .route(
+            "/api/calendar/{day}",
+            axum::routing::delete(calendar::api_calendar_remove),
+        )
         .route("/api/activity", get(api_activity))
         .route("/api/trades", get(api_trades))
         .route("/api/execution/{intent}/unwind", post(api_execution_unwind))

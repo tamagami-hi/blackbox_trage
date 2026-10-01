@@ -51,6 +51,18 @@ export interface LoginRequested {
   detail: string;
 }
 
+export interface SessionRow {
+  day: string;
+  opens_minute: number;
+  closes_minute: number;
+}
+
+export interface CalendarView {
+  holidays: string[];
+  sessions: SessionRow[];
+  file_holidays: number;
+}
+
 export type HelperState =
   | "not_configured"
   | "waiting"
@@ -261,6 +273,7 @@ export interface Snapshot {
   profiles_view: ProfilesView;
   login: LoginView;
   helper: HelperView;
+  calendar: CalendarView;
   market: MarketView | null;
   metrics: MetricsView | null;
   switches: SwitchView[];

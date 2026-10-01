@@ -44,7 +44,7 @@ impl SessionClock {
     pub(crate) fn at(unix_seconds: i64) -> Self {
         Self {
             day: crate::market::clock::ist_day_number(unix_seconds),
-            minute: crate::market::clock::second_of_ist_day(unix_seconds) / 60,
+            minute: crate::market::session::session_minute(unix_seconds),
         }
     }
 

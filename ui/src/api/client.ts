@@ -38,6 +38,20 @@ export const api = {
     request<LoginRequested>("/api/dhan/login", { method: "POST" }),
   requestAutomatedLogin: () =>
     request<LoginRequested>("/api/dhan/login/automated", { method: "POST" }),
+  addHoliday: (day: string) =>
+    request<{ saved: boolean }>("/api/calendar/holidays", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ day }),
+    }),
+  addSession: (day: string, opensMinute: number, closesMinute: number) =>
+    request<{ saved: boolean }>("/api/calendar/sessions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ day, opens_minute: opensMinute, closes_minute: closesMinute }),
+    }),
+  removeCalendarDay: (day: string) =>
+    request<{ saved: boolean }>(`/api/calendar/${encodeURIComponent(day)}`, { method: "DELETE" }),
   requestHelperLogin: () =>
     request<LoginRequested>("/api/dhan/helper/login", { method: "POST" }),
   requestCachedLogin: () =>

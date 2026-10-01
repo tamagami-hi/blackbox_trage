@@ -46,7 +46,7 @@ impl EngineState {
         snapshot.feed.market_data.spot_quotes = StalenessView::of_spots(&self.spots.latest());
         snapshot.derive(
             now_ms,
-            &self.holidays,
+            &crate::market::calendar::current(),
             self.wire.latency.view(),
             self.wire.orders.at(now_ms.div_euclid(1_000)),
         );

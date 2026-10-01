@@ -288,7 +288,7 @@ pub(crate) async fn load_universe(
         .map_or(DECIDED_MIN_DAYS_TO_EXPIRY, |profile| {
             profile.selector.min_days_to_expiry
         });
-    match build_catalog(&master, as_of, trading_days, engine.holidays())
+    match build_catalog(&master, as_of, trading_days, &engine.holidays())
         .map(|catalog| catalog.retaining(&master, held))
     {
         Ok(catalog) => {

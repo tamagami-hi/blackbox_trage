@@ -52,6 +52,7 @@ pub(crate) struct Snapshot {
     pub(crate) profiles_view: ProfilesView,
     pub(crate) login: LoginView,
     pub(crate) helper: super::helper::HelperView,
+    pub(crate) calendar: super::market_calendar::CalendarView,
     pub(crate) market: Option<MarketView>,
     pub(crate) metrics: Option<MetricsView>,
     pub(crate) switches: Vec<SwitchView>,
@@ -117,6 +118,7 @@ impl Snapshot {
                 ..LoginView::default()
             },
             helper: super::helper::HelperView::default(),
+            calendar: super::market_calendar::CalendarView::default(),
             events: VecDeque::new(),
             events_recorded: 0,
         }

@@ -838,6 +838,31 @@ Executioner. Asked whether the flow shows the real data path.
 - Checked: 1,202 Rust tests, clippy clean, 274 console tests, e2e 33 of 33, both diagrams drawn in
   the sandbox. Not checked: a real helper login and quote, which need the helper's keys.
 
+## 6ci. Special holidays and special trading days from Master Control (CLK-9), 2026-10-01
+
+**The operator:** the Limits row is wider than it needs; half of it for Limits, and the other half
+for a panel adding special holidays (a date and Add) and one adding special market-open days with
+their own open and close times.
+
+- `market::calendar`: `Holidays` holds the file's holidays and the console's `Special` holidays and
+  sessions; `install`/`current` publish it to every clock reader; `is_trading_day` opens a session
+  day, a weekend included. `Special::add_holiday` refuses a weekend and a session day;
+  `add_session` refuses a holiday day, an open before 09:00, a close after 23:40 and less than 15
+  minutes. Saved to `data/market/calendar.json` (written beside and renamed into place).
+- `market::session::Day`: each clock function reads that day's open and close. The feed opens a
+  minute before the open; entries close, the feed window and the reset keep their distance from
+  the close; `session_minute` (the watcher's `SessionClock` and the executioner's close-by check)
+  reads the minute shifted by that day's close against 15:30, so the profile's 15:10 and 15:20 stop
+  entries 20 and close boxes 10 minutes before any session's close.
+- `EngineState::change_calendar` validates, saves, installs, republishes the authority and wakes
+  the schedule. Routes: `POST /api/calendar/holidays`, `POST /api/calendar/sessions`,
+  `DELETE /api/calendar/{day}`; a past day is refused.
+- Console: Limits is half the row (span 6), Special holidays and Special trading days a quarter
+  each, with native date and time pickers, a list with remove, and the engine's refusal in words.
+- Checked: guards for a Saturday session and a weekday holiday, the refusals, the shifted close
+  (18:55 on an 18:15-19:15 session reads 15:10), the panels' add, remove and refusal; the routes in
+  the sandbox; the row at 1600 and 375 px. 1,205 Rust tests, 277 console tests, e2e 33 of 33.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
