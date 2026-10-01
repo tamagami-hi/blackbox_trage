@@ -29,7 +29,7 @@ pub(crate) fn second_of_ist_day(unix_seconds: i64) -> i64 {
     (unix_seconds + IST_OFFSET_SECONDS).rem_euclid(SECONDS_PER_DAY)
 }
 
-pub(crate) fn ist_day_number(unix_seconds: i64) -> i64 {
+pub(crate) const fn ist_day_number(unix_seconds: i64) -> i64 {
     (unix_seconds + IST_OFFSET_SECONDS).div_euclid(SECONDS_PER_DAY)
 }
 
@@ -52,6 +52,10 @@ pub(crate) fn iso_date(day_number: i64) -> String {
 
 pub(crate) fn day_began_ms(day: &str) -> Result<i64> {
     Ok((day_number_of(day)? * SECONDS_PER_DAY - IST_OFFSET_SECONDS) * 1_000)
+}
+
+pub(crate) const fn ist_day_began_ms(unix_ms: i64) -> i64 {
+    (ist_day_number(unix_ms.div_euclid(1_000)) * SECONDS_PER_DAY - IST_OFFSET_SECONDS) * 1_000
 }
 
 pub(crate) fn wait_of(seconds: i64) -> std::time::Duration {

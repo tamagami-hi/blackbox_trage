@@ -758,6 +758,24 @@ the backend runs. Started by a build agent that hit its limit; finished, tested 
   r11 profile and the switch off, the flow drawn at full resolution, with every route and as
   published. 1,323 Rust tests, 313 console tests, e2e 33 of 33.
 
+## 6cf. A day's budget, and the account margin in paper (MRG-11), 2026-10-01
+
+**The operator:** realised profit and loss should move only that day's budget; the next day starts
+from the set budget unless Trade Controls changes it. The account margin could not be chosen; with
+it, the day's results simply add on, with no cap, and the next day the account decides again.
+
+- **Found on `algo_engine`:** r11's `budget_since_ms` was 2026-09-28 09:07, so every paper result
+  since then was counted (`realised_before_today` read the earlier journals).
+- The watcher now counts `realised_log` from the later of the budget's baseline and IST midnight
+  (`clock::ist_day_began_ms`); the earlier-day read (`launch::realised_before_today`,
+  `totals::realised_before`, `realised_since`, `Ledgers`) is removed with its notice topic.
+- **Account margin** (`budget::account_figure`): live takes Dhan's `/fundlimit` plus what the engine
+  held at reconciliation, as before; paper takes the broker's available figure plus today's paper
+  net. In paper an entered budget is still never capped by the broker. The console offers the
+  account margin in both modes and greys the two realised switches while it decides.
+- Tests: today only and since the baseline; a baseline from an earlier day starts fresh; the account
+  margin in paper with today's result; both guards watched failing with their change undone.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

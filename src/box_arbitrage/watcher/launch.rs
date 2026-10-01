@@ -11,12 +11,10 @@ use super::dispatch::Dispatch;
 use super::scheduler::Watcher;
 use super::watchlist::{Watched, Watchlist, watched_boxes};
 use crate::box_arbitrage::execution::orders::Exposure;
-use crate::box_arbitrage::margin::budget::Ledgers;
 use crate::box_arbitrage::margin::funds::{self, FundReader, FundState};
 use crate::box_arbitrage::margin::rotation::{self, Observers, Rotation};
 use crate::box_arbitrage::strategy::selection::{self, Selection};
 use crate::box_arbitrage::strategy::selector::{ScanBand, Selector};
-use crate::collector::totals;
 use crate::control::profiles::MarginSettings;
 use crate::dhan::depth_slots::Capacity;
 use crate::dhan::instruments::segments::ExchangeSegment;
@@ -25,7 +23,6 @@ use crate::dhan::spot_calls::{self, SpotCall};
 use crate::market_data::snapshot::EvaluationSnapshot;
 use crate::server::engine::ExecutionChannels;
 use crate::server::state::{EngineState, EventKind, now_millis};
-use crate::telegram::{Notice, Topic};
 
 pub(crate) struct Launch<'parts> {
     pub(crate) state: &'parts EngineState,
@@ -38,51 +35,6 @@ pub(crate) struct Launch<'parts> {
     pub(crate) depth_sockets: &'parts watch::Receiver<Capacity>,
     pub(crate) background: &'parts Handle,
     pub(crate) since: Instant,
-}
-
-async fn realised_before_today(
-    state: &EngineState,
-    background: &Handle,
-    since_ms: i64,
-) -> Option<Ledgers> {
-    let today = match crate::market::ist_today() {
-        Ok(today) => today,
-        Err(error) => {
-            report(state, format!("today's date is unreadable: {error:#}"));
-            return None;
-        }
-    };
-    let read = background
-        .spawn_blocking(move || totals::realised_before_today(&today, since_ms))
-        .await
-        .map_err(|error| format!("the read did not finish: {error}"))
-        .and_then(|read| read);
-    match read {
-        Ok(ledger) => Some(ledger),
-        Err(detail) => {
-            report(state, detail);
-            None
-        }
-    }
-}
-
-fn report(state: &EngineState, detail: String) {
-    Notice::problem(
-        Topic::Margin,
-        "profit and loss realised before today could not be read",
-    )
-    .error(detail.clone())
-    .next(
-        "a budget that follows realised profit or loss is unknown, so it admits no entry until \
-         the journals read; an entered budget with both switches off is unaffected",
-    )
-    .send();
-    let detail = format!(
-        "profit and loss realised before today could not be read, so a budget that follows \
-         it is unknown and admits no entry: {detail}"
-    );
-    eprintln!("{detail}");
-    state.note(EventKind::Problem, detail);
 }
 
 pub(crate) struct Running {
@@ -241,10 +193,7 @@ pub(crate) async fn launch(parts: &Launch<'_>) -> Option<Running> {
         parts.channels.quoted.clone(),
         Arc::clone(&parts.channels.riding),
     )
-    .accumulating(
-        since_ms,
-        realised_before_today(state, parts.background, since_ms).await,
-    )
+    .accumulating(since_ms)
     .for_revision(revision);
     println!(
         "Box evaluation is on: r{} band {}, selector every {refresh_ms} ms, {} arm authorising",

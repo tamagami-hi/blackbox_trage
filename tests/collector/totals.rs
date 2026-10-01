@@ -106,50 +106,6 @@ fn no_journal_at_all_realises_zero_rather_than_nothing_known() {
 }
 
 #[test]
-fn realised_since_a_baseline_counts_only_what_became_final_after_it() {
-    let settled = settled_box();
-    let settled_at = settled.last().expect("the settlement is last").at_ms;
-    let day = of_day(&framed(&settled));
-    let net = Money::from_units(exit_credit_units() - filled_debit_units() - CHARGES);
-
-    let counted = realised_since([&day], settled_at).expect("it reads");
-    assert_eq!(counted.paper.realised_gains, net);
-    assert_eq!(
-        counted.live,
-        Ledger::default(),
-        "a paper box's result never reaches the live ledger"
-    );
-    let after = realised_since([&day], settled_at + 1).expect("it reads");
-    assert_eq!(
-        after.paper.realised_gains,
-        Money::ZERO,
-        "a budget entered after the settlement does not count it"
-    );
-}
-
-#[test]
-fn an_unreadable_day_makes_the_count_unknown_rather_than_zero() {
-    let gapped = [
-        record(
-            1,
-            Event::EntryIntent(Box::new(crate::box_arbitrage::execution::support::entry(
-                45_000,
-            ))),
-        ),
-        record(
-            3,
-            Event::EntryIntent(Box::new(crate::box_arbitrage::execution::support::entry(
-                45_000,
-            ))),
-        ),
-    ];
-    let damaged = of_day(&framed(&gapped));
-    let good = of_day(&framed(&settled_box()));
-
-    assert!(realised_since([&good, &damaged], i64::MIN).is_err());
-}
-
-#[test]
 fn each_day_keeps_its_own_ledger_newest_first() {
     let first = of_day(&framed(&open_box()));
     let second = of_day(&framed(&settled_box()));

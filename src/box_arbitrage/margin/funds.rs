@@ -27,11 +27,15 @@ impl FundState {
         }
     }
 
+    pub(crate) fn broker_available(&self) -> Option<Money> {
+        Some(self.funds?.available)
+    }
+
     pub(crate) const fn source(mode: Mode) -> &'static str {
         match mode {
             Mode::Paper => {
-                "paper: the entered budget decides; the broker's funds are read and shown, never \
-                 used"
+                "paper: the entered budget decides, or with the account margin chosen the broker's \
+                 /fundlimit figure plus today's paper result"
             }
             Mode::Live => "live: rebased on the broker's /fundlimit after every terminal box",
         }

@@ -1,7 +1,6 @@
 import { memo } from "react";
 import { Choice, MoneyField, NumberField, Toggle } from "../../components/Field";
 import { Group } from "../../components/Panel";
-import { useEngine } from "../../stores/engine";
 import type { Band, MarginSource } from "../../types/api";
 import { ControlPanel } from "./ControlPanel";
 
@@ -85,7 +84,6 @@ export const UniverseControls = memo(function UniverseControls() {
 });
 
 function MarginFields() {
-  const mode = useEngine((store) => store.snapshot?.runtime.mode ?? "idle");
   return (
     <ControlPanel title="Margin and budget">
       {({ margin, setMargin }) => (
@@ -98,33 +96,28 @@ function MarginFields() {
           />
           <Choice<MarginSource>
             label="authoritative source"
-            hint="Which figure gates admission. The account margin is Dhan's /fundlimit figure plus what this engine holds, rebased after every terminal box. It decides only in live trading; in paper the broker's funds are read and shown, never used."
+            hint="Which figure gates admission. The entered budget moves with today's realised profit and loss as the two switches below allow, and every trading day starts again from the entered figure. The account margin is Dhan's /fundlimit figure, read at launch and after every terminal box, with no cap: in live it already carries the day's results; in paper today's paper result is added to it. The next day the broker's figure decides again."
             value={margin.authoritative_source}
             options={[
               { value: "entered_budget", label: "entered budget" },
-              {
-                value: "account_margin",
-                label: "account margin",
-                unavailable:
-                  mode === "live"
-                    ? undefined
-                    : "in paper the broker's funds never decide, so this would report no authoritative budget and admit nothing",
-              },
+              { value: "account_margin", label: "account margin" },
             ]}
             onChange={(authoritative_source) => setMargin({ authoritative_source })}
           />
           <Toggle
             label="increase with realised profit"
-            hint="Raise the effective budget by every gain realised since the entered budget was last changed, across trading days. The executioner's closed boxes feed it; paper and live alike."
+            hint="Raise the entered budget by every gain realised today, since the entered budget was last changed if that was today. The next trading day starts again from the entered budget. Paper and live alike; the account margin ignores it."
             value={margin.increase_with_realised_profit}
+            disabled={margin.authoritative_source === "account_margin"}
             onChange={(increase_with_realised_profit) =>
               setMargin({ increase_with_realised_profit })
             }
           />
           <Toggle
             label="decrease with realised loss"
-            hint="Lower the effective budget by every loss realised since the entered budget was last changed, across trading days. Independent of the increase above. If an earlier day's journal cannot be read, a budget that follows it is unknown and no entry is admitted."
+            hint="Lower the entered budget by every loss realised today, since the entered budget was last changed if that was today. Independent of the increase above. The next trading day starts again from the entered budget; the account margin ignores it."
             value={margin.decrease_with_realised_loss}
+            disabled={margin.authoritative_source === "account_margin"}
             onChange={(decrease_with_realised_loss) =>
               setMargin({ decrease_with_realised_loss })
             }

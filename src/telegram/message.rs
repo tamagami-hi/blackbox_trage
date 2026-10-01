@@ -16,7 +16,6 @@ pub(crate) enum Topic {
     Feed,
     Execution,
     Trade,
-    Margin,
     Collector,
     Session,
 }
@@ -31,7 +30,6 @@ impl Topic {
             Self::Feed => "feed",
             Self::Execution => "execution",
             Self::Trade => "trade",
-            Self::Margin => "margin",
             Self::Collector => "collector",
             Self::Session => "session",
         }
@@ -46,7 +44,6 @@ impl Topic {
             Self::Feed => "📡",
             Self::Execution => "⚙️",
             Self::Trade => "💹",
-            Self::Margin => "🏦",
             Self::Collector => "🗄",
             Self::Session => "🕒",
         }

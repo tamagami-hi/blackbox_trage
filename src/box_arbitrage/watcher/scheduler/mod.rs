@@ -18,7 +18,7 @@ use crate::box_arbitrage::execution::line::{CommandLine, InFlight};
 use crate::box_arbitrage::execution::orders::{Exposure, ResidualBox};
 use crate::box_arbitrage::execution::records::Mode;
 use crate::box_arbitrage::margin::admission::MarginRead;
-use crate::box_arbitrage::margin::budget::{Budget, Ledger, Ledgers, effective};
+use crate::box_arbitrage::margin::budget::{Budget, Ledger, account_figure, effective};
 use crate::box_arbitrage::margin::funds::FundState;
 use crate::box_arbitrage::margin::poll::{Legs, QuotedLegs};
 use crate::box_arbitrage::margin::table::MarginTable;
@@ -28,7 +28,7 @@ use crate::box_arbitrage::watcher::summaries::Arm;
 use crate::common::money::Money;
 use crate::control::profiles::MarginSettings;
 use crate::control::{Authority, RunState};
-use crate::market::clock::elapsed_us;
+use crate::market::clock::{elapsed_us, ist_day_began_ms};
 use crate::market_data::snapshot::EvaluationSnapshot;
 
 pub(crate) const STALE_REFRESHES: i64 = 3;
@@ -59,7 +59,6 @@ pub(crate) struct Watcher {
     committed_margin: Option<Money>,
     margin_settings: MarginSettings,
     budget_since_ms: i64,
-    realised_before_today: Option<Ledgers>,
     budget: Budget,
     depth_sockets: watch::Receiver<Capacity>,
     stats: WatcherStats,
@@ -95,7 +94,6 @@ impl Watcher {
             budget: effective(&margin_settings, Ledger::default(), None),
             margin_settings,
             budget_since_ms: i64::MIN,
-            realised_before_today: Some(Ledgers::default()),
             config,
             scratch: Scratch::default(),
             positions: Vec::new(),
@@ -128,13 +126,8 @@ impl Watcher {
         self
     }
 
-    pub(crate) const fn accumulating(
-        mut self,
-        since_ms: i64,
-        before_today: Option<Ledgers>,
-    ) -> Self {
+    pub(crate) const fn accumulating(mut self, since_ms: i64) -> Self {
         self.budget_since_ms = since_ms;
-        self.realised_before_today = before_today;
         self.stats.budget_since_ms = Some(since_ms);
         self
     }
@@ -222,16 +215,19 @@ impl Watcher {
 
         let exposure = self.exposure.borrow().clone();
         let committed = Arc::clone(&exposure.reservations);
-        let counted = Ledger::of_since(&exposure.realised_log, self.budget_since_ms)
-            .zip(
-                self.realised_before_today
-                    .map(|ledgers| ledgers.of(exposure.mode)),
-            )
-            .and_then(|(today, before)| today.plus(before));
+        let counted = Ledger::of_since(
+            &exposure.realised_log,
+            self.budget_since_ms.max(ist_day_began_ms(now_ms)),
+        );
         let uses_ledger = self.margin_settings.increase_with_realised_profit
             || self.margin_settings.decrease_with_realised_loss;
         self.stats.budget_realised = counted;
-        let account = self.funds.borrow().account_available(exposure.mode);
+        let account = account_figure(
+            self.margin_settings.authoritative_source,
+            exposure.mode,
+            &self.funds.borrow(),
+            counted,
+        );
         self.budget = match counted {
             Some(counted) => effective(&self.margin_settings, counted, account),
             None if uses_ledger => {

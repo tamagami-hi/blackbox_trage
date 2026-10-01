@@ -1,4 +1,5 @@
 use crate::box_arbitrage::execution::records::Mode;
+use crate::box_arbitrage::margin::funds::FundState;
 use crate::common::money::Money;
 use crate::control::profiles::{MarginSettings, MarginSource};
 
@@ -39,21 +40,6 @@ impl Ledger {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) struct Ledgers {
-    pub(crate) paper: Ledger,
-    pub(crate) live: Ledger,
-}
-
-impl Ledgers {
-    pub(crate) const fn of(self, mode: Mode) -> Ledger {
-        match mode {
-            Mode::Paper => self.paper,
-            Mode::Live => self.live,
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Budget {
     pub(crate) base: Money,
@@ -82,6 +68,24 @@ impl Budget {
             ledger_known: false,
             ..self
         }
+    }
+}
+
+pub(crate) fn account_figure(
+    source: MarginSource,
+    mode: Mode,
+    funds: &FundState,
+    today: Option<Ledger>,
+) -> Option<Money> {
+    match (source, mode) {
+        (MarginSource::AccountMargin, Mode::Paper) => {
+            let today = today?;
+            funds
+                .broker_available()?
+                .add(today.realised_gains)?
+                .sub(today.realised_losses)
+        }
+        _ => funds.account_available(mode),
     }
 }
 

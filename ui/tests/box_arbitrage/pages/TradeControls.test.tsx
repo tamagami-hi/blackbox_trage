@@ -416,10 +416,15 @@ describe("the trade controls page", () => {
     );
   });
 
-  it("offers the account-margin source only in live, where the broker's funds decide", async () => {
+  it("offers the account margin in paper too, and then the realised switches step aside", async () => {
     await openPage();
+    const account = screen.getByLabelText("authoritative source account margin");
+    expect(account).toBeEnabled();
 
-    expect(screen.getByLabelText("authoritative source account margin")).toBeDisabled();
+    await userEvent.click(account);
+
+    expect(screen.getByLabelText(/^increase with realised profit (on|off)$/)).toBeDisabled();
+    expect(screen.getByLabelText(/^decrease with realised loss (on|off)$/)).toBeDisabled();
   });
 
   it("closes every box or carries overnight at close-by, one at a time", async () => {

@@ -8,7 +8,7 @@ use crate::box_arbitrage::execution::book::Book;
 use crate::box_arbitrage::execution::boxes::BoxState;
 use crate::box_arbitrage::execution::journal;
 use crate::box_arbitrage::execution::records::Mode;
-use crate::box_arbitrage::margin::budget::{Ledger, Ledgers};
+use crate::box_arbitrage::margin::budget::Ledger;
 use crate::common::money::{Money, format_rupees};
 
 #[derive(Clone, Debug, Default)]
@@ -249,53 +249,6 @@ pub(crate) fn all_time(days: &[String]) -> AllTime {
         ascending
             .iter()
             .filter_map(|(day, path)| memo.get(path).map(|(_, totals)| (*day, totals))),
-    )
-}
-
-pub(crate) fn realised_since<'day>(
-    days: impl IntoIterator<Item = &'day Result<DayTotals, String>>,
-    since_ms: i64,
-) -> Result<Ledgers, String> {
-    days.into_iter()
-        .try_fold(Ledgers::default(), |ledgers, totals| {
-            let totals = totals.as_ref().map_err(Clone::clone)?;
-            let paper = Ledger::of_since(&totals.paper_log, since_ms)
-                .and_then(|day| ledgers.paper.plus(day));
-            let live =
-                Ledger::of_since(&totals.live_log, since_ms).and_then(|day| ledgers.live.plus(day));
-            paper
-                .zip(live)
-                .map(|(paper, live)| Ledgers { paper, live })
-                .ok_or_else(|| "the realised ledger overflowed".to_owned())
-        })
-}
-
-pub(crate) fn realised_before_today(today: &str, since_ms: i64) -> Result<Ledgers, String> {
-    let path = journal::journal_path(today);
-    let root = path
-        .parent()
-        .ok_or_else(|| "the journal path has no directory".to_owned())?;
-    let days = crate::storage::retention::stamped_days(root, "execution-", ".jsonl");
-    realised_before(&days, today, since_ms)
-}
-
-pub(crate) fn realised_before(
-    days: &[String],
-    today: &str,
-    since_ms: i64,
-) -> Result<Ledgers, String> {
-    let earlier: Vec<String> = days
-        .iter()
-        .filter(|day| day.as_str() < today)
-        .cloned()
-        .collect();
-    let mut memo = MEMO.lock().unwrap_or_else(PoisonError::into_inner);
-    let ascending = refreshed(&mut memo, &earlier);
-    realised_since(
-        ascending
-            .iter()
-            .filter_map(|(_, path)| memo.get(path).map(|(_, totals)| totals)),
-        since_ms,
     )
 }
 

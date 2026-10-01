@@ -189,8 +189,8 @@ fn realised_profit_and_loss_move_the_budget_only_as_the_profile_allows() {
         let (_published, exposure) = watch::channel(Arc::new(
             crate::box_arbitrage::execution::orders::Exposure {
                 realised_log: vec![
-                    (1, Money::from_rupees(50_000)),
-                    (2, Money::from_rupees(-20_000)),
+                    (trading_midday() * 1_000 - 2, Money::from_rupees(50_000)),
+                    (trading_midday() * 1_000 - 1, Money::from_rupees(-20_000)),
                 ],
                 ..crate::box_arbitrage::execution::orders::Exposure::default()
             },
@@ -208,7 +208,8 @@ fn realised_profit_and_loss_move_the_budget_only_as_the_profile_allows() {
             running(),
             exposure,
             crate::box_arbitrage::execution::line::detached(),
-        );
+        )
+        .on_wall(trading_midday);
         let _ = watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
         assert_eq!(
             watcher.budget().effective,
@@ -284,130 +285,159 @@ async fn the_loop_times_an_entry_from_its_tick_to_the_moment_it_is_queued() {
     loop_task.await.expect("the loop ends when the feed does");
 }
 
-#[test]
-fn the_budget_counts_earlier_days_and_only_what_was_realised_since_the_baseline() {
-    use crate::box_arbitrage::margin::budget::Ledger;
-    use crate::control::profiles::{MarginSettings, MarginSource};
-
-    let base = snapshot_with(5, 500, &box_ladder);
+fn budget_watcher(
+    mode: crate::box_arbitrage::execution::records::Mode,
+    realised_log: Vec<(i64, Money)>,
+    margin: crate::control::profiles::MarginSettings,
+) -> Watcher {
     let (_published, exposure) = watch::channel(Arc::new(
         crate::box_arbitrage::execution::orders::Exposure {
-            realised_log: vec![
-                (100, Money::from_rupees(10_000)),
-                (300, Money::from_rupees(-4_000)),
-            ],
+            mode,
+            realised_log,
             ..crate::box_arbitrage::execution::orders::Exposure::default()
         },
     ));
-    let mut watcher = Watcher::new(
+    Watcher::new(
         config(ScanBand::Two, true, -1_000_000),
-        MarginSettings {
-            entered_budget_paise: 10_000_000,
-            authoritative_source: MarginSource::EnteredBudget,
-            increase_with_realised_profit: true,
-            decrease_with_realised_loss: true,
-            refresh_seconds: 0,
-            pad_percent: Some(100),
-        },
+        margin,
         running(),
         exposure,
         crate::box_arbitrage::execution::line::detached(),
     )
-    .accumulating(
-        200,
-        Some(crate::box_arbitrage::margin::budget::Ledgers {
-            paper: Ledger {
-                realised_gains: Money::from_rupees(7_000),
-                realised_losses: Money::ZERO,
-            },
-            live: Ledger::default(),
-        }),
-    );
+    .on_wall(trading_midday)
+}
+
+fn following(
+    source: crate::control::profiles::MarginSource,
+    entered_rupees: i64,
+) -> crate::control::profiles::MarginSettings {
+    crate::control::profiles::MarginSettings {
+        entered_budget_paise: entered_rupees * 100,
+        authoritative_source: source,
+        increase_with_realised_profit: true,
+        decrease_with_realised_loss: true,
+        refresh_seconds: 0,
+        pad_percent: Some(100),
+    }
+}
+
+fn broker_holds(
+    rupees: i64,
+) -> watch::Receiver<Arc<crate::box_arbitrage::margin::funds::FundState>> {
+    let (sender, funds) =
+        watch::channel(Arc::new(crate::box_arbitrage::margin::funds::FundState {
+            funds: Some(crate::dhan::funds::Funds {
+                available: Money::from_rupees(rupees),
+                utilised: None,
+                sod_limit: None,
+                collateral: None,
+                receivable: None,
+                blocked_payout: None,
+                withdrawable: None,
+            }),
+            held_at_reconciliation: Some(Money::ZERO),
+            ..crate::box_arbitrage::margin::funds::FundState::default()
+        }));
+    drop(sender);
+    funds
+}
+
+#[test]
+fn the_budget_counts_only_today_and_only_since_the_baseline() {
+    use crate::box_arbitrage::execution::records::Mode;
+    use crate::control::profiles::MarginSource;
+
+    let base = snapshot_with(5, 500, &box_ladder);
+    let today_began = crate::market::clock::ist_day_began_ms(trading_midday() * 1_000);
+    let mut watcher = budget_watcher(
+        Mode::Paper,
+        vec![
+            (today_began - 1, Money::from_rupees(7_000)),
+            (today_began + 100, Money::from_rupees(10_000)),
+            (today_began + 300, Money::from_rupees(-4_000)),
+        ],
+        following(MarginSource::EnteredBudget, 100_000),
+    )
+    .accumulating(today_began + 200);
 
     let _ = watcher.evaluate_latest(&base, None, Instant::now(), RunState::Running);
     assert_eq!(
         watcher.budget().effective,
-        Money::from_rupees(103_000),
-        "7,000 from earlier days, less today's 4,000 loss; today's 10,000 came before the baseline"
+        Money::from_rupees(96_000),
+        "yesterday's 7,000 never carries, and today's 10,000 came before the baseline"
+    );
+
+    let mut fresh = budget_watcher(
+        Mode::Paper,
+        vec![(today_began - 1, Money::from_rupees(7_000))],
+        following(MarginSource::EnteredBudget, 100_000),
+    )
+    .accumulating(today_began - 86_400_000);
+    let _ = fresh.evaluate_latest(&base, None, Instant::now(), RunState::Running);
+    assert_eq!(
+        fresh.budget().effective,
+        Money::from_rupees(100_000),
+        "a baseline set on an earlier day still starts today from the entered budget"
     );
 }
 
 #[test]
 fn a_live_budget_never_grows_on_paper_profit() {
-    use crate::box_arbitrage::margin::budget::{Ledger, Ledgers};
-    use crate::control::profiles::{MarginSettings, MarginSource};
+    use crate::box_arbitrage::execution::records::Mode;
+    use crate::control::profiles::MarginSource;
 
     let base = snapshot_with(5, 500, &box_ladder);
-    let (_published, exposure) = watch::channel(Arc::new(
-        crate::box_arbitrage::execution::orders::Exposure {
-            mode: crate::box_arbitrage::execution::records::Mode::Live,
-            realised_log: vec![(300, Money::from_rupees(2_000))],
-            ..crate::box_arbitrage::execution::orders::Exposure::default()
-        },
-    ));
-    let mut watcher = Watcher::new(
-        config(ScanBand::Two, true, -1_000_000),
-        MarginSettings {
-            entered_budget_paise: 25_000_000,
-            authoritative_source: MarginSource::EnteredBudget,
-            increase_with_realised_profit: true,
-            decrease_with_realised_loss: true,
-            refresh_seconds: 0,
-            pad_percent: Some(100),
-        },
-        running(),
-        exposure,
-        crate::box_arbitrage::execution::line::detached(),
-    )
-    .accumulating(
-        200,
-        Some(Ledgers {
-            paper: Ledger {
-                realised_gains: Money::from_rupees(153_713),
-                realised_losses: Money::ZERO,
-            },
-            live: Ledger::default(),
-        }),
+    let mut watcher = budget_watcher(
+        Mode::Live,
+        vec![(trading_midday() * 1_000 - 1, Money::from_rupees(2_000))],
+        following(MarginSource::EnteredBudget, 250_000),
     );
 
     let _ = watcher.evaluate_latest(&base, None, Instant::now(), RunState::Running);
     assert_eq!(
         watcher.budget().effective,
         Money::from_rupees(252_000),
-        "the entered 2,50,000 plus the 2,000 live boxes realised; paper's 1,53,713 counts only on paper"
+        "the entered 2,50,000 plus the 2,000 the live book realised today"
     );
 }
 
 #[test]
-fn an_unreadable_history_stops_entries_only_when_the_budget_follows_it() {
-    use crate::control::profiles::MarginSettings;
+fn the_account_margin_decides_in_paper_with_today_s_result_added() {
+    use crate::box_arbitrage::execution::records::Mode;
+    use crate::control::profiles::MarginSource;
 
     let base = snapshot_with(5, 500, &box_ladder);
-    let selector = planned(&base, ScanBand::Two);
-    for (follows, proposes) in [(true, false), (false, true)] {
-        let mut watcher = Watcher::new(
-            config(ScanBand::Two, true, -1_000_000),
-            MarginSettings {
-                increase_with_realised_profit: follows,
-                ..generous_margin_settings()
-            },
-            running(),
-            nothing_exposed(),
-            crate::box_arbitrage::execution::line::detached(),
-        )
-        .accumulating(0, None);
-        funded(&mut watcher, &base, &selector);
+    let today_began = crate::market::clock::ist_day_began_ms(trading_midday() * 1_000);
+    let log = vec![
+        (today_began - 1, Money::from_rupees(9_000)),
+        (today_began + 1, Money::from_rupees(5_000)),
+        (today_began + 2, Money::from_rupees(-2_000)),
+    ];
+    let mut watcher = budget_watcher(
+        Mode::Paper,
+        log.clone(),
+        following(MarginSource::AccountMargin, 100_000),
+    )
+    .with_funds(broker_holds(300_000));
+    let _ = watcher.evaluate_latest(&base, None, Instant::now(), RunState::Running);
+    assert_eq!(
+        watcher.budget().authoritative(),
+        Some(Money::from_rupees(303_000)),
+        "the broker's 3,00,000 plus today's paper 3,000; yesterday's never carries"
+    );
 
-        let outcome =
-            watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running);
-        assert_eq!(
-            !outcome.proposals.is_empty(),
-            proposes,
-            "follows realised profit: {follows}"
-        );
-        assert_eq!(outcome.admission.entries_stopped, follows);
-        assert_eq!(watcher.budget().authoritative().is_some(), !follows);
-    }
+    let mut entered = budget_watcher(
+        Mode::Paper,
+        log,
+        following(MarginSource::EnteredBudget, 100_000),
+    )
+    .with_funds(broker_holds(50_000));
+    let _ = entered.evaluate_latest(&base, None, Instant::now(), RunState::Running);
+    assert_eq!(
+        entered.budget().authoritative(),
+        Some(Money::from_rupees(103_000)),
+        "in paper the broker's funds never cap the entered budget"
+    );
 }
 
 #[test]

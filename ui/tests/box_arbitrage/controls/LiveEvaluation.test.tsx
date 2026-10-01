@@ -106,7 +106,7 @@ describe("live evaluation beside the controls", () => {
 
     withWatcher({ budget_realised_gains: null, budget_realised_losses: null });
     render(<LiveEvaluation />);
-    expect(screen.getByText("unknown: earlier days unreadable")).toBeInTheDocument();
+    expect(screen.getByText("unknown: today's ledger overflowed")).toBeInTheDocument();
   });
 
   it("marks which arm is authorising without hiding the other", () => {

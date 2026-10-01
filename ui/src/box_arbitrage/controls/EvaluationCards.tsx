@@ -143,7 +143,7 @@ export function Admission({ watcher }: { watcher: WatcherView }) {
 
 export function realisedCounted(watcher: WatcherView): string {
   if (watcher.budget_realised_gains === null || watcher.budget_realised_losses === null) {
-    return "unknown: earlier days unreadable";
+    return "unknown: today's ledger overflowed";
   }
   return `+${watcher.budget_realised_gains} / -${watcher.budget_realised_losses}`;
 }
