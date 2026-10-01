@@ -44,10 +44,23 @@ pub(crate) struct LimitRow {
 }
 
 #[derive(Clone, Debug, Serialize)]
-pub(crate) struct ThrottleRow {
+pub(crate) struct CategoryRow {
     pub(crate) category: &'static str,
-    pub(crate) today: u64,
+    pub(crate) per_second: u64,
+    pub(crate) granted_today: u64,
+    pub(crate) busiest_second: u64,
+    pub(crate) throttled_today: u64,
+    pub(crate) last_throttled_at_ms: Option<i64>,
     pub(crate) pauses: bool,
+}
+
+const fn per_second(bucket: Bucket) -> u64 {
+    match bucket {
+        Bucket::Order => ORDERS_PER_SECOND,
+        Bucket::Data => DATA_PER_SECOND,
+        Bucket::Quote => QUOTES_PER_SECOND,
+        Bucket::NonTrading => NON_TRADING_PER_SECOND,
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -57,7 +70,7 @@ pub(crate) struct LimitsView {
     pub(crate) order_polls: Metric<u64>,
     pub(crate) total_polls: Metric<u64>,
     pub(crate) orders_busiest_second: u64,
-    pub(crate) throttled: Vec<ThrottleRow>,
+    pub(crate) categories: Vec<CategoryRow>,
     pub(crate) throttle_pause: String,
     pub(crate) telegram_failure: Option<String>,
 }
@@ -99,21 +112,41 @@ impl LimitsView {
     }
 
     pub(crate) fn with_api(mut self, usage: ApiUsage) -> Self {
+        let data = usage.of(Bucket::Data);
+        let quote = usage.of(Bucket::Quote);
+        let non_trading = usage.of(Bucket::NonTrading);
         for row in &mut self.rows {
             match row.key {
-                "data_per_second" => row.used = Metric::measured(usage.data_this_second),
-                "data_per_day" => row.used = Metric::measured(usage.data_today),
+                "data_per_second" => row.used = Metric::measured(data.granted_this_second),
+                "data_per_day" => row.used = Metric::measured(data.granted_today),
+                "quotes_per_second" => row.used = Metric::measured(quote.granted_this_second),
+                "non_trading_per_second" => {
+                    row.used = Metric::measured(non_trading.granted_this_second);
+                }
                 _ => {}
             }
         }
         self.order_polls = Metric::measured(usage.order_polls_today);
-        self.throttled = Bucket::ALL
+        self.total_polls = Metric::measured(
+            usage
+                .categories
+                .iter()
+                .map(|category| category.granted_today)
+                .sum(),
+        );
+        self.categories = Bucket::ALL
             .iter()
-            .enumerate()
-            .map(|(at, bucket)| ThrottleRow {
-                category: bucket.label(),
-                today: usage.throttled_today[at],
-                pauses: bucket.pauses_on_throttle(),
+            .map(|bucket| {
+                let category = usage.of(*bucket);
+                CategoryRow {
+                    category: bucket.label(),
+                    per_second: per_second(*bucket),
+                    granted_today: category.granted_today,
+                    busiest_second: category.busiest_second,
+                    throttled_today: category.throttled_today,
+                    last_throttled_at_ms: category.last_throttled_s.map(|second| second * 1_000),
+                    pauses: bucket.pauses_on_throttle(),
+                }
             })
             .collect();
         self
@@ -124,31 +157,8 @@ impl LimitsView {
 pub(crate) struct Limits {
     day: i64,
     consents: u64,
-    rest_calls: u64,
-    quotes_this_second: PerSecond,
-    rest_this_second: PerSecond,
     subscribed: Option<u64>,
     largest_message: Option<u64>,
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-struct PerSecond {
-    second: i64,
-    count: u64,
-}
-
-impl PerSecond {
-    const fn note(&mut self, second: i64) {
-        if self.second != second {
-            self.second = second;
-            self.count = 0;
-        }
-        self.count += 1;
-    }
-
-    const fn at(&self, second: i64) -> u64 {
-        if self.second == second { self.count } else { 0 }
-    }
 }
 
 impl Limits {
@@ -157,26 +167,12 @@ impl Limits {
         if self.day != today {
             self.day = today;
             self.consents = 0;
-            self.rest_calls = 0;
         }
-    }
-
-    pub(crate) fn record_quote_call(&mut self, now_seconds: i64) {
-        self.roll(now_seconds);
-        self.quotes_this_second.note(now_seconds);
     }
 
     pub(crate) fn record_consent(&mut self, now_seconds: i64) {
         self.roll(now_seconds);
         self.consents += 1;
-        self.rest_calls += 1;
-        self.rest_this_second.note(now_seconds);
-    }
-
-    pub(crate) fn record_rest_call(&mut self, now_seconds: i64) {
-        self.roll(now_seconds);
-        self.rest_calls += 1;
-        self.rest_this_second.note(now_seconds);
     }
 
     pub(crate) fn set_universe(&mut self, instruments: u64, largest_message: u64) {
@@ -197,7 +193,6 @@ impl Limits {
         let today = clock::ist_day_number(now_seconds);
         let fresh = self.day == today;
         let consents = if fresh { self.consents } else { 0 };
-        let rest_calls = if fresh { self.rest_calls } else { 0 };
 
         let rows = vec![
             LimitRow {
@@ -248,7 +243,7 @@ impl Limits {
             LimitRow {
                 key: "quotes_per_second",
                 label: "quote API calls",
-                used: Metric::measured(self.quotes_this_second.at(now_seconds)),
+                used: Metric::not_built(),
                 cap: QUOTES_PER_SECOND,
                 window: QUOTES_WINDOW,
                 source: Source::Documented,
@@ -257,7 +252,7 @@ impl Limits {
             LimitRow {
                 key: "non_trading_per_second",
                 label: "non-trading API calls",
-                used: Metric::measured(self.rest_this_second.at(now_seconds)),
+                used: Metric::not_built(),
                 cap: NON_TRADING_PER_SECOND,
                 window: "per second",
                 source: Source::Documented,
@@ -293,9 +288,9 @@ impl Limits {
             trading_day: clock::iso_date(today),
             rows,
             order_polls: Metric::not_built(),
-            total_polls: Metric::measured(rest_calls),
+            total_polls: Metric::not_built(),
             orders_busiest_second: 0,
-            throttled: Vec::new(),
+            categories: Vec::new(),
             throttle_pause: format!(
                 "{}s, {}",
                 THROTTLE_PAUSE_SECONDS,

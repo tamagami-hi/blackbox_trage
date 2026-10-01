@@ -38,3 +38,29 @@ fn a_second_counts_only_itself_and_a_day_counts_only_today() {
         "the day rolls at IST midnight"
     );
 }
+
+#[test]
+fn the_busiest_second_is_the_most_in_any_one_second_today() {
+    let day = 20_720;
+    let mut count = Count::default();
+    let at = ist(day, 11 * 3600);
+    for _ in 0..16 {
+        count.note(at);
+    }
+    for _ in 0..3 {
+        count.note(at + 1);
+    }
+
+    assert_eq!(
+        count.busiest_today(at + 1),
+        16,
+        "a burst of 16 stays the day's busiest"
+    );
+    assert_eq!(count.last_today(at + 1), Some(at + 1));
+    assert_eq!(
+        count.busiest_today(ist(day + 1, 9 * 3600)),
+        0,
+        "yesterday's burst does not stand for today"
+    );
+    assert_eq!(count.last_today(ist(day + 1, 9 * 3600)), None);
+}

@@ -243,11 +243,11 @@ export function metrics(overrides: Partial<MetricsView> = {}): MetricsView {
       order_polls: NOT_BUILT,
       total_polls: { value: 0, capability: "built" },
       orders_busiest_second: 0,
-      throttled: [
-        { category: "order", today: 0, pauses: false },
-        { category: "data", today: 0, pauses: false },
-        { category: "quote", today: 0, pauses: true },
-        { category: "non-trading", today: 0, pauses: true },
+      categories: [
+        { category: "order", per_second: 10, granted_today: 0, busiest_second: 0, throttled_today: 0, last_throttled_at_ms: null, pauses: false },
+        { category: "data", per_second: 5, granted_today: 0, busiest_second: 0, throttled_today: 0, last_throttled_at_ms: null, pauses: false },
+        { category: "quote", per_second: 1, granted_today: 0, busiest_second: 0, throttled_today: 0, last_throttled_at_ms: null, pauses: true },
+        { category: "non-trading", per_second: 20, granted_today: 0, busiest_second: 0, throttled_today: 0, last_throttled_at_ms: null, pauses: true },
       ],
       throttle_pause: "5s, dhan-429-cooldown-undocumented-unverified",
       telegram_failure: null,

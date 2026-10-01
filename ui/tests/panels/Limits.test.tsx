@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { act, render, screen } from "@testing-library/react";
-import { Limits, throttles, usage } from "../../src/panels/Limits";
+import { Limits, throttleCell, usage } from "../../src/panels/Limits";
 import { resetEngine, useEngine } from "../../src/stores/engine";
 import { metrics, snapshot } from "../support/factories";
-import type { LimitRow } from "../../src/types/api";
+import type { CategoryRow, LimitRow } from "../../src/types/api";
 
 function row(overrides: Partial<LimitRow> = {}): LimitRow {
   return {
@@ -108,43 +108,42 @@ describe("the limits panel", () => {
   });
 });
 
-describe("the 429 counts", () => {
-  it("says none until Dhan refuses a call", () => {
-    expect(
-      throttles([
-        { category: "quote", today: 0, pauses: true },
-        { category: "order", today: 0, pauses: false },
-      ]),
-    ).toBe("none");
+describe("Dhan's REST, category by category", () => {
+  const nonTrading: CategoryRow = {
+    category: "non-trading",
+    per_second: 20,
+    granted_today: 9_000,
+    busiest_second: 16,
+    throttled_today: 21,
+    last_throttled_at_ms: 1_790_830_000_000,
+    pauses: true,
+  };
+
+  it("says none until Dhan refuses a call, and which refusals are not paused", () => {
+    expect(throttleCell({ ...nonTrading, throttled_today: 0 })).toBe("none");
+    expect(throttleCell(nonTrading)).toBe("21");
+    expect(throttleCell({ ...nonTrading, category: "order", pauses: false })).toBe(
+      "21, not paused",
+    );
   });
 
-  it("names each category that was refused, and which of them is not paused", () => {
-    expect(
-      throttles([
-        { category: "quote", today: 5, pauses: true },
-        { category: "non-trading", today: 0, pauses: true },
-        { category: "order", today: 2, pauses: false },
-      ]),
-    ).toBe("quote 5 · order 2, not paused");
-  });
-
-  it("shows the counts and the pause on the panel", () => {
+  it("shows each category's calls, busiest second against its cap, 429s and the last one", () => {
     act(() => {
       useEngine.setState({
         snapshot: snapshot({
           metrics: metrics({
-            limits: {
-              ...metrics().limits,
-              throttled: [{ category: "quote", today: 5, pauses: true }],
-              throttle_pause: "5s, dhan-429-cooldown-undocumented-unverified",
-            },
+            limits: { ...metrics().limits, categories: [nonTrading] },
           }),
         }),
       });
     });
     render(<Limits />);
 
-    expect(screen.getByText("quote 5")).toBeInTheDocument();
+    const row = screen.getByText("non-trading").closest("tr");
+    expect(row?.getAttribute("data-full")).toBe("true");
+    expect(row?.textContent).toContain("9,000");
+    expect(row?.textContent).toContain("16 of 20");
+    expect(row?.textContent).toContain("21");
     expect(
       screen.getByText("5s, dhan-429-cooldown-undocumented-unverified"),
       "the cooldown is Dhan's undocumented one, so the label says so",

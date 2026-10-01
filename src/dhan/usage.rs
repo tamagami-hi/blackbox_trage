@@ -9,6 +9,7 @@ pub(crate) struct Count {
     in_second: u64,
     day: i64,
     in_day: u64,
+    busiest: u64,
 }
 
 impl Count {
@@ -17,6 +18,7 @@ impl Count {
         if self.day != day {
             self.day = day;
             self.in_day = 0;
+            self.busiest = 0;
         }
         if self.second != now_seconds {
             self.second = now_seconds;
@@ -24,6 +26,19 @@ impl Count {
         }
         self.in_second += 1;
         self.in_day += 1;
+        self.busiest = self.busiest.max(self.in_second);
+    }
+
+    pub(crate) fn busiest_today(&self, now_seconds: i64) -> u64 {
+        if self.day == clock::ist_day_number(now_seconds) {
+            self.busiest
+        } else {
+            0
+        }
+    }
+
+    pub(crate) fn last_today(&self, now_seconds: i64) -> Option<i64> {
+        (self.today(now_seconds) > 0).then_some(self.second)
     }
 
     pub(crate) fn this_second(&self, now_seconds: i64) -> u64 {
@@ -45,17 +60,34 @@ impl Count {
 
 #[derive(Clone, Copy, Debug, Default)]
 struct Tally {
-    data: Count,
+    grants: [Count; Bucket::ALL.len()],
     order_polls: Count,
     throttled: [Count; Bucket::ALL.len()],
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Category {
+    pub(crate) granted_this_second: u64,
+    pub(crate) granted_today: u64,
+    pub(crate) busiest_second: u64,
+    pub(crate) throttled_today: u64,
+    pub(crate) last_throttled_s: Option<i64>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Usage {
-    pub(crate) data_this_second: u64,
-    pub(crate) data_today: u64,
+    pub(crate) categories: [Category; Bucket::ALL.len()],
     pub(crate) order_polls_today: u64,
-    pub(crate) throttled_today: [u64; Bucket::ALL.len()],
+}
+
+impl Usage {
+    pub(crate) fn of(&self, bucket: Bucket) -> Category {
+        Bucket::ALL
+            .iter()
+            .position(|held| *held == bucket)
+            .map(|at| self.categories[at])
+            .unwrap_or_default()
+    }
 }
 
 static TALLY: LazyLock<Mutex<Tally>> = LazyLock::new(Mutex::default);
@@ -65,8 +97,8 @@ fn tally() -> MutexGuard<'static, Tally> {
 }
 
 pub(crate) fn note_grant(bucket: Bucket) {
-    if bucket == Bucket::Data {
-        tally().data.note(clock::now_seconds());
+    if let Some(at) = Bucket::ALL.iter().position(|held| *held == bucket) {
+        tally().grants[at].note(clock::now_seconds());
     }
 }
 
@@ -84,10 +116,14 @@ pub(crate) fn note_throttled(bucket: Bucket) {
 pub(crate) fn usage(now_seconds: i64) -> Usage {
     let tally = *tally();
     Usage {
-        data_this_second: tally.data.this_second(now_seconds),
-        data_today: tally.data.today(now_seconds),
+        categories: std::array::from_fn(|at| Category {
+            granted_this_second: tally.grants[at].this_second(now_seconds),
+            granted_today: tally.grants[at].today(now_seconds),
+            busiest_second: tally.grants[at].busiest_today(now_seconds),
+            throttled_today: tally.throttled[at].today(now_seconds),
+            last_throttled_s: tally.throttled[at].last_today(now_seconds),
+        }),
         order_polls_today: tally.order_polls.today(now_seconds),
-        throttled_today: std::array::from_fn(|at| tally.throttled[at].today(now_seconds)),
     }
 }
 

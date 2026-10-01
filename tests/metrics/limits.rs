@@ -8,7 +8,7 @@ fn noon_on(date: &str) -> i64 {
 }
 
 #[test]
-fn a_consent_counts_against_both_the_consent_cap_and_the_rest_total() {
+fn a_consent_counts_against_the_consent_cap() {
     let now = noon_on("2026-09-21");
     let mut limits = Limits::default();
     limits.record_consent(now);
@@ -16,22 +16,10 @@ fn a_consent_counts_against_both_the_consent_cap_and_the_rest_total() {
 
     assert_eq!(limits.consents(), 2);
     let view = limits.view(now);
-    assert_eq!(view.total_polls.value, Some(2));
     let consents = view.rows.iter().find(|row| row.key == "consents").unwrap();
     assert_eq!(consents.used.value, Some(2));
     assert_eq!(consents.cap, CONSENTS_PER_DAY);
     assert_eq!(consents.source, Source::Observed);
-}
-
-#[test]
-fn a_rest_call_that_is_not_a_consent_leaves_the_consent_count_alone() {
-    let now = noon_on("2026-09-21");
-    let mut limits = Limits::default();
-    limits.record_rest_call(now);
-    limits.record_consent(now);
-
-    assert_eq!(limits.consents(), 1);
-    assert_eq!(limits.view(now).total_polls.value, Some(2));
 }
 
 #[test]
@@ -50,7 +38,6 @@ fn counters_reset_when_the_ist_day_rolls_over() {
         1,
         "a new IST day must start the consent budget again"
     );
-    assert_eq!(limits.view(tuesday).total_polls.value, Some(1));
 }
 
 #[test]
@@ -61,7 +48,8 @@ fn the_view_reports_zero_for_a_stale_day_rather_than_yesterdays_count() {
     limits.record_consent(monday);
 
     let view = limits.view(tuesday);
-    assert_eq!(view.total_polls.value, Some(0));
+    let consents = view.rows.iter().find(|row| row.key == "consents").unwrap();
+    assert_eq!(consents.used.value, Some(0));
     assert_eq!(view.trading_day, "2026-09-22");
 }
 
@@ -72,11 +60,23 @@ fn exhausted_is_inclusive_so_the_cap_itself_blocks() {
     assert!(exhausted(26, CONSENTS_PER_DAY));
 }
 
+fn granted(bucket: Bucket, category: crate::dhan::usage::Category) -> crate::dhan::usage::Usage {
+    let mut usage = crate::dhan::usage::Usage::default();
+    let at = Bucket::ALL.iter().position(|held| *held == bucket).unwrap();
+    usage.categories[at] = category;
+    usage
+}
+
 #[test]
-fn data_calls_and_order_polls_read_what_the_pacer_granted() {
+fn every_rest_row_reads_what_the_pacer_granted() {
     let now = noon_on("2026-09-21");
     let bare = Limits::default().view(now);
-    for key in ["data_per_second", "data_per_day"] {
+    for key in [
+        "data_per_second",
+        "data_per_day",
+        "quotes_per_second",
+        "non_trading_per_second",
+    ] {
         let row = bare.rows.iter().find(|row| row.key == key).unwrap();
         assert_eq!(
             row.used.value, None,
@@ -84,12 +84,22 @@ fn data_calls_and_order_polls_read_what_the_pacer_granted() {
         );
     }
 
-    let view = bare.with_api(crate::dhan::usage::Usage {
-        throttled_today: [0; 4],
-        data_this_second: 2,
-        data_today: 40,
-        order_polls_today: 7,
-    });
+    let mut usage = granted(
+        Bucket::NonTrading,
+        crate::dhan::usage::Category {
+            granted_this_second: 8,
+            granted_today: 9_000,
+            busiest_second: 16,
+            throttled_today: 21,
+            last_throttled_s: Some(now - 5),
+        },
+    );
+    usage.categories[1].granted_this_second = 2;
+    usage.categories[1].granted_today = 40;
+    usage.categories[2].granted_this_second = 1;
+    usage.categories[2].granted_today = 3_000;
+    usage.order_polls_today = 7;
+    let view = bare.with_api(usage);
     let used = |key: &str| {
         view.rows
             .iter()
@@ -98,44 +108,56 @@ fn data_calls_and_order_polls_read_what_the_pacer_granted() {
     };
     assert_eq!(used("data_per_second"), Some(2));
     assert_eq!(used("data_per_day"), Some(40));
+    assert_eq!(used("quotes_per_second"), Some(1));
+    assert_eq!(
+        used("non_trading_per_second"),
+        Some(8),
+        "Margin Sense's calls count here, not only the login and the morning's"
+    );
     assert_eq!(view.order_polls.value, Some(7));
     assert_eq!(view.order_polls.capability, Capability::Built);
+    assert_eq!(
+        view.total_polls.value,
+        Some(12_040),
+        "every grant today, in every category"
+    );
 }
 
 #[test]
-fn a_quote_poll_counts_against_the_quote_cap_without_inflating_the_rest_total() {
+fn each_category_gives_its_grants_busiest_second_and_429s() {
     let now = noon_on("2026-09-21");
-    let mut limits = Limits::default();
-    limits.record_quote_call(now);
-    limits.record_quote_call(now);
-
-    let view = limits.view(now);
-    let quotes = view
-        .rows
-        .iter()
-        .find(|row| row.key == "quotes_per_second")
-        .unwrap();
-
-    assert_eq!(quotes.used.capability, Capability::Built);
-    assert_eq!(
-        quotes.used.value,
-        Some(2),
-        "the spot poll and the pre-trade stage both spend this cap, so it needs a real reading"
-    );
-    assert_eq!(
-        quotes.window, "per 1.2 s",
-        "the row must say what the pacer enforces, not the documented 1 a second"
-    );
+    let view = Limits::default().view(now).with_api(granted(
+        Bucket::NonTrading,
+        crate::dhan::usage::Category {
+            granted_this_second: 8,
+            granted_today: 9_000,
+            busiest_second: 16,
+            throttled_today: 21,
+            last_throttled_s: Some(now - 5),
+        },
+    ));
+    assert_eq!(view.categories.len(), Bucket::ALL.len());
     let non_trading = view
-        .rows
+        .categories
         .iter()
-        .find(|row| row.key == "non_trading_per_second")
+        .find(|row| row.category == Bucket::NonTrading.label())
+        .unwrap();
+    assert_eq!(non_trading.per_second, NON_TRADING_PER_SECOND);
+    assert_eq!(non_trading.granted_today, 9_000);
+    assert_eq!(non_trading.busiest_second, 16);
+    assert_eq!(non_trading.throttled_today, 21);
+    assert_eq!(non_trading.last_throttled_at_ms, Some((now - 5) * 1_000));
+    assert!(non_trading.pauses);
+    let order = view
+        .categories
+        .iter()
+        .find(|row| row.category == Bucket::Order.label())
         .unwrap();
     assert_eq!(
-        non_trading.used.value,
-        Some(0),
-        "a quote poll is not a non-trading call and must not be double counted"
+        (order.throttled_today, order.last_throttled_at_ms),
+        (0, None)
     );
+    assert!(!order.pauses);
 }
 
 #[test]
@@ -258,7 +280,6 @@ fn a_per_second_row_resets_each_second_and_a_per_day_row_each_day() {
     let mut limits = Limits::default();
     let orders = OrderSecond::default();
     for _ in 0..3 {
-        limits.record_rest_call(now);
         orders.note(now);
     }
     limits.record_consent(now);
@@ -270,27 +291,18 @@ fn a_per_second_row_resets_each_second_and_a_per_day_row_each_day() {
     };
 
     let this_second = limits.view(now).with_orders(3, 3, orders.at(now));
-    assert_eq!(used(&this_second, "non_trading_per_second"), Some(4));
     assert_eq!(used(&this_second, "orders_per_second"), Some(3));
 
     let next_second = limits.view(now + 1).with_orders(3, 3, orders.at(now + 1));
     assert_eq!(
-        used(&next_second, "non_trading_per_second"),
+        used(&next_second, "orders_per_second"),
         Some(0),
         "a per-second cap is judged against this second, not the day so far"
     );
-    assert_eq!(used(&next_second, "orders_per_second"), Some(0));
     assert_eq!(
         used(&next_second, "consents"),
         Some(1),
         "a daily cap keeps counting"
-    );
-    assert_eq!(next_second.total_polls.value, Some(4));
-
-    limits.record_rest_call(now + 1);
-    assert_eq!(
-        used(&limits.view(now + 1), "non_trading_per_second"),
-        Some(1)
     );
     assert_eq!(used(&limits.view(now + 86_400), "consents"), Some(0));
 }

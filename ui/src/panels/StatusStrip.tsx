@@ -1,7 +1,6 @@
 import { memo } from "react";
 import { Panel } from "../components/Panel";
 import { Pill, phaseTone } from "../components/Pill";
-import { clockOf } from "../components/Field";
 import { formatDuration } from "../components/Value";
 import { useEngine } from "../stores/engine";
 import { paiseOf, rupeesFrom } from "../box_arbitrage/panels/BudgetLedger";
@@ -42,7 +41,6 @@ export const StatusStrip = memo(function StatusStrip() {
   }
 
   const market = snapshot.market;
-  const execution = snapshot.profiles_view.active_profile?.execution;
   const switches = new Map(snapshot.switches.map((entry) => [entry.key, entry.value]));
   const live = switches.get("live_trading") === true;
   const killed = switches.get("kill_switch") === true;
@@ -52,10 +50,6 @@ export const StatusStrip = memo(function StatusStrip() {
   const unrealised = snapshot.watcher.marks.unrealised;
   const paper = pnlNow(snapshot.execution.paper.realised_net, unrealised.paper);
   const real = pnlNow(snapshot.execution.live.realised_net, unrealised.live);
-  const stops =
-    execution === undefined
-      ? "no profile applied"
-      : `entries stop ${clockOf(execution.entries_stop_ist_minute ?? execution.close_by_ist_minute)} · close-by ${clockOf(execution.close_by_ist_minute)}`;
 
   return (
     <Panel
@@ -71,7 +65,6 @@ export const StatusStrip = memo(function StatusStrip() {
         <span className="status-item">
           NSE {market?.market_session ?? "—"} · {market?.state_label ?? "—"}
         </span>
-        <span className="status-item">{stops}</span>
         <span className="status-item">
           live trading <Pill tone={live ? "live" : "off"}>{live ? "on" : "off"}</Pill>
         </span>
@@ -94,8 +87,8 @@ export const StatusStrip = memo(function StatusStrip() {
           <span className={pnlClass(real)}>{real}</span>
         </span>
         <span className="status-item">
-          margin {snapshot.watcher.effective_budget || "—"} · held{" "}
-          {snapshot.watcher.committed_margin ?? "nothing"}
+          budget {snapshot.watcher.base_budget || "—"} → {snapshot.watcher.effective_budget || "—"}{" "}
+          · held {snapshot.watcher.committed_margin ?? "nothing"}
         </span>
         <span className="status-item" data-alerting={alerts > 0}>
           alerts {alerts}

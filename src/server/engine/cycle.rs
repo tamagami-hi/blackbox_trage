@@ -168,8 +168,6 @@ async fn poll_spots(
     pacer: &Pacer,
 ) -> anyhow::Result<Prices> {
     engine.stage_begin(Stage::SpotPrices);
-    engine.record_rest_call();
-    engine.record_quote_call();
     dhan_rest_polls::last_prices_with_retry(
         &credentials.client_id,
         &credentials.access_token,

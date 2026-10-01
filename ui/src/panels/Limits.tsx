@@ -1,23 +1,33 @@
 import { memo } from "react";
 import { Panel } from "../components/Panel";
-import { Value, formatInteger } from "../components/Value";
+import { Value, formatClock, formatInteger } from "../components/Value";
 import { useEngine } from "../stores/engine";
-import type { LimitRow, ThrottleRow } from "../types/api";
+import type { CategoryRow, LimitRow } from "../types/api";
 import { ScrollTable } from "../components/ScrollTable";
 
 const NEAR = 0.8;
 
-export function throttles(rows: ThrottleRow[]): string {
-  const hit = rows.filter((row) => row.today > 0);
-  if (hit.length === 0) {
+export function throttleCell(row: CategoryRow): string {
+  if (row.throttled_today === 0) {
     return "none";
   }
-  return hit
-    .map(
-      (row) =>
-        `${row.category} ${formatInteger(row.today)}${row.pauses ? "" : ", not paused"}`,
-    )
-    .join(" · ");
+  const paused = row.pauses ? "" : ", not paused";
+  return `${formatInteger(row.throttled_today)}${paused}`;
+}
+
+function Category({ row }: { row: CategoryRow }) {
+  const near = row.busiest_second >= row.per_second * NEAR;
+  return (
+    <tr data-near={near && row.throttled_today === 0} data-full={row.throttled_today > 0}>
+      <td>{row.category}</td>
+      <td className="n">{formatInteger(row.granted_today)}</td>
+      <td className="n">{`${formatInteger(row.busiest_second)} of ${formatInteger(row.per_second)}`}</td>
+      <td className="n">{throttleCell(row)}</td>
+      <td className="n">
+        {row.last_throttled_at_ms === null ? "—" : formatClock(row.last_throttled_at_ms)}
+      </td>
+    </tr>
+  );
 }
 
 export function usage(row: LimitRow): number | null {
@@ -61,7 +71,7 @@ export const Limits = memo(function Limits() {
   const limits = useEngine((store) => store.snapshot?.metrics?.limits ?? null);
 
   return (
-    <Panel title="REST pacing" span={12} tone="telemetry">
+    <Panel title="Limits" span={12} tone="telemetry">
       {limits === null ? (
         <p className="muted">waiting for the engine</p>
       ) : (
@@ -81,19 +91,33 @@ export const Limits = memo(function Limits() {
               ))}
             </tbody>
           </ScrollTable>
+          <ScrollTable className="limits" rows={limits.categories.length}>
+            <thead>
+              <tr>
+                <th>Dhan REST category</th>
+                <th className="n">calls today</th>
+                <th className="n">busiest second</th>
+                <th className="n">429s today</th>
+                <th className="n">last 429</th>
+              </tr>
+            </thead>
+            <tbody>
+              {limits.categories.map((row) => (
+                <Category key={row.category} row={row} />
+              ))}
+            </tbody>
+          </ScrollTable>
           <dl className="facts" style={{ marginTop: "0.625rem" }}>
             <dt>order polls</dt>
             <dd>
               <Value metric={limits.order_polls} format={formatInteger} />
             </dd>
-            <dt>all polls today</dt>
+            <dt>REST calls today</dt>
             <dd>
               <Value metric={limits.total_polls} format={formatInteger} />
             </dd>
             <dt>busiest order second today</dt>
             <dd>{formatInteger(limits.orders_busiest_second)}</dd>
-            <dt>429s today, by category</dt>
-            <dd>{throttles(limits.throttled)}</dd>
             <dt>pause after a 429</dt>
             <dd>{limits.throttle_pause}</dd>
             <dt>trading day</dt>

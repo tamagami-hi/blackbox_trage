@@ -153,14 +153,6 @@ impl EngineState {
         self.update(|snapshot, now| snapshot.limits.record_consent(now / 1_000));
     }
 
-    pub(crate) fn record_rest_call(&self) {
-        self.update(|snapshot, now| snapshot.limits.record_rest_call(now / 1_000));
-    }
-
-    pub(crate) fn record_quote_call(&self) {
-        self.update(|snapshot, now| snapshot.limits.record_quote_call(now / 1_000));
-    }
-
     pub(crate) fn set_option_universe(
         &self,
         legs: usize,

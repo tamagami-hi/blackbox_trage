@@ -673,6 +673,28 @@ Control. REST pacing takes a full row. 302 console tests, e2e 23 of 23.
   groups swapped). A first draft drew the depth pad's figure twice; the page test caught it. 307
   console tests, e2e 24 of 24.
 
+## 6cb. The Limits panel counts every REST category; the strip keeps P&L and growth, 2026-10-01
+
+**At the operator's word from the console** ("do not drop this panel, it is informative, and
+upgrade it"; and the Engine page is the same for every strategy, so it shows the engine, the
+websockets and the money, and strategy settings live on Trade Controls).
+
+- **A wrong figure found:** the Limits panel's quote and non-trading rows counted only the calls
+  that reported themselves (the login, the morning spot poll, the universe load), never the pacer's
+  grants, so during the morning's 21 non-trading 429s it read "0 of 20 per second". `dhan/usage.rs`
+  now counts every category's grants this second and today, the day's busiest second, and when the
+  last 429 came; every REST row reads the pacer, and "REST calls today" is all its grants. The
+  partial counters (`Limits.record_rest_call`, `record_quote_call` and their callers) are gone.
+- **The panel** is "Limits" again (it covers subscriptions and Telegram too), with a second table,
+  one row per Dhan REST category: calls today, the busiest second against the cap, 429s today and
+  the last one's time, red once refused and amber at 80% of the cap.
+- **The status strip** keeps P&L now and shows the budget's growth as the engine states it, base to
+  effective, with what is held; the entry stop and close-by left it for Trade Controls.
+- **Tests rewritten** because they encoded the removed counters (five limits tests); new ones for
+  the per-category rows and the busiest second. Guards watched failing: the busiest second taken
+  as the last second's count, and the non-trading row reading 0. 1,309 Rust tests, 308 console,
+  e2e 24 of 24.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

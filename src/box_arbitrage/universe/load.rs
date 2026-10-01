@@ -230,7 +230,6 @@ pub(crate) async fn load_universe(
     held: &BTreeMap<i32, String>,
 ) -> Result<Catalog> {
     engine.stage_begin(Stage::InstrumentDownload);
-    engine.record_rest_call();
     let instrument_master = match download_instrument_master(as_of, pacer).await {
         Ok(downloaded) => downloaded,
         Err(error) => {

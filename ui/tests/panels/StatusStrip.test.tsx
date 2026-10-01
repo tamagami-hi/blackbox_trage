@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import { StatusStrip, pnlNow } from "../../src/panels/StatusStrip";
 import { resetEngine, useEngine } from "../../src/stores/engine";
-import { feed, snapshot, socketBudget, switches } from "../support/factories";
+import { feed, snapshot, socketBudget, switches, watcherView } from "../support/factories";
 
 describe("the status strip", () => {
   beforeEach(() => {
@@ -67,13 +67,29 @@ describe("the status strip", () => {
     expect(screen.getByLabelText("20-level depth 0: closed, held 12s")).toBeInTheDocument();
   });
 
-  it("gives the margin budget and what is held, both as the engine states them", () => {
+  it("gives the budget's growth and what is held, as the engine states them", () => {
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          watcher: watcherView({
+            base_budget: "200000.00",
+            effective_budget: "299950.01",
+            committed_margin: "45000.00",
+          }),
+        }),
+      });
+    });
+    const { container } = render(<StatusStrip />);
+    expect(container.textContent).toContain("budget 200000.00 → 299950.01 · held 45000.00");
+  });
+
+  it("leaves strategy settings such as the entry stop to Trade Controls", () => {
     act(() => {
       useEngine.setState({ snapshot: snapshot() });
     });
     const { container } = render(<StatusStrip />);
-    const budget = useEngine.getState().snapshot?.watcher.effective_budget ?? "";
-    expect(container.textContent).toContain(`margin ${budget || "—"} · held`);
+    expect(container.textContent).not.toContain("entries stop");
+    expect(container.textContent).not.toContain("close-by");
   });
 
   it("adds the unrealised mark to the day's realised net", () => {

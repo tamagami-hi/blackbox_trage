@@ -58,9 +58,13 @@ export interface LimitRow {
   depletes: boolean;
 }
 
-export interface ThrottleRow {
+export interface CategoryRow {
   category: string;
-  today: number;
+  per_second: number;
+  granted_today: number;
+  busiest_second: number;
+  throttled_today: number;
+  last_throttled_at_ms: number | null;
   pauses: boolean;
 }
 
@@ -70,7 +74,7 @@ export interface LimitsView {
   order_polls: Metric<number>;
   total_polls: Metric<number>;
   orders_busiest_second: number;
-  throttled: ThrottleRow[];
+  categories: CategoryRow[];
   throttle_pause: string;
   telegram_failure: string | null;
 }

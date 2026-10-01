@@ -422,7 +422,6 @@ async fn interactive_login(
                 Ok(token_id) => {
                     engine.stage_done(Stage::AutoLogin, "the sidecar returned a tokenId");
                     browser::record_success();
-                    engine.record_rest_call();
                     match exchange_token(config, &token_id, AUTH_BASE, pacer).await {
                         Ok(session) => {
                             engine.stage_done(Stage::Authenticate, "token exchanged");
@@ -459,7 +458,6 @@ async fn interactive_login(
             bail!("Dhan callback channel closed before login completed");
         };
 
-        engine.record_rest_call();
         match exchange_token(config, &token_id, AUTH_BASE, pacer).await {
             Ok(session) => {
                 engine.stage_done(Stage::Authenticate, "token exchanged");
