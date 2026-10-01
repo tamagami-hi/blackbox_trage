@@ -634,6 +634,14 @@ trading engine with each stage's time) is informative and stays; C1's start-of-d
 §6bx, is removed. `Flowchart.tsx`, `LivePipeline.tsx` and their test are restored from `41d1166^`,
 `armed` moves into `LivePipeline.tsx` with the panel it serves, and the panel sits full width under
 Control. REST pacing takes a full row. 302 console tests, e2e 23 of 23.
+- **Upgraded the same day, at the operator's word** ("if you can upgrade this you should"): under
+  the diagram, one line says where the start-up stands, the first stage not done with its status,
+  the engine's own detail and its attempts, and for the three login stages the login's waiting
+  window, failures and last error (`diagnosis` in `LivePipeline.tsx`); a finished stage's caption
+  gives the time it finished beside its duration, a running one the time it started; the retry loop
+  counts its attempts when authentication fails. Checked in the sandbox: "stopped at auto login:
+  blocked · the 08:00-08:30 IST window has already passed and no login ran today … · waiting for the
+  login window: 21h 12m". 307 console tests.
 
 ## 7. Conventions
 

@@ -3,7 +3,10 @@ import { Panel } from "../components/Panel";
 import { Pill } from "../components/Pill";
 import { Flowchart } from "../box_arbitrage/flowchart/Flowchart";
 import { useEngine } from "../stores/engine";
-import type { StageView } from "../types/api";
+import type { LoginView, StageView } from "../types/api";
+
+const LOGIN_STAGES = new Set(["auto_login", "authenticate", "token_cache"]);
+const HEALTHY = new Set(["done", "running"]);
 
 export function armed(stages: StageView[]): boolean {
   if (stages.length === 0) {
@@ -14,9 +17,48 @@ export function armed(stages: StageView[]): boolean {
     .every((stage) => stage.status === "done");
 }
 
+function loginNote(login: LoginView | null): string[] {
+  if (login === null) {
+    return [];
+  }
+  const notes: string[] = [];
+  if (login.waiting_for_window !== null) {
+    notes.push(`waiting for the login window: ${login.waiting_for_window}`);
+  }
+  if (login.failures > 0) {
+    notes.push(`${login.failures} of ${login.attempts} login attempts failed`);
+  }
+  if (login.last_error !== null) {
+    notes.push(`last login error: ${login.last_error}`);
+  }
+  return notes;
+}
+
+export function diagnosis(stages: StageView[], login: LoginView | null): string {
+  const stuck = stages.find((stage) => stage.status !== "done" && stage.id !== "trading_engine");
+  if (stuck === undefined) {
+    const engine = stages.find((stage) => stage.id === "trading_engine");
+    return `every start-up stage is done; the trading engine is ${engine?.status ?? "not reported"}`;
+  }
+  const parts = [
+    `${HEALTHY.has(stuck.status) ? "now at" : "stopped at"} ${stuck.label}: ${stuck.status}`,
+  ];
+  if (stuck.detail !== "") {
+    parts.push(stuck.detail);
+  }
+  if (stuck.attempts > 1) {
+    parts.push(`${stuck.attempts} attempts`);
+  }
+  if (LOGIN_STAGES.has(stuck.id)) {
+    parts.push(...loginNote(login));
+  }
+  return parts.join(" · ");
+}
+
 export const LivePipeline = memo(function LivePipeline() {
   const stages = useEngine((store) => store.snapshot?.pipeline.stages ?? null);
   const catalog = useEngine((store) => store.snapshot?.catalog ?? null);
+  const login = useEngine((store) => store.snapshot?.login ?? null);
 
   if (stages === null) {
     return (
@@ -39,6 +81,12 @@ export const LivePipeline = memo(function LivePipeline() {
       }
     >
       <Flowchart stages={stages} catalog={catalog} />
+      <p
+        className={armed(stages) ? "pipeline-where" : "pipeline-where pipeline-where--held"}
+        aria-label="where the start-up stands"
+      >
+        {diagnosis(stages, login)}
+      </p>
     </Panel>
   );
 });

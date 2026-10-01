@@ -1,4 +1,4 @@
-import { formatMillis } from "../../components/Value";
+import { formatClock, formatMillis } from "../../components/Value";
 import type { CatalogView, StageView } from "../../types/api";
 
 const W = 1880;
@@ -67,15 +67,24 @@ function shapePath(slot: Slot, shape: NodeShape): string {
   return "";
 }
 
+export function nodeMeta(stage: StageView): string {
+  if (stage.status === "done" && stage.duration_ms !== null) {
+    const at = stage.finished_at_ms === null ? "" : `${formatClock(stage.finished_at_ms)} · `;
+    return `${at}${formatMillis(stage.duration_ms)}`;
+  }
+  if (stage.status === "failed") {
+    return `failed · ${stage.attempts} attempt${stage.attempts === 1 ? "" : "s"}`;
+  }
+  if (stage.status === "running" && stage.started_at_ms !== null) {
+    return `running since ${formatClock(stage.started_at_ms)}`;
+  }
+  return stage.status;
+}
+
 function Node({ slot, stage }: { slot: Slot; stage: StageView | undefined }) {
   const shape = shapeOf(slot.id);
   const status = stage?.status ?? "idle";
-  const meta =
-    stage !== undefined && stage.status === "done" && stage.duration_ms !== null
-      ? formatMillis(stage.duration_ms)
-      : stage !== undefined && stage.status === "failed"
-        ? `${stage.attempts} attempt${stage.attempts === 1 ? "" : "s"}`
-        : status;
+  const meta = stage === undefined ? status : nodeMeta(stage);
 
   const cx = slot.x + slot.w / 2;
   const cy = slot.y + slot.h / 2;
@@ -297,7 +306,9 @@ export const Flowchart = function Flowchart({
         d={`M ${col(0) + 56} ${ROW_A + NODE_H + 7} L ${col(0) + 60} ${ROW_A + NODE_H} L ${col(0) + 64} ${ROW_A + NODE_H + 7} Z`}
       />
       <text className="edge-label retry-label" x={col(0) + 240} y={254}>
-        5 retries on failure
+        {retrying && auth !== undefined
+          ? `5 retries on failure · ${auth.attempts} tried`
+          : "5 retries on failure"}
       </text>
 
       <LoginSteps stage={at("auto_login")} />
