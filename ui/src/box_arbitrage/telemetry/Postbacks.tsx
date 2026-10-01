@@ -1,8 +1,9 @@
+import { useState } from "react";
 import { Panel } from "../../components/Panel";
 import { formatInstant } from "../../components/Value";
 import type { PostbackDay, PostbackRow } from "../../types/api";
 import { newestFirst } from "./newest";
-import { ScrollTable } from "../../components/ScrollTable";
+import { ScrollTable, TELEMETRY_ROWS } from "../../components/ScrollTable";
 
 function boxAndLeg(row: PostbackRow): string {
   if (row.box_intent !== null) {
@@ -26,6 +27,7 @@ function priceOf(row: PostbackRow): string {
 }
 
 export function Postbacks({ postbacks }: { postbacks: PostbackDay }) {
+  const [opened, setOpened] = useState(0);
   return (
     <Panel
       title="Broker postbacks"
@@ -40,7 +42,14 @@ export function Postbacks({ postbacks }: { postbacks: PostbackDay }) {
       {postbacks.rows.length === 0 ? (
         <p className="muted">Dhan sent no order update on this day</p>
       ) : (
-          <ScrollTable className="box-table" rows={postbacks.rows.length} order="newest first" framed>
+          <ScrollTable
+            className="box-table"
+            rows={postbacks.rows.length}
+            order="newest first"
+            framed
+            visibleRows={TELEMETRY_ROWS}
+            grown={opened > 0}
+          >
             <thead>
               <tr>
                 <th>received</th>
@@ -66,7 +75,12 @@ export function Postbacks({ postbacks }: { postbacks: PostbackDay }) {
                   <td>{priceOf(row)}</td>
                   <td>{row.error ?? "—"}</td>
                   <td>
-                    <details>
+                    <details
+                      onToggle={(event) => {
+                        const isOpen = event.currentTarget.open;
+                        setOpened((count) => count + (isOpen ? 1 : -1));
+                      }}
+                    >
                       <summary>
                         {row.order_id === null ? "" : `order ${row.order_id} · `}
                         {row.bytes} bytes{row.source === null ? "" : ` from ${row.source}`}

@@ -67,3 +67,19 @@ describe("an open trade's detail", () => {
     expect(screen.getByText("minimum exit net").nextSibling).toHaveTextContent("101.10");
   });
 });
+
+describe("the trade tables' height (the operator, 2026-10-01)", () => {
+  it("shows fifteen rows, and grows while a trade's detail is open so it opens below in full", () => {
+    const cycle = tradeCycle({ intent: "2026-10-01-000001", state: "closed", closed_at_ms: 1 });
+    render(<CompletedTrades cycles={[cycle]} />);
+    const scroller = screen.getByRole("table").parentElement as HTMLElement;
+    expect(scroller).toHaveAttribute("data-visible-rows", "15");
+    expect(scroller).toHaveAttribute("data-grown", "false");
+
+    fireEvent.click(screen.getByLabelText(`details for ${cycle.intent}`));
+    expect(scroller).toHaveAttribute("data-grown", "true");
+
+    fireEvent.click(screen.getByLabelText(`details for ${cycle.intent}`));
+    expect(scroller).toHaveAttribute("data-grown", "false");
+  });
+});

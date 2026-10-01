@@ -9,7 +9,7 @@ import { newestFirst } from "./newest";
 import { useEngine, useFeedStale } from "../../stores/engine";
 import { staleNote } from "./Running";
 import { ExitNow } from "./ExitNow";
-import { ScrollTable } from "../../components/ScrollTable";
+import { ScrollTable, TELEMETRY_ROWS } from "../../components/ScrollTable";
 
 function latestActivity(cycle: TradeCycle): number {
   return cycle.closed_at_ms ?? cycle.established_at_ms ?? cycle.opened_at_ms;
@@ -102,13 +102,16 @@ function Row({
   columns,
   marker,
   live,
+  open,
+  onToggle,
 }: {
   cycle: TradeCycle;
   columns: Column[];
   marker: string;
   live: Live;
+  open: boolean;
+  onToggle: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   return (
     <Fragment>
       <tr className={marker}>
@@ -117,7 +120,7 @@ function Row({
             type="button"
             aria-expanded={open}
             aria-label={`details for ${cycle.intent}`}
-            onClick={() => setOpen(!open)}
+            onClick={onToggle}
           >
             {open ? "hide" : "show"}
           </button>
@@ -158,6 +161,15 @@ function CycleTable({
   live?: Live;
   aside?: ReactNode;
 }) {
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (intent: string) =>
+    setOpened((held) => {
+      const next = new Set(held);
+      if (!next.delete(intent)) {
+        next.add(intent);
+      }
+      return next;
+    });
   return (
     <Panel
       title={title}
@@ -173,7 +185,14 @@ function CycleTable({
       {cycles.length === 0 ? (
         <p className="muted">{empty}</p>
       ) : (
-          <ScrollTable className="box-table" rows={cycles.length} order="newest first" framed>
+          <ScrollTable
+            className="box-table"
+            rows={cycles.length}
+            order="newest first"
+            framed
+            visibleRows={TELEMETRY_ROWS}
+            grown={opened.size > 0}
+          >
             <thead>
               <tr>
                 <th />
@@ -192,6 +211,8 @@ function CycleTable({
                   columns={columns}
                   marker={marker}
                   live={live}
+                  open={opened.has(cycle.intent)}
+                  onToggle={() => toggle(cycle.intent)}
                 />
               ))}
             </tbody>

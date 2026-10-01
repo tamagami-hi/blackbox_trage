@@ -6,10 +6,14 @@
 .scroll-table {
   --scroll-table-row: 2.25rem;
   max-width: 100%;
-  max-height: calc(var(--scroll-table-row) * 9);
+  max-height: calc(var(--scroll-table-row) * (var(--visible-rows, 8) + 1));
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--rule) transparent;
+}
+
+.scroll-table[data-grown="true"] {
+  max-height: none;
 }
 
 .scroll-table thead th {

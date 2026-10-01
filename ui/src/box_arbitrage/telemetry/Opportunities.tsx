@@ -2,7 +2,7 @@ import { Panel } from "../../components/Panel";
 import { formatClock, formatInteger } from "../../components/Value";
 import type { OpportunitiesView } from "../../types/api";
 import { pnlClass } from "./Cycles";
-import { ScrollTable } from "../../components/ScrollTable";
+import { ScrollTable, TELEMETRY_ROWS } from "../../components/ScrollTable";
 
 const STATUS_CLASS: Record<string, string> = {
   proposed: "box-status--eligible",
@@ -42,7 +42,12 @@ export function Opportunities({
           nothing qualifies: {view.empty_reason ?? "the engine has not reported a pass yet"}
         </p>
       ) : (
-          <ScrollTable className="box-table" rows={view.rows.length} framed>
+          <ScrollTable
+            className="box-table"
+            rows={view.rows.length}
+            framed
+            visibleRows={TELEMETRY_ROWS}
+          >
             <thead>
               <tr>
                 <th>underlying</th>

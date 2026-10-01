@@ -716,6 +716,21 @@ or view there." The plan's rule 5 (a setting shows its effect beside it) is revi
   covering the same figures. A guard holds that no live figure sits among the settings (watched
   failing with one put back). 304 console tests, e2e 33 of 33.
 
+## 6cd. Trade Telemetry's tables show 15 rows and open their detail below, 2026-10-01
+
+**The operator, from the console:** qualifying now, the open, completed and failed trades and the
+broker postbacks were too squeezed; show 15 rows, and let a row's detail expand below.
+
+- `ScrollTable` takes `visibleRows` (8 by default, as CON-11 decided; 15 on those five tables) and
+  `grown`. It now measures its own first rows and header and caps itself at exactly that many, so a
+  two-line trade row counts as one row; the fixed per-row height stays as the fallback, and the trade
+  tables' separate 32rem cap is gone.
+- **While any row's detail is open,** the trade tables (which now hold their open rows themselves) and
+  the postbacks (counting open bodies) drop the cap, so the detail opens in full below its row.
+- **Checked in the dev server** with 20 completed trades: 807 px showing exactly 15 rows; one
+  opened, 1,477 px with the detail in full. Tests: the row count and grow on the shared table, and a
+  trade table at 15 that grows and shrinks with its detail. 306 console tests.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

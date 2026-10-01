@@ -1,6 +1,5 @@
 .box-table-wrap {
   overflow-x: auto;
-  max-height: 32rem;
   overflow-y: auto;
   border: 1px solid var(--rule);
   border-radius: 6px;
