@@ -97,7 +97,7 @@ and Apply stay at the top. Each group shows the live figure it governs.
 | **2. Margin and budget** | entered trade budget; authoritative source; increase with profit, decrease with loss; Margin Sense refresh; margin pad; funds | headroom; the table measured, stale and unmeasured; the oldest measurement |
 | **3. Watcher, stage 1 (5 levels)** | authorising arm (quantity awareness); entry gate, safety buffer, entry and exit slippage, **each with its per-unit rate on the same row**; depth pad; heartbeat; duplication (one or multiple per underlying, EVAL-12) | both arms' evaluated, qualified and best net; boxes thinned by the pad |
 | **4. Watcher, stage 2 (20 levels)** | 20-level confirmation; "20-level decides" (EVAL-9 step 2, once built); near share; near linger | passed, awaiting depth, short; metric 1 (is the depth feed real time) and metric 2 (does it agree with Dhan's quote), from FEED-12 |
-| **5. Entries and orders** | order type and allowance; validity; product; buy first and the buy-to-sell gap, until hedge-first replaces them (ENT-2); retry share; retry attempts; confirmation poll; rewind; order stream tail; box versus broker delta | refusals at Dhan's quote; retries and rewinds today |
+| **5. Entries and orders** | order type and allowance; validity; product; buy first and the buy-to-sell gap, until hedge-first replaces them (ENT-2); retry share; retry attempts; confirmation poll; rewind; order stream tail (the box-versus-broker delta switch is removed, UPD-7) | refusals at Dhan's quote; retries and rewinds today |
 | **6. Exits** | minimum hold, and the pre-quote share under it (EXT-6); convergence floor and fraction; profit capture fraction; minimum capture ratio; minimum exit net, with its per-unit rate; floor basis; exit depth cover (EXT-7); expiry safety | exits waiting on the hold; the fastest round trip |
 | **7. The trading day** | entry stop (CLK-3, once built); close-by; at the close-by (carry overnight or close) | boxes held overnight; expiring open; entries tried after the close-by (CON-7) |
 | **8. Charges** | the statutory charges card | the reconciliation against Dhan's charges (CHG-4, once built) |
@@ -127,7 +127,7 @@ loss. **Every table on the page follows rule 4: 8 rows, then a scrollbar.**
 | --- | --- |
 | trading day, journal | unchanged |
 | counts and rates | per underlying, sent and settled (8 rows) |
-| profit and loss | realised per day (8 rows); box versus broker |
+| profit and loss | realised per day (8 rows); the box-versus-broker delta, live only, once built (UPD-7) |
 | missed with quantity awareness | first seen, box, touch net, depth net (8 rows) |
 | qualifying now | the current pass (8 rows) |
 | open trades, completed trades, failed trades | one row per box (8 rows); a row opens to its orders per leg and its timeline, as today |

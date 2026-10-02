@@ -1074,6 +1074,24 @@ whole day's.
   ₹3,03,000, the broker's ₹3,00,000 plus the day's ₹3,000; with the fix undone it reads ₹2,98,000.
   1,232 Rust tests, 277 console tests, clippy clean.
 
+## 6cs. The box-versus-broker switch removed; the delta decided live only (UPD-7), 2026-10-02
+
+**The operator:** "remove the delta but remember this is a live only feature, because that is where
+the actual delta is going to be, not in the box." Dhan updates the balance as soon as a trade is
+over, so the delta is the balance's change across a box against the box's own result.
+
+- `execution.box_versus_broker_delta` was saved with every profile and switched on Trade Controls,
+  but no code read it; Trade Telemetry said "not built" for live. The cover-led plan (§2's table)
+  listed it as built reconciliation, which was wrong, and is corrected.
+- Removed: the profile field (a saved profile still loads, since serde ignores the unknown key), the
+  switch, the "Box versus broker" group on the Profit and loss panel and the row in a box's detail,
+  with the console types, the starter profile and the fixtures. UPD-7 records the delta for when it
+  is built.
+- The telemetry tests that asserted the "not built" lines now assert that no box-versus-broker text
+  is shown at all; both fail with the old lines put back. The removed-settings profile test now also
+  loads a profile saved with the key. 1,232 Rust tests, 277 console tests, 6 sidecar tests, e2e 33
+  of 33, clippy clean.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

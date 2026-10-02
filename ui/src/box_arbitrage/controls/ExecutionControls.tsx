@@ -1,7 +1,6 @@
 import { memo } from "react";
-import { Choice, NumberField, TimeField, Toggle } from "../../components/Field";
+import { Choice, NumberField, TimeField } from "../../components/Field";
 import { Group } from "../../components/Panel";
-import { useEngine } from "../../stores/engine";
 import type { OrderType, ProductKind, Validity } from "../../types/api";
 import { ControlPanel } from "./ControlPanel";
 
@@ -15,10 +14,6 @@ const CLOSE_MINUTE = 15 * 60 + 30;
 const MIN_ENTRY_STOP_LEAD_MINUTES = 5;
 
 export const OrderControls = memo(function OrderControls() {
-  const live = useEngine(
-    (store) =>
-      store.snapshot?.switches?.find((entry) => entry.key === "live_trading")?.value ?? false,
-  );
   return (
     <ControlPanel title="Entries and orders">
       {({ execution, setExecution: set }) => {
@@ -119,14 +114,6 @@ export const OrderControls = memo(function OrderControls() {
                 onChange={(order_stream_tail_ms) => set({ order_stream_tail_ms })}
               />
             </Group>
-            <Toggle
-              label="box versus broker delta"
-              hint="Reconcile this engine's view of a box against the broker's positions. Only meaningful once orders are live."
-              value={execution.box_versus_broker_delta}
-              onChange={(box_versus_broker_delta) => set({ box_versus_broker_delta })}
-              disabled={!live}
-              reason={live ? undefined : "live trading is off, so there is nothing to reconcile against"}
-            />
           </>
         );
       }}

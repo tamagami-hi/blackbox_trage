@@ -26,7 +26,6 @@ pub(super) fn profile() -> Result<Profile> {
             "depth_pad_percent": 10,
         },
         "execution": {
-            "box_versus_broker_delta": false,
             "lot_multiplier": 1,
             "carry_overnight": false,
             "close_by_ist_minute": 1_439,

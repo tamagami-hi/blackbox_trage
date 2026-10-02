@@ -194,6 +194,7 @@ build follows it. Rebuilt on 2026-09-29 from the plan's §0a, the handoff's §5�
 | UPD-4 | A cancel withdraws the remainder only; filled quantity is reversed separately. | history §6g | in force |
 | UPD-6 | **Postbacks are evidence only:** journalled, answered 200 and shown parsed, never applied to the book. Broker updates come from the order-update socket, which authenticates with the token (UPD-3); a postback route anyone can reach must not move a box (audit A1). | planning agent, operator's leave, 2026-09-30 | in force (`dcaf298`) |
 | UPD-5 | A leg the broker settled at expiry is told apart from one the master lost; neither marks a box flat. | `9a9fff2` | in force |
+| UPD-7 | **The box-versus-broker delta is live only.** It compares the balance Dhan reports across a box, which carries the box's result as soon as its trade is over, with the result the engine computed for it: the actual delta is in the broker's balance, not in the box. Paper has no broker, so no delta. The switch that stood for it, which the engine never read, and the console's "not built" lines are removed. | the operator 2026-10-02 | decided, not built; the switch removed (handoff §6cs) |
 
 ## 12. REST pacing
 

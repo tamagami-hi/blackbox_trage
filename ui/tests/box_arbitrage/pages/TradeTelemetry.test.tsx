@@ -61,9 +61,9 @@ describe("the trade telemetry page", () => {
     expect(screen.getByText("2026-09-24-000001-e0")).toBeInTheDocument();
     expect(screen.getByText("settled on EDGE_CONVERGED")).toBeInTheDocument();
     expect(
-      screen.getByText("paper: there is no broker fill to compare against"),
-      "paper must not show a box-versus-broker delta it cannot have",
-    ).toBeInTheDocument();
+      screen.queryByText(/versus broker/i),
+      "the box-versus-broker delta is not built, so no box shows one",
+    ).toBeNull();
   });
 
   it("keeps an open box out of the completed trades", async () => {
@@ -147,7 +147,7 @@ describe("the trade telemetry page", () => {
     expect(ledger.queryByText("2526.01"), "paper and live are never summed").toBeNull();
     expect(ledger.getByText("2 journal days since 2026-09-23")).toBeInTheDocument();
     expect(ledger.getByText(/not counted: 2026-09-20/)).toBeInTheDocument();
-    expect(ledger.getByText("paper: there are no broker fills to compare against")).toBeInTheDocument();
+    expect(ledger.queryByText(/versus broker/i), "no delta is shown until it is built").toBeNull();
     const yesterday = ledger.getByText("2026-09-23", { selector: "td" }).closest("tr") as HTMLElement;
     expect(within(yesterday).getByText("850.00")).toHaveClass("mode-cell--live");
     expect(within(yesterday).getByText("0.00")).toHaveClass("mode-cell--paper");

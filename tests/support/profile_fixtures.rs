@@ -37,7 +37,6 @@ pub(crate) fn sane() -> Profile {
             near_percent: None,
         },
         execution: ExecutionSettings {
-            box_versus_broker_delta: false,
             lot_multiplier: 1,
             carry_overnight: false,
             close_by_ist_minute: 15 * 60 + 15,

@@ -145,7 +145,6 @@ const fn operator_depth_pad_percent() -> u32 {
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct ExecutionSettings {
-    pub(crate) box_versus_broker_delta: bool,
     pub(crate) lot_multiplier: u32,
     pub(crate) carry_overnight: bool,
     pub(crate) close_by_ist_minute: i64,

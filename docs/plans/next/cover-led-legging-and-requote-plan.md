@@ -65,7 +65,7 @@ Dhan's order limits.
 | Exit shorts first | already so (EXT-6), now per type (§3.6) | |
 | Exit revert (re-sell the bought-back short to restore the box) | not adopted | EXT-6: a begun exit is completed, never reversed |
 | Unwind: sell the excess long first, then each short, then its long | adopted, through the cover rule and the round priority (§3.6) | |
-| Two cutoffs, kill switch, reconciliation, freeze quantity, rate limits | already built (CLK-3 to CLK-5, the kill switch, `box_versus_broker_delta`, ORD-4, the pacer) | |
+| Two cutoffs, kill switch, reconciliation, freeze quantity, rate limits | already built (CLK-3 to CLK-5, the kill switch, the fund reads of MRG-6 and MRG-12, ORD-4, the pacer) | corrected 2026-10-02: the `box_versus_broker_delta` switch listed here was never read by the engine, and is removed (UPD-7) |
 | No entries on expiry day or around events | **not adopted** (operator) | replaced by the underlying guard (§3.7) |
 | Slices for size | not adopted | the engine sizes each box to the depth already (`depth_pad_percent`) |
 

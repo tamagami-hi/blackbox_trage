@@ -78,7 +78,6 @@ export interface WatcherSettings {
 }
 
 export interface ExecutionSettings {
-  box_versus_broker_delta: boolean;
   lot_multiplier: number;
   carry_overnight: boolean;
   close_by_ist_minute: number;

@@ -201,7 +201,6 @@ function PerDay({ rows }: { rows: DayLedger[] }) {
 }
 
 export function ProfitAndLoss({ read }: { read: TradeDay }) {
-  const live = read.cycles.some((cycle) => cycle.mode === "live");
   const allTime = read.all_time;
   return (
     <Panel title="Profit and loss" span={6} tone="ledger">
@@ -239,13 +238,6 @@ export function ProfitAndLoss({ read }: { read: TradeDay }) {
       </Group>
       <Group label="Realised, per day">
         <PerDay rows={allTime.by_day} />
-      </Group>
-      <Group label="Box versus broker">
-        <p className="muted">
-          {live
-            ? "not built: the delta needs live fills and a reconciled reference"
-            : "paper: there are no broker fills to compare against"}
-        </p>
       </Group>
     </Panel>
   );

@@ -96,12 +96,6 @@ export function CycleDetail({
             "profile revision",
             cycle.profile_revision === null ? "none recorded" : `r${cycle.profile_revision}`,
           ],
-          [
-            "box versus broker",
-            cycle.mode === "live"
-              ? "not built: the delta needs live fills and a reconciled reference"
-              : "paper: there is no broker fill to compare against",
-          ],
         ]}
       />
       {cycle.detail === null ? null : <p className="muted">{cycle.detail}</p>}

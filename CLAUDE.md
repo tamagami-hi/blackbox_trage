@@ -77,7 +77,10 @@ add the row for the task:
   ENT-13); entries never spend the order windows the open boxes need to close (ORD-9); the
   in-flight checks read **Dhan's quote** and the fail-safe yields to a finishable box (ENT-14); **no
   entry on an underlying while one of its boxes is mid-way** (EVAL-13); after a `DH-904` the next
-  order waits out the second (ORD-8).
+  order waits out the second (ORD-8). Later that day (handoff §6cq to §6cs): **the fund read waits
+  until no live box is mid-way, and a failed read is tried again every 5 s** (MRG-12); in paper the
+  account margin adds the whole day's result (MRG-11); the unread box-versus-broker switch is
+  removed, the delta decided live only (UPD-7).
 
 - **Roles:** the operator and the planning agent write the context; a build agent builds from
   it; both review each build before the next step. The planning agent writes no code (SAF-7).
@@ -148,12 +151,9 @@ add the row for the task:
     4b, `docs/plans/next/console-redesign-plan.md`, whose 8-row tables and parsed postbacks are
     built, with step 2).
 - **Servers:**
-  - `algo_engine` (console.algogon.xyz) runs `0.1.1-dev.329` (`16a9c5a`). **Since 2026-09-30 it builds
-    no universe:** 218 chains at ±5 with spots come to 5,014 instruments, 14 over one connection. The
-    operator leaves it down until the candidate; the fix, FEED-16 and FEED-17, is built on `main`
-    (handoff §6ap). Nothing since is deployed, and the operator deploys nothing more until the
-    pre-deploy audit (AUD-1). The candidate is cut after build step 3
-    (`docs/plans/next/pre-deploy-audit-plan.md`).
+  - `algo_engine` (console.algogon.xyz) runs `0.1.1-dev.536` (`c823370`), deployed by the operator
+    on 2026-10-02 (`docker ps` that day): the cover-led executioner, without MRG-12 (`035e288`) and
+    what follows it.
   - **`algo_engine` was resized on 2026-09-30:** 4 cores, 15 GiB of memory and 61 GiB of disk, from
     2 cores, 1 GiB and 20 GiB. The login sidecar's `mem_limit: 512m` stays, as a guard against a
     runaway Chromium rather than for the host; the engine has no memory limit. Limits and comments

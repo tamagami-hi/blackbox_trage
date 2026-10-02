@@ -219,7 +219,12 @@ fn an_aggressive_limit_without_ticks_is_refused_and_the_removed_dispatch_setting
         .expect("execution is an object");
     execution.insert("buy_first_dispatch".to_owned(), serde_json::json!(false));
     execution.insert("leg_gap_ms".to_owned(), serde_json::json!(20));
-    let read: Profile = serde_json::from_value(saved).expect("a profile saved before ENT-10 loads");
+    execution.insert(
+        "box_versus_broker_delta".to_owned(),
+        serde_json::json!(true),
+    );
+    let read: Profile =
+        serde_json::from_value(saved).expect("a profile saved before ENT-10 and UPD-7 loads");
     assert_eq!(validate(&read), Ok(()));
 
     let mut profile = sane();

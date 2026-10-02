@@ -62,7 +62,6 @@ export function starterProfile(tariffs: Tariffs): SavedProfile {
       near_percent: null,
     },
     execution: {
-      box_versus_broker_delta: false,
       lot_multiplier: 1,
       carry_overnight: false,
       close_by_ist_minute: CLOSE_BY_IST_MINUTE,
