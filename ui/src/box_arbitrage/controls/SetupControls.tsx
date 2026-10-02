@@ -96,7 +96,7 @@ function MarginFields() {
           />
           <Choice<MarginSource>
             label="authoritative source"
-            hint="Which figure gates admission. The entered budget moves with today's realised profit and loss as the two switches below allow, and every trading day starts again from the entered figure. The account margin is Dhan's /fundlimit figure, read at launch and after every terminal box, with no cap: in live it already carries the day's results; in paper today's paper result is added to it. The next day the broker's figure decides again."
+            hint="Which figure gates admission. The entered budget moves with today's realised profit and loss as the two switches below allow, and every trading day starts again from the entered figure. The account margin is Dhan's /fundlimit figure, read at launch and after every terminal box once no live box is mid-way, and every 5 s after a read that failed; nothing is admitted on it until a read lands. There is no cap: in live it already carries the day's results; in paper today's paper result is added to it. The next day the broker's figure decides again."
             value={margin.authoritative_source}
             options={[
               { value: "entered_budget", label: "entered budget" },

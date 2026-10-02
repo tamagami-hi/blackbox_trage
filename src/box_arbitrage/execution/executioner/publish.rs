@@ -102,6 +102,10 @@ impl Executioner {
                 .iter()
                 .filter(|held| held.holds_margin() && held.entry.mode == Mode::Live)
                 .try_fold(Money::ZERO, |held, record| held.add(record.reserved)),
+            live_mid_way: self
+                .book
+                .iter()
+                .any(|held| held.state.mid_way() && held.entry.mode == Mode::Live),
             reservations: Arc::new(committed),
             refuted: self.refuted.iter().copied().collect(),
             margin_held: self.margin_held.iter().cloned().collect(),

@@ -1,14 +1,20 @@
 use std::sync::Arc;
+use std::time::Duration;
 
+use futures_util::future::BoxFuture;
 use reqwest::Client;
 use tokio::sync::watch;
+use tokio::time::Instant;
 
 use crate::box_arbitrage::execution::orders::Exposure;
 use crate::box_arbitrage::execution::records::Mode;
 use crate::common::money::Money;
 use crate::dhan::funds::{Funds, fetch};
 use crate::dhan::pacing::{Bucket, Pacer};
+use crate::dhan::rate_limit::Refusal;
 use crate::server::state::now_millis;
+
+const RETRY_AFTER: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct FundState {
@@ -37,7 +43,10 @@ impl FundState {
                 "paper: the entered budget decides, or with the account margin chosen the broker's \
                  /fundlimit figure plus today's paper result"
             }
-            Mode::Live => "live: rebased on the broker's /fundlimit after every terminal box",
+            Mode::Live => {
+                "live: rebased on the broker's /fundlimit after every terminal box, read once no \
+                 live box is mid-way"
+            }
         }
     }
 
@@ -60,6 +69,10 @@ impl FundState {
     }
 }
 
+pub(crate) trait ReadFunds {
+    fn read(&self) -> BoxFuture<'_, Result<Funds, Refusal>>;
+}
+
 pub(crate) struct FundReader {
     pub(crate) client: Client,
     pub(crate) client_id: String,
@@ -67,46 +80,94 @@ pub(crate) struct FundReader {
     pub(crate) pacer: Pacer,
 }
 
+impl ReadFunds for FundReader {
+    fn read(&self) -> BoxFuture<'_, Result<Funds, Refusal>> {
+        Box::pin(async move {
+            let read = fetch(
+                &self.client,
+                &self.client_id,
+                &self.access_token,
+                &self.pacer,
+            )
+            .await;
+            if let Err(refusal) = &read
+                && refusal.throttled()
+            {
+                self.pacer.note_throttled(Bucket::NonTrading).await;
+            }
+            read
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Standing {
+    resolved: usize,
+    live_held: Option<Money>,
+    live_mid_way: bool,
+    matched_updates: u64,
+}
+
+impl Standing {
+    fn of(exposure: &Exposure) -> Self {
+        Self {
+            resolved: exposure.resolved,
+            live_held: exposure.live_held,
+            live_mid_way: exposure.live_mid_way,
+            matched_updates: exposure.matched_updates,
+        }
+    }
+}
+
 pub(crate) async fn run(
-    reader: FundReader,
+    reader: impl ReadFunds,
     mut exposure: watch::Receiver<Arc<Exposure>>,
     published: watch::Sender<Arc<FundState>>,
     observe: impl Fn(&FundState, Mode),
 ) {
-    let mut reconciled_for: Option<usize> = None;
+    let mut read_for: Option<usize> = None;
+    let mut retry_at: Option<Instant> = None;
     let mut shown: Option<Mode> = None;
     loop {
-        let (resolved, held, mode) = {
+        let (standing, mode) = {
             let seen = exposure.borrow_and_update();
-            (seen.resolved, seen.live_held, seen.mode)
+            (Standing::of(&seen), seen.mode)
         };
-        if reconciled_for != Some(resolved) {
-            reconciled_for = Some(resolved);
+        let due = read_for != Some(standing.resolved) && !standing.live_mid_way;
+        let held_off = retry_at.filter(|at| Instant::now() < *at);
+        if due && held_off.is_none() {
+            let read = reader.read().await;
+            let moved = Standing::of(&exposure.borrow()) != standing;
             let before = Arc::clone(&published.borrow());
-            let after = match fetch(
-                &reader.client,
-                &reader.client_id,
-                &reader.access_token,
-                &reader.pacer,
-            )
-            .await
-            {
-                Ok(funds) => before.reconciled(funds, held),
+            let after = match read {
+                Ok(_) if moved => continue,
+                Ok(funds) => {
+                    read_for = Some(standing.resolved);
+                    retry_at = None;
+                    before.reconciled(funds, standing.live_held)
+                }
                 Err(refusal) => {
-                    if refusal.throttled() {
-                        reader.pacer.note_throttled(Bucket::NonTrading).await;
-                    }
+                    retry_at = Some(Instant::now() + RETRY_AFTER);
                     before.failed(refusal.into_detail())
                 }
             };
             observe(&after, mode);
             shown = Some(mode);
             published.send_replace(Arc::new(after));
-        } else if shown != Some(mode) {
+            continue;
+        }
+        if shown != Some(mode) {
             observe(&published.borrow(), mode);
             shown = Some(mode);
         }
-        if exposure.changed().await.is_err() {
+        let woke = match held_off {
+            Some(at) if due => tokio::select! {
+                changed = exposure.changed() => changed.is_ok(),
+                () = tokio::time::sleep_until(at) => true,
+            },
+            _ => exposure.changed().await.is_ok(),
+        };
+        if !woke {
             return;
         }
     }

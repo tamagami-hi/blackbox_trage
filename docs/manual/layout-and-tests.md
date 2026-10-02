@@ -22,7 +22,8 @@ src/
                   fail-safe's rewind loss, rewind.rs why a partial entry is rewound
     margin/       budget, admission, Margin Sense, the exact stage with margin/batch.rs quoting
                   every waiting command in one call, margin/retry.rs deciding a re-quote at
-                  Dhan's quote (the gate holds, finish, or rewind), the fund-limit rebase
+                  Dhan's quote (the gate holds, finish, or rewind), margin/funds.rs the
+                  fund-limit rebase, read once no live box is mid-way and retried every 5 s
     universe/     which securities box arbitrage watches: the catalog of underlyings and front
                   expiries, the ATM strike ladders, fit.rs the day's band (±5, or ±4 when ±5
                   overflows one connection), the saved subscription list, the loader

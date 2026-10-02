@@ -379,6 +379,7 @@ pub(crate) struct Exposure {
     pub(crate) matched_updates: u64,
     pub(crate) realised_log: Vec<(i64, Money)>,
     pub(crate) live_held: Option<Money>,
+    pub(crate) live_mid_way: bool,
     pub(crate) reservations: Arc<Reservations>,
     pub(crate) refuted: Vec<Refutation>,
     pub(crate) margin_held: Vec<MarginHeld>,

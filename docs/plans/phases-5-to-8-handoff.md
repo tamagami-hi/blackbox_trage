@@ -1031,6 +1031,34 @@ every cycle, not a count that defaults to none.
   the windows cannot fit it; a new cycle rewinds when they would not keep the closing orders. Each
   fails with its line mutated. 1,229 Rust tests, 277 console tests, e2e 33 of 33, clippy clean.
 
+## 6cq. Fund reads from a settled book, and a failed read tried again (MRG-12), 2026-10-02
+
+**The operator** asked whether the account margin behaves right in live trading. The check found two
+faults in the fund read (MRG-6):
+
+- **A failed read was never tried again.** `funds::run` marked the box count as read before Dhan
+  answered, so a 429, a timeout or a network error left the figure as it was until another box
+  finished. With the account margin chosen and the launch read failed, nothing was admitted, so no
+  box could finish, and entries stayed stopped until the watcher was launched again; paper on the
+  account margin too. A failed read is now tried again every 5 s (`RETRY_AFTER`, the pacer's pause
+  after a 429) until one lands.
+- **A read could land while another live box was mid-way.** A box holds its whole margin in the book
+  from its first order (`margin_at_dispatch`), while Dhan's figure carries only the legs filled so
+  far, so the rebase was off by the difference, either way, until the next box finished; too high,
+  and the engine could admit a box the account cannot fund. The read now waits until no live box is
+  mid-way (`Exposure.live_mid_way`), and a read Dhan answered while `resolved`, `live_held`,
+  `live_mid_way` or `matched_updates` moved is taken again. A live box stuck mid-way holds the
+  figure where it was.
+- **Corrected:** I had proposed refusing a live entry when Dhan's margin reply shows
+  `insufficientBalance`. `/margincalculator/multi` returns no balance fields (Dhan's docs list them
+  for the single-order call only), so it is not built; §0a row 107 asks about a `/fundlimit` read
+  beside each live entry instead.
+- **The operator confirmed** that Dhan's balance carries a box's result as soon as its trade is over.
+- `run` takes a `ReadFunds` reader, so the tests drive it on a scripted Dhan in paused time: a failed
+  read tried again at 5 s until one lands, and not after; no read while a live box is mid-way, at
+  launch or after a box finishes; a read answered while a box opened is taken again. Each fails with
+  its guard undone. 1,232 Rust tests, 277 console tests, clippy clean.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

@@ -276,7 +276,8 @@ add the row for the task:
     the same box at the same quantity, until `margin.refresh_seconds` expires it. A box whose exact
     figure could not be measured at all is held too, for the pause or 60 s (`FAILED_RETRY_MS` in
     `margin/mod.rs`, shared with Margin Sense's own wait);
-  - `/fundlimit` rebases the live authoritative figure after every terminal box.
+  - `/fundlimit` rebases the live authoritative figure after every terminal box, read only once no
+    live box is mid-way, and a failed read is tried again every 5 s (MRG-12).
 - **Console:** three pages (Engine Master Control, Trade Controls with the runtime flowchart,
   Trade Telemetry). **The trading path never takes the console's lock** (CON-8, step 4a): frames,
   captures and depth frames write atomics in `server/state/wire.rs`, the watcher's pass and the
