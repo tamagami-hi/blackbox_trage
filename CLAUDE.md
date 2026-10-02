@@ -77,8 +77,9 @@ add the row for the task:
   ENT-13); entries never spend the order windows the open boxes need to close (ORD-9); the
   in-flight checks read **Dhan's quote** and the fail-safe yields to a finishable box (ENT-14); **no
   entry on an underlying while one of its boxes is mid-way** (EVAL-13); after a `DH-904` the next
-  order waits out the second (ORD-8). Later that day (handoff §6cq to §6cs): **the fund read waits
-  until no live box is mid-way, and a failed read is tried again every 5 s** (MRG-12); in paper the
+  order waits out the second (ORD-8). Later that day (handoff §6cq to §6ct): **the fund read waits
+  until no live box is mid-way, and a failed read is tried again every 5 s** (MRG-12); it is a
+  background check every minute and after every box opens or finishes (MRG-13); in paper the
   account margin adds the whole day's result (MRG-11); the unread box-versus-broker switch is
   removed, the delta decided live only (UPD-7).
 
@@ -276,8 +277,9 @@ add the row for the task:
     the same box at the same quantity, until `margin.refresh_seconds` expires it. A box whose exact
     figure could not be measured at all is held too, for the pause or 60 s (`FAILED_RETRY_MS` in
     `margin/mod.rs`, shared with Margin Sense's own wait);
-  - `/fundlimit` rebases the live authoritative figure after every terminal box, read only once no
-    live box is mid-way, and a failed read is tried again every 5 s (MRG-12).
+  - `/fundlimit` rebases the live authoritative figure in the background every minute and after
+    every live box opens or any box finishes, read only once no live box is mid-way; a failed read
+    is tried again every 5 s (MRG-12, MRG-13).
 - **Console:** three pages (Engine Master Control, Trade Controls with the runtime flowchart,
   Trade Telemetry). **The trading path never takes the console's lock** (CON-8, step 4a): frames,
   captures and depth frames write atomics in `server/state/wire.rs`, the watcher's pass and the

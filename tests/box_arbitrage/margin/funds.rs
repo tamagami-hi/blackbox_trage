@@ -176,7 +176,58 @@ async fn a_failed_read_is_tried_again_every_five_seconds_until_one_lands() {
     assert_eq!(
         bench.calls(),
         3,
-        "a read that landed is not repeated until a box finishes"
+        "a read that landed is not repeated within the minute while nothing moves"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_account_is_read_again_every_minute_while_nothing_moves() {
+    let bench = Bench::start(
+        standing(0, 45_000, false),
+        vec![answered(53_000), answered(50_000)],
+    );
+    settle().await;
+    assert_eq!(bench.calls(), 1);
+    assert_eq!(bench.account(), Some(Money::from_rupees(98_000)));
+
+    tokio::time::sleep(REFRESH_EVERY - Duration::from_secs(1)).await;
+    assert_eq!(bench.calls(), 1, "a minute has not passed");
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(bench.calls(), 2);
+    assert_eq!(
+        bench.account(),
+        Some(Money::from_rupees(95_000)),
+        "the account fell by 3,000 with no box finishing (a manual trade, a transfer or charges), \
+         and the minute's read carries it into the headroom"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_live_box_that_opened_is_read_once_it_settles() {
+    let bench = Bench::start(
+        standing(0, 0, false),
+        vec![answered(98_000), answered(51_000)],
+    );
+    settle().await;
+    assert_eq!(bench.calls(), 1);
+
+    bench.publish(standing(0, 45_000, true));
+    settle().await;
+    assert_eq!(bench.calls(), 1, "the box is still entering");
+    let mut opened = standing(0, 45_000, false);
+    opened.matched_updates = 4;
+    bench.publish(opened);
+    settle().await;
+    assert_eq!(
+        bench.calls(),
+        2,
+        "the box opened, so Dhan's figure replaces the exact margin the book reserved for it"
+    );
+    assert_eq!(
+        bench.account(),
+        Some(Money::from_rupees(96_000)),
+        "Dhan blocked 47,000 against the book's 45,000: the 2,000 shows at once, not at the next \
+         box to finish"
     );
 }
 

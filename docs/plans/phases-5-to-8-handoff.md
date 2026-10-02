@@ -1092,6 +1092,27 @@ over, so the delta is the balance's change across a box against the box's own re
   loads a profile saved with the key. 1,232 Rust tests, 277 console tests, 6 sidecar tests, e2e 33
   of 33, clippy clean.
 
+## 6ct. The fund read as a background check: every minute and after every box (MRG-13), 2026-10-02
+
+**The operator**, answering row 107: "make the margin check a background task and happen
+periodically like after every 1 minute, after 1 2 trades, etc. like that. decide on your own". No
+read joins the entry path; the fund reader, already a background task, now reads `/fundlimit`:
+
+- **every minute** while the book stands still (`REFRESH_EVERY`), so a change from outside the
+  engine (a manual trade, a transfer, charges) reaches the headroom within a minute;
+- **after every live box opens and every box finishes**, once it settles: a read is due whenever
+  the book's standing (`resolved`, `live_held`, `matched_updates`) differs from the last read's, so
+  every trade is checked against Dhan's figure rather than every second one, and for an opened box
+  Dhan's actual block replaces the exact margin the book reserved for it at once;
+- always from a settled book, and tried again every 5 s after a failure (MRG-12).
+
+One Non-trading call a minute plus one a box event, at background priority, beside Margin Sense's 8
+a second. Tests: the account read again after a minute with nothing moving; a box that opened read
+once it settles. Both fail against §6cq's loop. A first attempt at undoing the minute made the loop
+wake at once forever, which hung the paused-time test instead of failing it: the loop only ever
+sleeps until a future instant. 1,234 Rust tests, 277 console tests, 6 sidecar tests, e2e 33 of 33,
+clippy clean.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

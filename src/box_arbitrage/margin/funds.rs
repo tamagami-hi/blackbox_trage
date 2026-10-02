@@ -15,6 +15,7 @@ use crate::dhan::rate_limit::Refusal;
 use crate::server::state::now_millis;
 
 const RETRY_AFTER: Duration = Duration::from_secs(5);
+const REFRESH_EVERY: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct FundState {
@@ -44,8 +45,8 @@ impl FundState {
                  /fundlimit figure plus today's paper result"
             }
             Mode::Live => {
-                "live: rebased on the broker's /fundlimit after every terminal box, read once no \
-                 live box is mid-way"
+                "live: rebased on the broker's /fundlimit every minute and after every box opens or \
+                 finishes, read once no live box is mid-way"
             }
         }
     }
@@ -125,7 +126,7 @@ pub(crate) async fn run(
     published: watch::Sender<Arc<FundState>>,
     observe: impl Fn(&FundState, Mode),
 ) {
-    let mut read_for: Option<usize> = None;
+    let mut landed: Option<(Instant, Standing)> = None;
     let mut retry_at: Option<Instant> = None;
     let mut shown: Option<Mode> = None;
     loop {
@@ -133,16 +134,21 @@ pub(crate) async fn run(
             let seen = exposure.borrow_and_update();
             (Standing::of(&seen), seen.mode)
         };
-        let due = read_for != Some(standing.resolved) && !standing.live_mid_way;
-        let held_off = retry_at.filter(|at| Instant::now() < *at);
-        if due && held_off.is_none() {
+        let now = Instant::now();
+        let fresh_until = landed
+            .filter(|(_, read)| *read == standing)
+            .map(|(at, _)| at + REFRESH_EVERY)
+            .filter(|until| now < *until);
+        let held_off = retry_at.filter(|at| now < *at);
+        let settled = !standing.live_mid_way;
+        if settled && fresh_until.is_none() && held_off.is_none() {
             let read = reader.read().await;
             let moved = Standing::of(&exposure.borrow()) != standing;
             let before = Arc::clone(&published.borrow());
             let after = match read {
                 Ok(_) if moved => continue,
                 Ok(funds) => {
-                    read_for = Some(standing.resolved);
+                    landed = Some((Instant::now(), standing));
                     retry_at = None;
                     before.reconciled(funds, standing.live_held)
                 }
@@ -160,12 +166,17 @@ pub(crate) async fn run(
             observe(&published.borrow(), mode);
             shown = Some(mode);
         }
-        let woke = match held_off {
-            Some(at) if due => tokio::select! {
+        let wake_at = if settled {
+            held_off.or(fresh_until)
+        } else {
+            None
+        };
+        let woke = match wake_at {
+            Some(at) => tokio::select! {
                 changed = exposure.changed() => changed.is_ok(),
                 () = tokio::time::sleep_until(at) => true,
             },
-            _ => exposure.changed().await.is_ok(),
+            None => exposure.changed().await.is_ok(),
         };
         if !woke {
             return;
