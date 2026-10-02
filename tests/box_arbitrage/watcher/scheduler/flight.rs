@@ -427,6 +427,21 @@ fn the_account_margin_decides_in_paper_with_today_s_result_added() {
         "the broker's 3,00,000 plus today's paper 3,000; yesterday's never carries"
     );
 
+    let mut edited_at_midday = budget_watcher(
+        Mode::Paper,
+        log.clone(),
+        following(MarginSource::AccountMargin, 100_000),
+    )
+    .with_funds(broker_holds(300_000))
+    .accumulating(today_began + 2);
+    let _ = edited_at_midday.evaluate_latest(&base, None, Instant::now(), RunState::Running);
+    assert_eq!(
+        edited_at_midday.budget().authoritative(),
+        Some(Money::from_rupees(303_000)),
+        "the entered budget, which the account margin ignores, changed after the 5,000: the \
+         whole day's paper result still counts"
+    );
+
     let mut entered = budget_watcher(
         Mode::Paper,
         log,

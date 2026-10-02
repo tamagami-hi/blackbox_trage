@@ -1059,6 +1059,21 @@ faults in the fund read (MRG-6):
   launch or after a box finishes; a read answered while a box opened is taken again. Each fails with
   its guard undone. 1,232 Rust tests, 277 console tests, clippy clean.
 
+## 6cr. The account margin in paper adds the whole day's result (MRG-11), 2026-10-02
+
+Found in the same check: in paper the account margin added only the paper results since the entered
+budget's baseline (`budget_since_ms`), which a profile apply resets whenever the entered budget or
+the source changes. Editing the entered budget, which the account margin ignores, or switching to
+the account margin at midday dropped the morning's results from the figure, where MRG-11 adds the
+whole day's.
+
+- The watcher passes `account_figure` the day's ledger from IST midnight; the entered budget keeps
+  its own count from the later of the baseline and midnight. The source's hint on Trade Controls
+  says so, and says when the figure is read (§6cq).
+- Test: with the entered budget changed after a ₹5,000 result, the account margin still reads
+  ₹3,03,000, the broker's ₹3,00,000 plus the day's ₹3,000; with the fix undone it reads ₹2,98,000.
+  1,232 Rust tests, 277 console tests, clippy clean.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

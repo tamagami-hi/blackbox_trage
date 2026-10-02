@@ -203,9 +203,10 @@ impl Watcher {
 
         let exposure = self.exposure.borrow().clone();
         let committed = Arc::clone(&exposure.reservations);
+        let day_began_ms = ist_day_began_ms(now_ms);
         let counted = Ledger::of_since(
             &exposure.realised_log,
-            self.budget_since_ms.max(ist_day_began_ms(now_ms)),
+            self.budget_since_ms.max(day_began_ms),
         );
         let uses_ledger = self.margin_settings.increase_with_realised_profit
             || self.margin_settings.decrease_with_realised_loss;
@@ -214,7 +215,7 @@ impl Watcher {
             self.margin_settings.authoritative_source,
             exposure.mode,
             &self.funds.borrow(),
-            counted,
+            Ledger::of_since(&exposure.realised_log, day_began_ms),
         );
         self.budget = match counted {
             Some(counted) => effective(&self.margin_settings, counted, account),
