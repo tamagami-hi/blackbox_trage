@@ -195,19 +195,9 @@ async fn an_entry_on_a_pair_open_the_other_way_is_refused_too() {
 }
 
 #[tokio::test]
-async fn a_thin_book_aborts_and_keeps_the_margin_it_reserved() {
+async fn a_thin_book_rewound_at_its_fresh_quote_aborts_and_keeps_the_margin_it_reserved() {
     let mut bench = bench().await;
-    let mut placed = order(&entry_book()).expect("the fixture prices");
-    let thin = thin_book();
-    placed.proposal.legs = std::array::from_fn(|at| {
-        let mut leg = placed.proposal.legs[at];
-        leg.depth = thin[at].depth;
-        leg
-    });
-    bench
-        .executioner
-        .accept(Command::Enter(Box::new(placed)))
-        .await;
+    stranded(&mut bench).await;
 
     let stats = bench.executioner.report().stats;
     assert_eq!(stats.entries_established, 0);
@@ -389,6 +379,26 @@ async fn a_journal_that_will_not_reduce_refuses_to_open() {
     drop(scratch);
 }
 
+async fn rewound_at_the_quote(bench: &mut Bench) {
+    let waiting = bench
+        .exposure
+        .borrow_and_update()
+        .unconfirmed
+        .first()
+        .cloned()
+        .expect("the short box waits for a fresh quote");
+    bench
+        .executioner
+        .accept(Command::Rewind(
+            Arc::clone(&waiting.intent),
+            crate::box_arbitrage::execution::rewind::RewindReason::Disappeared {
+                net: Money::ZERO,
+                on: crate::box_arbitrage::execution::rewind::PricedOn::Quote,
+            },
+        ))
+        .await;
+}
+
 async fn stranded(bench: &mut Bench) -> Arc<str> {
     let mut placed = order(&entry_book()).expect("the fixture prices");
     let thin = thin_book();
@@ -401,6 +411,7 @@ async fn stranded(bench: &mut Bench) -> Arc<str> {
         .executioner
         .accept(Command::Enter(Box::new(placed)))
         .await;
+    rewound_at_the_quote(bench).await;
     let exposure = bench.exposure.borrow_and_update().clone();
     Arc::clone(&exposure.residual[0].intent)
 }

@@ -295,6 +295,19 @@ impl Executioner {
         None
     }
 
+    pub(super) fn window_allows(&self, needed: usize, mode: Mode) -> bool {
+        if mode == Mode::Paper {
+            return true;
+        }
+        let closing = crate::box_arbitrage::strategy::box_math::BOX_LEGS
+            * self
+                .book
+                .iter()
+                .filter(|held| held.state.holds_exposure() && held.entry.mode == Mode::Live)
+                .count();
+        self.session.orders.room(std::time::Instant::now()) >= (needed + closing) as u64
+    }
+
     pub(super) fn orders_spent(&mut self, needed: usize, mode: Mode) -> bool {
         if mode == Mode::Paper || self.session.orders.room_today() >= needed as u64 {
             return false;

@@ -72,6 +72,10 @@ impl Executioner {
                     self.awaiting.insert(intent.to_owned());
                     return Ok(());
                 }
+                Step::Rewind(reason) => {
+                    self.rewinding.insert(intent.to_owned(), reason);
+                    break;
+                }
                 Step::Finish => break,
             }
         }

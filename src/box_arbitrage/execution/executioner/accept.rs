@@ -34,6 +34,10 @@ impl Executioner {
         if self.orders_spent(2 * BOX_LEGS, self.session.mode()) {
             return Ok(());
         }
+        if !self.window_allows(2 * BOX_LEGS, self.session.mode()) {
+            self.stats.entries_refused_order_window += 1;
+            return Ok(());
+        }
         self.stats.entries_accepted += 1;
         let (identifier, outcome) =
             enter(&mut self.journal, &mut self.book, &mut self.session, order).await?;

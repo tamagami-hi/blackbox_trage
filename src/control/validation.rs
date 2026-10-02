@@ -2,10 +2,9 @@ use super::profiles::{
     DHAN_INTRADAY_SQUARE_OFF_MINUTE, MAX_AGGRESSIVE_LIMIT_TICKS, MAX_BROKERAGE_PAISE,
     MAX_DEPTH_PAD_PERCENT, MAX_HEARTBEAT_MS, MAX_LOT_MULTIPLIER, MAX_MARGIN_PAD_PERCENT,
     MAX_MARGIN_REFRESH_SECONDS, MAX_MIN_DAYS_TO_EXPIRY, MAX_MINIMUM_HOLD_MS, MAX_NAME_BYTES,
-    MAX_NEAR_PERCENT, MAX_ORDER_STREAM_TAIL_MS, MAX_REQUOTE_ATTEMPTS, MAX_RETRY_ATTEMPTS,
-    MAX_SELECTOR_REFRESH_MS, MAX_SHARE_PERCENT, MIN_ENTRY_STOP_LEAD_MINUTES, MIN_HEARTBEAT_MS,
-    MIN_MARGIN_PAD_PERCENT, MIN_ORDER_STREAM_TAIL_MS, MIN_SELECTOR_REFRESH_MS, OrderType,
-    ProductKind, Profile,
+    MAX_NEAR_PERCENT, MAX_ORDER_STREAM_TAIL_MS, MAX_RETRY_ATTEMPTS, MAX_SELECTOR_REFRESH_MS,
+    MAX_SHARE_PERCENT, MIN_ENTRY_STOP_LEAD_MINUTES, MIN_HEARTBEAT_MS, MIN_MARGIN_PAD_PERCENT,
+    MIN_ORDER_STREAM_TAIL_MS, MIN_SELECTOR_REFRESH_MS, OrderType, ProductKind, Profile,
 };
 use crate::common::fees::MAX_MICRO_PERCENT;
 use crate::market::session;
@@ -26,7 +25,6 @@ pub(crate) enum Invalid {
     RetryUnset,
     RetryOutOfOrder,
     RetryAttemptsOutOfRange,
-    RequoteAttemptsOutOfRange,
     PercentOutOfRange(&'static str),
     CloseByOutsideSession,
     CloseByTooLate,
@@ -103,11 +101,6 @@ impl Invalid {
             Self::RetryAttemptsOutOfRange => format!(
                 "retry_attempts must be between 0 and {MAX_RETRY_ATTEMPTS}; 0 rewinds a box the \
                  first time a leg cannot fill"
-            ),
-            Self::RequoteAttemptsOutOfRange => format!(
-                "requote_attempts must be between 0 and {MAX_REQUOTE_ATTEMPTS}; each is a fresh \
-                 Dhan quote once a box's retries are spent, and the box is tried again at it only \
-                 while it still clears the gate"
             ),
             Self::PercentOutOfRange(field) => format!("{field} must be between 0 and 100"),
             Self::CloseByOutsideSession => {
@@ -288,12 +281,6 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
             }
             if attempts > MAX_RETRY_ATTEMPTS {
                 return Err(Invalid::RetryAttemptsOutOfRange);
-            }
-            if execution
-                .requote_attempts
-                .is_some_and(|requotes| requotes > MAX_REQUOTE_ATTEMPTS)
-            {
-                return Err(Invalid::RequoteAttemptsOutOfRange);
             }
         }
         _ => return Err(Invalid::RetryUnset),

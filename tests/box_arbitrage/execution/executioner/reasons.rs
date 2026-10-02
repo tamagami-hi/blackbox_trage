@@ -1,5 +1,5 @@
 use super::live::{live_bench, read_of};
-use super::retrying::{next_attempt, retry_of, thin_order, thin_without_requote, waiting};
+use super::retrying::{next_attempt, retry_of, thin_order, waiting};
 use super::*;
 use crate::box_arbitrage::execution::rewind::{PricedOn, RewindReason};
 use crate::box_arbitrage::execution::support::broker_says;
@@ -23,37 +23,6 @@ fn only_box(bench: &Bench) -> String {
         .expect("the box is on the book")
         .intent()
         .to_owned()
-}
-
-#[tokio::test]
-async fn an_entry_that_allows_no_retry_says_its_retries_are_spent() {
-    let mut bench = bench().await;
-    bench
-        .executioner
-        .accept(Command::Enter(Box::new(thin_without_requote(0))))
-        .await;
-    let intent = only_box(&bench);
-    assert_eq!(bench.executioner.report().stats.entries_aborted, 1);
-    assert_eq!(
-        journalled_detail(&bench, &intent),
-        RewindReason::RetriesSpent { allowed: 0 }.detail()
-    );
-}
-
-#[tokio::test]
-async fn an_entry_whose_last_retry_came_up_short_says_its_retries_are_spent() {
-    let mut bench = bench().await;
-    bench
-        .executioner
-        .accept(Command::Enter(Box::new(thin_without_requote(1))))
-        .await;
-    let intent = only_box(&bench);
-    assert_eq!(bench.executioner.report().stats.entries_aborted, 1);
-    let detail = journalled_detail(&bench, &intent);
-    assert!(
-        detail.starts_with("retries spent: all 1 retries"),
-        "{detail}"
-    );
 }
 
 #[tokio::test]

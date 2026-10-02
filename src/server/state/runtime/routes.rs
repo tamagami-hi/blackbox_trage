@@ -9,6 +9,7 @@ fn entry_count(snapshot: &Snapshot) -> u64 {
     view.entries_accepted
         + view.entries_refused_duplicate
         + view.entries_refused_unsettled
+        + view.entries_refused_order_window
         + view.entries_refused_draining
         + view.entries_refused_quote
         + view.entries_unquoted

@@ -84,6 +84,14 @@ impl OrderMeter {
             .max(held)
     }
 
+    pub(crate) fn room(&self, now: Instant) -> u64 {
+        WINDOWS
+            .iter()
+            .filter(|(span, _)| *span > SECOND)
+            .map(|(span, cap)| cap.saturating_sub(self.inside(now, *span).count() as u64))
+            .fold(self.room_today(), u64::min)
+    }
+
     pub(crate) fn throttled(&mut self, now: Instant) {
         let until = now + SECOND;
         self.held_until = Some(self.held_until.map_or(until, |held| held.max(until)));
@@ -115,6 +123,15 @@ impl OrderMeter {
                 return self.take(Instant::now());
             }
             tokio::time::sleep(wait).await;
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_recent(sent: usize, at: Instant) -> Self {
+        Self {
+            sent: std::iter::repeat_n(at, sent).collect(),
+            today: sent as u64,
+            ..Self::default()
         }
     }
 

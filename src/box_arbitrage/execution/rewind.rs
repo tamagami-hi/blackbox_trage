@@ -35,12 +35,7 @@ pub(crate) enum RewindReason {
     OrderBudget,
     WoundDown,
     Refused,
-    RetriesSpent {
-        allowed: u32,
-    },
-    RequotesSpent {
-        requotes: u32,
-    },
+    OrderWindow,
     Unfilled,
 }
 
@@ -87,19 +82,10 @@ impl RewindReason {
             Self::Refused => {
                 "refused: a leg ended in a refusal, which a retry cannot mend".to_owned()
             }
-            Self::RetriesSpent { allowed: 0 } => {
-                "retries spent: retry_attempts allows none, so a leg that could not fill \
-                 rewinds the entry"
-                    .to_owned()
-            }
-            Self::RetriesSpent { allowed } => format!(
-                "retries spent: all {allowed} retries retry_attempts allows are placed, and a \
-                 leg still could not fill"
-            ),
-            Self::RequotesSpent { requotes } => format!(
-                "re-quotes spent: every retry was placed at each of {requotes} fresh Dhan \
-                 quotes requote_attempts allows, and a leg still could not fill"
-            ),
+            Self::OrderWindow => "order window: another try would leave Dhan's minute or hour \
+                                  order window too small to close every box already held, so the \
+                                  entry is rewound"
+                .to_owned(),
             Self::Unfilled => UNFILLED.to_owned(),
         }
     }

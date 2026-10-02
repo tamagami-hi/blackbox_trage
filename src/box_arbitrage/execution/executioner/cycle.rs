@@ -28,6 +28,7 @@ pub(super) struct Cycle {
 pub(super) enum Step {
     Retry(Box<Plan>),
     Requote,
+    Rewind(RewindReason),
     Finish,
 }
 
@@ -134,10 +135,11 @@ impl Executioner {
         {
             return Step::Retry(Box::new(plan));
         }
-        if cycle.requotes < order.execution.requote_attempts.unwrap_or(0) {
+        let cycle_orders = short.len() * (1 + attempts as usize);
+        if self.window_allows(cycle_orders, self.mode_of(intent)) {
             Step::Requote
         } else {
-            Step::Finish
+            Step::Rewind(RewindReason::OrderWindow)
         }
     }
 
@@ -150,6 +152,11 @@ impl Executioner {
         if self.orders_spent(wanted, self.mode_of(intent)) {
             self.rewinding
                 .insert(intent.to_owned(), RewindReason::OrderBudget);
+            return Ok(false);
+        }
+        if !self.window_allows(wanted, self.mode_of(intent)) {
+            self.rewinding
+                .insert(intent.to_owned(), RewindReason::OrderWindow);
             return Ok(false);
         }
         self.stats.retries += 1;

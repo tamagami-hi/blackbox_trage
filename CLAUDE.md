@@ -72,11 +72,12 @@ add the row for the task:
 - **Changed on 2026-10-02 (handoff §6ck to §6co,
   `docs/plans/next/cover-led-legging-and-requote-plan.md`):** legs go by the **cover rule**, never
   two of one strike in flight (ENT-11, ENT-15, EXT-8); a failed leg is **retried at the cycle's
-  quote prices** by the executioner, then the box is **re-quoted** and tried again while its gate
-  holds, finished below it only if that beats unwinding, else rewound (ENT-12, ENT-13,
-  `execution.requote_attempts`); the in-flight checks read **Dhan's quote** and the fail-safe yields
-  to a finishable box (ENT-14); **no entry on an underlying while one of its boxes is mid-way**
-  (EVAL-13); after a `DH-904` the next order waits out the second (ORD-8).
+  quote prices** by the executioner, then the box is **re-quoted after every cycle** and tried again
+  while its gate holds, finished below it only if that beats unwinding, else rewound (ENT-12,
+  ENT-13); entries never spend the order windows the open boxes need to close (ORD-9); the
+  in-flight checks read **Dhan's quote** and the fail-safe yields to a finishable box (ENT-14); **no
+  entry on an underlying while one of its boxes is mid-way** (EVAL-13); after a `DH-904` the next
+  order waits out the second (ORD-8).
 
 - **Roles:** the operator and the planning agent write the context; a build agent builds from
   it; both review each build before the next step. The planning agent writes no code (SAF-7).

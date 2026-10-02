@@ -148,9 +148,12 @@ Once some leg still needed has spent its retries, and nothing else may go:
    | the gate has gone, and finishing net ≥ `rewind_percent` of the expected net (the floor) **and** ≥ the unwinding result | a **finishing** cycle at the quote's prices, as above; the box is established on completion even though it is below the gate (EVAL-13) |
    | anything else, or a leg the quote cannot price | rewind: cancel what works, abort, unwind at the quote |
 
-3. At most **`requote_attempts`** re-quotes per box (a new profile field, 0 to 10; unset means
-   none, as before). Once spent, the box rewinds (`RetriesSpent`). The cap keeps a quote that
-   shows depth which never fills from burning the order windows.
+3. **This repeats after every cycle**, the price fixed within each (the operator, 2026-10-02).
+   There is no count: the loop ends when the box completes, the table above rewinds it, the
+   fail-safe trips, the engine drains or passes the close-by, or a new cycle would not fit Dhan's
+   order windows with every box's closing orders kept (ORD-9). With `retry_attempts` 0, every
+   failed attempt takes a fresh quote. (Built first with a `requote_attempts` cap, unset meaning
+   none; removed the same day.)
 
 ### 3.5 The in-flight checks on Dhan's quote
 
@@ -205,7 +208,6 @@ accounts' quote windows (`accounts::take_turn`).
 | `execution.retry_attempts` | each leg's retries in a cycle, at the cycle's prices |
 | `execution.retry_percent` | the gate's share at a re-quote (with the entry gate), and the fail-safe's precedence (§3.5) |
 | `execution.rewind_percent` | the rewind share (ENT-4), and the floor for a finishing cycle (§3.4) |
-| `execution.requote_attempts` (**new**, 0 to 10, unset = 0) | re-quotes per box once its retries are spent |
 | `execution.confirmation_poll_percent` | unchanged, on the quote |
 
 ## 5. Tests that must bite
@@ -215,8 +217,9 @@ accounts' quote windows (`accounts::take_turn`).
 - No two legs of one strike are ever working together.
 - A failed leg yields its strike to the other leg there.
 - Retries never read the feed, and go at the cycle's limits.
-- After `retry_attempts`, a re-quote is asked for; at the quote the gate holds, a finishing cycle
-  starts, or the box rewinds, each by the table in §3.4; `requote_attempts` caps it.
+- After `retry_attempts`, a re-quote is asked for, and again after every cycle; at the quote the
+  gate holds, a finishing cycle starts, or the box rewinds, each by the table in §3.4; a new
+  cycle that would not fit the order windows rewinds instead.
 - A finishing cycle's box is established below the gate.
 - The fail-safe does not rewind a box that can still be finished above the gate.
 - The underlying guard refuses mid-way, admits beside an open box.

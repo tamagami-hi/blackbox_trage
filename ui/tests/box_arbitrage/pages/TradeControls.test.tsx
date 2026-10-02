@@ -52,7 +52,6 @@ const PROFILE: SavedProfile = {
     order_stream_tail_ms: 30_000,
     retry_percent: 90,
     retry_attempts: 1,
-    requote_attempts: 1,
     order_type: "limit",
     aggressive_limit_ticks: 0,
     validity: "day",

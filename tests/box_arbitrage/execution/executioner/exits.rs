@@ -164,6 +164,7 @@ async fn a_paper_unwind_buys_its_shorts_back_before_it_sells_and_ends_flat() {
         .executioner
         .accept(Command::Enter(Box::new(placed)))
         .await;
+    super::rewound_at_the_quote(&mut bench).await;
     let intent = Arc::clone(&bench.exposure.borrow_and_update().residual[0].intent);
     let residual = bench.exposure.borrow_and_update().residual[0].clone();
     assert!(

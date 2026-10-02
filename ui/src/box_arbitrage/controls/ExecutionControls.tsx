@@ -9,7 +9,6 @@ const MAX_SHARE_PERCENT = 100;
 const MIN_ORDER_STREAM_TAIL_MS = 1_000;
 const MAX_ORDER_STREAM_TAIL_MS = 900_000;
 const MAX_RETRY_ATTEMPTS = 10;
-const MAX_REQUOTE_ATTEMPTS = 10;
 const MAX_AGGRESSIVE_LIMIT_TICKS = 100;
 const OPEN_MINUTE = 9 * 60 + 15;
 const CLOSE_MINUTE = 15 * 60 + 30;
@@ -104,19 +103,11 @@ export const OrderControls = memo(function OrderControls() {
               />
               <NumberField
                 label="retry attempts"
-                hint="How many times each leg that could not fill (expired, cancelled by the broker, refused for a rate limit) is placed again at the prices of the quote the box was entered on, by the executioner at once, with no new quote. A sale still waits for the leg that covers it, and two legs of one strike never work together. Paper uses the same rule."
+                hint="How many times each leg that could not fill (expired, cancelled by the broker, refused for a rate limit) is placed again at the prices of the quote the box was entered on, by the executioner at once. Once they are spent, a fresh Dhan quote sets new prices, held fixed for one more try and as many retries, and so on after every cycle while the box clears the entry gate and the retry share. With the gate gone, the box is finished only if that beats unwinding and keeps the rewind share of its expected net, and is otherwise rewound. A sale still waits for the leg that covers it, and two legs of one strike never work together. Paper uses the same rule."
                 value={execution.retry_attempts ?? 0}
                 min={0}
                 max={MAX_RETRY_ATTEMPTS}
                 onChange={(retry_attempts) => set({ retry_attempts })}
-              />
-              <NumberField
-                label="re-quotes"
-                hint="Once a box's retries are spent, how many fresh Dhan quotes it may take. At each, the box is tried again at the new prices while it still clears the entry gate and the retry share; with the gate gone, it is finished only if that beats unwinding and keeps the rewind share of its expected net, and is otherwise rewound. Each re-quote starts its own try and retries. 0 rewinds a box once its retries are spent."
-                value={execution.requote_attempts ?? 0}
-                min={0}
-                max={MAX_REQUOTE_ATTEMPTS}
-                onChange={(requote_attempts) => set({ requote_attempts })}
               />
               <NumberField
                 label="order stream tail"

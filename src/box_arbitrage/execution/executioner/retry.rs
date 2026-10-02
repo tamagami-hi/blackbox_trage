@@ -123,21 +123,7 @@ impl Executioner {
         if self.rewind_due(intent) {
             return RewindReason::Refused;
         }
-        let requotes = self.cycles.get(intent).map_or(0, |cycle| cycle.requotes);
-        match self.pending.get(intent) {
-            Some(Pending::Entry(_)) if requotes > 0 => RewindReason::RequotesSpent { requotes },
-            Some(Pending::Entry(order)) => match order.execution.retry_attempts {
-                Some(allowed) if self.retried(intent) => RewindReason::RetriesSpent { allowed },
-                _ => RewindReason::Unfilled,
-            },
-            _ => RewindReason::Unfilled,
-        }
-    }
-
-    fn retried(&self, intent: &str) -> bool {
-        self.book
-            .get(intent)
-            .is_some_and(|held| held.legs.iter().any(|leg| !leg.is_filled() && leg.ended()))
+        RewindReason::Unfilled
     }
 
     pub(super) fn rounds_of(&self, intent: &str) -> u32 {

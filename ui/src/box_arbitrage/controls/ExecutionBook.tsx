@@ -156,6 +156,10 @@ function Refusals({ view }: { view: ExecutionView }) {
       ["duplicate entries refused", view.entries_refused_duplicate],
       ["entries refused: a box on the underlying is mid-way", view.entries_refused_unsettled],
       [
+        "entries refused: the order windows must keep every box's closing orders",
+        view.entries_refused_order_window,
+      ],
+      [
         "entries refused, exact margin over headroom",
         view.entries_refused_exact_margin,
       ],

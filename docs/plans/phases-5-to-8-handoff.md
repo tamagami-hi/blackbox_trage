@@ -1009,6 +1009,28 @@ Dhan's order limits; every order goes through the main account, never the helper
   orders. Left to the operator (EXT-4, EXT-5).
 - Checked: 1,230 Rust tests, 277 console tests, e2e 33 of 33, clippy clean.
 
+## 6cp. A re-quote after every cycle, bounded by the order windows (ENT-13, ORD-9), 2026-10-02
+
+**The operator:** "after every 2 retries with the combination the next should use a price polled
+from quote and then try again such that the price remains fixed": the re-quote is the flow, after
+every cycle, not a count that defaults to none.
+
+- `execution.requote_attempts`, its validation and the "re-quotes" control are removed; the retry
+  attempts hint describes the cycle. `next_step` asks for a re-quote whenever a cycle's retries are
+  spent, so a box goes entry quote → try and retries → fresh quote → try and retries → ... while it
+  clears the gate (or the finishing floor). `RetriesSpent` and `RequotesSpent` are gone.
+- **ORD-9, the order windows:** `OrderMeter::room` is the least of what the minute, hour and day
+  windows still hold. `Executioner::window_allows(needed, mode)` passes in paper, and in live only
+  while that room covers `needed` plus four orders for every live box holding exposure. A new
+  cycle needs its legs short times `1 + retry_attempts`; a retry round its legs; a fresh entry
+  eight (`entries_refused_order_window`). A cycle that would not fit rewinds the box
+  (`RewindReason::OrderWindow`), so no stuck entry can starve the exits.
+- Tests: a thin entry now waits for its next quote, so the tests that built a residual from one
+  send the rewind the watcher would send after a fresh quote (`rewound_at_the_quote`). New guards:
+  the box asks for a fresh quote after every cycle and completes at the second; an entry waits when
+  the windows cannot fit it; a new cycle rewinds when they would not keep the closing orders. Each
+  fails with its line mutated. 1,229 Rust tests, 277 console tests, e2e 33 of 33, clippy clean.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

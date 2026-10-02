@@ -22,7 +22,6 @@ pub(crate) const MAX_MIN_DAYS_TO_EXPIRY: u32 = 30;
 pub(crate) const MIN_ORDER_STREAM_TAIL_MS: u64 = 1_000;
 pub(crate) const MAX_ORDER_STREAM_TAIL_MS: u64 = 900_000;
 pub(crate) const MAX_RETRY_ATTEMPTS: u32 = 10;
-pub(crate) const MAX_REQUOTE_ATTEMPTS: u32 = 10;
 pub(crate) const OPERATOR_MINIMUM_HOLD_MS: u64 = 2_000;
 pub(crate) const MAX_MINIMUM_HOLD_MS: u64 = 300_000;
 pub(crate) const OPERATOR_DEPTH_PAD_PERCENT: u32 = 10;
@@ -162,8 +161,6 @@ pub(crate) struct ExecutionSettings {
     pub(crate) retry_percent: Option<u32>,
     #[serde(default)]
     pub(crate) retry_attempts: Option<u32>,
-    #[serde(default)]
-    pub(crate) requote_attempts: Option<u32>,
     pub(crate) order_type: OrderType,
     #[serde(default)]
     pub(crate) aggressive_limit_ticks: u32,

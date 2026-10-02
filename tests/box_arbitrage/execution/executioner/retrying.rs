@@ -15,10 +15,9 @@ const SHORT_LEG: usize = 1;
 const RUPEE: i64 = PRICE_UNITS_PER_RUPEE as i64;
 const FIRST_BOX: &str = "2026-09-23-000001";
 
-fn retrying(attempts: u32, requotes: Option<u32>, depth_of: impl Fn(usize) -> Depth) -> EntryOrder {
+fn retrying(attempts: u32, depth_of: impl Fn(usize) -> Depth) -> EntryOrder {
     let mut placed = order(&entry_book()).expect("the fixture prices");
     placed.execution.retry_attempts = Some(attempts);
-    placed.execution.requote_attempts = requotes;
     placed.proposal.legs = std::array::from_fn(|at| {
         let mut leg = placed.proposal.legs[at];
         leg.depth = depth_of(at);
@@ -29,12 +28,7 @@ fn retrying(attempts: u32, requotes: Option<u32>, depth_of: impl Fn(usize) -> De
 
 pub(super) fn thin_order(attempts: u32) -> EntryOrder {
     let thin = thin_book();
-    retrying(attempts, Some(1), |at| thin[at].depth)
-}
-
-pub(super) fn thin_without_requote(attempts: u32) -> EntryOrder {
-    let thin = thin_book();
-    retrying(attempts, None, |at| thin[at].depth)
+    retrying(attempts, |at| thin[at].depth)
 }
 
 fn bids_lower(depth: Depth, rupees: i64) -> Depth {
@@ -122,11 +116,11 @@ fn aborted_because(bench: &Bench, intent: &str) -> Option<String> {
 }
 
 #[tokio::test]
-async fn a_leg_that_could_not_fill_is_placed_again_at_once_up_to_its_retries_then_rewound() {
+async fn a_leg_that_could_not_fill_is_placed_again_at_once_then_waits_for_a_fresh_quote() {
     let mut bench = bench().await;
     bench
         .executioner
-        .accept(Command::Enter(Box::new(thin_without_requote(2))))
+        .accept(Command::Enter(Box::new(thin_order(2))))
         .await;
 
     let stats = bench.executioner.report().stats;
@@ -134,7 +128,7 @@ async fn a_leg_that_could_not_fill_is_placed_again_at_once_up_to_its_retries_the
         stats.retries, 2,
         "the executioner places the short leg again itself, with no watcher pass and no quote"
     );
-    assert_eq!(stats.entries_aborted, 1);
+    assert_eq!(stats.entries_aborted, 0);
     let held = bench
         .executioner
         .book
@@ -146,11 +140,10 @@ async fn a_leg_that_could_not_fill_is_placed_again_at_once_up_to_its_retries_the
         held.legs[SHORT_LEG].correlation.as_deref(),
         Some(format!("{FIRST_BOX}-e{SHORT_LEG}r2").as_str())
     );
-    assert_eq!(
-        aborted_because(&bench, FIRST_BOX),
-        Some(RewindReason::RetriesSpent { allowed: 2 }.detail())
+    assert!(
+        waiting(&mut bench).awaiting_retry,
+        "its two retries at the entry quote are spent, so it asks for a fresh quote"
     );
-    assert!(bench.exposure.borrow_and_update().unconfirmed.is_empty());
 }
 
 #[tokio::test]
@@ -202,7 +195,7 @@ async fn a_box_whose_retries_are_spent_waits_for_a_re_quote_and_completes_at_it(
 }
 
 #[tokio::test]
-async fn a_re_quote_cycle_has_its_own_try_and_retries_and_the_box_rewinds_once_they_are_spent() {
+async fn after_every_cycle_the_box_asks_for_a_fresh_quote_and_tries_again_while_it_holds() {
     let mut bench = bench().await;
     bench
         .executioner
@@ -215,27 +208,22 @@ async fn a_re_quote_cycle_has_its_own_try_and_retries_and_the_box_rewinds_once_t
         .accept(retry_of(&intent, 2, thin_book()[SHORT_LEG].depth))
         .await;
 
-    let stats = bench.executioner.report().stats;
-    assert_eq!(
-        stats.retries, 3,
-        "one retry at the entry's quote, then the re-quote's own try and one more retry"
+    let again = waiting(&mut bench);
+    assert!(
+        again.awaiting_retry,
+        "the fresh quote's own try and its retry missed too, so it asks for the next quote"
     );
-    assert_eq!(stats.entries_aborted, 1);
-    assert_eq!(
-        aborted_because(&bench, &intent),
-        Some(RewindReason::RequotesSpent { requotes: 1 }.detail())
-    );
-}
+    assert_eq!(again.retries, 3);
+    assert_eq!(bench.executioner.report().stats.entries_aborted, 0);
 
-#[tokio::test]
-async fn no_retry_is_attempted_when_the_profile_allows_none() {
-    let mut bench = bench().await;
     bench
         .executioner
-        .accept(Command::Enter(Box::new(thin_without_requote(0))))
+        .accept(retry_of(&intent, 4, entry_book()[SHORT_LEG].depth))
         .await;
-    assert_eq!(bench.executioner.report().stats.entries_aborted, 1);
-    assert!(bench.exposure.borrow_and_update().unconfirmed.is_empty());
+
+    let stats = bench.executioner.report().stats;
+    assert_eq!(stats.requotes, 2);
+    assert_eq!(stats.entries_established, 1);
 }
 
 #[tokio::test]
@@ -364,7 +352,7 @@ async fn live(attempts: u32) -> (Bench, Arc<ScriptedVenue>, EntryOrder) {
     (
         bench,
         venue,
-        retrying(attempts, None, |at| entry_book()[at].depth),
+        retrying(attempts, |at| entry_book()[at].depth),
     )
 }
 
@@ -532,4 +520,66 @@ async fn a_network_code_on_placement_is_read_first_rather_than_taken_as_a_reject
         "DH-909 does not say the order was refused"
     );
     assert!(leg.working());
+}
+
+fn nearly_full_windows() -> crate::box_arbitrage::execution::throttle::OrderMeter {
+    crate::box_arbitrage::execution::throttle::OrderMeter::with_recent(
+        245,
+        std::time::Instant::now() - std::time::Duration::from_secs(2),
+    )
+}
+
+#[tokio::test]
+async fn an_entry_waits_while_the_order_windows_cannot_fit_it() {
+    let (mut bench, venue, placed) = live(2).await;
+    bench.executioner.session.orders = nearly_full_windows();
+
+    bench
+        .executioner
+        .accept(Command::Enter(Box::new(placed)))
+        .await;
+
+    let stats = bench.executioner.report().stats;
+    assert_eq!(
+        stats.entries_refused_order_window, 1,
+        "five orders are left in the minute and an entry may need eight"
+    );
+    assert_eq!(stats.entries_accepted, 0);
+    assert!(venue.placed().is_empty());
+}
+
+#[tokio::test]
+async fn a_new_cycle_is_rewound_when_the_windows_would_not_keep_every_boxs_closing_orders() {
+    let (mut bench, venue, placed) = live(0).await;
+    bench
+        .executioner
+        .accept(Command::Enter(Box::new(placed)))
+        .await;
+    let missed = placed_as(&venue, &tag_of(UPPER_PUT, 0));
+    bench
+        .executioner
+        .accept(Command::BrokerUpdate(Box::new(broker_says(
+            &missed,
+            Status::Expired,
+            0,
+            None,
+        ))))
+        .await;
+    bench.executioner.session.orders = nearly_full_windows();
+    let lower_call = placed_as(&venue, &tag_of(0, 0));
+    traded(&mut bench, &lower_call).await;
+    let cover = placed_as(&venue, &tag_of(SHORT_LEG, 0));
+    traded(&mut bench, &cover).await;
+
+    let stats = bench.executioner.report().stats;
+    assert_eq!(stats.requotes, 0);
+    assert_eq!(
+        stats.entries_aborted, 1,
+        "another cycle could need two orders, and this box's own close four, with four left"
+    );
+    assert_eq!(
+        aborted_because(&bench, FIRST_BOX),
+        Some(RewindReason::OrderWindow.detail())
+    );
+    assert!(bench.exposure.borrow_and_update().unconfirmed.is_empty());
 }
