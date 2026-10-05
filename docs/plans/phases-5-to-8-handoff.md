@@ -1133,6 +1133,41 @@ use `rahul` on `algo_engine_2` only.
   export a fresh `--centrum2` bundle (the old one carries the `/home/ubuntu` contract and
   `deploy.sh` refuses it). The ship ledger is not per host.
 
+## 6cv. A login from the console no longer leaves the engine "not ready" all day, 2026-10-05
+
+**The operator:** on `algo_engine_2` the engine flow read "frozen" and greyed out. The feed was
+streaming (2.3 million frames) and the console's stream arrived through Caddy at 24 frames in 6 s,
+but every frame said `ready: false` for one reason, "waiting for the next automatic Dhan login
+window", and the console shows any engine that is not ready as frozen.
+
+- **Cause:** the engine started outside the 08:00 to 08:30 window, so `scheduled_login` published
+  the wait (18 h 17 m) and waited. A login from the console wakes the engine loop, which drops the
+  running cycle mid-wait and starts a new one, so the line that cleared the wait never ran. The new
+  cycle logged in and traded, and the stale wait kept readiness false until the day's reset.
+- **Fix, for the class:** the wait is cleared by a guard when its wait ends however it ends
+  (`dhan_oauth::waited`), and a login's in-progress flag the same way (`LoginInFlight`), since a
+  kill switch, the day's reset or another console login can drop a cycle mid-login too.
+- Tests: a wait dropped by a console login is not left on show; a login dropped midway leaves no
+  login in progress. Both fail with the old set-then-clear.
+- `algo_engine` was not ready for its own reasons on 2026-10-05: the kill switch engaged, no login
+  that day and no feed.
+
+## 6cw. The Limits panel shows the helper account's pools, 2026-10-05
+
+**The operator:** the Limits panel did not reflect the two accounts' call pools. The table's quote
+and non-trading rows read only the trading account's pacer buckets; the helper's appeared only in
+the category table below. With a helper configured, those rows now name the trading account and a
+row for the helper account's own window follows each (`helper_quotes_per_second`,
+`helper_non_trading_per_second`), so the doubled pool is visible. With no helper the table is
+unchanged.
+
+- **Checked on `algo_engine_2` at 14:11 IST:** the helper was logged in (its first automated
+  attempt had Dhan reject the TOTP, the second passed), and the pacer had granted quotes 248 on the
+  trading account and 183 on the helper, Non-trading calls 4,235 and 4,185, with no 429 on either.
+  `algo_engine` has no helper configured.
+- Test: the helper rows follow the trading rows and read the helper's buckets; none appear without
+  a helper. It fails with the rows undone. 1,237 Rust tests, 277 console tests, clippy clean.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

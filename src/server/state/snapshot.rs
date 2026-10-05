@@ -185,7 +185,7 @@ impl Snapshot {
                     orders_this_second,
                 )
                 .with_telegram(crate::telegram::pacing::usage())
-                .with_api(crate::dhan::usage::usage(now)),
+                .with_api(crate::dhan::usage::usage(now), self.helper.configured),
         });
         self.feed.market_data.age(now_ms);
         self.switches = control::view(&self.settings, &environment());

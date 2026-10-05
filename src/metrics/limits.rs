@@ -111,7 +111,7 @@ impl LimitsView {
         self
     }
 
-    pub(crate) fn with_api(mut self, usage: ApiUsage) -> Self {
+    pub(crate) fn with_api(mut self, usage: ApiUsage, helper: bool) -> Self {
         let data = usage.of(Bucket::Data);
         let quote = usage.of(Bucket::Quote);
         let non_trading = usage.of(Bucket::NonTrading);
@@ -125,6 +125,9 @@ impl LimitsView {
                 }
                 _ => {}
             }
+        }
+        if helper {
+            self.share_with_helper(&usage);
         }
         self.order_polls = Metric::measured(usage.order_polls_today);
         self.total_polls = Metric::measured(
@@ -150,6 +153,41 @@ impl LimitsView {
             })
             .collect();
         self
+    }
+}
+
+const SHARED_WITH_HELPER: [(&str, &str, &str, &str, Bucket); 2] = [
+    (
+        "quotes_per_second",
+        "quote API calls, trading account",
+        "helper_quotes_per_second",
+        "quote API calls, helper account",
+        Bucket::HelperQuote,
+    ),
+    (
+        "non_trading_per_second",
+        "non-trading API calls, trading account",
+        "helper_non_trading_per_second",
+        "non-trading API calls, helper account",
+        Bucket::HelperNonTrading,
+    ),
+];
+
+impl LimitsView {
+    fn share_with_helper(&mut self, usage: &ApiUsage) {
+        for (key, trading, helper_key, helper_label, bucket) in SHARED_WITH_HELPER {
+            let Some(at) = self.rows.iter().position(|row| row.key == key) else {
+                continue;
+            };
+            let helper_row = LimitRow {
+                key: helper_key,
+                label: helper_label,
+                used: Metric::measured(usage.of(bucket).granted_this_second),
+                ..self.rows[at].clone()
+            };
+            self.rows[at].label = trading;
+            self.rows.insert(at + 1, helper_row);
+        }
     }
 }
 
