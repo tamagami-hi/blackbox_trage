@@ -8,6 +8,8 @@ use tokio::sync::watch;
 
 use super::FAILED_RETRY_MS;
 use super::table::{BoxKey, Entry, MarginTable, key_space};
+use crate::box_arbitrage::execution::orders::Exposure;
+use crate::box_arbitrage::execution::records::Mode;
 use crate::box_arbitrage::strategy::box_math::Direction;
 use crate::box_arbitrage::strategy::selection::Selection;
 use crate::common::money::Money;
@@ -34,6 +36,8 @@ pub(crate) struct Rotation {
     pub(crate) product: ProductKind,
     pub(crate) refresh_ms: Option<i64>,
     pub(crate) cover: watch::Sender<Duration>,
+    pub(crate) stock_options_live: bool,
+    pub(crate) exposure: watch::Receiver<Arc<Exposure>>,
 }
 
 pub(crate) struct Observers<Measured, Swept, Failed> {
@@ -75,6 +79,25 @@ pub(crate) fn due(
         .into_iter()
         .chain(stale.into_iter().map(|(_, at)| at))
         .take(BATCH * crate::dhan::accounts::count() as usize)
+        .collect()
+}
+
+pub(crate) fn for_live(
+    keys: Vec<(BoxKey, Option<MarginKey>)>,
+    snapshot: &EvaluationSnapshot,
+    index_only: bool,
+) -> Vec<(BoxKey, Option<MarginKey>)> {
+    if !index_only {
+        return keys;
+    }
+    let stocks: BTreeSet<&str> = snapshot
+        .underlyings
+        .iter()
+        .filter(|underlying| underlying.stock_option)
+        .map(|underlying| underlying.symbol.as_ref())
+        .collect();
+    keys.into_iter()
+        .filter(|(key, _)| !stocks.contains(key.symbol.as_ref()))
         .collect()
 }
 
@@ -140,7 +163,13 @@ pub(crate) async fn run<Measured, Swept, Failed>(
             }
             continue;
         };
-        let keys = key_space(&snapshot, plan, &rotation.directions, rotation.product);
+        let index_only =
+            !rotation.stock_options_live && rotation.exposure.borrow().mode == Mode::Live;
+        let keys = for_live(
+            key_space(&snapshot, plan, &rotation.directions, rotation.product),
+            &snapshot,
+            index_only,
+        );
         let band: BTreeSet<BoxKey> = keys.iter().map(|(key, _)| key.clone()).collect();
         if !table.borrow().holds_band(&band) {
             let added = table.borrow().added_by(&band);

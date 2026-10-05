@@ -1241,6 +1241,27 @@ never filled.
 - **A flaky test, not this change:** `the_loop_proposes_nothing_until_the_engine_switch_lets_it`
   runs a real 50 ms watcher loop and failed once in five full runs, passing alone every time.
 
+## 6cz. Margin Sense measures index boxes only while stock options are out of live (EVAL-14), 2026-10-05
+
+**The operator:** "when the stock option is off then the margin sense should only prepare the
+boxes for index and not the entire option chain for all the stocks."
+
+- The rotation now reads the executioner's mode and the profile's `stock_options_live`: while the
+  engine is live and the switch is off, `rotation::for_live` drops every stock-option underlying's
+  boxes from the key space before anything is due, so the Non-trading calls (8 a second on each
+  account, §6bv) go to index boxes only, and a sweep is shorter.
+- In paper, or with the switch on, it measures every box as before, because paper still evaluates
+  stock options and an unmeasured box admits nothing (MRG-1). The table keeps measurements outside
+  the band, so a stock-option box measured in paper is not lost when live narrows the band.
+- The switch's hint on Trade Controls says so.
+- Test: with two of four underlyings stock options, the live key space holds only the index
+  boxes, and the full one otherwise; it fails with the filter undone. 1,251 Rust tests, clippy
+  clean.
+
+The operator also asked why Margin Sense shows 16 calls a second rather than 32: it shares both
+accounts, 8 a second on each (box 2 at 14:5x: 4,491 and 4,478 calls, busiest second 8 on each,
+no 429). 16 on each drew 21 429s on 2026-10-01 (§6bv); raising it waits on row 100.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

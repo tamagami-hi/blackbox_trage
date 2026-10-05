@@ -101,6 +101,8 @@ fn rotate_margin(
             refresh_ms: (margin.refresh_seconds > 0)
                 .then(|| i64::from(margin.refresh_seconds) * 1_000),
             cover,
+            stock_options_live: config.stock_options_live,
+            exposure: parts.channels.exposure.clone(),
         },
         parts.snapshots.clone(),
         selections,

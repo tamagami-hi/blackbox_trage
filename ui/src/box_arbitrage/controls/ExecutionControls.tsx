@@ -137,7 +137,7 @@ export const OrderControls = memo(function OrderControls() {
               />
               <Toggle
                 label="stock options in live"
-                hint="Off: in live, boxes on stock options are neither evaluated for entry nor accepted, so only index options trade with real money. Paper goes on evaluating them, and a stock-option box already open is exited as usual."
+                hint="Off: in live, boxes on stock options are neither evaluated for entry nor accepted, and Margin Sense measures index boxes only, so only index options trade with real money and no margin call is spent on the rest. Paper goes on evaluating and measuring them, and a stock-option box already open is exited as usual."
                 value={execution.stock_options_live}
                 onChange={(stock_options_live) => set({ stock_options_live })}
               />

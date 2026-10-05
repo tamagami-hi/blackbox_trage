@@ -173,3 +173,47 @@ fn the_cover_time_is_one_spacing_per_eight_boxes_a_recentre_adds() {
         "only what the re-centre adds counts"
     );
 }
+
+#[test]
+fn while_live_keeps_stock_options_out_margin_sense_measures_index_boxes_only() {
+    use crate::box_arbitrage::margin::table::key_space;
+    use crate::box_arbitrage::strategy::selector::ScanBand;
+    use crate::box_arbitrage::watcher::support::{box_ladder, planned, snapshot_of};
+
+    let mut snapshot = snapshot_of(4, 5, 500, &box_ladder);
+    snapshot.underlyings[1].stock_option = true;
+    snapshot.underlyings[3].stock_option = true;
+    let selector = planned(&snapshot, ScanBand::Two);
+    let plan = selector.plan().expect("a plan");
+    let all = key_space(
+        &snapshot,
+        plan,
+        &[Direction::Long, Direction::Short],
+        ProductKind::Margin,
+    );
+    let stock = |key: &BoxKey| {
+        snapshot
+            .underlyings
+            .iter()
+            .any(|underlying| underlying.stock_option && underlying.symbol == key.symbol)
+    };
+    assert!(all.iter().any(|(key, _)| stock(key)));
+
+    let everything = for_live(all.clone(), &snapshot, false);
+    assert_eq!(
+        everything.len(),
+        all.len(),
+        "paper, or live with stock options let in, measures every box"
+    );
+
+    let index = for_live(all.clone(), &snapshot, true);
+    assert!(!index.is_empty());
+    assert!(
+        index.iter().all(|(key, _)| !stock(key)),
+        "no margin call is spent on a box live will not take"
+    );
+    assert_eq!(
+        index.len(),
+        all.iter().filter(|(key, _)| !stock(key)).count()
+    );
+}
