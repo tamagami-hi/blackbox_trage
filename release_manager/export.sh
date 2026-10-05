@@ -147,7 +147,7 @@ field "bundle"      "${BUNDLE#"$ROOT_DIR"/}"
 
 PATHS_FILE="$(stack_paths_file "$STACK")" || exit 1
 paths_validate "$STACK" "$PATHS_FILE" \
-    || { err "the $STACK path contract failed validation — fix stacks/$STACK/paths.json"; exit 1; }
+    || { err "the $STACK path contract failed validation — fix the stack path contract"; exit 1; }
 ok "path contract validated"
 
 mkdir -p "$BUNDLE/images"

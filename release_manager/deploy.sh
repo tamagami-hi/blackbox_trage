@@ -170,7 +170,7 @@ if [[ -n "$MANIFEST_PATHS_SHA" && "$MANIFEST_PATHS_SHA" != "$BUNDLE_PATHS_SHA" ]
 fi
 TRACKED_PATHS_SHA="$(sha256sum "$PATHS_FILE" | cut -d' ' -f1)"
 if [[ "$BUNDLE_PATHS_SHA" != "$TRACKED_PATHS_SHA" ]]; then
-    err "bundle paths.json does not match the tracked stacks/$STACK/paths.json"
+    err "bundle paths.json does not match the tracked $(basename "$PATHS_FILE")"
     err "the path contract changed after this bundle was exported — re-export it"
     exit 1
 fi

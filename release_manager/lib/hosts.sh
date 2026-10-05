@@ -33,6 +33,8 @@ BB_HOST="${BB_HOST:-}"
 #   account    which broker account it trades, for the confirmation prompt
 #   caddyfile  which edge config in stacks/<stack>/ this box gets
 #   web        whether the static site in web/ is served from this box
+#   paths      the tracked path contract this box deploys against, a file in
+#              stacks/<stack>/ (a filename only: the paths stay in the contract)
 #   build      this host's bundle directory under build/
 host_attr() {
     local host="$1" attr="$2"
@@ -44,6 +46,7 @@ host_attr() {
                 site)      printf 'algogon.xyz\n' ;;
                 account)   printf 'dhan-primary\n' ;;
                 caddyfile) printf 'Caddyfile.centrum\n' ;;
+                paths)     printf 'paths.json\n' ;;
                 web)       printf 'true\n' ;;
                 build)     printf 'algo_engine\n' ;;
                 *) return 1 ;;
@@ -55,6 +58,7 @@ host_attr() {
                 site)      printf 'console.gtsalgoresearch.online\n' ;;
                 account)   printf 'dhan-secondary\n' ;;
                 caddyfile) printf 'Caddyfile.centrum2\n' ;;
+                paths)     printf 'paths.centrum2.json\n' ;;
                 # gtsalgoresearch.online's apex is a different EC2 entirely, so
                 # this box owns one hostname and serves no static site. web/ is
                 # not staged into its bundle and never reaches it.

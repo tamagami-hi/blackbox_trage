@@ -95,9 +95,9 @@ field "bundles kept" "$COUNT"
 section "PATH CONTRACT"
 PATHS_FILE="$(stack_paths_file "$STACK")" || exit 1
 if paths_validate "$STACK" "$PATHS_FILE" 2>/dev/null; then
-    ok "stacks/$STACK/paths.json validates (schema $PATHS_SCHEMA_REQUIRED)"
+    ok "$(basename "$PATHS_FILE") validates (schema $PATHS_SCHEMA_REQUIRED)"
 else
-    err "stacks/$STACK/paths.json FAILED validation"
+    err "$(basename "$PATHS_FILE") FAILED validation"
     paths_validate "$STACK" "$PATHS_FILE" || true
 fi
 REMOTE_DIR="$(paths_get "$PATHS_FILE" .vps.stack_dir)" || exit 1

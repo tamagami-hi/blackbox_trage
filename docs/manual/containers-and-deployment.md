@@ -74,7 +74,9 @@ one fails closed:
 ```
 
 A bundle is built for one host, because the edge configuration differs per box even
-though the engine image does not.
+though the engine image does not. The path contract differs too where the login user does:
+`--centrum2` deploys against `paths.centrum2.json` (`/home/rahul/...`), `--centrum` against
+`paths.json` (`/home/ubuntu/...`).
 
 Images are built here and shipped as tarballs; the VPS never compiles anything. Every
 remote path comes from `release_manager/stacks/algo_engine/paths.json`, which is the sole

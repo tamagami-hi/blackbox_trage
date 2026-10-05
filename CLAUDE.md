@@ -160,7 +160,10 @@ add the row for the task:
     runaway Chromium rather than for the host; the engine has no memory limit. Limits and comments
     written for the old box no longer bind (audit report, area 9); the two runtimes of two workers
     stay until a measured paper day on this host says otherwise.
-  - `algo_engine_2` is not configured.
+  - `algo_engine_2` (`--centrum2`, Azure Central India, user `rahul`) is provisioned and nothing is
+    deployed on it: updated, Docker 29.8.2 and Compose 5.6.0 installed, the tree under
+    `/home/rahul/blackbox_trage` made (handoff §6cu). Its `.env` and Cloudflare origin certificate
+    are the operator's to place; its path contract is `paths.centrum2.json`.
   - Check a server's version with `docker ps` or its `engine-version.json`; do not assume it.
 - **Open:** the plan's §0a and the handoff's §10.
 

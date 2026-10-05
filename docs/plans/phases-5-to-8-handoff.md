@@ -1113,6 +1113,26 @@ wake at once forever, which hung the paused-time test instead of failing it: the
 sleeps until a future instant. 1,234 Rust tests, 277 console tests, 6 sidecar tests, e2e 33 of 33,
 clippy clean.
 
+## 6cu. `algo_engine_2` prepared, with a path contract of its own, 2026-10-05
+
+**The operator** asked for a fresh VPS prepared for the first deployment, and for the scripts to
+use `rahul` on `algo_engine_2` only.
+
+- **The box** (`ssh algo_engine_2`): Ubuntu 24.04 on Azure Central India, 4 cores, 15 GiB, 29 GiB
+  disk, user `rahul` with passwordless sudo. Updated and rebooted onto kernel 7.0.0-1017; Docker
+  29.8.2 and Compose 5.6.0 from Docker's repository; `rsync`, `jq`, `htop` and `chrony`; timezone
+  Asia/Kolkata as on `algo_engine`; `rahul` in the `docker` group. Security is left to the operator
+  once it is tested. It is not in AWS Mumbai (containers manual); Dhan answered in 33 to 43 ms.
+- **The scripts:** `paths.json` hard-codes `/home/ubuntu`. Creating an `ubuntu` user on the box was
+  declined, so `lib/hosts.sh` gains a `paths` attribute, `stack_paths_file` returns the selected
+  host's contract, and `paths.centrum2.json` is `paths.json` with `/home/rahul`. `--centrum` is
+  unchanged. Verified: both validate, `provision.sh --engine --centrum2` made the tree and staged
+  `.env.example`, and `status.sh` reads the box (nothing deployed, no `.env`).
+- **Open for the operator:** place `.env` and `origin.pem` / `origin.key` under
+  `/home/rahul/blackbox_trage/algo_engine/`; open Azure's network rules for the edge's ports;
+  export a fresh `--centrum2` bundle (the old one carries the `/home/ubuntu` contract and
+  `deploy.sh` refuses it). The ship ledger is not per host.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

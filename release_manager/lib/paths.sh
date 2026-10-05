@@ -13,10 +13,16 @@
 
 PATHS_SCHEMA_REQUIRED=1
 
-# stack_paths_file <stack> — the tracked contract for a stack.
+# stack_paths_file <stack> — the tracked contract for a stack on the selected
+# host. A host whose login user differs from the others' has a contract of its
+# own (hosts.sh names it); without a host, or for any other host, it is
+# paths.json. The bundle always carries it as paths.json.
 stack_paths_file() {
-    local stack="$1" file
-    file="${RM_DIR:?RM_DIR must be set}/stacks/$stack/paths.json"
+    local stack="$1" file name=paths.json
+    if [[ -n "${BB_HOST:-}" ]] && declare -F host_attr >/dev/null; then
+        name="$(host_attr "$BB_HOST" paths 2>/dev/null || printf 'paths.json')"
+    fi
+    file="${RM_DIR:?RM_DIR must be set}/stacks/$stack/$name"
     [[ -f "$file" ]] || { printf 'missing path contract: %s\n' "$file" >&2; return 1; }
     printf '%s\n' "$file"
 }

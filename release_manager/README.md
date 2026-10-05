@@ -114,15 +114,22 @@ and the deploy refuses to start if either is not a regular file.
 `deploy.sh --engine <host> --ship-only` uploads without deploying, which is the
 safe way to stage a release ahead of a market open.
 
-Both hosts use the same SSH key; only the alias differs. `~/.ssh/config` needs an
-entry per box, because the alias is what the registry resolves to:
+Both hosts are reached by an alias in `~/.ssh/config`, which is what the registry resolves to.
+The login user is part of a box's paths, so a box whose user is not `ubuntu` has a path contract
+of its own: `stacks/algo_engine/paths.centrum2.json` is `paths.json` with `/home/rahul` for
+`/home/ubuntu`, named by the `paths` attribute in `lib/hosts.sh` and chosen by
+`stack_paths_file` from the selected host. The bundle carries whichever it was exported with as
+`paths.json`, and `deploy.sh` checks it against that host's tracked file. Edit the two together:
+they differ in the home directory only.
 
 ```
 Host algo_engine_2
-    HostName 13.202.149.95
-    User ubuntu
-    IdentityFile ~/.ssh/algo_engine.pem
+    HostName 20.244.53.244
+    User rahul
+    IdentityFile ~/.ssh/rahul_key.pem
 ```
+
+`algo_engine_2` is an Azure VM in Central India, 33 to 43 ms from Dhan's hosts on 2026-10-05.
 
 ## paths.json is the only path authority
 
