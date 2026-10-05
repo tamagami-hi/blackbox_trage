@@ -24,7 +24,8 @@ src/
                   every waiting command in one call, margin/retry.rs deciding a re-quote at
                   Dhan's quote (the gate holds, finish, or rewind), margin/funds.rs the
                   fund-limit rebase, read every minute and after every box event once no live
-                  box is mid-way, a failed read retried every 5 s
+                  box is mid-way, a failed read retried every 5 s, margin/proof.rs the trade
+                  proof at Dhan's quote (PRE-10)
     universe/     which securities box arbitrage watches: the catalog of underlyings and front
                   expiries, the ATM strike ladders, fit.rs the day's band (±5, or ±4 when ±5
                   overflows one connection), the saved subscription list, the loader

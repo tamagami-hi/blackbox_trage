@@ -22,6 +22,8 @@ pub(crate) const MAX_MIN_DAYS_TO_EXPIRY: u32 = 30;
 pub(crate) const MIN_ORDER_STREAM_TAIL_MS: u64 = 1_000;
 pub(crate) const MAX_ORDER_STREAM_TAIL_MS: u64 = 900_000;
 pub(crate) const MAX_RETRY_ATTEMPTS: u32 = 10;
+pub(crate) const MAX_TRADE_PROOF_SECONDS: u32 = 3_600;
+pub(crate) const MAX_TRADE_PROOF_TICKS: u32 = 100;
 pub(crate) const OPERATOR_MINIMUM_HOLD_MS: u64 = 2_000;
 pub(crate) const MAX_MINIMUM_HOLD_MS: u64 = 300_000;
 pub(crate) const OPERATOR_DEPTH_PAD_PERCENT: u32 = 10;
@@ -165,6 +167,12 @@ pub(crate) struct ExecutionSettings {
     pub(crate) aggressive_limit_ticks: u32,
     pub(crate) validity: Validity,
     pub(crate) product: ProductKind,
+    #[serde(default)]
+    pub(crate) trade_proof_seconds: Option<u32>,
+    #[serde(default)]
+    pub(crate) trade_proof_ticks: Option<u32>,
+    #[serde(default)]
+    pub(crate) stock_options_live: bool,
 }
 
 impl ExecutionSettings {

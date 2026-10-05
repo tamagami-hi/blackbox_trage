@@ -230,3 +230,28 @@ fn only_an_answer_dhan_sent_can_read_as_a_refusal_and_a_429_never_does() {
         "a status other than success is an answer that cannot be used"
     );
 }
+
+#[test]
+fn a_quotes_last_trade_is_kept_with_its_time_in_ist() {
+    let row = r#""96649":{"last_price":11.45,"last_trade_time":"05/10/2026 14:25:41","volume":46750,
+        "depth":{"buy":[{"quantity":850,"orders":1,"price":11.4}],
+                 "sell":[{"quantity":425,"orders":1,"price":11.5}]}}"#;
+    let books = parse(&reply(row), &[96_649], &[]).expect("a well formed quote");
+    let traded = books.traded[&96_649];
+
+    assert_eq!(traded.last_price_units, Some(1_145 * RUPEE / 100));
+    assert_eq!(traded.volume, Some(46_750));
+    assert_eq!(
+        traded.last_trade_at_s,
+        Some(1_791_190_541),
+        "14:25:41 IST on 2026-10-05 is 08:55:41 UTC"
+    );
+}
+
+#[test]
+fn a_contract_that_never_traded_has_no_trade_time() {
+    assert_eq!(trade_time_of("01/01/1980 00:00:00"), None);
+    assert_eq!(trade_time_of("5/10/2026"), None);
+    assert_eq!(trade_time_of("05/10/2026 25:00:00"), None);
+    assert_eq!(trade_time_of(""), None);
+}

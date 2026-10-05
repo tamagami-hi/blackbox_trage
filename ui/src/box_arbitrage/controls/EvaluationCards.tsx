@@ -162,6 +162,7 @@ export function InFlight({ watcher }: { watcher: WatcherView }) {
         ...whenAny([
           ["held: already sent", watcher.duplicate_in_flight],
           ["held: underlying has a box", watcher.duplicate_underlying_held],
+          ["held: stock options out of live", watcher.stock_options_out_of_live],
           ["held: strike pair taken", watcher.duplicate_pair_taken],
           ["held: quote refuted", watcher.duplicate_refuted],
           ["exits held: already sent", watcher.exits_held],

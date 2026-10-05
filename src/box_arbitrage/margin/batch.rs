@@ -7,11 +7,14 @@ use super::poll::Track;
 use super::retry::confirm_retry;
 use crate::box_arbitrage::execution::line::Ticketed;
 use crate::box_arbitrage::execution::orders::{Command, EntryOrder, RetryPaused};
-use crate::box_arbitrage::execution::records::{EntrySources, SourcedLeg};
+use crate::box_arbitrage::execution::records::{
+    EntrySources, QUOTED_LEVELS, QuotedBook, SourcedLeg,
+};
 use crate::box_arbitrage::execution::rewind::RewindReason;
 use crate::box_arbitrage::strategy::box_math::{BOX_LEGS, Forced};
+use crate::common::depth::Side;
 use crate::common::money::Money;
-use crate::dhan::quotes::{MAX_BOXES_PER_QUOTE, MAX_CONTRACTS_PER_QUOTE};
+use crate::dhan::quotes::{MAX_BOXES_PER_QUOTE, MAX_CONTRACTS_PER_QUOTE, Quotes, Traded};
 use crate::market_data::spots::{Carrier, SpotDesk};
 use crate::server::state::now_millis;
 use crate::telegram::{Notice, Topic};
@@ -104,23 +107,69 @@ fn books_for(books: &Books, ids: [i32; BOX_LEGS]) -> Quoted {
     Quoted::Depths(Box::new(found))
 }
 
+fn proven(
+    order: EntryOrder,
+    quoted: &[crate::dhan::feed_packets::Depth; BOX_LEGS],
+    books: &Books,
+    ids: [i32; BOX_LEGS],
+    report: &impl Fn(Note),
+) -> Staged {
+    let traded = match books {
+        Books::Read(quotes) => super::proof::traded_for(quotes, ids),
+        _ => [None; BOX_LEGS],
+    };
+    let now_ms = now_millis();
+    match super::proof::unproven(&order, &traded, now_ms / 1_000) {
+        None => Staged::Measuring(Box::new(order)),
+        Some(detail) => {
+            let refusal = super::proof::unproven_refusal(&order, quoted, &detail, now_ms);
+            report(Note::Execution(refusal.detail.clone()));
+            Staged::Ready(Command::QuoteRefused(refusal))
+        }
+    }
+}
+
 pub(crate) enum Staged {
     Ready(Command),
     Measuring(Box<EntryOrder>),
 }
 
+fn quoted_book(
+    leg: &crate::box_arbitrage::execution::orders::ProposedLeg,
+    traded: Option<Traded>,
+) -> QuotedBook {
+    let mut resting = [[0; 2]; QUOTED_LEVELS];
+    for (kept, level) in resting.iter_mut().zip(&leg.depth) {
+        let side = match leg.side {
+            Side::Buy => level.ask,
+            Side::Sell => level.bid,
+        };
+        *kept = [side.price_units.unwrap_or(0), i64::from(side.quantity)];
+    }
+    QuotedBook {
+        resting,
+        last_price_units: traded.and_then(|trade| trade.last_price_units),
+        last_trade_at_s: traded.and_then(|trade| trade.last_trade_at_s),
+        volume: traded.and_then(|trade| trade.volume),
+    }
+}
+
 fn sources_of(
     (feed_turnovers, feed_net): ([Money; BOX_LEGS], Money),
     quoted: &EntryOrder,
+    read: Option<(&Quotes, [i32; BOX_LEGS])>,
 ) -> EntrySources {
     let legs = &quoted.proposal.legs;
+    let traded = read.map(|(quotes, ids)| super::proof::traded_for(quotes, ids));
     EntrySources {
         feed_net_units: feed_net.units(),
         quote_net_units: Some(quoted.proposal.expected_net.units()),
         legs: std::array::from_fn(|at| SourcedLeg {
             feed_turnover_units: feed_turnovers[at].units(),
             quote_turnover_units: Some(legs[at].reference_turnover.units()),
+            quoted: traded.map(|traded| quoted_book(&legs[at], traded[at])),
         }),
+        quoted_at_ms: read.and_then(|(quotes, _)| quotes.at_ms),
     }
 }
 
@@ -133,7 +182,7 @@ fn confirm_one(queued: Command, books: &Books, report: &impl Fn(Note)) -> Staged
         Command::Enter(order) => match quoted.unread() {
             None => match quoted {
                 Quoted::Depths(read) => match confirm_entry(*order, &read) {
-                    Ok(order) => Staged::Measuring(Box::new(order)),
+                    Ok(order) => proven(order, &read, books, ids, report),
                     Err(refusal) => {
                         report(Note::Execution(refusal.detail.clone()));
                         Staged::Ready(Command::QuoteRefused(refusal))
@@ -324,9 +373,14 @@ pub(crate) async fn priced(
                 )),
                 _ => None,
             };
+            let ids = quote_ids(&queued.command);
             let mut staged = confirm_one(queued.command, &books, report);
             if let (Staged::Measuring(order), Some(fed)) = (&mut staged, fed) {
-                order.sources = Some(Box::new(sources_of(fed, order)));
+                let read = match (&books, ids) {
+                    (Books::Read(quotes), Some(ids)) => Some((quotes, ids)),
+                    _ => None,
+                };
+                order.sources = Some(Box::new(sources_of(fed, order, read)));
             }
             (queued.ticket, staged)
         })
@@ -335,5 +389,5 @@ pub(crate) async fn priced(
 }
 
 #[cfg(test)]
-#[path = "../../../tests/box_arbitrage/margin/batch.rs"]
+#[path = "../../../tests/box_arbitrage/margin/batch/mod.rs"]
 mod tests;

@@ -9,7 +9,7 @@ use crate::box_arbitrage::execution::boxes::BoxState;
 use crate::box_arbitrage::execution::driver::{enter, exit, unwind};
 use crate::box_arbitrage::execution::line::pair_of;
 use crate::box_arbitrage::execution::orders::{EntryOrder, ExitOrder, UnwindOrder};
-use crate::box_arbitrage::execution::records::{Event, Intervention};
+use crate::box_arbitrage::execution::records::{Event, Intervention, Mode};
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 
 impl Executioner {
@@ -29,6 +29,13 @@ impl Executioner {
             .contains(order.proposal.identity.symbol.as_str())
         {
             self.stats.entries_refused_unsettled += 1;
+            return Ok(());
+        }
+        if self.session.mode() == Mode::Live
+            && order.proposal.identity.stock_option
+            && !order.execution.stock_options_live
+        {
+            self.stats.entries_refused_stock_option += 1;
             return Ok(());
         }
         if self.orders_spent(2 * BOX_LEGS, self.session.mode()) {

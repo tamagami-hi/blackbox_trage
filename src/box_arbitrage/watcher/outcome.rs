@@ -151,6 +151,7 @@ pub(crate) struct DuplicationCounts {
     pub(crate) underlying_held: usize,
     pub(crate) pair_taken: usize,
     pub(crate) refuted: usize,
+    pub(crate) stock_options_out_of_live: usize,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

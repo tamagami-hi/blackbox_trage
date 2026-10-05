@@ -81,7 +81,10 @@ add the row for the task:
   until no live box is mid-way, and a failed read is tried again every 5 s** (MRG-12); it is a
   background check every minute and after every box opens or finishes (MRG-13); in paper the
   account margin adds the whole day's result (MRG-11); the unread box-versus-broker switch is
-  removed, the delta decided live only (UPD-7).
+  removed, the delta decided live only (UPD-7). On 2026-10-05, after two live partial entries on
+  quoted levels that never traded (handoff §6cy): **the trade proof** at Dhan's quote, off until
+  set (PRE-10); **stock options out of live** unless the profile lets them in (EVAL-14); the
+  quoted book and last trade journalled with every entry (PRE-11).
 
 - **Roles:** the operator and the planning agent write the context; a build agent builds from
   it; both review each build before the next step. The planning agent writes no code (SAF-7).
@@ -174,7 +177,7 @@ add the row for the task:
 3. `.env`, `--order-reads`, `--order-stream`, `--depth-probe` and `data/` belong to the operator.
 4. Never infer flatness; a refused record never mutates.
 5. No broker client under `execution/`; the evaluator is pure.
-6. No gross-edge gate; no age-based rejection.
+6. No gross-edge gate; no age-based rejection, but for the operator's trade proof (PRE-10).
 7. No invented defaults.
 8. Never declare a gate closed.
 9. No comments in source.

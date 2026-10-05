@@ -1,10 +1,12 @@
 import { memo } from "react";
-import { Choice, NumberField, TimeField } from "../../components/Field";
+import { Choice, NumberField, TimeField, Toggle } from "../../components/Field";
 import { Group } from "../../components/Panel";
 import type { OrderType, ProductKind, Validity } from "../../types/api";
 import { ControlPanel } from "./ControlPanel";
 
 const MAX_SHARE_PERCENT = 100;
+const MAX_TRADE_PROOF_SECONDS = 3_600;
+const MAX_TRADE_PROOF_TICKS = 100;
 const MIN_ORDER_STREAM_TAIL_MS = 1_000;
 const MAX_ORDER_STREAM_TAIL_MS = 900_000;
 const MAX_RETRY_ATTEMPTS = 10;
@@ -112,6 +114,32 @@ export const OrderControls = memo(function OrderControls() {
                 min={MIN_ORDER_STREAM_TAIL_MS}
                 max={MAX_ORDER_STREAM_TAIL_MS}
                 onChange={(order_stream_tail_ms) => set({ order_stream_tail_ms })}
+              />
+            </Group>
+            <Group label="Before an entry is sent">
+              <NumberField
+                label="trade proof window"
+                hint="Every leg's contract must have traded within this many seconds of Dhan's quote, which carries each contract's last trade, or the box is not sent and is held back for the same time. It keeps out levels on contracts nobody is trading, which fill on paper and not at the exchange. Paper and live alike. 0 leaves it off."
+                unit="s"
+                value={execution.trade_proof_seconds ?? 0}
+                min={0}
+                max={MAX_TRADE_PROOF_SECONDS}
+                onChange={(seconds) => set({ trade_proof_seconds: seconds === 0 ? null : seconds })}
+              />
+              <NumberField
+                label="trade proof distance"
+                hint="Every leg's limit must sit within this many ticks of its contract's last traded price, above or below, or the box is not sent: a quoted level far from where the contract last traded has not been shown to trade. Paper and live alike. 0 leaves it off."
+                unit="ticks"
+                value={execution.trade_proof_ticks ?? 0}
+                min={0}
+                max={MAX_TRADE_PROOF_TICKS}
+                onChange={(ticks) => set({ trade_proof_ticks: ticks === 0 ? null : ticks })}
+              />
+              <Toggle
+                label="stock options in live"
+                hint="Off: in live, boxes on stock options are neither evaluated for entry nor accepted, so only index options trade with real money. Paper goes on evaluating them, and a stock-option box already open is exited as usual."
+                value={execution.stock_options_live}
+                onChange={(stock_options_live) => set({ stock_options_live })}
               />
             </Group>
           </>

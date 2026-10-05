@@ -75,6 +75,9 @@ export function starterProfile(tariffs: Tariffs): SavedProfile {
       aggressive_limit_ticks: 0,
       validity: "day",
       product: "margin",
+      trade_proof_seconds: null,
+      trade_proof_ticks: null,
+      stock_options_live: false,
     },
     exits: {
       convergence_floor_paise: 0,

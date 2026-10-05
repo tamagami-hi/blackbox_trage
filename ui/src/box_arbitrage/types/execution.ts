@@ -46,6 +46,7 @@ export interface ExecutionView {
   margin_gap: GapView;
   entries_refused_duplicate: number;
   entries_refused_unsettled: number;
+  entries_refused_stock_option: number;
   entries_refused_order_window: number;
   entries_refused_exact_margin: number;
   entries_refused_quote: number;

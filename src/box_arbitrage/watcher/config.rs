@@ -32,6 +32,7 @@ pub(crate) struct WatcherConfig {
     pub(crate) depth_pad_percent: u32,
     pub(crate) shares: Option<Shares>,
     pub(crate) near_percent: Option<u32>,
+    pub(crate) stock_options_live: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -109,6 +110,7 @@ impl WatcherConfig {
             }),
             depth_pad_percent: watcher.depth_pad_percent,
             near_percent: watcher.near_percent,
+            stock_options_live: profile.execution.stock_options_live,
             shares: match (
                 profile.execution.retry_percent,
                 profile.execution.confirmation_poll_percent,

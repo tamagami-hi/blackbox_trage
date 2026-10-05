@@ -495,3 +495,41 @@ fn the_near_share_stays_inside_its_range() {
         "100% is qualifying, not near"
     );
 }
+
+#[test]
+fn the_trade_proof_is_off_until_set_and_bounded_once_it_is() {
+    let mut saved = serde_json::to_value(sane()).expect("the fixture serialises");
+    let execution = saved["execution"]
+        .as_object_mut()
+        .expect("execution is an object");
+    execution.remove("trade_proof_seconds");
+    execution.remove("trade_proof_ticks");
+    execution.remove("stock_options_live");
+    let read: Profile = serde_json::from_value(saved).expect("a profile saved before loads");
+    assert_eq!(read.execution.trade_proof_seconds, None);
+    assert_eq!(read.execution.trade_proof_ticks, None);
+    assert!(
+        !read.execution.stock_options_live,
+        "a profile that never chose keeps stock options out of live, the conservative reading"
+    );
+    assert_eq!(validate(&read), Ok(()));
+
+    let mut profile = sane();
+    profile.execution.trade_proof_seconds = Some(MAX_TRADE_PROOF_SECONDS);
+    profile.execution.trade_proof_ticks = Some(1);
+    assert_eq!(validate(&profile), Ok(()));
+    for (seconds, ticks) in [
+        (Some(0), None),
+        (Some(MAX_TRADE_PROOF_SECONDS + 1), None),
+        (None, Some(0)),
+        (None, Some(MAX_TRADE_PROOF_TICKS + 1)),
+    ] {
+        profile.execution.trade_proof_seconds = seconds;
+        profile.execution.trade_proof_ticks = ticks;
+        assert_eq!(
+            validate(&profile),
+            Err(Invalid::TradeProofOutOfRange),
+            "{seconds:?} s, {ticks:?} ticks"
+        );
+    }
+}

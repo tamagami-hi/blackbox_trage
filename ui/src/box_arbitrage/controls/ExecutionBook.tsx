@@ -155,6 +155,7 @@ function Refusals({ view }: { view: ExecutionView }) {
       ["refused, day's orders spent", view.commands_refused_order_day],
       ["duplicate entries refused", view.entries_refused_duplicate],
       ["entries refused: a box on the underlying is mid-way", view.entries_refused_unsettled],
+      ["entries refused: stock options are out of live", view.entries_refused_stock_option],
       [
         "entries refused: the order windows must keep every box's closing orders",
         view.entries_refused_order_window,

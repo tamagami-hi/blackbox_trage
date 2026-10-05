@@ -178,6 +178,7 @@ fn bench_config() -> WatcherConfig {
         depth_pad_percent: 0,
         shares: None,
         near_percent: None,
+        stock_options_live: false,
     }
 }
 

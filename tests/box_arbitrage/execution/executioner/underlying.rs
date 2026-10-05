@@ -86,3 +86,44 @@ async fn an_entry_on_another_underlying_goes_while_one_is_mid_way() {
     assert_eq!(venue.placed().len(), placed + 2, "its two buys go");
     drop(bench.scratch);
 }
+
+fn stock_option(allowed: bool) -> EntryOrder {
+    let mut placed = order(&entry_book()).expect("the fixture prices");
+    placed.proposal.identity.stock_option = true;
+    placed.execution.stock_options_live = allowed;
+    placed
+}
+
+#[tokio::test]
+async fn a_live_entry_on_a_stock_option_is_refused_unless_the_profile_lets_stock_options_in() {
+    let (mut bench, venue) = live_bench().await;
+    bench
+        .executioner
+        .accept(Command::Enter(Box::new(stock_option(false))))
+        .await;
+
+    let stats = bench.executioner.report().stats;
+    assert_eq!(stats.entries_refused_stock_option, 1);
+    assert_eq!(stats.entries_accepted, 0);
+    assert!(venue.placed().is_empty(), "no order reaches Dhan");
+
+    bench
+        .executioner
+        .accept(Command::Enter(Box::new(stock_option(true))))
+        .await;
+    assert_eq!(bench.executioner.report().stats.entries_accepted, 1);
+    drop(bench.scratch);
+}
+
+#[tokio::test]
+async fn a_paper_entry_on_a_stock_option_is_accepted_whatever_the_switch() {
+    let mut bench = bench().await;
+    bench
+        .executioner
+        .accept(Command::Enter(Box::new(stock_option(false))))
+        .await;
+
+    let stats = bench.executioner.report().stats;
+    assert_eq!(stats.entries_accepted, 1);
+    assert_eq!(stats.entries_refused_stock_option, 0);
+}

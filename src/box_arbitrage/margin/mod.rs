@@ -8,6 +8,7 @@ pub(crate) mod filter;
 pub(crate) mod funds;
 pub(crate) mod measure;
 pub(crate) mod poll;
+pub(crate) mod proof;
 pub(crate) mod retry;
 pub(crate) mod rotation;
 pub(crate) mod table;

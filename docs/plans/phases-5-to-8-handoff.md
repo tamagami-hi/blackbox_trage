@@ -1193,6 +1193,54 @@ The validator's message for `retry_attempts` still said 0 "rewinds a box the fir
 cannot fill", which stopped being true on 2026-10-02 (ENT-13); it now says 0 sends the leg straight
 to a fresh quote.
 
+## 6cy. The trade proof, stock options out of live, and the quote journalled (PRE-10, PRE-11, EVAL-14), 2026-10-05
+
+**The operator** asked for the code changes from the report
+(`docs/reports/2026-10-05/live-partial-entries-on-quoted-levels-that-did-not-trade.md`, items 3 to
+5) after two live partial entries lost ₹1,522.75 on levels Dhan's quote showed and the exchange
+never filled.
+
+- **Dhan's quote's trade facts are read** (`dhan/quotes.rs`): each contract's `last_price`,
+  `last_trade_time` (`DD/MM/YYYY HH:MM:SS`, IST; Dhan's 1980 placeholder reads as never traded)
+  and `volume` go into `Quotes.traded`, and each call keeps its own time (`Quotes.at_ms`).
+- **The trade proof (PRE-10)**, `margin/proof.rs`, runs in the pre-trade stage after Dhan's quote
+  re-prices an entry and before it goes on: every leg must have traded within
+  `execution.trade_proof_seconds`, and every leg's limit must sit within
+  `execution.trade_proof_ticks` of its last trade, either side. A box that fails is refused at the
+  quote (counted as one), named with the leg and why, and held for the window so its quote is not
+  asked for again at once; with only the tick half set it waits for a leg's book to move. Both
+  halves are off while unset, so nothing changes until the operator sets them. Paper and live
+  alike. It is the one exception to rule 6, now written into README and SAF-5.
+- **Stock options out of live (EVAL-14):** `execution.stock_options_live`, off for any profile
+  that never chose. In live the watcher skips every stock-option underlying before pricing
+  (`stock_options_out_of_live` on the Watcher card) and the executioner refuses one that arrives
+  anyway (`entries_refused_stock_option` on the Executioner book). Paper is unchanged.
+- **The quote is journalled (PRE-11):** each leg's resting side of Dhan's quote (five levels,
+  price and quantity), last price, last trade time and volume, and the quote's time, in the entry
+  intent's `sources`, so PostgreSQL has them too. A journal written before reads unchanged, and a
+  record with no quote evidence is written as before.
+- **Trade Controls:** "Before an entry is sent" in Entries and orders holds the trade proof window
+  (seconds), the trade proof distance (ticks), 0 leaving either off, and "stock options in live".
+- **Deploying this changes the live profile at once:** `box_profile_1` on `algo_engine_2` has no
+  `stock_options_live`, so stock options leave live the moment this build starts. Its r3 (saved,
+  not applied, §6cx) carries no trade proof; the operator sets the window and distance, or asks
+  for a revision with them.
+- **Not done:** whether the trade proof would have refused RBLBANK and NYKAA is unknown, since the
+  journal did not keep their last trades; PRE-11 is there so the next one can be judged. Retries
+  and re-quotes still journal only their limits through Dhan's order updates, not their quotes.
+- Tests: the trade time parsed, and the 1980 placeholder and malformed times rejected; the proof
+  off when unset, a stale or never-traded leg refused and named, a limit four ticks either side
+  of the last trade refused at three; the refusal held for the window; through the stage, an
+  unproven entry refused and held, a proven one carrying every leg's quoted book; the journal
+  round trip and an older record reading; the watcher keeping stock options out of live but not
+  paper, and letting them in with the switch; the executioner refusing a live stock-option entry
+  and accepting a paper one; the profile defaults and bounds; the console's 0-means-off. Each
+  guard failed with its fix undone. 1,250 Rust tests, 278 console tests, 6 sidecar tests, e2e 33
+  of 33, clippy clean. The batch tests passed 800 lines, so they are a folder now
+  (`tests/box_arbitrage/margin/batch/`, the proof's stage tests in `proof.rs`).
+- **A flaky test, not this change:** `the_loop_proposes_nothing_until_the_engine_switch_lets_it`
+  runs a real 50 ms watcher loop and failed once in five full runs, passing alone every time.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

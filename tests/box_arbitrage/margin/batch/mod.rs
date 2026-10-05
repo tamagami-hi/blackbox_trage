@@ -746,3 +746,5 @@ async fn a_manual_exit_waits_for_dhans_quote_while_a_drain_goes_on_the_feed() {
         drained[0].command.label()
     );
 }
+
+mod proof;

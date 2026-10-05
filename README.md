@@ -39,7 +39,8 @@ are kept.** What the engine is and does lives in the documents it points to.
 5. **No broker client under `src/box_arbitrage/execution/`,** and **the evaluator is pure** (no
    I/O, logging or `await`). Tests enforce both; keep them passing honestly.
 6. **No gross-edge gate** (entry needs `N_detected >= EntryGate` only) and **no age-based
-   rejection** (staleness is a diagnostic).
+   rejection** (staleness is a diagnostic). The one exception is the operator's trade proof
+   (PRE-10): off until set, it asks each leg for a recent trade near its limit.
 7. **Do not invent defaults:** tariffs, tick-size units, the contract multiplier, or any row of
    the plan's §3 assumption table. Show an unconfigured status; a number that must exist is
    labelled `-unverified` and printed.

@@ -84,6 +84,7 @@ pub(crate) struct ExecutionView {
     pub(crate) margin_gap: super::gaps::GapView,
     pub(crate) entries_refused_duplicate: u64,
     pub(crate) entries_refused_unsettled: u64,
+    pub(crate) entries_refused_stock_option: u64,
     pub(crate) entries_refused_order_window: u64,
     pub(crate) entries_refused_exact_margin: u64,
     pub(crate) entries_refused_quote: u64,

@@ -203,6 +203,7 @@ pub(super) fn watcher_view(
         duplicate_underlying_held: stats.duplication.underlying_held,
         duplicate_pair_taken: stats.duplication.pair_taken,
         duplicate_refuted: stats.duplication.refuted,
+        stock_options_out_of_live: stats.duplication.stock_options_out_of_live,
         exits_held: stats.exits_held,
         exits_refuted: stats.exits_refuted,
         depth_thinned: stats.depth.thinned,

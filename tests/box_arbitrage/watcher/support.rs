@@ -217,6 +217,7 @@ pub(crate) fn config(band: ScanBand, quantity_aware: bool, gate_rupees: i64) -> 
         depth_pad_percent: 0,
         shares: None,
         near_percent: None,
+        stock_options_live: false,
     }
 }
 

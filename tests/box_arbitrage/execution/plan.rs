@@ -280,7 +280,7 @@ fn each_failed_unwind_attempt_prices_a_tick_deeper_and_the_first_takes_the_book(
 
 #[test]
 fn the_entry_intent_journals_what_each_source_priced_the_box_at() {
-    use crate::box_arbitrage::execution::records::{EntrySources, SourcedLeg};
+    use crate::box_arbitrage::execution::records::{EntrySources, QuotedBook, SourcedLeg};
     let mut sourced = order(Direction::Long);
     let sources = EntrySources {
         feed_net_units: 1,
@@ -288,8 +288,41 @@ fn the_entry_intent_journals_what_each_source_priced_the_box_at() {
         legs: [SourcedLeg {
             feed_turnover_units: 4,
             quote_turnover_units: Some(6),
+            quoted: Some(QuotedBook {
+                resting: [
+                    [1_440_000, 3_175],
+                    [1_445_000, 1_000],
+                    [0, 0],
+                    [0, 0],
+                    [0, 0],
+                ],
+                last_price_units: Some(1_430_000),
+                last_trade_at_s: Some(1_791_190_541),
+                volume: Some(46_750),
+            }),
         }; BOX_LEGS],
+        quoted_at_ms: Some(1_791_190_542_000),
     };
+    let written = serde_json::to_string(&sources).expect("the sources serialise");
+    assert_eq!(
+        serde_json::from_str::<EntrySources>(&written).expect("and read back"),
+        sources,
+        "each leg's quoted book, last trade and the quote's time survive the journal"
+    );
+    let before = r#"{"feed_net_units":1,"quote_net_units":3,"legs":[
+        {"feed_turnover_units":4,"quote_turnover_units":6},
+        {"feed_turnover_units":4,"quote_turnover_units":6},
+        {"feed_turnover_units":4,"quote_turnover_units":6},
+        {"feed_turnover_units":4,"quote_turnover_units":6}]}"#;
+    let older: EntrySources = serde_json::from_str(before).expect("a journal written before reads");
+    assert_eq!(older.quoted_at_ms, None);
+    assert_eq!(older.legs[0].quoted, None);
+    assert!(
+        !serde_json::to_string(&older)
+            .expect("serialises")
+            .contains("quoted"),
+        "a record with no quote evidence is written as it always was"
+    );
     sourced.sources = Some(Box::new(sources));
     sourced.margin.estimate = Some(crate::box_arbitrage::execution::orders::MarginEstimate {
         amount: Money::from_rupees(40_000),

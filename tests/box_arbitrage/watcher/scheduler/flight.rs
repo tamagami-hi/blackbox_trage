@@ -491,3 +491,51 @@ fn a_second_box_on_an_underlying_that_holds_one_is_not_entered() {
     assert_eq!(second.duplication.already_live, 0);
     assert_eq!(second.reserved_this_pass, Money::ZERO);
 }
+
+#[test]
+fn stock_options_are_kept_out_of_live_entries_unless_the_profile_lets_them_in() {
+    use crate::box_arbitrage::execution::orders::Exposure;
+    use crate::box_arbitrage::execution::records::Mode;
+
+    let mut base = snapshot_with(5, 500, &box_ladder);
+    for underlying in &mut base.underlyings {
+        underlying.stock_option = true;
+    }
+    let selector = planned(&base, ScanBand::Two);
+    let windows = selector.plan().expect("a plan").windows.len();
+    let pass = |mode: Mode, allowed: bool| {
+        let (_published, exposure) = watch::channel(Arc::new(Exposure {
+            mode,
+            ..Exposure::default()
+        }));
+        let mut settings = config(ScanBand::Two, true, -1_000_000);
+        settings.stock_options_live = allowed;
+        let mut watcher = Watcher::new(
+            settings,
+            generous_margin_settings(),
+            running(),
+            exposure,
+            crate::box_arbitrage::execution::line::detached(),
+        );
+        funded(&mut watcher, &base, &selector);
+        watcher.evaluate_latest(&base, selector.plan(), Instant::now(), RunState::Running)
+    };
+
+    let paper = pass(Mode::Paper, false);
+    assert!(
+        !paper.proposals.is_empty(),
+        "paper goes on evaluating stock options"
+    );
+    assert_eq!(paper.duplication.stock_options_out_of_live, 0);
+
+    let live = pass(Mode::Live, false);
+    assert!(
+        live.proposals.is_empty(),
+        "no quote or margin call is spent on a stock option live will not take"
+    );
+    assert_eq!(live.duplication.stock_options_out_of_live, windows);
+
+    let let_in = pass(Mode::Live, true);
+    assert!(!let_in.proposals.is_empty());
+    assert_eq!(let_in.duplication.stock_options_out_of_live, 0);
+}

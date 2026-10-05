@@ -3,8 +3,9 @@ use super::profiles::{
     MAX_DEPTH_PAD_PERCENT, MAX_HEARTBEAT_MS, MAX_LOT_MULTIPLIER, MAX_MARGIN_PAD_PERCENT,
     MAX_MARGIN_REFRESH_SECONDS, MAX_MIN_DAYS_TO_EXPIRY, MAX_MINIMUM_HOLD_MS, MAX_NAME_BYTES,
     MAX_NEAR_PERCENT, MAX_ORDER_STREAM_TAIL_MS, MAX_RETRY_ATTEMPTS, MAX_SELECTOR_REFRESH_MS,
-    MAX_SHARE_PERCENT, MIN_ENTRY_STOP_LEAD_MINUTES, MIN_HEARTBEAT_MS, MIN_MARGIN_PAD_PERCENT,
-    MIN_ORDER_STREAM_TAIL_MS, MIN_SELECTOR_REFRESH_MS, OrderType, ProductKind, Profile,
+    MAX_SHARE_PERCENT, MAX_TRADE_PROOF_SECONDS, MAX_TRADE_PROOF_TICKS, MIN_ENTRY_STOP_LEAD_MINUTES,
+    MIN_HEARTBEAT_MS, MIN_MARGIN_PAD_PERCENT, MIN_ORDER_STREAM_TAIL_MS, MIN_SELECTOR_REFRESH_MS,
+    OrderType, ProductKind, Profile,
 };
 use crate::common::fees::MAX_MICRO_PERCENT;
 use crate::market::session;
@@ -41,6 +42,7 @@ pub(crate) enum Invalid {
     MarginPadUnset,
     MarginPadOutOfRange,
     AggressiveTicksOutOfRange,
+    TradeProofOutOfRange,
     MinDaysToExpiryOutOfRange,
     SelectorRefreshUnset,
     SelectorRefreshOutOfRange,
@@ -138,6 +140,11 @@ impl Invalid {
                 "aggressive_limit_ticks must be between 1 and {MAX_AGGRESSIVE_LIMIT_TICKS} for an \
                  aggressive limit: 0 would be the walked limit itself, and the ceiling guards \
                  against a typo that would land outside the exchange's price band"
+            ),
+            Self::TradeProofOutOfRange => format!(
+                "trade_proof_seconds must be between 1 and {MAX_TRADE_PROOF_SECONDS} and \
+                 trade_proof_ticks between 1 and {MAX_TRADE_PROOF_TICKS}; leave either unset to \
+                 skip that half of the proof"
             ),
             Self::SelectorRefreshUnset => "the selector refresh is not set; the selector \
                  rebuilds its strike windows on its own timer, and nothing is evaluated until \
@@ -299,6 +306,15 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), Invalid> {
         && !(1..=MAX_AGGRESSIVE_LIMIT_TICKS).contains(&execution.aggressive_limit_ticks)
     {
         return Err(Invalid::AggressiveTicksOutOfRange);
+    }
+    if execution
+        .trade_proof_seconds
+        .is_some_and(|seconds| !(1..=MAX_TRADE_PROOF_SECONDS).contains(&seconds))
+        || execution
+            .trade_proof_ticks
+            .is_some_and(|ticks| !(1..=MAX_TRADE_PROOF_TICKS).contains(&ticks))
+    {
+        return Err(Invalid::TradeProofOutOfRange);
     }
 
     let exits = &profile.exits;

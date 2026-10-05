@@ -7,6 +7,7 @@ use super::pairs::{pair_contract_ids, pair_leg_indices, pair_legs, price_pair};
 use super::summaries::{Arm, StrikeSummary, summarise};
 use crate::box_arbitrage::execution::line::InFlight;
 use crate::box_arbitrage::execution::orders::{Exposure, Pricing};
+use crate::box_arbitrage::execution::records::Mode;
 use crate::box_arbitrage::margin::admission::{Headroom, MarginRead, Reservations};
 use crate::box_arbitrage::margin::budget::Budget;
 use crate::box_arbitrage::margin::filter::WindowGate;
@@ -63,6 +64,10 @@ pub(crate) fn evaluate(
         };
         if taken.unsettled(&underlying.symbol) {
             outcome.duplication.underlying_held += 1;
+            continue;
+        }
+        if underlying.stock_option && live.mode == Mode::Live && !config.stock_options_live {
+            outcome.duplication.stock_options_out_of_live += 1;
             continue;
         }
         let Some(quantity) = Quantity::from_lots(underlying.lot_size, config.lot_multiplier) else {

@@ -60,6 +60,12 @@ struct Data {
 struct Row {
     #[serde(default)]
     depth: Option<Sides>,
+    #[serde(default)]
+    last_price: Option<f64>,
+    #[serde(default)]
+    last_trade_time: Option<String>,
+    #[serde(default)]
+    volume: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -80,11 +86,20 @@ struct Level {
     price: f64,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Traded {
+    pub(crate) last_price_units: Option<i64>,
+    pub(crate) last_trade_at_s: Option<i64>,
+    pub(crate) volume: Option<u64>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Quotes {
     pub(crate) read: BTreeMap<i32, Depth>,
+    pub(crate) traded: BTreeMap<i32, Traded>,
     pub(crate) unusable: BTreeMap<i32, String>,
     pub(crate) spots: BTreeMap<Subscription, i64>,
+    pub(crate) at_ms: Option<i64>,
 }
 
 impl Quotes {
@@ -163,7 +178,9 @@ pub(crate) async fn depths(
             format!("Dhan's quote answered HTTP {status}: {clipped}"),
         ));
     }
-    parse(&bytes, security_ids, spots).map_err(Unread::Refused)
+    let mut quotes = parse(&bytes, security_ids, spots).map_err(Unread::Refused)?;
+    quotes.at_ms = Some(crate::server::state::now_millis());
+    Ok(quotes)
 }
 
 pub(crate) fn parse(
@@ -189,7 +206,11 @@ pub(crate) fn parse(
         .as_ref()
         .ok_or_else(|| format!("Dhan's quote carried no {} rows", QUOTED_SEGMENT.as_str()))?;
     for id in security_ids {
-        let Some(sides) = rows.get(&id.to_string()).and_then(|row| row.depth.as_ref()) else {
+        let Some(row) = rows.get(&id.to_string()) else {
+            continue;
+        };
+        quotes.traded.insert(*id, traded_of(row));
+        let Some(sides) = row.depth.as_ref() else {
             continue;
         };
         match depth_of(sides) {
@@ -219,6 +240,39 @@ fn spot_prices(
             to_price_units(price).map(|units| (spot.clone(), units))
         })
         .collect()
+}
+
+fn traded_of(row: &Row) -> Traded {
+    Traded {
+        last_price_units: row
+            .last_price
+            .filter(|price| *price > 0.0)
+            .and_then(to_price_units),
+        last_trade_at_s: row.last_trade_time.as_deref().and_then(trade_time_of),
+        volume: row.volume,
+    }
+}
+
+const FIRST_TRADING_YEAR: i64 = 2000;
+
+pub(crate) fn trade_time_of(text: &str) -> Option<i64> {
+    let (date, time) = text.trim().split_once(' ')?;
+    let mut date = date.split('/');
+    let (day, month, year) = (date.next()?, date.next()?, date.next()?);
+    if date.next().is_some() || year.parse::<i64>().ok()? < FIRST_TRADING_YEAR {
+        return None;
+    }
+    let mut clock = time.split(':').map(str::parse::<i64>);
+    let (hours, minutes, seconds) = (
+        clock.next()?.ok()?,
+        clock.next()?.ok()?,
+        clock.next()?.ok()?,
+    );
+    if clock.next().is_some() || hours > 23 || minutes > 59 || seconds > 59 {
+        return None;
+    }
+    let began_ms = crate::market::clock::day_began_ms(&format!("{year}-{month}-{day}")).ok()?;
+    Some(began_ms / 1_000 + hours * 3_600 + minutes * 60 + seconds)
 }
 
 fn depth_of(sides: &Sides) -> Result<Depth, String> {

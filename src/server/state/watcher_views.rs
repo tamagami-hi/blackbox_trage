@@ -185,6 +185,7 @@ pub(crate) struct WatcherView {
     pub(crate) duplicate_underlying_held: usize,
     pub(crate) duplicate_pair_taken: usize,
     pub(crate) duplicate_refuted: usize,
+    pub(crate) stock_options_out_of_live: usize,
     pub(crate) exits_held: usize,
     pub(crate) exits_refuted: usize,
     pub(crate) depth_thinned: usize,

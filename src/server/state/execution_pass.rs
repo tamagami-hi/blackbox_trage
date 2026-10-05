@@ -148,6 +148,7 @@ pub(super) fn fill(view: &mut ExecutionView, report: &ExecutionReport) {
     view.fastest_round_trip_ms = stats.fastest_round_trip_ms;
     view.entries_refused_duplicate = stats.entries_refused_duplicate;
     view.entries_refused_unsettled = stats.entries_refused_unsettled;
+    view.entries_refused_stock_option = stats.entries_refused_stock_option;
     view.entries_refused_order_window = stats.entries_refused_order_window;
     view.entries_refused_exact_margin = stats.entries_refused_exact_margin;
     view.entries_refused_quote = stats.entries_refused_quote;

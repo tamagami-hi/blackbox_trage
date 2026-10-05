@@ -67,10 +67,25 @@ pub(crate) struct LegIntent {
     pub(crate) reference_turnover_units: i128,
 }
 
+pub(crate) const QUOTED_LEVELS: usize = 5;
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct QuotedBook {
+    pub(crate) resting: [[i64; 2]; QUOTED_LEVELS],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) last_price_units: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) last_trade_at_s: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) volume: Option<u64>,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct SourcedLeg {
     pub(crate) feed_turnover_units: i128,
     pub(crate) quote_turnover_units: Option<i128>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) quoted: Option<QuotedBook>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -84,6 +99,8 @@ pub(crate) struct EntrySources {
     pub(crate) feed_net_units: i128,
     pub(crate) quote_net_units: Option<i128>,
     pub(crate) legs: [SourcedLeg; BOX_LEGS],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) quoted_at_ms: Option<i64>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

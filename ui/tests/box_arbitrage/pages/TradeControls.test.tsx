@@ -55,6 +55,9 @@ const PROFILE: SavedProfile = {
     aggressive_limit_ticks: 0,
     validity: "day",
     product: "margin",
+    trade_proof_seconds: null,
+    trade_proof_ticks: null,
+    stock_options_live: false,
   },
   exits: {
     convergence_floor_paise: 20_000,
@@ -534,6 +537,32 @@ describe("the trade controls page", () => {
       tariffs: { sell_securities_transaction_tax: number };
     };
     expect(draft.tariffs.sell_securities_transaction_tax).toBe(200_000);
+  });
+
+  it("sets the trade proof in seconds and ticks, and 0 turns either off", async () => {
+    await openPage();
+    const window = screen.getByLabelText("trade proof window");
+    expect(window).toHaveValue("0");
+
+    await userEvent.clear(window);
+    await userEvent.type(window, "60");
+    const distance = screen.getByLabelText("trade proof distance");
+    await userEvent.clear(distance);
+    await userEvent.type(distance, "4");
+    const draft = () =>
+      useProfile.getState().draft as {
+        execution: { trade_proof_seconds: number | null; trade_proof_ticks: number | null };
+      };
+    expect(draft().execution.trade_proof_seconds).toBe(60);
+    expect(draft().execution.trade_proof_ticks).toBe(4);
+
+    await userEvent.clear(window);
+    await userEvent.type(window, "0");
+    expect(
+      draft().execution.trade_proof_seconds,
+      "0 saves as unset, which the engine reads as off",
+    ).toBeNull();
+    expect(screen.getByLabelText("stock options in live off")).toBeInTheDocument();
   });
 
   it("surfaces a refused save instead of looking like it worked", async () => {

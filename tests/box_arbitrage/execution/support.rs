@@ -50,6 +50,9 @@ pub(crate) fn settings() -> ExecutionSettings {
         aggressive_limit_ticks: 0,
         validity: Validity::Day,
         product: ProductKind::Margin,
+        trade_proof_seconds: None,
+        trade_proof_ticks: None,
+        stock_options_live: false,
     }
 }
 

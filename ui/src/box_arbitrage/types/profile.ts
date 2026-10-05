@@ -91,6 +91,9 @@ export interface ExecutionSettings {
   aggressive_limit_ticks: number;
   validity: Validity;
   product: ProductKind;
+  trade_proof_seconds: number | null;
+  trade_proof_ticks: number | null;
+  stock_options_live: boolean;
 }
 
 export interface ExitSettings {
