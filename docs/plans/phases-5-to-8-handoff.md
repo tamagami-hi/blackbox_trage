@@ -1168,6 +1168,31 @@ unchanged.
 - Test: the helper rows follow the trading rows and read the helper's buckets; none appear without
   a helper. It fails with the rows undone. 1,237 Rust tests, 277 console tests, clippy clean.
 
+## 6cx. A proposed profile for `algo_engine_2` after the live partial entries, 2026-10-05
+
+**The operator** asked for the Trade Controls changed as the report
+(`docs/reports/2026-10-05/live-partial-entries-on-quoted-levels-that-did-not-trade.md`) suggests,
+to review and apply. `box_profile_1` **r3 is saved on `algo_engine_2` and not applied**; r2 stays
+active until the operator applies it. Only these change from r2:
+
+| field | r2 | r3 | why |
+| --- | --- | --- | --- |
+| `entry_slippage_per_unit_paise` | 0 | 10 (₹0.10) | two ticks a unit across the box; the flat ₹75 was 0.02 a unit on a 3,175 lot |
+| `exit_slippage_per_unit_paise` | 0 | 10 (₹0.10) | the same for the exit |
+| `safety_buffer_per_unit_paise` | 0 | 5 (₹0.05) | one tick a unit |
+| `entry_gate_per_unit_paise` | 0 | 25 (₹0.25) | a large lot must clear a quarter rupee a unit, not ₹700 spread over it |
+| `retry_attempts` | 2 | 0 | same-price repeats filled 0 of 14 live; a miss goes straight to a fresh quote |
+
+Replayed on the day's ten boxes from their journalled gross edge and charges: the two live losers
+(RBLBANK 0.17 and NYKAA 0.10 a unit after allowances) are refused, and all eight paper boxes still
+enter (ITC the closest, ₹764.86 against ₹700). Ten boxes is a small sample. Stock options cannot be
+kept out of live by any profile field; that and a trade-proof rule would need code (report items
+3 and 4).
+
+The validator's message for `retry_attempts` still said 0 "rewinds a box the first time a leg
+cannot fill", which stopped being true on 2026-10-02 (ENT-13); it now says 0 sends the leg straight
+to a fresh quote.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

@@ -99,8 +99,8 @@ impl Invalid {
                  net than the level at which its legs are read"
             ),
             Self::RetryAttemptsOutOfRange => format!(
-                "retry_attempts must be between 0 and {MAX_RETRY_ATTEMPTS}; 0 rewinds a box the \
-                 first time a leg cannot fill"
+                "retry_attempts must be between 0 and {MAX_RETRY_ATTEMPTS}; 0 sends a leg that \
+                 cannot fill straight to a fresh Dhan quote, with no retry at the old prices"
             ),
             Self::PercentOutOfRange(field) => format!("{field} must be between 0 and 100"),
             Self::CloseByOutsideSession => {
