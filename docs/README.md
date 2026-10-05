@@ -186,6 +186,12 @@ What was measured on a server, what went wrong and what changed, one folder per 
 first. Each names its commits; the handoff carries the same facts in context. A report is never
 rewritten: a later finding gets its own report.
 
+### [2026-10-05/](reports/2026-10-05/)
+
+| report | what it covers |
+| --- | --- |
+| [live-partial-entries-on-quoted-levels-that-did-not-trade.md](reports/2026-10-05/live-partial-entries-on-quoted-levels-that-did-not-trade.md) | Two live partial entries on `algo_engine_2` (−₹1,522.75): IOC orders at Dhan's quoted levels that the exchange never filled, the 2026-09-25 failure with the quote as the authority, and what would stop it. |
+
 ### [2026-09-30/](reports/2026-09-30/)
 
 | report | what it covers |
