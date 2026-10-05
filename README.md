@@ -1,8 +1,8 @@
 # blackbox_trage
 
-A box-spread arbitrage engine for Indian index and stock options on Dhan (DhanHQ v2). A Rust
-engine that serves its own operator console from the same process and port. Private project,
-one operator, no untrusted callers.
+A collection of trading algorithms on Dhan (DhanHQ v2); the first, and the only one built, is
+box-spread arbitrage on Indian index and stock options. A Rust engine that serves its own operator
+console from the same process and port. Private project, one operator, no untrusted callers.
 
 **This file governs how work is done here: the rules, how to prepare context, and how the docs
 are kept.** What the engine is and does lives in the documents it points to.
@@ -18,7 +18,8 @@ are kept.** What the engine is and does lives in the documents it points to.
   3. the `git log` bodies, the design record, since the source has no comments;
   4. [the plan](docs/plans/depth-aware-watcher-executioner-and-live-console.md): the open
      questions, the maths, switch authority, the gates;
-  5. `docs/completed/`: built specs, by topic;
+  5. built specs, by topic: `docs/completed/` for the engine, `docs/dhan/completed/` for the Dhan
+     library, `docs/algos/<algo>/completed/` for each algorithm;
   6. `docs/manual/`: the operating reference.
 
   Everything up to 2026-09-29 is in `docs/completed/history/`, word for word. The blueprint image
@@ -117,13 +118,17 @@ straight after it, before any other work:
 - **The plan's §0a:** add a row for each new question, with the conservative behaviour taken
   meanwhile. When the operator answers, record the decision in decisions.md, citing the row's
   number, and take the row out of §0a. Numbers are never reused.
-- **A built plan:** `git mv` it from `docs/plans/next/` to `docs/completed/<topic>/`, and set its
-  status line to the commits.
+- **A built plan:** `git mv` it from its group's `next/` to the same group's `completed/<topic>/`
+  (the engine's `docs/plans/next/` and `docs/completed/`, the Dhan library's `docs/dhan/`, an
+  algorithm's `docs/algos/<algo>/`), and set its status line to the commits.
 - **`docs/manual/`:** every changed route, environment variable, command, deployment step or
   module path.
-- **`docs/reports/<date>/`:** findings from a server go in a new report. Never rewrite an old one,
-  nor anything in `docs/completed/history/`.
-- **`docs/README.md`:** index every document added, moved or finished.
+- **Reports:** findings from a server go in a new report, in the algorithm's
+  `docs/algos/<algo>/reports/<date>/`, or `docs/reports/<date>/` when they are engine-wide. Never
+  rewrite an old one, nor anything in `docs/completed/history/`.
+- **`docs/README.md`:** index every document added, moved or finished; an algorithm's or the Dhan
+  library's documents in that group's front page (`docs/algos/<algo>/README.md`,
+  `docs/dhan/README.md`).
 - **`CLAUDE.md` "Where the project stands":** update it when the state changes (a phase, a
   server's version, a plan decided or built). The Kiro steering includes `CLAUDE.md`, so it
   follows.
@@ -150,5 +155,5 @@ cargo build && (cd ui && npm run e2e)   # console end to end, in a temporary hom
 | running, diagnostics, toolchain, `.env`, instrument master | [docs/manual/running-and-configuration.md](docs/manual/running-and-configuration.md) |
 | containers, the two hosts, deployment, the public site | [docs/manual/containers-and-deployment.md](docs/manual/containers-and-deployment.md) and [release_manager/README.md](release_manager/README.md) |
 | HTTP routes, the stream envelope, access control, building the console | [docs/manual/console-and-http.md](docs/manual/console-and-http.md) |
-| Dhan login, sessions, TOTP, the sidecar | [docs/manual/authentication.md](docs/manual/authentication.md) |
+| Dhan login, sessions, TOTP, the sidecar | [docs/dhan/authentication.md](docs/dhan/authentication.md) |
 | what lives where, and where tests live | [docs/manual/layout-and-tests.md](docs/manual/layout-and-tests.md) and [tests/README.md](tests/README.md) |

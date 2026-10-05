@@ -1,8 +1,10 @@
 # CLAUDE.md
 
-Box-spread arbitrage engine for Indian index and stock options on Dhan (DhanHQ v2). A Rust 2024
-engine (axum, tokio, tokio-postgres, serde) that also serves its own React 19 + TypeScript +
-Zustand operator console from the same process and port. Private project, single operator.
+A collection of trading algorithms on Dhan (DhanHQ v2) (ALG-1); the first, and the only one built,
+is box-spread arbitrage on Indian index and stock options; IV blast is next (ALG-5, not built). A
+Rust 2024 engine (axum, tokio, tokio-postgres, serde) that also serves its own React 19 +
+TypeScript + Zustand operator console from the same process and port. Private project, single
+operator.
 
 **`README.md` governs the rules, how context is prepared and how the docs are kept. Read it
 first.** This file adds what an agent needs on top:
@@ -27,7 +29,8 @@ Kiro steering (`.kiro/steering/project-context.md`) includes both files rather t
      that reverses an earlier one is the current decision.
   4. **`docs/plans/depth-aware-watcher-executioner-and-live-console.md`, the plan:** the open
      questions (§0a), the maths (§7), switch authority (§12a, §12d) and the gates (§18).
-  5. `docs/completed/`: built specs, by topic.
+  5. built specs, by topic: the engine's in `docs/completed/`, the Dhan library's in
+     `docs/dhan/completed/`, each algorithm's in `docs/algos/<algo>/completed/`.
   6. `docs/manual/`: the operating reference.
 
   **History:** everything before 2026-09-29 is in `docs/completed/history/`, word for word, section
@@ -45,23 +48,26 @@ add the row for the task:
 | task | read |
 | --- | --- |
 | building a step of the build order | its row in decisions §20, the plan it names in `docs/plans/next/`, and the handover prompt; then the rows it touches below |
-| orders, the executioner, retries, rewinds, unwinds | `docs/completed/execution/` (live-order-cycle, partial-entry-and-rewind-as-built, order-prices-limit-average-and-dhan-quote); `docs/reference/dhan/dhan-order-execution-api.md`; history §5c–§5e, §6h–§6j, §6p |
-| margin, budgets, admission | `docs/completed/margin/margin-sense-rotation-and-admission.md`, its §4 itself; history §6, §6e–§6g, §6u; `docs/completed/margin/margin-checks-and-selector-interval-plan.md` (built: MRG-8 to MRG-10, UNI-4) |
-| REST pacing, rate limits, a 429 | `docs/completed/pacing/`; `docs/reports/2026-09-28/quote-429s-and-margin-refusal-loop.md`; history §6u, §6x |
-| the watcher, the maths, thresholds, exits | plan §7; `docs/completed/pipeline/stage-flow-pools-and-latency-universe.md`; history §6f |
-| the feed, the 20-level depth feed, the websocket budget | `docs/reference/dhan/websocket-market-data-and-option-state.md`; `docs/completed/depth/`; `docs/plans/next/twenty-level-sockets-metrics-and-trust-plan.md`; history §6aa; handoff §6ae, §6ah–§6an |
+| orders, the executioner, retries, rewinds, unwinds | `docs/algos/box_arbitrage/completed/execution/` (live-order-cycle, partial-entry-and-rewind-as-built, order-prices-limit-average-and-dhan-quote); `docs/dhan/reference/dhan-order-execution-api.md`; history §5c–§5e, §6h–§6j, §6p |
+| margin, budgets, admission | `docs/algos/box_arbitrage/completed/margin/margin-sense-rotation-and-admission.md`, its §4 itself; history §6, §6e–§6g, §6u; `docs/algos/box_arbitrage/completed/margin/margin-checks-and-selector-interval-plan.md` (built: MRG-8 to MRG-10, UNI-4) |
+| REST pacing, rate limits, a 429 | `docs/dhan/completed/pacing/`; `docs/algos/box_arbitrage/reports/2026-09-28/quote-429s-and-margin-refusal-loop.md`; history §6u, §6x |
+| the watcher, the maths, thresholds, exits | plan §7; `docs/algos/box_arbitrage/completed/pipeline/stage-flow-pools-and-latency-universe.md`; history §6f |
+| the feed, the 20-level depth feed, the websocket budget | `docs/dhan/reference/websocket-market-data-and-option-state.md`; `docs/algos/box_arbitrage/completed/depth/`; `docs/algos/box_arbitrage/next/twenty-level-sockets-metrics-and-trust-plan.md`; history §6aa; handoff §6ae, §6ah–§6an |
 | the console, routes, the stream | `docs/manual/console-and-http.md`; §4 of `docs/completed/superseded/phases-2-to-8-handoff.md`; the stage-flow document's telemetry layout; history §6a, §6q, §6s |
-| live telemetry, marks, the manual exit | `docs/completed/telemetry/`; history §6s |
-| switches, run state, the day's close, the charge check | plan §12a, §12d; history §5d, §6e; `docs/completed/execution/session-close-and-charges-reconciliation-plan.md`; handoff §6au, §6aw |
+| live telemetry, marks, the manual exit | `docs/algos/box_arbitrage/completed/telemetry/`; history §6s |
+| switches, run state, the day's close, the charge check | plan §12a, §12d; history §5d, §6e; `docs/algos/box_arbitrage/completed/execution/session-close-and-charges-reconciliation-plan.md`; handoff §6au, §6aw |
 | Telegram | `docs/completed/telegram/`; history §6k |
-| login, sessions, the sidecar | `docs/manual/authentication.md`; history §6l, §6m |
-| runtimes and threads | `docs/completed/depth/twenty-level-depth-and-core-split-plan.md` §6; history §6ac |
+| login, sessions, the sidecar | `docs/dhan/authentication.md`; history §6l, §6m |
+| runtimes and threads | `docs/algos/box_arbitrage/completed/depth/twenty-level-depth-and-core-split-plan.md` §6; history §6ac |
 | the servers and releases | `docs/manual/containers-and-deployment.md`, `release_manager/README.md` (an agent never deploys) |
 | where code and tests live | `docs/manual/layout-and-tests.md`, `tests/README.md`; history §6o |
+| the collection: the algorithm panel, a new algorithm, what algorithms share | `docs/plans/next/algorithm-collection-plan.md`; decisions §0; plan §0a rows 108–118; `docs/algos/README.md` |
+| the Dhan library: its boundary, its crate, a new Dhan API | `docs/dhan/README.md`; the collection plan §3; `docs/dhan/reference/` |
+| IV blast | `docs/algos/iv_blast/README.md` and its origin document; plan §0a rows 114–117 |
 | a server's findings | `docs/reports/<date>/` |
-| the earlier TypeScript system's formulas | `docs/reference/arbitrage-engine/` (skip `ARBITRAGE_ALGO.md` unless asked) |
+| the earlier TypeScript system's formulas | `docs/algos/box_arbitrage/reference/arbitrage-engine/` (skip `ARBITRAGE_ALGO.md` unless asked) |
 
-## Where the project stands (2026-10-01)
+## Where the project stands (2026-10-05)
 
 - **Changed on 2026-10-01 (handoff §6ce to §6ci), superseding the 20-level lines below:** the
   20-level depth feed, stage 2 and the promotion quote are **retired** (FEED-19); the watcher finds
@@ -70,7 +76,7 @@ add the row for the task:
   (ACC-1); the **budget is a day's budget** and the account margin works in paper (MRG-11);
   **special holidays and trading days** are set on Master Control (CLK-9).
 - **Changed on 2026-10-02 (handoff §6ck to §6co,
-  `docs/plans/next/cover-led-legging-and-requote-plan.md`):** legs go by the **cover rule**, never
+  `docs/algos/box_arbitrage/next/cover-led-legging-and-requote-plan.md`):** legs go by the **cover rule**, never
   two of one strike in flight (ENT-11, ENT-15, EXT-8); a failed leg is **retried at the cycle's
   quote prices** by the executioner, then the box is **re-quoted after every cycle** and tried again
   while its gate holds, finished below it only if that beats unwinding, else rewound (ENT-12,
@@ -85,6 +91,16 @@ add the row for the task:
   quoted levels that never traded (handoff §6cy): **the trade proof** at Dhan's quote, off until
   set (PRE-10); **stock options out of live** unless the profile lets them in (EVAL-14); the
   quoted book and last trade journalled with every entry (PRE-11).
+- **Decided on 2026-10-05, documented, nothing built (handoff §6da,
+  `docs/plans/next/algorithm-collection-plan.md`):** the project is a **collection of algorithms on
+  Dhan** (ALG-1); `dhan` becomes **the project's own library** (ALG-2); each algorithm prepares its
+  **own subscription list**, the library keeping the download (ALG-3); **an algorithm panel** on
+  Master Control, beside Latency, whose switches decide which algorithms have Trade Controls and
+  Trade Telemetry pages (ALG-4); **IV blast** from the operator's `fintech_kalinga_v2`, reworked
+  into this repository (ALG-5). **The docs are grouped** (ALG-6): `docs/dhan/` for the library,
+  `docs/algos/<algo>/` per algorithm, the living authorities still in `docs/plans/`; the old paths
+  are mapped in `docs/README.md`. The operator: "just document everything now and we will start
+  working later." Open: §0a rows 108 to 118.
 
 - **Roles:** the operator and the planning agent write the context; a build agent builds from
   it; both review each build before the next step. The planning agent writes no code (SAF-7).

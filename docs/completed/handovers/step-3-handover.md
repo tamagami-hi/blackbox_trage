@@ -12,10 +12,10 @@ move it to `docs/completed/`, once step 3 is closed.
 1. `README.md`, `CLAUDE.md`, `docs/plans/decisions.md` whole (ENT-2, ENT-6, UPD-6 matter most).
 2. **This file, whole.**
 3. `git log -15` with bodies. Step 3's first commit is the hedge-first core (§2).
-4. `docs/completed/execution/hedge-first-entries-exits-and-open-box-tracking-plan.md` §2, and
-   `docs/completed/execution/partial-entry-retry-and-loss-failsafe-plan.md` whole (moved there once built) (§2 terms, §3 order,
+4. `docs/algos/box_arbitrage/completed/execution/hedge-first-entries-exits-and-open-box-tracking-plan.md` §2, and
+   `docs/algos/box_arbitrage/completed/execution/partial-entry-retry-and-loss-failsafe-plan.md` whole (moved there once built) (§2 terms, §3 order,
    §5 where it lives, §6a the operator's answers, §7 edge cases, §8 proofs).
-5. `docs/completed/execution/partial-entry-and-rewind-as-built.md`, the behaviour being changed.
+5. `docs/algos/box_arbitrage/completed/execution/partial-entry-and-rewind-as-built.md`, the behaviour being changed.
 6. Handoff `docs/plans/phases-5-to-8-handoff.md`: §6ar (the late fill), §6as (drains at limits),
    §6at (the dead-unwind alert), §6az (postbacks are evidence only), §10, §11.
 7. Before editing a file: read it and its tests, and `git log` its path.
@@ -68,7 +68,7 @@ If a task needs a file the other holds, finish what does not need it first, or a
 - **decisions.md:** ENT-2 is the planning agent's to set in force; ENT-6 the build agent's. The
   build agent's last docs commit updates §20 (step 3 built; the candidate cut after step 3),
   `CLAUDE.md`, `docs/README.md`, and moves the two step-3 plans to `docs/completed/`.
-- **The partial-entry as-built note** (`docs/completed/execution/partial-entry-and-rewind-as-built.md`)
+- **The partial-entry as-built note** (`docs/algos/box_arbitrage/completed/execution/partial-entry-and-rewind-as-built.md`)
   is updated by whoever changes the behaviour it describes, in that commit's docs.
 
 ## 6. Rules that bite

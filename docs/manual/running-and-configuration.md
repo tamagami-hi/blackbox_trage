@@ -189,7 +189,7 @@ missing `.env` is not an error: environment variables injected directly take pre
 anyway, which is how the container is configured.
 
 `.env.example` lists every variable the engine reads, with the reasoning for each. Beyond
-the Dhan credentials in [authentication.md](authentication.md):
+the Dhan credentials in [authentication.md](../dhan/authentication.md):
 
 | variable | purpose |
 | --- | --- |

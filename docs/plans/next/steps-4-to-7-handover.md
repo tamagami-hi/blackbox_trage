@@ -48,7 +48,7 @@ letters after the build agent's, announced by the operator.
 
 ### Step 4a: the telemetry path and the cuts (CON-8, CON-7, CON-6)
 
-Plan: `docs/completed/telemetry/console-metrics-and-telemetry-plan.md` §1, §2, §4, §5 (built, `e19503f`).
+Plan: `docs/algos/box_arbitrage/completed/telemetry/console-metrics-and-telemetry-plan.md` §1, §2, §4, §5 (built, `e19503f`).
 1. **Measure first.** There is no Dhan session here, so build a local, credential-free benchmark
    that drives the feed loop with synthetic frames and the watcher with synthetic passes, and
    report the feed loop's time per frame and the watcher's scan and tick-to-signal times, with 0, 1
@@ -74,10 +74,10 @@ Plan: `docs/completed/telemetry/console-metrics-and-telemetry-plan.md` §1, §2,
 ### Step 4: the depth metrics and the depth feed's health (FEED-12, FEED-13)
 
 Born on 4a's path, never on the console's lock.
-- **FEED-13:** `docs/plans/next/depth-feed-health-plan.md` §2 to §5, with its six guards.
+- **FEED-13:** `docs/algos/box_arbitrage/next/depth-feed-health-plan.md` §2 to §5, with its six guards.
 - **FEED-12, metric 1** (is the 20-level feed real time) and **metric 2** (does it agree with Dhan's
   quote, measured in the pre-trade stage at send and at answer): the sockets plan
-  `docs/plans/next/twenty-level-sockets-metrics-and-trust-plan.md` §4, placed as its §5 says, with
+  `docs/algos/box_arbitrage/next/twenty-level-sockets-metrics-and-trust-plan.md` §4, placed as its §5 says, with
   the guards of its §8. Before a figure exists, its line says why.
 
 ### Step 4b: the console redesign (CON-5, CON-6, CON-9, CON-10)
@@ -90,7 +90,7 @@ and the boot SVG go), Trade Controls in eight groups, and Trade Telemetry's rema
 
 ### Step 5: exits to the entry's standard, partial exits, the quote poll (EXT-6, EXT-7)
 
-Plan: `docs/completed/execution/hedge-first-entries-exits-and-open-box-tracking-plan.md` §3, §4, §5, with
+Plan: `docs/algos/box_arbitrage/completed/execution/hedge-first-entries-exits-and-open-box-tracking-plan.md` §3, §4, §5, with
 the operator's answers in its §8 and row 52 (`exit_depth_cover` 2).
 - Exits held to the entry's standard: the pre-quote at `exits.prequote_percent` of the minimum
   hold; buy-backs confirmed before sells; limits only (ORD-1 holds: never MARKET).
@@ -103,7 +103,7 @@ the operator's answers in its §8 and row 52 (`exit_depth_cover` 2).
 
 ### Step 6: Margin Sense's share, F, the gap record, the selector's minimum (MRG-8 to MRG-10, UNI-4)
 
-Plan: `docs/completed/margin/margin-checks-and-selector-interval-plan.md` §4, §5, §6, with the answers
+Plan: `docs/algos/box_arbitrage/completed/margin/margin-checks-and-selector-interval-plan.md` §4, §5, §6, with the answers
 in its §7a. Margin Sense takes 16 of the 20 Non-trading calls a second in batches of up to 16, at
 least 1.1 s apart; the exact margin is measured alongside the quote (F) and again when Dhan's
 buy limits raise the premium; the estimate and its age are recorded beside every exact figure;

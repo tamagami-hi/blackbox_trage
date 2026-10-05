@@ -1,0 +1,103 @@
+# Box arbitrage
+
+**What it is:** box-spread arbitrage on Indian index and stock options: four legs at two strikes
+whose payoff at expiry is fixed, entered only when Dhan's quote shows the box costing less (or
+paying more) than that payoff by more than charges and the operator's gate. The first algorithm of
+the collection (ALG-1), and the only one built.
+
+**Where it stands:** built and trading; `algo_engine_2` was live on `0.1.1-dev.544` on 2026-10-05,
+and `main` carries the trade proof, stock options out of live and the quote journalled (PRE-10,
+PRE-11, EVAL-14), not yet deployed. `CLAUDE.md` "Where the project stands" is the current state.
+
+**Its authorities are the project's:** [decisions.md](../../plans/decisions.md) §2 to §11, §13,
+§16, §19 and §22 are box arbitrage's (the rest are the engine's or the Dhan library's); the
+[handoff](../../plans/phases-5-to-8-handoff.md) is the build log; the
+[plan](../../plans/depth-aware-watcher-executioner-and-live-console.md) holds the maths (§7) and
+the open questions (§0a). Source: `src/box_arbitrage/` and `ui/src/box_arbitrage/`, with parts
+still inside the engine that the [collection plan](../../plans/next/algorithm-collection-plan.md)
+§5 lists.
+
+Moved here from `docs/completed/`, `docs/reference/`, `docs/plans/next/` and `docs/reports/` on
+2026-10-05 (ALG-6); [docs/README.md](../../README.md) maps the old paths.
+
+## next/ — decided or open, not built
+
+| document | status | what it is for |
+| --- | --- | --- |
+| [cover-led-legging-and-requote-plan.md](next/cover-led-legging-and-requote-plan.md) | **decided and built 2026-10-02** (handoff §6ck to §6co) | The cover rule for every round (ENT-11, ENT-15, EXT-8), retries at the cycle's quote and the re-quote (ENT-12, ENT-13), the in-flight checks on Dhan's quote (ENT-14), the underlying guard (EVAL-13). Not indexed before 2026-10-05. |
+| [twenty-level-sockets-metrics-and-trust-plan.md](next/twenty-level-sockets-metrics-and-trust-plan.md) | **§3 and §7 built 2026-09-29** (step 1, `c607b36` to `aac0ea7`; the probe's fixes `0df7a45`, `74541cd`); §4–§6 not built, and the 20-level code retired since (FEED-19) | Why blue/green depth sockets were dropped; the socket budget (now the Dhan library's); two metrics on Trade Controls; three steps to trusting the 20-level book; a depth probe. Plan §0a rows 57, 58, 60, 62–66. |
+| [depth-feed-health-plan.md](next/depth-feed-health-plan.md) | **built `d66b734` but for stage 2's card**; the depth feed retired since (FEED-19) | The 20-level depth feed's health and latency figures, like the main feed's (FEED-13). |
+| [quote-authority-promotion-and-deltas-plan.md](next/quote-authority-promotion-and-deltas-plan.md) | **decided 2026-10-01**; PRE-6 to PRE-8 built, PRE-9 in part | Dhan's quote as the authority; the quote at promotion (PRE-7); one shared quote poll (PRE-8); the quote before orders as a switch (PRE-6); the delta record (PRE-9). |
+| [stage-one-quote-path-and-runtime-flow.md](next/stage-one-quote-path-and-runtime-flow.md) | **built 2026-10-01** (FEED-18, handoff §6ce), superseded the same day by FEED-19 (§6cg) | Stage 1 quote checks without stage 2, and an engine flow drawn as the backend runs. Not indexed before 2026-10-05. |
+
+## completed/ — built
+
+**execution/**
+
+| document | what it covers |
+| --- | --- |
+| [live-order-cycle.md](completed/execution/live-order-cycle.md) | The live order cycle in one place: the operator's execution, position and margin decisions of 2026-09-25, the flow, the Phase 3–5 build and the live unlock gate. Read it before any live work. |
+| [partial-entry-and-rewind-as-built.md](completed/execution/partial-entry-and-rewind-as-built.md) | How a partial entry is retried or rewound (2026-09-28, with step 3's changes of 2026-09-30 marked): who decides each step, how leg endings are classed, paper mode and Dhan's quote, the settings rules. |
+| [partial-entry-retry-and-loss-failsafe-plan.md](completed/execution/partial-entry-retry-and-loss-failsafe-plan.md) | Built 2026-09-30 in step 3 (`db3aaee`, `6d02930`, `15254a9`, `71feb70`; handoff §6bb to §6bd): retries while the box clears its gate and the retry share, the fail-safe, drains rewinding, Quote pauses waited out. ENT-6. |
+| [order-prices-limit-average-and-dhan-quote.md](completed/execution/order-prices-limit-average-and-dhan-quote.md) | Why a leg shows a LIMIT and an AVERAGE, and that Dhan's REST quote, not the websocket, prices every order (2026-09-28). |
+| [session-close-and-charges-reconciliation-plan.md](completed/execution/session-close-and-charges-reconciliation-plan.md) | Built 2026-09-30: the day's close (`b79a892`, §6au) and the charge check against Dhan's Trade History (`3ab1d1d`, §6aw). CLK-3 to CLK-5, CHG-4. |
+| [hedge-first-entries-exits-and-open-box-tracking-plan.md](completed/execution/hedge-first-entries-exits-and-open-box-tracking-plan.md) | Built 2026-09-30 and 2026-10-01: hedge-first entries (`dcbe600`), exits and unwinds (`bd59e18`), the exit's depth cover (`de3e3e0`, `e303056`), the pre-quote and the shared quote poll (`13c830c`), the quote at promotion (`0005f90`). |
+
+**margin/**
+
+| document | what it covers |
+| --- | --- |
+| [margin-sense-rotation-and-admission.md](completed/margin/margin-sense-rotation-and-admission.md) | Supersedes §9 of the plan. Read its §4 before touching `src/box_arbitrage/margin/`. |
+| [margin-checks-and-selector-interval-plan.md](completed/margin/margin-checks-and-selector-interval-plan.md) | Built 2026-09-30 and 2026-10-01: Margin Sense's 16 of 20 calls in batches and the selector's minimum (`6632dc1`, `265bee6`), the exact margin re-measured on Dhan's buy limits (MRG-9), the estimate beside every exact figure (MRG-10, `5101c03`). |
+
+**pipeline/**
+
+| document | what it covers |
+| --- | --- |
+| [stage-flow-pools-and-latency-universe.md](completed/pipeline/stage-flow-pools-and-latency-universe.md) | The operator's stage flow against the code: the evaluation, in-flight and tracking pools, the latency universe by stage, the Trade Telemetry layout. |
+| [multiple-boxes-per-underlying-plan.md](completed/pipeline/multiple-boxes-per-underlying-plan.md) | Built 2026-09-30 (`4d1461d`, §6av): every box clearing the gate eligible, one per strike pair, headroom in expected-net order. EVAL-12. |
+
+**telemetry/**
+
+| document | what it covers |
+| --- | --- |
+| [live-trade-telemetry-and-manual-exit-plan.md](completed/telemetry/live-trade-telemetry-and-manual-exit-plan.md) | Built 2026-09-28: the current-pass opportunity table, a mark on every open box each pass, P&L per mode, the manual exit. Handoff §6s. |
+| [implementation-prompt-live-telemetry-and-manual-exit.md](completed/telemetry/implementation-prompt-live-telemetry-and-manual-exit.md) | The brief that build followed. |
+| [console-metrics-and-telemetry-plan.md](completed/telemetry/console-metrics-and-telemetry-plan.md) | Built 2026-09-30 in step 4a (`68ac8ff`, `32abcad`, `934ae78`, `e19503f`; §6bf): the cuts (CON-7), what stays (CON-6), the telemetry path off the trading path (CON-8). The path itself is the engine's. |
+
+**depth/**
+
+| document | what it covers |
+| --- | --- |
+| [twenty-level-depth-and-core-split-plan.md](completed/depth/twenty-level-depth-and-core-split-plan.md) | Built 2026-09-29 (`43696c2`, `a9ce7c5`, `9d2b206`): the 20-level depth feed and two-stage evaluation, since retired (FEED-19); **§6, the trading and background runtimes, is the engine's and still in force** (RT-1). |
+
+## reference/arbitrage-engine/ — the earlier TypeScript system, reference only
+
+Its entry and exit formulas, charge heads and exit-reason priority are what this algorithm's
+arithmetic was checked against; its storage, endpoints and gates are not migration targets. The
+documents are frozen; their source-map links point into that system's own repositories,
+`Cal_Spread` and `Cal_Spread_Backend`, which are not part of this one.
+
+| document | why it is kept |
+| --- | --- |
+| [box-entry-exit-repository-comparison.md](reference/arbitrage-engine/box-entry-exit-repository-comparison.md) | Source-verified GAR versus Cal entry and exit formulas, conditions, defaults, differences and worked examples. |
+| [box-arbitrage.md](reference/arbitrage-engine/box-arbitrage.md) | Entry and exit strategy, exit-reason priority; cited by the plan and the websocket document. |
+| [market-data-calculations-and-margin.md](reference/arbitrage-engine/market-data-calculations-and-margin.md) | Where the rate card came from; cited by the handoff and the plan. |
+| [ARBITRAGE_ALGO.md](reference/arbitrage-engine/ARBITRAGE_ALGO.md) | A worked explanation of the maths. Skip it unless the operator asks. |
+
+## reports/ — dated findings, newest first, never rewritten
+
+| day | report | what it covers |
+| --- | --- | --- |
+| 2026-10-05 | [live-partial-entries-on-quoted-levels-that-did-not-trade.md](reports/2026-10-05/live-partial-entries-on-quoted-levels-that-did-not-trade.md) | Two live partial entries on `algo_engine_2` (−₹1,522.75): IOC orders at Dhan's quoted levels the exchange never filled, and what would stop it. |
+| 2026-09-28 | [paper-session-morning.md](reports/2026-09-28/paper-session-morning.md) | The 09:15–09:37 paper session on algo_engine: six boxes, +₹5,097.62, all confirmed at Dhan's quote; why Margin Sense blocked. |
+| 2026-09-28 | [quote-429s-and-margin-refusal-loop.md](reports/2026-09-28/quote-429s-and-margin-refusal-loop.md) | Why Dhan's quote answered 429 five times; four defects in the pacer and the refusals. |
+| 2026-09-25 | [pre-live-verification-and-unlock.md](reports/2026-09-25/pre-live-verification-and-unlock.md) | The paper session checked before live, the operator's rulings, Cloudflare and postbacks, the socket probe, the unlock. |
+| 2026-09-25 | [live-budget-counted-paper-profit.md](reports/2026-09-25/live-budget-counted-paper-profit.md) | Paper profit inflating the live budget, paper legs counted as broker orders, and the fix. |
+| 2026-09-25 | [first-live-box-mfsl.md](reports/2026-09-25/first-live-box-mfsl.md) | The first live box: Dhan's book, the four engine defects it exposed, and the fixes. |
+| 2026-09-25 | [cancelled-live-entries.md](reports/2026-09-25/cancelled-live-entries.md) | Two live entries the rewind cancelled, and why the legs did not fill. |
+| 2026-09-25 | [live-boxes-legged-on-dead-strikes.md](reports/2026-09-25/live-boxes-legged-on-dead-strikes.md) | Eight live boxes that filled one strike and never the other, −₹3,024.05. |
+| 2026-09-25 | [dhan-feed-probed-and-quote-confirmation.md](reports/2026-09-25/dhan-feed-probed-and-quote-confirmation.md) | Dhan's socket probed at 12 and 4,730 contracts against its REST quote, DAY versus IOC, every order confirmed on Dhan's quote. |
+
+The engine-wide release checks of 2026-09-30 (the pre-deploy audit) and 2026-10-01 (pre-open
+verification) stay in `docs/reports/`.

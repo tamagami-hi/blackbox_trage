@@ -1,0 +1,31 @@
+# The Dhan library
+
+**What it is:** everything that talks to Dhan, to be the project's own library used by every
+algorithm (ALG-2, the operator, 2026-10-05). Today it is `src/dhan/` inside the one crate, and it
+still reaches into box arbitrage and the engine in eight files; the cut, file by file, is the
+[collection plan](../plans/next/algorithm-collection-plan.md) §3.
+
+**What it holds and what it does not (ALG-3):** login and sessions for both accounts, the
+instrument master's download and parse, the subscription mechanics (the pool, Dhan's per-message
+and per-connection limits, the five sockets), the feed and order-update websockets, every REST call
+and the pacer. It does **not** hold any algorithm's subscription list: each algorithm prepares its
+own, and the engine joins them into the one feed.
+
+The decisions that govern it are in [decisions.md](../plans/decisions.md): §4 (the feed, the
+sockets, the helper account ACC-1), §10 (orders), §11 (broker updates) and §12 (REST pacing).
+
+## Documents
+
+| document | what it covers |
+| --- | --- |
+| [authentication.md](authentication.md) | Dhan's OAuth consent flow, the unattended login window, sessions, TOTP and the Playwright sidecar. Moved from `docs/manual/` on 2026-10-05. |
+| [reference/dhan-order-execution-api.md](reference/dhan-order-execution-api.md) | What Dhan's order API allows, read 2026-09-22: order types, validity, the order-update socket, postbacks. |
+| [reference/websocket-market-data-and-option-state.md](reference/websocket-market-data-and-option-state.md) | Dhan's market-data websocket and how option state is held, 2026-09-21. |
+| [reference/option-chain-api.md](reference/option-chain-api.md) | Dhan's Option Chain API, read 2026-10-05: IV, greeks, OI and top of book per strike, one unique request every 3 s. For IV blast. |
+| [completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md](completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md) | Built 2026-09-28 (`6296ce9`, `5432f17`, `7fc0788`, `e814cf5`, `95bb4b9`), after Dhan's quote answered 429 five times: background permits counted against the category's total, the Quote window's 200 ms guard, a 5 s pause after a 429, and the stage never waiting more than 2 s. Handoff §6u. |
+| [completed/pacing/implementation-prompt-pacing-review-fixes.md](completed/pacing/implementation-prompt-pacing-review-fixes.md) | Built 2026-09-28 (`d1aec1b`, `7886cf8`, `6d44bc9`, `f10ca27`, `97d0d42`) from a review of the five commits above. Handoff §6x. |
+
+**Elsewhere:** the websocket budget's design is §3 of box arbitrage's
+[sockets plan](../algos/box_arbitrage/next/twenty-level-sockets-metrics-and-trust-plan.md), written
+when the 20-level depth feed was box arbitrage's; the order cycle as box arbitrage uses it is its
+[live order cycle](../algos/box_arbitrage/completed/execution/live-order-cycle.md).

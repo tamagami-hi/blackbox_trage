@@ -109,7 +109,7 @@ drop the counter.
 
 ## 6bg. Step 4, FEED-13: the depth feed's health figures, built, 2026-09-30
 
-**Built by the build agent, `d66b734`** ([plan](next/depth-feed-health-plan.md) §2 to §5), on 4a's
+**Built by the build agent, `d66b734`** ([plan](../algos/box_arbitrage/next/depth-feed-health-plan.md) §2 to §5), on 4a's
 path from the start:
 - **Per socket,** the link writes its own cells (`server/state/depth_cells.rs`): frames, bytes, the
   last frame's time, connect time, the loss and the first frame after it (a failed retry does not
@@ -341,7 +341,7 @@ checked for equality with another; only live fills can say which is authoritativ
   `tests/box_arbitrage/margin/batch_twenty.rs` (the batch tests were at 779 lines). 1,261 Rust
   tests, 301 console, 6 sidecar, e2e 23 of 23.
 - **Decided with it** (decisions PRE-6 to PRE-9, EXT-7 and FEED-12 revised,
-  `docs/plans/next/quote-authority-promotion-and-deltas-plan.md`): Dhan's quote stays the authority
+  `docs/algos/box_arbitrage/next/quote-authority-promotion-and-deltas-plan.md`): Dhan's quote stays the authority
   before every order; a quote at promotion before a box's legs go on the 20-level socket (on); one
   shared poll for every quote; the quote before orders as a switch (on); the delta record in place
   of metric 2's exact matches. Row 65 left §0a.
@@ -378,7 +378,7 @@ checked for equality with another; only live fills can say which is authoritativ
 ## 6bp. The quote at promotion (PRE-7), built, 2026-10-01; step 5 closes
 
 **Built by the planning agent** (`0005f90`). With it step 5 is built, and the hedge-first plan moved
-to `docs/completed/execution/`.
+to `docs/algos/box_arbitrage/completed/execution/`.
 
 - **The sieve** (`watcher/promotion.rs` `Promotions::sift`, called from the pass in
   `scheduler/positions.rs` `promote`): with `watcher.quote_before_depth` on, each box the pass lists
@@ -895,7 +895,7 @@ per category between the two accounts is solid, since it doubles the polling cap
 
 **The operator:** hedging is not "buys first, then sells": any two legs may go at once, never two
 of one strike, and a sell never before the leg that covers it; when a leg fails, try the other
-legs. Read with the playbook the operator prepared ([cover-led plan](next/cover-led-legging-and-requote-plan.md)).
+legs. Read with the playbook the operator prepared ([cover-led plan](../algos/box_arbitrage/next/cover-led-legging-and-requote-plan.md)).
 
 - **`execution/rounds.rs`** (pure): `LegView` per leg (the phase's side, units held, units still
   needed, working, sendable, just failed, units the book offers within the limit);
@@ -1171,7 +1171,7 @@ unchanged.
 ## 6cx. A proposed profile for `algo_engine_2` after the live partial entries, 2026-10-05
 
 **The operator** asked for the Trade Controls changed as the report
-(`docs/reports/2026-10-05/live-partial-entries-on-quoted-levels-that-did-not-trade.md`) suggests,
+(`docs/algos/box_arbitrage/reports/2026-10-05/live-partial-entries-on-quoted-levels-that-did-not-trade.md`) suggests,
 to review and apply. `box_profile_1` **r3 is saved on `algo_engine_2` and not applied**; r2 stays
 active until the operator applies it. Only these change from r2:
 
@@ -1196,7 +1196,7 @@ to a fresh quote.
 ## 6cy. The trade proof, stock options out of live, and the quote journalled (PRE-10, PRE-11, EVAL-14), 2026-10-05
 
 **The operator** asked for the code changes from the report
-(`docs/reports/2026-10-05/live-partial-entries-on-quoted-levels-that-did-not-trade.md`, items 3 to
+(`docs/algos/box_arbitrage/reports/2026-10-05/live-partial-entries-on-quoted-levels-that-did-not-trade.md`, items 3 to
 5) after two live partial entries lost ₹1,522.75 on levels Dhan's quote showed and the exchange
 never filled.
 
@@ -1261,6 +1261,45 @@ boxes for index and not the entire option chain for all the stocks."
 The operator also asked why Margin Sense shows 16 calls a second rather than 32: it shares both
 accounts, 8 a second on each (box 2 at 14:5x: 4,491 and 4,478 calls, busiest second 8 on each,
 no 429). 16 on each drew 21 429s on 2026-10-01 (§6bv); raising it waits on row 100.
+
+## 6da. The algorithm collection decided and documented; the docs grouped per algorithm (ALG-1 to ALG-6), 2026-10-05
+
+**Documentation only; no code changed.** The operator: the project "is going to be a collection of
+various algos. all related to dhan"; Master Control's empty space beside the Latency panel gets "a
+panel with switches to on and off various algos", and "these switches are the one that's going to
+make the trade control and trade telemetry pages"; "dhan is going to be our custom made library";
+the subscription list is "prepared per algo", the library keeping the downloading; the old
+`fintech_kalinga_v2` "is going to get a major change and will be integrated in the current repo" as
+IV blast; "group the docs per algo and keep dhan seperately"; "just document everything now and we
+will start working later."
+
+- **Recorded:** ALG-1 to ALG-6, decisions.md §0, with CON-1 marked to be replaced by ALG-4 when
+  built. **Written:** the [collection plan](next/algorithm-collection-plan.md) (the three layers,
+  the Dhan library's cut file by file, the panel and the pages, what is shared and how it is split,
+  a proposed build order A to F); the [old project's reading](../algos/iv_blast/origin-fintech-kalinga-v2.md);
+  the front pages of [the Dhan library](../dhan/README.md), [the algorithms](../algos/README.md),
+  [box arbitrage](../algos/box_arbitrage/README.md) and [IV blast](../algos/iv_blast/README.md);
+  [Dhan's Option Chain API](../dhan/reference/option-chain-api.md), read from Dhan's v2 docs (one
+  unique request every 3 s). Open questions: §0a rows 108 to 118.
+- **Measured for the library's cut,** on `da77943`: `src/dhan/` is 6,916 of 41,450 lines and reaches
+  up in eight places (into `box_arbitrage` from `dhan_ws.rs`, `order_stream.rs`,
+  `margin_calculator.rs`, `orders/request.rs` and `orders/venue.rs`; into `server::state` from six
+  files; into `telegram`, `control`, `pipeline` and `metrics::limits`). `src/box_arbitrage/` is
+  16,127 lines.
+- **Moved with `git mv`** (17 paths): `docs/reference/dhan/`, `docs/manual/authentication.md` and
+  `docs/completed/pacing/` to `docs/dhan/`; the five built topics (depth, execution, margin,
+  pipeline, telemetry), the earlier TypeScript system's reference, five plans from `plans/next/` and
+  the reports of 2026-09-25, 2026-09-28 and 2026-10-05 to `docs/algos/box_arbitrage/`. The living
+  authorities, `manual/`, the build record and the two engine-wide release checks stay (row 118).
+- **Links:** 95 relative links in 27 files rewritten by resolving each against the old layout, and
+  every repository-root path in prose (`docs/completed/execution/…`) replaced, everywhere but
+  `docs/completed/history/`, which is never rewritten; `docs/README.md` maps its old paths. Checked
+  by resolving every relative link in every tracked document: outside the history, the broken
+  links are the 31 the earlier TypeScript system's reference already had (links into that system's
+  own repositories); the history's grew from 5 to 36.
+- **Corrected:** §0a rows 96 to 106 sat at the foot of §12a's switch table, so they read as switch
+  rows; they are back in §0a. Two built plans, the cover-led plan and the stage-one quote plan, were
+  never in the docs index; box arbitrage's front page lists them.
 
 ## 7. Conventions
 
