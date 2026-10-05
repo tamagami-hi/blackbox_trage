@@ -136,7 +136,7 @@ pub(crate) async fn login(
 ) -> Result<DhanSession> {
     let config = Config::from_env()?;
     let _turn = LOGIN_TURN.lock().await;
-    engine.login_requested();
+    let _settled = LoginInFlight::started(engine);
     ATTEMPT_ANNOUNCED.store(false, Ordering::Relaxed);
     match interactive_login(&config, engine, drive, pacer).await {
         Ok(session) => {
@@ -209,9 +209,7 @@ async fn scheduled_login(engine: &EngineState, pacer: &Pacer) -> Result<DhanSess
                     ),
                 );
             }
-            engine.login_window_wait(Some(remaining));
-            let requested = wait_or_request(engine, crate::market::clock::wait_of(wait)).await;
-            engine.login_window_wait(None);
+            let requested = waited(engine, remaining, crate::market::clock::wait_of(wait)).await;
             if let Some(drive) = requested {
                 return login(engine, drive, pacer).await;
             }
@@ -231,9 +229,8 @@ async fn scheduled_login(engine: &EngineState, pacer: &Pacer) -> Result<DhanSess
             );
             engine.set_phase(Phase::Authenticating, detail.clone());
             engine.stage_hold(Stage::AutoLogin, detail);
-            engine.login_window_wait(Some(remaining));
-            let requested = wait_or_request(engine, crate::market::clock::wait_of(scheduled)).await;
-            engine.login_window_wait(None);
+            let requested =
+                waited(engine, remaining, crate::market::clock::wait_of(scheduled)).await;
             if let Some(drive) = requested {
                 return login(engine, drive, pacer).await;
             }
@@ -316,6 +313,39 @@ fn announce_browser_failure(engine: &EngineState, drive: LoginDrive, error: &any
              out",
         )
         .send();
+}
+
+struct WindowWait<'engine>(&'engine EngineState);
+
+struct LoginInFlight<'engine>(&'engine EngineState);
+
+impl<'engine> LoginInFlight<'engine> {
+    fn started(engine: &'engine EngineState) -> Self {
+        engine.login_requested();
+        Self(engine)
+    }
+}
+
+impl Drop for LoginInFlight<'_> {
+    fn drop(&mut self) {
+        self.0.login_released();
+    }
+}
+
+impl Drop for WindowWait<'_> {
+    fn drop(&mut self) {
+        self.0.login_window_wait(None);
+    }
+}
+
+pub(crate) async fn waited(
+    engine: &EngineState,
+    remaining: String,
+    wait: Duration,
+) -> Option<LoginDrive> {
+    engine.login_window_wait(Some(remaining));
+    let _shown = WindowWait(engine);
+    wait_or_request(engine, wait).await
 }
 
 async fn wait_or_request(engine: &EngineState, wait: Duration) -> Option<LoginDrive> {

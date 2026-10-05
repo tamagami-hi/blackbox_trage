@@ -133,3 +133,44 @@ fn a_manual_login_and_a_missing_sidecar_are_told_apart() {
         assert!(reason.contains("DHAN_BROWSER_URL"), "{reason}");
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_login_window_wait_cut_short_by_a_console_login_is_not_left_on_show() {
+    let engine = crate::server::state::EngineState::new();
+    {
+        let waiting = super::waited(
+            &engine,
+            "18h 17m".to_owned(),
+            super::Duration::from_secs(3_600),
+        );
+        tokio::pin!(waiting);
+        assert!(
+            tokio::time::timeout(super::Duration::from_millis(10), &mut waiting)
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            engine.snapshot().login.waiting_for_window.as_deref(),
+            Some("18h 17m")
+        );
+    }
+    assert_eq!(
+        engine.snapshot().login.waiting_for_window,
+        None,
+        "a login from the console drops the cycle mid-wait; a wait left on show kept the engine \
+         reporting itself not ready all day, which froze the console's engine flow"
+    );
+}
+
+#[test]
+fn a_login_dropped_midway_leaves_no_login_in_progress() {
+    let engine = crate::server::state::EngineState::new();
+    let started = super::LoginInFlight::started(&engine);
+    assert!(engine.snapshot().login.pending);
+    drop(started);
+    assert!(
+        !engine.snapshot().login.pending,
+        "a kill switch, the day's reset or another console login drops the cycle mid-login; the \
+         flag left set read as a login in progress until the next one finished"
+    );
+}

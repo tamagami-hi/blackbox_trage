@@ -58,6 +58,13 @@ impl EngineState {
         });
     }
 
+    pub(crate) fn login_released(&self) {
+        self.update(|snapshot, _| {
+            snapshot.login.pending = false;
+            snapshot.login.consent_url = None;
+        });
+    }
+
     pub(crate) fn login_window_wait(&self, remaining: Option<String>) {
         self.update(move |snapshot, _| snapshot.login.waiting_for_window = remaining);
     }
