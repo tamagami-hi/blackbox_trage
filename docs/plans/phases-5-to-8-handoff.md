@@ -1337,6 +1337,31 @@ will start working later."
 - **Not changed:** the order-update websocket stays connected under kill (no REST poll; a late fill
   is never inferred away).
 
+## 6dc. The algorithm panel designed: a live switch per algorithm (ALG-12 to ALG-15), 2026-10-08
+
+**Documentation only; no code.** The operator answered rows 119 to 121 ("yes only one algo per
+switch ... i would like to have a dedicated switch for the paper and live as well per algo ...
+you are required to see through it and decide how the layout and all is going to be"; "2. default,
+3. default. i agree with your proposal"). **Recorded:** ALG-12 (one on switch and one live switch
+per algorithm, paper and live together, an index algorithm to come), ALG-13 (locked 08:45 to 15:45
+IST), ALG-14 (not off while it holds exposure), ALG-15 (the layout is the planning agent's design,
+standing until overruled). Rows 119 to 121 left the plan's §0a; the next free row is 122.
+
+- **Designed** (collection plan §4): an **Algorithms** panel, `span-3` after the Latency panel; a
+  card per algorithm with an **on** switch and a **live orders** switch, the state, holds and P&L
+  per mode and the page links; every refusal has its exact text; an algorithm is live only when
+  kill is off, Live Trading is on and its own switch is on (five levels, kill first); navigation
+  is one tab per algorithm that is on, with controls and telemetry inside it; per-algorithm
+  `Authority`, settings, snapshot field and two routes.
+- **Found in the code while designing:** Live Trading **persists** across restarts
+  (`data/settings.json`), so the first start after step A would leave box arbitrage's new live
+  switch off whatever the old value was; box arbitrage then trades on paper until the operator
+  turns it on. Safe, stated in §4.3, to be said again when it is deployed.
+- **Not decided for the operator:** whether "a dedicated switch for the paper and live" means one
+  live switch (off is paper), as designed, or two independent switches, paper and live. One live
+  switch matches the Live Trading switch and the venue-per-box rule (ORD-6); say so if two were
+  meant.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

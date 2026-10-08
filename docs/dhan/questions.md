@@ -9,7 +9,7 @@ reading, recording it here, and adding a row. Nothing in this list may silently 
 an unanswered question either has a safe behaviour that is written down, or it blocks the thing
 that depends on it. This does not extend to anything that would place an order or move money.
 **Row numbers are the project's, in one sequence across every group's file, and are never
-reused** (the last used is 121, 2026-10-08). When the operator answers, the decision goes into
+reused** (the last used is 121, 2026-10-08; the next is 122). When the operator answers, the decision goes into
 the group's decisions file citing the row's number, and the row leaves this list.
 
 | # | question | conservative behaviour meanwhile |

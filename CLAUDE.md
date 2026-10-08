@@ -68,7 +68,7 @@ add the row for the task:
 | runtimes and threads | `docs/algos/box_arbitrage/completed/depth/twenty-level-depth-and-core-split-plan.md` §6; history §6ac |
 | the servers and releases | `docs/manual/containers-and-deployment.md`, `release_manager/README.md` (an agent never deploys) |
 | where code and tests live | `docs/manual/layout-and-tests.md`, `tests/README.md`; history §6o |
-| the collection: the algorithm panel, a new algorithm, what algorithms share | `docs/plans/next/algorithm-collection-plan.md`; decisions §0 (ALG-1 to ALG-11); plan §0a rows 110–113, 119–121; `docs/algos/README.md` |
+| the collection: the algorithm panel, a new algorithm, what algorithms share | `docs/plans/next/algorithm-collection-plan.md`; decisions §0 (ALG-1 to ALG-11); plan §0a rows 110–113; collection plan §4 (the algorithm panel and the per-algorithm on and live switches); `docs/algos/README.md` |
 | the kill switch, logins, the pacer's stand | decisions ALG-8, `docs/dhan/decisions.md` (PACE-4, AUTH-1); collection plan §9; `docs/dhan/build-log.md` D1; `docs/dhan/authentication.md` |
 | the Dhan library: its boundary, its crate, a new Dhan API | `docs/dhan/README.md`, `decisions.md`, `questions.md`; the collection plan §3; `docs/dhan/reference/` |
 | box arbitrage (every row above that is about boxes) | `docs/algos/box_arbitrage/README.md`, `decisions.md` (its rules and values), `questions.md`, `build-log.md` |
@@ -109,7 +109,7 @@ add the row for the task:
   into this repository (ALG-5). **The docs are grouped** (ALG-6): `docs/dhan/` for the library,
   `docs/algos/<algo>/` per algorithm, the living authorities still in `docs/plans/`; the old paths
   are mapped in `docs/README.md`. The operator: "just document everything now and we will start
-  working later." Open: §0a rows 110 to 113, 119 to 121 and the groups' `questions.md`.
+  working later." Open: §0a rows 110 to 113 and the groups' `questions.md`.
 - **Answered and done on 2026-10-08 (handoff §6db, `docs/dhan/build-log.md` D1):** **the kill switch
   is above everything and now governs every call to Dhan and both accounts' logins** (ALG-8,
   `d5b8913`): the pacer has a stand (open, draining, halted); other callers wait rather than fail;
@@ -118,7 +118,11 @@ add the row for the task:
   open** (ALG-7); **IV blast is a plan only** (ALG-9); **each algorithm has its own rules and
   risk** (ALG-10), so README rules 5 and 6 are box arbitrage's alone; **machine learning is a
   separate topic, later** (ALG-11); **the living authorities are split by group** (ALG-6): decisions,
-  questions, build logs.
+  questions, build logs. **Later that day:** **one on switch and one live switch per algorithm,
+  paper and live together; an algorithm is live only when Live Trading and its own live switch are
+  both on** (ALG-12); **locked 08:45 to 15:45 IST** (ALG-13); **not off while it holds a box**
+  (ALG-14); **an index algorithm is coming, its docs later**; the panel's layout is designed in
+  collection plan §4 (ALG-15), not built.
 
 - **Roles:** the operator and the planning agent write the context; a build agent builds from
   it; both review each build before the next step. The planning agent writes no code (SAF-7).

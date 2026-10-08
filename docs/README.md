@@ -133,8 +133,8 @@ numbers are unchanged, so every citation resolves through this table.
 | open questions, rows 22, 32, 34, 57, 58, 66, 102 | [dhan/questions.md](dhan/questions.md) |
 | open questions, rows 1, 4, 5, 20, 31, 35, 46, 75 to 83, 92, 96, 100, 101, 103 to 106 | [algos/box_arbitrage/questions.md](algos/box_arbitrage/questions.md) |
 | open questions, rows 114, 115, 117 | [algos/iv_blast/questions.md](algos/iv_blast/questions.md) |
-| open questions, rows 23, 91, 97 to 99, 110 to 113, 119 to 121 | stay in [the plan's §0a](plans/depth-aware-watcher-executioner-and-live-console.md) |
-| answered rows 108, 109, 116, 118 | ALG-7, ALG-8, ALG-11, ALG-6 |
+| open questions, rows 23, 91, 97 to 99, 110 to 113 | stay in [the plan's §0a](plans/depth-aware-watcher-executioner-and-live-console.md) |
+| answered rows 108, 109, 116, 118, 119, 120, 121 | ALG-7, ALG-8, ALG-11, ALG-6, ALG-12, ALG-13, ALG-14 |
 
 ## Moved on 2026-10-05
 

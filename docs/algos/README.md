@@ -10,6 +10,7 @@ algorithm (the living authorities, the manual, the release checks) stays in `doc
 | --- | --- | --- |
 | box arbitrage | built, trading on `algo_engine_2` | [box_arbitrage/](box_arbitrage/README.md) |
 | IV blast | a plan only (ALG-9): decided 2026-10-05 (ALG-5), nothing built, its rules discussed later | [iv_blast/](iv_blast/README.md) |
+| an index algorithm | prepared by the operator, who will provide its context and docs later (ALG-12) | no folder until they come; it gets one like the others, and a card on the algorithm panel |
 
 ## How an algorithm's folder is kept
 
