@@ -388,3 +388,67 @@ fn a_special_session_shifts_the_day_close_so_the_profiles_minutes_keep_their_mea
     );
     crate::market::calendar::install(std::sync::Arc::new(Holidays::none()));
 }
+
+#[test]
+fn the_feed_window_never_opens_on_a_weekend() {
+    let none = Holidays::none();
+    for date in ["2026-09-19", "2026-09-20"] {
+        for (hour, minute) in [(0, 0), (8, 50), (9, 14), (10, 0), (15, 42)] {
+            assert!(
+                !feed_window_open_with(at(date, hour, minute, 0), &none),
+                "{date} {hour:02}:{minute:02} opened a feed window on a weekend, so the engine \
+                 would download the instrument master and subscribe to a silent socket"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_feed_window_runs_from_midnight_to_the_cut_on_a_trading_day() {
+    let none = Holidays::none();
+    assert!(feed_window_open_with(at(MONDAY, 0, 0, 0), &none));
+    assert!(feed_window_open_with(at(MONDAY, 10, 0, 0), &none));
+    assert!(feed_window_open_with(at(MONDAY, 15, 42, 59), &none));
+    assert!(!feed_window_open_with(at(MONDAY, 15, 43, 0), &none));
+    assert!(!feed_window_open_with(at(MONDAY, 23, 59, 59), &none));
+}
+
+#[test]
+fn a_special_holiday_closes_the_feed_window_like_a_weekend() {
+    let holidays = Holidays::from_day_numbers([day_number_of(MONDAY).unwrap()]);
+    for (hour, minute) in [(8, 50), (10, 0), (15, 0)] {
+        assert!(!feed_window_open_with(
+            at(MONDAY, hour, minute, 0),
+            &holidays
+        ));
+    }
+    assert!(
+        feed_window_open_with(at("2026-09-22", 10, 0, 0), &holidays),
+        "the day after the holiday is an ordinary trading day"
+    );
+}
+
+#[test]
+fn a_special_session_opens_the_feed_window_on_a_weekend_and_its_cut_follows_the_session() {
+    use crate::market::calendar::{Session, Special};
+    let special = Special::default()
+        .add_session(
+            "2026-09-19",
+            Session {
+                opens_minute: 9 * 60 + 15,
+                closes_minute: 15 * 60 + 30,
+            },
+        )
+        .expect("a session on a Saturday");
+    let holidays = Holidays::none().with_special(&special);
+
+    assert!(feed_window_open_with(at("2026-09-19", 10, 0, 0), &holidays));
+    assert!(!feed_window_open_with(
+        at("2026-09-19", 15, 43, 0),
+        &holidays
+    ));
+    assert!(
+        !feed_window_open_with(at("2026-09-20", 10, 0, 0), &holidays),
+        "the Sunday after it is still a weekend"
+    );
+}

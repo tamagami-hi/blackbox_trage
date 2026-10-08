@@ -168,8 +168,14 @@ pub(crate) fn seconds_until_feed_phase(unix_seconds: i64) -> i64 {
     seconds_until_today(unix_seconds, Day::at(unix_seconds).feed_opens())
 }
 
+pub(crate) fn feed_window_open_with(unix_seconds: i64, holidays: &Holidays) -> bool {
+    let day_number = clock::ist_day_number(unix_seconds);
+    calendar::is_trading_day(day_number, holidays)
+        && clock::second_of_ist_day(unix_seconds) < Day::of(day_number, holidays).feed_closes()
+}
+
 pub(crate) fn feed_window_open(unix_seconds: i64) -> bool {
-    clock::second_of_ist_day(unix_seconds) < Day::at(unix_seconds).feed_closes()
+    feed_window_open_with(unix_seconds, &calendar::current())
 }
 
 pub(crate) fn after_hours(unix_seconds: i64) -> bool {

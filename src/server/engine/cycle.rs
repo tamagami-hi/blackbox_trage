@@ -10,6 +10,7 @@ use crate::dhan::dhan_rest_polls::{self, Prices};
 use crate::dhan::dhan_ws::{Connection, ws_dhan_connection};
 use crate::dhan::pacing::Pacer;
 use crate::dhan::sockets::Socket;
+use crate::market::calendar::{self, Holidays};
 use crate::market::clock;
 use crate::market::session as trading_session;
 use crate::pipeline::Stage;
@@ -48,8 +49,15 @@ pub(super) async fn cycle(
         }
     };
 
-    if !trading_session::feed_window_open(clock::now_seconds()) {
-        park_until_tomorrow(engine).await;
+    let now = clock::now_seconds();
+    if !trading_session::feed_window_open(now) {
+        let seconds = trading_session::seconds_until_login_open(now).max(0);
+        park(
+            engine,
+            parked_detail(now, &calendar::current(), seconds),
+            seconds,
+        )
+        .await;
         return Cycled::Parked;
     }
     publish_session(engine, &credentials, &channels).await;
@@ -199,18 +207,39 @@ async fn hold_until(engine: &EngineState, seconds: i64, stage: Stage, label: &st
     tokio::time::sleep(crate::market::clock::wait_of(seconds)).await;
 }
 
-async fn park_until_tomorrow(engine: &EngineState) {
-    let seconds = trading_session::seconds_until_login_open(clock::now_seconds()).max(0);
-    let detail = format!(
-        "the feed window closed at {}; nothing reconnects today, so the engine waits {} for the \
-         {} login window",
-        trading_session::FEED_CLOSE_LABEL,
+fn parked_detail(now: i64, holidays: &Holidays, seconds: i64) -> String {
+    if calendar::is_trading_day(clock::ist_day_number(now), holidays) {
+        return format!(
+            "the feed window closed at {}; nothing reconnects today, so the engine waits {} for \
+             the {} login window",
+            trading_session::FEED_CLOSE_LABEL,
+            clock::describe(seconds),
+            trading_session::LOGIN_LABEL
+        );
+    }
+    format!(
+        "today is not a trading day ({}), so nothing runs but the login: no instrument download, \
+         no feed, no subscription. The engine waits {} for the {} login window; the next session \
+         is {}",
+        trading_session::state_at(now, holidays).label(),
         clock::describe(seconds),
-        trading_session::LOGIN_LABEL
-    );
+        trading_session::LOGIN_LABEL,
+        trading_session::next_trading_day_iso(now, holidays)
+    )
+}
+
+async fn park(engine: &EngineState, detail: String, seconds: i64) {
+    let changed = engine.wait_for_calendar_change();
     println!("{detail}");
     engine.set_phase(Phase::FeedDisconnected, detail.clone());
     engine.stage_hold(Stage::OptionSubscribe, detail.clone());
     engine.note(EventKind::Feed, detail);
-    tokio::time::sleep(crate::market::clock::wait_of(seconds)).await;
+    tokio::select! {
+        () = tokio::time::sleep(crate::market::clock::wait_of(seconds)) => {}
+        () = changed => {}
+    }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/server/engine/cycle.rs"]
+mod tests;

@@ -122,7 +122,10 @@ add the row for the task:
   algorithm, paper and live together; an algorithm is live only when Live Trading is on and its own
   mode is live** (ALG-12); **locked 08:45 to 15:45 IST** (ALG-13); **not off while it holds a box**
   (ALG-14); **an index algorithm is coming, its docs later**; the panel's layout is designed in
-  collection plan §4 (ALG-15), not built.
+  collection plan §4 (ALG-15), not built. **And that day, a bug fixed (CLK-10, handoff §6de):** the
+  engine opened the feed on weekends and special holidays, because the feed window never asked the
+  calendar; **a non-trading day now runs nothing but the login**, and the algorithm switches are
+  free on one (ALG-13 narrowed).
 
 - **Roles:** the operator and the planning agent write the context; a build agent builds from
   it; both review each build before the next step. The planning agent writes no code (SAF-7).

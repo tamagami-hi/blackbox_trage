@@ -204,6 +204,17 @@ nothing: every threshold is an operator decision and none has a default. Save on
 `POST /api/profiles/{name}`, then activate it with `POST /api/profiles/{name}/apply`
 carrying `expected_active_revision`.
 
+## Non-trading days
+
+**A non-trading day runs nothing but the login** (CLK-10). Saturday and Sunday are non-trading
+unless a special trading day is set for that date on Master Control; a special holiday set there
+(or in `holidays.txt`) makes a weekday the same. On such a day the engine logs both accounts in
+inside the 08:00-08:30 window and then parks: **no instrument download, no spot poll, no feed, no
+websocket subscription, no Margin Sense, no evaluation.** The pipeline shows the reason ("today is
+not a trading day (closed, weekend) ... the next session is ...") and a change to the calendar
+wakes it at once, so a special trading day added that morning starts the engine without a restart.
+Weekend tasks are a future plan; until they exist nothing else runs.
+
 ## Instrument master
 
 The instrument master is saved per date as `data/instruments/<YYYY-MM-DD>.csv`, using

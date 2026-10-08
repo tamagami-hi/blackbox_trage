@@ -134,7 +134,7 @@ BOX ARBITRAGE                                        running · paper
 
 | switch | refused when | text |
 | --- | --- | --- |
-| on | in the lock window | "locked from 08:45 to 15:45 IST: choose the day's algorithms outside it" |
+| on | in the lock window, on a trading day | "locked from 08:45 to 15:45 IST on a trading day: choose the day's algorithms outside it" |
 | on (turning off) | it holds exposure | "holds N box(es), M live: close them first" (ALG-14) |
 | on | kill is engaged, or spectator | "the kill switch is engaged" / the spectator banner's text (RUN-7) |
 | mode, either | the algorithm is off | "switch the algorithm on first" |
@@ -158,8 +158,9 @@ the safe direction, and a live box still open stays live and is closed on Dhan (
 3. **The mode moves at any time,** like Live Trading today: a box stays on the venue it opened on
    (ORD-6), so selecting paper never abandons a live box and selecting live never sends an open
    paper box to Dhan.
-4. **The on switch moves only outside 08:45 to 15:45 IST** (ALG-13), whatever the day; the server
-   refuses inside it, the panel only shows the reason.
+4. **The on switch moves only outside 08:45 to 15:45 IST on a trading day** (ALG-13); on a weekend
+   or a holiday it is free all day (CLK-10). The server refuses inside the window, the panel only
+   shows the reason.
 5. **The first start after the build:** every algorithm's mode starts at paper, whatever Live
    Trading holds from the last run (it persists today, `data/settings.json`). **Box arbitrage will
    therefore trade on paper after that deploy until `live` is selected on its card.** This is the

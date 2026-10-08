@@ -1374,6 +1374,36 @@ authority change alone and first, each guard to be watched failing. **New row 12
 `/live on <code>` arms only the Live Trading permit, so an algorithm goes live only from the
 console until the operator decides otherwise.
 
+## 6de. A non-trading day runs nothing but the login (CLK-10), 2026-10-08
+
+**The operator:** "weekends are weekends nothing runs at the weekend, except login to the account ...
+currently during weekends i also see websocket subscriptions which is not going to provide any data
+... default weekends are Saturday and Sunday unless a special market open is set for that day from the
+master control panel. and special holiday configured at the master control page should also govern the
+weekend behaviour." Weekend tasks are a future plan.
+
+- **Cause:** `feed_window_open()` in `market/session.rs` asked only whether it was before 15:43, never
+  whether the day was a trading day. `state_at` and the schedule's edges did ask the calendar, so the
+  console said "closed, weekend" while the cycle, logged in and past that test, downloaded the
+  instrument master, polled spots and subscribed the feed.
+- **Fixed:** `feed_window_open_with(now, holidays)` is false on a non-trading day (a special session
+  makes a weekend a trading day, a special holiday makes a weekday a non-trading one). The cycle
+  parks after the login with a reason that names the day, and **wakes on a calendar change**, so a
+  special session set that morning starts the engine without a restart. The daily login, both
+  accounts, is unchanged.
+- **Verified:** 1,275 Rust tests (9 new: the window on weekends, holidays, special sessions and the
+  cut; the park's wording; its wake on a calendar change and on its own), clippy clean; each guard
+  failed with its fix undone (the window ignoring the calendar, no wake on a change, the wrong
+  wording). No console change. **Not run on a real weekend:** today is a Thursday; the first Saturday
+  after the deploy is the check: no subscription in the activity log, the pipeline reading "today is
+  not a trading day".
+- **Also decided:** the algorithm switches' lock window (ALG-13) is for trading days only; on a
+  non-trading day they are free all day.
+- **Not changed, for the operator to say:** after a restart on a non-trading day past 08:30 with no
+  session from that day, the login code still reports "no login ran today, so the engine has no
+  token" as a problem. On a weekend that is noise; it needs no token. A one-line change if wanted.
+  Readiness (`/ready`) reads not-ready while parked, as it does every evening.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

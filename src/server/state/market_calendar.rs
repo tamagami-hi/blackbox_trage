@@ -66,4 +66,9 @@ impl EngineState {
     pub(crate) async fn wait_for_calendar_change(&self) {
         self.calendar_signal.notified().await;
     }
+
+    #[cfg(test)]
+    pub(crate) fn calendar_changed_in_memory(&self) {
+        self.calendar_signal.notify_waiters();
+    }
 }
