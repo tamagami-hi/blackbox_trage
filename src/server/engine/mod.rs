@@ -7,6 +7,7 @@ pub(crate) mod order_updates;
 pub(crate) mod recovery;
 pub(crate) mod schedule;
 pub(crate) mod session;
+mod stand_down;
 mod universe;
 
 use std::time::Duration;
@@ -49,6 +50,15 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
     let mut reset_day: Option<i64> = None;
     let mut execution: Option<Execution> = None;
 
+    pacer.stand(stand_down::stand_of(
+        engine.switch_value(Switch::Kill),
+        false,
+    ));
+    drop(tokio::spawn(stand_down::run(
+        engine.clone(),
+        engine.sessions(),
+        pacer.clone(),
+    )));
     drop(tokio::spawn(order_updates::run(
         engine.clone(),
         engine.sessions(),

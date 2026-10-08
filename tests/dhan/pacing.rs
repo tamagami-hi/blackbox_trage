@@ -550,3 +550,105 @@ async fn a_background_call_is_refused_at_once_when_neither_account_reserves_a_sh
         None
     );
 }
+
+fn asking(
+    pacer: &Pacer,
+    choice: Choice,
+    priority: Priority,
+) -> tokio::task::JoinHandle<Option<Bucket>> {
+    let pacer = pacer.clone();
+    tokio::spawn(async move { pacer.permit_any(choice, priority).await })
+}
+
+async fn settle() {
+    tokio::time::sleep(Duration::from_millis(50)).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_halted_pacer_serves_nothing_and_every_caller_waits_for_it_to_open() {
+    let pacer = started(ceilings());
+    pacer.stand(Stand::Halted);
+    let asked = [
+        asking(&pacer, Choice::of(Bucket::Order), Priority::Critical),
+        asking(&pacer, Choice::of(Bucket::Quote), Priority::Critical),
+        asking(&pacer, Choice::of(Bucket::NonTrading), Priority::Critical),
+        asking(&pacer, Choice::of(Bucket::NonTrading), Priority::Background),
+        asking(&pacer, Choice::of(Bucket::Data), Priority::Critical),
+    ];
+
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    assert!(
+        asked.iter().all(|call| !call.is_finished()),
+        "a halted pacer let a call to Dhan through"
+    );
+
+    pacer.stand(Stand::Open);
+    settle().await;
+    assert!(
+        asked.iter().all(|call| call.is_finished()),
+        "the calls that waited were not served once the pacer opened"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_draining_pacer_serves_orders_and_critical_quotes_and_holds_everything_else() {
+    let pacer = started(ceilings());
+    pacer.stand(Stand::Draining);
+
+    let order = asking(&pacer, Choice::of(Bucket::Order), Priority::Critical);
+    let quote = asking(&pacer, BOTH_QUOTES, Priority::Critical);
+    settle().await;
+    assert_eq!(order.await.expect("the order call"), Some(Bucket::Order));
+    assert_eq!(
+        quote.await.expect("the quote call"),
+        Some(Bucket::Quote),
+        "a drain prices its exits on the trading account's quote window only"
+    );
+
+    let held = [
+        asking(&pacer, Choice::of(Bucket::NonTrading), Priority::Critical),
+        asking(&pacer, BOTH_MARGINS, Priority::Background),
+        asking(&pacer, Choice::of(Bucket::Quote), Priority::Spare),
+        asking(
+            &pacer,
+            Choice::of(Bucket::HelperNonTrading),
+            Priority::Critical,
+        ),
+        asking(&pacer, Choice::of(Bucket::HelperQuote), Priority::Critical),
+        asking(&pacer, Choice::of(Bucket::Data), Priority::Critical),
+    ];
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    assert_eq!(
+        held.iter().filter(|call| call.is_finished()).count(),
+        0,
+        "a drain let through a call that is not an order or a critical quote"
+    );
+
+    pacer.stand(Stand::Open);
+    settle().await;
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert!(
+        held.iter().all(|call| call.is_finished()),
+        "the held calls were not served once the kill switch lifted"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_caller_that_gave_up_while_halted_is_not_served_in_its_place_when_the_pacer_opens() {
+    let pacer = started(ceilings());
+    pacer.stand(Stand::Halted);
+    assert!(
+        !pacer
+            .permit_within(Bucket::Order, Priority::Critical, Duration::from_secs(1))
+            .await,
+        "a halted pacer granted a bounded wait"
+    );
+
+    pacer.stand(Stand::Open);
+    let opened = Instant::now();
+    assert!(pacer.permit(Bucket::Order, Priority::Critical).await);
+    assert!(
+        Instant::now().duration_since(opened) < Duration::from_millis(1),
+        "a ticket nobody was waiting for took the order window"
+    );
+}

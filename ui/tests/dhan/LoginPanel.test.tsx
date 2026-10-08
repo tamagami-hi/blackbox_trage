@@ -212,3 +212,47 @@ describe("the Dhan login panel", () => {
     expect(forced).not.toHaveBeenCalled();
   });
 });
+
+describe("the Dhan login panel under the kill switch", () => {
+  beforeEach(resetEngine);
+
+  it("offers no login of either account while the kill switch is engaged", () => {
+    useEngine.setState({
+      snapshot: snapshot({
+        login: login(),
+        switches: switches().map((entry) =>
+          entry.key === "kill_switch"
+            ? toggle("kill_switch", { value: true })
+            : entry.key === "broker_automated_login"
+              ? toggle("broker_automated_login", { value: true })
+              : entry,
+        ),
+      }),
+    });
+
+    render(<LoginPanel />);
+
+    expect(manual()).toBeDisabled();
+    expect(automated()).toBeDisabled();
+    expect(manual()).toHaveAttribute("title", expect.stringContaining("kill switch"));
+    expect(screen.getAllByText(/the kill switch is engaged/)).toHaveLength(1);
+  });
+
+  it("no longer sends the operator to the kill switch to log in", () => {
+    useEngine.setState({
+      snapshot: snapshot({
+        login: login(),
+        switches: switches().map((entry) =>
+          entry.key === "live_trading" ? toggle("live_trading", { value: true }) : entry,
+        ),
+      }),
+    });
+
+    render(<LoginPanel />);
+
+    expect(
+      screen.getByText("live trading is on; turn Live Trading off first"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/stop it with the kill switch/)).toBeNull();
+  });
+});

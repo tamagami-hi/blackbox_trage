@@ -28,6 +28,8 @@ use crate::pipeline::Stage;
 use crate::server::state::{CachedSession, EngineState, EventKind, LoginDrive, Phase};
 use crate::telegram::{Notice, Topic};
 
+pub(crate) const KILLED_NO_LOGIN: &str =
+    "the kill switch is engaged, so neither account logs in; lift it to log in";
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
 const AUTOMATED_TIMEOUT: Duration = Duration::from_secs(200);
 const RETRY_GAP: Duration = Duration::from_secs(20);
@@ -134,6 +136,9 @@ pub(crate) async fn login(
     drive: LoginDrive,
     pacer: &Pacer,
 ) -> Result<DhanSession> {
+    if engine.switch_value(Switch::Kill) {
+        bail!("{KILLED_NO_LOGIN}");
+    }
     let config = Config::from_env()?;
     let _turn = LOGIN_TURN.lock().await;
     let _settled = LoginInFlight::started(engine);

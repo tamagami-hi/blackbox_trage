@@ -1,5 +1,7 @@
+use std::sync::Arc;
+
 use serde::Serialize;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{Duration, Instant, sleep_until};
 
 pub(crate) use super::meters::Ceilings;
@@ -100,6 +102,27 @@ pub(crate) enum Priority {
     Spare,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum Stand {
+    #[default]
+    Open,
+    Draining,
+    Halted,
+}
+
+impl Stand {
+    pub(crate) const fn serves(self, bucket: Bucket, priority: Priority) -> bool {
+        match self {
+            Self::Open => true,
+            Self::Draining => {
+                matches!(priority, Priority::Critical)
+                    && matches!(bucket, Bucket::Order | Bucket::Quote)
+            }
+            Self::Halted => false,
+        }
+    }
+}
+
 struct Ticket {
     choice: Choice,
     priority: Priority,
@@ -124,6 +147,7 @@ pub(crate) const fn pause_evidence() -> &'static str {
 pub(crate) struct Pacer {
     tickets: mpsc::Sender<Message>,
     ceilings: Ceilings,
+    stand: Arc<watch::Sender<Stand>>,
 }
 
 impl std::fmt::Debug for Ticket {
@@ -139,7 +163,23 @@ impl std::fmt::Debug for Ticket {
 impl Pacer {
     pub(crate) fn new(ceilings: Ceilings) -> (Self, Scheduler) {
         let (tickets, queue) = mpsc::channel(TICKET_CAPACITY);
-        (Self { tickets, ceilings }, Scheduler { ceilings, queue })
+        let (stand, standing) = watch::channel(Stand::Open);
+        (
+            Self {
+                tickets,
+                ceilings,
+                stand: Arc::new(stand),
+            },
+            Scheduler {
+                ceilings,
+                queue,
+                standing,
+            },
+        )
+    }
+
+    pub(crate) fn stand(&self, stand: Stand) {
+        self.stand.send_replace(stand);
     }
 
     pub(crate) async fn permit(&self, bucket: Bucket, priority: Priority) -> bool {
@@ -201,12 +241,14 @@ impl Pacer {
 pub(crate) struct Scheduler {
     ceilings: Ceilings,
     queue: mpsc::Receiver<Message>,
+    standing: watch::Receiver<Stand>,
 }
 
 pub(crate) async fn run(scheduler: Scheduler) {
     let Scheduler {
         ceilings,
         mut queue,
+        mut standing,
     } = scheduler;
     let mut meters: Vec<(Bucket, Meter)> = Bucket::ALL
         .iter()
@@ -227,6 +269,7 @@ pub(crate) async fn run(scheduler: Scheduler) {
     };
 
     loop {
+        waiting.retain(|ticket| !ticket.reply.is_closed());
         if waiting.is_empty() {
             if !open {
                 return;
@@ -244,8 +287,9 @@ pub(crate) async fn run(scheduler: Scheduler) {
         for (_, meter) in &mut meters {
             meter.prune(now);
         }
+        let stand = *standing.borrow_and_update();
 
-        if let Some((at, bucket)) = servable(&waiting, &meters, now) {
+        if let Some((at, bucket)) = servable(&waiting, &meters, now, stand) {
             let ticket = waiting.remove(at);
             if ticket.reply.send(bucket).is_err() {
                 continue;
@@ -257,7 +301,19 @@ pub(crate) async fn run(scheduler: Scheduler) {
             continue;
         }
 
-        let Some(until) = soonest(&waiting, &meters, now) else {
+        let Some(until) = soonest(&waiting, &meters, now, stand) else {
+            if open {
+                tokio::select! {
+                    biased;
+                    arrived = queue.recv() => match arrived {
+                        Some(next) => absorb(next, &mut waiting, &mut meters),
+                        None => open = false,
+                    },
+                    changed = standing.changed() => open = changed.is_ok() && open,
+                }
+            } else if standing.changed().await.is_err() {
+                return;
+            }
             continue;
         };
         if open {
@@ -267,6 +323,7 @@ pub(crate) async fn run(scheduler: Scheduler) {
                     Some(next) => absorb(next, &mut waiting, &mut meters),
                     None => open = false,
                 },
+                _ = standing.changed() => {}
                 () = sleep_until(until) => {}
             }
         } else {
@@ -282,10 +339,16 @@ fn meter_of(meters: &[(Bucket, Meter)], bucket: Bucket) -> Option<&Meter> {
         .map(|(_, meter)| meter)
 }
 
-fn freest(ticket: &Ticket, meters: &[(Bucket, Meter)], now: Instant) -> Option<Bucket> {
+fn freest(
+    ticket: &Ticket,
+    meters: &[(Bucket, Meter)],
+    now: Instant,
+    stand: Stand,
+) -> Option<Bucket> {
     ticket
         .choice
         .buckets()
+        .filter(|bucket| stand.serves(*bucket, ticket.priority))
         .filter_map(|bucket| match meter_of(meters, bucket) {
             None => Some((bucket, None)),
             Some(meter) => meter
@@ -301,6 +364,7 @@ fn servable(
     waiting: &[Ticket],
     meters: &[(Bucket, Meter)],
     now: Instant,
+    stand: Stand,
 ) -> Option<(usize, Bucket)> {
     [Priority::Critical, Priority::Background, Priority::Spare]
         .into_iter()
@@ -309,17 +373,25 @@ fn servable(
                 .iter()
                 .enumerate()
                 .filter(|(_, ticket)| ticket.priority == priority)
-                .find_map(|(at, ticket)| freest(ticket, meters, now).map(|bucket| (at, bucket)))
+                .find_map(|(at, ticket)| {
+                    freest(ticket, meters, now, stand).map(|bucket| (at, bucket))
+                })
         })
 }
 
-fn soonest(waiting: &[Ticket], meters: &[(Bucket, Meter)], now: Instant) -> Option<Instant> {
+fn soonest(
+    waiting: &[Ticket],
+    meters: &[(Bucket, Meter)],
+    now: Instant,
+    stand: Stand,
+) -> Option<Instant> {
     waiting
         .iter()
         .filter_map(|ticket| {
             ticket
                 .choice
                 .buckets()
+                .filter(|bucket| stand.serves(*bucket, ticket.priority))
                 .filter_map(|bucket| {
                     meter_of(meters, bucket).and_then(|meter| meter.ready_at(now, ticket.priority))
                 })

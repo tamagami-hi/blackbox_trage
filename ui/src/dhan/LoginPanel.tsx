@@ -15,6 +15,8 @@ export function LoginPanel() {
   const helper = snapshot?.helper ?? null;
   const liveTrading =
     snapshot?.switches.find((entry) => entry.key === "live_trading")?.value ?? false;
+  const killed = snapshot?.switches.find((entry) => entry.key === "kill_switch")?.value ?? false;
+  const killBlock = "the kill switch is engaged, so neither account logs in; lift it to log in";
   const automationPermitted =
     snapshot?.switches.find((entry) => entry.key === "broker_automated_login")?.value ?? false;
 
@@ -40,15 +42,20 @@ export function LoginPanel() {
 
   const pending = login?.pending ?? false;
   const cached = login?.cached_session ?? null;
-  const automatedBlock = liveTrading
-    ? "live trading is on; stop it with the kill switch first"
-    : !automationPermitted
-      ? "the broker automated login switch is off; turn it on, or log in manually"
-      : login !== null && !login.browser_configured
-        ? "DHAN_BROWSER_URL is not set, so there is no sidecar to call"
-        : null;
-  const cachedBlock =
-    cached === null ? "no cached access token on disk, or it has expired" : null;
+  const automatedBlock = killed
+    ? killBlock
+    : liveTrading
+      ? "live trading is on; turn Live Trading off first"
+      : !automationPermitted
+        ? "the broker automated login switch is off; turn it on, or log in manually"
+        : login !== null && !login.browser_configured
+          ? "DHAN_BROWSER_URL is not set, so there is no sidecar to call"
+          : null;
+  const cachedBlock = killed
+    ? killBlock
+    : cached === null
+      ? "no cached access token on disk, or it has expired"
+      : null;
 
   return (
     <Panel title="Dhan login" span={3} tone="control">
@@ -128,8 +135,8 @@ export function LoginPanel() {
           type="button"
           className="action"
           onClick={() => start("manual")}
-          disabled={running !== null || pending || spectator}
-          title="Publishes a consent URL for you to open; five minutes to finish"
+          disabled={running !== null || pending || spectator || killed}
+          title={killed ? killBlock : "Publishes a consent URL for you to open; five minutes to finish"}
         >
           <span className="action-label">
             {running === "manual" ? "requesting…" : "Start a fresh login"}
@@ -141,8 +148,8 @@ export function LoginPanel() {
             type="button"
             className="action"
             onClick={() => start("helper")}
-            disabled={running !== null || spectator || helper.state === "logging_in"}
-            title="Logs the helper account in now through the sidecar; it never places orders"
+            disabled={running !== null || spectator || killed || helper.state === "logging_in"}
+            title={killed ? killBlock : "Logs the helper account in now through the sidecar; it never places orders"}
           >
             <span className="action-label">
               {running === "helper" ? "requesting…" : "Log the helper account in"}
@@ -153,7 +160,9 @@ export function LoginPanel() {
       </div>
 
       {automatedBlock === null ? null : <p className="hint-note">{automatedBlock}</p>}
-      {cachedBlock === null ? null : <p className="hint-note">{cachedBlock}</p>}
+      {cachedBlock === null || cachedBlock === automatedBlock ? null : (
+        <p className="hint-note">{cachedBlock}</p>
+      )}
     </Panel>
   );
 }

@@ -4,7 +4,7 @@ use axum::response::Response;
 
 use super::encoded;
 use crate::control::Switch;
-use crate::dhan::dhan_oauth::callback;
+use crate::dhan::dhan_oauth::{KILLED_NO_LOGIN, callback};
 use crate::pipeline::Stage;
 use crate::server::state::{EngineState, EventKind, LoginDrive, Snapshot};
 
@@ -21,6 +21,12 @@ pub(super) async fn api_dhan_login_automated(State(state): State<EngineState>) -
 }
 
 pub(super) async fn api_dhan_helper_login(State(state): State<EngineState>) -> Response {
+    if state.switch_value(Switch::Kill) {
+        return encoded(
+            StatusCode::CONFLICT,
+            &serde_json::json!({ "requested": false, "detail": KILLED_NO_LOGIN }),
+        );
+    }
     if !crate::dhan::dhan_oauth::helper::configured() {
         return encoded(
             StatusCode::CONFLICT,
@@ -58,7 +64,7 @@ pub(super) fn automated_refusal(snapshot: &Snapshot) -> Option<&'static str> {
     if snapshot.settings.value(Switch::LiveTrading) {
         return Some(
             "live trading is on; re-authenticating now could invalidate the token the live \
-             session is trading on. Use the kill switch first if this is deliberate.",
+             session is trading on. Turn Live Trading off first if this is deliberate.",
         );
     }
     if !snapshot.settings.value(Switch::BrokerAutomatedLogin) {
@@ -76,6 +82,9 @@ pub(super) fn automated_refusal(snapshot: &Snapshot) -> Option<&'static str> {
 }
 
 fn start_login(state: &EngineState, drive: LoginDrive) -> Response {
+    if state.switch_value(Switch::Kill) {
+        return refused(state, KILLED_NO_LOGIN);
+    }
     let snapshot = state.snapshot();
     if snapshot.login.pending {
         return encoded(

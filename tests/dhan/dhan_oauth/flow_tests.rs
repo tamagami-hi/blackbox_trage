@@ -174,3 +174,25 @@ fn a_login_dropped_midway_leaves_no_login_in_progress() {
          flag left set read as a login in progress until the next one finished"
     );
 }
+
+#[tokio::test]
+async fn a_login_is_not_attempted_while_the_kill_switch_is_engaged() {
+    let engine = crate::server::state::EngineState::new();
+    engine.switch_in_memory(crate::control::Switch::Kill, true);
+    let pacer = crate::dhan::pacing::Pacer::new(
+        crate::dhan::pacing::Ceilings::documented().expect("the documented ceilings"),
+    )
+    .0;
+
+    let Err(error) =
+        super::login(&engine, crate::server::state::LoginDrive::Scheduled, &pacer).await
+    else {
+        panic!("a login went ahead with the kill switch engaged");
+    };
+
+    assert!(format!("{error:#}").contains("kill switch"), "{error:#}");
+    assert!(
+        !engine.snapshot().login.pending,
+        "a refused login left a login in progress"
+    );
+}

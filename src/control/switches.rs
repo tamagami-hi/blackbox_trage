@@ -90,7 +90,11 @@ impl Switch {
                  are worked until the book is flat, no entry is accepted under any circumstance, \
                  and the halt lands the moment nothing is open. So it takes as long as getting \
                  flat takes, and the one thing it will not do is abandon money. Paper positions \
-                 are not drained. The state survives a restart, so the engine comes back halted."
+                 are not drained. It sits at the top of the chain: neither account logs in, and \
+                 no call goes to the broker but the orders and quotes a drain needs while a live \
+                 position is open; once the book is flat nothing is sent at all, and lifting it \
+                 lets everything resume. The state survives a restart, so the engine comes back \
+                 halted."
             }
         }
     }

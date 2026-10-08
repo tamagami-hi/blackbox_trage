@@ -6,7 +6,8 @@ use tokio::time::Duration;
 
 use super::server_callbacks::{AUTH_BASE, exchange_token, generate_consent};
 use super::types::{Account, Config, DhanCredentials, DhanSession};
-use super::{LOGIN_TURN, browser, callback, session};
+use super::{KILLED_NO_LOGIN, LOGIN_TURN, browser, callback, session};
+use crate::control::Switch;
 use crate::dhan::pacing::Pacer;
 use crate::market::{clock, session as market};
 use crate::server::state::EngineState;
@@ -127,7 +128,25 @@ async fn log_in(pacer: &Pacer) -> Result<DhanSession> {
     Ok(saved)
 }
 
+fn killed(engine: &EngineState) -> bool {
+    engine.switch_value(Switch::Kill)
+}
+
+async fn until_lifted(engine: &EngineState) {
+    let mut authority = engine.authority();
+    let _lifted = authority.wait_for(|held| !held.killed).await;
+}
+
+enum Window {
+    LoggedIn,
+    Failed,
+    Killed,
+}
+
 async fn attempt(engine: &EngineState, pacer: &Pacer, attempts: &mut u32) -> bool {
+    if killed(engine) {
+        return false;
+    }
     *attempts += 1;
     engine.helper_changed(view(
         HelperState::LoggingIn,
@@ -187,10 +206,13 @@ async fn wait_or_request(engine: &EngineState, wait: Duration) -> bool {
     }
 }
 
-async fn in_window(engine: &EngineState, pacer: &Pacer, attempts: &mut u32) -> bool {
+async fn in_window(engine: &EngineState, pacer: &Pacer, attempts: &mut u32) -> Window {
     while !trading_logged_in_today().await
         && market::seconds_left_in_login_window(clock::now_seconds()) > TRADING_FIRST_SECONDS
     {
+        if killed(engine) {
+            return Window::Killed;
+        }
         engine.helper_changed(view(
             HelperState::Waiting,
             "waiting for the trading account's login, which goes first".to_owned(),
@@ -201,8 +223,11 @@ async fn in_window(engine: &EngineState, pacer: &Pacer, attempts: &mut u32) -> b
         }
     }
     while *attempts < MAX_ATTEMPTS {
+        if killed(engine) {
+            return Window::Killed;
+        }
         if attempt(engine, pacer, attempts).await {
-            return true;
+            return Window::LoggedIn;
         }
         let left = market::seconds_left_in_login_window(clock::now_seconds());
         if left <= 0 {
@@ -210,7 +235,7 @@ async fn in_window(engine: &EngineState, pacer: &Pacer, attempts: &mut u32) -> b
         }
         wait_or_request(engine, RETRY_GAP.min(clock::wait_of(left))).await;
     }
-    false
+    Window::Failed
 }
 
 pub(crate) async fn run(engine: EngineState, pacer: Pacer) {
@@ -234,6 +259,15 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer) {
     let mut attempts = 0u32;
     let mut day = clock::ist_day_number(clock::now_seconds());
     loop {
+        if killed(&engine) {
+            engine.helper_changed(view(
+                HelperState::Waiting,
+                KILLED_NO_LOGIN.to_owned(),
+                attempts,
+            ));
+            until_lifted(&engine).await;
+            continue;
+        }
         let now = clock::now_seconds();
         if clock::ist_day_number(now) != day {
             day = clock::ist_day_number(now);
@@ -259,13 +293,18 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer) {
             continue;
         }
         if market::login_window_open(now) && attempts < MAX_ATTEMPTS {
-            if in_window(&engine, &pacer, &mut attempts).await {
-                continue;
+            match in_window(&engine, &pacer, &mut attempts).await {
+                Window::LoggedIn | Window::Killed => continue,
+                Window::Failed => {
+                    Notice::problem(Topic::Login, "the helper account did not log in today")
+                        .fact("attempts", format!("{attempts} of {MAX_ATTEMPTS}"))
+                        .next(
+                            "the trading account carries every call; log the helper in from \
+                             the console",
+                        )
+                        .send();
+                }
             }
-            Notice::problem(Topic::Login, "the helper account did not log in today")
-                .fact("attempts", format!("{attempts} of {MAX_ATTEMPTS}"))
-                .next("the trading account carries every call; log the helper in from the console")
-                .send();
         }
         let wait = market::seconds_until_login_open(clock::now_seconds());
         let state = if attempts > 0 {
@@ -288,3 +327,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/dhan/dhan_oauth/helper.rs"]
+mod tests;
