@@ -1362,6 +1362,18 @@ standing until overruled). Rows 119 to 121 left the plan's §0a; the next free r
   switch matches the Live Trading switch and the venue-per-box rule (ORD-6); say so if two were
   meant.
 
+## 6dd. The mode becomes a paper | live pair; step A planned (ALG-12 refined), 2026-10-08
+
+**Documentation only; no code.** The operator: "dedicated switches per algo, and mutually exclusive
+subswitches for live v/s paper", which settles §6dc's open point: **an on switch and a paper | live
+pair per algorithm**, exactly one selected, not a second independent switch. The design is updated
+(collection plan §4: the pair is a `role="radiogroup"`, `live` drawn dangerous, paper never refused,
+the settings store `mode`, the route is `/mode`). **Step A is planned** in
+[algorithm-panel-step-a-plan.md](next/algorithm-panel-step-a-plan.md): eight commits in order, the
+authority change alone and first, each guard to be watched failing. **New row 122:** Telegram's
+`/live on <code>` arms only the Live Trading permit, so an algorithm goes live only from the
+console until the operator decides otherwise.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

@@ -82,19 +82,20 @@ operator overrules it and is reviewed when step A is built.
 
 ### 4.1 What the operator decided, in one rule
 
-Each algorithm has **two switches of its own**: **on** (ALG-7: deactivated when off; locked from
-08:45 to 15:45 IST, ALG-13; not off while it holds exposure, ALG-14) and **live orders** (ALG-12:
-paper when off). More than one algorithm may be on at once, paper and live together. **An algorithm
-places real orders only when the kill switch is off, Live Trading is on and its own live switch is
-on; otherwise it trades on paper** (ALG-8, ALG-12). Kill is above all of it.
+Each algorithm has **an on switch and a mode of its own**: **on** (ALG-7: deactivated when off;
+locked from 08:45 to 15:45 IST, ALG-13; not off while it holds exposure, ALG-14) and **mode**, a
+**mutually exclusive pair, paper | live**, exactly one selected (ALG-12, the operator's refinement:
+"dedicated switches per algo, and mutually exclusive subswitches for live v/s paper"). More than one algorithm may be on at once, paper and live together. **An algorithm
+places real orders only when the kill switch is off, Live Trading is on and its own mode is
+live; otherwise it trades on paper** (ALG-8, ALG-12). Kill is above all of it.
 
 | level | switch | where | decides |
 | --- | --- | --- | --- |
 | 1 | **kill** | Control switches | everything: no call to Dhan, no login (ALG-8) |
 | 2 | **engine run**, auto start | Control switches | whether the engine opens anything, for every algorithm |
-| 3 | **Live Trading** | Control switches | whether *any* algorithm may be live; its hint now reads "permits live for every algorithm whose own live switch is on" |
+| 3 | **Live Trading** | Control switches | whether *any* algorithm may be live; its hint now reads "permits live for every algorithm whose own mode is live" |
 | 4 | **on** (per algorithm) | Algorithms panel | whether the algorithm is used at all, its universe prepared, its pages made |
-| 5 | **live orders** (per algorithm) | Algorithms panel | whether this algorithm's new entries are real, given 1 to 3 |
+| 5 | **mode, paper / live** (per algorithm) | Algorithms panel | whether this algorithm's new entries are real, given 1 to 3 |
 
 ### 4.2 The panel
 
@@ -111,15 +112,17 @@ In a fixed order (box arbitrage, then in the order they were added):
 ```
 BOX ARBITRAGE                                        running · paper
   algorithm        [ on  ]   ?     locked 08:45–15:45 IST
-  live orders      [ off ]   ?     paper: Live Trading is off
+  mode             (paper) ( live )   ?   paper: Live Trading is off
   holds            2 boxes paper · 1 live
   P&L now          paper +₹1,240.00 · live −₹310.50
   pages            Trade controls · Trade telemetry
 ```
 
-- **The two switches** reuse the console's existing switch row (`SwitchList`'s `.switch`, the
-  `Hint`, the `toggle` button), so they look and behave like the Control switches. **The live
-  switch is drawn as a dangerous one** (`data-danger`), like Live Trading and kill.
+- **The on switch** reuses the console's existing switch row (`SwitchList`'s `.switch`, the `Hint`,
+  the `toggle` button), so it looks and behaves like the Control switches. **The mode is a
+  segmented pair,** two buttons in a `role="radiogroup"` with exactly one selected; **`live` is
+  drawn as a dangerous one** (`data-danger`), like Live Trading and kill. While the algorithm is
+  off, the pair is disabled and neither is selected.
 - **The state word** (top right) is derived from the engine, never typed: `off`, `running · paper`,
   `running · live`, `armed · paper (Live Trading is off)`, `closing · N open` (a drain or the day's
   close), `halted` (kill), `locked` is not a state but a reason shown beside the switch.
@@ -134,28 +137,32 @@ BOX ARBITRAGE                                        running · paper
 | on | in the lock window | "locked from 08:45 to 15:45 IST: choose the day's algorithms outside it" |
 | on (turning off) | it holds exposure | "holds N box(es), M live: close them first" (ALG-14) |
 | on | kill is engaged, or spectator | "the kill switch is engaged" / the spectator banner's text (RUN-7) |
-| live | the algorithm is off | "switch the algorithm on first" |
-| live | no live path is built for it | "no live path is built for IV blast" (like `live_execution_built` today) |
-| live | another algorithm's live switch is on | "box arbitrage is live: only one algorithm at a time for now (rows 110, 111)" |
-| live | kill is engaged, or spectator | as above |
+| mode, either | the algorithm is off | "switch the algorithm on first" |
+| mode → live | no live path is built for it | "no live path is built for IV blast" (like `live_execution_built` today) |
+| mode → live | another algorithm's mode is live | "box arbitrage is live: only one algorithm at a time for now (rows 110, 111)" |
+| mode → live | kill is engaged, or spectator | as above |
+
+**Selecting paper is never refused** while the algorithm is on and the kill switch is off: it is
+the safe direction, and a live box still open stays live and is closed on Dhan (ORD-6).
 
 ### 4.3 Rules the switches obey
 
-1. **Live never defaults on** (SAF-1). Turning an algorithm on starts it on paper; **turning it off
-   also turns its live switch off.** Both persist across a restart, like every switch, so a restart
+1. **Live never defaults on** (SAF-1). Turning an algorithm on starts it in **paper**; **turning it
+   off also resets its mode to paper.** Both persist across a restart, like every switch, so a restart
    keeps what the operator set.
-2. **The live switch may be armed while Live Trading is off.** The algorithm still trades on paper
-   and its state reads `armed · paper (Live Trading is off)`; turning Live Trading on then makes it
-   live, and only then. Arming counts for the one-live-at-a-time guard whether or not Live Trading
-   is on.
-3. **The live switch moves at any time,** like Live Trading today: a box stays on the venue it
-   opened on (ORD-6), so switching live off never abandons a live box and switching it on never
-   sends an open paper box to Dhan.
+2. **`live` may be selected while Live Trading is off.** The algorithm still trades on paper and
+   its state reads `armed · paper (Live Trading is off)`; turning Live Trading on then makes it
+   live, and only then. A selected `live` counts for the one-live-at-a-time guard whether or not
+   Live Trading is on. **Paper next to live is the point:** while one algorithm is live, another
+   may run on paper for analysis, on its own budget and journal.
+3. **The mode moves at any time,** like Live Trading today: a box stays on the venue it opened on
+   (ORD-6), so selecting paper never abandons a live box and selecting live never sends an open
+   paper box to Dhan.
 4. **The on switch moves only outside 08:45 to 15:45 IST** (ALG-13), whatever the day; the server
    refuses inside it, the panel only shows the reason.
-5. **The first start after the build:** every algorithm's live switch starts off, whatever Live
+5. **The first start after the build:** every algorithm's mode starts at paper, whatever Live
    Trading holds from the last run (it persists today, `data/settings.json`). **Box arbitrage will
-   therefore trade on paper after that deploy until its own live switch is turned on.** This is the
+   therefore trade on paper after that deploy until `live` is selected on its card.** This is the
    safe direction and is stated here so it is not a surprise; box arbitrage's on switch starts on,
    because it runs today.
 6. **Kill.** Engaging it halts every algorithm together; the cards read `halted`, and no switch
@@ -177,20 +184,23 @@ same field the panel uses, so the two can never disagree.
 
 ### 4.5 The wire and the engine
 
-- **Settings** (`data/settings.json`): `algorithms: { "<key>": { "on": bool, "live": bool } }`, both
-  `serde(default)` to off, except box arbitrage's `on`, which defaults on.
+- **Settings** (`data/settings.json`): `algorithms: { "<key>": { "on": bool, "mode": "paper" |
+  "live" } }`, `serde(default)` to off and paper, except box arbitrage's `on`, which defaults on.
+  The mode reuses `box_arbitrage::execution::records::Mode`.
 - **Snapshot:** `algorithms`, one entry per algorithm, built on the background runtime like every
-  view (CON-8): `key`, `label`, `on`, `live`, `mode` (`off`, `paper`, `armed`, `live`), `state`,
+  view (CON-8): `key`, `label`, `on`, `live`, `mode` (`paper`, `live`), `effective` (`off`, `paper`, `armed`, `live`), `state`,
   `holds` (`paper`, `live`), `pnl` (decimal strings, per mode), `pages`, `on_refusal` and
   `live_refusal` (the texts above, or none). The console types and `ui/tests/support/factories.ts`
   follow (README rule 13).
-- **Routes:** `POST /api/algorithms/{key}/on` and `POST /api/algorithms/{key}/live`, each with
-  `{"value": bool}`; 200 with the new view, 409 with the refusal's text, 423 in spectator (RUN-7).
+- **Routes:** `POST /api/algorithms/{key}/on` with `{"value": bool}` and `POST
+  /api/algorithms/{key}/mode` with `{"mode": "paper" | "live"}`; 200 with the new view, 409 with
+  the refusal's text, 423 in spectator (RUN-7).
 - **Authority:** each algorithm gets its own `Authority`, `live_permitted = Live Trading && live
   switch && on`, published by `publish_authority()` (today's single `Authority` is box
   arbitrage's). Its executioner follows its own receiver exactly as `session.follow` does now.
-- **Telegram:** unchanged in the first step; `/kill`, `/live` and the rest stay engine-wide. Every
-  notice names its algorithm.
+- **Telegram:** unchanged in the first step; `/kill`, `/live` and the rest stay engine-wide, so
+  `/live on <code>` arms only Live Trading, the permit: **an algorithm's mode is chosen on the
+  console** (row 122). Every notice names its algorithm.
 - **The wordmark** "Blackbox · Arbitrage Engine" becomes the collection's name.
 
 ### 4.6 Step A, concretely
@@ -249,7 +259,7 @@ algorithm journals under `data/<algo>/`).
 | step | what | depends on |
 | --- | --- | --- |
 | 0 | **built 2026-10-08:** the kill switch above everything (§9) | ALG-8 |
-| A | the algorithm panel with box arbitrage alone: both switches, the routes, the settings, the per-algorithm authority, the navigation, the migration (§4.6) | ALG-12 to ALG-15 (all answered or designed) |
+| A | the algorithm panel with box arbitrage alone: the on switch and the paper \| live pair, the routes, the settings, the per-algorithm authority, the navigation, the migration (§4.6); **planned in [algorithm-panel-step-a-plan.md](algorithm-panel-step-a-plan.md)** | ALG-12 to ALG-15 (all answered or designed) |
 | B | the Dhan library's boundary inside the crate, with its guard test; then the workspace crate | nothing |
 | C | the engine's arbitration: the joined subscription and its routing, the pacer's shares per algorithm, the order owner tag and the update fan-out, one algorithm live at a time | rows 110 to 113 |
 | D | IV blast: its rules, then its data path, in paper | the operator's discussion (ALG-9; rows 114, 115) |
@@ -262,12 +272,12 @@ in paper beside box arbitrage. Machine learning is a separate topic (ALG-11) and
 
 Answered on 2026-10-08: rows 108 (what a switch does, ALG-7), 109 (kill and live trading, ALG-8),
 116 (machine learning, ALG-11), 118 (splitting the authorities, ALG-6), 119 (several algorithms on
-at once, a live switch each, ALG-12), 120 (the lock window, ALG-13) and 121 (an algorithm holding a
+at once, a paper | live mode each, ALG-12), 120 (the lock window, ALG-13) and 121 (an algorithm holding a
 box, ALG-14). Open, each with the conservative behaviour taken meanwhile:
 
 | rows | file | about |
 | --- | --- | --- |
-| 110, 111, 112, 113 | [the plan's §0a](../depth-aware-watcher-executioner-and-live-console.md) | Dhan's limits, the account's money, two algorithms on one contract, the joined subscription (until 110 and 111 are answered, at most one algorithm has its live switch on) |
+| 110, 111, 112, 113 | [the plan's §0a](../depth-aware-watcher-executioner-and-live-console.md) | Dhan's limits, the account's money, two algorithms on one contract, the joined subscription (until 110 and 111 are answered, at most one algorithm has its mode on live) |
 | 114, 115, 117 | [IV blast's questions](../../algos/iv_blast/questions.md) | what it trades, its risk, the old project's data (all deferred, ALG-9) |
 
 ## 9. The kill switch above everything, built 2026-10-08 (ALG-8)

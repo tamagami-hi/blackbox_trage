@@ -21,7 +21,7 @@ The handoff wins where the two disagree, and [decisions.md](decisions.md) says w
 Dhan library's are in [docs/dhan/questions.md](../dhan/questions.md), box arbitrage's in
 [docs/algos/box_arbitrage/questions.md](../algos/box_arbitrage/questions.md) and IV blast's in
 [docs/algos/iv_blast/questions.md](../algos/iv_blast/questions.md). Row numbers are unchanged, in one
-sequence, and never reused (the last used is 121; the next is 122). **Answered on 2026-10-08:** row 108 (what a
+sequence, and never reused (the last used is 122; the next is 123). **Answered on 2026-10-08:** row 108 (what a
 switch does, ALG-7), row 109 (kill and live trading, ALG-8), row 116 (machine learning, ALG-11),
 row 118 (splitting the authorities, ALG-6), row 119 (several algorithms on at once, a live switch
 each, ALG-12), row 120 (the lock window, ALG-13) and row 121 (an algorithm holding a box, ALG-14).
@@ -48,6 +48,7 @@ to 95 on 2026-09-30 and row 65's step 3 on 2026-10-01 (PRE-6 to PRE-9, EXT-7); r
 | 111 | **Money on one account:** how the margin is divided between algorithms, and whether each keeps its own budget or the account margin (MRG-11, MRG-13) is shared. | Each algorithm has its own budget and risk limits in its own profile, set by the operator with no default (SAF-6, ALG-10), and admits nothing without them; **at most one algorithm trades live at a time** until this and row 110 are answered. |
 | 112 | **May two algorithms hold the same contract?** Dhan nets positions per contract and product, so the broker's position no longer says whose it is. | No: an entry on a contract another algorithm holds or has in flight is refused, and says why. Every order's `correlationId` starts with its algorithm's tag, so order updates reach their owner. |
 | 113 | **The joined subscription:** when every switched-on algorithm's list (ALG-3) does not fit the one main feed (5,000 instruments, FEED-15, FEED-17), which list gives way? | Box arbitrage's list goes first, as today; the next algorithm subscribes only into the room left and reports what it left out. |
+| 122 | **Telegram and an algorithm's mode:** `/live on <code>` arms Live Trading, the global permit, from the phone behind its own TOTP (telegram-control §3). With a mode per algorithm, that alone no longer makes any algorithm live: `live` must be selected on the console. Should a Telegram command select an algorithm's mode too (for example `/live box on <code>`)? | **No algorithm command in step A:** the phone arms only the permit, and an algorithm goes live only from the console. The safe direction; the phone's `/live off` and `/kill` still stop everything. |
 
 ## 7. Exact mathematical contract
 
