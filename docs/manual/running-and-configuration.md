@@ -213,7 +213,9 @@ inside the 08:00-08:30 window and then parks: **no instrument download, no spot 
 websocket subscription, no Margin Sense, no evaluation.** The pipeline shows the reason ("today is
 not a trading day (closed, weekend) ... the next session is ...") and a change to the calendar
 wakes it at once, so a special trading day added that morning starts the engine without a restart.
-Weekend tasks are a future plan; until they exist nothing else runs.
+A login window that passes with no login is reported as a problem only on a trading day; on any
+other day the engine waits quietly for the next window. Weekend tasks are a future plan; until they
+exist nothing else runs.
 
 ## Instrument master
 

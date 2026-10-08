@@ -1399,10 +1399,14 @@ weekend behaviour." Weekend tasks are a future plan.
   not a trading day".
 - **Also decided:** the algorithm switches' lock window (ALG-13) is for trading days only; on a
   non-trading day they are free all day.
-- **Not changed, for the operator to say:** after a restart on a non-trading day past 08:30 with no
-  session from that day, the login code still reports "no login ran today, so the engine has no
-  token" as a problem. On a weekend that is noise; it needs no token. A one-line change if wanted.
-  Readiness (`/ready`) reads not-ready while parked, as it does every evening.
+- **Then, at the operator's yes: the missed-login alert is a trading-day concept.** After a restart
+  on a non-trading day past 08:30 with no session from that day, the login code reported "no login
+  ran today, so the engine has no token" as a problem, though nothing that day needs a token.
+  `login_window_missed(now, holidays)` is `login_window_passed` **and** a trading day; the scheduled
+  login uses it, so on a weekend or a holiday it waits quietly for the next window ("no session for
+  today; the next automatic login window is ... away"). 1,278 Rust tests (3 new), clippy clean;
+  the guard failed with the calendar test removed. Readiness (`/ready`) reads not-ready while
+  parked, as it does every evening: unchanged.
 
 ## 7. Conventions
 

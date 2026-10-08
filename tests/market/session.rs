@@ -452,3 +452,49 @@ fn a_special_session_opens_the_feed_window_on_a_weekend_and_its_cut_follows_the_
         "the Sunday after it is still a weekend"
     );
 }
+
+#[test]
+fn a_login_window_is_missed_only_on_a_day_the_engine_needed_the_login_for() {
+    let none = Holidays::none();
+    assert!(login_window_missed(at(MONDAY, 9, 0, 0), &none));
+    assert!(login_window_missed(at(MONDAY, 23, 59, 59), &none));
+    assert!(
+        !login_window_missed(at(MONDAY, 7, 0, 0), &none),
+        "before the window nothing is missed yet"
+    );
+    assert!(
+        !login_window_missed(at(MONDAY, 8, 15, 0), &none),
+        "inside the window the login is still due"
+    );
+}
+
+#[test]
+fn a_weekend_or_a_holiday_never_reads_as_a_missed_login() {
+    let none = Holidays::none();
+    for date in ["2026-09-19", "2026-09-20"] {
+        assert!(
+            !login_window_missed(at(date, 9, 0, 0), &none),
+            "{date} raised \"no login ran today\" on a day nothing downstream starts anyway"
+        );
+    }
+    let holidays = Holidays::from_day_numbers([day_number_of(MONDAY).unwrap()]);
+    assert!(!login_window_missed(at(MONDAY, 9, 0, 0), &holidays));
+}
+
+#[test]
+fn a_special_session_on_a_weekend_makes_a_missed_login_matter_again() {
+    use crate::market::calendar::{Session, Special};
+    let special = Special::default()
+        .add_session(
+            "2026-09-19",
+            Session {
+                opens_minute: 9 * 60 + 15,
+                closes_minute: 15 * 60 + 30,
+            },
+        )
+        .expect("a session on a Saturday");
+    let holidays = Holidays::none().with_special(&special);
+
+    assert!(login_window_missed(at("2026-09-19", 9, 0, 0), &holidays));
+    assert!(!login_window_missed(at("2026-09-20", 9, 0, 0), &holidays));
+}

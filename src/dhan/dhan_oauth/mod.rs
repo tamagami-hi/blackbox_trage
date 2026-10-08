@@ -22,7 +22,7 @@ pub(crate) use types::{Account, DhanCredentials};
 
 use crate::control::Switch;
 use crate::dhan::pacing::Pacer;
-use crate::market::{clock, session as market};
+use crate::market::{calendar, clock, session as market};
 use crate::metrics::limits::{self, CONSENTS_PER_DAY};
 use crate::pipeline::Stage;
 use crate::server::state::{CachedSession, EngineState, EventKind, LoginDrive, Phase};
@@ -182,7 +182,7 @@ async fn scheduled_login(engine: &EngineState, pacer: &Pacer) -> Result<DhanSess
         if spent || !market::login_window_open(now) {
             let wait = market::seconds_until_login_open(now);
             let remaining = clock::describe(wait);
-            let missed = !spent && market::login_window_passed(now);
+            let missed = !spent && market::login_window_missed(now, &calendar::current());
             if missed && alerted_day != Some(today) {
                 alerted_day = Some(today);
                 let detail = format!(

@@ -215,6 +215,11 @@ pub(crate) fn login_window_passed(unix_seconds: i64) -> bool {
     clock::second_of_ist_day(unix_seconds) >= LOGIN_CLOSES_AT
 }
 
+pub(crate) fn login_window_missed(unix_seconds: i64, holidays: &Holidays) -> bool {
+    login_window_passed(unix_seconds)
+        && calendar::is_trading_day(clock::ist_day_number(unix_seconds), holidays)
+}
+
 pub(crate) fn seconds_until_login_open(unix_seconds: i64) -> i64 {
     let second = clock::second_of_ist_day(unix_seconds);
     if second < LOGIN_OPENS_AT {
