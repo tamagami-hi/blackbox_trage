@@ -9,13 +9,23 @@ the collection (ALG-1), and the only one built.
 and `main` carries the trade proof, stock options out of live and the quote journalled (PRE-10,
 PRE-11, EVAL-14), not yet deployed. `CLAUDE.md` "Where the project stands" is the current state.
 
-**Its authorities are the project's:** [decisions.md](../../plans/decisions.md) §2 to §11, §13,
-§16, §19 and §22 are box arbitrage's (the rest are the engine's or the Dhan library's); the
-[handoff](../../plans/phases-5-to-8-handoff.md) is the build log; the
-[plan](../../plans/depth-aware-watcher-executioner-and-live-console.md) holds the maths (§7) and
-the open questions (§0a). Source: `src/box_arbitrage/` and `ui/src/box_arbitrage/`, with parts
-still inside the engine that the [collection plan](../../plans/next/algorithm-collection-plan.md)
-§5 lists.
+**Its rules are its own (ALG-10).** The entry gate, the cover rule, the trade proof, the margin and
+budget rules, the stock-option limits and the rest are box arbitrage's, in [decisions.md](decisions.md);
+they do not govern any other algorithm, and another algorithm's do not govern this one. What it
+shares is the engine's (the clock, the switches, the kill switch above everything, the run state,
+the console's shell, Telegram, storage) and the [Dhan library](../../dhan/README.md). Its build log
+to 2026-10-08 is the engine's [handoff](../../plans/phases-5-to-8-handoff.md); later entries are in
+[build-log.md](build-log.md). Its open questions are in [questions.md](questions.md); the maths
+(§7) and switch authority (§12) are in the engine's
+[plan](../../plans/depth-aware-watcher-executioner-and-live-console.md). Source: `src/box_arbitrage/`
+and `ui/src/box_arbitrage/`, with parts still inside the engine that the
+[collection plan](../../plans/next/algorithm-collection-plan.md) §5 lists.
+
+| document | what it covers |
+| --- | --- |
+| [decisions.md](decisions.md) | Box arbitrage's decisions in force: 96 rows (universe, the watcher, margin, the pre-trade stage, entries, exits, its orders and reconciliation, charges, its journal and pages) and §19, the operator's values; moved from the engine's file on 2026-10-08. |
+| [questions.md](questions.md) | Its 24 open questions, moved from the plan's §0a. |
+| [build-log.md](build-log.md) | What was built here from 2026-10-08. |
 
 Moved here from `docs/completed/`, `docs/reference/`, `docs/plans/next/` and `docs/reports/` on
 2026-10-05 (ALG-6); [docs/README.md](../../README.md) maps the old paths.

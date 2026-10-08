@@ -46,6 +46,17 @@ seed once it is set.
 
 `POST /api/dhan/login` forces a fresh login on demand and interrupts the retry backoff.
 
+## The kill switch governs every login (AUTH-1)
+
+While the kill switch is engaged **neither account logs in**, by any path (ALG-8, `d5b8913`): the
+console's three login routes and the helper's route answer 409 with the reason, the helper's login
+loop waits for the switch to lift and counts nothing against its day's five attempts, and the main
+account's `login()` refuses. The console's login buttons are disabled with the same reason. A login
+over a live session is allowed by turning **Live Trading off**, not by engaging the kill switch (the
+console used to say the reverse). Every Dhan REST call is gated the same way by the pacer's stand
+(PACE-4): with a live box open only orders and critical quotes pass, and with nothing live nothing
+does; lifting the switch resumes everything that waited.
+
 ## The helper account
 
 A second Dhan account, set by the `HELPER_DHAN_*` variables (the same six names with the prefix),

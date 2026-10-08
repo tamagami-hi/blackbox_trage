@@ -13,7 +13,7 @@ the browser talks to a single origin and no CORS or second web server is involve
 | `/ready` | readiness — 503 with a `reasons` array until the engine has a usable feed |
 | `/api/state` | the JSON snapshot every consumer reads |
 | `/api/stream` | server-sent events: a frame within moments of connecting, then on change, at most once a publish interval, and a heartbeat when idle; every tab receives the same bytes |
-| `/api/dhan/login` | POST, forces a fresh Dhan login and breaks the retry backoff |
+| `/api/dhan/login` | POST, forces a fresh Dhan login and breaks the retry backoff; 409 while the kill switch is engaged, like every login route and the helper's (AUTH-1) |
 | `/api/dhan/login/automated` | POST, drives the login through the browser sidecar |
 | `/api/dhan/login/cached` | POST, reuses a saved session without contacting Dhan |
 | `/api/control/{switch}` | POST, sets one persisted switch; the SSE frame carries the result back |

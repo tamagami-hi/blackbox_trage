@@ -18,10 +18,16 @@ Kiro steering (`.kiro/steering/project-context.md`) includes both files rather t
 
 ## Order of authority
 
-- **Rules and process:** `README.md`.
+- **Rules and process:** `README.md`. **The project is split by what it is about** (ALG-6, 2026-10-08):
+  the engine (`docs/plans/`, `docs/manual/`, `docs/completed/`), the Dhan library (`docs/dhan/`) and
+  each algorithm (`docs/algos/<algo>/`). Each group has its own `decisions.md`, `questions.md` and
+  `build-log.md`; **each algorithm's rules are its own** (ALG-10) and none governs another. **The kill
+  switch is above everything** (ALG-8).
 - **The engine,** highest first:
-  1. **`docs/plans/decisions.md`, what is decided,** locked: every decision in force by area,
-     whether it is built, the operator's values, the build order (§20) and what was replaced.
+  1. **`docs/plans/decisions.md`, what is decided,** locked: the engine's decisions in force, **the
+     map of every group's decisions file** (read the group's file for a task in it:
+     `docs/dhan/decisions.md`, `docs/algos/box_arbitrage/decisions.md`), whether each is built, the
+     build order (§20) and what was replaced; the operator's values (§19) are box arbitrage's.
   2. **`docs/plans/phases-5-to-8-handoff.md`, what is built:** the build log of the step in
      progress (§6bf on), what is open (§10) and the traps (§11). Closed steps' sections (§6ae to
      §6be) are in `docs/completed/build-log/`, numbers unchanged; its §6 table maps them.
@@ -30,7 +36,8 @@ Kiro steering (`.kiro/steering/project-context.md`) includes both files rather t
   4. **`docs/plans/depth-aware-watcher-executioner-and-live-console.md`, the plan:** the open
      questions (§0a), the maths (§7), switch authority (§12a, §12d) and the gates (§18).
   5. built specs, by topic: the engine's in `docs/completed/`, the Dhan library's in
-     `docs/dhan/completed/`, each algorithm's in `docs/algos/<algo>/completed/`.
+     `docs/dhan/completed/`, each algorithm's in `docs/algos/<algo>/completed/`; open questions in
+     the group's `questions.md` (the engine's in the plan's §0a).
   6. `docs/manual/`: the operating reference.
 
   **History:** everything before 2026-09-29 is in `docs/completed/history/`, word for word, section
@@ -61,13 +68,15 @@ add the row for the task:
 | runtimes and threads | `docs/algos/box_arbitrage/completed/depth/twenty-level-depth-and-core-split-plan.md` §6; history §6ac |
 | the servers and releases | `docs/manual/containers-and-deployment.md`, `release_manager/README.md` (an agent never deploys) |
 | where code and tests live | `docs/manual/layout-and-tests.md`, `tests/README.md`; history §6o |
-| the collection: the algorithm panel, a new algorithm, what algorithms share | `docs/plans/next/algorithm-collection-plan.md`; decisions §0; plan §0a rows 108–118; `docs/algos/README.md` |
-| the Dhan library: its boundary, its crate, a new Dhan API | `docs/dhan/README.md`; the collection plan §3; `docs/dhan/reference/` |
-| IV blast | `docs/algos/iv_blast/README.md` and its origin document; plan §0a rows 114–117 |
+| the collection: the algorithm panel, a new algorithm, what algorithms share | `docs/plans/next/algorithm-collection-plan.md`; decisions §0 (ALG-1 to ALG-11); plan §0a rows 110–113, 119–121; `docs/algos/README.md` |
+| the kill switch, logins, the pacer's stand | decisions ALG-8, `docs/dhan/decisions.md` (PACE-4, AUTH-1); collection plan §9; `docs/dhan/build-log.md` D1; `docs/dhan/authentication.md` |
+| the Dhan library: its boundary, its crate, a new Dhan API | `docs/dhan/README.md`, `decisions.md`, `questions.md`; the collection plan §3; `docs/dhan/reference/` |
+| box arbitrage (every row above that is about boxes) | `docs/algos/box_arbitrage/README.md`, `decisions.md` (its rules and values), `questions.md`, `build-log.md` |
+| IV blast (a plan only, ALG-9) | `docs/algos/iv_blast/README.md`, `questions.md` and its origin document |
 | a server's findings | `docs/reports/<date>/` |
 | the earlier TypeScript system's formulas | `docs/algos/box_arbitrage/reference/arbitrage-engine/` (skip `ARBITRAGE_ALGO.md` unless asked) |
 
-## Where the project stands (2026-10-05)
+## Where the project stands (2026-10-08)
 
 - **Changed on 2026-10-01 (handoff §6ce to §6ci), superseding the 20-level lines below:** the
   20-level depth feed, stage 2 and the promotion quote are **retired** (FEED-19); the watcher finds
@@ -100,7 +109,16 @@ add the row for the task:
   into this repository (ALG-5). **The docs are grouped** (ALG-6): `docs/dhan/` for the library,
   `docs/algos/<algo>/` per algorithm, the living authorities still in `docs/plans/`; the old paths
   are mapped in `docs/README.md`. The operator: "just document everything now and we will start
-  working later." Open: §0a rows 108 to 118.
+  working later." Open: §0a rows 110 to 113, 119 to 121 and the groups' `questions.md`.
+- **Answered and done on 2026-10-08 (handoff §6db, `docs/dhan/build-log.md` D1):** **the kill switch
+  is above everything and now governs every call to Dhan and both accounts' logins** (ALG-8,
+  `d5b8913`): the pacer has a stand (open, draining, halted); other callers wait rather than fail;
+  the helper's loop, the console's login routes and `login()` refuse while killed; the order-update
+  websocket stays connected. **An algorithm's switch deactivates it, locked while the market is
+  open** (ALG-7); **IV blast is a plan only** (ALG-9); **each algorithm has its own rules and
+  risk** (ALG-10), so README rules 5 and 6 are box arbitrage's alone; **machine learning is a
+  separate topic, later** (ALG-11); **the living authorities are split by group** (ALG-6): decisions,
+  questions, build logs.
 
 - **Roles:** the operator and the planning agent write the context; a build agent builds from
   it; both review each build before the next step. The planning agent writes no code (SAF-7).
@@ -272,7 +290,10 @@ add the row for the task:
 - **Collector** (shared): re-projects whole days idempotently into PostgreSQL (migration
   `0002_execution`, BIGINT units), and sends Telegram outcome notices through an outbox,
   at least once. Durable `projected-<day>` and `notified-<day>` cursors advance only on success.
-- **Run state** derives from the switches, the clock and what is open.
+- **Run state** derives from the switches, the clock and what is open. **The kill switch sits above
+  all of it** (ALG-8): `server/engine/stand_down.rs` follows it and the live book into the pacer's
+  stand, so a kill over a live box lets only orders and critical quotes through, and a kill over a
+  flat book lets nothing through, neither account logging in.
   - Only engine auto start acts on the clock: entries close at 15:20 and the engine switches off
     at 15:30. NSE's derivatives market has closed at 15:40 since 2026-08-03, which needs no
     change (row 67). The profile's close-by stops entries and closes every box; the operator's

@@ -12,12 +12,12 @@ algorithm. The design is the [collection plan](plans/next/algorithm-collection-p
 
 | folder | group | status | holds |
 | --- | --- | --- | --- |
-| [plans/](#plans--active) | the project | **active** | the three living authorities (decisions, handoff, plan) for every group, and `next/` for the engine's work decided but not built |
+| [plans/](#plans--active) | the project | **active** | the engine's living authorities (decisions with the map of every group's file, the handoff, the plan with the engine's open questions), and `next/` for the engine's work decided but not built |
 | [manual/](#manual--the-engine-as-operated) | the project | **current** | how the engine is run, configured, deployed, reached and laid out; kept in step with the code |
 | [completed/](#completed--built) | the project | **built** | the build record (`history/`, `build-log/`, `handovers/`), the engine's built specs (Telegram), the superseded handoff |
 | [reports/](#reports--engine-wide-release-checks) | the project | findings | the engine-wide release checks; an algorithm's server findings are in its own folder |
-| [dhan/](dhan/README.md) | **the Dhan library** | reference, built | Dhan's login, its API's facts (orders, the feed, the option chain), the pacer's built specs |
-| [algos/](algos/README.md) | **the algorithms** | per algorithm | [box arbitrage](algos/box_arbitrage/README.md) (built) and [IV blast](algos/iv_blast/README.md) (decided, not built), each with its own `next/`, `completed/`, `reference/` and `reports/` |
+| [dhan/](dhan/README.md) | **the Dhan library** | reference, built | its decisions, questions and build log, Dhan's login, its API's facts (orders, the feed, the option chain), the pacer's built specs |
+| [algos/](algos/README.md) | **the algorithms** | per algorithm | [box arbitrage](algos/box_arbitrage/README.md) (built) and [IV blast](algos/iv_blast/README.md) (a plan only), each with its own `decisions.md`, `questions.md`, `build-log.md`, `next/`, `completed/`, `reference/` and `reports/` |
 
 **Moving a document.** When a plan in a `next/` folder is built, `git mv` it to the same group's
 `completed/<topic>/`, update its status line and the index that lists it (this file, `dhan/README.md`
@@ -26,17 +26,19 @@ folder is untracked and is not part of this index.
 
 ## plans/ — active
 
-The living authorities, for every group: the engine's, the Dhan library's and every algorithm's
-decisions, build log and open questions (row 118 keeps them together). Their paths are cited
-throughout `CLAUDE.md` and the commit history, so they do not move. On 2026-09-29 the handoff and
+The engine's living authorities. **Split by group on 2026-10-08** (ALG-6): the engine's
+decisions stay here and hold the map of every group's file; the Dhan library's and each
+algorithm's decisions, open questions and build log are in their own folders
+([dhan/](dhan/README.md), [algos/](algos/README.md)). The paths here are cited throughout
+`CLAUDE.md` and the commit history, so they do not move. On 2026-09-29 the handoff and
 the plan were archived word for word in [completed/history/](#completed--built) and cut down to
 what is current, and the decisions were locked in one place.
 
 | document | what it is for |
 | --- | --- |
-| [decisions.md](plans/decisions.md) | **What is decided, locked.** Every decision in force by area, with its source and whether it is built; the operator's values (§19); the build order (§20); decisions replaced (§21); facts that look wrong (§22). Read whole at the start of every session. |
+| [decisions.md](plans/decisions.md) | **What is decided, locked, for the engine and the project,** and **the map of every group's decisions file** (§0 the collection, ALG-1 to ALG-11). Every row keeps its id and section number across the split: the Dhan library's rows are in [dhan/decisions.md](dhan/decisions.md), box arbitrage's (with §19, the operator's values) in [algos/box_arbitrage/decisions.md](algos/box_arbitrage/decisions.md). Here: safety, the clock's edges, run state, runtime, collector, the console's shell, audits, the build order (§20), decisions replaced (§21) and facts that look wrong (§22). Read whole at the start of every session, then the group's file. |
 | [phases-5-to-8-handoff.md](plans/phases-5-to-8-handoff.md) | **What is built.** The build log of the step in progress (from §6bf), what is open (§10), the traps (§11), conventions and reporting. Its §6 table says where every closed step's sections went (`completed/build-log/`, numbers unchanged). |
-| [depth-aware-watcher-executioner-and-live-console.md](plans/depth-aware-watcher-executioner-and-live-console.md) | **The plan:** the open questions (§0a), the exact maths (§7), switch authority (§12a, §12d) and the phase gates (§18). |
+| [depth-aware-watcher-executioner-and-live-console.md](plans/depth-aware-watcher-executioner-and-live-console.md) | **The plan:** the engine's open questions (§0a; each group's are in its own `questions.md`), the exact maths (§7), switch authority (§12a, §12d) and the phase gates (§18). |
 | `plans/assets/` | The operator's blueprint (`Pasted image.png`, a skeleton only, never built from) and the trade-controls drawing the plan's §1 cites. |
 
 ### plans/next/ — the engine's, decided or open, not built
@@ -117,6 +119,22 @@ is never rewritten. An algorithm's findings from a trading session are in its ow
 | --- | --- | --- |
 | 2026-10-01 | [pre-open-verification.md](reports/2026-10-01/pre-open-verification.md) | Written by the planning agent at 08:00 IST for the operator before the day's export and deploy: what `main` carried and what was verified. Not indexed before 2026-10-05. |
 | 2026-09-30 | [pre-deploy-audit.md](reports/2026-09-30/pre-deploy-audit.md) | Closed at the step-3 candidate, by the planning agent: its reviews of the build agent's step-2 commits, the audit's findings so far (A1 postbacks, R1 false disconnects, L1 the slot lookup, all fixed), the areas read (access and secrets, operations after the server's resize, the maths) and what is left before the deploy (AUD-1). |
+
+## Moved on 2026-10-08
+
+The living authorities were split by group (ALG-6, handoff §6db). Ids, section numbers and row
+numbers are unchanged, so every citation resolves through this table.
+
+| what | now in |
+| --- | --- |
+| decisions SAF-1 to SAF-4, SAF-6, SAF-7, CLK-1, CLK-2, CLK-5, CLK-9, RUN-*, RT-*, REC-2, REC-3, REC-4, REC-6 to REC-8, CON-1, CON-2, CON-4 to CON-8, CON-10, CON-11, AUD-*, and §20 to §22 | stay in [plans/decisions.md](plans/decisions.md) |
+| decisions FEED-5 to FEED-11, FEED-14, FEED-15, ACC-1, PACE-*, ORD-4, ORD-5, ORD-7, ORD-8, UPD-1 to UPD-4, UPD-6, CLK-4 | [dhan/decisions.md](dhan/decisions.md) |
+| every other decision, with §19, the operator's values (SAF-5, CLK-3, CLK-6 to CLK-8, UNI-*, FEED-1 to FEED-4, FEED-12, FEED-13, FEED-16, FEED-17, FEED-19, EVAL-*, MRG-*, PRE-*, ENT-*, EXT-*, ORD-1 to ORD-3, ORD-6, ORD-9, UPD-5, UPD-7, CHG-*, REC-1, REC-5, CON-3, CON-9, CON-12) | [algos/box_arbitrage/decisions.md](algos/box_arbitrage/decisions.md) |
+| open questions, rows 22, 32, 34, 57, 58, 66, 102 | [dhan/questions.md](dhan/questions.md) |
+| open questions, rows 1, 4, 5, 20, 31, 35, 46, 75 to 83, 92, 96, 100, 101, 103 to 106 | [algos/box_arbitrage/questions.md](algos/box_arbitrage/questions.md) |
+| open questions, rows 114, 115, 117 | [algos/iv_blast/questions.md](algos/iv_blast/questions.md) |
+| open questions, rows 23, 91, 97 to 99, 110 to 113, 119 to 121 | stay in [the plan's §0a](plans/depth-aware-watcher-executioner-and-live-console.md) |
+| answered rows 108, 109, 116, 118 | ALG-7, ALG-8, ALG-11, ALG-6 |
 
 ## Moved on 2026-10-05
 

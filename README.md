@@ -11,13 +11,22 @@ are kept.** What the engine is and does lives in the documents it points to.
 
 - **Rules and process:** this file. `CLAUDE.md` and `.kiro/steering/` restate them for agents;
   where they differ, this file wins, and they are corrected.
-- **The engine itself,** highest first:
-  1. [decisions.md](docs/plans/decisions.md): **what is decided,** locked, with whether each is
-     built, the operator's values and the build order;
-  2. [the handoff](docs/plans/phases-5-to-8-handoff.md): **what is built,** what is open, the traps;
+- **The project is a collection of algorithms on Dhan** (ALG-1), and its documents are split by
+  what they are about: **the engine** (`docs/plans/`, `docs/manual/`, `docs/completed/`), **the
+  Dhan library** (`docs/dhan/`) and **each algorithm** (`docs/algos/<algo>/`: box arbitrage, and IV
+  blast as a plan). Each group keeps its own `decisions.md`, `questions.md` and, from 2026-10-08,
+  `build-log.md`; `docs/README.md` maps them.
+- **A group itself,** highest first:
+  1. its `decisions.md`, [the engine's](docs/plans/decisions.md) first (it holds the map of every
+     group's file): **what is decided,** locked, with whether each is built, the operator's values
+     and the build order;
+  2. its build log: [the handoff](docs/plans/phases-5-to-8-handoff.md) for the engine and box
+     arbitrage up to 2026-10-08, then each group's `build-log.md`: **what is built,** what is open,
+     the traps;
   3. the `git log` bodies, the design record, since the source has no comments;
-  4. [the plan](docs/plans/depth-aware-watcher-executioner-and-live-console.md): the open
-     questions, the maths, switch authority, the gates;
+  4. its open questions (`questions.md`) and, for the engine, [the
+     plan](docs/plans/depth-aware-watcher-executioner-and-live-console.md): the maths, switch
+     authority, the gates;
   5. built specs, by topic: `docs/completed/` for the engine, `docs/dhan/completed/` for the Dhan
      library, `docs/algos/<algo>/completed/` for each algorithm;
   6. `docs/manual/`: the operating reference.
@@ -26,6 +35,13 @@ are kept.** What the engine is and does lives in the documents it points to.
   is a skeleton only; never build from it. `docs/README.md` indexes everything.
 
 ## Rules
+
+**Whose rules these are (ALG-10).** Each algorithm has its own rules and its own risk management,
+and the rules of one never govern the making of another. Rules 1 to 4, the principle of 7 and
+8 to 18 are the project's: the engine's and every algorithm's. **Rules 5 and 6 are box
+arbitrage's alone,** and so is the plan's §3 assumption table that 7 names; an algorithm added
+later writes its own in its own decisions file. Above them all, **the kill switch governs
+everything the engine does, both accounts' logins and every call to Dhan** (ALG-8).
 
 **Safety. Breaking any of these fails the work, whatever the tests say.**
 
@@ -37,14 +53,14 @@ are kept.** What the engine is and does lives in the documents it points to.
    `--order-reads` and `--order-stream` are the operator's to run. Never point the e2e at `data/`.
 4. **Never infer flatness** from one response, a missing postback, a timeout or a panic. Unknown
    stays unknown. **A refused record must not mutate:** every reducer arm validates fully first.
-5. **No broker client under `src/box_arbitrage/execution/`,** and **the evaluator is pure** (no
-   I/O, logging or `await`). Tests enforce both; keep them passing honestly.
-6. **No gross-edge gate** (entry needs `N_detected >= EntryGate` only) and **no age-based
-   rejection** (staleness is a diagnostic). The one exception is the operator's trade proof
-   (PRE-10): off until set, it asks each leg for a recent trade near its limit.
+5. **Box arbitrage: no broker client under `src/box_arbitrage/execution/`,** and **its evaluator
+   is pure** (no I/O, logging or `await`). Tests enforce both; keep them passing honestly.
+6. **Box arbitrage: no gross-edge gate** (entry needs `N_detected >= EntryGate` only) and **no
+   age-based rejection** (staleness is a diagnostic). The one exception is the operator's trade
+   proof (PRE-10): off until set, it asks each leg for a recent trade near its limit.
 7. **Do not invent defaults:** tariffs, tick-size units, the contract multiplier, or any row of
-   the plan's §3 assumption table. Show an unconfigured status; a number that must exist is
-   labelled `-unverified` and printed.
+   the plan's §3 assumption table (box arbitrage's). Show an unconfigured status; a number that
+   must exist is labelled `-unverified` and printed.
 8. **Never declare a gate closed.** Report the evidence; the operator decides. Do not reinstate
    static IP work unless asked.
 
@@ -93,10 +109,13 @@ Load context in this order, and load sections rather than whole files where a do
 1. **Always, at the start and after every compaction:**
    - this file;
    - `CLAUDE.md`: where the project stands, and which documents serve which task;
-   - [decisions.md](docs/plans/decisions.md), whole: what is decided and the build order;
+   - [decisions.md](docs/plans/decisions.md), whole: the engine's decisions, the map of every
+     group's file and the build order; then the decisions file of the group the task is in
+     (`docs/dhan/decisions.md`, `docs/algos/<algo>/decisions.md`), whole;
    - the last 20 to 30 commit bodies (`git log -30`);
-   - the handoff's §6 (the step in progress, if any), §10 (open) and §11 (traps); a closed step's
-     build log (`docs/completed/build-log/`) only when the task touches it.
+   - the handoff's §6 (the step in progress, if any), §10 (open) and §11 (traps), and the group's
+     `build-log.md` if it has one; a closed step's build log (`docs/completed/build-log/`) only
+     when the task touches it.
 2. **For the task:** the documents `CLAUDE.md`'s task map names. When building a plan from
    `docs/plans/next/`, read that plan and its brief before anything else.
 3. **Before editing a file:** read the file and its tests, and `git log` its path. `git blame` any
@@ -109,15 +128,19 @@ Load context in this order, and load sections rather than whole files where a do
 Update the docs in the same commit as the change when it is small, otherwise in a docs commit
 straight after it, before any other work:
 
-- **[decisions.md](docs/plans/decisions.md):** when the operator decides, write the decision the
+- **The group's `decisions.md`** ([the engine's](docs/plans/decisions.md), or the Dhan library's
+  or the algorithm's beside its documents): when the operator decides, write the decision the
   same day. A changed decision takes the old row's place, and the old one moves to "Replaced" with
   the date and the reason. When a decision is built, set its status to the commit. Only the
   operator makes or changes a decision; an agent records it.
-- **The handoff:** a new dated §6 section with what was built, what was verified (numbers), what
-  was decided and what was corrected. Update §10 when something opens or closes.
-- **The plan's §0a:** add a row for each new question, with the conservative behaviour taken
-  meanwhile. When the operator answers, record the decision in decisions.md, citing the row's
-  number, and take the row out of §0a. Numbers are never reused.
+- **The build log:** a new dated section with what was built, what was verified (numbers), what
+  was decided and what was corrected: in the handoff (a new §6 section) for the engine, in
+  `docs/dhan/build-log.md` for the Dhan library, in `docs/algos/<algo>/build-log.md` for an
+  algorithm. Update the handoff's §10 when something opens or closes.
+- **The questions:** add a row for each new question to the group's `questions.md` (the engine's
+  in the plan's §0a), with the conservative behaviour taken meanwhile. When the operator answers,
+  record the decision in the group's decisions file, citing the row's number, and take the row
+  out of the list. Numbers are one sequence across every group's file and are never reused.
 - **A built plan:** `git mv` it from its group's `next/` to the same group's `completed/<topic>/`
   (the engine's `docs/plans/next/` and `docs/completed/`, the Dhan library's `docs/dhan/`, an
   algorithm's `docs/algos/<algo>/`), and set its status line to the commits.

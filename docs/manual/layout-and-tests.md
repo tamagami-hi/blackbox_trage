@@ -54,9 +54,10 @@ src/
     funds.rs      the /fundlimit read
     margin_calculator.rs  the /margincalculator/multi client
     instrument_dl.rs  instrument master download
-    pacing.rs     the single pacer every Dhan REST call asks first; meters.rs holds its per-second
-                  windows and per-category meters, rate_limit.rs the typed refusal that tells
-                  Dhan's HTTP 429 apart from any other failure
+    pacing.rs     the single pacer every Dhan REST call asks first, and its stand (open,
+                  draining, halted) that the kill switch sets (PACE-4); meters.rs holds its
+                  per-second windows and per-category meters, rate_limit.rs the typed refusal
+                  that tells Dhan's HTTP 429 apart from any other failure
   market/         clock, trading calendar, session windows
   market_data/    retained option state, routing, coverage, the published snapshot, the
                   separate 20-level books (deep.rs, state/deep.rs), state/touches.rs, which
@@ -71,7 +72,8 @@ src/
   server/         HTTP, SSE, engine supervision, and the state every consumer reads;
                   engine/order_updates.rs and engine/depth_feed.rs run the order-update
                   socket and the 20-level depth pool above the feed's connection,
-                  engine/session.rs the session both follow, engine/recovery.rs what
+                  engine/session.rs the session both follow, engine/stand_down.rs which
+                  sets the pacer's stand from the kill switch and the live book, engine/recovery.rs what
                   follows a feed ending and how long it waits, engine/execution.rs the
                   day's execution bootstrap, engine/universe.rs the day's catalog and
                   market and whether its band failed for good,
@@ -120,13 +122,16 @@ ui/tests/         console tests mirroring ui/src; support/factories.ts re-export
 ui/scripts/       e2e, screenshot and layout checks, driven by a local Playwright install
 sidecar/          the Playwright login service that drives Dhan's consent page
 release_manager/  build, ship and deploy for both hosts
-docs/             sorted by status; docs/README.md indexes it
-  plans/          active: the handoff (the source of truth), the plan, and next/ for work not yet built
-  manual/         the engine as operated: running, configuration, deployment, routes, login, layout
-  completed/      built plans and specs, by topic: execution, telemetry, pacing, margin, pipeline,
-                  telegram, superseded
-  reference/      Dhan's order API and feed, and the earlier TypeScript system (arbitrage-engine/)
-  reports/        dated findings from the servers, one folder per day
+docs/             grouped by what it is about (ALG-6); docs/README.md indexes it
+  plans/          the engine's: decisions (with the map of every group's file), the handoff, the
+                  plan and its §0a, and next/ for work not yet built
+  manual/         the engine as operated: running, configuration, deployment, routes, layout
+  completed/      the engine's built record: history, build-log, handovers, telegram, superseded
+  reports/        the engine-wide release checks
+  dhan/           the Dhan library: decisions, questions, build-log, authentication, reference/
+                  (Dhan's order API, feed and option chain), completed/pacing/
+  algos/<algo>/   one folder per algorithm (box_arbitrage, iv_blast): decisions, questions,
+                  build-log, next/, completed/, reference/, reports/
 web/              the public static page served by Caddy at algogon.xyz
 Dockerfile        console build, Rust release build, then a bare runtime layer
 compose.yaml      engine service, its data volume, and a loopback-only port, for local use

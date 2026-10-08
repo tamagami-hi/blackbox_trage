@@ -11,13 +11,22 @@ and per-connection limits, the five sockets), the feed and order-update websocke
 and the pacer. It does **not** hold any algorithm's subscription list: each algorithm prepares its
 own, and the engine joins them into the one feed.
 
-The decisions that govern it are in [decisions.md](../plans/decisions.md): §4 (the feed, the
-sockets, the helper account ACC-1), §10 (orders), §11 (broker updates) and §12 (REST pacing).
+**Above it all, the kill switch (ALG-8):** the pacer's stand lets only the orders and quotes a
+drain needs through while a live box is open, nothing once the book is flat, and neither account
+logs in (PACE-4, AUTH-1).
+
+Its decisions are in [decisions.md](decisions.md) (the feed's sockets and recovery, the helper
+account, orders, broker updates, REST pacing, login), its open questions in
+[questions.md](questions.md), its build log in [build-log.md](build-log.md); the engine's decisions,
+with the map of every group's file, are in [plans/decisions.md](../plans/decisions.md).
 
 ## Documents
 
 | document | what it covers |
 | --- | --- |
+| [decisions.md](decisions.md) | The library's decisions in force: 23 rows (§2, §4, §10, §11, §12) moved from the engine's file on 2026-10-08, and PACE-4 and AUTH-1. |
+| [questions.md](questions.md) | Its open questions: what only a live session or the operator can settle about Dhan (rows 22, 32, 34, 57, 58, 66, 102). |
+| [build-log.md](build-log.md) | What was built in the library from 2026-10-08. |
 | [authentication.md](authentication.md) | Dhan's OAuth consent flow, the unattended login window, sessions, TOTP and the Playwright sidecar. Moved from `docs/manual/` on 2026-10-05. |
 | [reference/dhan-order-execution-api.md](reference/dhan-order-execution-api.md) | What Dhan's order API allows, read 2026-09-22: order types, validity, the order-update socket, postbacks. |
 | [reference/websocket-market-data-and-option-state.md](reference/websocket-market-data-and-option-state.md) | Dhan's market-data websocket and how option state is held, 2026-09-21. |

@@ -6,6 +6,12 @@ what is open (§10), the traps (§11) and how work is reported (§7–§9, §12)
 [the archived handoff](../completed/history/handoff-to-2026-09-29.md), word for word, with its
 section numbers unchanged.
 
+**Split by group on 2026-10-08 (ALG-6):** this file is the build log of **the engine and of box
+arbitrage up to that date**, and the engine's from then on. The Dhan library's entries are in
+[docs/dhan/build-log.md](../dhan/build-log.md), an algorithm's in `docs/algos/<algo>/build-log.md`
+(box arbitrage's new entries too). The section numbers here are cited by commit bodies and the
+archive, so they stay; §10 and §11 below still cover the whole project.
+
 **Read at the start of every session,** after `README.md`, `CLAUDE.md` and
 [decisions.md](decisions.md): §6 (the step in progress, if any), §10 and §11; the build log of a
 closed step only when your task touches it (§6's table).
@@ -1300,6 +1306,36 @@ will start working later."
 - **Corrected:** §0a rows 96 to 106 sat at the foot of §12a's switch table, so they read as switch
   rows; they are back in §0a. Two built plans, the cover-led plan and the stage-one quote plan, were
   never in the docs index; box arbitrage's front page lists them.
+
+## 6db. The operator's answers: the kill switch fixed, the authorities split (ALG-7 to ALG-11), 2026-10-08
+
+**The operator answered rows 108 to 118** (the six answers are quoted in the
+[collection plan](next/algorithm-collection-plan.md) §1):
+
+1. **Switches (ALG-7):** off means deactivated, decided before the universe is prepared, locked
+   while the market is open; they govern the two pages, not Master Control, whose login and
+   instrument download stay the engine's; one switch per algorithm.
+2. **Kill and live (ALG-8):** both stay on top; kill governs both logins and every call to Dhan,
+   and "even after the kill switch is engaged i was noticing rest polls and api calls to the
+   broker, which should't happen. investigate and then fix". **Built, `d5b8913`**, entry D1 in
+   [docs/dhan/build-log.md](../dhan/build-log.md): the pacer's stand, its follower, the logins
+   refused, the console's buttons; 1,266 Rust tests (15 new), 280 console (2 new), e2e 33/33,
+   clippy clean, each guard failed with its fix undone.
+3. **IV blast (ALG-9)** is a plan only. 4. **Each algorithm has its own rules and risk
+   (ALG-10).** 5. **Machine learning (ALG-11)** is a separate topic, later. 6. **Split and
+   categorize (ALG-6 amended).**
+
+- **Docs, done:** `decisions.md` split by group (161 rows: 42 stay, 23 to the Dhan library, 96 to
+  box arbitrage, none lost or altered, every id and section number kept; PACE-4, AUTH-1 and ALG-7
+  to ALG-11 added); the plan's §0a split into a `questions.md` per group (47 rows: 11 stay, 7, 24
+  and 3 moved, 4 answered; rows 119 to 121 new); a `build-log.md` per group from now on; the README's
+  rules scoped (5 and 6 are box arbitrage's, the kill switch above all); the docs index maps every
+  old location. **Corrected:** my earlier IV blast and collection-plan text let box arbitrage's
+  cover rule stand over IV blast and tied machine learning to it; both are removed.
+- **Open, new:** row 119 (may more than one algorithm be on), 120 (the lock window: 08:45 to 15:45
+  IST until told), 121 (an algorithm holding a box cannot be switched off).
+- **Not changed:** the order-update websocket stays connected under kill (no REST poll; a late fill
+  is never inferred away).
 
 ## 7. Conventions
 

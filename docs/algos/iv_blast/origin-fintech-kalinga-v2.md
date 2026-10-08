@@ -5,7 +5,7 @@ operator's machine at `~/Learning/1. RUST/fintech_kalinga_v2` (GitHub
 `tamagami-hi/fintech_kalinga_v2`). It was not built or run for this survey. The operator's plan for
 it: "old project is going to get a major change and will be integrated in the current repo"
 (ALG-5). This document records what it is, so that change starts from facts; it decides nothing
-about what IV blast will trade (§0a row 114).
+about what IV blast will trade (row 114, deferred: ALG-9).
 
 ## 1. What it is
 
@@ -19,7 +19,9 @@ A NIFTY weekly-options research tool in Rust 2024, written on Windows from 2025-
 
 **The name `hyper_neat` is the only HyperNEAT in it.** Its first commit (`6c7db7c1`, 2025-11-25)
 was an empty `fn main`; nothing in the repository trains or runs a network. Training was meant to
-happen on the datasets it exports.
+happen on the datasets it exports. **That machine-learning side is a separate topic (ALG-11),
+discussed later; §3 describes it only so that this reading of the old project is complete, and it is
+not part of IV blast.**
 
 ## 2. `shaktiman`: the scanner and "strategy one"
 
@@ -40,7 +42,7 @@ happen on the datasets it exports.
 - `--view-logs` is parsed but `main` ignores it. A `LogTerminal` backend writes the dashboard's
   frames to `Terminal_Snapshot/`.
 
-## 3. `kalinga`: the dataset builder
+## 3. `kalinga`: the dataset builder (the machine-learning side, ALG-11)
 
 1. **Replays** 47 hand-listed days (2025-11-03 to 2026-01-12), each day's snapshots in time order.
 2. **Simulates a short straddle under 16 exit rules in parallel** (rayon). Entry between 09:30 and
@@ -103,7 +105,8 @@ None of these was run to confirm; each is read from the source.
 
 | carries over | stays behind |
 | --- | --- |
-| the strategy ideas: the short straddle, its leg stops, the IV-calm entry, the 16 exit rules, as the operator chooses (row 114) | NSE scraping and Yahoo: Dhan's [option chain](../../dhan/reference/option-chain-api.md) and the feed replace both |
-| the per-snapshot metrics (§2) and the feature definitions (§3), as specifications to rebuild against this repository's types | `f64` money: this repository counts money in integer units (`common/money.rs`) |
-| the 18,486 snapshots and the Parquet exports, for backtests (row 117) | the terminal dashboard: the console's pages replace it |
-| the labelled-dataset idea, if machine learning is in scope (row 116) | the stub orders: orders go through the Dhan library's desk, under this repository's rules |
+| the strategy ideas: the short straddle, its leg stops, the IV-calm entry, the 16 exit rules, as the operator chooses when the discussion comes (row 114) | NSE scraping and Yahoo: Dhan's [option chain](../../dhan/reference/option-chain-api.md) and the feed replace both |
+| the per-snapshot metrics (§2), as specifications to rebuild against this repository's types | `f64` money: this repository counts money in integer units (`common/money.rs`) |
+| the 18,486 snapshots, for backtests (row 117) | the terminal dashboard: the console's pages replace it |
+| | the stub orders: orders go through the Dhan library's desk, under IV blast's own rules (ALG-10) |
+| (the dataset builder, §3, belongs to the separate machine-learning topic: ALG-11) | |

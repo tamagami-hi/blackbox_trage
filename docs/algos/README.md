@@ -9,16 +9,19 @@ algorithm (the living authorities, the manual, the release checks) stays in `doc
 | algorithm | status | front page |
 | --- | --- | --- |
 | box arbitrage | built, trading on `algo_engine_2` | [box_arbitrage/](box_arbitrage/README.md) |
-| IV blast | decided 2026-10-05 (ALG-5), nothing built; its rules are the operator's to write (§0a row 114) | [iv_blast/](iv_blast/README.md) |
+| IV blast | a plan only (ALG-9): decided 2026-10-05 (ALG-5), nothing built, its rules discussed later | [iv_blast/](iv_blast/README.md) |
 
 ## How an algorithm's folder is kept
 
 - **`README.md`,** its front page: what it is, its status, what to read for which work.
+- **`decisions.md`, `questions.md` and `build-log.md`,** its own (ALG-6, 2026-10-08): what is
+  decided, what is open and what was built. **Its rules and its risk management are its own
+  (ALG-10):** no algorithm's rules govern another's.
 - **`next/`,** its plans decided or open and not built; **`completed/<topic>/`,** its plans once
   built, moved with `git mv` as `docs/README.md` describes.
 - **`reference/`,** facts from outside the engine that only it needs.
 - **`reports/<date>/`,** what a server showed about it; never rewritten.
-- **Its decisions** are a section of [decisions.md](../plans/decisions.md) with the algorithm's own
-  prefix, so every decision stays in one locked place; **its open questions** are rows of the
-  plan's §0a; **its build log** is the handoff's §6, like everything else.
+- **Its decisions** carry the algorithm's own prefix (IVB- for IV blast); the engine's
+  [decisions](../plans/decisions.md) hold the map of every group's file. Row numbers of the open
+  questions are one sequence across every file.
 - The source mirrors it: `src/<algorithm>/` and `ui/src/<algorithm>/`.
