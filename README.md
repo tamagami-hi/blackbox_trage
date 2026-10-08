@@ -25,8 +25,8 @@ are kept.** What the engine is and does lives in the documents it points to.
      the traps;
   3. the `git log` bodies, the design record, since the source has no comments;
   4. its open questions (`questions.md`) and, for the engine, [the
-     plan](docs/plans/depth-aware-watcher-executioner-and-live-console.md): the maths, switch
-     authority, the gates;
+     plan](docs/plans/depth-aware-watcher-executioner-and-live-console.md): switch authority and the
+     gates (box arbitrage's maths is its own [maths.md](docs/algos/box_arbitrage/maths.md));
   5. built specs, by topic: `docs/completed/` for the engine, `docs/dhan/completed/` for the Dhan
      library, `docs/algos/<algo>/completed/` for each algorithm;
   6. `docs/manual/`: the operating reference.

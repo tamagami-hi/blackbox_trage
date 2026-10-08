@@ -38,7 +38,7 @@ what is current, and the decisions were locked in one place.
 | --- | --- |
 | [decisions.md](plans/decisions.md) | **What is decided, locked, for the engine and the project,** and **the map of every group's decisions file** (§0 the collection, ALG-1 to ALG-11). Every row keeps its id and section number across the split: the Dhan library's rows are in [dhan/decisions.md](dhan/decisions.md), box arbitrage's (with §19, the operator's values) in [algos/box_arbitrage/decisions.md](algos/box_arbitrage/decisions.md). Here: safety, the clock's edges, run state, runtime, collector, the console's shell, audits, the build order (§20), decisions replaced (§21) and facts that look wrong (§22). Read whole at the start of every session, then the group's file. |
 | [phases-5-to-8-handoff.md](plans/phases-5-to-8-handoff.md) | **What is built.** The build log of the step in progress (from §6bf), what is open (§10), the traps (§11), conventions and reporting. Its §6 table says where every closed step's sections went (`completed/build-log/`, numbers unchanged). |
-| [depth-aware-watcher-executioner-and-live-console.md](plans/depth-aware-watcher-executioner-and-live-console.md) | **The plan:** the engine's open questions (§0a; each group's are in its own `questions.md`), the exact maths (§7), switch authority (§12a, §12d) and the phase gates (§18). |
+| [depth-aware-watcher-executioner-and-live-console.md](plans/depth-aware-watcher-executioner-and-live-console.md) | **The plan:** the engine's open questions (§0a; each group's are in its own `questions.md`), switch authority (§12a, §12d) and the phase gates (§18). |
 | `plans/assets/` | The operator's blueprint (`Pasted image.png`, a skeleton only, never built from) and the trade-controls drawing the plan's §1 cites. |
 
 ### plans/next/ — the engine's, decided or open, not built
@@ -135,6 +135,7 @@ numbers are unchanged, so every citation resolves through this table.
 | open questions, rows 1, 4, 5, 20, 31, 35, 46, 75 to 83, 92, 96, 100, 101, 103 to 106 | [algos/box_arbitrage/questions.md](algos/box_arbitrage/questions.md) |
 | open questions, rows 114, 115, 117 | [algos/iv_blast/questions.md](algos/iv_blast/questions.md) |
 | open questions, rows 23, 91, 97 to 99, 110 to 113 | stay in [the plan's §0a](plans/depth-aware-watcher-executioner-and-live-console.md) |
+| the plan's §7, the exact mathematical contract (§7.1 to §7.4) | [algos/box_arbitrage/maths.md](algos/box_arbitrage/maths.md), numbers kept; the plan keeps a stub at §7 |
 | answered rows 108, 109, 116, 118, 119, 120, 121 | ALG-7, ALG-8, ALG-11, ALG-6, ALG-12, ALG-13, ALG-14 |
 
 ## Moved on 2026-10-05

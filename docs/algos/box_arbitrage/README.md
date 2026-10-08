@@ -15,9 +15,9 @@ they do not govern any other algorithm, and another algorithm's do not govern th
 shares is the engine's (the clock, the switches, the kill switch above everything, the run state,
 the console's shell, Telegram, storage) and the [Dhan library](../../dhan/README.md). Its build log
 to 2026-10-08 is the engine's [handoff](../../plans/phases-5-to-8-handoff.md); later entries are in
-[build-log.md](build-log.md). Its open questions are in [questions.md](questions.md); the maths
-(§7) and switch authority (§12) are in the engine's
-[plan](../../plans/depth-aware-watcher-executioner-and-live-console.md). Source: `src/box_arbitrage/`
+[build-log.md](build-log.md). Its open questions are in [questions.md](questions.md); its maths is
+[maths.md](maths.md) (the old plan §7, numbers kept); switch authority (§12) is the engine's, in
+[the plan](../../plans/depth-aware-watcher-executioner-and-live-console.md). Source: `src/box_arbitrage/`
 and `ui/src/box_arbitrage/`, with parts still inside the engine that the
 [collection plan](../../plans/next/algorithm-collection-plan.md) §5 lists.
 
@@ -26,6 +26,7 @@ and `ui/src/box_arbitrage/`, with parts still inside the engine that the
 | [decisions.md](decisions.md) | Box arbitrage's decisions in force: 96 rows (universe, the watcher, margin, the pre-trade stage, entries, exits, its orders and reconciliation, charges, its journal and pages) and §19, the operator's values; moved from the engine's file on 2026-10-08. |
 | [questions.md](questions.md) | Its 24 open questions, moved from the plan's §0a. |
 | [build-log.md](build-log.md) | What was built here from 2026-10-08. |
+| [maths.md](maths.md) | The exact mathematical contract: roles, quantity and depth totals, the entry gate (expected net only), the exit logic and its priority, local charges. Moved from §7 of the engine's plan on 2026-10-08, text and numbering unchanged. |
 
 Moved here from `docs/completed/`, `docs/reference/`, `docs/plans/next/` and `docs/reports/` on
 2026-10-05 (ALG-6); [docs/README.md](../../README.md) maps the old paths.

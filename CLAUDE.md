@@ -34,7 +34,8 @@ Kiro steering (`.kiro/steering/project-context.md`) includes both files rather t
   3. **The `git log` bodies,** the design record, since the source has no comments. A later body
      that reverses an earlier one is the current decision.
   4. **`docs/plans/depth-aware-watcher-executioner-and-live-console.md`, the plan:** the open
-     questions (§0a), the maths (§7), switch authority (§12a, §12d) and the gates (§18).
+     questions (§0a), switch authority (§12a, §12d) and the gates (§18); box arbitrage's maths is
+     `docs/algos/box_arbitrage/maths.md` (the old §7).
   5. built specs, by topic: the engine's in `docs/completed/`, the Dhan library's in
      `docs/dhan/completed/`, each algorithm's in `docs/algos/<algo>/completed/`; open questions in
      the group's `questions.md` (the engine's in the plan's §0a).
@@ -58,7 +59,7 @@ add the row for the task:
 | orders, the executioner, retries, rewinds, unwinds | `docs/algos/box_arbitrage/completed/execution/` (live-order-cycle, partial-entry-and-rewind-as-built, order-prices-limit-average-and-dhan-quote); `docs/dhan/reference/dhan-order-execution-api.md`; history §5c–§5e, §6h–§6j, §6p |
 | margin, budgets, admission | `docs/algos/box_arbitrage/completed/margin/margin-sense-rotation-and-admission.md`, its §4 itself; history §6, §6e–§6g, §6u; `docs/algos/box_arbitrage/completed/margin/margin-checks-and-selector-interval-plan.md` (built: MRG-8 to MRG-10, UNI-4) |
 | REST pacing, rate limits, a 429 | `docs/dhan/completed/pacing/`; `docs/algos/box_arbitrage/reports/2026-09-28/quote-429s-and-margin-refusal-loop.md`; history §6u, §6x |
-| the watcher, the maths, thresholds, exits | plan §7; `docs/algos/box_arbitrage/completed/pipeline/stage-flow-pools-and-latency-universe.md`; history §6f |
+| the watcher, the maths, thresholds, exits | `docs/algos/box_arbitrage/maths.md` (the old plan §7); `docs/algos/box_arbitrage/completed/pipeline/stage-flow-pools-and-latency-universe.md`; history §6f |
 | the feed, the 20-level depth feed, the websocket budget | `docs/dhan/reference/websocket-market-data-and-option-state.md`; `docs/algos/box_arbitrage/completed/depth/`; `docs/algos/box_arbitrage/next/twenty-level-sockets-metrics-and-trust-plan.md`; history §6aa; handoff §6ae, §6ah–§6an |
 | the console, routes, the stream | `docs/manual/console-and-http.md`; §4 of `docs/completed/superseded/phases-2-to-8-handoff.md`; the stage-flow document's telemetry layout; history §6a, §6q, §6s |
 | live telemetry, marks, the manual exit | `docs/algos/box_arbitrage/completed/telemetry/`; history §6s |

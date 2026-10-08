@@ -1408,6 +1408,27 @@ weekend behaviour." Weekend tasks are a future plan.
   the guard failed with the calendar test removed. Readiness (`/ready`) reads not-ready while
   parked, as it does every evening: unchanged.
 
+## 6df. The docs audited: the maths moved to box arbitrage, 2026-10-08
+
+**Documentation only.** The operator asked whether the docs are properly arranged and categorized.
+**Checked mechanically:** every document is linked from somewhere and named in an index; each group
+(Dhan, box arbitrage, IV blast) has its README, decisions, questions and build log; every relative
+link and heading anchor resolves outside the frozen history and the old TypeScript reference (which
+links into repositories this one does not hold).
+
+- **Moved:** the engine's plan §7, box arbitrage's whole mathematical contract (§7.1 to §7.4), to
+  [docs/algos/box_arbitrage/maths.md](../algos/box_arbitrage/maths.md), verified identical but for
+  the heading level and relative links. Numbers kept, a stub left at §7, so "plan §7.2" still reads.
+  The plan is now the engine's (193 lines: its open questions, switch authority, the gates).
+- **Added:** `docs/algos/iv_blast/build-log.md`, empty, so the three groups look alike.
+- **Mixed on purpose, and why** (said to the operator): this handoff is one 1,700-line log for the
+  engine, the Dhan library and box arbitrage up to 2026-10-08, because commit bodies and the archive
+  cite its section numbers (new entries go to each group's own build log); the manual's three
+  operating documents describe one running process, so box arbitrage's diagnostics and trade routes sit
+  beside the engine's; `completed/build-log/` and `completed/handovers/` are the build record of the
+  steps in decisions §20, which is the engine's; the websocket-budget plan sits under box arbitrage
+  because its 20-level half is, and the Dhan README points at it.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

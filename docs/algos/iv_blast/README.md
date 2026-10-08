@@ -34,4 +34,5 @@ of this algorithm's documents.
 | --- | --- |
 | [decisions.md](decisions.md) | IV blast's decisions: none yet; the engine's ALG rows that concern it are named there. |
 | [questions.md](questions.md) | Its open questions, all deferred (rows 114, 115, 117). |
+| [build-log.md](build-log.md) | Nothing built yet; the first entry comes with the first commit. |
 | [origin-fintech-kalinga-v2.md](origin-fintech-kalinga-v2.md) | The old project as read on 2026-10-05: its two programs, strategy one, the 18,486 snapshots, five defects, and what carries over. |
