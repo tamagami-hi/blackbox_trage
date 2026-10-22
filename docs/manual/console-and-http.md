@@ -17,6 +17,8 @@ the browser talks to a single origin and no CORS or second web server is involve
 | `/api/dhan/login/automated` | POST, drives the login through the browser sidecar |
 | `/api/dhan/login/cached` | POST, reuses a saved session without contacting Dhan |
 | `/api/control/{switch}` | POST, sets one persisted switch; the SSE frame carries the result back |
+| `/api/algorithms/{key}/on` | POST `{"value": bool}`, switches one algorithm on or off (ALG-7, ALG-12): 200 with its `on` and `mode`, 409 with the refusal's text (the kill switch; 08:45 to the day's reset on a trading day, ALG-13; "holds N box(es), M live: close them first", ALG-14), 404 for an unknown key. Off returns its mode to paper. A choice already in force answers 200 and writes nothing |
+| `/api/algorithms/{key}/mode` | POST `{"mode": "paper" \| "live"}`, sets one algorithm's mode at any hour: 409 while it is off or the kill switch is on, and for live while another algorithm's mode is live or no live path is built. Live places real orders only while Live Trading is on; otherwise the algorithm is armed and trades on paper |
 | `/api/profiles` | GET, the saved profile names and their revisions |
 | `/api/profiles/{name}` | GET the latest saved revision; POST saves a new one without activating it |
 | `/api/profiles/{name}/apply` | POST, activates an exact revision, carrying the revision it expects to replace |
@@ -314,8 +316,14 @@ cargo build && (cd ui && npm run build && npm run e2e)
 It must never be pointed at a real `data/`. Playwright is a local install that is not
 declared in `package.json`, so `npm ci` removes it; reinstall it when it goes missing.
 
-The console has three pages, chosen by the top bar without a router: Engine Master
-Control, Trade Controls with the live engine flowchart, and Trade Telemetry.
+The top bar chooses the page without a router: Engine Master Control, then one tab per algorithm
+that is on, built from the snapshot's `algorithms` (ALG-4, 2026-10-22). An algorithm's tab opens its
+Trade Controls, and its Trade Telemetry sits beside it while the tab is open; box arbitrage's are the
+live engine flowchart's page and the telemetry page. The header names the algorithm, the page and
+the algorithm's effective mode (`paper`, `armed`, `live`). A frame with no `algorithms`, from an
+older engine, keeps the three pages under a box arbitrage tab. The **Algorithms** panel on Master
+Control, beside Latency, holds a card per algorithm: its on switch, its paper | live pair, its
+state word, what it holds and its P&L per mode, and the engine's reason when a switch cannot move.
 
 The engine serves `ui/dist` when it exists and says it is serving the API only when it
 does not, so the console is optional to the process rather than a startup dependency.

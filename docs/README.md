@@ -14,7 +14,7 @@ algorithm. The design is the [collection plan](plans/next/algorithm-collection-p
 | --- | --- | --- | --- |
 | [plans/](#plans--active) | the project | **active** | the engine's living authorities (decisions with the map of every group's file, the handoff, the plan with the engine's open questions), and `next/` for the engine's work decided but not built |
 | [manual/](#manual--the-engine-as-operated) | the project | **current** | how the engine is run, configured, deployed, reached and laid out; kept in step with the code |
-| [completed/](#completed--built) | the project | **built** | the build record (`history/`, `build-log/`, `handovers/`), the engine's built specs (Telegram), the superseded handoff |
+| [completed/](#completed--built) | the project | **built** | the build record (`history/`, `build-log/`, `handovers/`), the engine's built specs (Telegram, the algorithm panel), the superseded handoff |
 | [reports/](#reports--engine-wide-release-checks) | the project | findings | the engine-wide release checks; an algorithm's server findings are in its own folder |
 | [dhan/](dhan/README.md) | **the Dhan library** | reference, built | its decisions, questions and build log, Dhan's login, its API's facts (orders, the feed, the option chain), the pacer's built specs |
 | [algos/](algos/README.md) | **the algorithms** | per algorithm | [box arbitrage](algos/box_arbitrage/README.md) (built) and [IV blast](algos/iv_blast/README.md) (a plan only), each with its own `decisions.md`, `questions.md`, `build-log.md`, `next/`, `completed/`, `reference/` and `reports/` |
@@ -46,7 +46,6 @@ what is current, and the decisions were locked in one place.
 | document | status | what it is for |
 | --- | --- | --- |
 | [algorithm-collection-plan.md](plans/next/algorithm-collection-plan.md) | **decided 2026-10-05 (ALG-1 to ALG-6), not built; documentation only** | The collection: the Dhan library, the engine and the algorithms; the library's cut file by file; the algorithm panel on Master Control and the pages its switches make; how Dhan's shared limits, the account's money and the feed are split; where the documents go; a proposed build order. Plan §0a rows 108–118. |
-| [algorithm-panel-step-a-plan.md](plans/next/algorithm-panel-step-a-plan.md) | **planned 2026-10-08, not started; waiting for the operator's go** | Step A of the collection plan: the Algorithms panel with box arbitrage alone, an on switch and a paper \| live pair per algorithm, the per-algorithm authority, the routes, the navigation; eight commits in order, the tests each guard must be watched failing, the risks and what the operator will see after a deploy. Plan §0a row 122. |
 | [audits-and-redesign-roadmap.md](plans/next/audits-and-redesign-roadmap.md) | **proposed 2026-09-29** | The phases: A the metrics inventory, B the telemetry path, C the console redesign, D the pre-deploy audit (AUD-1), E the later audits (AUD-2); how each runs and where it sits against the build. |
 | [pre-deploy-audit-plan.md](plans/next/pre-deploy-audit-plan.md) | **phase D, approved 2026-09-29 (D1–D4); D1 answered again 2026-09-30: the candidate is cut after step 3** | The audit before any deploy past `0.1.1-dev.329` (AUD-1): the freeze, ten areas each checked against every decision in force, what is run (the sweep, the diagnostics, the operator's probe, a paper day), the reports it produces, proposed deploy criteria, and why going live is a separate list. |
 | [console-redesign-plan.md](plans/next/console-redesign-plan.md) | **phase C, approved 2026-09-29 (CON-9 to CON-12); step 4b, its first two commits with step 2** | The redesign (CON-5): rules for every page; the Engine page by stage with a status strip; Trade Controls' settings in eight groups in flow order; Trade Telemetry's tables capped at 8 rows and its postbacks parsed; the engine flow in three lanes with both watcher stages and Dhan's websockets; where every panel goes; the build as step 4b. |
@@ -88,6 +87,12 @@ to one algorithm or to the Dhan library are in that group's own `completed/`.
 | --- | --- |
 | [telegram-notices.md](completed/telegram/telegram-notices.md) | Telegram's limits and where they are enforced, the pacer and batching, the message shape, and the catalogue of which events notify. |
 | [telegram-control.md](completed/telegram/telegram-control.md) | Inbound Telegram commands: master and spectator, operator-id authority, and the TOTP gate on commands that add risk. Decided and built 2026-09-26 (handoff §6k). |
+
+**algorithms/**, the engine's side of the collection:
+
+| document | what it covers |
+| --- | --- |
+| [algorithm-panel-step-a-plan.md](completed/algorithms/algorithm-panel-step-a-plan.md) | Step A of the collection plan, **built 2026-10-22** (handoff §6dg): the Algorithms panel with box arbitrage alone, an on switch and a paper \| live pair, the per-algorithm authority, the routes, the navigation. §7 records how the five commits differ from the eight planned. |
 
 **superseded/**
 

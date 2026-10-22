@@ -69,7 +69,7 @@ add the row for the task:
 | runtimes and threads | `docs/algos/box_arbitrage/completed/depth/twenty-level-depth-and-core-split-plan.md` §6; history §6ac |
 | the servers and releases | `docs/manual/containers-and-deployment.md`, `release_manager/README.md` (an agent never deploys) |
 | where code and tests live | `docs/manual/layout-and-tests.md`, `tests/README.md`; history §6o |
-| the collection: the algorithm panel, a new algorithm, what algorithms share | `docs/plans/next/algorithm-collection-plan.md`; decisions §0 (ALG-1 to ALG-11); plan §0a rows 110–113; collection plan §4 (the algorithm panel and the per-algorithm on switch and paper \| live pair) and `docs/plans/next/algorithm-panel-step-a-plan.md` (how it is to be built); `docs/algos/README.md` |
+| the collection: the algorithm panel, a new algorithm, what algorithms share | `docs/plans/next/algorithm-collection-plan.md`; decisions §0 (ALG-1 to ALG-11); plan §0a rows 110–113; collection plan §4 (the algorithm panel and the per-algorithm on switch and paper \| live pair) and `docs/completed/algorithms/algorithm-panel-step-a-plan.md` (built 2026-10-22; its §7 is how it was built); `src/control/algorithms.rs`, `algorithm_refusals.rs`, `server/state/algorithms.rs`, `algorithm_views.rs`; `docs/algos/README.md` |
 | the kill switch, logins, the pacer's stand | decisions ALG-8, `docs/dhan/decisions.md` (PACE-4, AUTH-1); collection plan §9; `docs/dhan/build-log.md` D1; `docs/dhan/authentication.md` |
 | the Dhan library: its boundary, its crate, a new Dhan API | `docs/dhan/README.md`, `decisions.md`, `questions.md`; the collection plan §3; `docs/dhan/reference/` |
 | box arbitrage (every row above that is about boxes) | `docs/algos/box_arbitrage/README.md`, `decisions.md` (its rules and values), `questions.md`, `build-log.md` |
@@ -128,6 +128,14 @@ add the row for the task:
   calendar; **a non-trading day now runs nothing but the login**, and the algorithm switches are
   free on one (ALG-13 narrowed).
 
+- **Built on 2026-10-22, not deployed (handoff §6dg, step A):** **each algorithm has an on switch
+  and a paper | live pair** on Master Control's Algorithms panel, and the top bar has a tab per
+  algorithm that is on. **Live Trading is now the permit and the algorithm's mode the choice:** box
+  arbitrage places real orders only while Live Trading is on **and** its mode is live
+  (`Authority::of(settings, algorithm, ..)`), so **after the deploy box arbitrage trades on paper
+  until live is selected on its card.** The on switch is locked 08:45 to 15:45 IST on a trading day
+  and refused while a box is held; with no algorithm on, the cycle logs in and parks. Telegram's
+  `/live` arms the permit only (row 122, open).
 - **Roles:** the operator and the planning agent write the context; a build agent builds from
   it; both review each build before the next step. The planning agent writes no code (SAF-7).
 - **Built and in force** (decisions.md has each with its commit):
@@ -331,8 +339,9 @@ add the row for the task:
   - `/fundlimit` rebases the live authoritative figure in the background every minute and after
     every live box opens or any box finishes, read only once no live box is mid-way; a failed read
     is tried again every 5 s (MRG-12, MRG-13).
-- **Console:** three pages (Engine Master Control, Trade Controls with the runtime flowchart,
-  Trade Telemetry). **The trading path never takes the console's lock** (CON-8, step 4a): frames,
+- **Console:** Engine Master Control, with the **Algorithms** panel beside Latency, then a tab per
+  algorithm that is on, holding its Trade Controls (the runtime flowchart) and Trade Telemetry
+  (ALG-4, 2026-10-22). **The trading path never takes the console's lock** (CON-8, step 4a): frames,
   captures and depth frames write atomics in `server/state/wire.rs`, the watcher's pass and the
   executioner's report are `Arc`s on their own `watch` slots, events are queued; the background
   builds every view (`state/build.rs`), and one publisher serialises it once for every tab. The

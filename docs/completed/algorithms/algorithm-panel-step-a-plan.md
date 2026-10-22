@@ -1,7 +1,8 @@
 # Step A: the algorithm panel with box arbitrage alone
 
-**Status: planned 2026-10-08, not started; waiting for the operator's go.** It builds the design of
-the [collection plan](algorithm-collection-plan.md) §4 (ALG-4, ALG-7, ALG-12 to ALG-15) for the one
+**Status: built 2026-10-22** (`5c661ef`, `b73f800`, `90dfd0a`, `5a7febc`, and the fix `a8b99f2`;
+handoff §6dg), **not deployed.** §7 below records how the build differed from this plan. It builds
+the design of the [collection plan](../../plans/next/algorithm-collection-plan.md) §4 (ALG-4, ALG-7, ALG-12 to ALG-15) for the one
 algorithm that exists. **Nothing about how boxes are found, priced, entered or closed changes.** What
 changes is who decides that an entry is real: today the Live Trading switch alone; after this step,
 Live Trading **and** box arbitrage's own mode.
@@ -82,3 +83,21 @@ The next steps are independent of each other: **B**, the Dhan library's boundary
 test; **C**, the engine's arbitration, which must precede any second algorithm that runs beside a
 live one; then **IV blast** and the **index algorithm**, each when the operator supplies its rules
 and context. The panel needs no change for either: each adds a card.
+
+## 7. As built, 2026-10-22
+
+The plan's eight commits landed as five, because README rule 13 fails clippy on a field or function
+with no reader: the settings could not land before the authority that reads them, nor the refusals
+before the routes, nor the view before the panel.
+
+| built | the plan's commits | what changed from the plan |
+| --- | --- | --- |
+| `5c661ef` feat(control): each algorithm's on switch and mode, and its own authority | 1, 2 | `Authority::of` takes the algorithm; `live_permitted` is Live Trading AND on AND mode live, while **kill stays its own term** (`killed`), so a kill drain still closes a live box on Dhan and the executioner is untouched. `running` also needs the algorithm on. **With no algorithm on, the cycle logs in and parks**: no master download, no feed (ALG-7). The Live Trading description, its notices and the flowchart's Dhan node now read Live Trading as the permit. Two flowchart tests and one authority test now also select live. |
+| `b73f800` feat(server): the algorithm routes and why a switch cannot move | 3, 4 | The change is decided by a pure function (`server/state/algorithms.rs`), so the route tests never persist. A choice already in force answers 200 and writes nothing, even under kill. **Under `cfg(test)` the settings path is a per-process temp file**: a mutation run had written `data/settings.json`, the operator's file (rule 3). The one-live-at-a-time refusal is built but untestable until a second algorithm exists. |
+| `90dfd0a` feat(console): the Algorithms panel, from the engine's algorithm view | 5, 6 | `live_refusal` became **`mode_refusal`**, the refusal for the mode not selected, since under kill paper is refused too. The state word adds `stopped` for an engine that is not running. The pages line reads "controls · telemetry". The e2e round-trips live and paper through the route into the temporary home's settings. |
+| `5a7febc` feat(console): navigation by algorithm | 7 | An algorithm's tab opens its Trade controls, and its two pages sit beside the tab while it is open. The wordmark is unchanged: the collection's name is the operator's (rule 7). |
+| `a8b99f2` fix(telegram): /status names box arbitrage's mode | (found in review) | `/status` said only "live trading on"; it now carries the algorithm's line. |
+| this commit | 8 | the docs |
+
+**Counts at the end:** 1,305 Rust tests (from 1,278: 27 new), 291 console tests (from 280), e2e
+36/36 (from 33), sidecar 6; clippy and fmt clean. Every guard was watched failing with its fix undone.

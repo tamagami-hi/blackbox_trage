@@ -1369,7 +1369,7 @@ subswitches for live v/s paper", which settles §6dc's open point: **an on switc
 pair per algorithm**, exactly one selected, not a second independent switch. The design is updated
 (collection plan §4: the pair is a `role="radiogroup"`, `live` drawn dangerous, paper never refused,
 the settings store `mode`, the route is `/mode`). **Step A is planned** in
-[algorithm-panel-step-a-plan.md](next/algorithm-panel-step-a-plan.md): eight commits in order, the
+[algorithm-panel-step-a-plan.md](../completed/algorithms/algorithm-panel-step-a-plan.md): eight commits in order, the
 authority change alone and first, each guard to be watched failing. **New row 122:** Telegram's
 `/live on <code>` arms only the Live Trading permit, so an algorithm goes live only from the
 console until the operator decides otherwise.
@@ -1428,6 +1428,51 @@ links into repositories this one does not hold).
   beside the engine's; `completed/build-log/` and `completed/handovers/` are the build record of the
   steps in decisions §20, which is the engine's; the websocket-budget plan sits under box arbitrage
   because its 20-level half is, and the Dhan README points at it.
+
+## 6dg. Step A built: the algorithm panel, box arbitrage's on switch and paper | live pair (ALG-4, ALG-7, ALG-12 to ALG-15), 2026-10-22
+
+**The operator:** "go ahead with step A". Built from the
+[step A plan](../completed/algorithms/algorithm-panel-step-a-plan.md) in five commits rather than
+eight, because a field with no reader fails clippy (rule 13); its §7 has the mapping.
+
+- **`5c661ef`, the settings and the authority.** `data/settings.json` gains
+  `algorithms.box_arbitrage { on, mode }`. A file from before loads on and on **paper, whatever
+  Live Trading held**. `Authority::of(settings, algorithm, ..)`: `live_permitted` is Live Trading AND
+  on AND mode live; **kill stays its own term**, so a kill drain still closes a live box on Dhan;
+  `running` needs the algorithm on. With no algorithm on, the cycle logs in and **parks** (no
+  master, no feed, no subscription) and wakes on the authority's next change. The start-up line,
+  the activity log and the start notice name each algorithm's state; the Live Trading hint, its
+  notices ("BOX ARBITRAGE IS LIVE", "box arbitrage is on paper", or "live trading on, but no
+  algorithm's mode is live") and the flowchart's Dhan node read Live Trading as the permit.
+- **`b73f800`, the routes.** `POST /api/algorithms/{key}/on` and `/mode`; 404, 400, 409 with the
+  refusal's text, 423 in spectator (the existing guard), 200. Refusals per collection plan §4.2:
+  kill moves nothing; on is locked 08:45 to the day's reset on a trading day
+  (`session::algorithms_locked`); off is refused while a box is held; the mode needs the algorithm
+  on; live needs a built path and no other live algorithm. Off returns the mode to paper.
+  **A trap found and fixed:** a mutation run (the kill check removed) had a route test persist
+  `data/settings.json`, the operator's file, and later tests loaded kill on. The file did not exist
+  before this session and was removed; under `cfg(test)` the settings path is now a per-process
+  temp file, pinned by a test.
+- **`90dfd0a`, the panel.** The snapshot's `algorithms` (key, label, on, mode, effective, the state
+  word, holds and P&L per mode, pages, `on_refusal`, `mode_refusal`) is built in `derive` on the
+  background runtime. The Algorithms panel, `span-3`, sits beside Latency: a card per algorithm,
+  the on switch on the switch row, the mode as a radiogroup of exactly one with live drawn as
+  dangerous, each refusal disabling its control with the engine's text.
+- **`5a7febc`, the navigation.** Engine master control, then a tab per algorithm that is on, its
+  Trade controls and Trade telemetry beside it while open; the header names the algorithm, the
+  page and its effective mode. A frame without `algorithms` keeps today's pages.
+- **`a8b99f2`, found in review:** Telegram's `/status` now names box arbitrage's mode and whether
+  it trades live.
+- **Verified:** 1,305 Rust tests (27 new), 291 console tests (11 new), e2e 36/36 (3 new: the panel
+  beside Latency at 1600 px; live then paper round-tripped through the route into the temporary
+  home's settings, armed while Live Trading is off), sidecar 6, clippy and fmt clean; every guard
+  was watched failing with its fix undone. **Not run:** a real trading day. The lock window and
+  "holds a box" were tested by unit only.
+- **What the operator will see after deploying it:** box arbitrage on paper, whatever Live Trading
+  holds, until `live` is selected on its card; the switches locked 08:45 to 15:45 IST on a trading
+  day; `/live on` from Telegram arms the permit only (row 122's default, still open).
+- **Open:** row 122; the one-live-at-a-time refusal is exercised only when a second algorithm
+  exists; the wordmark "Blackbox · Arbitrage Engine" waits for the collection's name.
 
 ## 7. Conventions
 

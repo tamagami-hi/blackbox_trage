@@ -45,8 +45,9 @@ everything the engine does, both accounts' logins and every call to Dhan** (ALG-
 
 **Safety. Breaking any of these fails the work, whatever the tests say.**
 
-1. **Live trading is the operator's alone.** The Live Trading switch starts off. No code, script,
-   profile or agent turns it on or makes it default on.
+1. **Live trading is the operator's alone.** The Live Trading switch starts off, and every
+   algorithm's mode starts at paper. No code, script, profile or agent turns either on or makes it
+   default on; an algorithm is live only while both are (ALG-12).
 2. **Never deploy.** Images are built locally; the operator runs `release_manager/`. Export a
    bundle only when asked.
 3. **`.env` belongs to the operator.** Never print its values or change its credentials.

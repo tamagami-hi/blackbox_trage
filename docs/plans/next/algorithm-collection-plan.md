@@ -78,7 +78,10 @@ before the boundary holds would only move the knot.
 ## 4. The algorithm panel and the pages (ALG-4, ALG-7, ALG-12 to ALG-15)
 
 **The planning agent's design, under the operator's delegation (ALG-15).** It stands until the
-operator overrules it and is reviewed when step A is built.
+operator overrules it and is reviewed when step A is built. **Built for box arbitrage on 2026-10-22**
+(step A, handoff §6dg); where the build differs, the
+[step A plan's §7](../../completed/algorithms/algorithm-panel-step-a-plan.md#7-as-built-2026-10-22)
+says so: chiefly, the snapshot's `live_refusal` is `mode_refusal`.
 
 ### 4.1 What the operator decided, in one rule
 
@@ -260,7 +263,7 @@ algorithm journals under `data/<algo>/`).
 | step | what | depends on |
 | --- | --- | --- |
 | 0 | **built 2026-10-08:** the kill switch above everything (§9) | ALG-8 |
-| A | the algorithm panel with box arbitrage alone: the on switch and the paper \| live pair, the routes, the settings, the per-algorithm authority, the navigation, the migration (§4.6); **planned in [algorithm-panel-step-a-plan.md](algorithm-panel-step-a-plan.md)** | ALG-12 to ALG-15 (all answered or designed) |
+| A | the algorithm panel with box arbitrage alone: the on switch and the paper \| live pair, the routes, the settings, the per-algorithm authority, the navigation, the migration (§4.6); **built 2026-10-22 (handoff §6dg, [algorithm-panel-step-a-plan.md](../../completed/algorithms/algorithm-panel-step-a-plan.md) §7)** | ALG-12 to ALG-15 (all answered or designed) |
 | B | the Dhan library's boundary inside the crate, with its guard test; then the workspace crate | nothing |
 | C | the engine's arbitration: the joined subscription and its routing, the pacer's shares per algorithm, the order owner tag and the update fan-out, one algorithm live at a time | rows 110 to 113 |
 | D | IV blast: its rules, then its data path, in paper | the operator's discussion (ALG-9; rows 114, 115) |
