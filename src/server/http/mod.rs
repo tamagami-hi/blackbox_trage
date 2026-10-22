@@ -1,3 +1,4 @@
+mod algorithms;
 mod calendar;
 mod callback_page;
 mod execution;
@@ -75,6 +76,14 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
         .route("/api/dhan/helper/login", post(login::api_dhan_helper_login))
         .route("/api/dhan/login/cached", post(api_dhan_login_cached))
         .route("/api/control/{switch}", post(api_control))
+        .route(
+            "/api/algorithms/{key}/on",
+            post(algorithms::api_algorithm_on),
+        )
+        .route(
+            "/api/algorithms/{key}/mode",
+            post(algorithms::api_algorithm_mode),
+        )
         .route(callback_page::STYLE_PATH, get(callback_page::style))
         .route(callback_page::SCRIPT_PATH, get(callback_page::script))
         .route("/api/telegram/enrol", post(api_telegram_enrol))

@@ -10,6 +10,24 @@ pub(crate) enum Algorithm {
 pub(crate) const ALGORITHMS: [Algorithm; 1] = [Algorithm::BoxArbitrage];
 
 impl Algorithm {
+    pub(crate) const fn key(self) -> &'static str {
+        match self {
+            Self::BoxArbitrage => "box_arbitrage",
+        }
+    }
+
+    pub(crate) fn from_key(key: &str) -> Option<Self> {
+        ALGORITHMS
+            .into_iter()
+            .find(|algorithm| algorithm.key() == key)
+    }
+
+    pub(crate) const fn live_path_built(self) -> bool {
+        match self {
+            Self::BoxArbitrage => true,
+        }
+    }
+
     pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::BoxArbitrage => "box arbitrage",
@@ -29,6 +47,17 @@ impl AlgorithmSettings {
         on: true,
         mode: Mode::Paper,
     };
+
+    pub(crate) const fn switched_on(self, on: bool) -> Self {
+        Self {
+            on,
+            mode: if on { self.mode } else { Mode::Paper },
+        }
+    }
+
+    pub(crate) const fn with_mode(self, mode: Mode) -> Self {
+        Self { on: self.on, mode }
+    }
 
     pub(crate) const fn live_selected(self) -> bool {
         self.on && matches!(self.mode, Mode::Live)
@@ -58,6 +87,20 @@ impl Algorithms {
         match algorithm {
             Algorithm::BoxArbitrage => self.box_arbitrage,
         }
+    }
+
+    pub(crate) const fn with(self, algorithm: Algorithm, settings: AlgorithmSettings) -> Self {
+        match algorithm {
+            Algorithm::BoxArbitrage => Self {
+                box_arbitrage: settings,
+            },
+        }
+    }
+
+    pub(crate) fn live_elsewhere(&self, algorithm: Algorithm) -> Option<Algorithm> {
+        ALGORITHMS
+            .into_iter()
+            .find(|other| *other != algorithm && self.of(*other).live_selected())
     }
 
     pub(crate) fn any_on(&self) -> bool {

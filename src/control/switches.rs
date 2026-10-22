@@ -333,8 +333,16 @@ pub(crate) fn view(settings: &Settings, environment: &Environment) -> Vec<Switch
         .collect()
 }
 
+#[cfg(not(test))]
 pub(crate) fn path() -> PathBuf {
     crate::config::data_path("data/settings.json")
+}
+
+#[cfg(test)]
+pub(crate) fn path() -> PathBuf {
+    std::env::temp_dir()
+        .join(format!("blackbox-trage-tests-{}", std::process::id()))
+        .join("settings.json")
 }
 
 pub(crate) fn load(path: &Path) -> Settings {

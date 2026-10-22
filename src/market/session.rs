@@ -174,6 +174,13 @@ pub(crate) fn feed_window_open_with(unix_seconds: i64, holidays: &Holidays) -> b
         && clock::second_of_ist_day(unix_seconds) < Day::of(day_number, holidays).feed_closes()
 }
 
+pub(crate) fn algorithms_locked(unix_seconds: i64, holidays: &Holidays) -> bool {
+    let day_number = clock::ist_day_number(unix_seconds);
+    let second = clock::second_of_ist_day(unix_seconds);
+    calendar::is_trading_day(day_number, holidays)
+        && (UNIVERSE_OPENS_AT..Day::of(day_number, holidays).resets()).contains(&second)
+}
+
 pub(crate) fn feed_window_open(unix_seconds: i64) -> bool {
     feed_window_open_with(unix_seconds, &calendar::current())
 }

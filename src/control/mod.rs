@@ -1,3 +1,4 @@
+pub(crate) mod algorithm_refusals;
 pub(crate) mod algorithms;
 pub(crate) mod authority;
 pub(crate) mod profiles;

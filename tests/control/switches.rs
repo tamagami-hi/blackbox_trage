@@ -359,3 +359,10 @@ fn an_unavailable_switch_left_on_can_still_be_turned_off() {
     assert!(!live.available && live.value);
     assert!(live.reason.contains("paper execution"), "{}", live.reason);
 }
+
+#[test]
+fn no_test_can_write_the_operators_settings_file() {
+    let operator = crate::config::data_path("data/settings.json");
+    assert_ne!(path(), operator);
+    assert!(path().starts_with(std::env::temp_dir()));
+}
