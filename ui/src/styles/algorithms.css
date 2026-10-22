@@ -85,3 +85,20 @@
   cursor: not-allowed;
   opacity: 0.45;
 }
+
+.nav .nav-algorithm {
+  display: inline-flex;
+  gap: 0.375rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.nav .nav-page {
+  font-size: var(--fs-micro);
+  border-style: dashed;
+}
+
+.mode-effective[data-effective="live"] {
+  color: var(--live);
+}

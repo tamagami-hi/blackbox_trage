@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { App } from "../src/App";
+import { App, tabsOf } from "../src/App";
 import { api } from "../src/api/client";
 import { resetEngine, useEngine } from "../src/stores/engine";
 import { StubEventSource } from "./support/setup";
-import { frame, readiness, snapshot } from "./support/factories";
+import { algorithmView, frame, readiness, snapshot } from "./support/factories";
 
 describe("the console shell", () => {
   beforeEach(() => {
@@ -75,11 +75,17 @@ describe("the page navigation", () => {
     ).toHaveAttribute("aria-current", "page");
   });
 
-  it("switches to the trade controls page and back", async () => {
+  it("opens an algorithm on its trade controls and moves between its pages", async () => {
     render(<App />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Trade controls" }));
+    await userEvent.click(screen.getByRole("button", { name: "box arbitrage" }));
     expect(screen.getByRole("button", { name: "Trade controls" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Trade telemetry" }));
+    expect(screen.getByRole("button", { name: "Trade telemetry" })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -90,5 +96,53 @@ describe("the page navigation", () => {
     expect(
       screen.getByRole("button", { name: "Engine master control" }),
     ).toHaveAttribute("aria-current", "page");
+    expect(
+      screen.queryByRole("button", { name: "Trade controls" }),
+      "an algorithm's pages are offered only inside its tab",
+    ).toBeNull();
+  });
+
+  it("gives an algorithm that is off no tab, and returns to master when it goes off", async () => {
+    act(() => {
+      useEngine.setState({ snapshot: snapshot() });
+    });
+    render(<App />);
+    await userEvent.click(screen.getByRole("button", { name: "box arbitrage" }));
+    expect(screen.getByRole("button", { name: "Trade controls" })).toBeInTheDocument();
+
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          algorithms: [algorithmView({ on: false, effective: "off", pages: [] })],
+        }),
+      });
+    });
+
+    expect(screen.queryByRole("button", { name: "box arbitrage" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Engine master control" }),
+    ).toHaveAttribute("aria-current", "page");
+  });
+
+  it("shows each algorithm's effective mode in the header from the engine's field", async () => {
+    act(() => {
+      useEngine.setState({
+        snapshot: snapshot({
+          algorithms: [algorithmView({ mode: "live", effective: "live" })],
+        }),
+      });
+    });
+    const { container } = render(<App />);
+    await userEvent.click(screen.getByRole("button", { name: "box arbitrage" }));
+    expect(screen.getByText("box arbitrage · controls")).toBeInTheDocument();
+    const effective = container.querySelector(".mode-effective");
+    expect(effective).toHaveAttribute("data-effective", "live");
+    expect(effective?.textContent).toBe(" · live");
+  });
+
+  it("keeps today's pages for an engine that sends no algorithms", () => {
+    expect(tabsOf(undefined).map((tab) => tab.key)).toEqual(["box_arbitrage"]);
+    expect(tabsOf(undefined)[0]?.pages).toEqual(["controls", "telemetry"]);
+    expect(tabsOf([])).toEqual([]);
   });
 });

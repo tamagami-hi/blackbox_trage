@@ -115,6 +115,13 @@ async function stop(engine) {
   await exited;
 }
 
+async function go(page, name) {
+  if (name !== "Engine master control" && (await page.getByRole("button", { name }).count()) === 0) {
+    await page.locator(".nav").getByRole("button", { name: "box arbitrage", exact: true }).click();
+  }
+  await page.getByRole("button", { name }).click();
+}
+
 async function shot(page, name) {
   if (SHOTS !== null) {
     mkdirSync(SHOTS, { recursive: true });
@@ -123,7 +130,7 @@ async function shot(page, name) {
 }
 
 async function saveAndApply(page) {
-  await page.getByRole("button", { name: "Trade controls" }).click();
+  await go(page, "Trade controls");
   await page.locator("#profile-name").selectOption(NAME);
   const gate = page.getByRole("textbox", { name: "entry gate", exact: true });
   await gate.waitFor();
@@ -289,11 +296,11 @@ async function labelsClear(page, where) {
 
 async function everyPageClear(page, width) {
   for (const name of ["Engine master control", "Trade controls", "Trade telemetry"]) {
-    await page.getByRole("button", { name }).click();
+    await go(page, name);
     await page.waitForTimeout(300);
     await labelsClear(page, `${name.toLowerCase()} at ${width}px`);
   }
-  await page.getByRole("button", { name: "Trade controls" }).click();
+  await go(page, "Trade controls");
   await page.waitForTimeout(300);
 }
 
@@ -323,7 +330,7 @@ async function reducedMotion(browser) {
   const durations = async (reduce) => {
     const page = await browser.newPage({ reducedMotion: reduce ? "reduce" : "no-preference" });
     await page.goto(ORIGIN);
-    await page.getByRole("button", { name: "Trade controls" }).click();
+    await go(page, "Trade controls");
     await page.getByRole("button", { name: "explain engine run" }).first().click();
     const seen = await page.evaluate(() =>
       [...document.querySelectorAll("*")]
