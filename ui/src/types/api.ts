@@ -183,6 +183,26 @@ export interface SwitchView {
   reason: string;
 }
 
+export type AlgorithmMode = "paper" | "live";
+
+export type AlgorithmEffective = "off" | "paper" | "armed" | "live";
+
+export type AlgorithmPage = "controls" | "telemetry";
+
+export interface AlgorithmView {
+  key: string;
+  label: string;
+  on: boolean;
+  mode: AlgorithmMode;
+  effective: AlgorithmEffective;
+  state: string;
+  holds: { paper: number; live: number };
+  pnl: { paper: string | null; live: string | null };
+  pages: AlgorithmPage[];
+  on_refusal: string | null;
+  mode_refusal: string | null;
+}
+
 export interface TelegramView {
   console_master: boolean;
   operator_configured: boolean;
@@ -277,6 +297,7 @@ export interface Snapshot {
   market: MarketView | null;
   metrics: MetricsView | null;
   switches: SwitchView[];
+  algorithms?: AlgorithmView[];
   telegram: TelegramView;
   storage: StorageView;
   runtime: RuntimeView;

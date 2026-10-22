@@ -1,4 +1,5 @@
 import type {
+  AlgorithmView,
   BoxMarkView,
   CatalogView,
   CollectorView,
@@ -359,6 +360,23 @@ export function telegramView(overrides: Partial<TelegramView> = {}): TelegramVie
   };
 }
 
+export function algorithmView(overrides: Partial<AlgorithmView> = {}): AlgorithmView {
+  return {
+    key: "box_arbitrage",
+    label: "box arbitrage",
+    on: true,
+    mode: "paper",
+    effective: "paper",
+    state: "running · paper",
+    holds: { paper: 0, live: 0 },
+    pnl: { paper: "0.00", live: "0.00" },
+    pages: ["controls", "telemetry"],
+    on_refusal: null,
+    mode_refusal: null,
+    ...overrides,
+  };
+}
+
 export function switches(): SwitchView[] {
   return (Object.keys(SWITCH_LABELS) as SwitchKey[]).map((key) => toggle(key));
 }
@@ -592,6 +610,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     market: market(),
     metrics: metrics(),
     switches: switches(),
+    algorithms: [algorithmView()],
     telegram: telegramView(),
     storage: {
       activity_journal: true,

@@ -213,6 +213,35 @@ async function wide(page) {
   );
 }
 
+async function algorithmsPanel(page, home) {
+  await page.getByRole("button", { name: "Engine master control" }).click();
+  await page.waitForTimeout(300);
+  const placed = await page.evaluate(() => {
+    const box = (title) => {
+      const heading = [...document.querySelectorAll(".panel h2")].find((node) => node.textContent === title);
+      return heading?.closest(".panel")?.getBoundingClientRect() ?? null;
+    };
+    return { latency: box("Latency"), algorithms: box("Algorithms") };
+  });
+  check(
+    "the algorithms panel fills the space beside Latency",
+    placed.latency !== null && placed.algorithms !== null &&
+      placed.algorithms.left >= placed.latency.right && Math.abs(placed.algorithms.top - placed.latency.top) < 2,
+  );
+  await shot(page, "master-1600");
+  const card = page.getByRole("article", { name: "box arbitrage" });
+  const settings = () => JSON.parse(readFileSync(join(home, "data", "settings.json"), "utf8"));
+  await card.getByRole("radio", { name: "live" }).click();
+  await until(async () => (await card.getAttribute("data-effective")) === "armed", "box arbitrage armed");
+  check(
+    "live with Live Trading off is armed and still paper, and the choice is written",
+    settings().algorithms.box_arbitrage.mode === "live" && settings().live_trading === false,
+  );
+  await card.getByRole("radio", { name: "paper" }).click();
+  await until(async () => (await card.getAttribute("data-effective")) === "paper", "box arbitrage paper");
+  check("paper again is written back", settings().algorithms.box_arbitrage.mode === "paper");
+}
+
 async function tablesWithin(page, where) {
   const found = await page.locator(".scroll-table").evaluateAll((all) => {
     const width = document.documentElement.clientWidth;
@@ -339,6 +368,7 @@ async function main() {
     engine = await reconnect(page, engine, home);
     await wide(page);
     await everyPageClear(page, 1600);
+    await algorithmsPanel(page, home);
     await page.setViewportSize({ width: 1024, height: 900 });
     await everyPageClear(page, 1024);
     await page.setViewportSize({ width: 1600, height: 1000 });

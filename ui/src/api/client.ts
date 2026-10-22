@@ -1,5 +1,6 @@
 import type {
   ActivityDay,
+  AlgorithmMode,
   SavedProfile,
   Liveness,
   LoginRequested,
@@ -56,6 +57,18 @@ export const api = {
     request<LoginRequested>("/api/dhan/helper/login", { method: "POST" }),
   requestCachedLogin: () =>
     request<LoginRequested>("/api/dhan/login/cached", { method: "POST" }),
+  setAlgorithmOn: (key: string, value: boolean) =>
+    request<{ applied: boolean }>(`/api/algorithms/${encodeURIComponent(key)}/on`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ value }),
+    }),
+  setAlgorithmMode: (key: string, mode: AlgorithmMode) =>
+    request<{ applied: boolean }>(`/api/algorithms/${encodeURIComponent(key)}/mode`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mode }),
+    }),
   setSwitch: (key: SwitchKey, value: boolean) =>
     request<{ applied: boolean; switch: SwitchView }>(`/api/control/${key}`, {
       method: "POST",

@@ -1,4 +1,5 @@
 import { ActivityLog } from "../panels/ActivityLog";
+import { Algorithms } from "../panels/Algorithms";
 import { ControlSwitches } from "../panels/ControlSwitches";
 import { FeedTelemetry } from "../panels/FeedTelemetry";
 import { LatencyUniverse } from "../panels/LatencyUniverse";
@@ -19,6 +20,7 @@ export function EngineMasterControl() {
       <LivePipeline />
       <FeedTelemetry />
       <LatencyUniverse />
+      <Algorithms />
       <Limits />
       <SpecialHolidays />
       <SpecialSessions />

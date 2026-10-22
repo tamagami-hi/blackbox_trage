@@ -1,3 +1,4 @@
+pub(crate) mod algorithm_views;
 pub(crate) mod algorithms;
 pub(crate) mod build;
 pub(crate) mod charges;
