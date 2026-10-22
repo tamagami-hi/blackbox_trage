@@ -60,6 +60,10 @@ pub(super) async fn cycle(
         .await;
         return Cycled::Parked;
     }
+    if !engine.any_algorithm_on() {
+        park_unused(engine).await;
+        return Cycled::Parked;
+    }
     publish_session(engine, &credentials, &channels).await;
 
     let as_of = match crate::market::ist_today() {
@@ -237,6 +241,24 @@ async fn park(engine: &EngineState, detail: String, seconds: i64) {
     tokio::select! {
         () = tokio::time::sleep(crate::market::clock::wait_of(seconds)) => {}
         () = changed => {}
+    }
+}
+
+pub(super) const UNUSED_DETAIL: &str = "no algorithm is on, so nothing runs but the login: no \
+     instrument download, no feed, no subscription. Switch one on from the Algorithms panel \
+     outside 08:45 to 15:45 IST on a trading day";
+
+async fn park_unused(engine: &EngineState) {
+    let mut authority = engine.authority();
+    authority.mark_unchanged();
+    println!("{UNUSED_DETAIL}");
+    engine.set_phase(Phase::FeedDisconnected, UNUSED_DETAIL);
+    engine.stage_hold(Stage::OptionSubscribe, UNUSED_DETAIL.to_owned());
+    engine.note(EventKind::Feed, UNUSED_DETAIL);
+    while !engine.any_algorithm_on() {
+        if authority.changed().await.is_err() {
+            return;
+        }
     }
 }
 

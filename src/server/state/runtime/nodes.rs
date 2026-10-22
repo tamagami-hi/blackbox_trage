@@ -1,6 +1,6 @@
 use super::super::{Snapshot, environment};
 use super::{Node, NodeState, NodeView, node};
-use crate::control::Switch;
+use crate::control::Algorithm;
 use crate::market::session::MarketState;
 use crate::storage::db::Health;
 
@@ -218,12 +218,13 @@ pub(super) fn broker(snapshot: &Snapshot) -> NodeView {
         );
     }
     let facts = vec![("orders today", snapshot.execution.orders_today.to_string())];
-    if snapshot.settings.value(Switch::LiveTrading) {
+    if snapshot.settings.live_for(Algorithm::BoxArbitrage) {
         return node(
             Node::Broker,
             "Dhan orders",
             NodeState::Active,
-            "live trading is on, so every new entry places real orders",
+            "Live Trading is on and box arbitrage's mode is live, so every new entry places real \
+             orders",
             facts,
         );
     }
@@ -231,7 +232,8 @@ pub(super) fn broker(snapshot: &Snapshot) -> NodeView {
         Node::Broker,
         "Dhan orders",
         NodeState::Ready,
-        "live trading is off: new entries trade on paper, and only a box opened live reaches Dhan",
+        "box arbitrage is on paper: new entries trade on paper, and only a box opened live reaches \
+         Dhan",
         facts,
     )
 }

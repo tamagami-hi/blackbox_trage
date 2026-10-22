@@ -1,4 +1,5 @@
 use super::{EdgeView, Node, Snapshot};
+use crate::control::Algorithm;
 
 fn working(snapshot: &Snapshot) -> bool {
     snapshot.watcher.configured && matches!(snapshot.watcher.run_state, "running" | "draining")
@@ -36,7 +37,7 @@ pub(super) fn edges(snapshot: &Snapshot) -> Vec<EdgeView> {
     let execution = &snapshot.execution;
     let running = working(snapshot);
     let live_boxes = execution.live.open > 0;
-    let live_orders = snapshot.settings.live_trading || live_boxes;
+    let live_orders = snapshot.settings.live_for(Algorithm::BoxArbitrage) || live_boxes;
     let updates_open = snapshot.feed.sockets.rows.iter().any(|socket| {
         socket.socket == crate::dhan::sockets::Socket::OrderUpdate.label()
             && socket.standing == "open"

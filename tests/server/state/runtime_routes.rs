@@ -78,5 +78,11 @@ fn the_paper_broker_lane_is_closed_and_live_opens_it() {
     assert!(!edge(&of(&snapshot, now), Node::Executioner, Node::Broker).enabled);
 
     snapshot.settings.live_trading = true;
+    assert!(
+        !edge(&of(&snapshot, now), Node::Executioner, Node::Broker).enabled,
+        "Live Trading alone opens no lane while box arbitrage's mode is paper"
+    );
+    snapshot.settings.algorithms.box_arbitrage.mode =
+        crate::box_arbitrage::execution::records::Mode::Live;
     assert!(edge(&of(&snapshot, now), Node::Executioner, Node::Broker).enabled);
 }

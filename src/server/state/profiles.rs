@@ -1,6 +1,6 @@
 use crate::control::profiles::Profile;
 use crate::control::revisions::{self, Profiles, Refused};
-use crate::control::{self, Settings, Switch, SwitchView};
+use crate::control::{self, Algorithm, Settings, Switch, SwitchView};
 
 use crate::market::clock;
 use crate::telegram::{Notice, Topic};
@@ -177,6 +177,10 @@ impl EngineState {
             .fact("kill switch", switched(settings.kill_switch))
             .fact("live trading", switched(settings.live_trading))
             .fact(
+                Algorithm::BoxArbitrage.label(),
+                super::algorithm_line(&settings, Algorithm::BoxArbitrage),
+            )
+            .fact(
                 "profile",
                 active.map_or_else(
                     || "none applied, so nothing is evaluated".to_owned(),
@@ -184,6 +188,16 @@ impl EngineState {
                 ),
             )
             .send();
+        for algorithm in control::ALGORITHMS {
+            self.note(
+                EventKind::Execution,
+                format!(
+                    "{} is {} at start-up",
+                    algorithm.label(),
+                    super::algorithm_line(&settings, algorithm)
+                ),
+            );
+        }
     }
 
     pub(crate) async fn settle_carried_run(&self) {
@@ -210,6 +224,12 @@ impl EngineState {
         self.control_signal.notify_one();
     }
 
+    #[cfg(test)]
+    pub(crate) fn algorithms_in_memory(&self, algorithms: control::algorithms::Algorithms) {
+        self.update(move |snapshot, _| snapshot.settings.algorithms = algorithms);
+        self.publish_authority();
+    }
+
     pub(super) async fn persist(
         &self,
         updated: Settings,
@@ -232,22 +252,41 @@ impl EngineState {
                      engine halts once nothing live is open",
                 )
                 .send();
-        } else if updated.live_trading && !previous.live_trading {
+        } else if let Some(algorithm) = control::ALGORITHMS
+            .into_iter()
+            .find(|algorithm| updated.live_for(*algorithm) && !previous.live_for(*algorithm))
+        {
             Notice::problem(
                 Topic::Control,
-                "LIVE TRADING ON: every new entry now places real orders with Dhan",
+                format!(
+                    "{} IS LIVE: its new entries now place real orders with Dhan",
+                    algorithm.label().to_uppercase()
+                ),
             )
             .next(
-                "turn it off to send new entries to paper; a box opened live is still worked \
-                 and closed on the broker",
+                "turn Live Trading off, or select paper on its card, to send new entries to \
+                 paper; a box opened live is still worked and closed on the broker",
             )
             .send();
-        } else if previous.live_trading && !updated.live_trading {
+        } else if let Some(algorithm) = control::ALGORITHMS
+            .into_iter()
+            .find(|algorithm| previous.live_for(*algorithm) && !updated.live_for(*algorithm))
+        {
             Notice::info(
                 Topic::Control,
-                "live trading off: new entries trade on paper from now",
+                format!(
+                    "{} is on paper: its new entries trade on paper from now",
+                    algorithm.label()
+                ),
             )
             .next("every box opened live is still worked and closed on Dhan")
+            .send();
+        } else if updated.live_trading && !previous.live_trading {
+            Notice::info(
+                Topic::Control,
+                "live trading on, but no algorithm's mode is live, so every entry stays on paper",
+            )
+            .next("select live on an algorithm's card to trade it live")
             .send();
         } else {
             Notice::info(Topic::Control, announcement.clone()).send();

@@ -1,3 +1,4 @@
+use super::algorithms::Algorithm;
 use super::switches::Settings;
 use crate::market::clock;
 use crate::market::session::{self, MarketState};
@@ -73,8 +74,14 @@ impl Authority {
     pub(crate) const DRAINING: &'static str =
         "the engine is draining, so an entry is refused while the open boxes are closed";
 
-    pub(crate) fn of(settings: &Settings, market: MarketState, unix_seconds: i64) -> Self {
-        let running = settings.engine_run
+    pub(crate) fn of(
+        settings: &Settings,
+        algorithm: Algorithm,
+        market: MarketState,
+        unix_seconds: i64,
+    ) -> Self {
+        let running = settings.algorithms.of(algorithm).on
+            && settings.engine_run
             && !settings.run_carried(clock::ist_day_number(unix_seconds))
             && market.is_tradeable()
             && !settings.kill_switch;
@@ -83,7 +90,7 @@ impl Authority {
             killed: settings.kill_switch,
             running,
             entries_open: running && entries_clock,
-            live_permitted: settings.live_trading,
+            live_permitted: settings.live_for(algorithm),
         }
     }
 

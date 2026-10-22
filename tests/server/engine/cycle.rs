@@ -73,3 +73,40 @@ async fn a_parked_engine_wakes_for_the_next_login_window_on_its_own() {
 
     assert!(parked.is_finished());
 }
+
+#[tokio::test(start_paused = true)]
+async fn with_no_algorithm_on_the_engine_waits_until_one_is_switched_on() {
+    use crate::control::algorithms::{AlgorithmSettings, Algorithms};
+    let engine = EngineState::new();
+    let off = Algorithms {
+        box_arbitrage: AlgorithmSettings {
+            on: false,
+            ..Algorithms::default().box_arbitrage
+        },
+    };
+    engine.algorithms_in_memory(off);
+    let parked = {
+        let engine = engine.clone();
+        tokio::spawn(async move { park_unused(&engine).await })
+    };
+    tokio::time::sleep(Duration::from_secs(86_400)).await;
+    assert!(
+        !parked.is_finished(),
+        "an engine with no algorithm on prepared a universe anyway"
+    );
+
+    engine.algorithms_in_memory(off);
+    tokio::time::sleep(Duration::from_millis(10)).await;
+    assert!(
+        !parked.is_finished(),
+        "a change that left every algorithm off woke the engine"
+    );
+    assert_eq!(engine.snapshot().detail, UNUSED_DETAIL);
+
+    engine.algorithms_in_memory(Algorithms::default());
+    tokio::time::sleep(Duration::from_millis(10)).await;
+    assert!(
+        parked.is_finished(),
+        "switching an algorithm on left the engine asleep"
+    );
+}

@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
+use super::algorithms::{Algorithm, Algorithms};
+
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Switch {
@@ -76,11 +78,12 @@ impl Switch {
                  otherwise reach the twenty-per-minute group ceiling."
             }
             Self::LiveTrading => {
-                "On, every new entry places real orders with Dhan; off, new entries trade on \
-                 paper. It can be switched either way at any time and it alone decides. Each box \
-                 stays on the venue it opened on: a live box is still closed on the broker after \
-                 the switch goes off, and a paper box never reaches Dhan after it goes on. It \
-                 starts off and turns on only by hand."
+                "The permit for live orders. While it is on, an algorithm whose own mode is live \
+                 on the Algorithms panel places real orders with Dhan; while it is off, every \
+                 algorithm trades on paper, whatever its mode. It can be switched either way at \
+                 any time. Each box stays on the venue it opened on: a live box is still closed \
+                 on the broker after the switch goes off, and a paper box never reaches Dhan \
+                 after it goes on. It starts off and turns on only by hand."
             }
             Self::Kill => {
                 "Halts the engine and releases the feed. With no live position open that is \
@@ -155,6 +158,8 @@ pub(crate) struct Settings {
     pub(crate) console_master: bool,
     #[serde(default)]
     pub(crate) deactivated: u8,
+    #[serde(default)]
+    pub(crate) algorithms: Algorithms,
 }
 
 const fn enabled() -> bool {
@@ -173,6 +178,7 @@ impl Default for Settings {
             engine_run_day: None,
             console_master: enabled(),
             deactivated: 0,
+            algorithms: Algorithms::default(),
         }
     }
 }
@@ -227,6 +233,10 @@ impl Settings {
         let mut updated = self;
         updated.console_master = master;
         updated
+    }
+
+    pub(crate) const fn live_for(&self, algorithm: Algorithm) -> bool {
+        self.live_trading && self.algorithms.of(algorithm).live_selected()
     }
 
     pub(crate) fn run_carried(&self, today: i64) -> bool {

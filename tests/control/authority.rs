@@ -1,4 +1,6 @@
 use super::*;
+use crate::box_arbitrage::execution::records::Mode;
+use crate::control::algorithms::Algorithm;
 use crate::control::switches::{Settings, Switch};
 use crate::market::session::MarketState;
 
@@ -7,13 +9,23 @@ fn authority_is_projected_from_the_settings_rather_than_stored_beside_them() {
     let mut settings = Settings::default();
     settings.set(Switch::EngineRun, false);
     assert_eq!(
-        Authority::of(&settings, MarketState::Open, midday()),
+        Authority::of(
+            &settings,
+            Algorithm::BoxArbitrage,
+            MarketState::Open,
+            midday()
+        ),
         Authority::default()
     );
 
     settings.set(Switch::EngineRun, true);
     assert_eq!(
-        Authority::of(&settings, MarketState::Open, midday()),
+        Authority::of(
+            &settings,
+            Algorithm::BoxArbitrage,
+            MarketState::Open,
+            midday()
+        ),
         Authority {
             killed: false,
             running: true,
@@ -24,8 +36,14 @@ fn authority_is_projected_from_the_settings_rather_than_stored_beside_them() {
 
     settings.set(Switch::Kill, true);
     settings.set(Switch::LiveTrading, true);
+    settings.algorithms.box_arbitrage.mode = Mode::Live;
     assert_eq!(
-        Authority::of(&settings, MarketState::Open, midday()),
+        Authority::of(
+            &settings,
+            Algorithm::BoxArbitrage,
+            MarketState::Open,
+            midday()
+        ),
         Authority {
             killed: true,
             running: false,
@@ -39,7 +57,12 @@ fn authority_is_projected_from_the_settings_rather_than_stored_beside_them() {
     settings.set(Switch::TelegramUpdates, true);
     settings.set(Switch::BrokerAutomatedLogin, true);
     assert_eq!(
-        Authority::of(&settings, MarketState::Open, midday()),
+        Authority::of(
+            &settings,
+            Algorithm::BoxArbitrage,
+            MarketState::Open,
+            midday()
+        ),
         Authority {
             killed: false,
             running: true,
@@ -79,7 +102,12 @@ fn authority(engine_run: bool, killed: bool, second_of_day: i64) -> Authority {
     } else {
         MarketState::PostClose
     };
-    Authority::of(&settings, market, at_ist(second_of_day))
+    Authority::of(
+        &settings,
+        Algorithm::BoxArbitrage,
+        market,
+        at_ist(second_of_day),
+    )
 }
 
 #[test]
@@ -168,12 +196,26 @@ fn a_run_carried_from_an_earlier_session_does_not_project_as_running() {
     let today = crate::market::clock::ist_day_number(midday());
     let carried = Settings::default().switched(Switch::EngineRun, true, today - 1);
     assert!(
-        !Authority::of(&carried, MarketState::Open, midday()).running,
+        !Authority::of(
+            &carried,
+            Algorithm::BoxArbitrage,
+            MarketState::Open,
+            midday()
+        )
+        .running,
         "an engine switched on yesterday and never stopped must not trade today"
     );
 
     let current = Settings::default().switched(Switch::EngineRun, true, today);
-    assert!(Authority::of(&current, MarketState::Open, midday()).running);
+    assert!(
+        Authority::of(
+            &current,
+            Algorithm::BoxArbitrage,
+            MarketState::Open,
+            midday()
+        )
+        .running
+    );
 }
 
 #[test]
@@ -183,7 +225,7 @@ fn without_auto_start_the_clock_closes_no_entries_before_the_market_does() {
     settings.set(Switch::EngineAutoStart, false);
     let late = at_ist(15 * 3600 + 25 * 60);
 
-    let manual = Authority::of(&settings, MarketState::Open, late);
+    let manual = Authority::of(&settings, Algorithm::BoxArbitrage, MarketState::Open, late);
     assert!(
         manual.entries_open,
         "15:20 belongs to auto start; with it off only the operator or the close stops entries"
@@ -192,12 +234,17 @@ fn without_auto_start_the_clock_closes_no_entries_before_the_market_does() {
 
     settings.set(Switch::EngineAutoStart, true);
     assert!(
-        !Authority::of(&settings, MarketState::Open, late).entries_open,
+        !Authority::of(&settings, Algorithm::BoxArbitrage, MarketState::Open, late).entries_open,
         "with auto start on, entries still close at 15:20"
     );
 
     settings.set(Switch::EngineAutoStart, false);
-    let closed = Authority::of(&settings, MarketState::PostClose, at_ist(16 * 3600));
+    let closed = Authority::of(
+        &settings,
+        Algorithm::BoxArbitrage,
+        MarketState::PostClose,
+        at_ist(16 * 3600),
+    );
     assert!(
         !closed.running,
         "the switch stays on after the close, but nothing trades with no market"

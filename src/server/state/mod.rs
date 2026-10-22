@@ -35,7 +35,7 @@ use tokio::sync::{Notify, watch};
 
 use crate::box_arbitrage::execution::line::{CommandLine, UpdateLine};
 use crate::control::revisions::{self};
-use crate::control::{self, Authority, Environment, Switch};
+use crate::control::{self, ALGORITHMS, Algorithm, Authority, Environment, Switch};
 use crate::market::calendar::Holidays;
 use crate::market::session::{self, MarketState};
 use crate::market::{calendar, clock};
@@ -79,6 +79,19 @@ pub(crate) struct EngineState {
     margin_table: Arc<watch::Sender<Arc<crate::box_arbitrage::margin::table::MarginTable>>>,
     socket_clock: tokio::time::Instant,
     spots: crate::market_data::spots::SpotDesk,
+}
+
+pub(crate) fn algorithm_line(settings: &control::Settings, algorithm: Algorithm) -> String {
+    let chosen = settings.algorithms.of(algorithm);
+    if !chosen.on {
+        return "off".to_owned();
+    }
+    let trades = if settings.live_for(algorithm) {
+        "live"
+    } else {
+        "paper"
+    };
+    format!("on, mode {}, trading {trades}", chosen.mode.label())
 }
 
 pub(crate) fn now_millis() -> i64 {
@@ -126,7 +139,19 @@ impl EngineState {
         initial.calendar = market_calendar::CalendarView::of(&special, file_holidays.len());
         initial.settings = settings;
         let (sender, _) = watch::channel(initial);
-        let (authority, _) = watch::channel(Authority::of(&settings, market, clock::now_seconds()));
+        for algorithm in ALGORITHMS {
+            println!(
+                "{} is {} from the last run.",
+                algorithm.label(),
+                algorithm_line(&settings, algorithm)
+            );
+        }
+        let (authority, _) = watch::channel(Authority::of(
+            &settings,
+            Algorithm::BoxArbitrage,
+            market,
+            clock::now_seconds(),
+        ));
         Self {
             sender: Arc::new(sender),
             authority: Arc::new(authority),
@@ -190,9 +215,14 @@ impl EngineState {
         let settings = self.sender.borrow().settings;
         self.authority.send_replace(Authority::of(
             &settings,
+            Algorithm::BoxArbitrage,
             self.market_state(),
             clock::now_seconds(),
         ));
+    }
+
+    pub(crate) fn any_algorithm_on(&self) -> bool {
+        self.sender.borrow().settings.algorithms.any_on()
     }
 
     pub(crate) fn market_state(&self) -> MarketState {

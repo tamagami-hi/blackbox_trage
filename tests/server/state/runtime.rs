@@ -50,6 +50,13 @@ fn the_broker_node_follows_the_live_switch_and_paper_draws_no_order_counter() {
     snapshot.settings.live_trading = true;
     assert_eq!(
         state_of(&of(&snapshot, now), Node::Broker),
+        NodeState::Ready,
+        "Live Trading is the permit; box arbitrage's own mode is still paper"
+    );
+    snapshot.settings.algorithms.box_arbitrage.mode =
+        crate::box_arbitrage::execution::records::Mode::Live;
+    assert_eq!(
+        state_of(&of(&snapshot, now), Node::Broker),
         NodeState::Active
     );
 }
