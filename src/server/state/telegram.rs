@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::control::{ORDER, Switch};
+use crate::control::{Algorithm, ORDER, Switch};
 use crate::telegram::{Notice, Topic};
 
 use super::{EngineState, now_millis};
@@ -84,6 +84,10 @@ impl EngineState {
         Notice::info(Topic::Engine, "status")
             .fact("engine run", switched(settings.engine_run))
             .fact("live trading", switched(settings.live_trading))
+            .fact(
+                Algorithm::BoxArbitrage.label(),
+                super::algorithm_line(&settings, Algorithm::BoxArbitrage),
+            )
             .fact("kill switch", switched(settings.kill_switch))
             .fact("auto start", switched(settings.engine_auto_start))
             .fact(

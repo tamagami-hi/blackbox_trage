@@ -78,3 +78,26 @@ fn a_mode_change_touches_no_other_setting() {
     );
     assert_eq!(after.algorithms.box_arbitrage.mode, Mode::Live);
 }
+
+#[test]
+fn every_report_of_an_algorithm_says_whether_it_trades_live() {
+    let line = |on, mode, live_trading| {
+        let mut settings = Settings {
+            live_trading,
+            ..Settings::default()
+        };
+        settings.algorithms.box_arbitrage = AlgorithmSettings { on, mode };
+        crate::server::state::algorithm_line(&settings, Algorithm::BoxArbitrage)
+    };
+    assert_eq!(line(false, Mode::Paper, true), "off");
+    assert_eq!(
+        line(true, Mode::Paper, true),
+        "on, mode paper, trading paper"
+    );
+    assert_eq!(
+        line(true, Mode::Live, false),
+        "on, mode live, trading paper",
+        "a live choice without the permit must not read as live"
+    );
+    assert_eq!(line(true, Mode::Live, true), "on, mode live, trading live");
+}
