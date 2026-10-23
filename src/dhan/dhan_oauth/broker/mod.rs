@@ -1,0 +1,183 @@
+mod config;
+pub(crate) mod engine;
+mod fetch;
+mod reply;
+
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+
+use anyhow::{Result, bail};
+use tokio::time::Instant;
+
+pub(crate) use config::{AuthMode, Seeded, Service};
+use reply::Reply;
+
+use super::session;
+use super::types::{Account, DhanCredentials, DhanSession};
+use crate::market::clock;
+
+pub(crate) const CACHE_MARKER: &str = "broker_login";
+pub(crate) const REFRESH_MARGIN_SECONDS: i64 = 300;
+const NO_TOKEN_PATIENCE: Duration = Duration::from_secs(30 * 60);
+const SHORTEST_PATIENCE: Duration = Duration::from_secs(60);
+const CODE_USED_RETRIES: u32 = 3;
+
+static STOPPED: Mutex<Option<String>> = Mutex::new(None);
+
+pub(crate) fn cache_path() -> PathBuf {
+    crate::config::data_path("data/sessions/broker_dhan.json")
+}
+
+pub(crate) fn stopped() -> Option<String> {
+    STOPPED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
+pub(crate) fn clear_stop() {
+    *STOPPED.lock().unwrap_or_else(PoisonError::into_inner) = None;
+}
+
+fn stop(detail: &str) {
+    *STOPPED.lock().unwrap_or_else(PoisonError::into_inner) = Some(detail.to_owned());
+}
+
+pub(crate) fn usable(session: &DhanSession, now: i64) -> bool {
+    session.expires_at - now > REFRESH_MARGIN_SECONDS
+}
+
+pub(crate) fn load(path: &Path, client_id: &str, now: i64) -> Option<DhanSession> {
+    session::load_matching(path, client_id, CACHE_MARKER, now)
+        .ok()
+        .flatten()
+        .filter(|session| usable(session, now))
+}
+
+pub(crate) async fn cached() -> Option<(DhanCredentials, i64, i64)> {
+    let client_id = Seeded::of(Account::Trading).ok()?.client_id;
+    let now = clock::now_seconds();
+    let path = cache_path();
+    let session = tokio::task::spawn_blocking(move || load(&path, &client_id, now))
+        .await
+        .ok()??;
+    let (obtained_at, expires_at) = (session.obtained_at, session.expires_at);
+    Some((session.into(), obtained_at, expires_at))
+}
+
+pub(crate) struct Fetcher<'held> {
+    pub(crate) client: reqwest::Client,
+    pub(crate) service: &'held Service,
+    pub(crate) account: &'held Seeded,
+    pub(crate) store: PathBuf,
+    pub(crate) patience: Duration,
+}
+
+pub(crate) fn patience_at(unix_seconds: i64) -> Duration {
+    let until_download = crate::market::session::seconds_until_universe_phase(unix_seconds);
+    if until_download > 0 {
+        Duration::from_secs(until_download.unsigned_abs())
+            .clamp(SHORTEST_PATIENCE, NO_TOKEN_PATIENCE)
+    } else {
+        NO_TOKEN_PATIENCE
+    }
+}
+
+impl Fetcher<'_> {
+    pub(crate) async fn fetch(
+        &self,
+        report: &(dyn Fn(String) + Sync),
+        killed: &(dyn Fn() -> bool + Sync),
+    ) -> Result<DhanSession> {
+        if let Some(reason) = stopped() {
+            bail!(
+                "{reason}; the token fetch stays stopped until a login is requested from the console"
+            );
+        }
+        let began = Instant::now();
+        let mut used = 0u32;
+        loop {
+            if killed() {
+                bail!("{}", super::KILLED_NO_LOGIN);
+            }
+            let reply = fetch::fetch_once(
+                &self.client,
+                self.service,
+                self.account,
+                clock::now_seconds(),
+            )
+            .await;
+            let wait = match reply {
+                Reply::Token(fetched) => {
+                    let session = DhanSession {
+                        client_id: fetched.client_id,
+                        api_key: CACHE_MARKER.to_owned(),
+                        access_token: fetched.access_token,
+                        expires_at: fetched.expires_at,
+                        obtained_at: fetched.obtained_at,
+                    };
+                    session::store(self.store.clone(), &session).await?;
+                    return Ok(session);
+                }
+                Reply::Stop(detail) => {
+                    stop(&detail);
+                    bail!("{detail}");
+                }
+                Reply::Unavailable(detail) => bail!("{detail}"),
+                Reply::CodeUsed(wait) => {
+                    used += 1;
+                    if used > CODE_USED_RETRIES {
+                        bail!(
+                            "the broker login service refused {used} codes in a row as already used"
+                        );
+                    }
+                    wait
+                }
+                Reply::NoTokenYet(wait) => {
+                    report(format!(
+                        "the broker login service has no token for today yet; asking again in {}",
+                        clock::describe(wait.as_secs() as i64)
+                    ));
+                    wait
+                }
+                Reply::Throttled(wait, why) => {
+                    report(format!(
+                        "the broker login service answered {why}; asking again in {}",
+                        clock::describe(wait.as_secs() as i64)
+                    ));
+                    wait
+                }
+            };
+            if began.elapsed() + wait > self.patience {
+                bail!(
+                    "no token from the broker login service after {}: its morning login has not \
+                     run or failed, so the instrument download and every universe wait for it",
+                    clock::describe(self.patience.as_secs() as i64)
+                );
+            }
+            tokio::time::sleep(wait).await;
+        }
+    }
+}
+
+pub(crate) async fn fetch(
+    report: &(dyn Fn(String) + Sync),
+    killed: &(dyn Fn() -> bool + Sync),
+) -> Result<DhanSession> {
+    let service = Service::from_env()?;
+    let account = Seeded::of(Account::Trading)?;
+    Fetcher {
+        client: fetch::client(true)?,
+        service: &service,
+        account: &account,
+        store: cache_path(),
+        patience: patience_at(clock::now_seconds()),
+    }
+    .fetch(report, killed)
+    .await
+}
+
+#[cfg(test)]
+#[path = "../../../../tests/dhan/dhan_oauth/broker/mod.rs"]
+mod tests;

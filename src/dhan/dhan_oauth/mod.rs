@@ -1,3 +1,4 @@
+pub(crate) mod broker;
 mod browser;
 pub(crate) mod callback;
 pub(crate) mod helper;
@@ -40,6 +41,9 @@ static CACHED_ANNOUNCED: AtomicI64 = AtomicI64::new(i64::MIN);
 static ATTEMPT_ANNOUNCED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 async fn saved_credentials() -> Option<(DhanCredentials, i64, i64)> {
+    if broker::AuthMode::current().is_ok_and(broker::AuthMode::is_broker) {
+        return broker::cached().await;
+    }
     let config = Config::from_env().ok()?;
     let now = time::OffsetDateTime::now_utc().unix_timestamp();
     let path = session::path();
@@ -63,6 +67,12 @@ pub(crate) async fn get_credentials(
     forced: Option<LoginDrive>,
     pacer: &Pacer,
 ) -> Result<DhanCredentials> {
+    let mode = broker::AuthMode::current().inspect_err(|error| {
+        engine.stage_failed(Stage::Authenticate, format!("{error:#}"));
+    })?;
+    if mode.is_broker() {
+        return broker::engine::credentials(engine, forced).await;
+    }
     let held = saved_credentials().await;
     let now = clock::now_seconds();
     engine.login_cached(

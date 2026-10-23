@@ -31,7 +31,8 @@ static REFUSED: AtomicBool = AtomicBool::new(false);
 static REFUSAL: tokio::sync::Notify = tokio::sync::Notify::const_new();
 
 pub(crate) fn configured() -> bool {
-    Config::of(Account::Helper).is_ok()
+    !super::broker::AuthMode::current().is_ok_and(super::broker::AuthMode::is_broker)
+        && Config::of(Account::Helper).is_ok()
 }
 
 pub(crate) fn credentials() -> Option<DhanCredentials> {
@@ -239,6 +240,15 @@ async fn in_window(engine: &EngineState, pacer: &Pacer, attempts: &mut u32) -> W
 }
 
 pub(crate) async fn run(engine: EngineState, pacer: Pacer) {
+    if super::broker::AuthMode::current().is_ok_and(super::broker::AuthMode::is_broker) {
+        engine.helper_changed(HelperView {
+            detail: "not used: DHAN_AUTH_MODE=broker_login runs on the trading account alone, \
+                     which carries every call"
+                .to_owned(),
+            ..HelperView::default()
+        });
+        return;
+    }
     if !configured() {
         engine.helper_changed(HelperView {
             detail: format!(

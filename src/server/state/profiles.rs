@@ -177,6 +177,12 @@ impl EngineState {
             .fact("kill switch", switched(settings.kill_switch))
             .fact("live trading", switched(settings.live_trading))
             .fact(
+                "dhan token",
+                crate::dhan::dhan_oauth::broker::AuthMode::describe(
+                    crate::dhan::dhan_oauth::broker::AuthMode::current(),
+                ),
+            )
+            .fact(
                 Algorithm::BoxArbitrage.label(),
                 super::algorithm_line(&settings, Algorithm::BoxArbitrage),
             )

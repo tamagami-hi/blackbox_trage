@@ -120,6 +120,12 @@ impl EngineState {
         if settings.kill_switch {
             println!("Kill switch is ENGAGED from the last run; the engine will not cycle.");
         }
+        println!(
+            "Dhan token: {}.",
+            crate::dhan::dhan_oauth::broker::AuthMode::describe(
+                crate::dhan::dhan_oauth::broker::AuthMode::current()
+            )
+        );
         let market = session::state_at(clock::now_seconds(), &holidays);
         let carried = settings.run_carried(clock::ist_day_number(clock::now_seconds()));
         println!(

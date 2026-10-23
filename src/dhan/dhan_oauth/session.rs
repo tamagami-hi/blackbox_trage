@@ -57,6 +57,15 @@ fn write_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 
 pub(super) fn load(path: &Path, config: &Config, now: i64) -> Result<Option<DhanSession>> {
+    load_matching(path, &config.client_id, &config.api_key, now)
+}
+
+pub(super) fn load_matching(
+    path: &Path,
+    client_id: &str,
+    api_key: &str,
+    now: i64,
+) -> Result<Option<DhanSession>> {
     reject_symlinks(path)?;
     let file = match fs::File::open(path) {
         Ok(file) => file,
@@ -73,8 +82,8 @@ pub(super) fn load(path: &Path, config: &Config, now: i64) -> Result<Option<Dhan
     let session: DhanSession = serde_json::from_slice(&bytes)
         .map_err(|_| anyhow::anyhow!("Invalid OAuth session; run cargo run -- --dhan-login"))?;
     let is_valid = is_valid_token(&session.access_token)
-        && session.client_id == config.client_id
-        && session.api_key == config.api_key
+        && session.client_id == client_id
+        && session.api_key == api_key
         && session.expires_at > now.saturating_add(EXPIRY_MARGIN_SECONDS);
     Ok(is_valid.then_some(session))
 }

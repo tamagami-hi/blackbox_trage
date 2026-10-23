@@ -236,6 +236,10 @@ pub(crate) fn seconds_until_login_open(unix_seconds: i64) -> i64 {
     }
 }
 
+pub(crate) fn seconds_until_login_window_closes(unix_seconds: i64) -> i64 {
+    seconds_until_today(unix_seconds, LOGIN_CLOSES_AT)
+}
+
 pub(crate) fn seconds_left_in_login_window(unix_seconds: i64) -> i64 {
     if login_window_open(unix_seconds) {
         LOGIN_CLOSES_AT - clock::second_of_ist_day(unix_seconds)
