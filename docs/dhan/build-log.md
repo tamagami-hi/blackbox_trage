@@ -25,3 +25,27 @@ logins should be governed by the kill switch."
   late fill is never inferred away. Say so if it should close once the book is flat.
 - **Corrected:** the console and the 409 text said to use the kill switch before a login over a
   live session; it is now Live Trading off.
+
+## D2. The token from the broker login service (AUTH-2), 2026-10-23
+
+**The operator:** the login now runs in a separate service (`env_home`), with a hand-over for how
+an engine fetches its token; "here for this repo i am going to be using only one account"; "the
+login token fetching should happen everyday after 8:30-45 and then the instrument download and per
+algo based instrument universe build is going to take place". The state before is kept on the
+branch `algoengine-standalone` at `dbc3fec`. The hand-over itself is private (it names the service's
+host) and is excluded from git locally.
+
+- **Built** (`cddf211`): `dhan/dhan_oauth/broker/`: `config.rs` (the mode, the service, the
+  account's seed, each validated; a bad seed is reported without any of it), `reply.rs` (every row
+  of the hand-over's reply table, pure), `fetch.rs` (the one request), `mod.rs` (the cache and the
+  fetch policy, with the stop latch), `engine.rs` (the day's plan and the console's stages).
+  `get_credentials` branches to it first; `cached_credentials` reads its cache, so every REST call
+  uses the fetched token; the helper reads as unused. `session::load_matching` lets both caches
+  share one loader.
+- **Verified:** 1,327 Rust tests (22 new, the HTTP ones against a local fake service), console
+  291, e2e 36/36, sidecar 6, clippy clean. Eleven guards failed with their fix undone: the latch,
+  redirects followed, another client's token, the size cap, a 401 retried, yesterday's token
+  reused, no 08:30 wait, any host, kill ignored, a flat patience, the `+05:30` offset dropped.
+- **Not run:** a real fetch against the service (the operator's check is in the hand-over's §9),
+  and a weekend morning (row 123).
+- **Open:** row 124 (a refetch on Dhan's 401).

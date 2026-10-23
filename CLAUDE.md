@@ -65,7 +65,7 @@ add the row for the task:
 | live telemetry, marks, the manual exit | `docs/algos/box_arbitrage/completed/telemetry/`; history §6s |
 | switches, run state, the day's close, the charge check | plan §12a, §12d; history §5d, §6e; `docs/algos/box_arbitrage/completed/execution/session-close-and-charges-reconciliation-plan.md`; handoff §6au, §6aw |
 | Telegram | `docs/completed/telegram/`; history §6k |
-| login, sessions, the sidecar | `docs/dhan/authentication.md`; history §6l, §6m |
+| login, sessions, the sidecar, the broker login service | `docs/dhan/authentication.md` (its AUTH-2 section for `DHAN_AUTH_MODE=broker_login`); `docs/dhan/build-log.md` D2; `src/dhan/dhan_oauth/broker/`; history §6l, §6m |
 | runtimes and threads | `docs/algos/box_arbitrage/completed/depth/twenty-level-depth-and-core-split-plan.md` §6; history §6ac |
 | the servers and releases | `docs/manual/containers-and-deployment.md`, `release_manager/README.md` (an agent never deploys) |
 | where code and tests live | `docs/manual/layout-and-tests.md`, `tests/README.md`; history §6o |
@@ -136,6 +136,14 @@ add the row for the task:
   until live is selected on its card.** The on switch is locked 08:45 to 15:45 IST on a trading day
   and refused while a box is held; with no algorithm on, the cycle logs in and parks. Telegram's
   `/live` arms the permit only (row 122, open).
+- **Built on 2026-10-23, not deployed (`docs/dhan/build-log.md` D2, AUTH-2):** **the token can come
+  from the operator's broker login service** (`DHAN_AUTH_MODE=broker_login`): one account, fetched
+  every day from 08:30 IST ahead of the 08:45 instrument download, cached in
+  `data/sessions/broker_dhan.json`; a 401 or a Cloudflare refusal stops the fetch until a console
+  login. Empty or `oauth` keeps the engine's own login, the rollback. **The engine before this, with
+  only its own login, is the branch `algoengine-standalone` (`dbc3fec`).** The hand-over
+  `docs/plans/engine-token-fetch.md` is private and excluded from git locally: never commit it.
+  Open: rows 123 and 124.
 - **Roles:** the operator and the planning agent write the context; a build agent builds from
   it; both review each build before the next step. The planning agent writes no code (SAF-7).
 - **Built and in force** (decisions.md has each with its commit):

@@ -57,6 +57,39 @@ console used to say the reverse). Every Dhan REST call is gated the same way by 
 (PACE-4): with a live box open only orders and critical quotes pass, and with nothing live nothing
 does; lifting the switch resumes everything that waited.
 
+## Tokens from the broker login service (AUTH-2)
+
+Since `cddf211` (2026-10-23) the engine can stop logging in to Dhan itself. With
+`DHAN_AUTH_MODE=broker_login` it fetches the trading account's access token from the operator's
+broker login service, which logs every account in each morning. Empty or `oauth` keeps everything in
+this document above and below unchanged; that is the rollback, by editing `.env`. The branch
+`algoengine-standalone` keeps the engine as it was before, with only its own login.
+
+- **What it sends:** `POST <BROKER_LOGIN_URL>/api/v1/token` with the two Cloudflare Access headers
+  (`BROKER_LOGIN_CF_CLIENT_ID`, `BROKER_LOGIN_CF_CLIENT_SECRET`, this engine's service token) and
+  the body `{"client_id": DHAN_CLIENT_ID, "totp": <six digits>}`. The code comes from
+  `DHAN_TOKEN_API_SEED` (RFC 6238, SHA-1, 30 s), which is **not** `DHAN_TOTP_SECRET`; the seed itself
+  never leaves the engine. No redirect is followed, the timeout is 20 s, the reply is capped at
+  64 KiB, and the user-agent is `blackbox-trage/<version>`. The URL must be `https://` and a host
+  under `.beonedge.in` with nothing after it. The host is private: it lives in `.env` only.
+- **When:** every day, from 08:30 IST (the service's logins are done by then), ahead of the 08:45
+  instrument download and the universes. A token minted that day is reused all day; one from an
+  earlier day never is. It is cached, mode 600, in `data/sessions/broker_dhan.json` (the OAuth
+  session's file is left alone) and fetched again when under five minutes remain.
+- **Replies:** a used code waits for the next 30 s step (three times at most). No token yet, locked
+  or rate-limited wait as `Retry-After` says, until 08:45 in the morning or 30 minutes later in the
+  day; then the console and Telegram report a login failure and the engine's backoff keeps asking.
+  **A 401, a Cloudflare 403 or redirect, `not_configured`, a malformed request or a token for
+  another client stop the fetch and keep it stopped**, so it can never loop and lock the account
+  out; a login requested from the console clears the stop and fetches at once.
+- **The console:** auto login reads "not used", authenticate reads where the token came from, and
+  every login button fetches now ("Use cached session" uses the cached token only). The start-up
+  line and notice name the mode.
+- **One account:** in this mode the helper is not used, and the trading account carries every call.
+- **Kill (AUTH-1):** nothing is fetched while the kill switch is engaged.
+- **Not built:** a refetch when Dhan answers 401 for a fetched token (row 124); a login from the
+  console does it by hand.
+
 ## The helper account
 
 A second Dhan account, set by the `HELPER_DHAN_*` variables (the same six names with the prefix),

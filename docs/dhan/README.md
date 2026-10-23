@@ -24,10 +24,10 @@ with the map of every group's file, are in [plans/decisions.md](../plans/decisio
 
 | document | what it covers |
 | --- | --- |
-| [decisions.md](decisions.md) | The library's decisions in force: 23 rows (§2, §4, §10, §11, §12) moved from the engine's file on 2026-10-08, and PACE-4 and AUTH-1. |
-| [questions.md](questions.md) | Its open questions: what only a live session or the operator can settle about Dhan (rows 22, 32, 34, 57, 58, 66, 102). |
+| [decisions.md](decisions.md) | The library's decisions in force: 23 rows (§2, §4, §10, §11, §12) moved from the engine's file on 2026-10-08, and PACE-4, AUTH-1 and AUTH-2. |
+| [questions.md](questions.md) | Its open questions: what only a live session or the operator can settle about Dhan (rows 22, 32, 34, 57, 58, 66, 102, 123, 124). |
 | [build-log.md](build-log.md) | What was built in the library from 2026-10-08. |
-| [authentication.md](authentication.md) | Dhan's OAuth consent flow, the unattended login window, sessions, TOTP and the Playwright sidecar. Moved from `docs/manual/` on 2026-10-05. |
+| [authentication.md](authentication.md) | Dhan's OAuth consent flow, the unattended login window, sessions, TOTP and the Playwright sidecar; and since 2026-10-23 the token fetched from the broker login service instead (AUTH-2, `DHAN_AUTH_MODE=broker_login`). Moved from `docs/manual/` on 2026-10-05. |
 | [reference/dhan-order-execution-api.md](reference/dhan-order-execution-api.md) | What Dhan's order API allows, read 2026-09-22: order types, validity, the order-update socket, postbacks. |
 | [reference/websocket-market-data-and-option-state.md](reference/websocket-market-data-and-option-state.md) | Dhan's market-data websocket and how option state is held, 2026-09-21. |
 | [reference/option-chain-api.md](reference/option-chain-api.md) | Dhan's Option Chain API, read 2026-10-05: IV, greeks, OI and top of book per strike, one unique request every 3 s. For IV blast. |
