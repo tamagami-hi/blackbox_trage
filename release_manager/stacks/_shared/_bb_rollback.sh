@@ -5,9 +5,9 @@
 # Runs ON THE VPS. Restores a previously archived release: its images and the
 # compose file that started them, as a matched pair.
 #
-# The data volume is never touched. It holds the Dhan session token and the
-# dated instrument masters, both of which any version reads, and discarding them
-# would force a fresh browser login on a headless box.
+# The data volume is never touched. It holds the cached Dhan token and the
+# dated instrument masters, and discarding them would only force a fresh token
+# fetch and instrument download.
 # ─────────────────────────────────────────────────────────────────────────────
 
 bb_rollback_main() {

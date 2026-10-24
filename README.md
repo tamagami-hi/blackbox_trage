@@ -166,7 +166,6 @@ Run the whole sweep at every boundary:
 cargo fmt --check
 cargo test --offline
 cargo clippy --all-targets --offline -- -D warnings
-node --test tests/sidecar/*.test.mjs
 (cd ui && npm run typecheck && npm test && npm run build)
 cargo build && (cd ui && npm run e2e)   # console end to end, in a temporary home
 ```
