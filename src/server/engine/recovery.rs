@@ -6,8 +6,8 @@ pub(crate) const MARKET_HOURS_WAIT: Duration = Duration::from_secs(5);
 pub(crate) const RETRY_STEPS_EVIDENCE: &str = "feed-retry-1s-2s-then-5s-build-choice-feed-14";
 pub(crate) const SETTLED_MILLIS: i64 = 5_000;
 pub(crate) const SETTLED_EVIDENCE: &str = "feed-settled-after-5s-build-choice-feed-14";
-pub(crate) const LOGIN_LOOP_MILLIS: i64 = 120_000;
-pub(crate) const LOGIN_LOOP_EVIDENCE: &str = "one-relogin-per-2min-build-choice-totp-lockout";
+pub(crate) const REFETCH_LOOP_MILLIS: i64 = 120_000;
+pub(crate) const REFETCH_LOOP_EVIDENCE: &str = "one-refetch-per-2min-build-choice";
 
 pub(crate) const INTERNAL_SERVER_ERROR: i16 = 800;
 pub(crate) const TOO_MANY_CONNECTIONS: i16 = 805;
@@ -63,7 +63,7 @@ impl Ended {
 pub(crate) enum Cycled {
     Feed(Ended),
     Parked,
-    LoginFailed(String),
+    TokenFailed(String),
     UniverseFailed(String),
 }
 
@@ -71,7 +71,7 @@ pub(crate) enum Cycled {
 pub(crate) struct Standing {
     pub(crate) failed_attempts: u32,
     pub(crate) market_open: bool,
-    pub(crate) forced_login_ms_ago: Option<i64>,
+    pub(crate) forced_fetch_ms_ago: Option<i64>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -79,7 +79,7 @@ pub(crate) enum Recovery {
     AtOnce,
     After(Duration),
     Backoff,
-    FreshLogin,
+    FreshToken,
     StopAndAlert(String),
 }
 
@@ -107,11 +107,11 @@ fn stopped_by(code: i16) -> String {
 
 fn stopped_looping(code: i16) -> String {
     format!(
-        "Dhan closed the feed with code {code} again within {}s of a fresh login \
-         ({LOGIN_LOOP_EVIDENCE}), so the token is not what is wrong. Logging in again would repeat \
-         the TOTP, which has locked this account out before, and Dhan warns that further requests \
-         may result in the user being blocked",
-        LOGIN_LOOP_MILLIS / 1_000
+        "Dhan closed the feed with code {code} again within {}s of a freshly fetched token \
+         ({REFETCH_LOOP_EVIDENCE}), so the token is not what is wrong. Fetching again would only \
+         repeat the refusal, and Dhan warns that further requests may result in the user being \
+         blocked",
+        REFETCH_LOOP_MILLIS / 1_000
     )
 }
 
@@ -126,7 +126,7 @@ fn after_a_failed_attempt(standing: &Standing) -> Recovery {
 pub(crate) fn recovery_of(cycled: &Cycled, standing: &Standing) -> Recovery {
     match cycled {
         Cycled::Parked | Cycled::Feed(Ended::WindowClosed) => Recovery::Backoff,
-        Cycled::LoginFailed(_) | Cycled::UniverseFailed(_) => Recovery::Backoff,
+        Cycled::TokenFailed(_) | Cycled::UniverseFailed(_) => Recovery::Backoff,
         Cycled::Feed(Ended::Closed { settled, .. } | Ended::Lost { settled, .. }) => {
             if *settled {
                 Recovery::AtOnce
@@ -138,12 +138,12 @@ pub(crate) fn recovery_of(cycled: &Cycled, standing: &Standing) -> Recovery {
         Cycled::Feed(Ended::Disconnected { code, .. }) => match *code {
             ACCESS_TOKEN_EXPIRED | ACCESS_TOKEN_INVALID => {
                 if standing
-                    .forced_login_ms_ago
-                    .is_some_and(|ago| ago <= LOGIN_LOOP_MILLIS)
+                    .forced_fetch_ms_ago
+                    .is_some_and(|ago| ago <= REFETCH_LOOP_MILLIS)
                 {
                     Recovery::StopAndAlert(stopped_looping(*code))
                 } else {
-                    Recovery::FreshLogin
+                    Recovery::FreshToken
                 }
             }
             DATA_APIS_NOT_SUBSCRIBED | AUTHENTICATION_FAILED | CLIENT_ID_INVALID => {

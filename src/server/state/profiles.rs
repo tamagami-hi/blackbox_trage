@@ -176,12 +176,7 @@ impl EngineState {
             .fact("auto start", switched(settings.engine_auto_start))
             .fact("kill switch", switched(settings.kill_switch))
             .fact("live trading", switched(settings.live_trading))
-            .fact(
-                "dhan token",
-                crate::dhan::dhan_oauth::broker::AuthMode::describe(
-                    crate::dhan::dhan_oauth::broker::AuthMode::current(),
-                ),
-            )
+            .fact("dhan token", "fetched from the broker login service")
             .fact(
                 Algorithm::BoxArbitrage.label(),
                 super::algorithm_line(&settings, Algorithm::BoxArbitrage),
@@ -300,7 +295,7 @@ impl EngineState {
 
         self.update(move |snapshot, now| {
             snapshot.settings = updated;
-            snapshot.record(EventKind::Login, announcement.clone(), now);
+            snapshot.record(EventKind::Token, announcement.clone(), now);
         });
         self.publish_authority();
         self.control_signal.notify_one();

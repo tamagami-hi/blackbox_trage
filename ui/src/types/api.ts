@@ -46,7 +46,7 @@ export interface CatalogView {
   max_connections: number;
 }
 
-export interface LoginRequested {
+export interface TokenRequested {
   requested: boolean;
   detail: string;
 }
@@ -63,22 +63,20 @@ export interface CalendarView {
   file_holidays: number;
 }
 
-export interface LoginView {
+export interface TokenView {
   pending: boolean;
-  totp_configured: boolean;
-  browser_configured: boolean;
-  window: string;
-  waiting_for_window: string | null;
-  consent_url: string | null;
+  fetch_at: string;
+  waiting_for_fetch: string | null;
   requested_at_ms: number | null;
   completed_at_ms: number | null;
   attempts: number;
   failures: number;
   last_error: string | null;
-  cached_session: CachedSession | null;
+  stopped: string | null;
+  cached: CachedToken | null;
 }
 
-export interface CachedSession {
+export interface CachedToken {
   obtained_today: boolean;
   valid_for: string;
   expires_at_ms: number;
@@ -136,7 +134,7 @@ export interface MarketView {
   state: MarketState;
   state_label: string;
   tradeable: boolean;
-  login_window: string;
+  token_fetch_at: string;
   market_session: string;
   engine_stops_at: string;
   feed_closes_at: string;
@@ -151,7 +149,6 @@ export interface MarketView {
 export type SwitchKey =
   | "engine_run"
   | "engine_auto_start"
-  | "broker_automated_login"
   | "telegram_updates"
   | "live_trading"
   | "kill_switch";
@@ -199,8 +196,7 @@ export interface TelegramEnrolment {
 }
 
 export type Stage =
-  | "auto_login"
-  | "authenticate"
+  | "token_fetch"
   | "token_cache"
   | "instrument_download"
   | "instrument_parse"
@@ -274,7 +270,7 @@ export interface Snapshot {
   collector: CollectorView;
   charges: ChargeCheck | null;
   profiles_view: ProfilesView;
-  login: LoginView;
+  token: TokenView;
   calendar: CalendarView;
   market: MarketView | null;
   metrics: MetricsView | null;

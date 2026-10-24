@@ -33,7 +33,7 @@ export interface LatencyView {
   tick_to_established: Measurement;
 }
 
-export type LimitSource = "documented" | "observed";
+export type LimitSource = "documented";
 
 export interface LimitRow {
   key: string;

@@ -11,7 +11,7 @@ pub(crate) enum Severity {
 pub(crate) enum Topic {
     Engine,
     Control,
-    Login,
+    Token,
     Universe,
     Feed,
     Execution,
@@ -25,7 +25,7 @@ impl Topic {
         match self {
             Self::Engine => "engine",
             Self::Control => "control",
-            Self::Login => "login",
+            Self::Token => "token",
             Self::Universe => "universe",
             Self::Feed => "feed",
             Self::Execution => "execution",
@@ -39,7 +39,7 @@ impl Topic {
         match self {
             Self::Engine => "🖥",
             Self::Control => "🎛",
-            Self::Login => "🔑",
+            Self::Token => "🔑",
             Self::Universe => "🌐",
             Self::Feed => "📡",
             Self::Execution => "⚙️",

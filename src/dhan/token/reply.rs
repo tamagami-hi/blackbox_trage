@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
-use super::super::types::is_valid_token;
+use super::types::is_valid_token;
 
 const CODE_USED_WAIT: (u64, u64, u64) = (1, 31, 30);
 const NO_TOKEN_WAIT: (u64, u64, u64) = (30, 300, 60);
@@ -157,5 +157,5 @@ pub(crate) fn classify(answer: &Answer<'_>, asked: &str, now: i64) -> Reply {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/dhan/dhan_oauth/broker/reply.rs"]
+#[path = "../../../tests/dhan/token/reply.rs"]
 mod tests;

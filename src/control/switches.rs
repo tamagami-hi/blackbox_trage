@@ -11,16 +11,14 @@ use super::algorithms::{Algorithm, Algorithms};
 pub(crate) enum Switch {
     EngineRun,
     EngineAutoStart,
-    BrokerAutomatedLogin,
     TelegramUpdates,
     LiveTrading,
     Kill,
 }
 
-pub(crate) const ORDER: [Switch; 6] = [
+pub(crate) const ORDER: [Switch; 5] = [
     Switch::EngineRun,
     Switch::EngineAutoStart,
-    Switch::BrokerAutomatedLogin,
     Switch::TelegramUpdates,
     Switch::LiveTrading,
     Switch::Kill,
@@ -31,7 +29,6 @@ impl Switch {
         match self {
             Self::EngineRun => "engine_run",
             Self::EngineAutoStart => "engine_auto_start",
-            Self::BrokerAutomatedLogin => "broker_automated_login",
             Self::TelegramUpdates => "telegram_updates",
             Self::LiveTrading => "live_trading",
             Self::Kill => "kill_switch",
@@ -42,7 +39,6 @@ impl Switch {
         match self {
             Self::EngineRun => "engine run",
             Self::EngineAutoStart => "engine auto start",
-            Self::BrokerAutomatedLogin => "broker automated login",
             Self::TelegramUpdates => "telegram message updates",
             Self::LiveTrading => "live trading",
             Self::Kill => "kill switch",
@@ -65,13 +61,6 @@ impl Switch {
                  at 15:30. It fires on those edges only; an engine stopped by hand at 11:00 stays \
                  stopped for the day. While it is off, nothing moves the engine switch but you."
             }
-            Self::BrokerAutomatedLogin => {
-                "Drives the Dhan consent page with the Playwright sidecar, using the account id \
-                 and PIN from .env and a TOTP generated in process. Scheduled attempts run only \
-                 inside the 08:00-08:30 IST window, five per day. While it is off no automated \
-                 login runs by any path, including the console's forced one; the consent URL is \
-                 published for a human to open instead, and a manual login still works."
-            }
             Self::TelegramUpdates => {
                 "Sends outbound notifications for trades, feed telemetry and login failures. \
                  Messages are batched per box rather than per leg, because one busy moment would \
@@ -93,7 +82,7 @@ impl Switch {
                  are worked until the book is flat, no entry is accepted under any circumstance, \
                  and the halt lands the moment nothing is open. So it takes as long as getting \
                  flat takes, and the one thing it will not do is abandon money. Paper positions \
-                 are not drained. It sits at the top of the chain: neither account logs in, and \
+                 are not drained. It sits at the top of the chain: no token is fetched, and \
                  no call goes to the broker but the orders and quotes a drain needs while a live \
                  position is open; once the book is flat nothing is sent at all, and lifting it \
                  lets everything resume. The state survives a restart, so the engine comes back \
@@ -110,7 +99,6 @@ impl Switch {
         match name {
             "engine" => Some(Self::EngineRun),
             "autostart" | "auto_start" => Some(Self::EngineAutoStart),
-            "login" => Some(Self::BrokerAutomatedLogin),
             "updates" => Some(Self::TelegramUpdates),
             "live" => Some(Self::LiveTrading),
             "kill" => Some(Self::Kill),
@@ -126,7 +114,6 @@ impl Switch {
         match self {
             Self::EngineRun => 1,
             Self::EngineAutoStart => 1 << 1,
-            Self::BrokerAutomatedLogin => 1 << 2,
             Self::TelegramUpdates => 1 << 4,
             Self::LiveTrading => 1 << 5,
             Self::Kill => 1 << 6,
@@ -144,8 +131,6 @@ pub(crate) struct Settings {
     pub(crate) engine_run: bool,
     #[serde(default = "enabled")]
     pub(crate) engine_auto_start: bool,
-    #[serde(default)]
-    pub(crate) broker_automated_login: bool,
     #[serde(default)]
     pub(crate) telegram_updates: bool,
     #[serde(default)]
@@ -171,7 +156,6 @@ impl Default for Settings {
         Self {
             engine_run: enabled(),
             engine_auto_start: enabled(),
-            broker_automated_login: false,
             telegram_updates: false,
             live_trading: false,
             kill_switch: false,
@@ -188,7 +172,6 @@ impl Settings {
         match switch {
             Switch::EngineRun => self.engine_run,
             Switch::EngineAutoStart => self.engine_auto_start,
-            Switch::BrokerAutomatedLogin => self.broker_automated_login,
             Switch::TelegramUpdates => self.telegram_updates,
             Switch::LiveTrading => self.live_trading,
             Switch::Kill => self.kill_switch,
@@ -199,7 +182,6 @@ impl Settings {
         match switch {
             Switch::EngineRun => self.engine_run = value,
             Switch::EngineAutoStart => self.engine_auto_start = value,
-            Switch::BrokerAutomatedLogin => self.broker_automated_login = value,
             Switch::TelegramUpdates => self.telegram_updates = value,
             Switch::LiveTrading => self.live_trading = value,
             Switch::Kill => self.kill_switch = value,
@@ -248,7 +230,6 @@ impl Settings {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Environment {
-    pub(crate) browser_configured: bool,
     pub(crate) telegram_configured: bool,
     pub(crate) live_execution_built: bool,
 }
@@ -266,10 +247,6 @@ pub(crate) struct SwitchView {
 
 pub(crate) fn availability(switch: Switch, environment: &Environment) -> (bool, String) {
     match switch {
-        Switch::BrokerAutomatedLogin if !environment.browser_configured => (
-            false,
-            "DHAN_BROWSER_URL is not set, so there is no sidecar to call".to_owned(),
-        ),
         Switch::TelegramUpdates if !environment.telegram_configured => (
             false,
             "TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are not both set".to_owned(),

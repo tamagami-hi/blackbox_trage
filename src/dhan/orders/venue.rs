@@ -6,9 +6,9 @@ use super::reply::Outcome;
 use super::request::{Envelope, Leg, place};
 use super::updates::OrderUpdate;
 use crate::box_arbitrage::execution::venue::{Placed, Venue, VenueLeg};
-use crate::dhan::dhan_oauth::{DhanCredentials, cached_credentials};
 use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::dhan::pacing::Pacer;
+use crate::dhan::token::{DhanCredentials, cached_credentials};
 
 const NO_SESSION: &str = "no Dhan session is cached, so nothing was sent";
 

@@ -13,7 +13,7 @@ const at = (stages: StageView[], id: string): StageView =>
 
 describe("the pipeline flowchart", () => {
   it("animates only the edge between a finished stage and a running one", () => {
-    const done = stage("authenticate", { status: "done" });
+    const done = stage("token_fetch", { status: "done" });
     const running = stage("token_cache", { status: "running" });
     const idle = stage("instrument_parse", { status: "idle" });
 
@@ -23,7 +23,7 @@ describe("the pipeline flowchart", () => {
     );
     expect(edgeState(done, idle)).toBe("untravelled");
     expect(edgeState(idle, running)).toBe("untravelled");
-    expect(edgeState(stage("authenticate", { status: "failed" }), running)).toBe(
+    expect(edgeState(stage("token_fetch", { status: "failed" }), running)).toBe(
       "untravelled",
     );
   });
@@ -58,7 +58,7 @@ describe("the pipeline flowchart", () => {
   it("starts every stage idle, because no stage is reserved as not built any more", () => {
     const stages = pipeline().stages;
     expect(at(stages, "trading_engine").status).toBe("idle");
-    expect(at(stages, "authenticate").status).toBe("idle");
+    expect(at(stages, "token_fetch").status).toBe("idle");
   });
 });
 

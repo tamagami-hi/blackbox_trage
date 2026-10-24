@@ -9,7 +9,6 @@ use crate::market::clock;
 use crate::telegram::compose::MAX_MESSAGE_CHARS;
 use crate::telegram::pacing::{MESSAGES_PER_MINUTE, Usage};
 
-pub(crate) const CONSENTS_PER_DAY: u64 = 25;
 pub(crate) const ORDERS_PER_SECOND: u64 = 10;
 pub(crate) const ORDERS_PER_MINUTE: u64 = 250;
 pub(crate) const ORDERS_PER_HOUR: u64 = 1_000;
@@ -29,7 +28,6 @@ pub(crate) const INSTRUMENTS_PER_MESSAGE: u64 = 100;
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Source {
     Documented,
-    Observed,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -155,26 +153,11 @@ impl LimitsView {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Limits {
-    day: i64,
-    consents: u64,
     subscribed: Option<u64>,
     largest_message: Option<u64>,
 }
 
 impl Limits {
-    fn roll(&mut self, now_seconds: i64) {
-        let today = clock::ist_day_number(now_seconds);
-        if self.day != today {
-            self.day = today;
-            self.consents = 0;
-        }
-    }
-
-    pub(crate) fn record_consent(&mut self, now_seconds: i64) {
-        self.roll(now_seconds);
-        self.consents += 1;
-    }
-
     pub(crate) fn set_universe(&mut self, instruments: u64, largest_message: u64) {
         self.subscribed = Some(instruments);
         self.largest_message = Some(largest_message);
@@ -185,25 +168,8 @@ impl Limits {
         self.largest_message = None;
     }
 
-    pub(crate) fn consents(&self) -> u64 {
-        self.consents
-    }
-
     pub(crate) fn view(&self, now_seconds: i64) -> LimitsView {
-        let today = clock::ist_day_number(now_seconds);
-        let fresh = self.day == today;
-        let consents = if fresh { self.consents } else { 0 };
-
         let rows = vec![
-            LimitRow {
-                key: "consents",
-                label: "login consent generations",
-                used: Metric::measured(consents),
-                cap: CONSENTS_PER_DAY,
-                window: "per day",
-                source: Source::Observed,
-                depletes: true,
-            },
             LimitRow {
                 key: "orders_per_second",
                 label: "order legs sent",
@@ -285,7 +251,7 @@ impl Limits {
         ];
 
         LimitsView {
-            trading_day: clock::iso_date(today),
+            trading_day: clock::iso_date(clock::ist_day_number(now_seconds)),
             rows,
             order_polls: Metric::not_built(),
             total_polls: Metric::not_built(),
@@ -324,10 +290,6 @@ impl OrderSecond {
             0
         }
     }
-}
-
-pub(crate) fn exhausted(used: u64, cap: u64) -> bool {
-    used >= cap
 }
 
 #[cfg(test)]

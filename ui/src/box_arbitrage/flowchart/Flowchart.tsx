@@ -2,19 +2,20 @@ import { formatClock, formatMillis } from "../../components/Value";
 import type { CatalogView, StageView } from "../../types/api";
 
 const W = 1880;
-const H = 520;
+const H = 360;
 
 const COL = 372;
 const NODE_W = 280;
 const NODE_H = 76;
-const ROW_A = 140;
-const ROW_B = 380;
+const ROW_A = 40;
+const ROW_B = 240;
+const WRAP_Y = 180;
 
 const col = (i: number): number => 8 + i * COL;
 
 export type EdgeState = "untravelled" | "active" | "travelled";
 
-export type NodeShape = "terminator" | "process" | "decision" | "store";
+export type NodeShape = "terminator" | "process" | "store";
 
 export function edgeState(from: StageView, to: StageView): EdgeState {
   if (from.status === "done" && to.status === "running") {
@@ -27,8 +28,7 @@ export function edgeState(from: StageView, to: StageView): EdgeState {
 }
 
 export function shapeOf(id: string): NodeShape {
-  if (id === "auto_login") return "terminator";
-  if (id === "authenticate") return "decision";
+  if (id === "token_fetch") return "terminator";
   if (id === "spot_master_list") return "store";
   if (id === "option_subscribe") return "store";
   if (id === "trading_engine") return "terminator";
@@ -45,27 +45,16 @@ interface Slot {
 }
 
 const SLOTS: Slot[] = [
-  { id: "auto_login", x: col(0), y: ROW_A, w: NODE_W, h: NODE_H, label: "auto login" },
-  { id: "authenticate", x: col(1), y: ROW_A - 21, w: NODE_W, h: NODE_H + 42, label: "authenticate" },
-  { id: "token_cache", x: col(2), y: ROW_A, w: NODE_W, h: NODE_H, label: "token cache" },
-  { id: "instrument_download", x: col(3), y: ROW_A, w: NODE_W, h: NODE_H, label: "instrument download" },
-  { id: "instrument_parse", x: col(4), y: ROW_A, w: NODE_W, h: NODE_H, label: "instrument parse" },
+  { id: "token_fetch", x: col(0), y: ROW_A, w: NODE_W, h: NODE_H, label: "token fetch" },
+  { id: "token_cache", x: col(1), y: ROW_A, w: NODE_W, h: NODE_H, label: "token cache" },
+  { id: "instrument_download", x: col(2), y: ROW_A, w: NODE_W, h: NODE_H, label: "instrument download" },
+  { id: "instrument_parse", x: col(3), y: ROW_A, w: NODE_W, h: NODE_H, label: "instrument parse" },
   { id: "spot_master_list", x: col(0), y: ROW_B, w: NODE_W, h: NODE_H, label: "spot master list" },
   { id: "spot_prices", x: col(1), y: ROW_B, w: NODE_W, h: NODE_H, label: "spot prices" },
   { id: "atm_band", x: col(2), y: ROW_B, w: NODE_W, h: NODE_H, label: "ATM band" },
   { id: "option_subscribe", x: col(3), y: ROW_B, w: NODE_W, h: NODE_H, label: "option subscribe" },
   { id: "trading_engine", x: col(4), y: ROW_B, w: NODE_W, h: NODE_H, label: "trading engine" },
 ];
-
-const STEPS = ["A/C id fill", "TOTP fill", "A/C pin fill"];
-
-function shapePath(slot: Slot, shape: NodeShape): string {
-  const { x, y, w, h } = slot;
-  if (shape === "decision") {
-    return `M ${x + w / 2} ${y} L ${x + w} ${y + h / 2} L ${x + w / 2} ${y + h} L ${x} ${y + h / 2} Z`;
-  }
-  return "";
-}
 
 export function nodeMeta(stage: StageView): string {
   if (stage.status === "done" && stage.duration_ms !== null) {
@@ -97,12 +86,7 @@ function Node({ slot, stage }: { slot: Slot; stage: StageView | undefined }) {
           : `${slot.label}: ${stage.detail}`}
       </title>
 
-      {shape === "decision" ? (
-        <>
-          <path className="node-box" d={shapePath(slot, shape)} />
-          <path className="sheen" d={shapePath(slot, shape)} />
-        </>
-      ) : shape === "terminator" || shape === "store" ? (
+      {shape === "terminator" || shape === "store" ? (
         <>
           <rect
             className="node-box"
@@ -146,38 +130,6 @@ function Node({ slot, stage }: { slot: Slot; stage: StageView | undefined }) {
       <text className="node-meta" x={cx} y={cy + 20} textAnchor="middle">
         {meta}
       </text>
-    </g>
-  );
-}
-
-function LoginSteps({ stage }: { stage: StageView | undefined }) {
-  const running = stage?.status === "running";
-  const done = stage?.status === "done";
-  return (
-    <g className="steps">
-      <text className="rail-label" x={col(0) + 10} y={18}>
-        login sequence
-      </text>
-      {STEPS.map((label, index) => {
-        const y = 26 + index * 32;
-        const state = done ? "done" : running ? "running" : "idle";
-        return (
-          <g key={label} data-status={state} data-step={index + 1}>
-            <rect className="step-box" x={col(0) + 10} y={y} width={220} height={26} />
-            <text className="step-index" x={col(0) + 20} y={y + 17}>
-              {index + 1}
-            </text>
-            <text className="step-label" x={col(0) + 40} y={y + 17}>
-              {label}
-            </text>
-          </g>
-        );
-      })}
-      <path
-        className="edge step-link"
-        data-state={done ? "travelled" : running ? "active" : "untravelled"}
-        d={`M ${col(0) + 120} 130 L ${col(0) + 120} ${ROW_A}`}
-      />
     </g>
   );
 }
@@ -260,13 +212,9 @@ export const Flowchart = function Flowchart({
     return [s.x, s.y + s.h / 2];
   };
 
-  const auth = at("authenticate");
-  const retrying = auth?.status === "failed";
-
   return (
     <svg className="flow" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="engine pipeline">
-      <Edge from={right("auto_login")} to={left("authenticate")} state={edgeFor("auto_login", "authenticate")} />
-      <Edge from={right("authenticate")} to={left("token_cache")} state={edgeFor("authenticate", "token_cache")} label="success" />
+      <Edge from={right("token_fetch")} to={left("token_cache")} state={edgeFor("token_fetch", "token_cache")} label="token" />
       <Edge from={right("token_cache")} to={left("instrument_download")} state={edgeFor("token_cache", "instrument_download")} />
       <Edge from={right("instrument_download")} to={left("instrument_parse")} state={edgeFor("instrument_download", "instrument_parse")} />
       <Edge from={right("spot_master_list")} to={left("spot_prices")} state={edgeFor("spot_master_list", "spot_prices")} />
@@ -277,14 +225,14 @@ export const Flowchart = function Flowchart({
       <path
         className="edge"
         data-state={edgeFor("instrument_parse", "spot_master_list")}
-        d={`M ${col(4) + NODE_W} ${ROW_A + NODE_H / 2} L ${W - 24} ${ROW_A + NODE_H / 2} L ${W - 24} 320 L ${col(0) + NODE_W / 2} 320 L ${col(0) + NODE_W / 2} ${ROW_B - 7}`}
+        d={`M ${col(3) + NODE_W} ${ROW_A + NODE_H / 2} L ${W - 24} ${ROW_A + NODE_H / 2} L ${W - 24} ${WRAP_Y} L ${col(0) + NODE_W / 2} ${WRAP_Y} L ${col(0) + NODE_W / 2} ${ROW_B - 7}`}
       />
       <path
         className="arrow"
         data-state={edgeFor("instrument_parse", "spot_master_list")}
         d={`M ${col(0) + NODE_W / 2 - 4} ${ROW_B - 7} L ${col(0) + NODE_W / 2} ${ROW_B} L ${col(0) + NODE_W / 2 + 4} ${ROW_B - 7} Z`}
       />
-      <text className="rail-label" x={W - 34} y={312} textAnchor="end">
+      <text className="rail-label" x={W - 34} y={WRAP_Y - 8} textAnchor="end">
         instrument CSV parsed
       </text>
 
@@ -295,23 +243,9 @@ export const Flowchart = function Flowchart({
         {subscribeLabel(catalog)}
       </text>
 
-      <path
-        className="edge retry"
-        data-state={retrying ? "active" : "untravelled"}
-        d={`M ${col(1) + NODE_W / 2} ${ROW_A + NODE_H + 21} L ${col(1) + NODE_W / 2} 262 L ${col(0) + 60} 262 L ${col(0) + 60} ${ROW_A + NODE_H + 7}`}
-      />
-      <path
-        className="arrow"
-        data-state={retrying ? "active" : "untravelled"}
-        d={`M ${col(0) + 56} ${ROW_A + NODE_H + 7} L ${col(0) + 60} ${ROW_A + NODE_H} L ${col(0) + 64} ${ROW_A + NODE_H + 7} Z`}
-      />
-      <text className="edge-label retry-label" x={col(0) + 240} y={254}>
-        {retrying && auth !== undefined
-          ? `5 retries on failure · ${auth.attempts} tried`
-          : "5 retries on failure"}
+      <text className="rail-label" x={col(0) + 10} y={ROW_A - 14}>
+        broker login service · from 08:30 IST
       </text>
-
-      <LoginSteps stage={at("auto_login")} />
 
       {SLOTS.map((entry) => (
         <Node key={entry.id} slot={entry} stage={at(entry.id)} />

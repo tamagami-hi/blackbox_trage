@@ -40,7 +40,6 @@ async fn a_switch_other_than_the_kill_switch_leaves_the_feed_up() {
     for switch in [
         Switch::TelegramUpdates,
         Switch::EngineAutoStart,
-        Switch::BrokerAutomatedLogin,
         Switch::EngineRun,
     ] {
         engine.switch_in_memory(switch, !engine.switch_value(switch));

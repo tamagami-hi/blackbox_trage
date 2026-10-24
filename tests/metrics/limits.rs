@@ -8,56 +8,11 @@ fn noon_on(date: &str) -> i64 {
 }
 
 #[test]
-fn a_consent_counts_against_the_consent_cap() {
-    let now = noon_on("2026-09-21");
-    let mut limits = Limits::default();
-    limits.record_consent(now);
-    limits.record_consent(now);
-
-    assert_eq!(limits.consents(), 2);
-    let view = limits.view(now);
-    let consents = view.rows.iter().find(|row| row.key == "consents").unwrap();
-    assert_eq!(consents.used.value, Some(2));
-    assert_eq!(consents.cap, CONSENTS_PER_DAY);
-    assert_eq!(consents.source, Source::Observed);
-}
-
-#[test]
-fn counters_reset_when_the_ist_day_rolls_over() {
-    let monday = noon_on("2026-09-21");
-    let tuesday = noon_on("2026-09-22");
-    let mut limits = Limits::default();
-    for _ in 0..5 {
-        limits.record_consent(monday);
-    }
-    assert_eq!(limits.consents(), 5);
-
-    limits.record_consent(tuesday);
+fn the_view_names_the_ist_trading_day() {
     assert_eq!(
-        limits.consents(),
-        1,
-        "a new IST day must start the consent budget again"
+        Limits::default().view(noon_on("2026-09-22")).trading_day,
+        "2026-09-22"
     );
-}
-
-#[test]
-fn the_view_reports_zero_for_a_stale_day_rather_than_yesterdays_count() {
-    let monday = noon_on("2026-09-21");
-    let tuesday = noon_on("2026-09-22");
-    let mut limits = Limits::default();
-    limits.record_consent(monday);
-
-    let view = limits.view(tuesday);
-    let consents = view.rows.iter().find(|row| row.key == "consents").unwrap();
-    assert_eq!(consents.used.value, Some(0));
-    assert_eq!(view.trading_day, "2026-09-22");
-}
-
-#[test]
-fn exhausted_is_inclusive_so_the_cap_itself_blocks() {
-    assert!(!exhausted(24, CONSENTS_PER_DAY));
-    assert!(exhausted(25, CONSENTS_PER_DAY));
-    assert!(exhausted(26, CONSENTS_PER_DAY));
 }
 
 fn granted(bucket: Bucket, category: crate::dhan::usage::Category) -> crate::dhan::usage::Usage {
@@ -211,10 +166,7 @@ fn a_batch_filled_to_the_cap_is_not_a_depleted_budget() {
         .unwrap();
 
     assert_eq!(per_message.used.value, Some(INSTRUMENTS_PER_MESSAGE));
-    assert!(
-        exhausted(INSTRUMENTS_PER_MESSAGE, per_message.cap),
-        "a batch at the cap satisfies the inclusive test every budget row uses"
-    );
+    assert_eq!(per_message.cap, INSTRUMENTS_PER_MESSAGE);
     assert!(
         !per_message.depletes,
         "batching to exactly 100 is the design, so the row must not render as a spent budget"
@@ -275,14 +227,13 @@ fn the_order_rows_read_what_the_executioner_sent() {
 }
 
 #[test]
-fn a_per_second_row_resets_each_second_and_a_per_day_row_each_day() {
+fn a_per_second_row_resets_each_second() {
     let now = noon_on("2026-09-21");
-    let mut limits = Limits::default();
+    let limits = Limits::default();
     let orders = OrderSecond::default();
     for _ in 0..3 {
         orders.note(now);
     }
-    limits.record_consent(now);
     let used = |view: &LimitsView, key: &str| {
         view.rows
             .iter()
@@ -299,10 +250,4 @@ fn a_per_second_row_resets_each_second_and_a_per_day_row_each_day() {
         Some(0),
         "a per-second cap is judged against this second, not the day so far"
     );
-    assert_eq!(
-        used(&next_second, "consents"),
-        Some(1),
-        "a daily cap keeps counting"
-    );
-    assert_eq!(used(&limits.view(now + 86_400), "consents"), Some(0));
 }

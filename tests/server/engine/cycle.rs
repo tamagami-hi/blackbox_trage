@@ -10,12 +10,15 @@ fn at(date: &str, hour: i64, minute: i64) -> i64 {
 }
 
 #[test]
-fn a_weekend_is_parked_as_a_day_nothing_runs_but_the_login() {
+fn a_weekend_is_parked_as_a_day_nothing_runs_but_the_token_fetch() {
     let detail = parked_detail(at("2026-09-19", 10, 0), &Holidays::none(), 80_000);
 
     assert!(detail.contains("not a trading day"), "{detail}");
     assert!(detail.contains("closed, weekend"), "{detail}");
-    assert!(detail.contains("nothing runs but the login"), "{detail}");
+    assert!(
+        detail.contains("nothing runs but the token fetch"),
+        "{detail}"
+    );
     assert!(detail.contains("2026-09-21"), "{detail}");
 }
 

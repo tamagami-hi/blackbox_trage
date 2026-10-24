@@ -21,7 +21,7 @@ import type {
   Pipeline,
   Stage,
   StageView,
-  LoginView,
+  TokenView,
   Readiness,
   Snapshot,
   StreamFrame,
@@ -228,20 +228,18 @@ export function watcherView(overrides: Partial<WatcherView> = {}): WatcherView {
   };
 }
 
-export function login(overrides: Partial<LoginView> = {}): LoginView {
+export function token(overrides: Partial<TokenView> = {}): TokenView {
   return {
     pending: false,
-    totp_configured: true,
-    browser_configured: true,
-    window: "08:00-08:30 IST",
-    waiting_for_window: null,
-    consent_url: null,
+    fetch_at: "08:30 IST",
+    waiting_for_fetch: null,
     requested_at_ms: null,
     completed_at_ms: 1_700_000_000_000,
     attempts: 1,
     failures: 0,
     last_error: null,
-    cached_session: null,
+    stopped: null,
+    cached: null,
     ...overrides,
   };
 }
@@ -261,7 +259,7 @@ export function market(overrides: Partial<MarketView> = {}): MarketView {
     state: "open",
     state_label: "open",
     tradeable: true,
-    login_window: "08:00-08:30 IST",
+    token_fetch_at: "08:30 IST",
     market_session: "09:15-15:40 IST",
     engine_stops_at: "15:30 IST",
     feed_closes_at: "15:43 IST",
@@ -276,8 +274,7 @@ export function market(overrides: Partial<MarketView> = {}): MarketView {
 }
 
 const STAGE_LABELS: Record<Stage, string> = {
-  auto_login: "auto login",
-  authenticate: "authenticate",
+  token_fetch: "token fetch",
   token_cache: "token cache",
   instrument_download: "instrument download",
   instrument_parse: "instrument parse",
@@ -312,7 +309,6 @@ export function pipeline(overrides: Partial<Pipeline> = {}): Pipeline {
 const SWITCH_LABELS: Record<SwitchKey, string> = {
   engine_run: "engine run",
   engine_auto_start: "engine auto start",
-  broker_automated_login: "broker automated login",
   telegram_updates: "telegram message updates",
   live_trading: "live trading",
   kill_switch: "kill switch",
@@ -591,7 +587,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     collector: collectorView(),
     charges: null,
     profiles_view: profilesView(),
-    login: login(),
+    token: token(),
     calendar: { holidays: [], sessions: [], file_holidays: 0 },
     market: market(),
     metrics: metrics(),

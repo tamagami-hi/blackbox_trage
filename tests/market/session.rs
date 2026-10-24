@@ -12,72 +12,6 @@ fn at(date: &str, hour: i64, minute: i64, second: i64) -> i64 {
 }
 
 #[test]
-fn the_login_window_opens_at_eight_and_closes_at_eight_thirty() {
-    assert!(!login_window_open(at(MONDAY, 7, 59, 59)));
-    assert!(login_window_open(at(MONDAY, 8, 0, 0)));
-    assert!(login_window_open(at(MONDAY, 8, 29, 59)));
-    assert!(!login_window_open(at(MONDAY, 8, 30, 0)));
-    assert!(!login_window_open(at(MONDAY, 9, 15, 0)));
-}
-
-#[test]
-fn the_window_counts_as_passed_only_after_it_closes() {
-    assert!(
-        !login_window_passed(at(MONDAY, 0, 0, 0)),
-        "before the window a same-day refresh is still owed, so it must not read as passed"
-    );
-    assert!(!login_window_passed(at(MONDAY, 7, 59, 59)));
-    assert!(
-        !login_window_passed(at(MONDAY, 8, 15, 0)),
-        "inside the window the refresh is still due"
-    );
-    assert!(login_window_passed(at(MONDAY, 8, 30, 0)));
-    assert!(login_window_passed(at(MONDAY, 15, 30, 0)));
-    assert!(login_window_passed(at(MONDAY, 23, 59, 59)));
-}
-
-#[test]
-fn seconds_until_login_open_counts_forward_then_rolls_to_tomorrow() {
-    assert_eq!(seconds_until_login_open(at(MONDAY, 7, 0, 0)), 3600);
-    assert_eq!(seconds_until_login_open(at(MONDAY, 0, 0, 0)), 8 * 3600);
-    assert_eq!(
-        seconds_until_login_open(at(MONDAY, 8, 30, 0)),
-        23 * 3600 + 30 * 60
-    );
-    assert_eq!(
-        seconds_until_login_open(at(MONDAY, 23, 59, 59)),
-        8 * 3600 + 1
-    );
-}
-
-#[test]
-fn seconds_until_login_open_never_returns_zero_or_negative() {
-    for minute in 0..(24 * 60) {
-        let wait = seconds_until_login_open(at(MONDAY, minute / 60, minute % 60, 0));
-        assert!(
-            wait > 0 && wait <= clock::SECONDS_PER_DAY,
-            "minute {minute} produced {wait}"
-        );
-    }
-}
-
-#[test]
-fn seconds_left_in_the_login_window_is_zero_outside_it() {
-    assert_eq!(seconds_left_in_login_window(at(MONDAY, 8, 0, 0)), 30 * 60);
-    assert_eq!(seconds_left_in_login_window(at(MONDAY, 8, 29, 0)), 60);
-    assert_eq!(seconds_left_in_login_window(at(MONDAY, 7, 59, 59)), 0);
-    assert_eq!(seconds_left_in_login_window(at(MONDAY, 8, 30, 0)), 0);
-}
-
-#[test]
-fn exactly_thirty_minutes_of_a_day_are_inside_the_login_window() {
-    let open = (0..(24 * 60))
-        .filter(|minute| login_window_open(at(MONDAY, minute / 60, minute % 60, 0)))
-        .count();
-    assert_eq!(open, 30);
-}
-
-#[test]
 fn market_state_walks_a_trading_day_in_order() {
     let none = Holidays::none();
     assert_eq!(state_at(at(MONDAY, 0, 0, 0), &none), MarketState::PreOpen);
@@ -176,60 +110,6 @@ fn next_trading_day_names_today_during_a_session_and_tomorrow_after_it() {
     assert_eq!(
         next_trading_day_iso(at("2026-09-18", 16, 0, 0), &none),
         "2026-09-21 (Monday)"
-    );
-}
-
-#[test]
-fn the_scheduled_login_lands_inside_the_window_and_leaves_room_to_retry() {
-    let first = day_number_of("2026-09-21").unwrap();
-    for day in first..first + 400 {
-        let second = login_second_of_day(day);
-        assert!(
-            (8 * 3600..8 * 3600 + 20 * 60).contains(&second),
-            "day {day} scheduled {second}, which must sit inside 08:00-08:20 so five attempts \
-             still fit before the window closes at 08:30"
-        );
-    }
-}
-
-#[test]
-fn the_scheduled_login_moves_day_to_day_but_never_within_a_day() {
-    let first = day_number_of("2026-09-21").unwrap();
-    let seconds: Vec<i64> = (first..first + 30).map(login_second_of_day).collect();
-
-    assert!(
-        seconds.windows(2).any(|pair| pair[0] != pair[1]),
-        "a fixed second every morning is the signature the randomisation exists to remove"
-    );
-    let distinct: std::collections::BTreeSet<i64> = seconds.iter().copied().collect();
-    assert!(
-        distinct.len() > 25,
-        "thirty days produced only {} distinct times",
-        distinct.len()
-    );
-    assert_eq!(
-        login_second_of_day(first),
-        login_second_of_day(first),
-        "the time must not move across a restart on the same day"
-    );
-}
-
-#[test]
-fn the_countdown_to_the_scheduled_login_reaches_zero_once_it_is_due() {
-    let day = day_number_of(MONDAY).unwrap();
-    let scheduled = login_second_of_day(day);
-    let midnight = day * clock::SECONDS_PER_DAY - clock::IST_OFFSET_SECONDS;
-
-    assert_eq!(
-        seconds_until_scheduled_login(midnight + scheduled - 90),
-        90,
-        "the wait is the gap to today's scheduled second"
-    );
-    assert_eq!(seconds_until_scheduled_login(midnight + scheduled), 0);
-    assert_eq!(
-        seconds_until_scheduled_login(midnight + scheduled + 120),
-        0,
-        "once the scheduled second has passed the login is due now, not tomorrow"
     );
 }
 
@@ -454,47 +334,28 @@ fn a_special_session_opens_the_feed_window_on_a_weekend_and_its_cut_follows_the_
 }
 
 #[test]
-fn a_login_window_is_missed_only_on_a_day_the_engine_needed_the_login_for() {
-    let none = Holidays::none();
-    assert!(login_window_missed(at(MONDAY, 9, 0, 0), &none));
-    assert!(login_window_missed(at(MONDAY, 23, 59, 59), &none));
-    assert!(
-        !login_window_missed(at(MONDAY, 7, 0, 0), &none),
-        "before the window nothing is missed yet"
+fn the_token_fetch_is_due_at_eight_thirty_and_rolls_to_tomorrow_once_it_has_passed() {
+    assert_eq!(seconds_until_token_fetch(at(MONDAY, 8, 0, 0)), 30 * 60);
+    assert_eq!(seconds_until_token_fetch(at(MONDAY, 8, 30, 0)), 0);
+    assert_eq!(seconds_until_token_fetch(at(MONDAY, 12, 0, 0)), 0);
+    assert_eq!(seconds_until_next_token_fetch(at(MONDAY, 7, 30, 0)), 3600);
+    assert_eq!(
+        seconds_until_next_token_fetch(at(MONDAY, 8, 30, 0)),
+        clock::SECONDS_PER_DAY
     );
-    assert!(
-        !login_window_missed(at(MONDAY, 8, 15, 0), &none),
-        "inside the window the login is still due"
+    assert_eq!(
+        seconds_until_next_token_fetch(at(MONDAY, 16, 0, 0)),
+        16 * 3600 + 30 * 60
     );
 }
 
 #[test]
-fn a_weekend_or_a_holiday_never_reads_as_a_missed_login() {
-    let none = Holidays::none();
-    for date in ["2026-09-19", "2026-09-20"] {
+fn the_next_token_fetch_is_never_now_or_in_the_past() {
+    for minute in 0..(24 * 60) {
+        let wait = seconds_until_next_token_fetch(at(MONDAY, minute / 60, minute % 60, 0));
         assert!(
-            !login_window_missed(at(date, 9, 0, 0), &none),
-            "{date} raised \"no login ran today\" on a day nothing downstream starts anyway"
+            wait > 0 && wait <= clock::SECONDS_PER_DAY,
+            "minute {minute} produced {wait}"
         );
     }
-    let holidays = Holidays::from_day_numbers([day_number_of(MONDAY).unwrap()]);
-    assert!(!login_window_missed(at(MONDAY, 9, 0, 0), &holidays));
-}
-
-#[test]
-fn a_special_session_on_a_weekend_makes_a_missed_login_matter_again() {
-    use crate::market::calendar::{Session, Special};
-    let special = Special::default()
-        .add_session(
-            "2026-09-19",
-            Session {
-                opens_minute: 9 * 60 + 15,
-                closes_minute: 15 * 60 + 30,
-            },
-        )
-        .expect("a session on a Saturday");
-    let holidays = Holidays::none().with_special(&special);
-
-    assert!(login_window_missed(at("2026-09-19", 9, 0, 0), &holidays));
-    assert!(!login_window_missed(at("2026-09-20", 9, 0, 0), &holidays));
 }

@@ -5,11 +5,11 @@ use super::{Attached, ExecutionChannels};
 use crate::box_arbitrage::universe::band::STRIKES_PER_SIDE;
 use crate::box_arbitrage::universe::load::load_universe;
 use crate::box_arbitrage::universe::{Catalog, write_master_list};
-use crate::dhan::dhan_oauth;
 use crate::dhan::dhan_rest_polls::{self, Prices};
 use crate::dhan::dhan_ws::{Connection, ws_dhan_connection};
 use crate::dhan::pacing::Pacer;
 use crate::dhan::sockets::Socket;
+use crate::dhan::token;
 use crate::market::calendar::{self, Holidays};
 use crate::market::clock;
 use crate::market::session as trading_session;
@@ -26,32 +26,32 @@ pub(super) async fn cycle(
 ) -> Cycled {
     engine.set_phase(Phase::Authenticating, "");
 
-    let forced = engine.take_login_request();
-    let credentials = match dhan_oauth::get_credentials(engine, forced, parts.pacer).await {
+    let forced = engine.take_token_request();
+    let credentials = match token::get_credentials(engine, forced).await {
         Ok(credentials) => credentials,
         Err(error) => {
             let detail = format!("{error:#}");
             let before = engine.snapshot();
             if before.phase != Phase::AuthFailed || before.detail != detail {
                 Notice::problem(
-                    Topic::Login,
-                    "the Dhan login failed, so the engine has no session",
+                    Topic::Token,
+                    "no Dhan token from the broker login service, so the engine has no session",
                 )
                 .error(detail.clone())
                 .next(
-                    "the engine retries with a growing backoff; nothing is evaluated or \
-                         traded until a session exists. A login from the console retries now",
+                    "the engine asks again with a growing backoff; nothing is evaluated or \
+                         traded until a token arrives. Fetch the token from the console to ask now",
                 )
                 .send();
             }
             engine.set_phase(Phase::AuthFailed, detail.clone());
-            return Cycled::LoginFailed(detail);
+            return Cycled::TokenFailed(detail);
         }
     };
 
     let now = clock::now_seconds();
     if !trading_session::feed_window_open(now) {
-        let seconds = trading_session::seconds_until_login_open(now).max(0);
+        let seconds = trading_session::seconds_until_next_token_fetch(now).max(0);
         park(
             engine,
             parked_detail(now, &calendar::current(), seconds),
@@ -158,7 +158,7 @@ pub(super) async fn cycle(
 
 async fn publish_session(
     engine: &EngineState,
-    credentials: &dhan_oauth::DhanCredentials,
+    credentials: &token::DhanCredentials,
     channels: &ExecutionChannels,
 ) {
     engine.refresh_order_stream_tail().await;
@@ -171,7 +171,7 @@ async fn publish_session(
 
 async fn poll_spots(
     engine: &EngineState,
-    credentials: &dhan_oauth::DhanCredentials,
+    credentials: &token::DhanCredentials,
     catalog: &Catalog,
     pacer: &Pacer,
 ) -> anyhow::Result<Prices> {
@@ -215,19 +215,19 @@ fn parked_detail(now: i64, holidays: &Holidays, seconds: i64) -> String {
     if calendar::is_trading_day(clock::ist_day_number(now), holidays) {
         return format!(
             "the feed window closed at {}; nothing reconnects today, so the engine waits {} for \
-             the {} login window",
+             the {} token fetch",
             trading_session::FEED_CLOSE_LABEL,
             clock::describe(seconds),
-            trading_session::LOGIN_LABEL
+            trading_session::TOKEN_FETCH_LABEL
         );
     }
     format!(
-        "today is not a trading day ({}), so nothing runs but the login: no instrument download, \
-         no feed, no subscription. The engine waits {} for the {} login window; the next session \
-         is {}",
+        "today is not a trading day ({}), so nothing runs but the token fetch: no instrument \
+         download, no feed, no subscription. The engine waits {} for the {} token fetch; the next \
+         session is {}",
         trading_session::state_at(now, holidays).label(),
         clock::describe(seconds),
-        trading_session::LOGIN_LABEL,
+        trading_session::TOKEN_FETCH_LABEL,
         trading_session::next_trading_day_iso(now, holidays)
     )
 }
@@ -244,7 +244,7 @@ async fn park(engine: &EngineState, detail: String, seconds: i64) {
     }
 }
 
-pub(super) const UNUSED_DETAIL: &str = "no algorithm is on, so nothing runs but the login: no \
+pub(super) const UNUSED_DETAIL: &str = "no algorithm is on, so nothing runs but the token fetch: no \
      instrument download, no feed, no subscription. Switch one on from the Algorithms panel \
      outside 08:45 to 15:45 IST on a trading day";
 

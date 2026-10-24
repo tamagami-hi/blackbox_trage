@@ -86,7 +86,7 @@ fn refusal(status: u16, error: &str, retry_after: Option<&str>) -> Scripted {
 }
 
 fn account() -> Seeded {
-    Seeded::checked(Account::Trading, CLIENT, SEED).unwrap()
+    Seeded::checked(CLIENT, SEED).unwrap()
 }
 
 fn fetcher<'held>(
@@ -219,7 +219,7 @@ async fn a_fetched_token_is_cached_privately_and_read_back_for_its_client_only()
 }
 
 #[tokio::test]
-async fn a_refusal_stops_the_fetch_until_a_login_is_requested() {
+async fn a_refusal_stops_the_fetch_until_a_fetch_is_requested() {
     let _latch = LATCH.lock().await;
     clear_stop();
     let directory = tempfile::tempdir().unwrap();
@@ -234,7 +234,7 @@ async fn a_refusal_stops_the_fetch_until_a_login_is_requested() {
 
     assert!(fetcher.fetch(NO_REPORT, ALIVE).await.is_err());
     let again = fetcher.fetch(NO_REPORT, ALIVE).await.err().unwrap();
-    assert!(format!("{again:#}").contains("until a login is requested"));
+    assert!(format!("{again:#}").contains("until a fetch is requested"));
     assert_eq!(fake.seen(), 1, "a 401 must never be retried in a loop");
 
     clear_stop();

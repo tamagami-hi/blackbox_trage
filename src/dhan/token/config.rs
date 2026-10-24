@@ -1,48 +1,14 @@
 use anyhow::{Context, Result, bail};
 
-use super::super::types::{Account, is_valid_token};
+use super::types::is_valid_token;
 
-const MODE_VARIABLE: &str = "DHAN_AUTH_MODE";
 const URL_VARIABLE: &str = "BROKER_LOGIN_URL";
 const CF_ID_VARIABLE: &str = "BROKER_LOGIN_CF_CLIENT_ID";
 const CF_SECRET_VARIABLE: &str = "BROKER_LOGIN_CF_CLIENT_SECRET";
+const CLIENT_VARIABLE: &str = "DHAN_CLIENT_ID";
+const SEED_VARIABLE: &str = "DHAN_TOKEN_API_SEED";
 const MIN_SEED_BYTES: usize = 10;
 const SERVICE_DOMAIN: &str = ".beonedge.in";
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum AuthMode {
-    OAuth,
-    BrokerLogin,
-}
-
-impl AuthMode {
-    pub(crate) fn parse(raw: Option<&str>) -> Result<Self> {
-        match raw.map(str::trim) {
-            None | Some("" | "oauth") => Ok(Self::OAuth),
-            Some("broker_login") => Ok(Self::BrokerLogin),
-            Some(other) => bail!("{MODE_VARIABLE} must be oauth or broker_login, not {other:?}"),
-        }
-    }
-
-    pub(crate) fn current() -> Result<Self> {
-        Self::parse(std::env::var(MODE_VARIABLE).ok().as_deref())
-    }
-
-    pub(crate) fn is_broker(self) -> bool {
-        self == Self::BrokerLogin
-    }
-
-    pub(crate) fn describe(mode: Result<Self>) -> String {
-        match mode {
-            Ok(Self::OAuth) => "its own login (DHAN_AUTH_MODE=oauth)".to_owned(),
-            Ok(Self::BrokerLogin) => {
-                "fetched from the broker login service, one account (DHAN_AUTH_MODE=broker_login)"
-                    .to_owned()
-            }
-            Err(error) => format!("refused: {error:#}"),
-        }
-    }
-}
 
 pub(crate) struct Service {
     pub(crate) url: String,
@@ -95,15 +61,14 @@ pub(crate) struct Seeded {
 }
 
 impl Seeded {
-    pub(crate) fn checked(account: Account, client_id: &str, seed: &str) -> Result<Self> {
+    pub(crate) fn checked(client_id: &str, seed: &str) -> Result<Self> {
         if client_id.is_empty() || !client_id.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
-            bail!("{} must be alphanumeric", account.variable("CLIENT_ID"));
+            bail!("{CLIENT_VARIABLE} must be alphanumeric");
         }
-        let seed_variable = account.variable("TOKEN_API_SEED");
         let decoded = crate::otp::decode_base32(seed)
-            .map_err(|_| anyhow::anyhow!("{seed_variable} is not base32"))?;
+            .map_err(|_| anyhow::anyhow!("{SEED_VARIABLE} is not base32"))?;
         if decoded.len() < MIN_SEED_BYTES {
-            bail!("{seed_variable} must decode to at least {MIN_SEED_BYTES} bytes");
+            bail!("{SEED_VARIABLE} must decode to at least {MIN_SEED_BYTES} bytes");
         }
         Ok(Self {
             client_id: client_id.to_owned(),
@@ -111,15 +76,12 @@ impl Seeded {
         })
     }
 
-    pub(crate) fn of(account: Account) -> Result<Self> {
-        let read = |name: &str| {
-            let variable = account.variable(name);
-            std::env::var(&variable).with_context(|| format!("Missing {variable}"))
-        };
-        Self::checked(account, &read("CLIENT_ID")?, &read("TOKEN_API_SEED")?)
+    pub(crate) fn from_env() -> Result<Self> {
+        let read = |name: &str| std::env::var(name).with_context(|| format!("Missing {name}"));
+        Self::checked(&read(CLIENT_VARIABLE)?, &read(SEED_VARIABLE)?)
     }
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/dhan/dhan_oauth/broker/config.rs"]
+#[path = "../../../tests/dhan/token/config.rs"]
 mod tests;

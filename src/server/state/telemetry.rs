@@ -149,10 +149,6 @@ impl EngineState {
         });
     }
 
-    pub(crate) fn record_consent(&self) {
-        self.update(|snapshot, now| snapshot.limits.record_consent(now / 1_000));
-    }
-
     pub(crate) fn set_option_universe(
         &self,
         legs: usize,
@@ -170,10 +166,6 @@ impl EngineState {
                 catalog.planned_spare = MAX_PER_CONNECTION.saturating_sub(total);
             }
         });
-    }
-
-    pub(crate) fn consents_used(&self) -> u64 {
-        self.sender.borrow().limits.consents()
     }
 
     pub(crate) fn postback(&self, outcome: PostbackOutcome, bytes: usize) {

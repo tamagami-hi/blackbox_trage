@@ -3,8 +3,7 @@ use serde::Serialize;
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Stage {
-    AutoLogin,
-    Authenticate,
+    TokenFetch,
     TokenCache,
     InstrumentDownload,
     InstrumentParse,
@@ -15,9 +14,8 @@ pub(crate) enum Stage {
     TradingEngine,
 }
 
-pub(crate) const ORDER: [Stage; 10] = [
-    Stage::AutoLogin,
-    Stage::Authenticate,
+pub(crate) const ORDER: [Stage; 9] = [
+    Stage::TokenFetch,
     Stage::TokenCache,
     Stage::InstrumentDownload,
     Stage::InstrumentParse,
@@ -31,8 +29,7 @@ pub(crate) const ORDER: [Stage; 10] = [
 impl Stage {
     pub(crate) const fn label(self) -> &'static str {
         match self {
-            Self::AutoLogin => "auto login",
-            Self::Authenticate => "authenticate",
+            Self::TokenFetch => "token fetch",
             Self::TokenCache => "token cache",
             Self::InstrumentDownload => "instrument download",
             Self::InstrumentParse => "instrument parse",

@@ -7,12 +7,12 @@ import type { CategoryRow, LimitRow } from "../../src/types/api";
 
 function row(overrides: Partial<LimitRow> = {}): LimitRow {
   return {
-    key: "consents",
-    label: "login consent generations",
+    key: "data_per_day",
+    label: "data API calls",
     used: { value: 25, capability: "built" },
     cap: 25,
     window: "per day",
-    source: "observed",
+    source: "documented",
     depletes: true,
     ...overrides,
   };

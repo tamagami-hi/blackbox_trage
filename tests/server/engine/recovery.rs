@@ -4,7 +4,7 @@ fn open_market(failed_attempts: u32) -> Standing {
     Standing {
         failed_attempts,
         market_open: true,
-        forced_login_ms_ago: None,
+        forced_fetch_ms_ago: None,
     }
 }
 
@@ -113,42 +113,41 @@ fn only_an_attempt_that_failed_to_open_or_a_flap_waits_one_then_two_then_five_se
 fn an_expired_or_invalid_token_goes_through_a_fresh_login_once() {
     assert_eq!(
         recovery_of(&disconnected(ACCESS_TOKEN_EXPIRED), &open_market(0)),
-        Recovery::FreshLogin
+        Recovery::FreshToken
     );
     assert_eq!(
         recovery_of(&disconnected(ACCESS_TOKEN_INVALID), &open_market(5)),
-        Recovery::FreshLogin
+        Recovery::FreshToken
     );
     assert_eq!(
         recovery_of(
             &disconnected(ACCESS_TOKEN_EXPIRED),
             &Standing {
-                forced_login_ms_ago: Some(LOGIN_LOOP_MILLIS + 1),
+                forced_fetch_ms_ago: Some(REFETCH_LOOP_MILLIS + 1),
                 ..open_market(0)
             }
         ),
-        Recovery::FreshLogin,
+        Recovery::FreshToken,
         "a refusal long after the last login is worth one more login"
     );
 }
 
 #[test]
-fn a_second_token_refusal_after_a_fresh_login_stops_rather_than_logging_in_again() {
+fn a_second_token_refusal_after_a_fresh_fetch_stops_rather_than_fetching_again() {
     for code in [ACCESS_TOKEN_EXPIRED, ACCESS_TOKEN_INVALID] {
         let recovery = recovery_of(
             &disconnected(code),
             &Standing {
-                forced_login_ms_ago: Some(30_000),
+                forced_fetch_ms_ago: Some(30_000),
                 ..open_market(0)
             },
         );
         let Recovery::StopAndAlert(detail) = recovery else {
-            panic!("code {code} must not log in again in a loop: {recovery:?}");
+            panic!("code {code} must not fetch again in a loop: {recovery:?}");
         };
         assert!(
-            detail.contains("locked this account out before"),
-            "the operator is told why it stopped, since repeated TOTP logins have locked the \
-             account: {detail}"
+            detail.contains("the token is not what is wrong"),
+            "the operator is told why it stopped rather than fetched again: {detail}"
         );
     }
 }
@@ -192,7 +191,7 @@ fn a_shed_or_an_internal_error_reconnects_at_once() {
 fn a_login_or_universe_failure_and_the_days_end_keep_the_old_backoff() {
     assert_eq!(
         recovery_of(
-            &Cycled::LoginFailed("no session".to_owned()),
+            &Cycled::TokenFailed("no session".to_owned()),
             &open_market(0)
         ),
         Recovery::Backoff

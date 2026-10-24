@@ -74,10 +74,6 @@ pub(crate) fn code_at(secret: &[u8], unix_seconds: u64) -> String {
     code_for_step(secret, step_of(unix_seconds))
 }
 
-pub(crate) const fn seconds_remaining(unix_seconds: u64) -> u64 {
-    STEP_SECONDS - (unix_seconds % STEP_SECONDS)
-}
-
 pub(crate) fn now_seconds() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

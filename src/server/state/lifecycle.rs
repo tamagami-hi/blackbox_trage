@@ -3,30 +3,28 @@ use crate::pipeline::{Stage, Status};
 
 use std::sync::atomic::Ordering;
 
-use super::views::{CachedSession, CatalogView, EventKind, FeedView, LoginDrive, Phase};
+use super::views::{CachedToken, CatalogView, EventKind, FeedView, Phase, TokenRequest};
 use super::{EngineState, truncate};
 
 impl EngineState {
-    pub(crate) fn request_login(&self, drive: LoginDrive) {
-        self.login_request.store(drive.code(), Ordering::SeqCst);
+    pub(crate) fn request_token(&self, request: TokenRequest) {
+        self.token_request.store(request.code(), Ordering::SeqCst);
         self.note(
-            EventKind::Login,
-            match drive {
-                LoginDrive::Cached => {
-                    "a start from the cached access token was requested".to_owned()
-                }
-                _ => format!("a fresh {} login was requested", drive.label()),
+            EventKind::Token,
+            match request {
+                TokenRequest::Cached => "a start from the cached token was requested",
+                TokenRequest::Fetch => "a token fetch was requested",
             },
         );
-        self.login_signal.notify_one();
+        self.token_signal.notify_one();
     }
 
-    pub(crate) async fn wait_for_login_request(&self) {
-        self.login_signal.notified().await;
+    pub(crate) async fn wait_for_token_request(&self) {
+        self.token_signal.notified().await;
     }
 
-    pub(crate) fn take_login_request(&self) -> Option<LoginDrive> {
-        LoginDrive::from_code(self.login_request.swap(0, Ordering::SeqCst))
+    pub(crate) fn take_token_request(&self) -> Option<TokenRequest> {
+        TokenRequest::from_code(self.token_request.swap(0, Ordering::SeqCst))
     }
 
     pub(crate) fn set_catalog(&self, as_of: &str, catalog: &Catalog) {
@@ -45,60 +43,45 @@ impl EngineState {
         });
     }
 
-    pub(crate) fn login_requested(&self) {
+    pub(crate) fn token_wait(&self, remaining: Option<String>) {
+        self.update(move |snapshot, _| snapshot.token.waiting_for_fetch = remaining);
+    }
+
+    pub(crate) fn token_cached(&self, cached: Option<CachedToken>) {
+        self.update(move |snapshot, _| snapshot.token.cached = cached);
+    }
+
+    pub(crate) fn token_fetching(&self) {
         self.update(|snapshot, now| {
-            snapshot.login.pending = true;
-            snapshot.login.totp_configured = crate::dhan::dhan_oauth::totp::is_configured();
-            snapshot.login.browser_configured = crate::dhan::dhan_oauth::browser_configured();
-            snapshot.login.consent_url = None;
-            snapshot.login.requested_at_ms = Some(now);
-            snapshot.login.attempts += 1;
-            snapshot.login.last_error = None;
-            snapshot.record(EventKind::Login, "login started", now);
+            snapshot.token.pending = true;
+            snapshot.token.requested_at_ms = Some(now);
+            snapshot.token.attempts += 1;
+            snapshot.token.last_error = None;
         });
     }
 
-    pub(crate) fn login_released(&self) {
-        self.update(|snapshot, _| {
-            snapshot.login.pending = false;
-            snapshot.login.consent_url = None;
-        });
-    }
-
-    pub(crate) fn login_window_wait(&self, remaining: Option<String>) {
-        self.update(move |snapshot, _| snapshot.login.waiting_for_window = remaining);
-    }
-
-    pub(crate) fn login_cached(&self, cached: Option<CachedSession>) {
-        self.update(move |snapshot, _| snapshot.login.cached_session = cached);
-    }
-
-    pub(crate) fn login_consent(&self, url: &str) {
-        let url = url.to_owned();
-        self.update(move |snapshot, now| {
-            snapshot.login.consent_url = Some(url);
-            snapshot.record(EventKind::Login, "consent URL published", now);
-        });
-    }
-
-    pub(crate) fn login_succeeded(&self) {
+    pub(crate) fn token_fetched(&self) {
         self.update(|snapshot, now| {
-            snapshot.login.pending = false;
-            snapshot.login.consent_url = None;
-            snapshot.login.completed_at_ms = Some(now);
-            snapshot.login.last_error = None;
-            snapshot.record(EventKind::Login, "login complete", now);
+            snapshot.token.pending = false;
+            snapshot.token.completed_at_ms = Some(now);
+            snapshot.token.last_error = None;
+            snapshot.token.stopped = None;
+            snapshot.record(EventKind::Token, "token fetched", now);
         });
     }
 
-    pub(crate) fn login_failed(&self, detail: impl Into<String>) {
+    pub(crate) fn token_failed(&self, detail: impl Into<String>, stopped: Option<String>) {
         let detail = truncate(&detail.into());
         self.update(move |snapshot, now| {
-            snapshot.login.pending = false;
-            snapshot.login.consent_url = None;
-            snapshot.login.failures += 1;
-            snapshot.login.last_error = Some(detail.clone());
-            snapshot.record(EventKind::Problem, format!("login failed: {detail}"), now);
+            snapshot.token.pending = false;
+            snapshot.token.failures += 1;
+            snapshot.token.last_error = Some(detail.clone());
+            snapshot.token.stopped = stopped;
+            snapshot.record(
+                EventKind::Problem,
+                format!("token fetch failed: {detail}"),
+                now,
+            );
         });
     }
 
@@ -162,8 +145,7 @@ impl EngineState {
             snapshot.feed = FeedView::default();
             snapshot.limits.clear_universe();
             snapshot.pipeline.reset();
-            snapshot.login.consent_url = None;
-            snapshot.login.waiting_for_window = None;
+            snapshot.token.waiting_for_fetch = None;
             snapshot.record(
                 EventKind::Phase,
                 format!("end-of-day reset for {day}: resources freed"),

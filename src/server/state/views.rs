@@ -206,23 +206,21 @@ pub(crate) struct FeedView {
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
-pub(crate) struct LoginView {
+pub(crate) struct TokenView {
     pub(crate) pending: bool,
-    pub(crate) totp_configured: bool,
-    pub(crate) browser_configured: bool,
-    pub(crate) window: &'static str,
-    pub(crate) waiting_for_window: Option<String>,
-    pub(crate) consent_url: Option<String>,
+    pub(crate) fetch_at: &'static str,
+    pub(crate) waiting_for_fetch: Option<String>,
     pub(crate) requested_at_ms: Option<i64>,
     pub(crate) completed_at_ms: Option<i64>,
     pub(crate) attempts: u64,
     pub(crate) failures: u64,
     pub(crate) last_error: Option<String>,
-    pub(crate) cached_session: Option<CachedSession>,
+    pub(crate) stopped: Option<String>,
+    pub(crate) cached: Option<CachedToken>,
 }
 
 #[derive(Clone, Debug, Serialize)]
-pub(crate) struct CachedSession {
+pub(crate) struct CachedToken {
     pub(crate) obtained_today: bool,
     pub(crate) valid_for: String,
     pub(crate) expires_at_ms: i64,
@@ -232,7 +230,7 @@ pub(crate) struct CachedSession {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum EventKind {
     Phase,
-    Login,
+    Token,
     Feed,
     Catalog,
     Postback,
@@ -244,7 +242,7 @@ impl EventKind {
     pub(crate) const fn source(self) -> &'static str {
         match self {
             Self::Phase => "phase",
-            Self::Login => "login",
+            Self::Token => "token",
             Self::Feed => "feed",
             Self::Catalog => "catalog",
             Self::Postback => "postback",
@@ -284,7 +282,7 @@ pub(crate) struct MarketView {
     pub(crate) state: MarketState,
     pub(crate) state_label: &'static str,
     pub(crate) tradeable: bool,
-    pub(crate) login_window: &'static str,
+    pub(crate) token_fetch_at: &'static str,
     pub(crate) market_session: &'static str,
     pub(crate) engine_stops_at: &'static str,
     pub(crate) feed_closes_at: &'static str,
@@ -314,39 +312,24 @@ impl PostbackOutcome {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum LoginDrive {
-    Scheduled,
-    Manual,
-    Automated,
+pub(crate) enum TokenRequest {
+    Fetch,
     Cached,
 }
 
-impl LoginDrive {
+impl TokenRequest {
     pub(super) const fn code(self) -> u8 {
         match self {
-            Self::Scheduled => 1,
-            Self::Manual => 2,
-            Self::Automated => 3,
-            Self::Cached => 4,
+            Self::Fetch => 1,
+            Self::Cached => 2,
         }
     }
 
     pub(super) const fn from_code(code: u8) -> Option<Self> {
         match code {
-            1 => Some(Self::Scheduled),
-            2 => Some(Self::Manual),
-            3 => Some(Self::Automated),
-            4 => Some(Self::Cached),
+            1 => Some(Self::Fetch),
+            2 => Some(Self::Cached),
             _ => None,
-        }
-    }
-
-    pub(crate) const fn label(self) -> &'static str {
-        match self {
-            Self::Scheduled => "scheduled",
-            Self::Manual => "manual",
-            Self::Automated => "automated",
-            Self::Cached => "cached",
         }
     }
 }

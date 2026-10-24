@@ -592,10 +592,6 @@
   color: var(--warn);
 }
 
-.consent {
-  margin: 0.625rem 0 0;
-}
-
 .row {
   display: flex;
   gap: 0.5rem;

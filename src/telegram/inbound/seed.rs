@@ -98,7 +98,7 @@ pub(crate) fn record_step(path: &Path, verified: &[u8], step: u64) -> Result<()>
 }
 
 pub(crate) fn account_label() -> String {
-    let host = std::env::var("DHAN_REDIRECT_URL")
+    let host = std::env::var("DHAN_POSTBACK_URL")
         .ok()
         .and_then(|url| reqwest::Url::parse(&url).ok())
         .and_then(|url| url.host_str().map(str::to_owned))

@@ -5,7 +5,7 @@ import { FeedTelemetry } from "../panels/FeedTelemetry";
 import { LatencyUniverse } from "../panels/LatencyUniverse";
 import { Limits } from "../panels/Limits";
 import { LivePipeline } from "../panels/LivePipeline";
-import { LoginPanel } from "../dhan/LoginPanel";
+import { TokenPanel } from "../dhan/TokenPanel";
 import { SpecialHolidays, SpecialSessions } from "../panels/MarketCalendar";
 import { StatusStrip } from "../panels/StatusStrip";
 import { SubscriptionTelemetry } from "../panels/SubscriptionTelemetry";
@@ -15,7 +15,7 @@ export function EngineMasterControl() {
     <div className="grid">
       <StatusStrip />
       <ControlSwitches />
-      <LoginPanel />
+      <TokenPanel />
       <SubscriptionTelemetry />
       <LivePipeline />
       <FeedTelemetry />

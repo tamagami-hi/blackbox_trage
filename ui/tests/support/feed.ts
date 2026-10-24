@@ -110,15 +110,6 @@ export function metrics(overrides: Partial<MetricsView> = {}): MetricsView {
       trading_day: "2026-09-21",
       rows: [
         {
-          key: "consents",
-          label: "login consent generations",
-          used: { value: 0, capability: "built" },
-          cap: 25,
-          window: "per day",
-          source: "observed",
-          depletes: true,
-        },
-        {
           key: "instruments_per_message",
           label: "largest subscribe message",
           used: { value: 100, capability: "built" },

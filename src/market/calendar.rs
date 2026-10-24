@@ -95,7 +95,7 @@ impl Special {
         {
             return Err(format!(
                 "a special session opens at 09:00 or later and closes by {:02}:{:02}, so the \
-                 morning login and universe build come first and the reset falls before midnight",
+                 morning token fetch and universe build come first and the reset falls before midnight",
                 LATEST_CLOSE_MINUTE / 60,
                 LATEST_CLOSE_MINUTE % 60
             ));

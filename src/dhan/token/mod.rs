@@ -1,7 +1,9 @@
 mod config;
-pub(crate) mod engine;
+mod engine;
 mod fetch;
 mod reply;
+mod session;
+mod types;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
@@ -10,14 +12,18 @@ use std::time::Duration;
 use anyhow::{Result, bail};
 use tokio::time::Instant;
 
-pub(crate) use config::{AuthMode, Seeded, Service};
+pub(crate) use config::{Seeded, Service};
+pub(crate) use engine::credentials as get_credentials;
 use reply::Reply;
+pub(crate) use types::DhanCredentials;
+use types::DhanSession;
 
-use super::session;
-use super::types::{Account, DhanCredentials, DhanSession};
 use crate::market::clock;
+use crate::server::state::{EngineState, TokenRequest};
 
-pub(crate) const CACHE_MARKER: &str = "broker_login";
+pub(crate) const KILLED_NO_TOKEN: &str =
+    "the kill switch is engaged, so no token is fetched; lift it to fetch one";
+
 pub(crate) const REFRESH_MARGIN_SECONDS: i64 = 300;
 const NO_TOKEN_PATIENCE: Duration = Duration::from_secs(30 * 60);
 const SHORTEST_PATIENCE: Duration = Duration::from_secs(60);
@@ -49,14 +55,14 @@ pub(crate) fn usable(session: &DhanSession, now: i64) -> bool {
 }
 
 pub(crate) fn load(path: &Path, client_id: &str, now: i64) -> Option<DhanSession> {
-    session::load_matching(path, client_id, CACHE_MARKER, now)
+    session::load(path, client_id, now)
         .ok()
         .flatten()
         .filter(|session| usable(session, now))
 }
 
 pub(crate) async fn cached() -> Option<(DhanCredentials, i64, i64)> {
-    let client_id = Seeded::of(Account::Trading).ok()?.client_id;
+    let client_id = Seeded::from_env().ok()?.client_id;
     let now = clock::now_seconds();
     let path = cache_path();
     let session = tokio::task::spawn_blocking(move || load(&path, &client_id, now))
@@ -92,14 +98,14 @@ impl Fetcher<'_> {
     ) -> Result<DhanSession> {
         if let Some(reason) = stopped() {
             bail!(
-                "{reason}; the token fetch stays stopped until a login is requested from the console"
+                "{reason}; the token fetch stays stopped until a fetch is requested from the console"
             );
         }
         let began = Instant::now();
         let mut used = 0u32;
         loop {
             if killed() {
-                bail!("{}", super::KILLED_NO_LOGIN);
+                bail!("{KILLED_NO_TOKEN}");
             }
             let reply = fetch::fetch_once(
                 &self.client,
@@ -112,7 +118,6 @@ impl Fetcher<'_> {
                 Reply::Token(fetched) => {
                     let session = DhanSession {
                         client_id: fetched.client_id,
-                        api_key: CACHE_MARKER.to_owned(),
                         access_token: fetched.access_token,
                         expires_at: fetched.expires_at,
                         obtained_at: fetched.obtained_at,
@@ -166,7 +171,7 @@ pub(crate) async fn fetch(
     killed: &(dyn Fn() -> bool + Sync),
 ) -> Result<DhanSession> {
     let service = Service::from_env()?;
-    let account = Seeded::of(Account::Trading)?;
+    let account = Seeded::from_env()?;
     Fetcher {
         client: fetch::client(true)?,
         service: &service,
@@ -178,6 +183,31 @@ pub(crate) async fn fetch(
     .await
 }
 
+pub(crate) async fn cached_credentials() -> Option<DhanCredentials> {
+    cached().await.map(|(credentials, _, _)| credentials)
+}
+
+struct Shown<'held>(&'held EngineState);
+
+impl Drop for Shown<'_> {
+    fn drop(&mut self) {
+        self.0.token_wait(None);
+    }
+}
+
+pub(crate) async fn waited(
+    engine: &EngineState,
+    remaining: String,
+    wait: Duration,
+) -> Option<TokenRequest> {
+    engine.token_wait(Some(remaining));
+    let _shown = Shown(engine);
+    tokio::select! {
+        () = tokio::time::sleep(wait) => None,
+        () = engine.wait_for_token_request() => engine.take_token_request(),
+    }
+}
+
 #[cfg(test)]
-#[path = "../../../../tests/dhan/dhan_oauth/broker/mod.rs"]
+#[path = "../../../tests/dhan/token/mod.rs"]
 mod tests;

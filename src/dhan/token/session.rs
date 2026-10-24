@@ -1,5 +1,4 @@
-use super::types::is_valid_token;
-use super::types::{Config, DhanSession, EXPIRY_MARGIN_SECONDS};
+use super::types::{DhanSession, EXPIRY_MARGIN_SECONDS, is_valid_token};
 use anyhow::{Context, Result, bail};
 use std::{
     fs,
@@ -9,24 +8,14 @@ use std::{
 
 const MAX_SESSION_BYTES: u64 = 64 * 1024;
 
-pub(super) fn path() -> PathBuf {
-    path_of(super::types::Account::Trading)
-}
-
-pub(super) fn path_of(account: super::types::Account) -> PathBuf {
-    crate::config::data_path(match account {
-        super::types::Account::Trading => "data/sessions/dhan_oauth.json",
-    })
-}
-
 #[cfg(test)]
 pub(super) fn save(path: &Path, session: &DhanSession) -> Result<()> {
-    let bytes = serde_json::to_vec(session).context("Cannot encode OAuth session")?;
+    let bytes = serde_json::to_vec(session).context("Cannot encode token cache")?;
     write_bytes(path, &bytes)
 }
 
 pub(super) async fn store(path: PathBuf, session: &DhanSession) -> Result<()> {
-    let bytes = serde_json::to_vec(session).context("Cannot encode OAuth session")?;
+    let bytes = serde_json::to_vec(session).context("Cannot encode token cache")?;
     tokio::task::spawn_blocking(move || write_bytes(&path, &bytes))
         .await
         .map_err(|error| anyhow::anyhow!("the session write task failed: {error}"))?
@@ -34,55 +23,43 @@ pub(super) async fn store(path: PathBuf, session: &DhanSession) -> Result<()> {
 
 fn write_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
     reject_symlinks(path)?;
-    let parent = path
-        .parent()
-        .context("OAuth session path has no directory")?;
-    fs::create_dir_all(parent).context("Cannot create OAuth session directory")?;
+    let parent = path.parent().context("token cache path has no directory")?;
+    fs::create_dir_all(parent).context("Cannot create token cache directory")?;
     private_permissions(parent, 0o700)?;
     let mut temporary = tempfile::NamedTempFile::new_in(parent)
-        .context("Cannot create private OAuth session file")?;
+        .context("Cannot create private token cache file")?;
     private_permissions(temporary.path(), 0o600)?;
     temporary
         .write_all(bytes)
-        .context("Cannot write OAuth session")?;
+        .context("Cannot write token cache")?;
     temporary
         .as_file()
         .sync_all()
-        .context("Cannot flush OAuth session")?;
+        .context("Cannot flush token cache")?;
     temporary
         .persist(path)
-        .map_err(|_| anyhow::anyhow!("Cannot replace OAuth session"))?;
+        .map_err(|_| anyhow::anyhow!("Cannot replace token cache"))?;
     Ok(())
 }
 
-pub(super) fn load(path: &Path, config: &Config, now: i64) -> Result<Option<DhanSession>> {
-    load_matching(path, &config.client_id, &config.api_key, now)
-}
-
-pub(super) fn load_matching(
-    path: &Path,
-    client_id: &str,
-    api_key: &str,
-    now: i64,
-) -> Result<Option<DhanSession>> {
+pub(super) fn load(path: &Path, client_id: &str, now: i64) -> Result<Option<DhanSession>> {
     reject_symlinks(path)?;
     let file = match fs::File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(_) => bail!("Cannot read OAuth session; run cargo run -- --dhan-login"),
+        Err(_) => bail!("Cannot read the cached token"),
     };
     let mut bytes = Vec::new();
     file.take(MAX_SESSION_BYTES + 1)
         .read_to_end(&mut bytes)
-        .context("Cannot read OAuth session")?;
+        .context("Cannot read token cache")?;
     if bytes.len() as u64 > MAX_SESSION_BYTES {
-        bail!("OAuth session file is too large");
+        bail!("token cache file is too large");
     }
     let session: DhanSession = serde_json::from_slice(&bytes)
-        .map_err(|_| anyhow::anyhow!("Invalid OAuth session; run cargo run -- --dhan-login"))?;
+        .map_err(|_| anyhow::anyhow!("The cached token is unreadable"))?;
     let is_valid = is_valid_token(&session.access_token)
         && session.client_id == client_id
-        && session.api_key == api_key
         && session.expires_at > now.saturating_add(EXPIRY_MARGIN_SECONDS);
     Ok(is_valid.then_some(session))
 }
@@ -94,14 +71,14 @@ fn reject_symlinks(path: &Path) -> Result<()> {
     {
         match fs::symlink_metadata(ancestor) {
             Ok(metadata) if metadata.file_type().is_symlink() => {
-                bail!("OAuth session path must not contain symlinks")
+                bail!("token cache path must not contain symlinks")
             }
             Ok(metadata) if ancestor == path && !metadata.is_file() => {
-                bail!("OAuth session must be a regular file")
+                bail!("token cache must be a regular file")
             }
             Ok(_) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => bail!("Cannot inspect OAuth session path"),
+            Err(_) => bail!("Cannot inspect token cache path"),
         }
     }
     Ok(())
@@ -111,14 +88,14 @@ fn reject_symlinks(path: &Path) -> Result<()> {
 fn private_permissions(path: &Path, mode: u32) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(path, fs::Permissions::from_mode(mode))
-        .context("Cannot restrict OAuth session permissions")
+        .context("Cannot restrict token cache permissions")
 }
 
 #[cfg(not(unix))]
 fn private_permissions(_path: &Path, _mode: u32) -> Result<()> {
-    bail!("OAuth session persistence currently requires Unix file permissions")
+    bail!("token cache persistence currently requires Unix file permissions")
 }
 
 #[cfg(test)]
-#[path = "../../../tests/dhan/dhan_oauth/session.rs"]
+#[path = "../../../tests/dhan/token/session.rs"]
 mod tests;

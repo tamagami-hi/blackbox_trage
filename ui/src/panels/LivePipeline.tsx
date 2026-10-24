@@ -3,9 +3,9 @@ import { Panel } from "../components/Panel";
 import { Pill } from "../components/Pill";
 import { Flowchart } from "../box_arbitrage/flowchart/Flowchart";
 import { useEngine } from "../stores/engine";
-import type { LoginView, StageView } from "../types/api";
+import type { StageView, TokenView } from "../types/api";
 
-const LOGIN_STAGES = new Set(["auto_login", "authenticate", "token_cache"]);
+const TOKEN_STAGES = new Set(["token_fetch", "token_cache"]);
 const HEALTHY = new Set(["done", "running"]);
 
 export function armed(stages: StageView[]): boolean {
@@ -17,24 +17,24 @@ export function armed(stages: StageView[]): boolean {
     .every((stage) => stage.status === "done");
 }
 
-function loginNote(login: LoginView | null): string[] {
-  if (login === null) {
+function tokenNote(token: TokenView | null): string[] {
+  if (token === null) {
     return [];
   }
   const notes: string[] = [];
-  if (login.waiting_for_window !== null) {
-    notes.push(`waiting for the login window: ${login.waiting_for_window}`);
+  if (token.waiting_for_fetch !== null) {
+    notes.push(`waiting for the token fetch: ${token.waiting_for_fetch}`);
   }
-  if (login.failures > 0) {
-    notes.push(`${login.failures} of ${login.attempts} login attempts failed`);
+  if (token.failures > 0) {
+    notes.push(`${token.failures} of ${token.attempts} token fetches failed`);
   }
-  if (login.last_error !== null) {
-    notes.push(`last login error: ${login.last_error}`);
+  if (token.last_error !== null) {
+    notes.push(`last token error: ${token.last_error}`);
   }
   return notes;
 }
 
-export function diagnosis(stages: StageView[], login: LoginView | null): string {
+export function diagnosis(stages: StageView[], token: TokenView | null): string {
   const stuck = stages.find((stage) => stage.status !== "done" && stage.id !== "trading_engine");
   if (stuck === undefined) {
     const engine = stages.find((stage) => stage.id === "trading_engine");
@@ -49,8 +49,8 @@ export function diagnosis(stages: StageView[], login: LoginView | null): string 
   if (stuck.attempts > 1) {
     parts.push(`${stuck.attempts} attempts`);
   }
-  if (LOGIN_STAGES.has(stuck.id)) {
-    parts.push(...loginNote(login));
+  if (TOKEN_STAGES.has(stuck.id)) {
+    parts.push(...tokenNote(token));
   }
   return parts.join(" · ");
 }
@@ -58,7 +58,7 @@ export function diagnosis(stages: StageView[], login: LoginView | null): string 
 export const LivePipeline = memo(function LivePipeline() {
   const stages = useEngine((store) => store.snapshot?.pipeline.stages ?? null);
   const catalog = useEngine((store) => store.snapshot?.catalog ?? null);
-  const login = useEngine((store) => store.snapshot?.login ?? null);
+  const token = useEngine((store) => store.snapshot?.token ?? null);
 
   if (stages === null) {
     return (
@@ -85,7 +85,7 @@ export const LivePipeline = memo(function LivePipeline() {
         className={armed(stages) ? "pipeline-where" : "pipeline-where pipeline-where--held"}
         aria-label="where the start-up stands"
       >
-        {diagnosis(stages, login)}
+        {diagnosis(stages, token)}
       </p>
     </Panel>
   );

@@ -43,12 +43,10 @@ pub(crate) async fn catalog_only() -> Result<()> {
 }
 
 pub(crate) async fn order_reads_only() -> Result<()> {
-    let engine = EngineState::new();
     let pacer = paced(&Handle::current())?;
-    let credentials =
-        crate::dhan::dhan_oauth::get_credentials(&engine, Some(state::LoginDrive::Cached), &pacer)
-            .await
-            .context("the order books can only be read with a session already on disk")?;
+    let credentials = crate::dhan::token::cached_credentials()
+        .await
+        .context("the order books can only be read with a token already cached on disk")?;
     let reader =
         crate::dhan::orders::reads::Reader::live(&credentials.client_id, &credentials.access_token)
             .map_err(|detail| anyhow::anyhow!(detail))?;
@@ -56,12 +54,9 @@ pub(crate) async fn order_reads_only() -> Result<()> {
 }
 
 pub(crate) async fn order_stream_only() -> Result<()> {
-    let engine = EngineState::new();
-    let pacer = paced(&Handle::current())?;
-    let credentials =
-        crate::dhan::dhan_oauth::get_credentials(&engine, Some(state::LoginDrive::Cached), &pacer)
-            .await
-            .context("the order stream can only be probed with a session already on disk")?;
+    let credentials = crate::dhan::token::cached_credentials()
+        .await
+        .context("the order stream can only be probed with a token already cached on disk")?;
     let endpoint = crate::dhan::order_stream::Endpoint::dhan(
         &credentials.client_id,
         &credentials.access_token,
@@ -69,29 +64,6 @@ pub(crate) async fn order_stream_only() -> Result<()> {
     crate::dhan::order_stream::probe(&endpoint, std::time::Duration::from_secs(15))
         .await
         .map_err(|detail| anyhow::anyhow!(detail))
-}
-
-pub(crate) async fn login_only() -> Result<()> {
-    let engine = EngineState::new();
-    engine.attach_journal();
-    let addr = http::listen_addr()?;
-
-    let serving = tokio::spawn({
-        let engine = engine.clone();
-        async move { http::serve(engine, addr).await }
-    });
-
-    let outcome = crate::dhan::dhan_oauth::login(
-        &engine,
-        crate::server::state::LoginDrive::Scheduled,
-        &paced(&Handle::current())?,
-    )
-    .await;
-    serving.abort();
-
-    outcome.map(|_| {
-        println!("Start the engine without --dhan-login to run it.");
-    })
 }
 
 fn carry_saved_profiles() {

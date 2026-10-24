@@ -19,7 +19,7 @@ use self::cycle::cycle;
 use self::execution::{Execution, ensure_execution};
 use self::maintenance::{drain_day, ensure_schema};
 use self::recovery::{
-    Cycled, LOGIN_LOOP_EVIDENCE, LOGIN_LOOP_MILLIS, RETRY_STEPS_EVIDENCE, Recovery,
+    Cycled, REFETCH_LOOP_EVIDENCE, REFETCH_LOOP_MILLIS, RETRY_STEPS_EVIDENCE, Recovery,
     SETTLED_EVIDENCE, SETTLED_MILLIS, Standing, recovery_of,
 };
 use self::universe::DayUniverse;
@@ -45,7 +45,7 @@ pub(super) struct Attached<'held> {
 pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -> Result<()> {
     let mut backoff = RETRY_MIN;
     let mut failed_attempts = 0u32;
-    let mut forced_login_at: Option<std::time::Instant> = None;
+    let mut forced_fetch_at: Option<std::time::Instant> = None;
     let mut universe = DayUniverse::default();
     let mut reset_day: Option<i64> = None;
     let mut execution: Option<Execution> = None;
@@ -107,14 +107,14 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
                 cycled = cycle(&engine, &mut universe, channels, &mut parts) => Wake::Cycle(cycled),
                 day = wait_for_reset(reset_day) => Wake::Reset(day),
                 () = hold::until_halt(&engine, exposure.clone()) => Wake::Halt,
-                () = engine.wait_for_login_request() => Wake::Login,
+                () = engine.wait_for_token_request() => Wake::Token,
             }
         };
         let cycled = match wake {
             Wake::Halt => continue,
-            Wake::Login => {
-                println!("A login was requested; releasing the feed and starting it now.");
-                engine.feed_disconnected("a login was requested from the console");
+            Wake::Token => {
+                println!("A token fetch was requested; releasing the feed and starting it now.");
+                engine.feed_disconnected("a token fetch was requested from the console");
                 universe.reset();
                 backoff = RETRY_MIN;
                 failed_attempts = 0;
@@ -143,7 +143,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
         let standing = Standing {
             failed_attempts,
             market_open: !trading_session::market_closed(now),
-            forced_login_ms_ago: forced_login_at
+            forced_fetch_ms_ago: forced_fetch_at
                 .map(|at| at.elapsed().as_millis().min(i64::MAX as u128) as i64),
         };
         let recovery = recovery_of(&cycled, &standing);
@@ -157,7 +157,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
             if !ended.opened_the_socket() || engine.snapshot().feed.connected {
                 engine.feed_disconnected(ended.detail());
             }
-        } else if let Cycled::LoginFailed(detail) | Cycled::UniverseFailed(detail) = &cycled {
+        } else if let Cycled::TokenFailed(detail) | Cycled::UniverseFailed(detail) = &cycled {
             eprintln!("engine cycle failed: {detail}");
             if engine.snapshot().phase != Phase::AuthFailed {
                 engine.feed_not_started(detail.clone());
@@ -184,24 +184,24 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
                 engine.feed_recovering();
                 continue;
             }
-            Recovery::FreshLogin => {
+            Recovery::FreshToken => {
                 let detail = format!(
-                    "Dhan refused this session's token, so the engine logs in again before it \
-                     reconnects; a second refusal within {}s stops instead \
-                     ({LOGIN_LOOP_EVIDENCE})",
-                    LOGIN_LOOP_MILLIS / 1_000
+                    "Dhan refused this session's token, so the engine fetches it again from the \
+                     broker login service before it reconnects; a second refusal within {}s \
+                     stops instead ({REFETCH_LOOP_EVIDENCE})",
+                    REFETCH_LOOP_MILLIS / 1_000
                 );
                 println!("{detail}");
                 engine.note(EventKind::Feed, detail);
-                forced_login_at = Some(std::time::Instant::now());
-                engine.request_login(crate::server::state::LoginDrive::Scheduled);
+                forced_fetch_at = Some(std::time::Instant::now());
+                engine.request_token(crate::server::state::TokenRequest::Fetch);
                 engine.feed_recovering();
                 continue;
             }
             Recovery::StopAndAlert(detail) => {
                 stop_and_alert(&engine, &detail);
                 tokio::select! {
-                    () = engine.wait_for_login_request() => {}
+                    () = engine.wait_for_token_request() => {}
                     () = engine.wait_for_control_change() => {}
                     day = wait_for_reset(reset_day) => reset_day = Some(day),
                 }
@@ -226,7 +226,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
                 engine.note(EventKind::Feed, detail);
                 tokio::select! {
                     () = tokio::time::sleep(wait) => {}
-                    () = engine.wait_for_login_request() => failed_attempts = 0,
+                    () = engine.wait_for_token_request() => failed_attempts = 0,
                     () = hold::until_halt(&engine, exposure) => {}
                 }
                 continue;
@@ -258,8 +258,8 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
                     backoff = (backoff * 2).min(RETRY_MAX);
                 }
             }
-            () = engine.wait_for_login_request() => {
-                println!("a login was requested; retrying now");
+            () = engine.wait_for_token_request() => {
+                println!("a token fetch was requested; retrying now");
                 backoff = RETRY_MIN;
             }
             () = hold::until_halt(&engine, exposure) => {}
@@ -271,7 +271,7 @@ enum Wake {
     Cycle(Cycled),
     Reset(i64),
     Halt,
-    Login,
+    Token,
 }
 
 fn stop_and_alert(engine: &EngineState, detail: &str) {
@@ -283,8 +283,8 @@ fn stop_and_alert(engine: &EngineState, detail: &str) {
     )
     .error(detail.to_owned())
     .next(
-        "reconnecting cannot fix this code, so the engine waits for the operator: a login \
-             from the console, or a switch change, starts it again",
+        "reconnecting cannot fix this code, so the engine waits for the operator: a token \
+             fetch from the console, or a switch change, starts it again",
     )
     .send();
 }

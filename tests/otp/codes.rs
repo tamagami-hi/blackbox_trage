@@ -49,15 +49,6 @@ fn the_code_is_stable_inside_a_step_and_changes_across_one() {
 }
 
 #[test]
-fn seconds_remaining_counts_down_to_the_window_edge() {
-    let step_start = 1_700_000_000 - (1_700_000_000 % 30);
-    assert_eq!(seconds_remaining(step_start), 30);
-    assert_eq!(seconds_remaining(step_start + 1), 29);
-    assert_eq!(seconds_remaining(step_start + 29), 1);
-    assert_eq!(seconds_remaining(step_start + 30), 30);
-}
-
-#[test]
 fn base32_decodes_the_rfc_4648_alphabet_and_ignores_padding_and_spaces() {
     assert_eq!(
         decode_base32("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ").unwrap(),

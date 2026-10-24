@@ -1,7 +1,7 @@
 use tokio::time::Duration;
 
-use super::dhan_oauth::{DhanCredentials, cached_credentials};
 use super::pacing::{Bucket, Pacer, Priority};
+use super::token::{DhanCredentials, cached_credentials};
 use crate::metrics::limits::{QUOTE_GUARD_MILLIS, QUOTES_PER_SECOND};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

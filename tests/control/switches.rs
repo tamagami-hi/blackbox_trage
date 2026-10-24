@@ -2,7 +2,6 @@ use super::*;
 
 fn everything_available() -> Environment {
     Environment {
-        browser_configured: true,
         telegram_configured: true,
         live_execution_built: true,
     }
@@ -10,7 +9,6 @@ fn everything_available() -> Environment {
 
 fn nothing_available() -> Environment {
     Environment {
-        browser_configured: false,
         telegram_configured: false,
         live_execution_built: false,
     }
@@ -23,7 +21,7 @@ fn every_switch_is_listed_once_with_a_distinct_key() {
     keys.sort_unstable();
     keys.dedup();
     assert_eq!(keys.len(), total);
-    assert_eq!(total, 6);
+    assert_eq!(total, 5);
 }
 
 #[test]
@@ -39,12 +37,7 @@ fn a_key_round_trips_and_an_unknown_key_is_refused() {
 #[test]
 fn a_fresh_install_arms_nothing_but_still_runs_the_engine_it_always_ran() {
     let settings = Settings::default();
-    for switch in [
-        Switch::BrokerAutomatedLogin,
-        Switch::TelegramUpdates,
-        Switch::LiveTrading,
-        Switch::Kill,
-    ] {
+    for switch in [Switch::TelegramUpdates, Switch::LiveTrading, Switch::Kill] {
         assert!(
             !settings.value(switch),
             "{} must default off",
@@ -194,12 +187,8 @@ fn live_trading_is_unavailable_until_an_execution_path_exists() {
 }
 
 #[test]
-fn a_missing_sidecar_or_missing_telegram_makes_its_switch_unavailable() {
+fn missing_telegram_makes_its_switch_unavailable() {
     let environment = nothing_available();
-    let (login, login_reason) = availability(Switch::BrokerAutomatedLogin, &environment);
-    assert!(!login);
-    assert!(login_reason.contains("DHAN_BROWSER_URL"), "{login_reason}");
-
     let (updates, updates_reason) = availability(Switch::TelegramUpdates, &environment);
     assert!(!updates);
     assert!(
@@ -237,7 +226,7 @@ fn every_available_switch_is_settable_either_way_at_any_hour() {
 #[test]
 fn the_view_reports_a_reason_whenever_a_switch_cannot_be_touched() {
     let views = view(&Settings::default(), &nothing_available());
-    assert_eq!(views.len(), 6);
+    assert_eq!(views.len(), 5);
     for entry in &views {
         if !entry.available {
             assert!(!entry.reason.is_empty(), "{} needs a reason", entry.key);
@@ -340,10 +329,10 @@ fn a_run_switched_on_in_an_earlier_session_is_carried_no_further() {
 fn an_unavailable_switch_left_on_can_still_be_turned_off() {
     let mut settings = Settings::default();
     settings.set(Switch::LiveTrading, true);
-    settings.set(Switch::BrokerAutomatedLogin, true);
+    settings.set(Switch::TelegramUpdates, true);
     let environment = nothing_available();
 
-    for switch in [Switch::LiveTrading, Switch::BrokerAutomatedLogin] {
+    for switch in [Switch::LiveTrading, Switch::TelegramUpdates] {
         assert!(
             refusal(switch, &environment, false).is_none(),
             "{} would be stuck on with nothing able to act on it",

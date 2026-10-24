@@ -35,7 +35,7 @@ fn readiness_names_every_reason_it_is_not_ready() {
 }
 
 #[test]
-fn a_failed_login_is_reported_as_its_own_reason_not_as_a_feed_fault() {
+fn a_missing_token_is_reported_as_its_own_reason_not_as_a_feed_fault() {
     let engine = engine();
     engine.set_phase(Phase::AuthFailed, "missing DHAN_CLIENT_ID");
 
@@ -44,7 +44,7 @@ fn a_failed_login_is_reported_as_its_own_reason_not_as_a_feed_fault() {
     assert!(
         readiness
             .reasons
-            .contains(&"the broker rejected authentication"),
+            .contains(&"no Dhan token from the broker login service"),
         "a configuration fault must be distinguishable from a disconnect"
     );
     assert_eq!(readiness.detail, "missing DHAN_CLIENT_ID");

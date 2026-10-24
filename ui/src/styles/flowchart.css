@@ -12,10 +12,6 @@
   stroke-width: 1;
 }
 
-.flow g[data-shape="decision"] .node-box {
-  fill: #191d24;
-}
-
 .flow .store-rail {
   stroke: var(--rule);
   stroke-width: 1;
@@ -53,45 +49,6 @@
 
 .flow .edge-label {
   text-anchor: middle;
-}
-
-.flow .retry-label {
-  fill: var(--warn);
-  text-anchor: middle;
-}
-
-.flow .step-box {
-  fill: #14171d;
-  stroke: var(--rule);
-  stroke-width: 1;
-}
-
-.flow .step-index {
-  fill: var(--blocked);
-  font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 700;
-}
-
-.flow .step-label {
-  fill: var(--dim);
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-}
-
-.flow .steps g[data-status="running"] .step-box {
-  stroke: rgba(88, 166, 255, 0.55);
-  fill: rgba(88, 166, 255, 0.08);
-}
-
-.flow .steps g[data-status="running"] .step-label {
-  fill: var(--text);
-}
-
-.flow .steps g[data-status="done"] .step-box {
-  stroke: rgba(63, 185, 80, 0.4);
-  fill: rgba(63, 185, 80, 0.06);
 }
 
 .flow g[data-status="idle"] .dot { fill: #3b414a; }
@@ -165,12 +122,6 @@
   animation: flow 0.7s linear infinite;
 }
 
-.flow .edge.retry[data-state="active"] {
-  stroke: var(--warn);
-  stroke-dasharray: 5 4;
-  animation: flow 0.7s linear infinite;
-}
-
 .flow .arrow {
   fill: #2a2f37;
 }
@@ -210,7 +161,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .flow .edge[data-state="active"],
-  .flow .edge.retry[data-state="active"],
   .flow g[data-status="running"] .dot,
   .flow g[data-status="running"] .sheen {
     animation: none;

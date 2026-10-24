@@ -55,7 +55,6 @@ fn authority_is_projected_from_the_settings_rather_than_stored_beside_them() {
 
     settings.set(Switch::Kill, false);
     settings.set(Switch::TelegramUpdates, true);
-    settings.set(Switch::BrokerAutomatedLogin, true);
     assert_eq!(
         Authority::of(
             &settings,

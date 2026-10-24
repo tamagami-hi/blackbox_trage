@@ -4,24 +4,24 @@ fn at_ist(hour: i64, minute: i64, second: i64) -> i64 {
     20_720 * clock::SECONDS_PER_DAY + hour * 3600 + minute * 60 + second - clock::IST_OFFSET_SECONDS
 }
 
-fn login_failed() -> Notice {
-    Notice::problem(Topic::Login, "the Dhan login failed")
+fn token_failed() -> Notice {
+    Notice::problem(Topic::Token, "no Dhan token from the broker login service")
         .fact("attempts", 3)
-        .error("HTTP 401 from generateConsent")
+        .error("HTTP 401 from the broker login service")
         .next("retrying in 5m")
 }
 
 #[test]
 fn a_problem_reads_headline_then_facts_then_the_error_then_what_happens_next() {
     assert_eq!(
-        login_failed().html(at_ist(9, 2, 13)),
-        "🚨 <b>LOGIN · PROBLEM</b> · <i>09:02:13 IST</i>\n\
-         <b>The Dhan login failed</b>\n\
+        token_failed().html(at_ist(9, 2, 13)),
+        "🚨 <b>TOKEN · PROBLEM</b> · <i>09:02:13 IST</i>\n\
+         <b>No Dhan token from the broker login service</b>\n\
          \n\
          • Attempts: <b>3</b>\n\
          \n\
          ⚠️ <b>Error</b>\n\
-         <blockquote expandable>HTTP 401 from generateConsent</blockquote>\n\
+         <blockquote expandable>HTTP 401 from the broker login service</blockquote>\n\
          \n\
          ➡️ <i>Retrying in 5m</i>"
     );
@@ -55,11 +55,11 @@ fn every_value_is_escaped_so_an_error_cannot_break_the_markup() {
 #[test]
 fn the_console_keeps_the_plain_form_under_render() {
     assert_eq!(
-        login_failed().render(at_ist(9, 2, 13)),
-        "PROBLEM · login · 09:02:13 IST\n\
-         the Dhan login failed\n\
+        token_failed().render(at_ist(9, 2, 13)),
+        "PROBLEM · token · 09:02:13 IST\n\
+         no Dhan token from the broker login service\n\
          attempts: 3\n\
-         error: HTTP 401 from generateConsent\n\
+         error: HTTP 401 from the broker login service\n\
          next: retrying in 5m"
     );
 }

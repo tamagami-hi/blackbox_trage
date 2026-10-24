@@ -25,11 +25,9 @@ fn main() -> Result<()> {
     config::load_env()?;
 
     match std::env::args().nth(1).as_deref() {
-        Some("--totp") => print_totp(),
         Some("--box-math") => box_arbitrage::strategy::report::print(),
         Some("--box-scan") => box_arbitrage::watcher::bench::run(),
         Some("--telemetry-bench") => server::bench::run(std::env::args().nth(2)),
-        Some("--dhan-login") => on_background(server::login_only()),
         Some("--catalog") => on_background(server::catalog_only()),
         Some("--paper-box") => on_background(box_arbitrage::execution::report::run()),
         Some("--order-reads") => on_background(server::order_reads_only()),
@@ -47,10 +45,4 @@ fn serve() -> Result<()> {
     runtime::announce(&runtimes);
     let trading = runtimes.trading.handle().clone();
     runtimes.background.block_on(server::run(trading))
-}
-
-fn print_totp() -> Result<()> {
-    let (code, remaining) = dhan::dhan_oauth::totp::current_code()?;
-    println!("{code}  valid for another {remaining}s");
-    Ok(())
 }

@@ -33,7 +33,7 @@ fn a_run_records_a_duration_and_counts_one_attempt() {
     );
     pipeline.finish(Stage::InstrumentDownload, "ok".to_owned(), 1_250);
 
-    let entry = &pipeline.stages[3];
+    let entry = &pipeline.stages[2];
     assert_eq!(entry.id, Stage::InstrumentDownload);
     assert_eq!(entry.status, Status::Done);
     assert_eq!(entry.duration_ms, Some(250));
@@ -44,23 +44,23 @@ fn a_run_records_a_duration_and_counts_one_attempt() {
 #[test]
 fn a_failure_is_never_reported_as_done() {
     let mut pipeline = fresh();
-    pipeline.begin(Stage::Authenticate, 500);
-    pipeline.fail(Stage::Authenticate, "CONSENT_LIMIT_EXCEED".to_owned(), 900);
+    pipeline.begin(Stage::TokenFetch, 500);
+    pipeline.fail(Stage::TokenFetch, "unauthorized".to_owned(), 900);
 
-    assert_eq!(pipeline.status_of(Stage::Authenticate), Status::Failed);
-    let entry = &pipeline.stages[1];
+    assert_eq!(pipeline.status_of(Stage::TokenFetch), Status::Failed);
+    let entry = &pipeline.stages[0];
     assert_eq!(entry.duration_ms, Some(400));
-    assert!(entry.detail.contains("CONSENT_LIMIT_EXCEED"));
+    assert!(entry.detail.contains("unauthorized"));
 }
 
 #[test]
 fn retrying_a_stage_counts_attempts_and_clears_the_previous_outcome() {
     let mut pipeline = fresh();
-    pipeline.begin(Stage::Authenticate, 0);
-    pipeline.fail(Stage::Authenticate, "first".to_owned(), 100);
-    pipeline.begin(Stage::Authenticate, 200);
+    pipeline.begin(Stage::TokenFetch, 0);
+    pipeline.fail(Stage::TokenFetch, "first".to_owned(), 100);
+    pipeline.begin(Stage::TokenFetch, 200);
 
-    let entry = &pipeline.stages[1];
+    let entry = &pipeline.stages[0];
     assert_eq!(entry.attempts, 2);
     assert_eq!(entry.status, Status::Running);
     assert_eq!(entry.finished_at_ms, None);
@@ -73,7 +73,7 @@ fn finishing_without_beginning_still_produces_a_usable_record() {
     let mut pipeline = fresh();
     pipeline.finish(Stage::TokenCache, "reused".to_owned(), 5_000);
 
-    let entry = &pipeline.stages[2];
+    let entry = &pipeline.stages[1];
     assert_eq!(entry.status, Status::Done);
     assert_eq!(entry.attempts, 1);
     assert_eq!(entry.duration_ms, Some(0));
@@ -82,9 +82,9 @@ fn finishing_without_beginning_still_produces_a_usable_record() {
 #[test]
 fn reset_clears_progress_on_every_stage() {
     let mut pipeline = fresh();
-    pipeline.begin(Stage::Authenticate, 0);
-    pipeline.finish(Stage::Authenticate, "done".to_owned(), 100);
-    pipeline.block(Stage::AutoLogin, "automation off".to_owned());
+    pipeline.begin(Stage::TokenFetch, 0);
+    pipeline.finish(Stage::TokenFetch, "done".to_owned(), 100);
+    pipeline.block(Stage::InstrumentDownload, "held".to_owned());
 
     pipeline.reset();
 

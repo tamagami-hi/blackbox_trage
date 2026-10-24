@@ -23,8 +23,8 @@ use super::opportunities::OpportunitiesView;
 use super::profile_views::ProfilesView;
 use super::runtime::RuntimeView;
 use super::views::{
-    CatalogView, EvaluationView, Event, EventKind, FeedView, LoginView, MAX_EVENTS, MarketView,
-    Phase, StorageView, WatcherView,
+    CatalogView, EvaluationView, Event, EventKind, FeedView, MAX_EVENTS, MarketView, Phase,
+    StorageView, TokenView, WatcherView,
 };
 use super::{PROFILE, VERSION, environment};
 
@@ -50,7 +50,7 @@ pub(crate) struct Snapshot {
     pub(crate) collector: CollectorView,
     pub(crate) charges: Option<crate::collector::charges::ChargeCheck>,
     pub(crate) profiles_view: ProfilesView,
-    pub(crate) login: LoginView,
+    pub(crate) token: TokenView,
     pub(crate) calendar: super::market_calendar::CalendarView,
     pub(crate) market: Option<MarketView>,
     pub(crate) metrics: Option<MetricsView>,
@@ -112,11 +112,9 @@ impl Snapshot {
             margin_failure: None,
             limits: Limits::default(),
             pipeline: Pipeline::new(),
-            login: LoginView {
-                totp_configured: crate::dhan::dhan_oauth::totp::is_configured(),
-                browser_configured: crate::dhan::dhan_oauth::browser_configured(),
-                window: crate::market::session::LOGIN_LABEL,
-                ..LoginView::default()
+            token: TokenView {
+                fetch_at: crate::market::session::TOKEN_FETCH_LABEL,
+                ..TokenView::default()
             },
             calendar: super::market_calendar::CalendarView::default(),
             events: VecDeque::new(),
@@ -161,7 +159,7 @@ impl Snapshot {
             state,
             state_label: state.label(),
             tradeable: state.is_tradeable(),
-            login_window: session::LOGIN_LABEL,
+            token_fetch_at: session::TOKEN_FETCH_LABEL,
             market_session: session::MARKET_LABEL,
             engine_stops_at: session::MARKET_CLOSE_LABEL,
             feed_closes_at: session::FEED_CLOSE_LABEL,

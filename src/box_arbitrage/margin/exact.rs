@@ -18,7 +18,6 @@ use crate::box_arbitrage::margin::table::BoxKey;
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::common::money::Money;
 use crate::dhan::accounts::{Lane, Missed, take_turn};
-use crate::dhan::dhan_oauth::cached_credentials;
 use crate::dhan::feed_packets::Depth;
 use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::dhan::instruments::subscription::Subscription;
@@ -26,6 +25,7 @@ use crate::dhan::margin_calculator::{Asking, Holding, MarginKey, fetch};
 use crate::dhan::pacing::{self, Bucket, Pacer, Priority};
 use crate::dhan::quotes::{QuoteAsk, Quotes, Unread, depths};
 use crate::dhan::rate_limit::Refusal;
+use crate::dhan::token::cached_credentials;
 use crate::market_data::spots::SpotDesk;
 use crate::server::state::now_millis;
 

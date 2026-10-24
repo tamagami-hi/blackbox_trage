@@ -58,8 +58,8 @@ pub(crate) const FEED_SILENCE_LIMIT_MS: u64 = 40_000;
 pub(crate) struct EngineState {
     sender: Arc<watch::Sender<Snapshot>>,
     authority: Arc<watch::Sender<Authority>>,
-    login_request: Arc<AtomicU8>,
-    login_signal: Arc<Notify>,
+    token_request: Arc<AtomicU8>,
+    token_signal: Arc<Notify>,
     control_signal: Arc<Notify>,
     profile_signal: Arc<Notify>,
     execution_signal: Arc<Notify>,
@@ -118,12 +118,7 @@ impl EngineState {
         if settings.kill_switch {
             println!("Kill switch is ENGAGED from the last run; the engine will not cycle.");
         }
-        println!(
-            "Dhan token: {}.",
-            crate::dhan::dhan_oauth::broker::AuthMode::describe(
-                crate::dhan::dhan_oauth::broker::AuthMode::current()
-            )
-        );
+        println!("Dhan token: fetched from the broker login service, one account.");
         let market = session::state_at(clock::now_seconds(), &holidays);
         let carried = settings.run_carried(clock::ist_day_number(clock::now_seconds()));
         println!(
@@ -161,8 +156,8 @@ impl EngineState {
         Self {
             sender: Arc::new(sender),
             authority: Arc::new(authority),
-            login_request: Arc::new(AtomicU8::new(0)),
-            login_signal: Arc::new(Notify::new()),
+            token_request: Arc::new(AtomicU8::new(0)),
+            token_signal: Arc::new(Notify::new()),
             control_signal: Arc::new(Notify::new()),
             profile_signal: Arc::new(Notify::new()),
             execution_signal: Arc::new(Notify::new()),
@@ -327,7 +322,6 @@ impl EngineState {
 
 pub(super) fn environment() -> Environment {
     Environment {
-        browser_configured: crate::dhan::dhan_oauth::browser_configured(),
         telegram_configured: crate::telegram::Channel::is_configured(),
         live_execution_built: true,
     }

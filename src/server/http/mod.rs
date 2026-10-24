@@ -1,12 +1,11 @@
 mod algorithms;
 mod calendar;
-mod callback_page;
 mod execution;
-mod login;
 mod profiles;
 mod spectator;
 mod stream;
 mod telegram;
+mod token;
 mod trades;
 
 use std::net::SocketAddr;
@@ -26,7 +25,6 @@ use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeaderLayer;
 
 use self::execution::{api_execution_exit, api_execution_unwind, dhan_postback};
-use self::login::{api_dhan_login, api_dhan_login_automated, api_dhan_login_cached, dhan_callback};
 use self::profiles::{
     api_control, api_profile_apply, api_profile_latest, api_profile_save, api_profiles,
 };
@@ -35,7 +33,6 @@ use self::stream::{api_activity, api_state, api_stream, health, ready};
 use self::telegram::{api_telegram_enrol, api_telegram_enrol_reset};
 use self::trades::api_trades;
 use crate::box_arbitrage::execution::postback;
-use crate::dhan::dhan_oauth::callback;
 use crate::server::state::{EngineState, PROFILE, Phase, Snapshot};
 
 const DEFAULT_ADDR: &str = "0.0.0.0:8081";
@@ -71,9 +68,8 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
         .route("/robots.txt", get(robots))
         .route("/api/state", get(api_state))
         .route("/api/stream", get(api_stream))
-        .route("/api/dhan/login", post(api_dhan_login))
-        .route("/api/dhan/login/automated", post(api_dhan_login_automated))
-        .route("/api/dhan/login/cached", post(api_dhan_login_cached))
+        .route("/api/dhan/token", post(token::api_token_fetch))
+        .route("/api/dhan/token/cached", post(token::api_token_cached))
         .route("/api/control/{switch}", post(api_control))
         .route(
             "/api/algorithms/{key}/on",
@@ -83,8 +79,6 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
             "/api/algorithms/{key}/mode",
             post(algorithms::api_algorithm_mode),
         )
-        .route(callback_page::STYLE_PATH, get(callback_page::style))
-        .route(callback_page::SCRIPT_PATH, get(callback_page::script))
         .route("/api/telegram/enrol", post(api_telegram_enrol))
         .route("/api/telegram/enrol/reset", post(api_telegram_enrol_reset))
         .route("/api/profiles", get(api_profiles))
@@ -104,16 +98,8 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
         .route("/api/execution/{intent}/unwind", post(api_execution_unwind))
         .route("/api/execution/{intent}/exit", post(api_execution_exit));
 
-    match callback::callback_path() {
-        Ok(path) => {
-            println!("Serving the Dhan callback at {path}");
-            api = api.route(&path, get(dhan_callback));
-        }
-        Err(error) => println!("Dhan callback route not served: {error:#}"),
-    }
-
-    let postback_route =
-        callback::postback_path().unwrap_or_else(|_| postback::DEFAULT_POSTBACK_PATH.to_owned());
+    let postback_route = crate::dhan::postback_route::postback_path()
+        .unwrap_or_else(|_| postback::DEFAULT_POSTBACK_PATH.to_owned());
     println!("Serving Dhan order postbacks at {postback_route}");
     api = api.route(
         &postback_route,
@@ -216,16 +202,16 @@ pub(crate) fn readiness(snapshot: &Snapshot, now: i64) -> Readiness {
         reasons.push("the kill switch is engaged");
     }
     if snapshot.phase == Phase::AuthFailed {
-        reasons.push("the broker rejected authentication");
+        reasons.push("no Dhan token from the broker login service");
     }
     if snapshot.phase == Phase::InstrumentsFailed {
         reasons.push("the instrument universe could not be built");
     }
-    if snapshot.login.pending {
-        reasons.push("a Dhan login is in progress");
+    if snapshot.token.pending {
+        reasons.push("a token fetch is in progress");
     }
-    if snapshot.login.waiting_for_window.is_some() {
-        reasons.push("waiting for the next automatic Dhan login window");
+    if snapshot.token.waiting_for_fetch.is_some() {
+        reasons.push("waiting for the 08:30 IST token fetch");
     }
     if !snapshot.phase.is_healthy() {
         reasons.push("the engine is not in a ready phase");

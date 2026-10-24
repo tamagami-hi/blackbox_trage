@@ -3,7 +3,7 @@ import type {
   AlgorithmMode,
   SavedProfile,
   Liveness,
-  LoginRequested,
+  TokenRequested,
   Readiness,
   Snapshot,
   SwitchKey,
@@ -35,10 +35,7 @@ export const api = {
   state: () => request<Snapshot>("/api/state"),
   health: () => request<Liveness>("/health"),
   ready: () => requestAllowingFailure<Readiness>("/ready"),
-  requestLogin: () =>
-    request<LoginRequested>("/api/dhan/login", { method: "POST" }),
-  requestAutomatedLogin: () =>
-    request<LoginRequested>("/api/dhan/login/automated", { method: "POST" }),
+  fetchToken: () => request<TokenRequested>("/api/dhan/token", { method: "POST" }),
   addHoliday: (day: string) =>
     request<{ saved: boolean }>("/api/calendar/holidays", {
       method: "POST",
@@ -53,8 +50,8 @@ export const api = {
     }),
   removeCalendarDay: (day: string) =>
     request<{ saved: boolean }>(`/api/calendar/${encodeURIComponent(day)}`, { method: "DELETE" }),
-  requestCachedLogin: () =>
-    request<LoginRequested>("/api/dhan/login/cached", { method: "POST" }),
+  startFromCachedToken: () =>
+    request<TokenRequested>("/api/dhan/token/cached", { method: "POST" }),
   setAlgorithmOn: (key: string, value: boolean) =>
     request<{ applied: boolean }>(`/api/algorithms/${encodeURIComponent(key)}/on`, {
       method: "POST",
