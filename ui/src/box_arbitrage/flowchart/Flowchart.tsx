@@ -1,5 +1,5 @@
 import { formatClock, formatMillis } from "../../components/Value";
-import type { CatalogView, HelperView, StageStatus, StageView } from "../../types/api";
+import type { CatalogView, StageView } from "../../types/api";
 
 const W = 1880;
 const H = 520;
@@ -217,55 +217,6 @@ function Edge({
   );
 }
 
-const HELPER = { x: col(2), y: 26, w: NODE_W, h: NODE_H };
-
-const HELPER_STATUS: Record<HelperView["state"], StageStatus> = {
-  not_configured: "blocked",
-  waiting: "idle",
-  logging_in: "running",
-  ready: "done",
-  failed: "failed",
-  refused: "failed",
-};
-
-const HELPER_WORD: Record<HelperView["state"], string> = {
-  not_configured: "not configured",
-  waiting: "waiting",
-  logging_in: "logging in",
-  ready: "ready · shares quotes",
-  failed: "login failed",
-  refused: "refused by Dhan",
-};
-
-export function helperStatus(helper: HelperView | null): StageStatus {
-  return helper === null ? "idle" : HELPER_STATUS[helper.state];
-}
-
-function HelperNode({ helper, after }: { helper: HelperView | null; after: EdgeState }) {
-  const status = helperStatus(helper);
-  const { x, y, w, h } = HELPER;
-  const fromX = col(1) + NODE_W / 2;
-  return (
-    <g data-status={status} data-stage="helper_account" data-shape="terminator">
-      <path className="edge" data-state={after} d={`M ${fromX} ${ROW_A - 21} L ${fromX} ${y + h / 2} L ${x - 7} ${y + h / 2}`} />
-      <path className="arrow" data-state={after} d={`M ${x - 7} ${y + h / 2 - 4} L ${x} ${y + h / 2} L ${x - 7} ${y + h / 2 + 4} Z`} />
-      <text className="edge-label" x={fromX + 10} y={y + h / 2 - 7}>
-        then
-      </text>
-      <title>{helper === null ? "helper account" : `helper account: ${helper.detail}`}</title>
-      <rect className="node-box" x={x} y={y} width={w} height={h} rx={h / 2} ry={h / 2} />
-      <rect className="sheen" x={x} y={y} width={w} height={h} rx={h / 2} ry={h / 2} />
-      <circle className="dot" cx={x + 14} cy={y + 16} r={4} />
-      <text className="node-label" x={x + w / 2} y={y + h / 2 + 2} textAnchor="middle">
-        helper account
-      </text>
-      <text className="node-meta" x={x + w / 2} y={y + h / 2 + 20} textAnchor="middle">
-        {helper === null ? "waiting for the engine" : HELPER_WORD[helper.state]}
-      </text>
-    </g>
-  );
-}
-
 export function pollLabel(catalog: CatalogView | null): string {
   if (catalog === null) {
     return "REST · spots ride the quotes";
@@ -283,11 +234,9 @@ export function subscribeLabel(catalog: CatalogView | null): string {
 export const Flowchart = function Flowchart({
   stages,
   catalog,
-  helper,
 }: {
   stages: StageView[];
   catalog: CatalogView | null;
-  helper: HelperView | null;
 }) {
   if (stages.length === 0) {
     return null;
@@ -363,10 +312,6 @@ export const Flowchart = function Flowchart({
       </text>
 
       <LoginSteps stage={at("auto_login")} />
-      <HelperNode
-        helper={helper}
-        after={at("authenticate")?.status === "done" ? "travelled" : "untravelled"}
-      />
 
       {SLOTS.map((entry) => (
         <Node key={entry.id} slot={entry} stage={at(entry.id)} />

@@ -87,7 +87,6 @@ async fn a_killed_engine_with_nothing_live_makes_no_call_to_dhan_of_any_kind() {
         (Bucket::NonTrading, Priority::Critical),
         (Bucket::NonTrading, Priority::Background),
         (Bucket::Data, Priority::Critical),
-        (Bucket::HelperNonTrading, Priority::Critical),
     ] {
         assert!(
             !bench.served(bucket, priority).await,
@@ -110,7 +109,6 @@ async fn a_kill_over_a_live_box_leaves_the_orders_and_quotes_that_close_it_and_n
     assert!(!bench.served(Bucket::NonTrading, Priority::Critical).await);
     assert!(!bench.served(Bucket::NonTrading, Priority::Background).await);
     assert!(!bench.served(Bucket::Quote, Priority::Spare).await);
-    assert!(!bench.served(Bucket::HelperQuote, Priority::Critical).await);
 }
 
 #[tokio::test(start_paused = true)]

@@ -3,7 +3,7 @@ import { api } from "../api/client";
 import { useEngine, useSpectator } from "../stores/engine";
 import { Facts, Panel } from "../components/Panel";
 
-type Action = "manual" | "automated" | "cached" | "helper";
+type Action = "manual" | "automated" | "cached";
 
 export function LoginPanel() {
   const snapshot = useEngine((store) => store.snapshot);
@@ -12,7 +12,6 @@ export function LoginPanel() {
   const [problem, setProblem] = useState<string | null>(null);
 
   const login = snapshot?.login ?? null;
-  const helper = snapshot?.helper ?? null;
   const liveTrading =
     snapshot?.switches.find((entry) => entry.key === "live_trading")?.value ?? false;
   const killed = snapshot?.switches.find((entry) => entry.key === "kill_switch")?.value ?? false;
@@ -24,9 +23,7 @@ export function LoginPanel() {
     setRunning(action);
     setProblem(null);
     try {
-      if (action === "helper") {
-        await api.requestHelperLogin();
-      } else if (action === "automated") {
+      if (action === "automated") {
         await api.requestAutomatedLogin();
       } else if (action === "cached") {
         await api.requestCachedLogin();
@@ -143,20 +140,6 @@ export function LoginPanel() {
           </span>
           <span className="action-note">you open the consent page</span>
         </button>
-        {helper === null || !helper.configured ? null : (
-          <button
-            type="button"
-            className="action"
-            onClick={() => start("helper")}
-            disabled={running !== null || spectator || killed || helper.state === "logging_in"}
-            title={killed ? killBlock : "Logs the helper account in now through the sidecar; it never places orders"}
-          >
-            <span className="action-label">
-              {running === "helper" ? "requesting…" : "Log the helper account in"}
-            </span>
-            <span className="action-note">{`helper: ${helper.state.replace("_", " ")}`}</span>
-          </button>
-        )}
       </div>
 
       {automatedBlock === null ? null : <p className="hint-note">{automatedBlock}</p>}

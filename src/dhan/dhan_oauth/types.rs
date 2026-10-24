@@ -6,14 +6,12 @@ pub(super) const EXPIRY_MARGIN_SECONDS: i64 = 60;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Account {
     Trading,
-    Helper,
 }
 
 impl Account {
     const fn prefix(self) -> &'static str {
         match self {
             Self::Trading => "DHAN_",
-            Self::Helper => "HELPER_DHAN_",
         }
     }
 

@@ -63,10 +63,6 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
         engine.clone(),
         engine.sessions(),
     )));
-    drop(background.spawn(crate::dhan::dhan_oauth::helper::run(
-        engine.clone(),
-        pacer.clone(),
-    )));
     drop(background.spawn(charges::run(
         engine.clone(),
         engine.sessions(),

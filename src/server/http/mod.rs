@@ -73,7 +73,6 @@ pub(crate) async fn serve(state: EngineState, addr: SocketAddr) -> Result<()> {
         .route("/api/stream", get(api_stream))
         .route("/api/dhan/login", post(api_dhan_login))
         .route("/api/dhan/login/automated", post(api_dhan_login_automated))
-        .route("/api/dhan/helper/login", post(login::api_dhan_helper_login))
         .route("/api/dhan/login/cached", post(api_dhan_login_cached))
         .route("/api/control/{switch}", post(api_control))
         .route(

@@ -14,7 +14,7 @@ use crate::box_arbitrage::strategy::box_math::Direction;
 use crate::box_arbitrage::strategy::selection::Selection;
 use crate::common::money::Money;
 use crate::control::profiles::ProductKind;
-use crate::dhan::accounts::{self, Lane, Missed, take_turn};
+use crate::dhan::accounts::{Lane, Missed, take_turn};
 use crate::dhan::dhan_oauth::DhanCredentials;
 use crate::dhan::instruments::segments::ExchangeSegment;
 use crate::dhan::margin_calculator::{Asking, Holding, MarginKey, ROTATION_TIMEOUT, fetch};
@@ -78,7 +78,7 @@ pub(crate) fn due(
     unmeasured
         .into_iter()
         .chain(stale.into_iter().map(|(_, at)| at))
-        .take(BATCH * crate::dhan::accounts::count() as usize)
+        .take(BATCH)
         .collect()
 }
 
@@ -108,7 +108,7 @@ pub(crate) fn batch_wait(since_last: Option<Duration>) -> Duration {
 }
 
 pub(crate) fn cover_time(added: usize) -> Duration {
-    let batch = BATCH * crate::dhan::accounts::count() as usize;
+    let batch = BATCH;
     BATCH_SPACING.saturating_mul(u32::try_from(added.div_ceil(batch)).unwrap_or(u32::MAX))
 }
 
@@ -248,11 +248,6 @@ async fn permitted(
         Err(Missed::NoPermit) => return None,
     };
     let (micros, fetched) = measure(rotation, asked, &turn.credentials).await;
-    if let Err(refusal) = &fetched
-        && refusal.denied()
-    {
-        accounts::denied(turn.account, refusal.detail());
-    }
     Some((turn.bucket, micros, fetched))
 }
 

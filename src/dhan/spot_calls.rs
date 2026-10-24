@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use tokio::time::{Instant, MissedTickBehavior};
 
-use super::accounts::{self, Lane, Missed, Turn, take_turn};
+use super::accounts::{Lane, Missed, Turn, take_turn};
 use super::dhan_oauth::DhanCredentials;
 use super::dhan_rest_polls::{Prices, last_prices};
 use super::instruments::subscription::Subscription;
@@ -53,9 +53,6 @@ where
             desk.release();
             if refusal.throttled() {
                 pacer.note_throttled(turn.bucket).await;
-            }
-            if refusal.denied() {
-                accounts::denied(turn.account, refusal.detail());
             }
             Tick::Failed(refusal)
         }

@@ -53,8 +53,6 @@ export const api = {
     }),
   removeCalendarDay: (day: string) =>
     request<{ saved: boolean }>(`/api/calendar/${encodeURIComponent(day)}`, { method: "DELETE" }),
-  requestHelperLogin: () =>
-    request<LoginRequested>("/api/dhan/helper/login", { method: "POST" }),
   requestCachedLogin: () =>
     request<LoginRequested>("/api/dhan/login/cached", { method: "POST" }),
   setAlgorithmOn: (key: string, value: boolean) =>

@@ -16,7 +16,6 @@ pub(super) fn path() -> PathBuf {
 pub(super) fn path_of(account: super::types::Account) -> PathBuf {
     crate::config::data_path(match account {
         super::types::Account::Trading => "data/sessions/dhan_oauth.json",
-        super::types::Account::Helper => "data/sessions/helper_dhan_oauth.json",
     })
 }
 

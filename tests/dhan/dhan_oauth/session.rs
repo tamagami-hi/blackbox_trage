@@ -87,12 +87,3 @@ fn restricts_permissions_and_refuses_symlink_targets() {
     symlink(path.parent().unwrap(), &link_dir).unwrap();
     assert!(save(&link_dir.join("oauth.json"), &session()).is_err());
 }
-
-#[test]
-fn the_helper_keeps_its_session_in_a_file_of_its_own() {
-    assert_ne!(
-        path_of(super::super::types::Account::Helper),
-        path(),
-        "a helper login must never overwrite the trading account's token"
-    );
-}

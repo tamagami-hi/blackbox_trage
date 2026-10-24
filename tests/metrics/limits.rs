@@ -99,7 +99,7 @@ fn every_rest_row_reads_what_the_pacer_granted() {
     usage.categories[2].granted_this_second = 1;
     usage.categories[2].granted_today = 3_000;
     usage.order_polls_today = 7;
-    let view = bare.with_api(usage, false);
+    let view = bare.with_api(usage);
     let used = |key: &str| {
         view.rows
             .iter()
@@ -124,83 +124,18 @@ fn every_rest_row_reads_what_the_pacer_granted() {
 }
 
 #[test]
-fn a_configured_helper_shows_its_own_quote_and_non_trading_pools() {
-    let now = noon_on("2026-10-05");
-    let mut usage = granted(
-        Bucket::HelperQuote,
-        crate::dhan::usage::Category {
-            granted_this_second: 1,
-            granted_today: 183,
-            busiest_second: 1,
-            throttled_today: 0,
-            last_throttled_s: None,
-        },
-    );
-    let helper_non_trading = Bucket::ALL
-        .iter()
-        .position(|bucket| *bucket == Bucket::HelperNonTrading)
-        .unwrap();
-    usage.categories[helper_non_trading].granted_this_second = 6;
-    let quote = Bucket::ALL
-        .iter()
-        .position(|bucket| *bucket == Bucket::Quote)
-        .unwrap();
-    usage.categories[quote].granted_this_second = 0;
-
-    let alone = Limits::default().view(now).with_api(usage, false);
-    assert!(
-        alone.rows.iter().all(|row| !row.key.starts_with("helper_")),
-        "with no helper account the table names one pool, unchanged"
-    );
-
-    let shared = Limits::default().view(now).with_api(usage, true);
-    let keys: Vec<&str> = shared.rows.iter().map(|row| row.key).collect();
-    let at = |key: &str| keys.iter().position(|held| *held == key).unwrap();
-    assert_eq!(at("helper_quotes_per_second"), at("quotes_per_second") + 1);
-    assert_eq!(
-        at("helper_non_trading_per_second"),
-        at("non_trading_per_second") + 1
-    );
-    let row = |key: &str| shared.rows.iter().find(|row| row.key == key).unwrap();
-    assert_eq!(
-        row("quotes_per_second").label,
-        "quote API calls, trading account"
-    );
-    assert_eq!(row("quotes_per_second").used.value, Some(0));
-    assert_eq!(
-        row("helper_quotes_per_second").label,
-        "quote API calls, helper account"
-    );
-    assert_eq!(
-        row("helper_quotes_per_second").used.value,
-        Some(1),
-        "the helper's own window, which doubles the quote calls the engine can make"
-    );
-    assert_eq!(row("helper_quotes_per_second").cap, QUOTES_PER_SECOND);
-    assert_eq!(row("helper_quotes_per_second").window, QUOTES_WINDOW);
-    assert_eq!(row("helper_non_trading_per_second").used.value, Some(6));
-    assert_eq!(
-        row("helper_non_trading_per_second").cap,
-        NON_TRADING_PER_SECOND
-    );
-}
-
-#[test]
 fn each_category_gives_its_grants_busiest_second_and_429s() {
     let now = noon_on("2026-09-21");
-    let view = Limits::default().view(now).with_api(
-        granted(
-            Bucket::NonTrading,
-            crate::dhan::usage::Category {
-                granted_this_second: 8,
-                granted_today: 9_000,
-                busiest_second: 16,
-                throttled_today: 21,
-                last_throttled_s: Some(now - 5),
-            },
-        ),
-        false,
-    );
+    let view = Limits::default().view(now).with_api(granted(
+        Bucket::NonTrading,
+        crate::dhan::usage::Category {
+            granted_this_second: 8,
+            granted_today: 9_000,
+            busiest_second: 16,
+            throttled_today: 21,
+            last_throttled_s: Some(now - 5),
+        },
+    ));
     assert_eq!(view.categories.len(), Bucket::ALL.len());
     let non_trading = view
         .categories

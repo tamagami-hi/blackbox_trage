@@ -70,23 +70,6 @@ async fn no_console_login_of_any_kind_starts_while_the_kill_switch_is_engaged() 
     }
 }
 
-#[tokio::test]
-async fn the_helper_account_cannot_be_logged_in_from_the_console_while_killed() {
-    let state = killed_state();
-
-    let response = api_dhan_helper_login(State(state.clone())).await;
-
-    assert_eq!(response.status(), StatusCode::CONFLICT);
-    let body = body_of(response).await;
-    assert_eq!(body["requested"], false);
-    assert!(
-        body["detail"]
-            .as_str()
-            .is_some_and(|detail| detail.contains("kill switch")),
-        "{body}"
-    );
-}
-
 #[test]
 fn live_trading_refuses_an_automated_login_and_points_at_the_switch_that_lifts_it() {
     let mut live = permitted();

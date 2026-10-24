@@ -51,7 +51,6 @@ pub(crate) struct Snapshot {
     pub(crate) charges: Option<crate::collector::charges::ChargeCheck>,
     pub(crate) profiles_view: ProfilesView,
     pub(crate) login: LoginView,
-    pub(crate) helper: super::helper::HelperView,
     pub(crate) calendar: super::market_calendar::CalendarView,
     pub(crate) market: Option<MarketView>,
     pub(crate) metrics: Option<MetricsView>,
@@ -119,7 +118,6 @@ impl Snapshot {
                 window: crate::market::session::LOGIN_LABEL,
                 ..LoginView::default()
             },
-            helper: super::helper::HelperView::default(),
             calendar: super::market_calendar::CalendarView::default(),
             events: VecDeque::new(),
             events_recorded: 0,
@@ -187,7 +185,7 @@ impl Snapshot {
                     orders_this_second,
                 )
                 .with_telegram(crate::telegram::pacing::usage())
-                .with_api(crate::dhan::usage::usage(now), self.helper.configured),
+                .with_api(crate::dhan::usage::usage(now)),
         });
         self.feed.market_data.age(now_ms);
         self.switches = control::view(&self.settings, &environment());

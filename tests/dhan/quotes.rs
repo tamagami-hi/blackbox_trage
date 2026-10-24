@@ -221,8 +221,8 @@ fn only_an_answer_dhan_sent_can_read_as_a_refusal_and_a_429_never_does() {
     for (code, body) in [(401, ""), (403, ""), (400, "DH-902")] {
         assert_eq!(
             unread_of_status(status(code), format!("HTTP {code}: {body}")),
-            Unread::Denied(format!("HTTP {code}: {body}")),
-            "Dhan answered {code} {body}: the account itself is refused"
+            Unread::Refused(format!("HTTP {code}: {body}")),
+            "Dhan answered {code} {body}: with one account, a refused session is a refused call"
         );
     }
     assert!(

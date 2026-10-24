@@ -17,7 +17,7 @@ use crate::box_arbitrage::margin::poll::{Legs, Track};
 use crate::box_arbitrage::margin::table::BoxKey;
 use crate::box_arbitrage::strategy::box_math::BOX_LEGS;
 use crate::common::money::Money;
-use crate::dhan::accounts::{self, Lane, Missed, take_turn};
+use crate::dhan::accounts::{Lane, Missed, take_turn};
 use crate::dhan::dhan_oauth::cached_credentials;
 use crate::dhan::feed_packets::Depth;
 use crate::dhan::instruments::segments::ExchangeSegment;
@@ -259,10 +259,8 @@ impl ExactStage {
         let asked = std::time::Instant::now();
         let answered = depths(&ask, security_ids, spots).await;
         (self.timed)(crate::market::clock::elapsed_us(asked), !spots.is_empty());
-        match &answered {
-            Err(Unread::Throttled(_)) => self.pacer.note_throttled(turn.bucket).await,
-            Err(Unread::Denied(detail)) => accounts::denied(turn.account, detail),
-            _ => {}
+        if let Err(Unread::Throttled(_)) = &answered {
+            self.pacer.note_throttled(turn.bucket).await;
         }
         books_of(answered)
     }
@@ -273,7 +271,7 @@ pub(crate) fn books_of(answered: Result<Quotes, Unread>) -> Books {
         Ok(found) => Books::Read(found),
         Err(Unread::Throttled(detail)) => held_books(detail),
         Err(Unread::NoAnswer(detail)) => Books::Unquoted(detail),
-        Err(Unread::Denied(detail) | Unread::Refused(detail)) => Books::Refused(detail),
+        Err(Unread::Refused(detail)) => Books::Refused(detail),
     }
 }
 

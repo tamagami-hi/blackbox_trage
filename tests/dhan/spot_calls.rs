@@ -21,7 +21,6 @@ async fn trading(pacer: Pacer) -> Result<Turn, Missed> {
         return Err(Missed::NoPermit);
     }
     Ok(Turn {
-        account: crate::dhan::dhan_oauth::Account::Trading,
         credentials: DhanCredentials {
             client_id: "100001".to_owned(),
             access_token: "token".to_owned(),
