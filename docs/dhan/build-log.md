@@ -83,3 +83,17 @@ to remove the helper entirely and to remove the sidecar from the release scripts
   fix undone.
 - **Not run:** a real fetch against the service; a deploy (the operator's).
 - **Left on disk:** `sidecar/node_modules`, the sidecar's untracked npm install; nothing uses it.
+
+## D4. The token configuration checked at start, 2026-10-24
+
+**The operator** asked for the updated hand-over to be checked against the build; the one gap was its
+§5, "validate them at start": the engine checked its configuration only at its first fetch, so a bad
+key set before 08:30 said nothing until then. "yes ok", and "keep the decisions that i made intact":
+nothing of AUTH-3 changes.
+
+- **Built:** `token::configuration_problems()` reads the five keys through one lookup and names every
+  missing or invalid one together (the service's and the account's); the start-up announcement fails
+  the pipeline's token fetch stage with them, logs them and sends a Telegram problem. No value is
+  shown.
+- **Verified:** 1,261 Rust tests (4 new), clippy clean; dropping the account's check, ignoring the
+  problems and reporting a complete configuration each failed a test.

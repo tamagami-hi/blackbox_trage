@@ -48,3 +48,55 @@ fn a_bad_seed_is_reported_without_any_of_it() {
     assert!(!reported.contains('!'), "{reported}");
     assert!(!reported.contains("SECRET"), "{reported}");
 }
+
+fn lookup_of(pairs: &[(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
+    let held: std::collections::HashMap<&str, &str> = pairs.iter().copied().collect();
+    move |name: &str| held.get(name).map(|value| (*value).to_owned())
+}
+
+const COMPLETE: [(&str, &str); 5] = [
+    ("BROKER_LOGIN_URL", "https://login.beonedge.in"),
+    ("BROKER_LOGIN_CF_CLIENT_ID", "engine.access"),
+    ("BROKER_LOGIN_CF_CLIENT_SECRET", "cf-secret"),
+    ("DHAN_CLIENT_ID", "1100000001"),
+    ("DHAN_TOKEN_API_SEED", SEED),
+];
+
+#[test]
+fn a_complete_configuration_reports_nothing_at_start() {
+    assert!(problems(&lookup_of(&COMPLETE)).is_empty());
+}
+
+#[test]
+fn every_missing_or_empty_value_is_named_at_start_and_none_is_shown() {
+    let missing = problems(&lookup_of(&[]));
+    assert_eq!(
+        missing.len(),
+        2,
+        "the service and the account are both reported: {missing:?}"
+    );
+    assert!(missing[0].contains("BROKER_LOGIN_URL"), "{missing:?}");
+    assert!(missing[1].contains("DHAN_CLIENT_ID"), "{missing:?}");
+
+    let mut empty = COMPLETE;
+    empty[2] = ("BROKER_LOGIN_CF_CLIENT_SECRET", "");
+    empty[4] = ("DHAN_TOKEN_API_SEED", "");
+    let found = problems(&lookup_of(&empty));
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(
+        found[0].contains("BROKER_LOGIN_CF_CLIENT_SECRET"),
+        "{found:?}"
+    );
+    assert!(found[1].contains("DHAN_TOKEN_API_SEED"), "{found:?}");
+
+    let joined = problems(&lookup_of(&[
+        ("BROKER_LOGIN_URL", "https://login.beonedge.in"),
+        ("BROKER_LOGIN_CF_CLIENT_ID", "engine.access"),
+        ("BROKER_LOGIN_CF_CLIENT_SECRET", "cf secret with spaces"),
+        ("DHAN_CLIENT_ID", "1100000001"),
+        ("DHAN_TOKEN_API_SEED", "NOT!BASE32SECRETVALUE"),
+    ]))
+    .join(" ");
+    assert!(!joined.contains("cf secret with spaces"), "{joined}");
+    assert!(!joined.contains("SECRETVALUE"), "{joined}");
+}

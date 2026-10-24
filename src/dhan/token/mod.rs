@@ -183,6 +183,10 @@ pub(crate) async fn fetch(
     .await
 }
 
+pub(crate) fn configuration_problems() -> Vec<String> {
+    config::problems(&config::env_lookup)
+}
+
 pub(crate) async fn cached_credentials() -> Option<DhanCredentials> {
     cached().await.map(|(credentials, _, _)| credentials)
 }

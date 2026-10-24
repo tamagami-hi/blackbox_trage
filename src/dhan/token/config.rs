@@ -10,6 +10,27 @@ const SEED_VARIABLE: &str = "DHAN_TOKEN_API_SEED";
 const MIN_SEED_BYTES: usize = 10;
 const SERVICE_DOMAIN: &str = ".beonedge.in";
 
+pub(crate) type Lookup<'held> = &'held dyn Fn(&str) -> Option<String>;
+
+fn read(lookup: Lookup<'_>, name: &str) -> Result<String> {
+    lookup(name).with_context(|| format!("Missing {name}"))
+}
+
+pub(crate) fn env_lookup(name: &str) -> Option<String> {
+    std::env::var(name).ok()
+}
+
+pub(crate) fn problems(lookup: Lookup<'_>) -> Vec<String> {
+    [
+        Service::from_lookup(lookup).err(),
+        Seeded::from_lookup(lookup).err(),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|error| format!("{error:#}"))
+    .collect()
+}
+
 pub(crate) struct Service {
     pub(crate) url: String,
     pub(crate) cf_client_id: String,
@@ -45,13 +66,16 @@ impl Service {
         })
     }
 
-    pub(crate) fn from_env() -> Result<Self> {
-        let read = |name: &str| std::env::var(name).with_context(|| format!("Missing {name}"));
+    pub(crate) fn from_lookup(lookup: Lookup<'_>) -> Result<Self> {
         Self::checked(
-            &read(URL_VARIABLE)?,
-            &read(CF_ID_VARIABLE)?,
-            &read(CF_SECRET_VARIABLE)?,
+            &read(lookup, URL_VARIABLE)?,
+            &read(lookup, CF_ID_VARIABLE)?,
+            &read(lookup, CF_SECRET_VARIABLE)?,
         )
+    }
+
+    pub(crate) fn from_env() -> Result<Self> {
+        Self::from_lookup(&env_lookup)
     }
 }
 
@@ -76,9 +100,15 @@ impl Seeded {
         })
     }
 
+    pub(crate) fn from_lookup(lookup: Lookup<'_>) -> Result<Self> {
+        Self::checked(
+            &read(lookup, CLIENT_VARIABLE)?,
+            &read(lookup, SEED_VARIABLE)?,
+        )
+    }
+
     pub(crate) fn from_env() -> Result<Self> {
-        let read = |name: &str| std::env::var(name).with_context(|| format!("Missing {name}"));
-        Self::checked(&read(CLIENT_VARIABLE)?, &read(SEED_VARIABLE)?)
+        Self::from_lookup(&env_lookup)
     }
 }
 

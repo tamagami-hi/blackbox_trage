@@ -189,6 +189,7 @@ impl EngineState {
                 ),
             )
             .send();
+        self.report_token_configuration(crate::dhan::token::configuration_problems());
         for algorithm in control::ALGORITHMS {
             self.note(
                 EventKind::Execution,
@@ -199,6 +200,22 @@ impl EngineState {
                 ),
             );
         }
+    }
+
+    pub(super) fn report_token_configuration(&self, problems: Vec<String>) {
+        if problems.is_empty() {
+            return;
+        }
+        let detail = problems.join("; ");
+        eprintln!("The Dhan token cannot be fetched: {detail}");
+        self.stage_failed(crate::pipeline::Stage::TokenFetch, detail.clone());
+        Notice::problem(
+            Topic::Token,
+            "the Dhan token cannot be fetched: its configuration in .env is incomplete",
+        )
+        .error(detail)
+        .next("fix these in .env and restart the engine; no token is fetched until then")
+        .send();
     }
 
     pub(crate) async fn settle_carried_run(&self) {
@@ -314,3 +331,7 @@ impl EngineState {
 fn today() -> i64 {
     clock::ist_day_number(clock::now_seconds())
 }
+
+#[cfg(test)]
+#[path = "../../../tests/server/state/profiles.rs"]
+mod tests;

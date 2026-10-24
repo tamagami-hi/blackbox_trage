@@ -21,6 +21,10 @@ its stop), `engine.rs` (the day's plan and the console's stages), `session.rs` (
 | `BROKER_LOGIN_CF_CLIENT_ID`, `BROKER_LOGIN_CF_CLIENT_SECRET` | this engine's Cloudflare Access service token |
 | `DHAN_POSTBACK_URL` | where Dhan posts order updates; its path is the postback route (`dhan/postback_route.rs`) |
 
+**Checked at start** (the hand-over's §5): every missing or invalid key above is named at once on
+the console's pipeline, in the activity log and in a Telegram problem, before 08:30 comes; no value
+is ever shown. The engine still starts, and nothing is fetched until `.env` is fixed and it restarts.
+
 **One account** (the operator, 2026-10-23): every call, quotes and Margin Sense included, goes
 from the trading account. The helper account (ACC-1) is retired.
 
