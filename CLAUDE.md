@@ -216,9 +216,11 @@ add the row for the task:
     4b, `docs/plans/next/console-redesign-plan.md`, whose 8-row tables and parsed postbacks are
     built, with step 2).
 - **Servers:**
-  - `algo_engine` (console.algogon.xyz) runs `0.1.1-dev.536` (`c823370`), deployed by the operator
-    on 2026-10-02 (`docker ps` that day): the cover-led executioner, without MRG-12 (`035e288`) and
-    what follows it.
+  - `algo_engine` (console.algogon.xyz) runs `0.1.1-dev.562` (`dbc3fec`), deployed by the operator
+    on 2026-10-22 at 14:18 IST (`engine-version.json`, `docker inspect` on 2026-10-24), replacing
+    `0.1.1-dev.542`: step A's algorithm panel, with the engine's own login, the helper account and
+    the sidecar still in it (the state kept on `algoengine-standalone`). The token fetch (`cddf211`
+    on) is not deployed; the VPS `.env` has the four token keys added, three of them still empty.
   - **`algo_engine` was resized on 2026-09-30:** 4 cores, 15 GiB of memory and 61 GiB of disk, from
     2 cores, 1 GiB and 20 GiB. The engine has no memory limit (the login sidecar, with its
     `mem_limit: 512m`, was removed on 2026-10-24). Limits and comments
