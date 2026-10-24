@@ -64,20 +64,19 @@ length too.
 Rendered as Telegram HTML (`Notice::html`, 2026-09-30):
 
 ```
-🚨 LOGIN · PROBLEM · 09:02:13 IST          ← bold topic, italic time
-The Dhan login failed                      ← bold headline
+🚨 TOKEN · PROBLEM · 09:02:13 IST          ← bold topic, italic time
+No Dhan token from the broker login service   ← bold headline
 
 • Attempts: 3                              ← values bold
-• Path: interactive
 
 ⚠️ Error
-│ HTTP 401 from generateConsent: …          ← an expandable quote: long chains fold
+│ the broker login service refused …        ← an expandable quote: long chains fold
 
-➡️ The engine retries with a growing backoff; …   ← italic
+➡️ The engine asks again with a growing backoff; …   ← italic
 ```
 
 - **Top line:** the topic's icon and name, or 🚨 and `PROBLEM` when action may be needed, then
-  the IST time. The icons: 🖥 engine, 🎛 control, 🔑 login, 🌐 universe, 📡 feed, ⚙️ execution,
+  the IST time. The icons: 🖥 engine, 🎛 control, 🔑 token (login until 2026-10-24), 🌐 universe, 📡 feed, ⚙️ execution,
   💹 trade, 🏦 margin, 🗄 collector, 🕒 session.
 - **Headline:** one sentence saying what happened, in bold, its first letter raised.
 - **Facts:** a bullet per labelled value, the value in bold, so the figures stand out.
@@ -91,11 +90,11 @@ The Dhan login failed                      ← bold headline
 Telegram:
 
 ```
-PROBLEM · login · 09:02:13 IST
-the Dhan login failed
+PROBLEM · token · 09:02:13 IST
+no Dhan token from the broker login service
 attempts: 3
-error: HTTP 401 from generateConsent: …
-next: the engine retries with a growing backoff; nothing is evaluated or traded until …
+error: the broker login service refused …
+next: the engine asks again with a growing backoff; nothing is evaluated or traded until …
 ```
 
 Trade notices carry the time of the journal record, not the time of sending, because the
@@ -108,13 +107,8 @@ collector may deliver them late.
 | engine | process start: version, switches, active profile | info | `server::run` | once per start |
 | control | any switch written, by the console, auto start, the close or the carried-run settle | info; **problem** when the kill switch is engaged | `EngineState::persist` | once per change |
 | control | a profile revision applied | info | `profile_apply` | once per apply |
-| login | started from the cached session | info | `get_credentials` | once per IST day |
-| login | a login completed: path, attempts, token life | info | `login` | per login |
-| login | the login window passed with no login | problem | `scheduled_login` | once per day |
-| login | the automatic budget is spent: attempts, last error | problem | `scheduled_login` | once per day |
-| login | an automated attempt failed: path, attempts, stage and error, earliest next try | problem | `interactive_login` | per failed sidecar attempt |
-| login | any other login attempt failed: path, attempts, error | problem | `login` | per failed attempt not already announced |
-| login | a cycle's login failed | problem | `engine::cycle` | when the error text changes |
+| token | fetched from the broker login service: its life | info | `token::engine` | per fetch |
+| token | no token from the broker login service, with the error | problem | `engine::cycle` | when the error text changes |
 | universe | the instrument master could not be fetched or parsed | problem | `load_universe` | per failed cycle |
 | universe | the spot poll failed; the band produced no legs; the universe exceeds one connection | problem | `build_option_universe` | per failed cycle |
 | universe | the universe is built: spots, legs, chains, messages | info | `build_option_universe` | per build |

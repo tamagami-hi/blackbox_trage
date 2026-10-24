@@ -16,7 +16,7 @@ algorithm. The design is the [collection plan](plans/next/algorithm-collection-p
 | [manual/](#manual--the-engine-as-operated) | the project | **current** | how the engine is run, configured, deployed, reached and laid out; kept in step with the code |
 | [completed/](#completed--built) | the project | **built** | the build record (`history/`, `build-log/`, `handovers/`), the engine's built specs (Telegram, the algorithm panel), the superseded handoff |
 | [reports/](#reports--engine-wide-release-checks) | the project | findings | the engine-wide release checks; an algorithm's server findings are in its own folder |
-| [dhan/](dhan/README.md) | **the Dhan library** | reference, built | its decisions, questions and build log, Dhan's login, its API's facts (orders, the feed, the option chain), the pacer's built specs |
+| [dhan/](dhan/README.md) | **the Dhan library** | reference, built | its decisions, questions and build log, the Dhan token from the broker login service, its API's facts (orders, the feed, the option chain), the pacer's built specs |
 | [algos/](algos/README.md) | **the algorithms** | per algorithm | [box arbitrage](algos/box_arbitrage/README.md) (built) and [IV blast](algos/iv_blast/README.md) (a plan only), each with its own `decisions.md`, `questions.md`, `build-log.md`, `next/`, `completed/`, `reference/` and `reports/` |
 
 **Moving a document.** When a plan in a `next/` folder is built, `git mv` it to the same group's
@@ -59,7 +59,7 @@ on 2026-10-05.
 
 Moved out of `README.md` on 2026-09-28, which kept only the rules. Every change to a route, an
 environment variable, a command, a deployment step or a module path updates these in the same
-change. `authentication.md` moved to [dhan/](dhan/README.md) on 2026-10-05.
+change. `authentication.md` moved to [dhan/](dhan/README.md) on 2026-10-05 and became `token.md` on 2026-10-24, when the engine's own login was removed.
 
 | document | what it covers |
 | --- | --- |
@@ -165,7 +165,7 @@ and commit bodies keep the old paths; read them through this table.
 | `docs/reports/2026-09-28/` | `docs/algos/box_arbitrage/reports/2026-09-28/` |
 | `docs/reports/2026-10-05/` | `docs/algos/box_arbitrage/reports/2026-10-05/` |
 | `docs/reference/dhan/` | `docs/dhan/reference/` |
-| `docs/manual/authentication.md` | `docs/dhan/authentication.md` |
+| `docs/manual/authentication.md` | `docs/dhan/token.md` |
 | `docs/completed/pacing/` | `docs/dhan/completed/pacing/` |
 
 ## Removed

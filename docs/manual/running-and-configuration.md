@@ -6,15 +6,13 @@ How to start the engine and its diagnostics, the toolchain, `.env`, and the inst
 
 ```sh
 cargo run                  # normal startup
-cargo run -- --catalog     # build and write the subscription list, no login
-cargo run -- --dhan-login  # force a fresh login
-cargo run -- --totp        # print the current 2FA code and its remaining validity
-cargo run -- --box-math    # print the charge card and the box arithmetic, no login
+cargo run -- --catalog     # build and write the subscription list, no token
+cargo run -- --box-math    # print the charge card and the box arithmetic, no token
 cargo run --release -- --box-scan  # benchmark a full band scan; target 5 ms on two cores
 cargo run --release -- --telemetry-bench [master.csv]  # feed loop, watcher, stream, 0-2 tabs
-cargo run -- --paper-box   # walk one paper box through the execution journal, no login
-cargo run -- --order-reads # read today's order and trade books, needs a cached session
-cargo run -- --order-stream # open the order-update socket for 15 s, needs a cached session
+cargo run -- --paper-box   # walk one paper box through the execution journal, no token
+cargo run -- --order-reads # read today's order and trade books, needs a cached token
+cargo run -- --order-stream # open the order-update socket for 15 s, needs a cached token
 cargo run -- --depth-probe 51382  # Dhan's websocket budget, live, with the engine stopped
 ```
 
@@ -100,7 +98,7 @@ under the 5,000 one connection holds.
 - **The capacity guard:** if a day's universe does not fit one connection at ±5, the engine builds
   it at ±4 for that day, says so in a Telegram problem and an event, and labels the console's band
   "ATM ±4". If ±4 does not fit either, nothing is subscribed that day, one alert says why, and the
-  band is not tried again until the day's reset, the kill switch or a login from the console. The
+  band is not tried again until the day's reset, the kill switch or a token fetch from the console. The
   day's list in `data/subscriptions/` is rewritten at ±4 on a narrowed day.
 
 **Two runtimes, and one line at startup.** The engine runs no single shared runtime. `main` builds
@@ -176,7 +174,6 @@ Run the whole sweep at every boundary:
 cargo fmt --check
 cargo test --offline
 cargo clippy --all-targets --offline -- -D warnings
-node --test tests/sidecar/*.test.mjs
 cd ui && npm run typecheck && npm test && npm run build
 ```
 
@@ -189,7 +186,7 @@ missing `.env` is not an error: environment variables injected directly take pre
 anyway, which is how the container is configured.
 
 `.env.example` lists every variable the engine reads, with the reasoning for each. Beyond
-the Dhan credentials in [authentication.md](../dhan/authentication.md):
+the Dhan credentials in [token.md](../dhan/token.md):
 
 | variable | purpose |
 | --- | --- |
@@ -206,15 +203,15 @@ carrying `expected_active_revision`.
 
 ## Non-trading days
 
-**A non-trading day runs nothing but the login** (CLK-10). Saturday and Sunday are non-trading
-unless a special trading day is set for that date on Master Control; a special holiday set there
-(or in `holidays.txt`) makes a weekday the same. On such a day the engine logs both accounts in
-inside the 08:00-08:30 window and then parks: **no instrument download, no spot poll, no feed, no
+**A non-trading day runs nothing but the token fetch** (CLK-10, AUTH-3). Saturday and Sunday are
+non-trading unless a special trading day is set for that date on Master Control; a special holiday
+set there (or in `holidays.txt`) makes a weekday the same. On such a day the engine fetches the
+token from 08:30 IST, every day as on any other ([docs/dhan/token.md](../dhan/token.md)), and then
+parks: **no instrument download, no spot poll, no feed, no
 websocket subscription, no Margin Sense, no evaluation.** The pipeline shows the reason ("today is
 not a trading day (closed, weekend) ... the next session is ...") and a change to the calendar
 wakes it at once, so a special trading day added that morning starts the engine without a restart.
-A login window that passes with no login is reported as a problem only on a trading day; on any
-other day the engine waits quietly for the next window. Weekend tasks are a future plan; until they
+Weekend tasks are a future plan; until they
 exist nothing else runs.
 
 ## Instrument master

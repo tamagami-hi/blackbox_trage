@@ -41,7 +41,7 @@ and the rules of one never govern the making of another. Rules 1 to 4, the princ
 8 to 18 are the project's: the engine's and every algorithm's. **Rules 5 and 6 are box
 arbitrage's alone,** and so is the plan's §3 assumption table that 7 names; an algorithm added
 later writes its own in its own decisions file. Above them all, **the kill switch governs
-everything the engine does, both accounts' logins and every call to Dhan** (ALG-8).
+everything the engine does, the token fetch and every call to Dhan** (ALG-8, AUTH-1).
 
 **Safety. Breaking any of these fails the work, whatever the tests say.**
 
@@ -178,5 +178,5 @@ cargo build && (cd ui && npm run e2e)   # console end to end, in a temporary hom
 | running, diagnostics, toolchain, `.env`, instrument master | [docs/manual/running-and-configuration.md](docs/manual/running-and-configuration.md) |
 | containers, the two hosts, deployment, the public site | [docs/manual/containers-and-deployment.md](docs/manual/containers-and-deployment.md) and [release_manager/README.md](release_manager/README.md) |
 | HTTP routes, the stream envelope, access control, building the console | [docs/manual/console-and-http.md](docs/manual/console-and-http.md) |
-| Dhan login, sessions, TOTP, the sidecar | [docs/dhan/authentication.md](docs/dhan/authentication.md) |
+| the Dhan token from the broker login service | [docs/dhan/token.md](docs/dhan/token.md) |
 | what lives where, and where tests live | [docs/manual/layout-and-tests.md](docs/manual/layout-and-tests.md) and [tests/README.md](tests/README.md) |

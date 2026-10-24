@@ -65,25 +65,25 @@ add the row for the task:
 | live telemetry, marks, the manual exit | `docs/algos/box_arbitrage/completed/telemetry/`; history §6s |
 | switches, run state, the day's close, the charge check | plan §12a, §12d; history §5d, §6e; `docs/algos/box_arbitrage/completed/execution/session-close-and-charges-reconciliation-plan.md`; handoff §6au, §6aw |
 | Telegram | `docs/completed/telegram/`; history §6k |
-| login, sessions, the sidecar, the broker login service | `docs/dhan/authentication.md` (its AUTH-2 section for `DHAN_AUTH_MODE=broker_login`); `docs/dhan/build-log.md` D2; `src/dhan/dhan_oauth/broker/`; history §6l, §6m |
+| the token, the broker login service | `docs/dhan/token.md`; `docs/dhan/decisions.md` AUTH-1 to AUTH-3; `docs/dhan/build-log.md` D2, D3; `src/dhan/token/`; the engine's former login is on `algoengine-standalone` |
 | runtimes and threads | `docs/algos/box_arbitrage/completed/depth/twenty-level-depth-and-core-split-plan.md` §6; history §6ac |
 | the servers and releases | `docs/manual/containers-and-deployment.md`, `release_manager/README.md` (an agent never deploys) |
 | where code and tests live | `docs/manual/layout-and-tests.md`, `tests/README.md`; history §6o |
 | the collection: the algorithm panel, a new algorithm, what algorithms share | `docs/plans/next/algorithm-collection-plan.md`; decisions §0 (ALG-1 to ALG-11); plan §0a rows 110–113; collection plan §4 (the algorithm panel and the per-algorithm on switch and paper \| live pair) and `docs/completed/algorithms/algorithm-panel-step-a-plan.md` (built 2026-10-22; its §7 is how it was built); `src/control/algorithms.rs`, `algorithm_refusals.rs`, `server/state/algorithms.rs`, `algorithm_views.rs`; `docs/algos/README.md` |
-| the kill switch, logins, the pacer's stand | decisions ALG-8, `docs/dhan/decisions.md` (PACE-4, AUTH-1); collection plan §9; `docs/dhan/build-log.md` D1; `docs/dhan/authentication.md` |
+| the kill switch, the token, the pacer's stand | decisions ALG-8, `docs/dhan/decisions.md` (PACE-4, AUTH-1); collection plan §9; `docs/dhan/build-log.md` D1; `docs/dhan/token.md` |
 | the Dhan library: its boundary, its crate, a new Dhan API | `docs/dhan/README.md`, `decisions.md`, `questions.md`; the collection plan §3; `docs/dhan/reference/` |
 | box arbitrage (every row above that is about boxes) | `docs/algos/box_arbitrage/README.md`, `decisions.md` (its rules and values), `questions.md`, `build-log.md` |
 | IV blast (a plan only, ALG-9) | `docs/algos/iv_blast/README.md`, `questions.md` and its origin document |
 | a server's findings | `docs/reports/<date>/` |
 | the earlier TypeScript system's formulas | `docs/algos/box_arbitrage/reference/arbitrage-engine/` (skip `ARBITRAGE_ALGO.md` unless asked) |
 
-## Where the project stands (2026-10-08)
+## Where the project stands (2026-10-24)
 
 - **Changed on 2026-10-01 (handoff §6ce to §6ci), superseding the 20-level lines below:** the
   20-level depth feed, stage 2 and the promotion quote are **retired** (FEED-19); the watcher finds
   boxes on the 5-level feed and **Dhan's quote decides every entry and every exit**, a manual exit
-  included; a **helper Dhan account** shares the quote and Margin Sense calls, never trading
-  (ACC-1); the **budget is a day's budget** and the account margin works in paper (MRG-11);
+  included; a **helper Dhan account** shared the quote and Margin Sense calls (ACC-1, retired
+  2026-10-24); the **budget is a day's budget** and the account margin works in paper (MRG-11);
   **special holidays and trading days** are set on Master Control (CLK-9).
 - **Changed on 2026-10-02 (handoff §6ck to §6co,
   `docs/algos/box_arbitrage/next/cover-led-legging-and-requote-plan.md`):** legs go by the **cover rule**, never
@@ -136,14 +136,17 @@ add the row for the task:
   until live is selected on its card.** The on switch is locked 08:45 to 15:45 IST on a trading day
   and refused while a box is held; with no algorithm on, the cycle logs in and parks. Telegram's
   `/live` arms the permit only (row 122, open).
-- **Built on 2026-10-23, not deployed (`docs/dhan/build-log.md` D2, AUTH-2):** **the token can come
-  from the operator's broker login service** (`DHAN_AUTH_MODE=broker_login`): one account, fetched
-  every day from 08:30 IST ahead of the 08:45 instrument download, cached in
-  `data/sessions/broker_dhan.json`; a 401 or a Cloudflare refusal stops the fetch until a console
-  login. Empty or `oauth` keeps the engine's own login, the rollback. **The engine before this, with
-  only its own login, is the branch `algoengine-standalone` (`dbc3fec`).** The hand-over
-  `docs/plans/engine-token-fetch.md` is private and excluded from git locally: never commit it.
-  Open: rows 123 and 124.
+- **Built on 2026-10-23 and 24, not deployed (`docs/dhan/build-log.md` D2, D3; AUTH-2, AUTH-3):**
+  **the engine has no login of its own.** It fetches the one trading account's token from the
+  operator's broker login service every day, weekends included, from 08:30 IST ahead of the 08:45
+  instrument download, caches it in `data/sessions/broker_dhan.json`, and stops on a 401 or a
+  Cloudflare refusal until **Fetch the token now** on the console. A token Dhan refuses on the feed
+  is fetched again once. **The helper account (ACC-1) is retired, and the OAuth login, the TOTP,
+  the Playwright sidecar and its release, the automated login switch, `--dhan-login` and `--totp`
+  are removed.** **The engine with its own login is the branch `algoengine-standalone`
+  (`dbc3fec`).** The hand-over `docs/plans/engine-token-fetch.md` is private and excluded from git
+  locally: never commit it. Each VPS `.env` needs the new keys before the next deploy (the
+  operator's, rule 3).
 - **Roles:** the operator and the planning agent write the context; a build agent builds from
   it; both review each build before the next step. The planning agent writes no code (SAF-7).
 - **Built and in force** (decisions.md has each with its commit):
@@ -217,8 +220,8 @@ add the row for the task:
     on 2026-10-02 (`docker ps` that day): the cover-led executioner, without MRG-12 (`035e288`) and
     what follows it.
   - **`algo_engine` was resized on 2026-09-30:** 4 cores, 15 GiB of memory and 61 GiB of disk, from
-    2 cores, 1 GiB and 20 GiB. The login sidecar's `mem_limit: 512m` stays, as a guard against a
-    runaway Chromium rather than for the host; the engine has no memory limit. Limits and comments
+    2 cores, 1 GiB and 20 GiB. The engine has no memory limit (the login sidecar, with its
+    `mem_limit: 512m`, was removed on 2026-10-24). Limits and comments
     written for the old box no longer bind (audit report, area 9); the two runtimes of two workers
     stay until a measured paper day on this host says otherwise.
   - `algo_engine_2` (`--centrum2`, Azure Central India, user `rahul`) is provisioned and nothing is
@@ -264,11 +267,9 @@ add the row for the task:
 - **Websockets:** the main feed and, while live, the order-update socket; `dhan/sockets.rs` counts
   each with the 40 s window a connection lost without a clean close keeps, so Dhan's five are never
   reached. The order-update socket runs at the engine's level, above the feed's connection.
-- **REST accounts** (`dhan/accounts.rs`): a quote or Margin Sense call is offered to the trading and
-  the helper account's pacer buckets together, and the pacer grants it from whichever is free, the
-  one used less recently first (`pacing::Choice`); a 429 pauses one account's bucket only.
-  Everything about orders stays on the trading account. Only a denial (401, 403, DH-901 to 903)
-  withdraws the helper.
+- **One account** (`dhan/accounts.rs`, AUTH-3): every REST call goes from the trading account,
+  through its own pacer category; a 429 pauses that category. **The token** (`dhan/token/`) is
+  fetched from the broker login service, never by a login of the engine's own.
 - **Feed → Selector → Margin Sense → Watcher → pre-trade stage (Dhan's quote and exact margin) →
   Executioner.** The watcher, the selector and Margin Sense all read the feed's snapshot. The
   executioner places legs in rounds (`execution/rounds.rs`, `driver/advance.rs`) and keeps each
@@ -317,7 +318,7 @@ add the row for the task:
 - **Run state** derives from the switches, the clock and what is open. **The kill switch sits above
   all of it** (ALG-8): `server/engine/stand_down.rs` follows it and the live book into the pacer's
   stand, so a kill over a live box lets only orders and critical quotes through, and a kill over a
-  flat book lets nothing through, neither account logging in.
+  flat book lets nothing through, and no token is fetched.
   - Only engine auto start acts on the clock: entries close at 15:20 and the engine switches off
     at 15:30. NSE's derivatives market has closed at 15:40 since 2026-08-03, which needs no
     change (row 67). The profile's close-by stops entries and closes every box; the operator's

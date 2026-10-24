@@ -33,7 +33,9 @@ src/
   common/         shared by every algorithm: money, exchange charges (fees), order-book depth walking
   control/        persisted switches, run-state authority, the profile schema, immutable revisions
   dhan/           everything that talks to Dhan
-    dhan_oauth/   consent flow, the callback gate, the session file, TOTP, the sidecar client
+    token/        the token from the broker login service: its config, the request, the
+                  replies, the cache, the 08:30 plan and the stop on a refusal
+    postback_route.rs  the validated path Dhan posts order updates to
     instruments/  instrument master parsing, segments, spot resolution, and the feed's
                   subscription pool and per-message and per-connection limits
     orders/       the /orders wire: typed requests, reply parsing, recovery reads, the order desk
@@ -65,8 +67,8 @@ src/
                   desk: every spot's latest REST price and when it arrived
   metrics/        latency rings and rate-limit consumption; rates.rs counts a second at a time,
                   leads.rs keeps signed leads
-  otp.rs          RFC 6238 codes, shared by the Dhan login and the Telegram command gate
-  pipeline.rs     the ten startup stages and their statuses
+  otp.rs          RFC 6238 codes, for the token API seed and the Telegram command gate
+  pipeline.rs     the nine startup stages and their statuses
   runtime.rs      the two tokio runtimes, trading and background: their named threads, the
                   background one's lower priority, and the startup line read back from them
   server/         HTTP, SSE, engine supervision, and the state every consumer reads;
@@ -101,17 +103,18 @@ data/
   execution/      execution journals, order postbacks and the Collector's cursors, per day (gitignored)
   activity/       the activity journal, per day
   market/         holidays.txt, the trading calendar's holidays
-  settings.json   the six persisted control switches, the website's mode and switch locks
+  settings.json   the five persisted control switches, each algorithm's on and mode, the
+                  website's mode and switch locks
   profiles.json   saved profile revisions and which one is active
 migrations/       PostgreSQL schema, compiled into the binary
-tests/            mirrors src, for the sensitive areas only; tests/sidecar/ holds the login sidecar's node tests
+tests/            mirrors src, for the sensitive areas only
 ui/src/           the operator console, served by the engine at its own origin
   box_arbitrage/  the Trade Controls and Trade Telemetry pages, their controls, telemetry
                   tables, runtime flowchart, profile store and box types; telemetry/Running.tsx
                   is the running P&L per mode, telemetry/ExitNow.tsx the two-step manual exit,
                   telemetry/newest.ts the newest-first and largest-first table ordering;
                   controls/DepthWatch.tsx the 20-level confirmation and near watch
-  dhan/           the Dhan login panel
+  dhan/           the Dhan token panel
   telegram/       the Telegram panel: website mode and authenticator enrolment
   the rest        shared: App, api client, components, the engine store, generic panels,
                   among them panels/DepthFeed.tsx, the 20-level depth feed, with its lines in
@@ -120,7 +123,6 @@ ui/src/           the operator console, served by the engine at its own origin
 ui/tests/         console tests mirroring ui/src; support/factories.ts re-exports the feed and
                   metrics factories of support/feed.ts
 ui/scripts/       e2e, screenshot and layout checks, driven by a local Playwright install
-sidecar/          the Playwright login service that drives Dhan's consent page
 release_manager/  build, ship and deploy for both hosts
 docs/             grouped by what it is about (ALG-6); docs/README.md indexes it
   plans/          the engine's: decisions (with the map of every group's file), the handoff, the

@@ -13,9 +13,8 @@ the browser talks to a single origin and no CORS or second web server is involve
 | `/ready` | readiness — 503 with a `reasons` array until the engine has a usable feed |
 | `/api/state` | the JSON snapshot every consumer reads |
 | `/api/stream` | server-sent events: a frame within moments of connecting, then on change, at most once a publish interval, and a heartbeat when idle; every tab receives the same bytes |
-| `/api/dhan/login` | POST, forces a fresh Dhan login and breaks the retry backoff; 409 while the kill switch is engaged, like every login route and the helper's (AUTH-1) |
-| `/api/dhan/login/automated` | POST, drives the login through the browser sidecar |
-| `/api/dhan/login/cached` | POST, reuses a saved session without contacting Dhan |
+| `/api/dhan/token` | POST, fetches the token from the broker login service now, clearing a stop left by a refusal, and breaks the retry backoff; 409 while the kill switch is engaged (AUTH-1) or a fetch is in progress |
+| `/api/dhan/token/cached` | POST, starts from the cached token without asking the service; 409 when none is cached |
 | `/api/control/{switch}` | POST, sets one persisted switch; the SSE frame carries the result back |
 | `/api/algorithms/{key}/on` | POST `{"value": bool}`, switches one algorithm on or off (ALG-7, ALG-12): 200 with its `on` and `mode`, 409 with the refusal's text (the kill switch; 08:45 to the day's reset on a trading day, ALG-13; "holds N box(es), M live: close them first", ALG-14), 404 for an unknown key. Off returns its mode to paper. A choice already in force answers 200 and writes nothing |
 | `/api/algorithms/{key}/mode` | POST `{"mode": "paper" \| "live"}`, sets one algorithm's mode at any hour: 409 while it is off or the kill switch is on, and for live while another algorithm's mode is live or no live path is built. Live places real orders only while Live Trading is on; otherwise the algorithm is armed and trades on paper |
@@ -26,7 +25,6 @@ the browser talks to a single origin and no CORS or second web server is involve
 | `/api/trades?day=YYYY-MM-DD` | GET, one day's trade cycles read from the execution journal, today when `day` is absent; a journal that will not replay reports its damage rather than an empty day |
 | `/api/execution/{intent}/unwind` | POST, asks the Executioner to offset a box's residual legs; the SSE frame carries the result back |
 | `/api/execution/{intent}/exit` | POST, asks the Executioner to close one open box by hand: 202 `{"requested":true}`, or 409 with the reason when the kill switch is on, a request already stands, or no executioner is running. The Executioner accepts it only for an `Open` box with no exit in flight, publishes the intent in `execution.exit_requested`, and clears it when the box leaves `Open`; the watcher then prices a forced `MANUAL` exit at the profile's order type, never at market |
-| `/dhan/callback` | the OAuth callback, at the path taken from `DHAN_REDIRECT_URL` |
 | `/dhan/order-updates` | POST, journals Dhan order postbacks verbatim, at the path taken from `DHAN_POSTBACK_URL`; the trade day's `postbacks.rows` read each body into `box_intent`, `leg`, `contract`, `side`, `status`, `quantity`, `filled`, `price`, `average` and `error`, each optional, beside the raw `body` |
 | `/robots.txt` | disallows everything, naming the AI crawlers that ignore wildcards |
 | anything else | the built console from `ui/dist`, falling back to `index.html` |
@@ -281,15 +279,16 @@ admits 80/443 only from Cloudflare's published ranges, via a customer-managed pr
 list. Port 22 stays open to any address deliberately, which is safe because
 `PasswordAuthentication` is off and login is key-only.
 
-`/dhan/callback` and `/dhan/order-updates` are the exception: Dhan's servers call them and
+`/dhan/order-updates` is the exception (and `/dhan/callback` was, until the engine's own login was
+removed on 2026-10-24): Dhan's servers call them and
 cannot authenticate, so they must stay reachable. On `algo_centrum` they live on the
 public apex, which is why that console has its own hostname rather than a path rule on
 the same one. `algo_centrum_2` owns no apex, so its callbacks sit on the console hostname
 and the exception is a second Cloudflare Access application scoped to `/dhan` with a
-Bypass policy. Without it a consent flow on that host hangs rather than failing; see
+Bypass policy. Without it Dhan's postbacks to that host are refused; see
 `Caddyfile.centrum2`.
 
-The engine also records a bounded ring of discrete events — phase changes, login attempts,
+The engine also records a bounded ring of discrete events — phase changes, token fetches,
 disconnects, postbacks — on the snapshot. Coalescing skips intermediate states rather than
 queueing them, which is fine for a number whose latest value is all that matters and wrong
 for an event, where the fact that it happened *is* the information. The ring is what lets

@@ -35,16 +35,18 @@ rather than in it, so a recreated container lost them. The engine now keeps them
 `data/` holds none. When both exist it reads `data/` and says the old file is ignored.
 
 `compose.yaml` at the root runs the engine alone, for local use. The deployed stack,
-`release_manager/stacks/algo_engine/compose.algo_engine.yml`, runs four services: the
-engine, PostgreSQL on an internal network, the `login` browser sidecar, and Caddy.
+`release_manager/stacks/algo_engine/compose.algo_engine.yml`, runs three services: the
+engine, PostgreSQL on an internal network, and Caddy. The `login` browser sidecar was removed on
+2026-10-24 (AUTH-3): the deploy's `--remove-orphans` removes its container, and its
+`blackbox_login_modules` volume is the operator's to remove.
 
 **CPU, between containers and inside one.** The engine's own threads split into two runtimes, the
 background one 10 nicer than trading (see
 [running-and-configuration.md](running-and-configuration.md)). That priority only decides who wins
 *inside* the engine's own cgroup: under cgroup v2 the kernel shares the CPU between containers by
 their weight first, and only then between the threads inside one by priority. So the engine's nice
-values never reach PostgreSQL, Caddy or the login sidecar. On `algo_engine` at 11:00 IST on
-2026-09-29 all four services sat at CPU weight 100 with the engine using about 55% of one of four
+values never reach PostgreSQL or Caddy. On `algo_engine` at 11:00 IST on
+2026-09-29 all four services (the sidecar was one then) sat at CPU weight 100 with the engine using about 55% of one of four
 cores, so nothing competed. If the engine should beat the other services, raise **its weight** in
 compose (`cpu_shares`) — that is the operator's deploy setting, and there is no measurement asking
 for it yet. No capability is needed for any of this: the engine only lowers a thread's priority,

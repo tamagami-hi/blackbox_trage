@@ -33,7 +33,7 @@ where in the source today.
 
 | layer | what it is | where it lives today | where it goes |
 | --- | --- | --- | --- |
-| **the Dhan library** | everything that talks to Dhan: login and sessions (both accounts), the instrument master's download and parse, the feed and order-update websockets and their budget, every REST call (orders, quotes, funds, the margin calculator, trades, the option chain), the pacer, Dhan's own limits | `src/dhan/` (6,916 of 41,450 lines of Rust) | its own crate, used by every algorithm (§3) |
+| **the Dhan library** | everything that talks to Dhan: the token from the broker login service (one account, AUTH-3), the instrument master's download and parse, the feed and order-update websockets and their budget, every REST call (orders, quotes, funds, the margin calculator, trades, the option chain), the pacer, Dhan's own limits | `src/dhan/` (6,916 of 41,450 lines of Rust) | its own crate, used by every algorithm (§3) |
 | **the engine** | what every algorithm runs inside: the two runtimes, the server and the console's shell, the switches and the run state, the clock and the trading calendar, Telegram, storage and the collector, the split of Dhan's shared limits between algorithms, the one feed subscription built from every algorithm's list | `src/main.rs`, `runtime.rs`, `server/`, `control/` (switches, authority), `market/`, `market_data/`, `telegram/`, `collector/`, `storage/`, `metrics/` | stays in the crate; loses what is box arbitrage's (§5) |
 | **an algorithm** | its subscription list, its evaluation, its execution and journal, its admission and budget, its profile, its views and console pages, its notices | `src/box_arbitrage/` (16,127 lines), `ui/src/box_arbitrage/`, and box-specific parts still inside the engine (§5) | `src/<algo>/` and `ui/src/<algo>/`, one folder each; IV blast in `src/iv_blast/` and `ui/src/iv_blast/` |
 
@@ -48,8 +48,9 @@ happens when the joined list does not fit is row 113.
 
 ## 3. The Dhan library
 
-**What it holds:** `dhan_oauth/` (consent, callback gate, session file, TOTP, sidecar client, the
-helper account), `accounts.rs`, `instrument_dl.rs`, `instruments/` (master, segments, spot
+**What it holds:** `token/` (the token fetched from the broker login service, its cache and its
+stop; the engine's own login and the helper account were removed on 2026-10-24, AUTH-3),
+`postback_route.rs`, `accounts.rs`, `instrument_dl.rs`, `instruments/` (master, segments, spot
 resolution, the subscription pool and limits), `dhan_ws.rs`, `feed_loop.rs`, `feed_packets.rs`,
 `sockets.rs`, `socket_admission.rs`, `order_stream.rs`, `orders/` (the wire, replies, reads,
 updates, the desk), `quotes.rs`, `funds.rs`, `margin_calculator.rs`, `trades.rs`, `pacing.rs`,
@@ -66,9 +67,9 @@ crate in these places; each is a cut the extraction makes:
 | `margin_calculator.rs` | `box_arbitrage::strategy::box_math` (`BOX_LEGS`, `Direction`, `Role`), `control::profiles::ProductKind` | it takes a list of legs, any length; the box's four legs are box arbitrage's |
 | `orders/request.rs` | `box_math::ExitReason`, `control::profiles` (`OrderType`, `ProductKind`, `Validity`) | the library owns Dhan's wire enums; each algorithm's profile maps onto them |
 | `orders/venue.rs` | `box_arbitrage::execution::venue` (it implements box execution's `Venue`) | the implementation moves into box arbitrage; the library offers the desk |
-| `feed_loop.rs`, `socket_admission.rs`, `dhan_oauth/mod.rs`, `dhan_oauth/helper.rs`, `spot_calls.rs`, `quotes.rs` | `server::state` (`EngineState`, `now_millis`, the helper's view) | a small observer the engine implements; the clock is the library's own |
-| `dhan_oauth/mod.rs` | `control::Switch` (broker automated login), `pipeline::Stage`, `telegram` | the switch's value is passed in; stages and notices become events |
-| `accounts.rs`, `meters.rs`, `pacing.rs`, `dhan_oauth/mod.rs` | `metrics::limits` (quotes a second, the quote guard, the 429 pause, consents a day) | these are Dhan's limits: they move into the library and `metrics` reads them from there |
+| `feed_loop.rs`, `socket_admission.rs`, `token/mod.rs`, `token/engine.rs`, `spot_calls.rs`, `quotes.rs` | `server::state` (`EngineState`, `now_millis`, `TokenRequest`) | a small observer the engine implements; the clock is the library's own |
+| `token/engine.rs` | `control::Switch` (kill), `pipeline::Stage`, `telegram` | the kill switch's value is passed in; stages and notices become events |
+| `accounts.rs`, `meters.rs`, `pacing.rs` | `metrics::limits` (quotes a second, the quote guard, the 429 pause) | these are Dhan's limits: they move into the library and `metrics` reads them from there |
 
 **How:** first the boundary inside the crate, with a test that fails when anything under
 `src/dhan/` imports `box_arbitrage`, `server`, `control`, `telegram` or `pipeline` (README rule 10:
@@ -94,7 +95,7 @@ live; otherwise it trades on paper** (ALG-8, ALG-12). Kill is above all of it.
 
 | level | switch | where | decides |
 | --- | --- | --- | --- |
-| 1 | **kill** | Control switches | everything: no call to Dhan, no login (ALG-8) |
+| 1 | **kill** | Control switches | everything: no call to Dhan, no token fetch (ALG-8) |
 | 2 | **engine run**, auto start | Control switches | whether the engine opens anything, for every algorithm |
 | 3 | **Live Trading** | Control switches | whether *any* algorithm may be live; its hint now reads "permits live for every algorithm whose own mode is live" |
 | 4 | **on** (per algorithm) | Algorithms panel | whether the algorithm is used at all, its universe prepared, its pages made |
@@ -222,7 +223,7 @@ arbitrage's govern another.
 
 | resource | Dhan's limit | today | until the operator answers |
 | --- | --- | --- | --- |
-| REST, by category (PACE-1) | Order 10/s, Data 5/s, Quote 1/s with a 200 ms guard, Non-trading 20/s; quote and Non-trading shared with the helper account (ACC-1) | box arbitrage alone | box arbitrage keeps every share it has; another algorithm runs on what is left and is refused rather than take from it (row 110) |
+| REST, by category (PACE-1) | Order 10/s, Data 5/s, Quote 1/s with a 200 ms guard, Non-trading 20/s; one account since 2026-10-24 (ACC-1, the helper, retired) | box arbitrage alone | box arbitrage keeps every share it has; another algorithm runs on what is left and is refused rather than take from it (row 110) |
 | the Option Chain API | one unique request every 3 s | unused | IV blast's, when built; which pacer category carries it is `-unverified` |
 | websockets (FEED-7) | five per account | the main feed, the order-update socket while live | one main feed and one order-update socket for every algorithm, never more |
 | the main feed (FEED-15, FEED-17) | 5,000 instruments a connection | box arbitrage's band | the joined list; row 113 decides who gives way |
@@ -243,7 +244,7 @@ algorithm journals under `data/<algo>/`).
 | group | folder | holds |
 | --- | --- | --- |
 | **the engine and the project** | `docs/plans/` (its `decisions.md` with the map of every group's file, the handoff, the plan with the engine's §0a, `next/`), `docs/manual/`, `docs/completed/` (history, build-log, handovers, superseded, telegram), `docs/reports/` (the engine-wide release checks) | what the engine decides and has built, how it is run, the build record |
-| **the Dhan library** | `docs/dhan/` | `README.md`, `decisions.md`, `questions.md`, `authentication.md`, `reference/`, `completed/pacing/`; its `build-log.md` from 2026-10-08 |
+| **the Dhan library** | `docs/dhan/` | `README.md`, `decisions.md`, `questions.md`, `token.md` (was `authentication.md`), `reference/`, `completed/pacing/`; its `build-log.md` from 2026-10-08 |
 | **each algorithm** | `docs/algos/<algo>/` | `README.md`, `decisions.md`, `questions.md`, `build-log.md`, `next/`, `completed/<topic>/`, `reference/`, `reports/<date>/` |
 
 - **Box arbitrage's documents moved** (2026-10-05) into `docs/algos/box_arbitrage/`: the five built
@@ -298,7 +299,9 @@ pacer permit, so the pacer has a *stand*, followed from the switch and the live 
 quotes); *Halted* (kill, nothing live: nothing). Other callers wait rather than fail, so they resume
 where they stopped. Both accounts' logins are refused while killed, in the helper's loop, both
 console routes and `login()`. **Left alone, on purpose:** the order-update websocket stays
-connected: it is no REST poll, and a late fill is never inferred away.
+connected: it is no REST poll, and a late fill is never inferred away. **Since 2026-10-24** there
+is one account and no login (AUTH-3): kill stops the token fetch, by both console routes and the
+engine's own fetch.
 
 **What it means for the next algorithm:** it needs no kill code. Anything it sends to Dhan goes
 through the pacer, so the kill switch reaches it without its knowing.

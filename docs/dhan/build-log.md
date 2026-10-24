@@ -49,3 +49,37 @@ host) and is excluded from git locally.
 - **Not run:** a real fetch against the service (the operator's check is in the hand-over's §9),
   and a weekend morning (row 123).
 - **Open:** row 124 (a refetch on Dhan's 401).
+
+## D3. The engine's own login and the helper account removed (AUTH-3), 2026-10-24
+
+**The operator:** "123. yes everyday means everyday even on weekends. 124. first of all this is a
+concern but i don't think it will happen, and this repo moving forward is not going to have any
+login logic or sidecar logic or even the scripts. so remove them." Then "also do the frontend
+changes" and "also remove the second helper account code logic as well". Asked, the operator chose
+to remove the helper entirely and to remove the sidecar from the release scripts too.
+
+- **`decb3d3`, the helper account:** its login, session, state and view, route and button, its
+  flowchart card, its `HELPER_DHAN_*` keys; the pacer's two-account choice (`Choice`, the
+  least-recently-used pick) and the helper's two buckets and limits rows. A ticket names one bucket.
+  The account-denial classification (401, 403, DH-901 to 903) existed only to withdraw the helper,
+  and is folded into a plain refusal. ACC-1 retired.
+- **`31a9afe`, the login:** the OAuth consent and token exchange, the sidecar driver, the TOTP
+  login, the scheduled window and its attempts, the callback route and page, the broker automated
+  login switch, the consent counter, `--dhan-login` and `--totp`, `DHAN_AUTH_MODE`, and every OAuth
+  and sidecar key. `dhan_oauth` becomes `dhan/token`; the postback route's validation moves to
+  `dhan/postback_route.rs`. Names follow: `TokenView`, `TokenRequest`, `Stage::TokenFetch`, the
+  token event kind and Telegram topic, `POST /api/dhan/token` and `/api/dhan/token/cached`. A token
+  Dhan refuses on the feed is fetched again once (row 124). The console's **Dhan token** panel
+  replaces the Login panel, and the flowchart starts at the token fetch.
+- **`b351bed`, the sidecar:** `sidecar/` and its test deleted; the deploy compose loses the `login`
+  service and its volume; `export.sh`, `deploy.sh` and the VPS-side deploy no longer stage, upload
+  or restart it. The deploy's `--remove-orphans` removes `bb-login` on the next deploy; the
+  `blackbox_login_modules` volume stays on the VPS for the operator to remove.
+- **Verified:** 1,257 Rust tests (from 1,327: the login's, the helper's and the sidecar's tests
+  went with them; new ones for the token routes, the 08:30 schedule and the postback route), console
+  281, e2e 36/36 with the token panel and the new flowchart screenshotted, clippy clean, the four
+  release scripts `bash -n` clean and the compose file `docker compose config` clean. The pacer's
+  stand and background guards and the token routes' kill and cached-token guards failed with their
+  fix undone.
+- **Not run:** a real fetch against the service; a deploy (the operator's).
+- **Left on disk:** `sidecar/node_modules`, the sidecar's untracked npm install; nothing uses it.
