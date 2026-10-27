@@ -1,9 +1,10 @@
 import type { SavedProfile, Tariffs, TariffsView } from "../../types/api";
 
-const CLOSE_BY_IST_MINUTE = 15 * 60;
+const CLOSE_BY_IST_MINUTE = 15 * 60 + 20;
+const ENTRIES_STOP_IST_MINUTE = 15 * 60 + 10;
 const HEARTBEAT_MS = 50;
 const MIN_PAD_PERCENT = 100;
-const STARTING_PAD_PERCENT = 120;
+const STARTING_PAD_PERCENT = 100;
 const DECIDED_MIN_DAYS_TO_EXPIRY = 1;
 const OPERATOR_MINIMUM_HOLD_MS = 2000;
 const OPERATOR_DEPTH_PAD_PERCENT = 10;
@@ -65,7 +66,7 @@ export function starterProfile(tariffs: Tariffs): SavedProfile {
       lot_multiplier: 1,
       carry_overnight: false,
       close_by_ist_minute: CLOSE_BY_IST_MINUTE,
-      entries_stop_ist_minute: null,
+      entries_stop_ist_minute: ENTRIES_STOP_IST_MINUTE,
       confirmation_poll_percent: null,
       rewind_percent: null,
       order_stream_tail_ms: null,

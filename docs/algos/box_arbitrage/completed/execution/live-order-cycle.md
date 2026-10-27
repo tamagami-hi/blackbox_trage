@@ -174,7 +174,8 @@ retries while the box would still earn ₹900.
    from another's, whatever a measurement shows.
 6. **The request shape** is `scripList`, `includePosition`, `includeOrder`, with no
    `orderType`. It is paced as Non-Trading at 20/s, labelled an inferred classification.
-   A new profile starts at a 120% pad.
+   A new profile starts at a 120% pad (replaced on 2026-09-29: the pad at 100, decisions §21; the
+   console's starter follows since 2026-10-27).
 
 ## 6. The build plan
 
