@@ -22,7 +22,7 @@ algorithm. The design is the [collection plan](plans/next/algorithm-collection-p
 **Moving a document.** When a plan in a `next/` folder is built, `git mv` it to the same group's
 `completed/<topic>/`, update its status line and the index that lists it (this file, `dhan/README.md`
 or the algorithm's front page), and name the commits in the handoff. The operator's `prompts/`
-folder is untracked and is not part of this index.
+folder is untracked and ignored (2026-10-27), and is not part of this index.
 
 ## plans/ — active
 

@@ -27,6 +27,9 @@ Thumbs.db
 
 # Local data: instrument masters and session credentials
 /data/
+# Operator-only prompts and agent workflow artifacts, never committed
+/docs/prompts/
+/.agents/
 
 # Release bundles and the local ship ledger
 /release_manager/build/

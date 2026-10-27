@@ -1500,6 +1500,18 @@ before its `try`, so a launch failure skipped the `finally`.
   `~/.cache/ms-playwright/chromium_headless_shell-1243`, the 1246 builds untouched. The e2e:
   36 passed, 0 failed. 1,261 Rust tests and 281 console tests in 38 files, unchanged.
 
+## 6di. The operator's prompts untracked; prompts and agent artifacts ignored, 2026-10-27
+
+**Found in the 2026-10-27 audit.** The rules call `docs/prompts/` untracked, yet
+`docs/prompts/RUST_AUDIT.md` was in git, and the agents' run folder `.agents/` showed as untracked.
+
+- **Done:** `git rm --cached docs/prompts/RUST_AUDIT.md`, the only file there, and `.gitignore`
+  gains `/docs/prompts/` and `/.agents/` after the `/data/` block.
+- **Verified:** the file stays on disk, sha256 `8eb85ef5…0c4c70` (23,948 bytes) before and after;
+  `git check-ignore -v` names both new rules; `git status` no longer lists `.agents/`.
+- **For other clones:** the commit records a deletion, so a clone that pulls it loses its working
+  copy of `RUST_AUDIT.md`; keep a copy first if one is wanted there.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
