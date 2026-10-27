@@ -1,6 +1,8 @@
 @import "./styles/tokens.css";
 @import "./styles/shell.css";
 @import "./styles/console.css";
+@import "./styles/tables.css";
+@import "./styles/controls.css";
 @import "./styles/flowchart.css";
 @import "./styles/trade.css";
 @import "./styles/runtime.css";

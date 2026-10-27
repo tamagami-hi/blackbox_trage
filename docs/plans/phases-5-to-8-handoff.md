@@ -1518,6 +1518,25 @@ The one dependency with a range (`^14.6.1`) is pinned in `ui/package.json` and t
 entry, by hand; the resolved and installed copy was already 14.6.1. `npm ls` lists 14.6.1; 281
 console tests in 38 files and e2e 36/36, unchanged.
 
+## 6dk. `console.css` split in three by concern, 2026-10-27
+
+`ui/src/styles/console.css` had grown to 891 lines, past the 800 of rule 12. It was cut at the
+blank lines between rules, the order and bytes kept, and `styles.css` imports the two new files
+straight after it, so the cascade is unchanged.
+
+- **`console.css`, 378 lines:** the grid and its spans and breakpoints, panels and tones, actions,
+  panel heads, groups, facts and pairs, lead and values, pills, switches and toggles.
+- **`tables.css`, 197 lines:** the limits, tariffs and measurements tables, bars, the measurement
+  columns, and the activity log's day list, table and log types.
+- **`controls.css`, 314 lines:** the muted, error, reasons, row and engine-note rules, trio and
+  money, the hint bubble and its keyframes, the statutory charges' rate inputs with their banner,
+  panel buttons, the trade-controls banner, nav buttons, fields, segmented controls, and the
+  reduced-motion and 900 px queries.
+- **Verified:** the three files joined with the blank lines between them equal the old file
+  (`diff` prints nothing), and the built asset is byte-identical to the one before the split,
+  `index-zOP21FTO.css`, 37,439 bytes, sha256 `a7690dac…0a707c`. 281 console tests in 38 files and
+  e2e 36/36, unchanged.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
@@ -1531,7 +1550,8 @@ files of 200–400 lines and 800 at most, never deploy). What it does not say:
    guard that compares too little passes vacuously; `Book::matches` did exactly that until it was
    made to compare the unwind attempt and the offsets.
 3. **Split a file when your change touches it,** not later. Re-count sizes rather than quoting
-   them. `ui/src/styles/console.css` is past 800; new rules go in their own file under `styles/`.
+   them. `ui/src/styles/console.css` was split on 2026-10-27 into `console.css`, `tables.css` and
+   `controls.css` (§6dk); new rules still go in their own file under `styles/`.
    Test files have been allowed past 800 by precedent; do not add to that. The extractions to copy:
    `3900182`, `207272e`, `e049301`, `c1a376f`.
 

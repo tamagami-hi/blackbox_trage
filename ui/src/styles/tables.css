@@ -1,0 +1,197 @@
+.limits,
+.tariffs,
+.measurements {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.limits th,
+.tariffs th,
+.measurements th {
+  text-align: left;
+  font-weight: 700;
+  color: var(--blocked);
+  font-size: var(--fs-micro);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 0 0.5rem 0.375rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.limits td,
+.tariffs td {
+  padding: 0 0.5rem 0 0;
+  height: var(--row);
+  font-size: var(--fs-body);
+  white-space: nowrap;
+}
+
+.limits td:first-child,
+.tariffs td:first-child,
+.measurements td:first-child {
+  color: var(--dim);
+  font-size: var(--fs-label);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: normal;
+}
+
+.value.not-built {
+  white-space: nowrap;
+}
+
+.limits td.n,
+.limits th.n,
+.tariffs td.n,
+.tariffs th.n {
+  text-align: right;
+  padding-right: 0.75rem;
+}
+
+.limits tr[data-near="true"] td.n {
+  color: var(--warn);
+}
+
+.limits tr[data-full="true"] td.n {
+  color: var(--failed);
+}
+
+.bar {
+  height: 2px;
+  background: var(--faint);
+  overflow: hidden;
+}
+
+.bar > i {
+  display: block;
+  height: 100%;
+  background: var(--done);
+}
+
+.bar[data-near="true"] > i { background: var(--warn); }
+.bar[data-full="true"] > i { background: var(--failed); }
+
+.measurements th {
+  text-align: right;
+  padding: 0 0 0.375rem 0.75rem;
+}
+
+.measurements th:first-child {
+  text-align: left;
+  padding-left: 0;
+}
+
+.measurements td {
+  text-align: right;
+  padding: 0 0 0 0.75rem;
+  height: var(--row);
+  font-size: var(--fs-body);
+}
+
+.measurements td:first-child {
+  text-align: left;
+}
+
+.log-days {
+  max-height: calc(var(--log-day) * var(--log-days-visible));
+  overflow-y: auto;
+}
+
+.log-days:has(.log-day[open]) {
+  max-height: 26rem;
+}
+
+.log-day {
+  border: 1px solid var(--rule);
+  background: var(--nested);
+  margin-bottom: 0.375rem;
+  overflow: hidden;
+}
+
+.log-day > summary {
+  cursor: pointer;
+  padding: 0.375rem 0.625rem;
+  list-style: none;
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.log-day > summary::-webkit-details-marker {
+  display: none;
+}
+
+.log-day > summary::before {
+  content: "+";
+  color: var(--dim);
+  font-size: var(--fs-label);
+}
+
+.log-day[open] > summary::before {
+  content: "-";
+}
+
+.log-scroll {
+  flex: 1;
+  min-height: 15rem;
+  max-height: 26rem;
+  overflow-y: auto;
+  border: 1px solid var(--rule);
+}
+
+.log-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.log-table th {
+  text-align: left;
+  font-weight: 700;
+  color: var(--blocked);
+  font-size: var(--fs-micro);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 0.3125rem 0.625rem;
+  background: var(--header);
+  position: sticky;
+  top: 0;
+}
+
+.log-table td {
+  padding: 0 0.625rem;
+  height: var(--row);
+  vertical-align: middle;
+  border-top: 1px solid rgba(34, 38, 45, 0.6);
+}
+
+.log-table tr > td:first-child {
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.log-table tr[data-severity="warn"] > td:first-child { color: var(--warn); }
+.log-table tr[data-severity="error"] > td:first-child { color: var(--failed); }
+.log-table tr[data-severity="success"] > td:first-child { color: var(--done); }
+.log-table tr[data-severity="message"] > td:first-child { color: var(--running); }
+
+.log-table tr[data-severity="error"] > td {
+  background: rgba(248, 81, 73, 0.05);
+}
+
+.log-type {
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.log-type[data-severity="info"] { color: var(--dim); }
+.log-type[data-severity="warn"] { color: var(--warn); }
+.log-type[data-severity="error"] { color: var(--failed); }
+.log-type[data-severity="success"] { color: var(--done); }
+.log-type[data-severity="message"] { color: var(--running); }
