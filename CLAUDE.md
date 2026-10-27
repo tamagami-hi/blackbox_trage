@@ -399,6 +399,7 @@ cargo run --release -- --telemetry-bench [master.csv]  # feed loop, watcher, str
 ```
 
 The verification sweep is in `README.md`. Playwright is a local, undeclared install: `npm ci`
-removes it, so reinstall it if it vanishes. Read handoff §11 before a session of real work: clippy
+removes it, so reinstall it if it vanishes, and its headless shell must match it
+(`docs/manual/console-and-http.md`). Read handoff §11 before a session of real work: clippy
 caps, `#[path]` depth after splits, `git add` missing deletions, zustand selectors that
 allocate, and the controlled-input trap in `TypedInput`.

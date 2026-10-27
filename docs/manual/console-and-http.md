@@ -313,7 +313,18 @@ cargo build && (cd ui && npm run build && npm run e2e)
 ```
 
 It must never be pointed at a real `data/`. Playwright is a local install that is not
-declared in `package.json`, so `npm ci` removes it; reinstall it when it goes missing.
+declared in `package.json`, so `npm ci` removes it; reinstall it when it goes missing. Its
+headless shell must match the linked package's revision: Playwright 1.63.0 needs
+`~/.cache/ms-playwright/chromium_headless_shell-1243`, and a missing one fails the launch with
+"Executable doesn't exist". `ui/node_modules/.bin` has no `playwright` link, so install it with the
+package's own CLI, without `--with-deps` or sudo:
+
+```sh
+(cd ui && node node_modules/playwright/cli.js --version)
+(cd ui && PLAYWRIGHT_SKIP_BROWSER_GC=1 node node_modules/playwright/cli.js install --no-remove chromium-headless-shell)
+```
+
+A failed run still stops every engine it booted and removes its temporary home.
 
 The top bar chooses the page without a router: Engine Master Control, then one tab per algorithm
 that is on, built from the snapshot's `algorithms` (ALG-4, 2026-10-22). An algorithm's tab opens its

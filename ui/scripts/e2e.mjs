@@ -74,6 +74,8 @@ const check = (name, passed, detail = "") => {
   console.log(`${passed ? "PASS" : "FAIL"}  ${name}${detail === "" ? "" : `  (${detail})`}`);
 };
 
+const engines = [];
+
 function boot(home) {
   const log = openSync(join(home, "engine.log"), "a");
   const env = {
@@ -82,7 +84,10 @@ function boot(home) {
     BLACKBOX_HOME: home,
     BLACKBOX_HTTP_ADDR: `127.0.0.1:${PORT}`,
   };
-  return spawn(BINARY, [], { env, stdio: ["ignore", log, log] });
+  const engine = spawn(BINARY, [], { env, stdio: ["ignore", log, log] });
+  engine.on("error", (error) => check(`the engine could not run: ${error.message}`, false));
+  engines.push(engine);
+  return engine;
 }
 
 async function until(probe, what, limitMs = 20_000) {
@@ -109,7 +114,7 @@ const post = (path, body) =>
   });
 
 async function stop(engine) {
-  if (engine.exitCode !== null) return;
+  if (engine.pid === undefined || engine.exitCode !== null || engine.signalCode !== null) return;
   const exited = new Promise((settle) => engine.once("exit", settle));
   engine.kill("SIGTERM");
   await exited;
@@ -157,7 +162,7 @@ async function reconnect(page, engine, home) {
   await stop(engine);
   await page.getByText(/reconnecting|engine unavailable/).first().waitFor({ timeout: 10_000 });
   check("a dead engine reads as disconnected, not live", true);
-  const restarted = boot(home);
+  boot(home);
   await healthy();
   const state = await json("/api/state");
   check(
@@ -180,7 +185,6 @@ async function reconnect(page, engine, home) {
     expected_active_revision: 2,
   });
   check("a stale expected revision is a conflict, not last-writer-wins", conflict.status === 409);
-  return restarted;
 }
 
 const measure = (page) =>
@@ -356,11 +360,12 @@ async function main() {
     throw new Error("build first: cargo build, then npm run build in ui/");
   }
   const home = mkdtempSync(join(tmpdir(), "blackbox-e2e-"));
-  mkdirSync(join(home, "ui"));
-  symlinkSync(join(UI, "dist"), join(home, "ui", "dist"));
-  let engine = boot(home);
-  const browser = await chromium.launch();
+  let browser = null;
   try {
+    mkdirSync(join(home, "ui"));
+    symlinkSync(join(UI, "dist"), join(home, "ui", "dist"));
+    const engine = boot(home);
+    browser = await chromium.launch();
     await healthy();
     const saved = await (await post(`/api/profiles/${NAME}`, PROFILE)).json();
     check("a first revision saves without activating", saved.revision === 1 && saved.activated === false);
@@ -372,7 +377,7 @@ async function main() {
     const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
     await page.goto(ORIGIN);
     await saveAndApply(page);
-    engine = await reconnect(page, engine, home);
+    await reconnect(page, engine, home);
     await wide(page);
     await everyPageClear(page, 1600);
     await algorithmsPanel(page, home);
@@ -384,11 +389,17 @@ async function main() {
     await reducedMotion(browser);
   } catch (error) {
     check(String(error), false);
-    console.log(readFileSync(join(home, "engine.log"), "utf8").split("\n").slice(-20).join("\n"));
+    const log = join(home, "engine.log");
+    if (existsSync(log)) {
+      console.log(readFileSync(log, "utf8").split("\n").slice(-20).join("\n"));
+    }
   } finally {
-    await browser.close();
-    await stop(engine);
-    rmSync(home, { recursive: true, force: true });
+    try {
+      if (browser !== null) await browser.close();
+    } finally {
+      for (const engine of engines) await stop(engine);
+      rmSync(home, { recursive: true, force: true });
+    }
   }
   const failed = results.filter((entry) => !entry.passed).length;
   console.log(`\n${results.length - failed} passed, ${failed} failed`);

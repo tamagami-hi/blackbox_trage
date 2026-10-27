@@ -1474,6 +1474,32 @@ eight, because a field with no reader fails clippy (rule 13); its §7 has the ma
 - **Open:** row 122; the one-live-at-a-time refusal is exercised only when a second algorithm
   exists; the wordmark "Blackbox · Arbitrage Engine" waits for the collection's name.
 
+## 6dh. The end-to-end check stops every engine and removes its home on any failure, 2026-10-27
+
+**Found in the 2026-10-27 audit.** `ui/scripts/e2e.mjs` booted the engine and launched Chromium
+before its `try`, so a launch failure skipped the `finally`.
+
+- **Seen before the fix:** with `chromium_headless_shell-1243` missing (only 1246 was installed),
+  `npm run e2e` died on `browserType.launch: Executable doesn't exist` with no summary line, and
+  left the debug engine running (pid 191847, listening on 127.0.0.1:18264) and its home
+  `/tmp/blackbox-e2e-Qyc0wX`. Both were removed by hand (`kill` by pid, never `pkill -f`).
+- **The second shape:** `reconnect()` booted a second engine and returned it only at its end, so a
+  failure in between left `main` stopping the first, already dead, engine. And `stop()` waited for
+  an `exit` that had already fired when SIGTERM had ended the child (`exitCode` null,
+  `signalCode` set), since the engine has no signal handler.
+- **Fixed:** every booted engine goes on one list, with an `error` listener that records a failed
+  check; `stop()` returns at once for a child that never started or has ended by code or signal;
+  everything after `mkdtempSync` is inside the `try`; the `finally` closes the browser if it
+  launched and, in an inner `finally`, stops every engine and removes the home.
+- **Verified:** after the fix the same run printed `0 passed, 1 failed`, exited 1 and left no engine
+  and no home; a throw forced after the restart in `reconnect()` printed `8 passed, 1 failed` and
+  left nothing either. Then the matching browser was installed with the linked Playwright's own CLI
+  (`npx` finds no `playwright` in `ui/node_modules/.bin`):
+  `(cd ui && PLAYWRIGHT_SKIP_BROWSER_GC=1 node node_modules/playwright/cli.js install --no-remove chromium-headless-shell)`,
+  Playwright 1.63.0, Chrome Headless Shell 153.0.8010.12 into
+  `~/.cache/ms-playwright/chromium_headless_shell-1243`, the 1246 builds untouched. The e2e:
+  36 passed, 0 failed. 1,261 Rust tests and 281 console tests in 38 files, unchanged.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
@@ -1694,6 +1720,9 @@ second a box is detected (row 35).
 - **Playwright is not a declared dependency.** `ui/scripts/shot.mjs` and `e2e.mjs` import a
   local install that `npm ls` reports as extraneous; `npm ci` would remove it. That was chosen
   over a lockfile change for scripts the operator runs by hand — reinstall it if it vanishes.
+  Its headless shell must match the linked package's revision (1.63.0 wants
+  `chromium_headless_shell-1243`); install it with the package's own `cli.js`, as the console
+  manual shows, since `npx playwright` does not resolve from `ui/` (§6dh).
 - **Raw control characters inside a JSON string are not valid JSON.** A fixture built with
   `format!` and a literal `\n` inside quotes tests the not-JSON branch, not the branch you
   meant. Build such bodies with `serde_json::json!` so they are escaped.
