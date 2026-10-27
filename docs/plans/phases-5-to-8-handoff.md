@@ -1599,6 +1599,42 @@ reconnects at once after a loss, and waits only after an attempt that failed to 
 document quoted it, and no other text in `src/` or `ui/src/` names the depth feed. 1,261 Rust
 tests, 281 console tests in 38 files and e2e 36/36, unchanged.
 
+## 6dn. The docs brought in line with the code (FEED-19, statuses, plans and build log moved), 2026-10-27
+
+**Found in the 2026-10-27 audit; the operator: "Fix all these and properly update the docs".**
+FEED-19 retired the 20-level depth feed on 2026-10-01 (`4ffb35c`, §6cg) and its code is gone, yet
+the decisions, `CLAUDE.md`, three manual files and `tests/README.md` still described it as in
+force. Every claim changed here was checked against the code or `git log`.
+
+- **FEED-19 carried through:**
+  - **Decisions:** FEED-2 to FEED-13, EVAL-9 and PRE-7 left the group files for decisions §21,
+    one row per id beside FEED-18, the retired parts of EVAL-7, PRE-6, PRE-8, PRE-9 and EXT-7,
+    §19's four 20-level settings and §22's two 20-level facts, each dated 2026-10-01, `4ffb35c`.
+    EVAL-7, PRE-6, PRE-8, PRE-9, EXT-7, CON-9, FEED-14 and FEED-15 are amended in place to say
+    what went; SAF-3 drops `--depth-probe`; §20's steps 1, 4, 5 and 7 say what was retired; CON-7
+    gains `ae7c2ef`. The Dhan library's file holds 20 rows (27 before), box arbitrage's 89 (96)
+    and §19 11 settings (14); §21 holds 54 rows (29) and §22 six facts (eight).
+  - **Questions:** rows 57, 58 and 66 (the Dhan library's) and 92 went moot with FEED-19; row 101
+    was answered by FEED-19 (its first half) and ACC-1 (its second, retired on 2026-10-24); row
+    105 by ENT-13 on 2026-10-02. Each is cited where it was settled; the lists hold 3 and 21 rows.
+  - **`CLAUDE.md`, the manuals and `tests/README.md`:** the 20-level feed, the depth pool,
+    `--depth-probe` and the probe instruction are gone. The socket paragraph and the stream's
+    fields are written from `dhan/sockets.rs`, `server/state/sockets.rs`, `dhan/order_stream.rs`
+    and the views; the layout tree from `git ls-files` (17 files gone; the newer `dhan`,
+    `metrics`, `server/state` and `styles` files added; 12 nodes), and its file check finds only
+    the two illustrative paths; `tests/README.md` from the tests tree (the token tests in place of
+    `dhan_oauth`, no sidecar).
+  - **§10 closed:** "The websocket budget is built" (FEED-7's five with the depth pool giving way
+    and the 805 rule as the backstop, rows 58 and 66 left to the probe): FEED-19 retired the depth
+    sockets, and two sockets cannot reach five. "The 20-level depth feed has never met a real
+    socket" (rows 57 and 66): it was retired before it met one. §8 drops `--depth-probe`.
+  - **Found:** `tests/support/dhan_socket_mock.rs`, the probe's mock Dhan websocket (`aac0ea7`),
+    lost its only mount, `tests/dhan/depth_probe.rs`, in `4ffb35c`, so no test compiles it; it is
+    left for a code commit. The selector's pace moved from the "selector refresh" field to Live
+    evaluation's "Universe and selector" card in `7dc3c08`, and the manual now says so.
+  - **Checked:** every relative link and anchor resolves (0 broken) and `git diff --check` is
+    clean.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
@@ -1621,8 +1657,8 @@ files of 200–400 lines and 800 at most, never deploy). What it does not say:
 
 The sweep in `README.md` governs. Also, because they exercise paths no test reaches in the same
 order, run the three credential-free diagnostics: `cargo run -- --box-math`,
-`cargo run -- --paper-box`, `cargo run --release -- --box-scan`. `--order-reads`,
-`--order-stream` and `--depth-probe` need the operator's session; they are the operator's to run.
+`cargo run -- --paper-box`, `cargo run --release -- --box-scan`. `--order-reads` and
+`--order-stream` need the operator's session; they are the operator's to run.
 
 The end-to-end check boots its own engine in a temporary directory on a random port. Pass a
 directory as its argument to keep full-page screenshots of each step.
@@ -1668,11 +1704,6 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
     with 204 spare; a day that still overflows at ±5 runs at ±4 with an alert, and only one over at
     ±4 builds nothing (FEED-17). A failed morning spot poll is retried on the next cycle instead of
     losing the day. The server keeps the outage until the candidate is deployed (AUD-1).
-- **The websocket budget is built** (FEED-7, §6ae to §6am): no reconnect the budget grants can make
-  a sixth, the depth pool gives way for the main feed and the order-update socket, and the 805 rule
-  (FEED-8) is the backstop. Whether the order-update socket counts at all is row 58, and whether
-  Dhan closes an empty depth socket is row 66; the depth probe answers both (§6an, §6ao). Corrected
-  2026-09-30: this entry still said the give-way path was unbuilt.
 - **Commands that need no quote still queue behind the pre-trade stage:** `Verify`, `Rewind` and
   the operator's exit and unwind requests wait behind a batch's quote and margin calls, at most
   9 s, and a full line drops them (the watcher logs "the executioner queue is full"; the console
@@ -1704,8 +1735,6 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
   session: how often real partial fills trip the fail-safe on the spread alone (row 82), whether
   Quote 429s come in runs a retry would wait through (row 83), and what the unwind that follows a
   trip costs against the loss measured at the touch.
-- **The 20-level depth feed has never met a real socket:** whether it carries options, how often
-  it updates (row 57), and whether Dhan closes an empty socket (row 66).
 - **The charge card has never met a live trade** (rows 1, 69). The check is built (CHG-4,
   `3ab1d1d`, §6aw): the first live trades are compared with Dhan's Trade History within a minute of
   their box resolving. Unknown until then: whether Trade History lists today's trades before the day

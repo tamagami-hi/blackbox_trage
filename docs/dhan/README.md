@@ -25,8 +25,8 @@ with the map of every group's file, are in [plans/decisions.md](../plans/decisio
 
 | document | what it covers |
 | --- | --- |
-| [decisions.md](decisions.md) | The library's decisions in force: 23 rows (§2, §4, §10, §11, §12) moved from the engine's file on 2026-10-08, and PACE-4 and AUTH-1 to AUTH-3; ACC-1 retired. |
-| [questions.md](questions.md) | Its open questions: what only a live session or the operator can settle about Dhan (rows 22, 32, 34, 57, 58, 66). |
+| [decisions.md](decisions.md) | The library's decisions: 20 rows, 16 of the 23 (§2, §4, §10, §11, §12) moved from the engine's file on 2026-10-08, and PACE-4 and AUTH-1 to AUTH-3; ACC-1 retired; FEED-5 to FEED-11, the depth sockets, retired by FEED-19 and kept in the engine's §21. |
+| [questions.md](questions.md) | Its open questions: what only a live session or the operator can settle about Dhan (rows 22, 32, 34). |
 | [build-log.md](build-log.md) | What was built in the library from 2026-10-08. |
 | [token.md](token.md) | The token: since 2026-10-24 the only path, fetched every day from 08:30 IST from the operator's broker login service (AUTH-2, AUTH-3), cached, stopped on a refusal until the console asks, refetched once when Dhan refuses it on the feed. Was `authentication.md` (the engine's own OAuth login, the sidecar and the helper), which is in git history and on the branch `algoengine-standalone`. |
 | [reference/dhan-order-execution-api.md](reference/dhan-order-execution-api.md) | What Dhan's order API allows, read 2026-09-22: order types, validity, the order-update socket, postbacks. |
@@ -35,7 +35,8 @@ with the map of every group's file, are in [plans/decisions.md](../plans/decisio
 | [completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md](completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md) | Built 2026-09-28 (`6296ce9`, `5432f17`, `7fc0788`, `e814cf5`, `95bb4b9`), after Dhan's quote answered 429 five times: background permits counted against the category's total, the Quote window's 200 ms guard, a 5 s pause after a 429, and the stage never waiting more than 2 s. Handoff §6u. |
 | [completed/pacing/implementation-prompt-pacing-review-fixes.md](completed/pacing/implementation-prompt-pacing-review-fixes.md) | Built 2026-09-28 (`d1aec1b`, `7886cf8`, `6d44bc9`, `f10ca27`, `97d0d42`) from a review of the five commits above. Handoff §6x. |
 
-**Elsewhere:** the websocket budget's design is §3 of box arbitrage's
-[sockets plan](../algos/box_arbitrage/next/twenty-level-sockets-metrics-and-trust-plan.md), written
-when the 20-level depth feed was box arbitrage's; the order cycle as box arbitrage uses it is its
+**Elsewhere:** the websocket budget's design for the 20-level depth feed, §3 of box arbitrage's
+[sockets plan](../algos/box_arbitrage/next/twenty-level-sockets-metrics-and-trust-plan.md), was
+retired with that feed (FEED-19, 2026-10-01); today's budget is two of Dhan's five, counted in
+`src/dhan/sockets.rs` (FEED-15). The order cycle as box arbitrage uses it is its
 [live order cycle](../algos/box_arbitrage/completed/execution/live-order-cycle.md).

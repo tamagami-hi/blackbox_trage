@@ -60,7 +60,7 @@ add the row for the task:
 | margin, budgets, admission | `docs/algos/box_arbitrage/completed/margin/margin-sense-rotation-and-admission.md`, its §4 itself; history §6, §6e–§6g, §6u; `docs/algos/box_arbitrage/completed/margin/margin-checks-and-selector-interval-plan.md` (built: MRG-8 to MRG-10, UNI-4) |
 | REST pacing, rate limits, a 429 | `docs/dhan/completed/pacing/`; `docs/algos/box_arbitrage/reports/2026-09-28/quote-429s-and-margin-refusal-loop.md`; history §6u, §6x |
 | the watcher, the maths, thresholds, exits | `docs/algos/box_arbitrage/maths.md` (the old plan §7); `docs/algos/box_arbitrage/completed/pipeline/stage-flow-pools-and-latency-universe.md`; history §6f |
-| the feed, the 20-level depth feed, the websocket budget | `docs/dhan/reference/websocket-market-data-and-option-state.md`; `docs/algos/box_arbitrage/completed/depth/`; `docs/algos/box_arbitrage/next/twenty-level-sockets-metrics-and-trust-plan.md`; history §6aa; handoff §6ae, §6ah–§6an |
+| the feed and the websocket budget | `docs/dhan/reference/websocket-market-data-and-option-state.md`; `src/dhan/sockets.rs` (two of Dhan's five); `docs/dhan/decisions.md` FEED-14, FEED-15 and box arbitrage's FEED-16, FEED-17, FEED-19; for history only, the retired 20-level depth feed: `docs/algos/box_arbitrage/completed/depth/`, `docs/algos/box_arbitrage/next/twenty-level-sockets-metrics-and-trust-plan.md`, history §6aa, handoff §6ae, §6ah–§6an |
 | the console, routes, the stream | `docs/manual/console-and-http.md`; §4 of `docs/completed/superseded/phases-2-to-8-handoff.md`; the stage-flow document's telemetry layout; history §6a, §6q, §6s |
 | live telemetry, marks, the manual exit | `docs/algos/box_arbitrage/completed/telemetry/`; history §6s |
 | switches, run state, the day's close, the charge check | plan §12a, §12d; history §5d, §6e; `docs/algos/box_arbitrage/completed/execution/session-close-and-charges-reconciliation-plan.md`; handoff §6au, §6aw |
@@ -79,12 +79,12 @@ add the row for the task:
 
 ## Where the project stands (2026-10-24)
 
-- **Changed on 2026-10-01 (handoff §6ce to §6ci), superseding the 20-level lines below:** the
-  20-level depth feed, stage 2 and the promotion quote are **retired** (FEED-19); the watcher finds
-  boxes on the 5-level feed and **Dhan's quote decides every entry and every exit**, a manual exit
-  included; a **helper Dhan account** shared the quote and Margin Sense calls (ACC-1, retired
-  2026-10-24); the **budget is a day's budget** and the account margin works in paper (MRG-11);
-  **special holidays and trading days** are set on Master Control (CLK-9).
+- **Changed on 2026-10-01 (handoff §6ce to §6ci):** the 20-level depth feed, stage 2 and the
+  promotion quote are **retired** (FEED-19); the watcher finds boxes on the 5-level feed and
+  **Dhan's quote decides every entry and every exit**, a manual exit included; a **helper Dhan
+  account** shared the quote and Margin Sense calls (ACC-1, retired 2026-10-24); the **budget is a
+  day's budget** and the account margin works in paper (MRG-11); **special holidays and trading
+  days** are set on Master Control (CLK-9).
 - **Changed on 2026-10-02 (handoff §6ck to §6co,
   `docs/algos/box_arbitrage/next/cover-led-legging-and-requote-plan.md`):** legs go by the **cover rule**, never
   two of one strike in flight (ENT-11, ENT-15, EXT-8); a failed leg is **retried at the cycle's
@@ -155,19 +155,15 @@ add the row for the task:
   - Dhan's REST quote pricing every order, in a pre-trade stage with the exact margin check;
   - REST pacing per category, with holds for refused boxes (2026-09-28);
   - the live Trade Telemetry page and a manual exit per box (2026-09-28);
-  - **Dhan's 20-level depth feed** for open boxes' legs and boxes near the gate, and **stage 2**
-    (a 5-level pass walked again on 20 levels) behind `twenty_level_confirmation`, off until the
-    operator turns it on (2026-09-29);
   - **two runtimes,** trading and background, unpinned, the background 10 nicer (`9d2b206`);
-  - **the websocket budget** (FEED-7, `c607b36` through `aac0ea7`): Dhan's five counted in one
-    place, two warm base depth sockets, the pool growing into the free slots (three depth in live,
-    four in paper), failover, giving way rather than asking for a sixth, and the operator's
-    `--depth-probe`;
+  - **the websocket budget:** two of Dhan's five, the main feed and, while live, the order-update
+    socket, counted in `dhan/sockets.rs` (FEED-15); FEED-19 retired the depth pool and
+    `--depth-probe` (`4ffb35c`);
   - **the order-update socket above the feed** (UPD-3, `b5b252a`, `6706870`): an engine-level task
     that a feed reconnect and a profile apply both leave alone;
   - **the main feed's immediate recovery** (FEED-14, `4de65ec`, `b4b7ae8`): a loss reconnects at
     once, only a failed attempt or a flap waits (1 s, 2 s, then 5 s in market hours), Dhan's
-    disconnect code decides the path, and the depth pool outlives the feed's connection;
+    disconnect code decides the path, and the order-update socket outlives it (UPD-3);
   - **spots by REST** (FEED-16, `01c2883`, `40cf5e5`): the main feed carries legs only, and the
     spots ride the pre-trade quote at most once a selector interval; **the capacity guard**
     (FEED-17, `7486f49`): a day over one connection at ±5 runs at ±4 with an alert;
@@ -196,25 +192,23 @@ add the row for the task:
   entries, P1 to P3 and ENT-9 (§6ba, §6bb); the build agent built F1 to F3, the fail-safe, the retry
   floor with named rewinds and the wait through a Quote pause (§6bc, §6bd). **The candidate is cut
   after step 3** (AUD-1, D1 as answered again on 2026-09-30), from a clean `main`. **What only the
-  operator can do:** run `--depth-probe` on a live contract from the day's master (51382, NIFTY 27
-  OCT 23750 CALL, in the master of 2026-09-30; the old example 43492 expired on 2026-09-29) to
-  answer rows 58 and 66 (sockets plan §7.1), and set the entry stop and close-by (15:10, 15:20).
+  operator can do:** set the entry stop and close-by (15:10, 15:20).
 - **Steps 4a to 7 are being built tonight** (2026-09-30) from
   `docs/plans/next/steps-4-to-7-handover.md`; the planning agent reviews them before the next
   session, and only what it reviews by the operator's cut-off ships. **Re-split by the operator
   that evening:** the planning agent builds step 7 and step 6's MRG-8 and UNI-4 in its own
   worktree; the build agent builds 4, 4b, 5, then MRG-9 and MRG-10, and leaves
-  `watcher/deep_stage.rs`, `watcher/evaluator.rs`, `margin/rotation.rs`, `dhan/pacing.rs`,
-  `dhan/meters.rs` and `strategy/selector.rs` alone (handover §3). **Step 4a is built** (handoff
-  §6bf): the telemetry path (CON-8, `e19503f`), the cuts of 24 unread fields and 12 surfaced
-  (CON-7, `934ae78`), and `--telemetry-bench` (`68ac8ff`, `32abcad`). **Of step 4, FEED-13 is
-  built** (`d66b734`, §6bg).
+  `watcher/deep_stage.rs` (removed by FEED-19), `watcher/evaluator.rs`, `margin/rotation.rs`,
+  `dhan/pacing.rs`, `dhan/meters.rs` and `strategy/selector.rs` alone (handover §3). **Step 4a is
+  built** (handoff §6bf): the telemetry path (CON-8, `e19503f`), the cuts of 24 unread fields and
+  12 surfaced (CON-7, `934ae78`), and `--telemetry-bench` (`68ac8ff`, `32abcad`). **Of step 4,
+  FEED-13 is built** (`d66b734`, §6bg), and retired since with the depth feed (FEED-19).
 - **Decided, not built** (decisions.md, with the plans in `docs/plans/next/`):
   - exits to the entry's standard and the exit's own depth rule (cover 2);
   - Margin Sense's 16 of 20 calls and the selector's minimum;
-  - the two depth metrics and the depth feed's health figures (step 4); the console redesign (step
-    4b, `docs/plans/next/console-redesign-plan.md`, whose 8-row tables and parsed postbacks are
-    built, with step 2).
+  - the console redesign (step 4b, `docs/plans/next/console-redesign-plan.md`, whose 8-row tables
+    and parsed postbacks are built, with step 2); the two depth metrics and the depth feed's health
+    figures (step 4) were built and then retired by FEED-19.
 - **Servers:**
   - `algo_engine` (console.algogon.xyz) runs `0.1.1-dev.562` (`dbc3fec`), deployed by the operator
     on 2026-10-22 at 14:18 IST (`engine-version.json`, `docker inspect` on 2026-10-24), replacing
@@ -237,7 +231,7 @@ add the row for the task:
 
 1. Only the operator turns live trading on.
 2. Never deploy.
-3. `.env`, `--order-reads`, `--order-stream`, `--depth-probe` and `data/` belong to the operator.
+3. `.env`, `--order-reads`, `--order-stream` and `data/` belong to the operator.
 4. Never infer flatness; a refused record never mutates.
 5. No broker client under `execution/`; the evaluator is pure.
 6. No gross-edge gate; no age-based rejection, but for the operator's trade proof (PRE-10).
@@ -352,8 +346,8 @@ add the row for the task:
     is tried again every 5 s (MRG-12, MRG-13).
 - **Console:** Engine Master Control, with the **Algorithms** panel beside Latency, then a tab per
   algorithm that is on, holding its Trade Controls (the runtime flowchart) and Trade Telemetry
-  (ALG-4, 2026-10-22). **The trading path never takes the console's lock** (CON-8, step 4a): frames,
-  captures and depth frames write atomics in `server/state/wire.rs`, the watcher's pass and the
+  (ALG-4, 2026-10-22). **The trading path never takes the console's lock** (CON-8, step 4a): frames
+  and captures write atomics in `server/state/wire.rs`, the watcher's pass and the
   executioner's report are `Arc`s on their own `watch` slots, events are queued; the background
   builds every view (`state/build.rs`), and one publisher serialises it once for every tab. The
   stream's envelope carries `published`, `sequence`, `feed_age_ms` and `feed_silence_limit_ms`, so

@@ -239,8 +239,9 @@ The code is the authority for the layout; this section keeps the reasons the cod
   under 250 ms buys nothing.
 - **Twenty-level depth is not used for the universe.** It caps at 50 instruments per connection,
   so the 4,730 legs would need 95 connections against a ceiling of 5, and the Full packet's five
-  levels already carry the touch. Since 2026-09-29 it carries only open boxes' legs and boxes near
-  the gate, on sockets of its own (decisions FEED-2 to FEED-4). Option legs ride in Full; since
+  levels already carry the touch. From 2026-09-29 it carried only open boxes' legs and boxes near
+  the gate, on sockets of its own (decisions FEED-2 to FEED-4), and, since FEED-19 on 2026-10-01,
+  it is not used at all. Option legs ride in Full; since
   2026-09-30 no spot rides the feed at all (FEED-16).
 - **The spot bootstrap is REST:** `POST /v2/marketfeed/ltp`, 1,000 instruments per request,
   one request a second; 215 instruments measured at 23 ms. It is deliberately not used for

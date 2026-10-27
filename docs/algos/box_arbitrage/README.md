@@ -23,8 +23,8 @@ and `ui/src/box_arbitrage/`, with parts still inside the engine that the
 
 | document | what it covers |
 | --- | --- |
-| [decisions.md](decisions.md) | Box arbitrage's decisions in force: 96 rows (universe, the watcher, margin, the pre-trade stage, entries, exits, its orders and reconciliation, charges, its journal and pages) and §19, the operator's values; moved from the engine's file on 2026-10-08. |
-| [questions.md](questions.md) | Its 24 open questions, moved from the plan's §0a. |
+| [decisions.md](decisions.md) | Box arbitrage's decisions: 89 rows (universe, the main feed, the watcher, margin, the pre-trade stage, entries, exits, its orders and reconciliation, charges, its journal and pages) and §19, the operator's values; moved from the engine's file on 2026-10-08. The seven rows FEED-19 retired (FEED-2 to FEED-4, FEED-12, FEED-13, EVAL-9, PRE-7) are in the engine's §21. |
+| [questions.md](questions.md) | Its 21 open questions, moved from the plan's §0a. |
 | [build-log.md](build-log.md) | What was built here from 2026-10-08. |
 | [maths.md](maths.md) | The exact mathematical contract: roles, quantity and depth totals, the entry gate (expected net only), the exit logic and its priority, local charges. Moved from §7 of the engine's plan on 2026-10-08, text and numbering unchanged. |
 

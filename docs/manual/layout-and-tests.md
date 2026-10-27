@@ -41,15 +41,16 @@ src/
     orders/       the /orders wire: typed requests, reply parsing, recovery reads, the order desk
     dhan_ws.rs    live feed socket, snapshot capture, watcher supervision; feed_loop.rs
                   the work each frame does, which --telemetry-bench drives too
-    depth_ws.rs   the 20-level depth connections, at most four; depth_packets.rs decodes
-                  them, depth_slots.rs plans which contracts ride which connection,
-                  depth_waiting.rs holds the newest side of each book while the main
-                  feed's frame loop is away
-    depth_probe.rs  the operator's --depth-probe; depth_findings.rs classifies each drop
-                  and holds the answers to rows 58 and 66
-    sockets.rs    Dhan's five websockets counted in one place; socket_admission.rs walks its
-                  answer before the main feed or the order-update socket connects
+    order_stream.rs  the order-update socket, open while the engine trades live or a live
+                  order works
+    sockets.rs    the main feed and the order-update socket counted against Dhan's five;
+                  socket_admission.rs reserves a slot before either connects
     feed_packets.rs  binary feed packet decoding
+    accounts.rs   the one trading account's turn at the pacer for the quote and Margin
+                  Sense's estimate calls, and the quote poll's 1.2 s window
+    trades.rs     the Trade History read the charge check compares against
+    usage.rs      each REST category's grants and 429s, counted a second and a day, for the
+                  Limits panel
     dhan_rest_polls.rs  the spot price poll; spot_calls.rs the selector's own spot call when no
                   quote call carried the spots in an interval
     quotes.rs     the quote read every order is confirmed against
@@ -61,24 +62,24 @@ src/
                   per-second windows and per-category meters, rate_limit.rs the typed refusal
                   that tells Dhan's HTTP 429 apart from any other failure
   market/         clock, trading calendar, session windows
-  market_data/    retained option state, routing, coverage, the published snapshot, the
-                  separate 20-level books (deep.rs, state/deep.rs), state/touches.rs, which
-                  compares each contract's touches on the two feeds, and spots.rs, the spot
-                  desk: every spot's latest REST price and when it arrived
-  metrics/        latency rings and rate-limit consumption; rates.rs counts a second at a time,
-                  leads.rs keeps signed leads
+  market_data/    retained option state (state/), routing, coverage, the published snapshot,
+                  and spots.rs, the spot desk: every spot's latest REST price and when it
+                  arrived
+  metrics/        latency.rs the latency rings; limits.rs Dhan's documented rate limits and
+                  the Limits view of each category's use; leads.rs signed leads, which the
+                  margin gap's ring keeps
   otp.rs          RFC 6238 codes, for the token API seed and the Telegram command gate
   pipeline.rs     the nine startup stages and their statuses
   runtime.rs      the two tokio runtimes, trading and background: their named threads, the
                   background one's lower priority, and the startup line read back from them
   server/         HTTP, SSE, engine supervision, and the state every consumer reads;
-                  engine/order_updates.rs and engine/depth_feed.rs run the order-update
-                  socket and the 20-level depth pool above the feed's connection,
-                  engine/session.rs the session both follow, engine/stand_down.rs which
-                  sets the pacer's stand from the kill switch and the live book, engine/recovery.rs what
-                  follows a feed ending and how long it waits, engine/execution.rs the
-                  day's execution bootstrap, engine/universe.rs the day's catalog and
-                  market and whether its band failed for good,
+                  engine/order_updates.rs runs the order-update socket above the feed's
+                  connection, engine/session.rs the session it follows,
+                  engine/stand_down.rs sets the pacer's stand from the kill switch and the
+                  live book, engine/recovery.rs what follows a feed ending and how long it
+                  waits, engine/execution.rs the day's execution bootstrap,
+                  engine/universe.rs the day's catalog and market and whether its band
+                  failed for good,
                   state/wire.rs holds what the trading path writes without the console's
                   lock (atomics, sample rings, the watcher's, the executioner's and the
                   selector's slots), state/watcher_pass.rs and state/execution_pass.rs
@@ -87,11 +88,16 @@ src/
                   is the one serialised frame every tab is sent,
                   state/watcher_views.rs holds the evaluation, proposal and mark views,
                   state/opportunities.rs the boxes qualifying on the current pass,
-                  state/depth.rs the 20-level depth feed's view and state/depth_cells.rs
-                  the per-socket atomics, rings and followed snapshot it is built from,
-                  state/trust.rs the two feeds' touch counts and the quote agreement, kept since
-                  the engine started,
-                  state/runtime/ the engine flow's 14 nodes (feed_node.rs the main feed, stages.rs the 20-level depth, order updates, stage 2 and pre-trade),
+                  state/missed.rs the boxes missed lately, state/gaps.rs the margin gap
+                  (Margin Sense's estimate against the exact figure), state/funds.rs the
+                  fund read's view, state/charges.rs the charge check's,
+                  state/market_calendar.rs the special holidays and sessions (CLK-9),
+                  state/telegram.rs the website's mode and the Telegram view,
+                  state/algorithms.rs an algorithm switch's decision and what it holds,
+                  state/algorithm_views.rs each algorithm's card (ALG-4),
+                  state/runtime/ the engine flow's 12 nodes (feed_node.rs the main feed,
+                  stages.rs the order updates and the pre-trade stage, nodes.rs the other
+                  nine, routes.rs the edges and which are in use),
                   state/sockets.rs Dhan's five-websocket budget and the session channel;
                   bench/ the credential-free --telemetry-bench
   storage/        activity journal, end-of-day drain, retention, PostgreSQL and its migrations
@@ -112,14 +118,17 @@ ui/src/           the operator console, served by the engine at its own origin
   box_arbitrage/  the Trade Controls and Trade Telemetry pages, their controls, telemetry
                   tables, runtime flowchart, profile store and box types; telemetry/Running.tsx
                   is the running P&L per mode, telemetry/ExitNow.tsx the two-step manual exit,
-                  telemetry/newest.ts the newest-first and largest-first table ordering;
-                  controls/DepthWatch.tsx the 20-level confirmation and near watch
+                  telemetry/newest.ts the newest-first and largest-first table ordering
   dhan/           the Dhan token panel
   telegram/       the Telegram panel: website mode and authenticator enrolment
+  styles/         one stylesheet per concern, imported in order by ui/src/styles.css;
+                  console.css the grid, panels, facts, pills and switches, tables.css the
+                  console's tables and bars, controls.css its fields, buttons, hints and
+                  the reduced-motion and narrow-screen rules (split on 2026-10-27)
   the rest        shared: App, api client, components, the engine store, generic panels,
-                  among them panels/DepthFeed.tsx, the 20-level depth feed, with its lines in
-                  panels/depthFigures.ts; types/api.ts re-exports types/feed.ts and
-                  types/metrics.ts
+                  among them panels/Algorithms.tsx, the algorithm panel, and
+                  panels/MarketCalendar.tsx; types/api.ts re-exports the box arbitrage
+                  types, types/collector.ts, types/feed.ts and types/metrics.ts
 ui/tests/         console tests mirroring ui/src; support/factories.ts re-exports the feed and
                   metrics factories of support/feed.ts
 ui/scripts/       e2e, screenshot and layout checks, driven by a local Playwright install
@@ -130,7 +139,7 @@ docs/             grouped by what it is about (ALG-6); docs/README.md indexes it
   manual/         the engine as operated: running, configuration, deployment, routes, layout
   completed/      the engine's built record: history, build-log, handovers, telegram, superseded
   reports/        the engine-wide release checks
-  dhan/           the Dhan library: decisions, questions, build-log, authentication, reference/
+  dhan/           the Dhan library: decisions, questions, build-log, token.md, reference/
                   (Dhan's order API, feed and option chain), completed/pacing/
   algos/<algo>/   one folder per algorithm (box_arbitrage, iv_blast): decisions, questions,
                   build-log, next/, completed/, reference/, reports/

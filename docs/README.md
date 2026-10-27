@@ -63,7 +63,7 @@ change. `authentication.md` moved to [dhan/](dhan/README.md) on 2026-10-05 and b
 
 | document | what it covers |
 | --- | --- |
-| [running-and-configuration.md](manual/running-and-configuration.md) | Starting the engine and its diagnostics (`--box-math`, `--paper-box`, `--box-scan`, `--telemetry-bench`, `--order-reads`, and the operator's `--depth-probe`), the toolchain, `.env`, and the instrument master. |
+| [running-and-configuration.md](manual/running-and-configuration.md) | Starting the engine and its diagnostics (`--box-math`, `--paper-box`, `--box-scan`, `--telemetry-bench`, `--order-reads`), the toolchain, `.env`, Dhan's websockets, and the instrument master. |
 | [containers-and-deployment.md](manual/containers-and-deployment.md) | The image and volume, the two hosts and their selectors, the release pipeline, and the public site. |
 | [console-and-http.md](manual/console-and-http.md) | Every HTTP route, health and readiness, the stream envelope, access control at the edge, and building and checking the console. |
 | [layout-and-tests.md](manual/layout-and-tests.md) | What lives where since the 2026-09-26 module move, and where tests live. |

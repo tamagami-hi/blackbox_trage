@@ -115,66 +115,36 @@ The REST pacing work of 2026-09-28 added these:
   pre-trade margin already measured for that box at that quantity exceeds the headroom left, so
   they are blocked before they are priced and cost neither a quote nor a margin call.
 
-The 20-level depth work of 2026-09-29 added these:
+The feed's recovery, the websocket budget, the near rows and the selector's interval, added on
+2026-09-29 and 2026-09-30, as they stand since FEED-19:
 
-- The main feed's recovery (FEED-14): `lost_at_ms` stamps a loss, `retrying` says the engine is
-  reconnecting rather than waiting, and `recoveries`, `last_recovery_ms` and
+- The main feed's recovery (FEED-14): `feed.lost_at_ms` stamps a loss, `retrying` says the engine
+  is reconnecting rather than waiting, and `recoveries`, `last_recovery_ms` and
   `slowest_recovery_ms` time each one from the loss to the first frame on the new connection. Feed
   telemetry's "recovery" line reads them.
-- `feed.depth` is the 20-level depth feed:
-  - `ceiling`, the connections this mode allows: 3 while live trading is on, since the order-update
-    socket takes Dhan's fifth, 4 in paper, one fewer after each 805; `max_connections` is 4, the
-    absolute ceiling;
-  - `sockets`, how many the pool has planned, and `base_sockets`, the two that are fixed and warm;
-  - `next_socket_at`, the contracts wanted that would open another: 96 with two open, 146 with
-    three, one box short of what the open ones carry (FEED-7);
-  - `wanted` and `placed`, the contracts asked for and those on a connection;
-  - `frames` and `bytes`;
-  - `shed` and `last_shed_code`;
-  - `last_text`, the last text message Dhan sent on a depth socket;
-  - `connections`, one row per connection: `open`, `instruments`, `connects`, `losses`,
-    `last_error`.
-
-  Master Control shows it in the "20-level depth" panel.
-- `feed.sockets` is Dhan's websocket budget, all five counted in one place (FEED-7):
-  - `ceiling` 5, `counted` what the engine believes Dhan counts now, and `waits`, the reconnects
-    that had to wait for a slot;
+- `feed.sockets` is Dhan's websocket budget, counted in one place (`dhan/sockets.rs`, FEED-15):
+  - `ceiling` 5, and `counted`, what the engine believes Dhan counts now;
   - `held_millis` 40,000 with `held_evidence`
     `dhan-ping-timeout-40s-documented-unverified`: how long a socket lost without a clean close
-    keeps counting, because Dhan may still hold it open;
-  - `gave_way`, the depth sockets asked to close so the main feed or the order-update socket could
-    reconnect, with `giving_way` naming the slots doing so now, and `unconfirmed_closes`, the closes
-    that did not confirm inside `CLOSE_WAIT_MILLIS` and so count as held instead;
-  - `rows`, one per socket — the main feed, each depth slot, then the order update socket — each
-    with `socket`, `standing` (`closed`, `connecting` while its handshake runs, or `open`),
-    `held_ms_left` for a lost connection still counted, and `counts`, which is **2** for a slot
-    reopened inside its own window, since Dhan may count both.
+    keeps counting, because Dhan may still hold it open; a disconnect code from Dhan frees the slot
+    at once;
+  - `rows`, two of them, the main feed and the order update socket, each with `socket`, `standing`
+    (`closed`, `connecting` while its handshake runs, or `open`), `held_ms_left` for a lost
+    connection still counted, and `counts`, which is **2** for a socket reopened inside its own
+    window, since Dhan may count both.
 
-  Master Control's "Dhan's websocket budget" group reads them.
-- `feed.market_data` gained `deep_packets`, `deep_routed`, `deep_unrouted`, `deep_malformed`,
-  `deep_unordered` and `deep_books`, the 20-level books held, and `deep_superseded`: sides of a book
-  replaced by a newer side of the same book while the main feed's frame loop was away. Each packet is
-  a whole side, so nothing is lost when one is superseded.
-- Each `watcher.marks` row gained `book`, "20-level depth" or "5-level feed": the book its figures
-  were walked on.
-  - A mark uses the 20-level books only when all four legs have one live, and its exit signal uses
-    the same walk.
-  - Dhan's quote still confirms every exit.
-- `watcher.deep_passed`, `deep_awaiting` and `deep_short` count the latest pass's stage-2 results.
-  They are zero while the profile's `twenty_level_confirmation` is off.
-- `opportunities` gained `near`, the rows only near qualifying, counted apart from `qualifying`.
-  Each row gained `share_of_gate_percent`, its expected net as a share of its entry gate. Near rows
-  carry the status `near`; stage 2 adds `awaiting depth` and `short at 20 levels`.
-- The profile's `watcher` gained `twenty_level_confirmation` (off for saved profiles),
-  `near_percent` and `near_linger_ms` (set together or not at all). Trade Controls shows them in
-  the entry panel's "20-level depth" group.
-- Since 2026-09-30 (EVAL-9 step 2) the `watcher` also carries `twenty_level_decides`, off for saved
-  profiles and refused unless `twenty_level_confirmation` is on: a box with four live 20-level
-  books is then decided on them alone, and Dhan's quote still gates the order. Trade Controls shows
-  it as "20-level decides", locked while confirmation is off.
+  The status strip's "websockets" item reads them.
+- Each `watcher.marks` row carries `book`, the book its figures were walked on: "Dhan's quote",
+  from the shared quote poll, or "5-level feed" when a drain, the close-by or the expiry guard falls
+  back to it, or when the feed has no live book for a leg.
+- `opportunities.near` counts the rows only near qualifying, apart from `qualifying`, and each row's
+  `share_of_gate_percent` is its expected net as a share of its entry gate. Near rows carry the
+  status `near`. The profile's `watcher.near_percent`, 1 to 99, decides them, and none show while
+  it is unset; Trade Controls has had no control for it since FEED-19.
 - `evaluation.selector_interval_ms` and `selector_cover_ms` (UNI-4): the interval the selector
   runs at, the larger of its setting and Margin Sense's cover of the boxes the last re-centre
-  added; Trade Controls explains it under "selector refresh".
+  added; Live evaluation's "Universe and selector" card states the pace (since `7dc3c08`; it sat
+  under "selector refresh" before).
 
 The spots by REST and the capacity guard of 2026-09-30 (FEED-16, FEED-17) changed these:
 
@@ -190,73 +160,17 @@ The spots by REST and the capacity guard of 2026-09-30 (FEED-16, FEED-17) change
   it ("ATM ±4 band"). On a day over one connection even at ±4, `planned_total` carries the ±4 figure
   and the panel says nothing is subscribed today.
 - The profile's `watcher.duplication` accepts `multiple_per_underlying` since EVAL-12 (`4d1461d`),
-  and the entry panel's "duplication" choice offers it. `watcher.duplicate_pair_taken` counts the
+  and the "duplication" choice on Trade Controls' "Watcher · 5 levels" panel offers it. `watcher.duplicate_pair_taken` counts the
   boxes a pass held back because their strike pair is open or in flight in either direction; Live
   evaluation's "In flight" group shows it.
 
-The depth feed's health figures of 2026-09-30 (FEED-13, step 4) added these, all written by the
-depth path into `state/depth_cells.rs` and built with the view, never under the console's lock:
-
-- `feed.depth` gained the key figures: `updates_last_second` (bid and ask packets, every socket),
-  `contracts_updated_last_second` (each watched contract once a second), `books_live` and
-  `books_waiting` (watched contracts with both sides arrived on their socket's current connection,
-  and those still waiting for a first book), `oldest_book_age_ms` (the oldest live book, aged from
-  the latest evaluation snapshot to now), and `last_recovery_ms` (the latest loss to first frame
-  on any depth socket).
-- `feed.depth.latency` holds five spreads in µs, each `p50`, `p99`, `worst` and `samples`:
-  `first_book` (a contract's own subscribe to its second side), `connect`, `frame_gap` (between
-  frames on one connection), `decode` (the link's decode and hand-over) and `apply` (the frame
-  loop's take and apply).
-- Each `feed.depth.connections` row gained `frames`, `bytes`, `frame_age_ms`,
-  `updates_last_second`, `last_recovery_ms` and `quiet`: open, carrying contracts, and nothing
-  heard for more than 40 s. A quiet socket is shown and never acted on; the link has no silence
-  timeout.
-- `feed.market_data` gained `deep_length_mismatch`, `deep_unknown_segment` and `deep_unsupported`,
-  split out of `deep_malformed` and `deep_unrouted`, which now counts only packets for nothing
-  watched.
-
-Master Control's "20-level depth" panel leads with the key figures, then the connections, a row
-per socket, the latency, and the packets; each decode fault and the last text message show only
-once there is one.
-
-The first of the two trust metrics (FEED-12, metric 1: is the 20-level feed real time?) added
-`feed.depth.real_time`, counted since the engine started and not at the day's reset, for the
-contracts on the depth feed whose 20-level book and main-feed book are both live:
-
-- `compared`, those contracts now; `depth_updates_last_second` and `main_updates_last_second`, a
-  bid or ask packet on the one and a packet carrying the book on the other;
-- `depth_touches` and `main_touches`, changes of the best bid or ask price on each feed;
-  `matched`, the touches both showed;
-- `missed_by_depth` and `missed_by_main`: each feed keeps its last 16 touches a side, and a touch
-  that leaves them unmatched was missed by the other feed. Matching keeps the order, so a price
-  seen again after both feeds moved past it is a new touch, not an old one;
-- `lead_us`, the 20-level feed's lead on the touches both showed, `p50` and `p90` in µs, negative
-  when it is behind.
-
-Trade Controls' entry panel shows the summary under the "20-level confirmation" switch, and the
-Engine report's Feed card carries every figure with the first book, the connect times, the
-reconnects and the depth sockets open, held for the 40 s window, or given up. Each says why
-while it has no figure.
-
-The second trust metric (FEED-12, metric 2: how far does the 20-level book sit from Dhan's
-quote?) is `feed.depth.at_quote`, counted since the engine started, at every call of the shared
-quote poll (commands and carried legs alike). Since 2026-10-01 (PRE-9) it measures gaps and never
-checks the two for equality: they are independent streams in a moving market.
-
-- `compared`, the contracts in a quote call that had a live 20-level book, the answer's else the
-  send's; `touch_gap`, how far that book's best bid and best ask each sat from the quote's, as
-  `p50`, `p90` (rupee strings such as "₹0.05") and `samples` (sides); `deep_age_ms`, the book's
-  age at the call as a `Lead` (p50, p90, samples); `net_gap`, for each entry both priced, the
-  20-level net less the quote's (negative when the 20-level book was the less generous);
-- for entries only, the 20-level verdict at send against the quote's: `both_passed`,
-  `both_refused`, `deep_passed_quote_refused` (the count that matters before trusting the book
-  alone), `deep_refused_quote_passed`, and `not_comparable` without four live books;
-- `last_disagreement`: the contract, both touches as decimal strings (null for an empty side),
-  and when.
-
-Trade Controls' "20-level depth" group shows the summary line, and Live evaluation's group
-"20-level book at Dhan's quote" every figure; each says why before a quote call has covered a
-20-level book.
+**Retired on 2026-10-01** (FEED-19, `4ffb35c`): the 20-level depth feed and everything it
+published left the engine and the console: `feed.depth` with its health figures and both trust
+metrics (FEED-12, FEED-13), the `deep_*` packet counts in `feed.market_data`, the watcher's
+stage-2 counts, the socket budget's give-way fields, the Master Control panel and the Trade
+Controls groups that showed them, and the profile's `twenty_level_*`, `quote_before_depth`,
+`quote_before_orders` and `near_linger_ms`. A profile saved with those fields still loads, because
+serde skips them (`tests/control/profiles.rs`).
 
 **Cut on 2026-10-27** (rule 13, CON-6, CON-7 as amended, row 91): published fields nothing read
 left the engine, the console's types and the test factories together. They are the latency rows'

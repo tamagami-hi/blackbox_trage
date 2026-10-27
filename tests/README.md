@@ -12,19 +12,22 @@ moves every test path it attaches.
 Tests cover the sensitive areas only: authentication and tokens, money, quantity and
 strike arithmetic, order construction and execution, and telling live data from stale.
 
-- Authentication: `dhan/dhan_oauth/`, one file per concern. The mocked end-to-end
-  consent flow is `flow_tests.rs`; the session file, TOTP, the callback gate and the
-  server callbacks each have their own.
+- Authentication and tokens: `dhan/token/`, one file per concern (`config.rs`, `engine.rs`,
+  `mod.rs`, `reply.rs`, `session.rs`, `types.rs`), the RFC 6238 codes in `otp/`, and the
+  console's token routes in `server/http/token.rs`.
 - Money and box arithmetic: `common/` (money, fees, depth) and `box_arbitrage/strategy/`,
   checked against the slow oracle in `src/box_arbitrage/strategy/oracle.rs`.
 - Execution: `box_arbitrage/execution/`: the journal, the reducer (`book.rs`), day carry,
   paper fills, the Executioner and the per-mode tallies. The pre-trade stage's Dhan quote
   confirmation is in `box_arbitrage/margin/confirm.rs`, a retry's in `box_arbitrage/margin/retry.rs`.
 - Order wire: `dhan/orders/`; the quote read in `dhan/quotes.rs`.
-- The login sidecar's node tests: `sidecar/` (`node --test tests/sidecar/*.test.mjs`).
 
-Shared fixtures live in `support/` (box, pacing and profile fixtures),
-`box_arbitrage/execution/support.rs` and `box_arbitrage/watcher/support.rs`.
+Shared fixtures live in `support/` (`box_fixtures.rs`, `pacing_fixtures.rs`,
+`profile_fixtures.rs` and `universe_fixtures.rs`, each attached by the source module whose tests
+use it), `box_arbitrage/execution/support.rs` and `box_arbitrage/watcher/support.rs`.
+`support/dhan_socket_mock.rs`, the mock Dhan websocket written for the depth probe (`aac0ea7`),
+has been attached by nothing since FEED-19 removed the probe, so no test compiles it (found
+2026-10-27, handoff §6dn).
 
 Tests use local HTTP mocks and temporary files, never live broker credentials. A few
 build `EngineState::new()`, which reads `BLACKBOX_HOME` (the working directory by

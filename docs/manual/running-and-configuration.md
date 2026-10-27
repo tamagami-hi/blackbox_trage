@@ -13,7 +13,6 @@ cargo run --release -- --telemetry-bench [master.csv]  # feed loop, watcher, str
 cargo run -- --paper-box   # walk one paper box through the execution journal, no token
 cargo run -- --order-reads # read today's order and trade books, needs a cached token
 cargo run -- --order-stream # open the order-update socket for 15 s, needs a cached token
-cargo run -- --depth-probe 51382  # Dhan's websocket budget, live, with the engine stopped
 ```
 
 `--box-scan` only means something in a release build; a debug build's timings say
@@ -36,46 +35,17 @@ It reads no credential and connects to nothing; run it with `BLACKBOX_HOME` poin
 temporary directory so the operator's settings play no part. A release build only, like
 `--box-scan`.
 
-**`--depth-probe <security_id>` is the operator's websocket diagnostic.** Its first line says to stop
-the engine first: its sockets count against the same Dhan account, and a sixth drops the first,
-which would be a running engine's main feed. It prints only and writes nothing.
-
-**The security id must be a live contract in the day's instrument master.** Every socket
-subscribes it and carries it through the holds, so an expired id leaves each socket carrying
-nothing, which is exactly the reading the probe must not confuse with the budget. The example
-used to be 43492, MAXHEALTH 29 SEP 500 PUT, which expired on 2026-09-29 and is not in the master
-of 2026-09-30. 51382 is NIFTY 27 OCT 23750 CALL in that master, live until 2026-10-27; a contract
-near the money gives the first-book reading a busy book, so check the day's master and pick one
-there.
-
-- It opens the main feed, the order-update socket and two 20-level depth sockets and holds a minute;
-  then a third and holds again; then one more. **The main feed and every depth socket subscribe the
-  security id as they open and carry it through these holds,** so a socket Dhan closes for carrying
-  nothing cannot be read as the budget; the order-update socket has nothing to subscribe.
-- **Every drop is classified by what ended it:** Dhan's disconnect code, a websocket close frame
-  (its code labelled as the close frame's, never as Dhan's), or the stream ending. Only an 805, or a
-  drop of the first socket, is the budget; any other drop stops the probe and says it was not.
-- An 805 at six means Dhan counts the order-update socket among its five (plan row 58). It names the
-  socket Dhan dropped and **stops there**: Dhan's annexure warns that further requests may block the
-  account, so the probe causes at most one 805, and row 66 is then left for another way.
-- **Six held has two readings,** which one probe cannot tell apart: Dhan does not count the
-  order-update socket, or its depth sockets do not share the main feed's five. The probe prints
-  both, and that the engine's budget of five is safe either way; relaxing it is the operator's call.
-- It then holds one depth socket empty for five minutes, a stage of its own, by unsubscribing it
-  (row 66). A close of that socket answers row 66; it is not the budget.
-- Every socket's connect time is printed, and each depth socket's first bid and first ask after its
-  own subscribe. The last lines are the answers to paste to the planning agent.
-- It takes about eight minutes: three 60 s holds and the 300 s empty hold.
-
-**The websocket budget it measures.** Dhan allows five. Fixed are the main feed, two warm base depth
-sockets and, while live trading is on, the order-update socket. The depth pool grows into whatever
-is free — three depth sockets in live, four in paper — opening the next one box short of what the
-open ones carry, at 96 contracts wanted with two open and 146 with three, and closing a dynamic
-socket once it has emptied. Any 805 gives one up for the session. When the main feed or the
-order-update socket must reconnect and the five are in use, a depth socket gives way first, dynamic
-before base; a close that does not confirm in two seconds counts as held and the next one gives way;
-only when nothing is left does the feed wait out a 40 s window, measured on the monotonic clock so a
-step of the system clock cannot shorten it. The engine never opens a sixth.
+**Dhan's websockets** (FEED-15, FEED-19). Dhan allows five; the engine opens at most two. The main
+feed is one. The order-update socket is the other, opened only while the engine places live orders
+(Live Trading on and box arbitrage's mode live) or a live box still has working legs, and closed
+once neither holds and the profile's `execution.order_stream_tail_ms` has passed
+(`dhan/order_stream.rs`). `dhan/sockets.rs` counts both against the five. A socket lost without a
+clean close keeps counting for 40 s (`HELD_MILLIS`, labelled
+`dhan-ping-timeout-40s-documented-unverified`), because Dhan may still hold it open; a disconnect
+code from Dhan frees its slot at once. The status strip shows a slot for each and how many of the
+five are counted (`feed.sockets`). With two sockets the five cannot be reached, so nothing waits
+for a slot. FEED-19 retired the 20-level depth sockets, their pool and `--depth-probe` on
+2026-10-01.
 
 **Spots by REST, and the day's band** (FEED-16, FEED-17). The main feed carries option legs and
 the contracts of boxes still held, never a spot: 218 chains at ATM ±5 are 4,796 instruments, 204
@@ -106,7 +76,7 @@ two multi-thread tokio runtimes of two workers each and drives itself with the b
 
 | runtime | threads | priority | runs |
 | --- | --- | --- | --- |
-| `trading` | `trading-0`, `trading-1` | the nice the process started at | the main feed and the 20-level depth pool, the market state and snapshots, the watcher, the pre-trade stage, the executioner, the order stream, the Dhan pacer's scheduler |
+| `trading` | `trading-0`, `trading-1` | the nice the process started at | the main feed, the market state and snapshots, the watcher, the pre-trade stage, the executioner, the order stream, the Dhan pacer's scheduler |
 | `background` | `background-0`, `background-1` | 10 nicer | HTTP and the console stream, the day schedule, the collector, Telegram, Margin Sense's rotation, the fund read, and the ledger's blocking file read |
 
 Neither is pinned to a core, deliberately: on a virtual host pinning fences the engine's own
@@ -128,7 +98,7 @@ for" — and the engine keeps running either way. The gap is what matters, not t
 start the process niced and both move together, keeping the same ratio. How the CPU is shared
 between **containers** is their weights, not this, and that is the operator's deploy setting.
 
-`--catalog` needs no credentials and no browser. The instrument master is a public
+`--catalog` needs no credentials. The instrument master is a public
 download, so the subscription set can be inspected before anything connects.
 
 `--box-math` needs nothing at all. It prints the versioned charge card head by head, the
