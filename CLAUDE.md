@@ -77,7 +77,7 @@ add the row for the task:
 | a server's findings | `docs/reports/<date>/` |
 | the earlier TypeScript system's formulas | `docs/algos/box_arbitrage/reference/arbitrage-engine/` (skip `ARBITRAGE_ALGO.md` unless asked) |
 
-## Where the project stands (2026-10-24)
+## Where the project stands (2026-10-27)
 
 - **Changed on 2026-10-01 (handoff §6ce to §6ci):** the 20-level depth feed, stage 2 and the
   promotion quote are **retired** (FEED-19); the watcher finds boxes on the 5-level feed and
@@ -150,6 +150,19 @@ add the row for the task:
   operator's, rule 3). **The token configuration is checked at start** (D4, `5a7f70d`): every
   missing or invalid key is named together at start-up, in the token stage and a Telegram problem,
   with no value shown.
+- **Loose ends fixed and the docs brought up to date on 2026-10-27, not deployed (handoff §6dh to
+  §6dn; box arbitrage's build log B1; the Dhan library's D5):** the end-to-end check stops every
+  engine and removes its home on any failure (`20f9c90`), with Playwright's
+  `chromium_headless_shell-1243` installed locally; `docs/prompts/` is untracked and `.agents/`
+  ignored (`12ccae1`); `@testing-library/user-event` is pinned to 14.6.1 (`d958657`);
+  `console.css` is split in three under `ui/src/styles/` (`a8cc7df`); the starter profile
+  proposes the decided 15:10 entry stop, 15:20 close-by and 100% pad (`f649247`); the published
+  fields nobody read are cut (`ae7c2ef`, row 91, CON-7); the disconnect notice no longer promises
+  20-level books (`1e35489`). In the docs: FEED-19 carried through the decisions, the manuals and
+  this file, its retired rows in decisions §21 (`e048d8f`); the wrong statuses corrected and rows
+  125 to 128 added (`a362d6b`); nine built or superseded plans moved from `next/` to their
+  group's `completed/` (`a7fe8ed`, `3ad2180`); handoff §6bf to §6cd moved to
+  `docs/completed/build-log/` (`2a18563`); and the retired terms swept.
 - **Roles:** the operator and the planning agent write the context; a build agent builds from
   it; both review each build before the next step. The planning agent writes no code (SAF-7).
 - **Built and in force** (decisions.md has each with its commit):

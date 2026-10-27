@@ -106,8 +106,11 @@ as adding risk.
   - Both routes sit on the console host, which is behind Access.
 - **Verification:**
   - SHA1, 6 digits, a 30 s step. This is the default every authenticator app understands.
-  - The window is the current step ±1. Reuse `code_at` from `dhan_api/dhan_oauth/totp.rs`: move
-    the pure maths to a shared module rather than calling across `dhan_api`.
+  - The window is the current step ±1. The pure maths moved from `dhan_api/dhan_oauth/totp.rs`
+    to the shared `src/otp.rs` when this was built (`9ccf7ad`), and Telegram reads
+    `code_for_step` from it. The engine's own login, which shared it, was removed on 2026-10-24
+    (AUTH-3, `31a9afe`); the token fetch's code for the token API seed uses it now
+    (`dhan/token/fetch.rs`).
   - **Replay:** remember the last accepted step. A code at or before it is refused, so one code
     arms once.
   - **Throttle:** five failed codes in ten minutes lock the high-priority commands for ten

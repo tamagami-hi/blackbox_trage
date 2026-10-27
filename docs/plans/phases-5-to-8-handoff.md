@@ -1023,6 +1023,24 @@ force. Every claim changed here was checked against the code or `git log`.
   - **Checked:** each new file, past its four header lines and with that one link put back, is
     the removed text exactly (`diff` prints nothing for both); every relative link and anchor
     resolves (0 broken), and `git diff --check` is clean.
+- **The retired terms swept, and `CLAUDE.md` dated 2026-10-27:**
+  - **The sweep** (`depth-probe`, `depth_probe`, `20-level`, `twenty_level`, `twenty-level`,
+    `stage 2`, `promotion`, `helper account`, `HELPER_DHAN`, `sidecar`, `dhan_oauth`, `TOTP`,
+    `dev.329`, over `docs/`, `CLAUDE.md`, `README.md` and `tests/README.md`, without the archive,
+    the superseded handoff and the reports) finds 493 lines: 429 historical (the build logs, the
+    handovers, the built plans' bodies, the TypeScript reference, quotes, and §21's 18 replaced
+    rows), 40 marked retired where they stand, and 24 current and true (Telegram's TOTP gate, the
+    token API seed, "ACC-1 retired", "the sidecar was removed", file names such as the core-split
+    plan's). `README.md` and `tests/README.md` have none.
+  - **Fixed:** `telegram-control.md` §4, a contract kept in step with the code, still told the
+    build to reuse `code_at` from `dhan_api/dhan_oauth/totp.rs`; it now says the maths has been in
+    `src/otp.rs` since `9ccf7ad`, which Telegram and the token fetch read.
+  - **`CLAUDE.md`:** "Where the project stands (2026-10-27)" gains one bullet for this task, each
+    change with its commit and its build-log entry.
+  - **Left for the operator:** `tests/support/dhan_socket_mock.rs`, which nothing mounts, waits for
+    a code commit; rows 125 to 128 and the deploy of `main` are the operator's.
+  - **Checked:** every relative link and anchor resolves (0 broken), `git diff --check` is clean,
+    and the whole sweep is green.
 
 ## 7. Conventions
 
