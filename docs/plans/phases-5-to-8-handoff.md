@@ -924,7 +924,10 @@ force. Every claim changed here was checked against the code or `git log`.
     EVAL-7, PRE-6, PRE-8, PRE-9, EXT-7, CON-9, FEED-14 and FEED-15 are amended in place to say
     what went; SAF-3 drops `--depth-probe`; §20's steps 1, 4, 5 and 7 say what was retired; CON-7
     gains `ae7c2ef`. The Dhan library's file holds 20 rows (27 before), box arbitrage's 89 (96)
-    and §19 11 settings (14); §21 holds 54 rows (29) and §22 six facts (eight).
+    and §19 11 settings (14); §21 holds 54 rows (29) and §22 six facts (eight). **Missed, and
+    fixed after the review:** CON-7 still surfaced `deep_packets`, the 20-level packet count
+    `4ffb35c` deleted (its console row went in `41d1166`), and CON-6 counted three diagnostics;
+    CON-7 now surfaces 11, CON-6 says two remain, and §21 gains CON-7's diagnostic.
   - **Questions:** rows 57, 58 and 66 (the Dhan library's) and 92 went moot with FEED-19; row 101
     was answered by FEED-19 (its first half) and ACC-1 (its second, retired on 2026-10-24); row
     105 by ENT-13 on 2026-10-02. Each is cited where it was settled; the lists hold 3 and 21 rows.
@@ -951,7 +954,7 @@ force. Every claim changed here was checked against the code or `git log`.
     revisions; CON-11 is amended for the 15-row telemetry tables (`6953781`) and the latency table
     (`bf72aa8`); §20's 4b is built, step 6 records the cut to 8 (`286abc6`), step A has a row, and a
     note keeps B to E a proposal (row 125). EXT-0 moved to §21, its mechanism kept (`finish_exit`
-    settles only on full fills), so §21 holds 55 rows; UNI-4 says the code divides by 8 and its
+    settles only on full fills), so §21 holds 55 rows (56 with CON-7's diagnostic); UNI-4 says the code divides by 8 and its
     decided ÷16 stands, since no operator decision changed it; UPD-7 is unplaced (row 127); PRE-9's
     remainder is row 126; MRG-8 notes the one account. Box arbitrage's file holds 88 rows (89).
   - **Rules:** README rule 16 and `CLAUDE.md`'s send a question to the group's `questions.md`, as

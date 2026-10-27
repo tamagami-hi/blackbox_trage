@@ -272,7 +272,7 @@ add the row for the task:
   `collector/`, `control/`, `market/`, `market_data/`, `metrics/`, `server/`, `storage/` and
   `telegram/` are shared. The console mirrors it under `ui/src/box_arbitrage/`, `ui/src/dhan/`
   and `ui/src/telegram/`. `docs/manual/layout-and-tests.md` has the tree.
-- **Runtimes:** two tokio runtimes of two workers (`src/runtime.rs`). **Trading** runs the feeds,
+- **Runtimes:** two tokio runtimes of two workers (`src/runtime.rs`). **Trading** runs the main feed,
   the market state, the watcher, the pre-trade stage, the executioner, the order stream and the
   pacer; **background** runs HTTP and SSE, the schedule, the collector, Telegram, Margin Sense's
   rotation and fund reads, at nice +10.
