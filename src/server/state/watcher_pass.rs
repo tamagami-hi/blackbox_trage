@@ -109,7 +109,6 @@ fn proposals(evaluation: &Evaluation) -> Vec<ProposalView> {
                 .iter()
                 .map(SideSummary::levels_used)
                 .collect(),
-            contract_ids: candidate.contract_ids.to_vec(),
             margin_required: format_rupees(candidate.margin_required),
             rate_card_version: candidate.rate_card_version.label(),
         })
@@ -152,7 +151,6 @@ pub(super) fn watcher_view(
         evaluations: stats.evaluations,
         last_sequence: evaluation.snapshot_sequence,
         last_scan_us: stats.last_scan_us,
-        proposals: stats.proposals,
         touch_evaluated: stats.touch.evaluated,
         touch_qualified: stats.touch.qualified,
         touch_unpriced: stats.touch.unpriced,
@@ -219,7 +217,6 @@ pub(super) fn watcher_view(
         expiring_open: stats.expiring_open,
         entries_after_entry_stop: stats.entries_after_entry_stop,
         revision: stats.revision,
-        budget_since_ms: stats.budget_since_ms.filter(|since| *since != i64::MIN),
         budget_realised_gains: stats
             .budget_realised
             .map(|ledger| format_rupees(ledger.realised_gains)),

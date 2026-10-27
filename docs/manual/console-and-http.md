@@ -258,6 +258,17 @@ Trade Controls' "20-level depth" group shows the summary line, and Live evaluati
 "20-level book at Dhan's quote" every figure; each says why before a quote call has covered a
 20-level book.
 
+**Cut on 2026-10-27** (rule 13, CON-6, CON-7 as amended, row 91): published fields nothing read
+left the engine, the console's types and the test factories together. They are the latency rows'
+`p95` and `max` (the panel shows last, p50, p99 and samples; `--box-scan` still prints its own);
+`evaluation.sequence`; the snapshot's `updated_at_ms` and `as_of`; `catalog.spot_index` and
+`spot_equity`; `watcher.proposals`, the count beside `proposals_detail`, and
+`watcher.budget_since_ms`; each `proposals_detail` row's `contract_ids`;
+`profiles_view.saved_revision` and `applied_at_ms`; the tariff card's `brokerage_per_order` string
+(`brokerage_per_order_paise` stays); `token.requested_at_ms`, `completed_at_ms` and
+`cached.expires_at_ms`; and `market.tradeable`, `token_fetch_at`, `engine_stops_at`,
+`next_trading_day` and `holidays_configured`. A field comes back only with its reader.
+
 Money crosses the wire as decimal strings and is added in paise, never as a float.
 
 `BLACKBOX_PUBLISH_INTERVAL_MS` caps how often the stream publishes, defaulting to 250 ms.

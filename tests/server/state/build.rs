@@ -103,7 +103,7 @@ fn the_trading_path_never_waits_for_the_console() {
 
     let snapshot = engine.snapshot();
     assert_eq!(snapshot.feed.frames, 1);
-    assert_eq!(snapshot.evaluation.sequence, 7);
+    assert_eq!(engine.wire.feed.capture_sequence(), 7);
     let latency = snapshot.metrics.expect("the metrics are derived").latency;
     assert_eq!(latency.universe_scan.last.value, Some(700));
     assert_eq!(latency.tick_to_signal.last.value, Some(810));

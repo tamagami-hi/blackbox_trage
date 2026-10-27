@@ -13,7 +13,6 @@ pub(crate) struct ProposalView {
     pub(crate) expected_net: String,
     pub(crate) entry_charges: String,
     pub(crate) levels_used: Vec<usize>,
-    pub(crate) contract_ids: Vec<i32>,
     pub(crate) margin_required: String,
     pub(crate) rate_card_version: String,
 }
@@ -145,7 +144,6 @@ pub(crate) struct WatcherView {
     pub(crate) evaluations: u64,
     pub(crate) last_sequence: u64,
     pub(crate) last_scan_us: u64,
-    pub(crate) proposals: usize,
     pub(crate) touch_evaluated: usize,
     pub(crate) touch_qualified: usize,
     pub(crate) touch_unpriced: usize,
@@ -201,7 +199,6 @@ pub(crate) struct WatcherView {
     pub(crate) expiring_open: usize,
     pub(crate) entries_after_entry_stop: u64,
     pub(crate) revision: Option<u64>,
-    pub(crate) budget_since_ms: Option<i64>,
     pub(crate) budget_realised_gains: Option<String>,
     pub(crate) budget_realised_losses: Option<String>,
     pub(crate) proposals_detail: Vec<ProposalView>,
@@ -211,7 +208,6 @@ pub(crate) struct WatcherView {
 
 #[derive(Clone, Copy, Debug, Default, Serialize)]
 pub(crate) struct EvaluationView {
-    pub(crate) sequence: u64,
     pub(crate) band: &'static str,
     pub(crate) selector_rebuilds: u64,
     pub(crate) recentres: u64,

@@ -219,7 +219,8 @@ fn the_selector_and_margin_rows_keep_their_own_samples() {
 
     let view = latency.view();
     assert_eq!(view.selector_pass.samples, 2);
-    assert_eq!(view.selector_pass.max.value, Some(900));
+    assert_eq!(view.selector_pass.p50.value, Some(40));
+    assert_eq!(view.selector_pass.p99.value, Some(900));
     assert_eq!(view.margin_call.last.value, Some(61_000));
     assert_eq!(view.universe_scan.samples, 0);
 

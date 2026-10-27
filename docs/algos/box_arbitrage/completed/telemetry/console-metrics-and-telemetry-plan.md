@@ -5,7 +5,8 @@ of §4, `e19503f` the telemetry path of §5; handoff §6bf has the figures befor
 the [roadmap](../../../../plans/next/audits-and-redesign-roadmap.md), read from `main` at `b07f8f8`; the
 operator approved §4 and §5 as recommended on 2026-09-29 (M1–M3; decisions CON-6, CON-7, CON-8).
 §3's groups are the redesign's categories (step 4b). Where the build went differently: the
-inventory's 24 did not list `evaluation.sequence`, which stays (plan §0a row 91), and rare
+inventory's 24 did not list `evaluation.sequence`, which stayed (plan §0a row 91) until it was cut
+on 2026-10-27 with the latency rows' `p95` and `max` (handoff §6dl), and rare
 transitions (a connect, a loss, a stage) still update through the console's lock. The operator wants no resource spent on a figure that
 informs nothing, because the engine is moving to sub-millisecond work (decision CON-5). This
 document says what the console receives today, what it costs, who reads it, and what to keep.

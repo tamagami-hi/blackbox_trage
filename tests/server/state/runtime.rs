@@ -3,7 +3,7 @@ use super::*;
 use crate::market::calendar::Holidays;
 use crate::market::session::MarketState;
 use crate::pipeline::Status;
-use crate::server::state::views::CatalogView;
+use crate::server::state::views::{CatalogView, ProposalView};
 use crate::server::state::{FEED_SILENCE_LIMIT_MS, now_millis};
 
 fn derived() -> (Snapshot, i64) {
@@ -131,7 +131,18 @@ fn an_edge_counts_what_crossed_it_not_what_the_last_pass_saw() {
     snapshot.execution.entries_aborted = 1;
     snapshot.execution.exits_settled = 2;
     snapshot.execution.unwinds_flattened = 1;
-    snapshot.watcher.proposals = 5;
+    let proposal = ProposalView {
+        box_id: "NIFTY|2026-10-29|24000|24100|long".to_owned(),
+        direction: "long",
+        quantity: 75,
+        gross_edge: "120.00".to_owned(),
+        expected_net: "80.00".to_owned(),
+        entry_charges: "40.00".to_owned(),
+        levels_used: vec![1, 1, 1, 1],
+        margin_required: "50000.00".to_owned(),
+        rate_card_version: "tariff-0000000000000000".to_owned(),
+    };
+    snapshot.watcher.proposals_detail = vec![proposal; 5];
 
     let view = of(&snapshot, now);
     let outcomes = view
@@ -286,8 +297,6 @@ fn a_selector_that_never_started_names_why_instead_of_blaming_its_windows() {
         spot_instruments: 215,
         index_underlyings: 5,
         stock_underlyings: 210,
-        spot_index: 5,
-        spot_equity: 210,
         dropped: Vec::new(),
         strikes_per_side: 5,
         band_ladders: 215,

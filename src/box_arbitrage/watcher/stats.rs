@@ -13,7 +13,6 @@ pub(crate) struct WatcherStats {
     pub(crate) heartbeat_ms: u64,
     pub(crate) last_scan_us: u64,
     pub(crate) evaluation_us: Option<u64>,
-    pub(crate) proposals: usize,
     pub(crate) touch: ArmCounts,
     pub(crate) depth: ArmCounts,
     pub(crate) monitor: MonitorCounts,
@@ -39,7 +38,6 @@ pub(crate) struct WatcherStats {
     pub(crate) entries_after_entry_stop: u64,
     pub(crate) live_needs_depth: bool,
     pub(crate) entries_live_on_touch: u64,
-    pub(crate) budget_since_ms: Option<i64>,
     pub(crate) budget_realised: Option<Ledger>,
     pub(crate) revision: Option<u64>,
 }

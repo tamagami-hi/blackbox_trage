@@ -41,8 +41,6 @@ export function catalog(overrides: Partial<CatalogView> = {}): CatalogView {
     spot_instruments: 215,
     index_underlyings: 5,
     stock_underlyings: 210,
-    spot_index: 5,
-    spot_equity: 210,
     dropped: ["NSE_FNO ORPHANIDX"],
     strikes_per_side: 5,
     band_ladders: 215,
@@ -62,7 +60,6 @@ export function evaluation(
   overrides: Partial<EvaluationView> = {},
 ): EvaluationView {
   return {
-    sequence: 0,
     band: "unconfigured",
     selector_rebuilds: 0,
     recentres: 0,
@@ -81,7 +78,6 @@ export function tariffsView(
 ): TariffsView {
   return {
     version: "tariff-0000000000000000",
-    brokerage_per_order: "20.00",
     brokerage_per_order_paise: 2_000,
     rows: [
       {
@@ -113,8 +109,6 @@ export function profilesView(
     active_name: null,
     last_used: null,
     active_revision: null,
-    saved_revision: null,
-    applied_at_ms: null,
     tariffs: null,
     active_profile: null,
     published_card: tariffsView(),
@@ -162,7 +156,6 @@ export function watcherView(overrides: Partial<WatcherView> = {}): WatcherView {
     evaluations: 0,
     last_sequence: 0,
     last_scan_us: 0,
-    proposals: 0,
     touch_evaluated: 0,
     touch_qualified: 0,
     touch_unpriced: 0,
@@ -218,7 +211,6 @@ export function watcherView(overrides: Partial<WatcherView> = {}): WatcherView {
     expiring_open: 0,
     entries_after_entry_stop: 0,
     revision: 2,
-    budget_since_ms: 1_790_000_000_000,
     budget_realised_gains: "0.00",
     budget_realised_losses: "0.00",
     proposals_detail: [],
@@ -233,8 +225,6 @@ export function token(overrides: Partial<TokenView> = {}): TokenView {
     pending: false,
     fetch_at: "08:30 IST",
     waiting_for_fetch: null,
-    requested_at_ms: null,
-    completed_at_ms: 1_700_000_000_000,
     attempts: 1,
     failures: 0,
     last_error: null,
@@ -258,17 +248,12 @@ export function market(overrides: Partial<MarketView> = {}): MarketView {
   return {
     state: "open",
     state_label: "open",
-    tradeable: true,
-    token_fetch_at: "08:30 IST",
     market_session: "09:15-15:40 IST",
-    engine_stops_at: "15:30 IST",
     feed_closes_at: "15:43 IST",
     until_feed_close: "5h 43m",
     feed_window_open: true,
     resets_at: "15:45 IST",
-    next_trading_day: "2026-09-21 (Monday)",
     until_next_session: "0m 00s",
-    holidays_configured: 0,
     ...overrides,
   };
 }
@@ -574,9 +559,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     phase_label: "feed connected",
     detail: "",
     started_at_ms: 1_700_000_000_000,
-    updated_at_ms: 1_700_000_000_500,
     uptime_seconds: 1,
-    as_of: "2026-09-17",
     catalog: catalog(),
     feed: feed(),
     evaluation: evaluation(),

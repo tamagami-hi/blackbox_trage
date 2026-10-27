@@ -9,9 +9,7 @@ export interface Measurement {
   label: string;
   last: Metric<number>;
   p50: Metric<number>;
-  p95: Metric<number>;
   p99: Metric<number>;
-  max: Metric<number>;
   samples: number;
 }
 

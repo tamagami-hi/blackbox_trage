@@ -270,7 +270,6 @@ impl EngineState {
             self.later.apply(snapshot);
             decided = Some(apply(snapshot, now));
             snapshot.sequence += 1;
-            snapshot.updated_at_ms = now;
             snapshot.uptime_seconds = (now - snapshot.started_at_ms) / 1_000;
             snapshot.phase_label = snapshot.phase.label();
 

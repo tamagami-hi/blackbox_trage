@@ -6,7 +6,6 @@ export interface ProposalView {
   expected_net: string;
   entry_charges: string;
   levels_used: number[];
-  contract_ids: number[];
   margin_required: string;
   rate_card_version: string;
 }
@@ -57,7 +56,6 @@ export interface WatcherView {
   evaluations: number;
   last_sequence: number;
   last_scan_us: number;
-  proposals: number;
   touch_evaluated: number;
   touch_qualified: number;
   touch_unpriced: number;
@@ -113,7 +111,6 @@ export interface WatcherView {
   expiring_open: number;
   entries_after_entry_stop: number;
   revision: number | null;
-  budget_since_ms: number | null;
   budget_realised_gains: string | null;
   budget_realised_losses: string | null;
   proposals_detail: ProposalView[];
@@ -122,7 +119,6 @@ export interface WatcherView {
 }
 
 export interface EvaluationView {
-  sequence: number;
   band: string;
   selector_rebuilds: number;
   recentres: number;

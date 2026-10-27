@@ -95,7 +95,6 @@ pub(crate) async fn credentials(
             .map(|(_, obtained_at, expires_at)| CachedToken {
                 obtained_today: today(*obtained_at, now),
                 valid_for: clock::describe(expires_at - now),
-                expires_at_ms: expires_at * 1_000,
             }),
     );
     match forced {

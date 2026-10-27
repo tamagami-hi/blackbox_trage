@@ -121,7 +121,6 @@ impl Watcher {
 
     pub(crate) const fn accumulating(mut self, since_ms: i64) -> Self {
         self.budget_since_ms = since_ms;
-        self.stats.budget_since_ms = Some(since_ms);
         self
     }
 
@@ -331,7 +330,6 @@ impl Watcher {
         self.stats.evaluations += 1;
         self.stats.last_scan_us = elapsed_us(since).saturating_sub(started_us);
         self.stats.evaluation_us = Some(self.stats.last_scan_us);
-        self.stats.proposals = outcome.proposals.len();
         self.stats.touch = outcome.touch;
         self.stats.depth = outcome.depth;
         self.stats.monitor = exits.counts;

@@ -31,8 +31,6 @@ export interface CatalogView {
   spot_instruments: number;
   index_underlyings: number;
   stock_underlyings: number;
-  spot_index: number;
-  spot_equity: number;
   dropped: string[];
   strikes_per_side: number;
   band_ladders: number;
@@ -67,8 +65,6 @@ export interface TokenView {
   pending: boolean;
   fetch_at: string;
   waiting_for_fetch: string | null;
-  requested_at_ms: number | null;
-  completed_at_ms: number | null;
   attempts: number;
   failures: number;
   last_error: string | null;
@@ -79,7 +75,6 @@ export interface TokenView {
 export interface CachedToken {
   obtained_today: boolean;
   valid_for: string;
-  expires_at_ms: number;
 }
 
 export type EventKind =
@@ -133,17 +128,12 @@ export type MarketState =
 export interface MarketView {
   state: MarketState;
   state_label: string;
-  tradeable: boolean;
-  token_fetch_at: string;
   market_session: string;
-  engine_stops_at: string;
   feed_closes_at: string;
   until_feed_close: string;
   feed_window_open: boolean;
   resets_at: string;
-  next_trading_day: string;
   until_next_session: string;
-  holidays_configured: number;
 }
 
 export type SwitchKey =
@@ -257,9 +247,7 @@ export interface Snapshot {
   phase_label: string;
   detail: string;
   started_at_ms: number;
-  updated_at_ms: number;
   uptime_seconds: number;
-  as_of: string | null;
   catalog: CatalogView | null;
   feed: FeedView;
   evaluation: EvaluationView;

@@ -1537,6 +1537,59 @@ straight after it, so the cascade is unchanged.
   `index-zOP21FTO.css`, 37,439 bytes, sha256 `a7690dac…0a707c`. 281 console tests in 38 files and
   e2e 36/36, unchanged.
 
+## 6dl. The published fields nobody read, cut (row 91, CON-7), 2026-10-27
+
+**Found in the 2026-10-27 audit; the operator: "Fix all these".** The audit named the latency rows'
+`p95` and `max` and `evaluation.sequence` (row 91) as published with no reader, and a sweep for the
+same shape found 18 more. Rule 13 and CON-6 keep a published figure only for a reader, with CON-7's
+cuts as the precedent, so each went from the Rust view, the console's types and the test factories
+together.
+
+- **The sweep:** every field of the types the stream's `Snapshot` reaches (`ui/src/types/`,
+  `ui/src/box_arbitrage/types/`) with no whole-word use in `ui/src` outside them, then no Rust
+  reader besides its definition, its builder and its writes (`git grep -w`), and none named in the
+  decisions, the manual, `ui/scripts` or `release_manager/`. No console code renders a view by
+  iterating its keys.
+- **Cut:**
+  - the latency `Measurement`'s `p95` and `max`; the panel shows last, p50, p99 and samples, and
+    `Ring::percentile` and `Ring::largest` stay for `--box-scan`'s own printout;
+  - `evaluation.sequence`: the watcher's `last_sequence` says the same a pass later, and
+    `FeedCells::capture_sequence` stays for `Wire::activity()`;
+  - the snapshot's `updated_at_ms` and `as_of`;
+  - `catalog.spot_index` and `spot_equity`; the catalog's own report keeps both, for the day's
+    master list and the catalog lines the engine prints;
+  - `watcher.proposals`, the count (`proposals_detail` stays), and `watcher.budget_since_ms`;
+  - each `proposals_detail` row's `contract_ids`;
+  - `profiles_view.saved_revision` and `applied_at_ms`;
+  - the tariff card's `brokerage_per_order` string; `brokerage_per_order_paise` stays;
+  - `token.requested_at_ms`, `completed_at_ms` and `cached.expires_at_ms`;
+  - `market.tradeable`, `token_fetch_at`, `engine_stops_at`, `next_trading_day` and
+    `holidays_configured`. `engine_stops_at` (CLK-5, `b79a892`) lost its reader when the Engine page
+    was regrouped by stage (`41d1166`); the 15:30 stop and its label stay.
+- **Kept:** `feed.sockets.held_millis` and `held_evidence`, which publish the `-unverified` 40 s
+  label that rule 7 requires printed; and the fields read in Rust rather than by the console: by
+  the runtime's nodes (`evaluations`, `last_sequence`, `last_scan_us`, `margin_measured`,
+  `margin_stale`, `margin_failed`, `margin_last_failure`, `recentres`, `eligible_underlyings`,
+  `incomplete_windows`, `orders_today`, `awaiting_unwind`, `rows_written`, `notices_sent`,
+  `feed_closes_at`, `resets_at`, `until_next_session`), by its edges (`selector_rebuilds`,
+  `unwinds_accepted`, `feed.frames`), by the schedule (`awaiting_unwind`) and by the envelope
+  (`feed.last_frame_at_ms` for `feed_age_ms`).
+- **Out of scope,** REST answers rather than the stream: `Liveness.alive`,
+  `Readiness.catalog_loaded`, `TelegramEnrolment.uri`, `TradeOrder.fills`, `TradeCycle.box_key`.
+- **Cascades:** `Profiles::saved_revision`, read only by the view, and `WatcherStats.proposals` and
+  `budget_since_ms` with their writes. The scheduler's own `budget_since_ms`, which the budget
+  counts from, stays. No cut reached execution, margin or the evaluator.
+- **Nothing persisted reads a cut field:** migrations 0001 to 0004, the collector, `src/storage`
+  and the execution journal's records hold none of them, and no view in `server/state` or
+  `metrics` derives `Deserialize`.
+- **Tests rewritten to assert the same fact through what remains:** the selector row's two samples
+  give p50 40 and p99 900 in place of `max`; the lock-free capture reads the wire's
+  `capture_sequence()`, 7; the first save reads `latest("intraday")`'s revision, 1; the runtime
+  edge's control is five `proposals_detail` rows in place of the count, and the edge still counts
+  7. Each failed with a planted fault and passed with it removed.
+- **Verified:** 1,261 Rust tests, 281 console tests in 38 files and e2e 36/36, unchanged in number,
+  since only assertions changed; clippy and the typecheck clean.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

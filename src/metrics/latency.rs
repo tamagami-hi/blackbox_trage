@@ -110,9 +110,7 @@ pub(crate) struct Measurement {
     pub(crate) label: &'static str,
     pub(crate) last: Metric<u64>,
     pub(crate) p50: Metric<u64>,
-    pub(crate) p95: Metric<u64>,
     pub(crate) p99: Metric<u64>,
-    pub(crate) max: Metric<u64>,
     pub(crate) samples: usize,
 }
 
@@ -123,9 +121,7 @@ impl Measurement {
             label,
             last: Metric::from_option(ring.last()),
             p50: Metric::from_option(ring.percentile(50)),
-            p95: Metric::from_option(ring.percentile(95)),
             p99: Metric::from_option(ring.percentile(99)),
-            max: Metric::from_option(ring.largest()),
             samples: ring.len(),
         }
     }

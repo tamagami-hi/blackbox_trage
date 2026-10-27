@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { Hint } from "../components/Hint";
 import { Panel } from "../components/Panel";
-import { NOT_BUILT, Value, formatInteger, formatMicros } from "../components/Value";
+import { Value, formatInteger, formatMicros } from "../components/Value";
 import { useEngine } from "../stores/engine";
 import type { LatencyView, Measurement, Metric } from "../types/api";
 import { ScrollTable } from "../components/ScrollTable";
@@ -81,9 +81,7 @@ export const LatencyUniverse = memo(function LatencyUniverse() {
     label: "frontend update",
     last: measured(frontendLast),
     p50: measured(frontendP50),
-    p95: NOT_BUILT,
     p99: measured(frontendP99),
-    max: NOT_BUILT,
     samples: frontendSamples,
   };
 

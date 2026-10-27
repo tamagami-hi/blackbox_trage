@@ -73,7 +73,6 @@ impl EngineState {
             .absorb(wire.feed.coverage(), wire.feed.origin_ms());
         let selector = *wire.selector.borrow();
         let view = &mut snapshot.evaluation;
-        view.sequence = wire.feed.capture_sequence();
         view.band = selector.band;
         view.selector_rebuilds = selector.rebuilds;
         view.recentres = selector.recentres;

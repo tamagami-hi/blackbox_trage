@@ -1,7 +1,6 @@
 use serde::Serialize;
 
 use crate::common::fees::{RateCard, Tariffs};
-use crate::common::money::{Money, format_rupees};
 
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct ProfilesView {
@@ -9,8 +8,6 @@ pub(crate) struct ProfilesView {
     pub(crate) active_name: Option<String>,
     pub(crate) last_used: Option<String>,
     pub(crate) active_revision: Option<u64>,
-    pub(crate) saved_revision: Option<u64>,
-    pub(crate) applied_at_ms: Option<i64>,
     pub(crate) tariffs: Option<TariffsView>,
     pub(crate) active_profile: Option<crate::control::profiles::Profile>,
     pub(crate) published_card: TariffsView,
@@ -23,8 +20,6 @@ impl Default for ProfilesView {
             active_name: None,
             last_used: None,
             active_revision: None,
-            saved_revision: None,
-            applied_at_ms: None,
             tariffs: None,
             active_profile: None,
             published_card: TariffsView::of(&crate::common::fees::PUBLISHED_TARIFFS),
@@ -39,11 +34,6 @@ impl ProfilesView {
             active_name: profiles.active_name.clone(),
             last_used: profiles.last_used(),
             active_revision: profiles.active.map(|active| active.revision),
-            saved_revision: profiles
-                .active_name
-                .as_ref()
-                .and_then(|name| profiles.saved_revision(name)),
-            applied_at_ms: profiles.active.map(|active| active.applied_at_ms),
             tariffs: profiles
                 .active_profile()
                 .map(|profile| TariffsView::of(&profile.tariffs)),
@@ -66,7 +56,6 @@ pub(crate) struct TariffRowView {
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct TariffsView {
     pub(crate) version: String,
-    pub(crate) brokerage_per_order: String,
     pub(crate) brokerage_per_order_paise: i64,
     pub(crate) rows: Vec<TariffRowView>,
 }
@@ -75,9 +64,6 @@ impl TariffsView {
     pub(crate) fn of(tariffs: &Tariffs) -> Self {
         Self {
             version: RateCard::of(tariffs).version.label(),
-            brokerage_per_order: format_rupees(Money::from_paise(
-                tariffs.brokerage_per_order_paise,
-            )),
             brokerage_per_order_paise: tariffs.brokerage_per_order_paise,
             rows: vec![
                 row(

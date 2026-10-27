@@ -25,6 +25,7 @@ sequence, and never reused (the last used is 124; the next is 125). **Answered o
 switch does, ALG-7), row 109 (kill and live trading, ALG-8), row 116 (machine learning, ALG-11),
 row 118 (splitting the authorities, ALG-6), row 119 (several algorithms on at once, a live switch
 each, ALG-12), row 120 (the lock window, ALG-13) and row 121 (an algorithm holding a box, ALG-14).
+**Answered on 2026-10-27:** row 91 (CON-7: cut).
 
 **Questions are collected, not asked.** Work continues past an unknown by taking the conservative
 reading, recording it here, and adding a row. Nothing in this list may silently become a default:
@@ -40,7 +41,6 @@ to 95 on 2026-09-30 and row 65's step 3 on 2026-10-01 (PRE-6 to PRE-9, EXT-7); r
 | # | question | conservative behaviour meanwhile |
 | --- | --- | --- |
 | 23 | Are Telegram's limits 4,096 characters a message and 20 messages a minute to a group? The operator remembered "around 4,050". **Characters answered 2026-09-30:** 4,094 of visible text (REC-7). | 20 a minute, one a second; a burst is merged, long text split. [Telegram notices §5](../completed/telegram/telegram-notices.md) lists the live checks. |
-| 91 | `evaluation.sequence`, the number of the last snapshot captured, is published and read by nobody, and CON-7's 24 cuts did not name it: the plan's inventory counted eleven capture statistics and left it out. The watcher's `last_sequence`, which the engine report shows, says the same thing a pass later. Drop it with the other capture statistics? (step 4a) | As decided: only the 24 named fields go. It stays, written once a capture, and after CON-8 as one relaxed store on the telemetry path rather than through the console's lock. |
 | 97 | REC-8 counts the engine's own stdout and stderr lines as logs for PostgreSQL. Capturing them needs the process's output redirected through a pipe the engine reads; Docker's json-file log keeps them meanwhile. Build it, and how? (REC-8, handoff §6bu) | Not built: the tables, writers and prune came first, as the handover allowed. Docker's log (5 files of 10 MB) stays the only copy. |
 | 98 | REC-8's per-box figures include "its marks while open". Marks are computed each pass and never journalled, so the collector cannot project them. Journal a mark per box at some interval, or keep the figures to what the journal holds? (handoff §6bu) | As built: `box_figures` holds the stage times, entry slippage, sources and margin estimate, all from the journal; no marks. |
 | 99 | The charge check is stored one row per day with its heads (as JSON), not per order: the check compares heads over the day's orders, not order by order. Is per day enough? (handoff §6bu) | As built: one row per day, upserted when a later check of the same day differs. |

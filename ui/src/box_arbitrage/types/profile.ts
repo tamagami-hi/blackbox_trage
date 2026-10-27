@@ -9,7 +9,6 @@ export interface TariffRowView {
 
 export interface TariffsView {
   version: string;
-  brokerage_per_order: string;
   brokerage_per_order_paise: number;
   rows: TariffRowView[];
 }
@@ -19,8 +18,6 @@ export interface ProfilesView {
   active_name: string | null;
   last_used: string | null;
   active_revision: number | null;
-  saved_revision: number | null;
-  applied_at_ms: number | null;
   tariffs: TariffsView | null;
   active_profile: SavedProfile | null;
   published_card: TariffsView;

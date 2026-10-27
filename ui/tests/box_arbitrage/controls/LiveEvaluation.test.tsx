@@ -148,7 +148,6 @@ describe("live evaluation beside the controls", () => {
           expected_net: "1676.01",
           entry_charges: "403.99",
           levels_used: [1, 2],
-          contract_ids: [1, 2, 3, 4],
           margin_required: "45000.00",
           rate_card_version: "tariff-abc0000000000000",
         },

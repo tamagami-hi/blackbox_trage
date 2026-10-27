@@ -53,8 +53,6 @@ pub(crate) struct CatalogView {
     pub(crate) spot_instruments: usize,
     pub(crate) index_underlyings: usize,
     pub(crate) stock_underlyings: usize,
-    pub(crate) spot_index: usize,
-    pub(crate) spot_equity: usize,
     pub(crate) dropped: Vec<String>,
     pub(crate) strikes_per_side: usize,
     pub(crate) band_ladders: usize,
@@ -76,8 +74,6 @@ impl CatalogView {
             spot_instruments: catalog.spot.len(),
             index_underlyings: report.index_underlyings,
             stock_underlyings: report.stock_underlyings,
-            spot_index: report.spot_index,
-            spot_equity: report.spot_equity,
             dropped: report
                 .unresolved
                 .iter()
@@ -210,8 +206,6 @@ pub(crate) struct TokenView {
     pub(crate) pending: bool,
     pub(crate) fetch_at: &'static str,
     pub(crate) waiting_for_fetch: Option<String>,
-    pub(crate) requested_at_ms: Option<i64>,
-    pub(crate) completed_at_ms: Option<i64>,
     pub(crate) attempts: u64,
     pub(crate) failures: u64,
     pub(crate) last_error: Option<String>,
@@ -223,7 +217,6 @@ pub(crate) struct TokenView {
 pub(crate) struct CachedToken {
     pub(crate) obtained_today: bool,
     pub(crate) valid_for: String,
-    pub(crate) expires_at_ms: i64,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -281,17 +274,12 @@ pub(crate) struct StorageView {
 pub(crate) struct MarketView {
     pub(crate) state: MarketState,
     pub(crate) state_label: &'static str,
-    pub(crate) tradeable: bool,
-    pub(crate) token_fetch_at: &'static str,
     pub(crate) market_session: &'static str,
-    pub(crate) engine_stops_at: &'static str,
     pub(crate) feed_closes_at: &'static str,
     pub(crate) until_feed_close: String,
     pub(crate) feed_window_open: bool,
     pub(crate) resets_at: &'static str,
-    pub(crate) next_trading_day: String,
     pub(crate) until_next_session: String,
-    pub(crate) holidays_configured: usize,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

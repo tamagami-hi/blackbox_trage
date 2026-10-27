@@ -38,7 +38,6 @@ impl EngineState {
                 format!("{spots} spots over {ladders} ladders for {as_of}"),
                 now,
             );
-            snapshot.as_of = Some(as_of);
             snapshot.catalog = Some(view);
         });
     }
@@ -52,9 +51,8 @@ impl EngineState {
     }
 
     pub(crate) fn token_fetching(&self) {
-        self.update(|snapshot, now| {
+        self.update(|snapshot, _| {
             snapshot.token.pending = true;
-            snapshot.token.requested_at_ms = Some(now);
             snapshot.token.attempts += 1;
             snapshot.token.last_error = None;
         });
@@ -63,7 +61,6 @@ impl EngineState {
     pub(crate) fn token_fetched(&self) {
         self.update(|snapshot, now| {
             snapshot.token.pending = false;
-            snapshot.token.completed_at_ms = Some(now);
             snapshot.token.last_error = None;
             snapshot.token.stopped = None;
             snapshot.record(EventKind::Token, "token fetched", now);
@@ -140,7 +137,6 @@ impl EngineState {
             snapshot.phase = Phase::Reset;
             snapshot.detail =
                 format!("end of day {day}; feed released, universe cleared, resources freed");
-            snapshot.as_of = None;
             snapshot.catalog = None;
             snapshot.feed = FeedView::default();
             snapshot.limits.clear_universe();

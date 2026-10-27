@@ -197,10 +197,6 @@ impl Profiles {
             .max()
             .map(|(_, name)| name.clone())
     }
-
-    pub(crate) fn saved_revision(&self, name: &str) -> Option<u64> {
-        self.latest(name).map(|latest| latest.revision)
-    }
 }
 
 const PROFILES_FILE: &str = "data/profiles.json";

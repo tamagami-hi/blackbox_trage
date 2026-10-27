@@ -77,9 +77,7 @@ export function measurement(label: string, overrides: Partial<Measurement> = {})
     label,
     last: { value: null, capability: "built" },
     p50: { value: null, capability: "built" },
-    p95: { value: null, capability: "built" },
     p99: { value: null, capability: "built" },
-    max: { value: null, capability: "built" },
     samples: 0,
     ...overrides,
   };

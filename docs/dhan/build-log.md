@@ -97,3 +97,10 @@ nothing of AUTH-3 changes.
   shown.
 - **Verified:** 1,261 Rust tests (4 new), clippy clean; dropping the account's check, ignoring the
   problems and reporting a complete configuration each failed a test.
+
+## D5. The token view's unread times cut from the stream, 2026-10-27
+
+`dhan/token/engine.rs` no longer builds `cached.expires_at_ms`, and the token view drops
+`requested_at_ms` and `completed_at_ms`. None of the three had a reader; of the cache, the token
+panel shows `obtained_today` and `valid_for`. Part of the engine's cut of unread fields, handoff
+§6dl.

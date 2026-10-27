@@ -14,7 +14,10 @@ fn saving_persists_a_revision_and_activates_nothing() {
         .expect("it validates");
 
     assert_eq!(revision, 1);
-    assert_eq!(profiles.saved_revision("intraday"), Some(1));
+    assert_eq!(
+        profiles.latest("intraday").map(|latest| latest.revision),
+        Some(1)
+    );
     assert_eq!(
         profiles.active, None,
         "saving must never activate, or the operator cannot stage a change"
