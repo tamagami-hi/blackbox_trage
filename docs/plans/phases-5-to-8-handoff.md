@@ -1512,6 +1512,12 @@ before its `try`, so a launch failure skipped the `finally`.
 - **For other clones:** the commit records a deletion, so a clone that pulls it loses its working
   copy of `RUST_AUDIT.md`; keep a copy first if one is wanted there.
 
+## 6dj. `@testing-library/user-event` pinned to 14.6.1, 2026-10-27
+
+The one dependency with a range (`^14.6.1`) is pinned in `ui/package.json` and the lockfile's root
+entry, by hand; the resolved and installed copy was already 14.6.1. `npm ls` lists 14.6.1; 281
+console tests in 38 files and e2e 36/36, unchanged.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
