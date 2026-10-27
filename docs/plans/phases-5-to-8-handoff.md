@@ -1590,6 +1590,15 @@ together.
 - **Verified:** 1,261 Rust tests, 281 console tests in 38 files and e2e 36/36, unchanged in number,
   since only assertions changed; clippy and the typecheck clean.
 
+## 6dm. The disconnect notice no longer promises 20-level books (FEED-19), 2026-10-27
+
+The Telegram problem sent at the day's fifth feed disconnect while the market is open still said
+"an open box keeps its 20-level books meanwhile", from FEED-14 (`4de65ec`), though FEED-19 retired
+the depth feed on 2026-10-01 (`4ffb35c`). The clause is dropped, and the notice keeps "the engine
+reconnects at once after a loss, and waits only after an attempt that failed to open". No test or
+document quoted it, and no other text in `src/` or `ui/src/` names the depth feed. 1,261 Rust
+tests, 281 console tests in 38 files and e2e 36/36, unchanged.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

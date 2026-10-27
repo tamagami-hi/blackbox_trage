@@ -174,7 +174,7 @@ pub(crate) async fn run(engine: EngineState, pacer: Pacer, background: Handle) -
                 .error(snapshot.detail.clone())
                 .next(
                     "the engine reconnects at once after a loss, and waits only after an attempt \
-                     that failed to open; an open box keeps its 20-level books meanwhile",
+                     that failed to open",
                 )
                 .send();
         }
