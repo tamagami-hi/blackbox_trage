@@ -26,7 +26,7 @@ keeps its id and its section number**, so "decisions §8" or "ENT-11" is found b
 | group | file | sections it holds |
 | --- | --- | --- |
 | **the engine and the project** | this file | §0 the collection, §1 safety (all but SAF-5), §2 the clock's two edges and the calendar, §14 run state, switches and drains, §15 runtime, §16 collector, notices and retention, §17 the console's shell, §18 audits, and §20 to §22 whole |
-| **the Dhan library** | [docs/dhan/decisions.md](../dhan/decisions.md) | §2 (CLK-4), §4 the feed's sockets and recovery (and the retired helper account, ACC-1), §10 and §11 the order wire and the order-update socket, §12 REST pacing, §23 login and sessions |
+| **the Dhan library** | [docs/dhan/decisions.md](../dhan/decisions.md) | §2 (CLK-4), §4 the feed's sockets and recovery (and the retired helper account, ACC-1), §10 and §11 the order wire and the order-update socket, §12 REST pacing, §23 the token |
 | **box arbitrage** | [docs/algos/box_arbitrage/decisions.md](../algos/box_arbitrage/decisions.md) | §1 (SAF-5), §2 the entry stop and the close, §3 universe, §4 the main feed and the band, §5 to §9 the watcher, margin, the pre-trade stage, entries and exits, §10 and §11 its orders and reconciliation, §13 charges, §16 the journal, §17 its pages, §19 the operator's values |
 | **IV blast** | [docs/algos/iv_blast/decisions.md](../algos/iv_blast/decisions.md) | none yet (ALG-5, ALG-9) |
 

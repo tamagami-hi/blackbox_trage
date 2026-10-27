@@ -951,9 +951,9 @@ force. Every claim changed here was checked against the code or `git log`.
     revisions; CON-11 is amended for the 15-row telemetry tables (`6953781`) and the latency table
     (`bf72aa8`); §20's 4b is built, step 6 records the cut to 8 (`286abc6`), step A has a row, and a
     note keeps B to E a proposal (row 125). EXT-0 moved to §21, its mechanism kept (`finish_exit`
-    settles only on full fills); UNI-4 says the code divides by 8 and its decided ÷16 stands, since
-    no operator decision changed it; UPD-7 is unplaced (row 127); PRE-9's remainder is row 126; MRG-8
-    notes the one account. Box arbitrage's file holds 88 rows (89).
+    settles only on full fills), so §21 holds 55 rows; UNI-4 says the code divides by 8 and its
+    decided ÷16 stands, since no operator decision changed it; UPD-7 is unplaced (row 127); PRE-9's
+    remainder is row 126; MRG-8 notes the one account. Box arbitrage's file holds 88 rows (89).
   - **Rules:** README rule 16 and `CLAUDE.md`'s send a question to the group's `questions.md`, as
     ALG-6 split them on 2026-10-08; no rule changed.
   - **`CLAUDE.md` and the front pages:** steps 4a to 8 built, review pending; "decided, not built"
