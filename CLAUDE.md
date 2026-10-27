@@ -128,15 +128,16 @@ add the row for the task:
   calendar; **a non-trading day now runs nothing but the login**, and the algorithm switches are
   free on one (ALG-13 narrowed).
 
-- **Built on 2026-10-22, not deployed (handoff §6dg, step A):** **each algorithm has an on switch
+- **Built on 2026-10-22 (handoff §6dg, step A), and deployed on `algo_engine` that day as
+  `0.1.1-dev.562` (`5f850ba`'s record):** **each algorithm has an on switch
   and a paper | live pair** on Master Control's Algorithms panel, and the top bar has a tab per
   algorithm that is on. **Live Trading is now the permit and the algorithm's mode the choice:** box
   arbitrage places real orders only while Live Trading is on **and** its mode is live
-  (`Authority::of(settings, algorithm, ..)`), so **after the deploy box arbitrage trades on paper
-  until live is selected on its card.** The on switch is locked 08:45 to 15:45 IST on a trading day
+  (`Authority::of(settings, algorithm, ..)`), so **box arbitrage trades on paper until live is
+  selected on its card.** The on switch is locked 08:45 to 15:45 IST on a trading day
   and refused while a box is held; with no algorithm on, the cycle logs in and parks. Telegram's
   `/live` arms the permit only (row 122, open).
-- **Built on 2026-10-23 and 24, not deployed (`docs/dhan/build-log.md` D2, D3; AUTH-2, AUTH-3):**
+- **Built on 2026-10-23 and 24, not deployed (`docs/dhan/build-log.md` D2 to D4; AUTH-2, AUTH-3):**
   **the engine has no login of its own.** It fetches the one trading account's token from the
   operator's broker login service every day, weekends included, from 08:30 IST ahead of the 08:45
   instrument download, caches it in `data/sessions/broker_dhan.json`, and stops on a 401 or a
@@ -146,7 +147,9 @@ add the row for the task:
   are removed.** **The engine with its own login is the branch `algoengine-standalone`
   (`dbc3fec`).** The hand-over `docs/plans/engine-token-fetch.md` is private and excluded from git
   locally: never commit it. Each VPS `.env` needs the new keys before the next deploy (the
-  operator's, rule 3).
+  operator's, rule 3). **The token configuration is checked at start** (D4, `5a7f70d`): every
+  missing or invalid key is named together at start-up, in the token stage and a Telegram problem,
+  with no value shown.
 - **Roles:** the operator and the planning agent write the context; a build agent builds from
   it; both review each build before the next step. The planning agent writes no code (SAF-7).
 - **Built and in force** (decisions.md has each with its commit):
@@ -193,22 +196,20 @@ add the row for the task:
   floor with named rewinds and the wait through a Quote pause (§6bc, §6bd). **The candidate is cut
   after step 3** (AUD-1, D1 as answered again on 2026-09-30), from a clean `main`. **What only the
   operator can do:** set the entry stop and close-by (15:10, 15:20).
-- **Steps 4a to 7 are being built tonight** (2026-09-30) from
-  `docs/plans/next/steps-4-to-7-handover.md`; the planning agent reviews them before the next
-  session, and only what it reviews by the operator's cut-off ships. **Re-split by the operator
-  that evening:** the planning agent builds step 7 and step 6's MRG-8 and UNI-4 in its own
-  worktree; the build agent builds 4, 4b, 5, then MRG-9 and MRG-10, and leaves
-  `watcher/deep_stage.rs` (removed by FEED-19), `watcher/evaluator.rs`, `margin/rotation.rs`,
-  `dhan/pacing.rs`, `dhan/meters.rs` and `strategy/selector.rs` alone (handover §3). **Step 4a is
-  built** (handoff §6bf): the telemetry path (CON-8, `e19503f`), the cuts of 24 unread fields and
-  12 surfaced (CON-7, `934ae78`), and `--telemetry-bench` (`68ac8ff`, `32abcad`). **Of step 4,
-  FEED-13 is built** (`d66b734`, §6bg), and retired since with the depth feed (FEED-19).
-- **Decided, not built** (decisions.md, with the plans in `docs/plans/next/`):
-  - exits to the entry's standard and the exit's own depth rule (cover 2);
-  - Margin Sense's 16 of 20 calls and the selector's minimum;
-  - the console redesign (step 4b, `docs/plans/next/console-redesign-plan.md`, whose 8-row tables
-    and parsed postbacks are built, with step 2); the two depth metrics and the depth feed's health
-    figures (step 4) were built and then retired by FEED-19.
+- **Steps 4a to 8 are built** (2026-09-30 to 2026-10-01; decisions §20 names each commit),
+  **review pending** by the operator and the planning agent; the build log is handoff §6bf to
+  §6cd. Step 4b, the console redesign, is built but for PRE-9's per-box fill deltas and UPD-7's
+  box-versus-broker row (rows 126, 127). FEED-19 retired step 7 whole and the depth parts of steps
+  4, 4b and 5 (decisions §20 and CON-5 say which).
+- **Decided, not built** (each in its group's decisions file, with its open row where it has one):
+  - PRE-9's remaining scope, the per-box fill deltas (row 126), and UPD-7's live-only
+    box-versus-broker delta, which no build step names yet (row 127);
+  - REC-8's capture of the engine's stdout and stderr, and its marks per box (rows 97, 98);
+  - the collection's steps B to E (collection plan §7): the Dhan library's boundary and crate
+    (ALG-2), the joined subscription (ALG-3) and the rest of the engine's arbitration, and IV blast;
+    a proposal outside the build order until the operator approves it (row 125);
+  - CLK-10's weekend tasks, a future plan of the operator's;
+  - AUD-2's Rust system-design and API audits, held until the engine settles.
 - **Servers:**
   - `algo_engine` (console.algogon.xyz) runs `0.1.1-dev.562` (`dbc3fec`), deployed by the operator
     on 2026-10-22 at 14:18 IST (`engine-version.json`, `docker inspect` on 2026-10-24), replacing
@@ -220,12 +221,13 @@ add the row for the task:
     `mem_limit: 512m`, was removed on 2026-10-24). Limits and comments
     written for the old box no longer bind (audit report, area 9); the two runtimes of two workers
     stay until a measured paper day on this host says otherwise.
-  - `algo_engine_2` (`--centrum2`, Azure Central India, user `rahul`) is provisioned and nothing is
-    deployed on it: updated, Docker 29.8.2 and Compose 5.6.0 installed, the tree under
-    `/home/rahul/blackbox_trage` made (handoff §6cu). Its `.env` and Cloudflare origin certificate
-    are the operator's to place; its path contract is `paths.centrum2.json`.
+  - `algo_engine_2` (`--centrum2`, Azure Central India, user `rahul`, path contract
+    `paths.centrum2.json`) was prepared on 2026-10-05 (handoff §6cu), and that afternoon ran
+    `0.1.1-dev.544` (`b0d952e`) with live trading on from 14:24 to 14:26 IST (handoff §6cv to §6cx,
+    `docs/algos/box_arbitrage/reports/2026-10-05/`), `box_profile_1` r3 saved and not applied.
+    Nothing records it since, so its current state is unverified.
   - Check a server's version with `docker ps` or its `engine-version.json`; do not assume it.
-- **Open:** the plan's §0a and the handoff's §10.
+- **Open:** each group's `questions.md` (the engine's in the plan's §0a) and the handoff's §10.
 
 ## Rules at a glance (`README.md` governs, by number)
 
@@ -245,7 +247,8 @@ add the row for the task:
 14. Commit to `main`; the body is the log; the operator's identity only, with no `Co-Authored-By` or
     other attribution line.
 15. Fix classes, not only instances.
-16. Collect questions into §0a; decisions go into `decisions.md`, and only the operator makes them.
+16. Collect questions into the group's `questions.md` (the engine's in the plan's §0a); decisions go
+    into the group's `decisions.md`, and only the operator makes them.
 17. Report real numbers.
 18. **Update the docs after every change lands.**
 
@@ -317,8 +320,9 @@ add the row for the task:
   flat book lets nothing through, and no token is fetched.
   - Only engine auto start acts on the clock: entries close at 15:20 and the engine switches off
     at 15:30. NSE's derivatives market has closed at 15:40 since 2026-08-03, which needs no
-    change (row 67). The profile's close-by stops entries and closes every box; the operator's
-    decided day is entries stopping at 15:10 and every box closed by 15:20 (not built yet).
+    change (row 67). The profile's entry stop stops entries and its close-by closes every box;
+    the operator's decided day is entries stopping at 15:10 and every box closed from 15:20.
+    CLK-3 is built (`b79a892`); the profile values are the operator's to set.
   - A drain exits every box; overnight carry drains only boxes expiring today; nothing is carried
     past its expiry.
   - All or none: a stranded residual is unwound without asking.

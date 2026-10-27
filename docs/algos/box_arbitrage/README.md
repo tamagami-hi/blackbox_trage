@@ -5,9 +5,11 @@ whose payoff at expiry is fixed, entered only when Dhan's quote shows the box co
 paying more) than that payoff by more than charges and the operator's gate. The first algorithm of
 the collection (ALG-1), and the only one built.
 
-**Where it stands:** built and trading; `algo_engine_2` was live on `0.1.1-dev.544` on 2026-10-05,
-and `main` carries the trade proof, stock options out of live and the quote journalled (PRE-10,
-PRE-11, EVAL-14), not yet deployed. `CLAUDE.md` "Where the project stands" is the current state.
+**Where it stands:** built and trading. `algo_engine` has run `0.1.1-dev.562` (`dbc3fec`) since
+2026-10-22 (`5f850ba`'s record), which carries the trade proof, stock options out of live and the
+quote journalled (PRE-10, PRE-11, EVAL-14; `4c947ce`, `da77943`). `algo_engine_2` was live on
+`0.1.1-dev.544` on 2026-10-05, before those three; its state since is unverified. `CLAUDE.md`
+"Where the project stands" is the current state.
 
 **Its rules are its own (ALG-10).** The entry gate, the cover rule, the trade proof, the margin and
 budget rules, the stock-option limits and the rest are box arbitrage's, in [decisions.md](decisions.md);
@@ -23,8 +25,8 @@ and `ui/src/box_arbitrage/`, with parts still inside the engine that the
 
 | document | what it covers |
 | --- | --- |
-| [decisions.md](decisions.md) | Box arbitrage's decisions: 89 rows (universe, the main feed, the watcher, margin, the pre-trade stage, entries, exits, its orders and reconciliation, charges, its journal and pages) and §19, the operator's values; moved from the engine's file on 2026-10-08. The seven rows FEED-19 retired (FEED-2 to FEED-4, FEED-12, FEED-13, EVAL-9, PRE-7) are in the engine's §21. |
-| [questions.md](questions.md) | Its 21 open questions, moved from the plan's §0a. |
+| [decisions.md](decisions.md) | Box arbitrage's decisions: 88 rows (universe, the main feed, the watcher, margin, the pre-trade stage, entries, exits, its orders and reconciliation, charges, its journal and pages) and §19, the operator's values; moved from the engine's file on 2026-10-08. The seven rows FEED-19 retired (FEED-2 to FEED-4, FEED-12, FEED-13, EVAL-9, PRE-7), and EXT-0, which EXT-6 replaced, are in the engine's §21. |
+| [questions.md](questions.md) | Its 23 open questions, moved from the plan's §0a, with rows 126 and 127 added on 2026-10-27. |
 | [build-log.md](build-log.md) | What was built here from 2026-10-08. |
 | [maths.md](maths.md) | The exact mathematical contract: roles, quantity and depth totals, the entry gate (expected net only), the exit logic and its priority, local charges. Moved from §7 of the engine's plan on 2026-10-08, text and numbering unchanged. |
 

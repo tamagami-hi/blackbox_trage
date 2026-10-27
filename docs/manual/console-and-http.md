@@ -14,20 +14,29 @@ the browser talks to a single origin and no CORS or second web server is involve
 | `/api/state` | the JSON snapshot every consumer reads |
 | `/api/stream` | server-sent events: a frame within moments of connecting, then on change, at most once a publish interval, and a heartbeat when idle; every tab receives the same bytes |
 | `/api/dhan/token` | POST, fetches the token from the broker login service now, clearing a stop left by a refusal, and breaks the retry backoff; 409 while the kill switch is engaged (AUTH-1) or a fetch is in progress |
-| `/api/dhan/token/cached` | POST, starts from the cached token without asking the service; 409 when none is cached |
+| `/api/dhan/token/cached` | POST, starts from the cached token without asking the service; 409 when none is cached or it expires within five minutes, while the kill switch is engaged, or while a fetch is in progress |
 | `/api/control/{switch}` | POST, sets one persisted switch; the SSE frame carries the result back |
 | `/api/algorithms/{key}/on` | POST `{"value": bool}`, switches one algorithm on or off (ALG-7, ALG-12): 200 with its `on` and `mode`, 409 with the refusal's text (the kill switch; 08:45 to the day's reset on a trading day, ALG-13; "holds N box(es), M live: close them first", ALG-14), 404 for an unknown key. Off returns its mode to paper. A choice already in force answers 200 and writes nothing |
 | `/api/algorithms/{key}/mode` | POST `{"mode": "paper" \| "live"}`, sets one algorithm's mode at any hour: 409 while it is off or the kill switch is on, and for live while another algorithm's mode is live or no live path is built. Live places real orders only while Live Trading is on; otherwise the algorithm is armed and trades on paper |
+| `/api/telegram/enrol` | POST, enrols the authenticator whose codes Telegram's guarded commands need (`/master`, `/live on`, `/engine on`, `/unkill`, `/activate live`): a new seed in `data/secrets/telegram-totp.json`, answered once with 200 `{"enrolled": true, "enrolment": {"uri", "secret", "svg"}}` (the QR as SVG); 409 `{"enrolled": false, "detail"}` when one is already enrolled, since its seed is never shown twice, or when the seed cannot be written. Sent with `Cache-Control: no-store` |
+| `/api/telegram/enrol/reset` | POST, the same, but replaces an enrolled seed, so the old authenticator's codes stop working; 409 only when the seed cannot be written |
 | `/api/profiles` | GET, the saved profile names and their revisions |
 | `/api/profiles/{name}` | GET the latest saved revision; POST saves a new one without activating it |
 | `/api/profiles/{name}/apply` | POST, activates an exact revision, carrying the revision it expects to replace |
-| `/api/activity` | GET, the day's activity journal |
+| `/api/calendar/holidays` | POST `{"day": "YYYY-MM-DD"}`, adds a special holiday (CLK-9), saved in `data/market/calendar.json`: 200 `{"saved": true}`; 400 `{"saved": false, "detail"}` for a past day, a weekend, a day set as a special trading day, a malformed day or an unreadable body, or when the calendar cannot be saved |
+| `/api/calendar/sessions` | POST `{"day", "opens_minute", "closes_minute"}`, minutes of the IST day, adds a special trading day (CLK-9): 200 `{"saved": true}`; 400 for a past day, a special holiday, an open before 09:00, a close after 23:40, a session under 15 minutes, a malformed day or an unreadable body, or when the calendar cannot be saved |
+| `/api/calendar/{day}` | DELETE, removes that day's special holiday or session: 200 `{"saved": true}`, even for a day that held neither; 400 only when the calendar cannot be saved. Every change wakes the schedule at once |
+| `/api/activity` | GET, the days the activity journal keeps (7) and, with `?day=YYYY-MM-DD`, that day's records; 400 for a malformed day |
 | `/api/trades?day=YYYY-MM-DD` | GET, one day's trade cycles read from the execution journal, today when `day` is absent; a journal that will not replay reports its damage rather than an empty day |
 | `/api/execution/{intent}/unwind` | POST, asks the Executioner to offset a box's residual legs; the SSE frame carries the result back |
 | `/api/execution/{intent}/exit` | POST, asks the Executioner to close one open box by hand: 202 `{"requested":true}`, or 409 with the reason when the kill switch is on, a request already stands, or no executioner is running. The Executioner accepts it only for an `Open` box with no exit in flight, publishes the intent in `execution.exit_requested`, and clears it when the box leaves `Open`; the watcher then prices a forced `MANUAL` exit at the profile's order type, never at market |
-| `/dhan/order-updates` | POST, journals Dhan order postbacks verbatim, at the path taken from `DHAN_POSTBACK_URL`; the trade day's `postbacks.rows` read each body into `box_intent`, `leg`, `contract`, `side`, `status`, `quantity`, `filled`, `price`, `average` and `error`, each optional, beside the raw `body` |
+| `/dhan/order-updates` | POST, journals Dhan order postbacks verbatim, at the path taken from `DHAN_POSTBACK_URL` (this one when that is unset or unreadable): 200 once stored, 413 for a body over 64 KiB, 500 when it cannot be stored; the trade day's `postbacks.rows` read each body into `box_intent`, `leg`, `contract`, `side`, `status`, `quantity`, `filled`, `price`, `average` and `error`, each optional, beside the raw `body` |
 | `/robots.txt` | disallows everything, naming the AI crawlers that ignore wildcards |
 | anything else | the built console from `ui/dist`, falling back to `index.html` |
+
+In spectator mode (RUN-7, set from Telegram) every request under `/api/` other than a GET, HEAD
+or OPTIONS answers 423 with the reason before its handler runs (`server/http/spectator.rs`);
+reads, and Dhan's postbacks outside `/api/`, are unaffected.
 
 The HTTP server starts **before** authentication and never dies with it, so a missing
 credential leaves the process up serving its own diagnosis. The deploy gate must use

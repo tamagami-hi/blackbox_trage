@@ -1,7 +1,8 @@
 # Step A: the algorithm panel with box arbitrage alone
 
 **Status: built 2026-10-22** (`5c661ef`, `b73f800`, `90dfd0a`, `5a7febc`, and the fix `a8b99f2`;
-handoff §6dg), **not deployed.** §7 below records how the build differed from this plan. It builds
+handoff §6dg), **deployed on `algo_engine` that day as `0.1.1-dev.562`** (`dbc3fec`, by
+`5f850ba`'s record). §7 below records how the build differed from this plan. It builds
 the design of the [collection plan](../../plans/next/algorithm-collection-plan.md) §4 (ALG-4, ALG-7, ALG-12 to ALG-15) for the one
 algorithm that exists. **Nothing about how boxes are found, priced, entered or closed changes.** What
 changes is who decides that an entry is real: today the Live Trading switch alone; after this step,

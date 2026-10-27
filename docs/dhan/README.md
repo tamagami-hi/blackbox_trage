@@ -2,8 +2,10 @@
 
 **What it is:** everything that talks to Dhan, to be the project's own library used by every
 algorithm (ALG-2, the operator, 2026-10-05). Today it is `src/dhan/` inside the one crate, and it
-still reaches into box arbitrage and the engine in eight files; the cut, file by file, is the
-[collection plan](../plans/next/algorithm-collection-plan.md) §3.
+still reaches into box arbitrage and the engine in 14 files (counted at `5a7f70d` with
+`git grep -l -E 'crate::(box_arbitrage|server|control|telegram|pipeline|metrics)\b' -- src/dhan`);
+the cut, file by file, is the [collection plan](../plans/next/algorithm-collection-plan.md) §3,
+whose table lists the 14 in eight rows.
 
 **What it holds and what it does not (ALG-3):** the token, fetched from the operator's broker
 login service for the one trading account (AUTH-3: the engine has no login of its own), the
@@ -26,7 +28,7 @@ with the map of every group's file, are in [plans/decisions.md](../plans/decisio
 | document | what it covers |
 | --- | --- |
 | [decisions.md](decisions.md) | The library's decisions: 20 rows, 16 of the 23 (§2, §4, §10, §11, §12) moved from the engine's file on 2026-10-08, and PACE-4 and AUTH-1 to AUTH-3; ACC-1 retired; FEED-5 to FEED-11, the depth sockets, retired by FEED-19 and kept in the engine's §21. |
-| [questions.md](questions.md) | Its open questions: what only a live session or the operator can settle about Dhan (rows 22, 32, 34). |
+| [questions.md](questions.md) | Its open questions: what only a live session or the operator can settle about Dhan (rows 22, 32, 34, 128). |
 | [build-log.md](build-log.md) | What was built in the library from 2026-10-08. |
 | [token.md](token.md) | The token: since 2026-10-24 the only path, fetched every day from 08:30 IST from the operator's broker login service (AUTH-2, AUTH-3), cached, stopped on a refusal until the console asks, refetched once when Dhan refuses it on the feed. Was `authentication.md` (the engine's own OAuth login, the sidecar and the helper), which is in git history and on the branch `algoengine-standalone`. |
 | [reference/dhan-order-execution-api.md](reference/dhan-order-execution-api.md) | What Dhan's order API allows, read 2026-09-22: order types, validity, the order-update socket, postbacks. |

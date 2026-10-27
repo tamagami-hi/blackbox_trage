@@ -97,8 +97,8 @@ everything the engine does, the token fetch and every call to Dhan** (ALG-8, AUT
       tool's default that asks for such a line.
 15. **When you fix a bug,** ask whether it is an instance or a class, and sweep for the shape.
 16. **Collect questions; do not stop to ask them.** Take the conservative reading, record it as a
-    row in the plan's §0a, and keep going. This never covers anything that places an order or
-    moves money.
+    row in the group's `questions.md` (the engine's in the plan's §0a), and keep going. This never
+    covers anything that places an order or moves money.
 17. **Report real numbers:** test counts, not percentages, re-counted rather than remembered.
 18. **Update the docs after every change lands.** A change is not done until the documents
     describe it (see below). Never leave a document describing behaviour the code no longer has.

@@ -1634,6 +1634,50 @@ force. Every claim changed here was checked against the code or `git log`.
     evaluation's "Universe and selector" card in `7dc3c08`, and the manual now says so.
   - **Checked:** every relative link and anchor resolves (0 broken) and `git diff --check` is
     clean.
+- **Statuses corrected, and rows 125 to 128:**
+  - **Decisions:** SAF-2 lists the builds deployed since 2026-10-01, from the record; CON-5 is built
+    but for rows 126 and 127, with each commit of the redesign plan's §8 and the operator's
+    revisions; CON-11 is amended for the 15-row telemetry tables (`6953781`) and the latency table
+    (`bf72aa8`); §20's 4b is built, step 6 records the cut to 8 (`286abc6`), step A has a row, and a
+    note keeps B to E a proposal (row 125). EXT-0 moved to §21, its mechanism kept (`finish_exit`
+    settles only on full fills); UNI-4 says the code divides by 8 and its decided ÷16 stands, since
+    no operator decision changed it; UPD-7 is unplaced (row 127); PRE-9's remainder is row 126; MRG-8
+    notes the one account. Box arbitrage's file holds 88 rows (89).
+  - **Rules:** README rule 16 and `CLAUDE.md`'s send a question to the group's `questions.md`, as
+    ALG-6 split them on 2026-10-08; no rule changed.
+  - **`CLAUDE.md` and the front pages:** steps 4a to 8 built, review pending; "decided, not built"
+    points at rows 97, 98 and 125 to 127, CLK-10's weekend tasks and AUD-2; step A deployed on
+    `algo_engine` as `0.1.1-dev.562` (`5f850ba`'s record, so the step A plan's status too); D4;
+    CLK-3 built; `algo_engine_2` from the record, its state since unverified. PRE-10, PRE-11 and
+    EVAL-14 are in `0.1.1-dev.562` (`4c947ce` and `da77943` are ancestors of `dbc3fec`); the Dhan
+    library reaches into the engine from 14 files.
+  - **The manual:** the route table gains the two Telegram enrolment routes and the three calendar
+    routes, their bodies and codes read from `server/http/telegram.rs`, `calendar.rs` and
+    `telegram/inbound/seed.rs`; every other row was checked against `server/http/mod.rs` (the
+    cached-token, activity and postback rows filled in), and a line records the spectator guard's
+    423.
+  - **§10 closed:** "`algo_engine` has had no feed since the morning of 2026-09-30": on 2026-10-01
+    it ran `0.1.1-dev.505`, which carries FEED-16 and FEED-17, with all 1,294 boxes of its band
+    measured (§6bv), and later builds since (SAF-2). "A fresh box, a new IP or a new device may
+    make Dhan ask for an SMS OTP": AUTH-3 removed the engine's login and the sidecar, and the
+    broker login service logs in. **Amended:** live bodies were read on 2026-09-25 and 2026-10-05,
+    never diffed with `--order-reads` (row 34 open); two live partial entries met step 3 on
+    2026-10-05 (rows 82, 83 open); whether the charge check compared those trades is unrecorded;
+    the unknowns and rows 78 and 80 point at the groups' questions. §8 names the console's
+    `npm run coverage`.
+  - **Questions:** rows 125 (the engine's §0a: the collection's build order), 126 and 127 (box
+    arbitrage's: PRE-9's remaining scope, UPD-7's place) and 128 (the Dhan library's: the
+    order-update socket under kill), each with what the code does meanwhile; the last used is 128.
+    Rows 5, 32, 77, 96, 100 and 112 are annotated and stay open for the operator. The open lists
+    hold 10 (the engine), 4 (the Dhan library), 23 (box arbitrage) and 3 (IV blast), 40 in all.
+  - **Found while checking each claim against the code:** UNI-4 does not bound row 77's spot call,
+    as its meanwhile expected: the minimum paces the selector's pass (`Pace::interval`), and the
+    spot call ticks every `selector.refresh_ms`. The per-box deltas row 126 asks about were planned
+    in the quote plan's §6. The library's "eight files" were the collection plan's eight table
+    rows, which name 14 files. Step A's "not deployed" in `CLAUDE.md` and its plan had outlived
+    `5f850ba`'s record of `0.1.1-dev.562`.
+  - **Checked:** every relative link and anchor resolves (0 broken), `git diff --check` is clean,
+    and no file says the last used row is 124.
 
 ## 7. Conventions
 
@@ -1663,8 +1707,9 @@ order, run the three credential-free diagnostics: `cargo run -- --box-math`,
 The end-to-end check boots its own engine in a temporary directory on a random port. Pass a
 directory as its argument to keep full-page screenshots of each step.
 
-There is **no coverage tooling configured.** Report test counts, not a percentage. **Check your
-own numbers before quoting them:** sizes and counts are checkable, and quoting them from memory
+**Coverage:** the console has `npm run coverage` (vitest with the v8 provider, configured in
+`ui/vite.config.ts`); Rust has no coverage tooling. Report test counts, not a percentage. **Check
+your own numbers before quoting them:** sizes and counts are checkable, and quoting them from memory
 has been wrong here before.
 
 ## 9. Prohibitions
@@ -1690,25 +1735,17 @@ Breaking any of these fails the work, whatever the tests say. `README.md` and
 
 ## 10. Open, and honestly unresolved
 
-Engineering unknowns and risks. Questions for the operator are the plan's §0a; decisions are
-[decisions.md](decisions.md). Closed entries were moved to the archive's §10 on 2026-09-29.
+Engineering unknowns and risks. Questions for the operator are each group's `questions.md` (the
+engine's in the plan's §0a); decisions are each group's `decisions.md`, mapped in
+[decisions.md](decisions.md). Closed entries were moved to the archive's §10 on 2026-09-29; later
+ones are recorded in the build-log section that closed them.
 
 **Risks until a decided fix is built:**
-- **`algo_engine` has had no feed since the morning of 2026-09-30.** NSE's F&O list grew to 213
-  stocks and 5 indices, 218 chains. At ±5 with spots that is 5,014 instruments, 14 over one
-  connection, so `0.1.1-dev.329` builds no universe, and every cycle fails with "no subscribable
-  universe was built". Its only exclusion list is compiled in (`EXCLUDED_UNDERLYINGS`), so nothing
-  can be changed at runtime.
-  - The operator leaves it so, rather than hotfix a version without the margin pacing fixes (SAF-2).
-  - **`main` is fixed (§6ap):** spots come by REST (FEED-16), so 218 chains are 4,796 instruments
-    with 204 spare; a day that still overflows at ±5 runs at ±4 with an alert, and only one over at
-    ±4 builds nothing (FEED-17). A failed morning spot poll is retried on the next cycle instead of
-    losing the day. The server keeps the outage until the candidate is deployed (AUD-1).
 - **Commands that need no quote still queue behind the pre-trade stage:** `Verify`, `Rewind` and
   the operator's exit and unwind requests wait behind a batch's quote and margin calls, at most
   9 s, and a full line drops them (the watcher logs "the executioner queue is full"; the console
-  says to ask again). Broker updates no longer do (§6aq). Whether these should bypass too is plan
-  §0a row 78. Since step 3 the loss fail-safe's rewind is one of them (§6bc).
+  says to ask again). Broker updates no longer do (§6aq). Whether these should bypass too is row
+  78, box arbitrage's. Since step 3 the loss fail-safe's rewind is one of them (§6bc).
 - **The feed loop's p99 is the snapshot capture's full copy** (§6bf): when the watcher still
   holds the pooled buffers, a capture takes a fresh one and copies every leg, about 380 µs for
   4,796 legs, one capture in 19 on the bench. The buffer is freed by its last holder instead of
@@ -1716,7 +1753,7 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
 - **A fill reported after the book ended its order is lost in two shapes:** on an unwind attempt
   already closed, and on an entry order a retry replaced. Each matches no leg, so it only counts as
   an unmatched update, and the book reads less than Dhan holds. A fill after a flat abort, the third
-  shape, is unwound since `4ba7762` (§6ar). Plan §0a row 80.
+  shape, is unwound since `4ba7762` (§6ar). Row 80, box arbitrage's.
 
 **Found reviewing step 1's close (`1d92bc6` to `aac0ea7`), 2026-09-30.** Step 1 is accepted:
 1,093 Rust tests pass at `fb0fb7d`, re-run by the planning agent. P1 to P4, W1 and N1 are fixed
@@ -1725,35 +1762,42 @@ Engineering unknowns and risks. Questions for the operator are the plan's §0a; 
 **Never exercised live:**
 - **No broker round trip has been timed.** The numbers on the wire today are the engine's own
   fsync overhead, not Dhan's latency.
-- **No live response body has been captured.** Every parsing rule in `src/dhan/orders/` is
-  written from the documentation. `--order-reads` exists to diff against a real account;
+- **Live bodies have been read, but not diffed with `--order-reads`.** The parsing rules in
+  `src/dhan/orders/` were written from the documentation; the first live box (2026-09-25,
+  `docs/algos/box_arbitrage/reports/2026-09-25/first-live-box-mfsl.md`) showed camel-case order
+  alerts, postbacks without an average and `DH-906` refusals of cancels, and `412a546` was tested on
+  that captured sequence. On 2026-10-05 the report on two live entries read the order-update stream
+  and the postbacks, where every miss was the IOC cancel `EXCH:16388 : Order Cancelled By System`.
+  No `--order-reads` diff against a real account is recorded, and the texts of row 34 stay open;
   history §5e is why two of the open questions block money rather than plumbing.
 - **A drain has never run with a box open in a real session.** The 15:20 edge, the three alerts
   and the kill drain have only met fixtures.
-- **No partial entry has met step 3** (§6ba to §6bd): hedge-first, the fail-safe, the retry floor
-  and the wait through a Quote pause have met only fixtures. Unknown until a paper and then a live
-  session: how often real partial fills trip the fail-safe on the spread alone (row 82), whether
-  Quote 429s come in runs a retry would wait through (row 83), and what the unwind that follows a
-  trip costs against the loss measured at the touch.
-- **The charge card has never met a live trade** (rows 1, 69). The check is built (CHG-4,
-  `3ab1d1d`, §6aw): the first live trades are compared with Dhan's Trade History within a minute of
-  their box resolving. Unknown until then: whether Trade History lists today's trades before the day
-  ends (an unreported order waits), whether brokerage is booked on one trade or spread across an
-  order's fills (compared per order, so either reads alike), and the endpoint's exact path
-  (`TRADE_HISTORY_UNVERIFIED`).
+- **Two live partial entries have met step 3** (§6ba to §6bd), on `algo_engine_2` on 2026-10-05,
+  `0.1.1-dev.544`, which carries it (the 2026-10-05 report): hedge-first and the cover rule held,
+  and each box was rewound within 3.0 s and 1.3 s, losing one leg's crossing and its charges,
+  −₹1,522.75 in all. Two boxes and a day with no 429 settle neither question: how often real
+  partial fills trip the fail-safe on the spread alone (row 82), and whether Quote 429s come in
+  runs a retry would wait through (row 83); nor what the unwind that follows a trip costs against
+  the loss measured at the touch, over many boxes.
+- **The charge check has no recorded comparison with a live trade** (rows 1, 69). The check is
+  built (CHG-4, `3ab1d1d`, §6aw): live trades are compared with Dhan's Trade History within a
+  minute of their box resolving. `0.1.1-dev.544` carried it when it traded live on 2026-10-05, but
+  whether it compared those trades, and what it found, is unrecorded. Unknown until one is:
+  whether Trade History lists today's trades before the day ends (an unreported order waits),
+  whether brokerage is booked on one trade or spread across an order's fills (compared per order,
+  so either reads alike), and the endpoint's exact path (`TRADE_HISTORY_UNVERIFIED`).
 - **No order has met a 429 yet.** `DH-904` stays a retry (ORD-5).
 - **Telegram control has not met the real Bot API.** The first live check: `/status` from the
   operator; a message from another group member, which must be ignored and journalled; `/master`
   with a code, then `/live on` with a code in paper hours, then `/live off`.
-- **A fresh box, a new IP or a new device may make Dhan ask for an SMS OTP.** The sidecar stops
-  at stage `otp` and says so if it does.
 - **The console:** a populated live evaluation, and a feed reconnect under a loaded page, have
   never been watched in a browser.
 
-**Unknowns that need a live call** (plan §0a): the margin calculator's bucket (row 22), whether
-`total_margin` includes premium (row 4), why Margin Sense's estimate ran 20% to 88% under the
-exact figure (row 42, MRG-10 records it), and whether Dhan's data matches the exchange in the
-second a box is detected (row 35).
+**Unknowns that need a live call** (the groups' `questions.md`): the margin calculator's bucket
+(row 22, the Dhan library's), whether `total_margin` includes premium (row 4, box arbitrage's), why
+Margin Sense's estimate ran 20% to 88% under the exact figure (row 42, answered by MRG-10's record
+of both figures, the cause still unknown), and whether Dhan's data matches the exchange in the
+second a box is detected (row 35, box arbitrage's).
 
 **Accepted, and recorded so nobody "fixes" them unasked:**
 - **Per-underlying evaluation reuse is not built,** deliberately. A full ±3 scan is p50 1,155 µs,

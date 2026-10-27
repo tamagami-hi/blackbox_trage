@@ -3,7 +3,7 @@
 **Status:** decided by the operator on 2026-10-05 and 2026-10-08 (ALG-1 to ALG-11,
 [decisions.md](../decisions.md) §0). **Built so far: the kill switch above everything (§9) and the
 documents' grouping.** The rest is a plan: the operator asked for the documents first and the work
-later. The open questions are rows 110 to 115 and 117 (§8). The build order in §7 is a
+later. The open questions are rows 110 to 115, 117, 122 and 125 (§8). The build order in §7 is a
 proposal until the operator approves it into decisions.md §20.
 
 **Read with:** [decisions.md](../decisions.md) §0, §1, §14 and §17 (the engine's), the Dhan
@@ -283,6 +283,7 @@ box, ALG-14). Open, each with the conservative behaviour taken meanwhile:
 | rows | file | about |
 | --- | --- | --- |
 | 110, 111, 112, 113 | [the plan's §0a](../depth-aware-watcher-executioner-and-live-console.md) | Dhan's limits, the account's money, two algorithms on one contract, the joined subscription (until 110 and 111 are answered, at most one algorithm has its mode on live) |
+| 122, 125 | [the plan's §0a](../depth-aware-watcher-executioner-and-live-console.md) | a Telegram command for an algorithm's mode (step A's `/live on` arms the permit only); this build order, steps B to E, a proposal until the operator approves it into decisions §20 (added 2026-10-27) |
 | 114, 115, 117 | [IV blast's questions](../../algos/iv_blast/questions.md) | what it trades, its risk, the old project's data (all deferred, ALG-9) |
 
 ## 9. The kill switch above everything, built 2026-10-08 (ALG-8)
