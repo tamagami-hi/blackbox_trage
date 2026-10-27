@@ -37,7 +37,7 @@ what is current, and the decisions were locked in one place.
 | document | what it is for |
 | --- | --- |
 | [decisions.md](plans/decisions.md) | **What is decided, locked, for the engine and the project,** and **the map of every group's decisions file** (§0 the collection, ALG-1 to ALG-11). Every row keeps its id and section number across the split: the Dhan library's rows are in [dhan/decisions.md](dhan/decisions.md), box arbitrage's (with §19, the operator's values) in [algos/box_arbitrage/decisions.md](algos/box_arbitrage/decisions.md). Here: safety, the clock's edges, run state, runtime, collector, the console's shell, audits, the build order (§20), decisions replaced (§21) and facts that look wrong (§22). Read whole at the start of every session, then the group's file. |
-| [phases-5-to-8-handoff.md](plans/phases-5-to-8-handoff.md) | **What is built.** The build log of the step in progress (from §6bf), what is open (§10), the traps (§11), conventions and reporting. Its §6 table says where every closed step's sections went (`completed/build-log/`, numbers unchanged). |
+| [phases-5-to-8-handoff.md](plans/phases-5-to-8-handoff.md) | **What is built.** The build log of the steps not yet moved (from §6ce), what is open (§10), the traps (§11), conventions and reporting. Its §6 table says where every closed step's sections went (`completed/build-log/`, numbers unchanged). |
 | [depth-aware-watcher-executioner-and-live-console.md](plans/depth-aware-watcher-executioner-and-live-console.md) | **The plan:** the engine's open questions (§0a; each group's are in its own `questions.md`), switch authority (§12a, §12d) and the phase gates (§18). |
 | `plans/assets/` | The operator's blueprint (`Pasted image.png`, a skeleton only, never built from) and the trade-controls drawing the plan's §1 cites. |
 
@@ -116,13 +116,15 @@ the tables below map the ones that moved since ([2026-10-27](#moved-on-2026-10-2
 | [phases-2-to-8-handoff.md](completed/superseded/phases-2-to-8-handoff.md) | Superseded by the Phases 5 to 8 handoff, except §2 (decisions) and §4 (the console specification). |
 
 **build-log/**, a closed step's handoff sections, moved word for word with their numbers unchanged
-(2026-09-30); read one only when your task touches that step:
+(2026-09-30 and 2026-10-27); read one only when your task touches that step:
 
 | document | what it covers |
 | --- | --- |
 | [step-1-2026-09-29.md](completed/build-log/step-1-2026-09-29.md) | §6ae–§6an: the websocket budget and its review fixes, the order-update socket, the main feed's recovery, dynamic depth sockets, the give-way reconnect, the depth probe; the docs restructure and the decisions of 2026-09-29. |
 | [step-2-2026-09-30.md](completed/build-log/step-2-2026-09-30.md) | §6ao–§6az: the probe's fixes, spots by REST and the capacity guard, the broker-update bypass, the late fill, limit drains, the dead-unwind alert, the day's close, multiple boxes per underlying, the charge check, the 8-row tables, parsed postbacks, the audit fixes. |
 | [step-3-2026-09-30.md](completed/build-log/step-3-2026-09-30.md) | §6ba–§6be: hedge-first entries, the drain and restart rewinds, the loss fail-safe, the retry floor and named rewinds, Quote pauses, the Telegram notices. |
+| [steps-4a-to-8-2026-10-01.md](completed/build-log/steps-4a-to-8-2026-10-01.md) | §6bf–§6bv, moved 2026-10-27: the telemetry path and the cuts, the depth feed's health and trust metrics, the 20-level book deciding, Margin Sense in batches and the selector's minimum, hedge-first exits and the exit's depth cover, the shared quote poll, the quote at promotion, the delta record, the quote-before-orders switch, the exact margin beside its estimate, step 8's housekeeping and retention, Margin Sense back to 8. |
+| [step-4b-2026-10-01.md](completed/build-log/step-4b-2026-10-01.md) | §6bw–§6cd, moved 2026-10-27: the console redesign (the engine flow in three lanes, the Engine page by stage, live evaluation in cards, Trade Controls in eight groups) and the operator's revisions (the Live pipeline, the Limits panel, settings against live figures, 15-row telemetry tables). |
 
 **handovers/**, the working handovers of closed steps, kept as written:
 

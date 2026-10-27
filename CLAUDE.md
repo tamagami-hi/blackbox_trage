@@ -29,8 +29,8 @@ Kiro steering (`.kiro/steering/project-context.md`) includes both files rather t
      `docs/dhan/decisions.md`, `docs/algos/box_arbitrage/decisions.md`), whether each is built, the
      build order (§20) and what was replaced; the operator's values (§19) are box arbitrage's.
   2. **`docs/plans/phases-5-to-8-handoff.md`, what is built:** the build log of the step in
-     progress (§6bf on), what is open (§10) and the traps (§11). Closed steps' sections (§6ae to
-     §6be) are in `docs/completed/build-log/`, numbers unchanged; its §6 table maps them.
+     progress (§6ce on), what is open (§10) and the traps (§11). Closed steps' sections (§6ae to
+     §6cd) are in `docs/completed/build-log/`, numbers unchanged; its §6 table maps them.
   3. **The `git log` bodies,** the design record, since the source has no comments. A later body
      that reverses an earlier one is the current decision.
   4. **`docs/plans/depth-aware-watcher-executioner-and-live-console.md`, the plan:** the open
@@ -198,7 +198,7 @@ add the row for the task:
   operator can do:** set the entry stop and close-by (15:10, 15:20).
 - **Steps 4a to 8 are built** (2026-09-30 to 2026-10-01; decisions §20 names each commit),
   **review pending** by the operator and the planning agent; the build log is handoff §6bf to
-  §6cd. Step 4b, the console redesign, is built but for PRE-9's per-box fill deltas and UPD-7's
+  §6cd, in `docs/completed/build-log/` since 2026-10-27. Step 4b, the console redesign, is built but for PRE-9's per-box fill deltas and UPD-7's
   box-versus-broker row (rows 126, 127). FEED-19 retired step 7 whole and the depth parts of steps
   4, 4b and 5 (decisions §20 and CON-5 say which).
 - **Decided, not built** (each in its group's decisions file, with its open row where it has one):

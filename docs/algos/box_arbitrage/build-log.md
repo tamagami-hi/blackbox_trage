@@ -1,7 +1,7 @@
 # Box arbitrage: build log
 
 What was built in box arbitrage, newest last, from 2026-10-08 (ALG-6). Everything before is in the
-engine's [handoff](../../plans/phases-5-to-8-handoff.md) (§6bf to §6cz and the archive); its §6
+engine's [handoff](../../plans/phases-5-to-8-handoff.md) (§6ce to §6cz there, §6bf to §6cd in `docs/completed/build-log/`, and the archive); its §6
 table maps every closed step.
 
 ## B1. The console's starter profile proposes the decided close-by, entry stop and pad, 2026-10-27
