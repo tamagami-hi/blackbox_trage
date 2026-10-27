@@ -60,7 +60,7 @@ add the row for the task:
 | margin, budgets, admission | `docs/algos/box_arbitrage/completed/margin/margin-sense-rotation-and-admission.md`, its §4 itself; history §6, §6e–§6g, §6u; `docs/algos/box_arbitrage/completed/margin/margin-checks-and-selector-interval-plan.md` (built: MRG-8 to MRG-10, UNI-4) |
 | REST pacing, rate limits, a 429 | `docs/dhan/completed/pacing/`; `docs/algos/box_arbitrage/reports/2026-09-28/quote-429s-and-margin-refusal-loop.md`; history §6u, §6x |
 | the watcher, the maths, thresholds, exits | `docs/algos/box_arbitrage/maths.md` (the old plan §7); `docs/algos/box_arbitrage/completed/pipeline/stage-flow-pools-and-latency-universe.md`; history §6f |
-| the feed and the websocket budget | `docs/dhan/reference/websocket-market-data-and-option-state.md`; `src/dhan/sockets.rs` (two of Dhan's five); `docs/dhan/decisions.md` FEED-14, FEED-15 and box arbitrage's FEED-16, FEED-17, FEED-19; for history only, the retired 20-level depth feed: `docs/algos/box_arbitrage/completed/depth/`, `docs/algos/box_arbitrage/next/twenty-level-sockets-metrics-and-trust-plan.md`, history §6aa, handoff §6ae, §6ah–§6an |
+| the feed and the websocket budget | `docs/dhan/reference/websocket-market-data-and-option-state.md`; `src/dhan/sockets.rs` (two of Dhan's five); `docs/dhan/decisions.md` FEED-14, FEED-15 and box arbitrage's FEED-16, FEED-17, FEED-19; for history only, the retired 20-level depth feed: `docs/algos/box_arbitrage/completed/depth/` (the depth and core split, the sockets plan, the depth feed's health), history §6aa, handoff §6ae, §6ah–§6an |
 | the console, routes, the stream | `docs/manual/console-and-http.md`; §4 of `docs/completed/superseded/phases-2-to-8-handoff.md`; the stage-flow document's telemetry layout; history §6a, §6q, §6s |
 | live telemetry, marks, the manual exit | `docs/algos/box_arbitrage/completed/telemetry/`; history §6s |
 | switches, run state, the day's close, the charge check | plan §12a, §12d; history §5d, §6e; `docs/algos/box_arbitrage/completed/execution/session-close-and-charges-reconciliation-plan.md`; handoff §6au, §6aw |
@@ -86,7 +86,7 @@ add the row for the task:
   day's budget** and the account margin works in paper (MRG-11); **special holidays and trading
   days** are set on Master Control (CLK-9).
 - **Changed on 2026-10-02 (handoff §6ck to §6co,
-  `docs/algos/box_arbitrage/next/cover-led-legging-and-requote-plan.md`):** legs go by the **cover rule**, never
+  `docs/algos/box_arbitrage/completed/execution/cover-led-legging-and-requote-plan.md`):** legs go by the **cover rule**, never
   two of one strike in flight (ENT-11, ENT-15, EXT-8); a failed leg is **retried at the cycle's
   quote prices** by the executioner, then the box is **re-quoted after every cycle** and tried again
   while its gate holds, finished below it only if that beats unwinding, else rewound (ENT-12,

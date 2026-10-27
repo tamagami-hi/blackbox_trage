@@ -8,7 +8,7 @@ that way. §1 lists every decision, marking which the operator made and which th
 §7 lists the points still to confirm. Plan §0a rows 55 to 61. It extends
 [hedge-first-entries-exits-and-open-box-tracking-plan.md](../execution/hedge-first-entries-exits-and-open-box-tracking-plan.md)
 §5 and §10. What follows the build is
-[twenty-level-sockets-metrics-and-trust-plan.md](../../next/twenty-level-sockets-metrics-and-trust-plan.md):
+[twenty-level-sockets-metrics-and-trust-plan.md](twenty-level-sockets-metrics-and-trust-plan.md):
 warm sockets, failover, a ceiling that counts the order-update socket, two metrics, and the
 steps to trusting the 20-level book.
 
@@ -188,7 +188,7 @@ first sessions.
    **Answered 2026-09-29:** approved, with `exit_depth_cover` at 2.
 
 Rows 57, 58 and 60, and the new rows 62–66, are carried by
-[twenty-level-sockets-metrics-and-trust-plan.md](../../next/twenty-level-sockets-metrics-and-trust-plan.md) §9.
+[twenty-level-sockets-metrics-and-trust-plan.md](twenty-level-sockets-metrics-and-trust-plan.md) §9.
 
 ## Appendix. The proposal as first written (hedge-first plan §10, 2026-09-29)
 

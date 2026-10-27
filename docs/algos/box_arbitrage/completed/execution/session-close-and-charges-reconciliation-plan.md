@@ -108,7 +108,7 @@ handoff §6ad. It replaces the 15:00 close recorded earlier the same day.
 ## 4. Build order and tests
 
 **Order:** both join step 2 of the combined order
-([twenty-level-sockets-metrics-and-trust-plan.md](../../next/twenty-level-sockets-metrics-and-trust-plan.md)
+([twenty-level-sockets-metrics-and-trust-plan.md](../depth/twenty-level-sockets-metrics-and-trust-plan.md)
 §8), with the hedge-first safety items. The reconciliation comes before the small live test
 (row 65), so the test's first trades close row 1.
 

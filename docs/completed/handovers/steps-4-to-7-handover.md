@@ -1,9 +1,13 @@
 # Steps 4a, 4, 4b, 5, 6 and 7 — handover, 2026-09-30 evening
 
-**Status: the working handover for the build agent's run through build steps 4a to 7** (decisions
-§20), written by the planning agent at 16:50 IST. The operator's aim: build all of them tonight;
-the planning agent then reviews and audits them before the 2026-10-01 session. Delete this file, or
-move it to `docs/completed/`, once they close.
+**Status: closed; steps 4a to 7 were built from 2026-09-30 to 2026-10-01** ([decisions.md](../../plans/decisions.md)
+§20 names each commit; the build log is handoff §6bf to §6cd), and **FEED-19 retired step 7 whole
+and the depth parts of steps 4, 4b and 5** the same day (`4ffb35c`). Moved here from `docs/plans/next/`
+on 2026-10-27, as its own text below asked; the rest is as written. It was the working handover
+for the build agent's run through build steps 4a to 7 (decisions §20), written by the planning
+agent at 16:50 IST. The operator's aim: build all of them tonight; the planning agent then reviews
+and audits them before the 2026-10-01 session. Delete this file, or move it to
+`docs/completed/`, once they close.
 
 ## 0. The candidate is safe whatever happens tonight
 

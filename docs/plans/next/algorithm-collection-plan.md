@@ -1,8 +1,11 @@
 # The algorithm collection: the Dhan library, the engine, and its algorithms
 
 **Status:** decided by the operator on 2026-10-05 and 2026-10-08 (ALG-1 to ALG-11,
-[decisions.md](../decisions.md) §0). **Built so far: the kill switch above everything (§9) and the
-documents' grouping.** The rest is a plan: the operator asked for the documents first and the work
+[decisions.md](../decisions.md) §0). **Built so far: the kill switch above everything (§9,
+`d5b8913`), the documents' grouping, and step A, the algorithm panel, built 2026-10-22 (§4;
+`5c661ef`, `b73f800`, `90dfd0a`, `5a7febc`, `a8b99f2`; handoff §6dg; its
+[plan](../../completed/algorithms/algorithm-panel-step-a-plan.md)).** Steps B to E are a proposal
+(row 125). The rest is a plan: the operator asked for the documents first and the work
 later. The open questions are rows 110 to 115, 117, 122 and 125 (§8). The build order in §7 is a
 proposal until the operator approves it into decisions.md §20.
 

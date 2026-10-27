@@ -1,9 +1,16 @@
 # Dhan's quote as the authority: the promotion quote, the shared poll, the switch, the deltas
 
-**Status: decided by the operator on 2026-09-30 and 2026-10-01, not built.** Written by the planning
-agent from the operator's answers in the session that followed `1bb5875`. Decisions PRE-6 to PRE-9
-and the revised EXT-7 and FEED-12 in [decisions.md](../../../plans/decisions.md) carry them; this file says how
-they are built. Move it to `docs/algos/box_arbitrage/completed/pipeline/` once all of it is built.
+**Status: decided by the operator on 2026-09-30 and 2026-10-01, and built, or retired:** §3, the
+quote at promotion (PRE-7), `0005f90` (handoff §6bp), retired by FEED-19 (`4ffb35c`); §4, the
+shared quote poll (PRE-8), `13c830c` (§6bo), in force; §5, the quote before orders as a switch
+(PRE-6), `0c1e0cf` (§6br), its switch retired by FEED-19 and the quote kept before every order;
+§6, the delta record (PRE-9), `f35bed2` (§6bq) and PRE-11's quoted book `4c947ce`, with the
+`box_figures` columns (`497704d`); what PRE-9 still asks is row 126. Moved here from `next/` on
+2026-10-27. Written by the planning agent from the operator's answers in the session that followed
+`1bb5875`. Decisions PRE-6 to PRE-9 and the revised EXT-7 carry them, now in box arbitrage's
+[decisions.md](../../decisions.md) (FEED-12 and PRE-7 in the engine's
+[§21](../../../../plans/decisions.md#21-replaced)); this file says how they are built. Move it to
+`docs/algos/box_arbitrage/completed/pipeline/` once all of it is built.
 
 ## 1. The premise
 

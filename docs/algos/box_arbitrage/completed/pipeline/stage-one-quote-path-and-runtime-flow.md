@@ -1,6 +1,6 @@
 # Stage 1 quote checks and an honest engine flow — 2026-10-01
 
-**Status: built 2026-10-01 (FEED-18, handoff §6ce), then superseded the same day by FEED-19 (§6cg): the 20-level code is retired.** Requested by the operator after
+**Status: built 2026-10-01 in `4dc5416` (FEED-18, handoff §6ce), then superseded the same day by FEED-19 (`4ffb35c`, §6cg): the 20-level code is retired. Moved here from `next/` on 2026-10-27 and kept as the record.** Requested by the operator after
 disabling 20-level confirmation: Stage 2 says waiting, while the diagram routes trades through it.
 The operator wants entries and exits to work through Stage 1 and Dhan's quote without depending
 on Stage 2, and the qualifying table to retain its current rule.

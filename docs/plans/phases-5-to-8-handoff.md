@@ -115,7 +115,7 @@ drop the counter.
 
 ## 6bg. Step 4, FEED-13: the depth feed's health figures, built, 2026-09-30
 
-**Built by the build agent, `d66b734`** ([plan](../algos/box_arbitrage/next/depth-feed-health-plan.md) §2 to §5), on 4a's
+**Built by the build agent, `d66b734`** ([plan](../algos/box_arbitrage/completed/depth/depth-feed-health-plan.md) §2 to §5), on 4a's
 path from the start:
 - **Per socket,** the link writes its own cells (`server/state/depth_cells.rs`): frames, bytes, the
   last frame's time, connect time, the loss and the first frame after it (a failed retry does not
@@ -901,7 +901,7 @@ per category between the two accounts is solid, since it doubles the polling cap
 
 **The operator:** hedging is not "buys first, then sells": any two legs may go at once, never two
 of one strike, and a sell never before the leg that covers it; when a leg fails, try the other
-legs. Read with the playbook the operator prepared ([cover-led plan](../algos/box_arbitrage/next/cover-led-legging-and-requote-plan.md)).
+legs. Read with the playbook the operator prepared ([cover-led plan](../algos/box_arbitrage/completed/execution/cover-led-legging-and-requote-plan.md)).
 
 - **`execution/rounds.rs`** (pure): `LegView` per leg (the phase's side, units held, units still
   needed, working, sendable, just failed, units the book offers within the limit);
@@ -1678,6 +1678,28 @@ force. Every claim changed here was checked against the code or `git log`.
     `5f850ba`'s record of `0.1.1-dev.562`.
   - **Checked:** every relative link and anchor resolves (0 broken), `git diff --check` is clean,
     and no file says the last used row is 124.
+- **Nine plans out of `next/`:**
+  - **Moved with `git mv`,** each status line naming its commits, each checked with `git log`:
+    to `docs/completed/`, the steps 4a to 7 handover (`handovers/`, as its own text asked), the
+    retention plan (`records/`, `497704d` but for rows 97 and 98), the console redesign
+    (`console/`, as CON-5) and the pre-deploy audit plan (`audits/`, closed at `130d4fe`; the
+    tag `candidate-2026-10-01` resolves to `63db3dd`); to box arbitrage's `completed/`, the
+    cover-led plan (`execution/`, `dbd91f9`, `fc73d55`, `6170b03`, `427f2e5`, `c823370`), the
+    depth feed's health and the sockets plans (`depth/`, retired by FEED-19), the stage 1 quote
+    path (`pipeline/`, `4dc5416`, superseded by FEED-19) and the quote plan (`pipeline/`, PRE-6 to
+    PRE-9 each with its commit; its remainder is row 126). Box arbitrage's `next/` is empty.
+  - **Stayed:** the collection plan, with step A in its status (B to E a proposal, row 125), and
+    the roadmap, whose E is held (AUD-2): A to C built, D closed at the candidate.
+  - **Links:** every markdown link to a moved file is rewritten for its new path, and the moved
+    files' own links for their depth; the quote plan points at box arbitrage's decisions, where
+    PRE-6 to PRE-9 have been since 2026-10-08. Backticked paths in handovers and build logs stay
+    as written (the precedent of `bd25213`); `docs/README.md` maps the nine in a "Moved on
+    2026-10-27" table, and the box arbitrage front page and the layout manual follow.
+  - **Two commits:** `a7fe8ed` holds only the nine renames, because its `git add` stopped on a
+    pathspec for the emptied folder and the commit ran on what `git mv` had staged; the commit
+    after it holds the status lines, links and indexes. Between the two the links were broken.
+  - **Checked:** every relative link and anchor resolves (0 broken), and `git diff --check` is
+    clean.
 
 ## 7. Conventions
 

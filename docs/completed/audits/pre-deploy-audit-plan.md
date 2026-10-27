@@ -1,14 +1,21 @@
 # The pre-deploy audit — plan, 2026-09-29
 
-**Status: phase D of the [roadmap](audits-and-redesign-roadmap.md), written 2026-09-29; the
-operator answered D1–D4 the same day (§8).** Decision AUD-1: a detailed, comprehensive audit before anything past `0.1.1-dev.329`
+**Status: the planning agent's audit closed at the step-3 candidate on 2026-09-30** (`130d4fe`,
+tagged `candidate-2026-10-01` at `63db3dd`; its findings are the
+[pre-deploy audit report](../../reports/2026-09-30/pre-deploy-audit.md), with rustls bumped for
+RUSTSEC-2026-0285 in `0a953b5`). **The paper day (D3) and the operator's review are unrecorded and
+the operator's;** nothing in this plan is left for an agent to build, and the servers have run
+builds past `0.1.1-dev.329` since 2026-10-01 (SAF-2). Moved here from `docs/plans/next/` on
+2026-10-27; the rest is as written. It was phase D of the
+[roadmap](../../plans/next/audits-and-redesign-roadmap.md), written 2026-09-29; the operator
+answered D1–D4 the same day (§8). Decision AUD-1: a detailed, comprehensive audit before anything past `0.1.1-dev.329`
 is deployed. The servers stay on `0.1.1-dev.329` until then (SAF-2). §8 lists what the operator
 decides.
 
 ## 1. What it is, and what it is not
 
 - **It is** a read of the whole engine at one frozen commit, area by area, against what was decided
-  ([decisions.md](../decisions.md)), the maths contract (the plan's §7), the README's rules and the
+  ([decisions.md](../../plans/decisions.md)), the maths contract (the plan's §7), the README's rules and the
   handoff's traps (§11). It also runs every check that exists, and runs one paper day on the
   candidate build.
 - **It decides nothing.** It reports findings, ranked, each with the evidence. The operator decides

@@ -2,7 +2,9 @@
 
 **Status: written 2026-09-29 for decision FEED-13** ("the depth feed gets latency and health
 figures like the main feed's"). **Built in `d66b734`** (handoff §6bg), all but §4's stage-2 card,
-which lands with step 4b's engine flow; the plan moves to `completed/depth/` then. It follows
+which was to land with step 4b's engine flow. **Retired with the depth feed by FEED-19**
+(2026-10-01, `4ffb35c`), so the card was never built; moved here from `next/` on 2026-10-27, and
+kept as the record. It follows
 CON-6 (only figures that inform a decision; diagnostics only when not zero; nothing computed on the
 trading path) and CON-8 (atomics and pointer swaps on the hot path, views built on the background
 runtime). §6 lists what the operator decides.
@@ -79,7 +81,7 @@ Following CON-8 from the start, so nothing new lands on the console's lock:
 
 ## 4. Where they appear
 
-The [redesign plan](../../../plans/next/console-redesign-plan.md), §3: the Engine page's **Connections: 20-level depth**.
+The [redesign plan](../../../../completed/console/console-redesign-plan.md), §3: the Engine page's **Connections: 20-level depth**.
 - **Key figures:** sockets open against the ceiling; books live of wanted; updates a second; the
   oldest book's age; the last recovery.
 - **The detail:** the per-socket rows, latency and diagnostics.

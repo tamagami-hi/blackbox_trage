@@ -1,7 +1,9 @@
 # Retention: what goes to PostgreSQL and how long it stays — plan, 2026-09-30
 
-**Status: decided by the operator on 2026-09-30 (REC-8), built on 2026-10-01 but for the
-stdout/stderr capture and marks per box** (handoff §6bu; plan §0a rows 97 to 99). The migration
+**Status: decided by the operator on 2026-09-30 (REC-8), built on 2026-10-01 in `497704d`
+(handoff §6bu) but for the engine's stdout and stderr capture (plan §0a row 97) and marks per box
+(row 98); row 99 asks whether one charge-check row per day is enough.** Moved here from
+`docs/plans/next/` on 2026-10-27, since nothing else in it is left to build. The migration
 became `0004_records`, since `0003` went to REC-5. Pruning runs once a day from 15:45 IST, never in
 market hours (the operator, 2026-10-01).
 

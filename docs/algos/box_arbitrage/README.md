@@ -35,13 +35,9 @@ Moved here from `docs/completed/`, `docs/reference/`, `docs/plans/next/` and `do
 
 ## next/ — decided or open, not built
 
-| document | status | what it is for |
-| --- | --- | --- |
-| [cover-led-legging-and-requote-plan.md](next/cover-led-legging-and-requote-plan.md) | **decided and built 2026-10-02** (handoff §6ck to §6co) | The cover rule for every round (ENT-11, ENT-15, EXT-8), retries at the cycle's quote and the re-quote (ENT-12, ENT-13), the in-flight checks on Dhan's quote (ENT-14), the underlying guard (EVAL-13). Not indexed before 2026-10-05. |
-| [twenty-level-sockets-metrics-and-trust-plan.md](next/twenty-level-sockets-metrics-and-trust-plan.md) | **§3 and §7 built 2026-09-29** (step 1, `c607b36` to `aac0ea7`; the probe's fixes `0df7a45`, `74541cd`); §4–§6 not built, and the 20-level code retired since (FEED-19) | Why blue/green depth sockets were dropped; the socket budget (now the Dhan library's); two metrics on Trade Controls; three steps to trusting the 20-level book; a depth probe. Plan §0a rows 57, 58, 60, 62–66. |
-| [depth-feed-health-plan.md](next/depth-feed-health-plan.md) | **built `d66b734` but for stage 2's card**; the depth feed retired since (FEED-19) | The 20-level depth feed's health and latency figures, like the main feed's (FEED-13). |
-| [quote-authority-promotion-and-deltas-plan.md](next/quote-authority-promotion-and-deltas-plan.md) | **decided 2026-10-01**; PRE-6 to PRE-8 built, PRE-9 in part | Dhan's quote as the authority; the quote at promotion (PRE-7); one shared quote poll (PRE-8); the quote before orders as a switch (PRE-6); the delta record (PRE-9). |
-| [stage-one-quote-path-and-runtime-flow.md](next/stage-one-quote-path-and-runtime-flow.md) | **built 2026-10-01** (FEED-18, handoff §6ce), superseded the same day by FEED-19 (§6cg) | Stage 1 quote checks without stage 2, and an engine flow drawn as the backend runs. Not indexed before 2026-10-05. |
+Nothing at present. The five plans that were here were all built, and some retired since by
+FEED-19; they moved to `completed/` below on 2026-10-27 ([docs/README.md](../../README.md#moved-on-2026-10-27)
+maps the old paths).
 
 ## completed/ — built
 
@@ -55,6 +51,7 @@ Moved here from `docs/completed/`, `docs/reference/`, `docs/plans/next/` and `do
 | [order-prices-limit-average-and-dhan-quote.md](completed/execution/order-prices-limit-average-and-dhan-quote.md) | Why a leg shows a LIMIT and an AVERAGE, and that Dhan's REST quote, not the websocket, prices every order (2026-09-28). |
 | [session-close-and-charges-reconciliation-plan.md](completed/execution/session-close-and-charges-reconciliation-plan.md) | Built 2026-09-30: the day's close (`b79a892`, §6au) and the charge check against Dhan's Trade History (`3ab1d1d`, §6aw). CLK-3 to CLK-5, CHG-4. |
 | [hedge-first-entries-exits-and-open-box-tracking-plan.md](completed/execution/hedge-first-entries-exits-and-open-box-tracking-plan.md) | Built 2026-09-30 and 2026-10-01: hedge-first entries (`dcbe600`), exits and unwinds (`bd59e18`), the exit's depth cover (`de3e3e0`, `e303056`), the pre-quote and the shared quote poll (`13c830c`), the quote at promotion (`0005f90`). |
+| [cover-led-legging-and-requote-plan.md](completed/execution/cover-led-legging-and-requote-plan.md) | Built 2026-10-02 (`dbd91f9`, `fc73d55`, `6170b03`, with `427f2e5` and `c823370`; handoff §6ck to §6cp): the cover rule for every round (ENT-11, ENT-15, EXT-8), retries at the cycle's quote and the re-quote (ENT-12, ENT-13), the in-flight checks on Dhan's quote (ENT-14), the underlying guard (EVAL-13), the wait after a DH-904 (ORD-8) and the order windows (ORD-9). |
 
 **margin/**
 
@@ -69,6 +66,8 @@ Moved here from `docs/completed/`, `docs/reference/`, `docs/plans/next/` and `do
 | --- | --- |
 | [stage-flow-pools-and-latency-universe.md](completed/pipeline/stage-flow-pools-and-latency-universe.md) | The operator's stage flow against the code: the evaluation, in-flight and tracking pools, the latency universe by stage, the Trade Telemetry layout. |
 | [multiple-boxes-per-underlying-plan.md](completed/pipeline/multiple-boxes-per-underlying-plan.md) | Built 2026-09-30 (`4d1461d`, §6av): every box clearing the gate eligible, one per strike pair, headroom in expected-net order. EVAL-12. |
+| [quote-authority-promotion-and-deltas-plan.md](completed/pipeline/quote-authority-promotion-and-deltas-plan.md) | Decided 2026-09-30 and 2026-10-01: Dhan's quote as the authority; one shared quote poll (PRE-8, `13c830c`, in force); the delta record (PRE-9, `f35bed2`, its remainder row 126); the quote at promotion (PRE-7, `0005f90`) and the quote-before-orders switch (PRE-6's, `0c1e0cf`), both retired by FEED-19. |
+| [stage-one-quote-path-and-runtime-flow.md](completed/pipeline/stage-one-quote-path-and-runtime-flow.md) | Built 2026-10-01 (`4dc5416`, FEED-18, handoff §6ce), superseded the same day by FEED-19 (§6cg): stage 1 quote checks without stage 2, and an engine flow drawn as the backend runs. |
 
 **telemetry/**
 
@@ -83,6 +82,8 @@ Moved here from `docs/completed/`, `docs/reference/`, `docs/plans/next/` and `do
 | document | what it covers |
 | --- | --- |
 | [twenty-level-depth-and-core-split-plan.md](completed/depth/twenty-level-depth-and-core-split-plan.md) | Built 2026-09-29 (`43696c2`, `a9ce7c5`, `9d2b206`): the 20-level depth feed and two-stage evaluation, since retired (FEED-19); **§6, the trading and background runtimes, is the engine's and still in force** (RT-1). |
+| [twenty-level-sockets-metrics-and-trust-plan.md](completed/depth/twenty-level-sockets-metrics-and-trust-plan.md) | Built 2026-09-29 to 2026-10-01 (step 1 `c607b36` to `aac0ea7`, step 4's metrics, step 7's evaluation), then retired whole by FEED-19 (`4ffb35c`): why blue/green depth sockets were dropped, the socket budget, two metrics, three steps to trusting the 20-level book, a depth probe. The main feed's recovery (FEED-14) and the order-update socket (UPD-3) outlived it. |
+| [depth-feed-health-plan.md](completed/depth/depth-feed-health-plan.md) | Built `d66b734` (FEED-13, handoff §6bg) but for stage 2's card, then retired with the depth feed by FEED-19: the 20-level depth feed's health and latency figures. |
 
 ## reference/arbitrage-engine/ — the earlier TypeScript system, reference only
 

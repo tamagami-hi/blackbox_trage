@@ -1,7 +1,8 @@
 # Cover-led legging, quote-locked retries and the re-quote, 2026-10-02
 
 **Status: decided by the operator on 2026-10-02 (ENT-11 to ENT-15, EXT-8, EVAL-13); built by the
-build agent the same day (handoff §6ck to §6co).** The operator read a box-spread execution
+build agent the same day: `dbd91f9`, `fc73d55`, `6170b03`, with `427f2e5` and `c823370` (handoff
+§6ck to §6cp).** Moved here from `next/` on 2026-10-27. The operator read a box-spread execution
 playbook prepared with another agent (summarised in §2, not copied) and asked for the executioner
 to be evaluated against it and upgraded where it helps the engine: land more boxes, keep every
 state money-safe, decide everything from placing to exiting on Dhan's quote, and stay inside

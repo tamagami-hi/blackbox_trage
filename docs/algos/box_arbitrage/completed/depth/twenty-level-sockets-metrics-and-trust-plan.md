@@ -1,7 +1,13 @@
-**Status: §3 and §7 are built (step 1, 2026-09-29): `c607b36`, `ccd91b8`, `b5b252a`, `6706870`,
-`4de65ec`, `1d92bc6`, `b4b7ae8`, `46e46da`, `d2f5d6d`, `aac0ea7`, recorded in handoff §6ae and §6ah
-to §6an. §4, §5 and §6 are not built: the two metrics are step 4 and the 20-level evaluation is
-step 7.** The operator answered the proposals on 2026-09-29: the budget is Dhan's five, never a
+**Status: built, then retired whole with the 20-level depth feed by FEED-19 (2026-10-01,
+`4ffb35c`); moved here from `next/` on 2026-10-27 and kept as the record.** §3 and §7 were built
+in step 1, 2026-09-29: `c607b36`, `ccd91b8`, `b5b252a`, `6706870`, `4de65ec`, `1d92bc6`,
+`b4b7ae8`, `46e46da`, `d2f5d6d`, `aac0ea7` (handoff §6ae and §6ah to §6an), with the probe's fixes
+`0df7a45` and `74541cd` (§6ao). §4 and §5, the two metrics and where they show, in step 4:
+`4289141` and `0d975a2` (§6bj), the delta record that replaced metric 2's exact matches,
+`f35bed2` (§6bq), and the depth feed's health on Master Control, `d66b734` (§6bg). §6, trusting
+the 20-level book, in step 7: `387d4b0` (§6bh) and `0c1e0cf` (§6br). What outlived FEED-19 is the
+main feed's recovery (FEED-14), the order-update socket above the feed (UPD-3) and the budget of
+two sockets (FEED-15). The operator answered the proposals on 2026-09-29: the budget is Dhan's five, never a
 sixth; the probe is approved and stops at its first 805; the build order is decisions §20.
 
 ## 1. Decisions
@@ -348,7 +354,7 @@ the operator's session, like `--order-reads`, and is the operator's to run.
 ## 8. Build order and tests
 
 **Order:** the operator's combined build order, across this plan and the hedge-first plan, is
-[decisions.md](../../../plans/decisions.md) §20, the one place it is kept. This plan's parts sit in steps 1 (§3.2, §3.3, §7), 4 (§3.1, §4,
+[decisions.md](../../../../plans/decisions.md) §20, the one place it is kept. This plan's parts sit in steps 1 (§3.2, §3.3, §7), 4 (§3.1, §4,
 §5) and 7 (§6 step 2). Step 1a's first half is built in `c607b36`; its review findings are handoff
 §6ae. Step 3 of §6 is not built.
 

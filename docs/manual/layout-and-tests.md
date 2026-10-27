@@ -137,7 +137,8 @@ docs/             grouped by what it is about (ALG-6); docs/README.md indexes it
   plans/          the engine's: decisions (with the map of every group's file), the handoff, the
                   plan and its §0a, and next/ for work not yet built
   manual/         the engine as operated: running, configuration, deployment, routes, layout
-  completed/      the engine's built record: history, build-log, handovers, telegram, superseded
+  completed/      the engine's built record: history, build-log, handovers, telegram, algorithms,
+                  console, records, audits, superseded
   reports/        the engine-wide release checks
   dhan/           the Dhan library: decisions, questions, build-log, token.md, reference/
                   (Dhan's order API, feed and option chain), completed/pacing/

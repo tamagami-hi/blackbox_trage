@@ -1,8 +1,15 @@
 # The console redesign — plan, 2026-09-29
 
-**Status: phase C of the [roadmap](audits-and-redesign-roadmap.md). The operator approved it on
+**Status: built 2026-09-30 to 2026-10-01 but for PRE-9's per-box fill deltas (row 126) and UPD-7's
+box-versus-broker row (row 127), as [CON-5](../../plans/decisions.md) records:** §8's items 1 and 2
+with step 2 (`87ac8f6`, `5bef85e`); items 3 to 5 as step 4b (`0575e59`, `41d1166`, `0713623`,
+`bdc2640`, `0c0a75c`; handoff §6bw to §6by, §6ca); item 6 done with item 1; then the operator's
+revisions (§6bz to §6cd). FEED-19 (`4ffb35c`) made FEED-13's stage-2 card and the depth panels
+moot, and the engine flow has 12 nodes since, not the 14 that §8 says. Moved here from
+`docs/plans/next/` on 2026-10-27; the rest is as written. It was phase C of the
+[roadmap](../../plans/next/audits-and-redesign-roadmap.md). The operator approved it on
 2026-09-29, answering C1–C5 as recommended (decisions CON-9 to CON-12). Build step 4b, except
-commits 1 and 2 of §8 (the table, the parsed postbacks), which go with step 2 (C5).** It carries decisions CON-5 (the redesign), CON-6
+commits 1 and 2 of §8 (the table, the parsed postbacks), which go with step 2 (C5). It carries decisions CON-5 (the redesign), CON-6
 (what stays) and CON-7 (the cuts), and reads the views that phase B builds (CON-8,
 [metrics plan](../../algos/box_arbitrage/completed/telemetry/console-metrics-and-telemetry-plan.md) §5). §9 lists what the operator decides.
 

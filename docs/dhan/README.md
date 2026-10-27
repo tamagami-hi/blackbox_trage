@@ -38,7 +38,7 @@ with the map of every group's file, are in [plans/decisions.md](../plans/decisio
 | [completed/pacing/implementation-prompt-pacing-review-fixes.md](completed/pacing/implementation-prompt-pacing-review-fixes.md) | Built 2026-09-28 (`d1aec1b`, `7886cf8`, `6d44bc9`, `f10ca27`, `97d0d42`) from a review of the five commits above. Handoff §6x. |
 
 **Elsewhere:** the websocket budget's design for the 20-level depth feed, §3 of box arbitrage's
-[sockets plan](../algos/box_arbitrage/next/twenty-level-sockets-metrics-and-trust-plan.md), was
+[sockets plan](../algos/box_arbitrage/completed/depth/twenty-level-sockets-metrics-and-trust-plan.md), was
 retired with that feed (FEED-19, 2026-10-01); today's budget is two of Dhan's five, counted in
 `src/dhan/sockets.rs` (FEED-15). The order cycle as box arbitrage uses it is its
 [live order cycle](../algos/box_arbitrage/completed/execution/live-order-cycle.md).
