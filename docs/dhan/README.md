@@ -31,8 +31,8 @@ with the map of every group's file, are in [plans/decisions.md](../plans/decisio
 
 | document | what it covers |
 | --- | --- |
-| [decisions.md](decisions.md) | The library's decisions: 21 rows, 16 of the 23 (§2, §4, §10, §11, §12) moved from the engine's file on 2026-10-08, and PACE-4, AUTH-1 to AUTH-3 and UPD-8 (2026-10-29); ACC-1 retired; FEED-5 to FEED-11, the depth sockets, retired by FEED-19 and kept in the engine's §21. |
-| [questions.md](questions.md) | Its open questions: what only a live session or the operator can settle about Dhan (rows 22, 32, 34). |
+| [decisions.md](decisions.md) | The library's decisions: 22 rows, 16 of the 23 (§2, §4, §10, §11, §12) moved from the engine's file on 2026-10-08, and PACE-4, AUTH-1 to AUTH-3, UPD-8 and UPD-9 (UPD-8 and UPD-9 on 2026-10-29); ACC-1 retired; FEED-5 to FEED-11, the depth sockets, retired by FEED-19 and kept in the engine's §21. |
+| [questions.md](questions.md) | Its open questions: what only a live session or the operator can settle about Dhan (rows 22 and 34). |
 | [build-log.md](build-log.md) | What was built in the library from 2026-10-08. |
 | [token.md](token.md) | The token: since 2026-10-24 the only path, fetched every day from 08:30 IST from the operator's broker login service (AUTH-2, AUTH-3), cached, stopped on a refusal until the console asks, refetched once when Dhan refuses it on the feed. Was `authentication.md` (the engine's own OAuth login, the sidecar and the helper), which is in git history and on the branch `algoengine-standalone`. |
 | [reference/dhan-order-execution-api.md](reference/dhan-order-execution-api.md) | What Dhan's order API allows, read 2026-09-22: order types, validity, the order-update socket, postbacks. |

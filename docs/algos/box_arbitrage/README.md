@@ -25,8 +25,8 @@ and `ui/src/box_arbitrage/`, with parts still inside the engine that the
 
 | document | what it covers |
 | --- | --- |
-| [decisions.md](decisions.md) | Box arbitrage's decisions: 88 rows (universe, the main feed, the watcher, margin, the pre-trade stage, entries, exits, its orders and reconciliation, charges, its journal and pages) and §19, the operator's values; moved from the engine's file on 2026-10-08. The seven rows FEED-19 retired (FEED-2 to FEED-4, FEED-12, FEED-13, EVAL-9, PRE-7), and EXT-0, which EXT-6 replaced, are in the engine's §21. |
-| [questions.md](questions.md) | Its 22 open questions, moved from the plan's §0a, with row 129 added on 2026-10-29; rows 126 and 127, added on 2026-10-27, were answered on 2026-10-29 (PRE-9, UPD-7: step 4c). |
+| [decisions.md](decisions.md) | Box arbitrage's decisions: 89 rows (universe, the main feed, the watcher, margin, the pre-trade stage, entries, exits, its orders and reconciliation, charges, its journal and pages) and §19, the operator's values; moved from the engine's file on 2026-10-08, with CON-13 (reset to saved) added on 2026-10-29. The seven rows FEED-19 retired (FEED-2 to FEED-4, FEED-12, FEED-13, EVAL-9, PRE-7), and EXT-0, which EXT-6 replaced, are in the engine's §21, as are MRG-8's 16 a second and UNI-4's fixed ÷16 (2026-10-29). |
+| [questions.md](questions.md) | Its 18 open questions, moved from the plan's §0a. Answered on 2026-10-29: rows 126 and 127, added on 2026-10-27 (PRE-9, UPD-7: step 4c), and that afternoon rows 5, 96, 100 and 129 (CON-13, PRE-8, MRG-8 and UNI-4); row 77 stays open. |
 | [build-log.md](build-log.md) | What was built here from 2026-10-08. |
 | [maths.md](maths.md) | The exact mathematical contract: roles, quantity and depth totals, the entry gate (expected net only), the exit logic and its priority, local charges. Moved from §7 of the engine's plan on 2026-10-08, text and numbering unchanged. |
 
@@ -58,7 +58,7 @@ maps the old paths).
 | document | what it covers |
 | --- | --- |
 | [margin-sense-rotation-and-admission.md](completed/margin/margin-sense-rotation-and-admission.md) | Supersedes §9 of the plan. Read its §4 before touching `src/box_arbitrage/margin/`. |
-| [margin-checks-and-selector-interval-plan.md](completed/margin/margin-checks-and-selector-interval-plan.md) | Built 2026-09-30 and 2026-10-01: Margin Sense's 16 of 20 calls in batches and the selector's minimum (`6632dc1`, `265bee6`), the exact margin re-measured on Dhan's buy limits (MRG-9), the estimate beside every exact figure (MRG-10, `5101c03`). |
+| [margin-checks-and-selector-interval-plan.md](completed/margin/margin-checks-and-selector-interval-plan.md) | Built 2026-09-30 and 2026-10-01: Margin Sense's share in batches, planned and built at 16 of 20 calls, 8 since `286abc6` and decided at 8 on 2026-10-29 (MRG-8), and the selector's minimum, dividing by Margin Sense's batch (UNI-4; `6632dc1`, `265bee6`), the exact margin re-measured on Dhan's buy limits (MRG-9), the estimate beside every exact figure (MRG-10, `5101c03`). |
 
 **pipeline/**
 

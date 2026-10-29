@@ -5,7 +5,9 @@ hedge-first exits and unwinds (`bd59e18`, §6bk), the exit's depth cover (`de3e3
 past five levels a switch loaded off, `e303056`, §6bn), the pre-quote and the shared quote poll
 (`13c830c`, §6bo), and the quote at promotion from the later quote plan (`0005f90`, §6bp). Moved
 here from `plans/next/` on 2026-10-01. The exit's depth rule (§3.2, item 2) was approved with
-`exit_depth_cover` at 2 (row 52). Plan §0a rows 26, 36 and 50 to 55.
+`exit_depth_cover` at 2 (row 52). Plan §0a rows 26, 36 and 50 to 55. §8's first answer, Margin
+Sense's 16 calls a second (row 54), no longer stands: it is 8 since `286abc6`, decided so on
+2026-10-29 (MRG-8, rows 100 and 129; the old figure in the engine's decisions §21).
 
 Both were decided the same day.
 

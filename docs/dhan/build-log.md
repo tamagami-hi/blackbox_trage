@@ -123,3 +123,21 @@ no box open. It makes no REST call, and closing it could hide a late fill (rule 
   `order_stream.rs` and `socket_admission.rs` are unchanged since `d5b8913`.
 - **Recorded:** UPD-8, in force since `d5b8913`; row 128 leaves the questions, which now hold
   rows 22, 32 and 34. ALG-8's status and the collection plan's §9 point at it.
+
+## D7. Row 32 answered: the order-update socket's endpoint and login verified (UPD-9), 2026-10-29
+
+**The operator:** "accept. Record the endpoint and its login message as verified by the live
+sessions of 2026-09-25 and 2026-10-05, and close the row. Removing the `-unverified` labels is a
+separate code commit: make it, with the full sweep."
+
+- **Recorded:** [UPD-9](decisions.md), a new id in §11 after UPD-8's precedent of one per answered
+  row, checked unused in the three decisions files: the endpoint `wss://api-order-update.dhan.co`,
+  the login `{"LoginReq":{"MsgCode":42,"ClientId","Token"},"UserType":"SELF"}`, and updates as
+  `Type: "order_alert"`, with camel-case keys read alongside the documented capitals.
+- **The evidence:** the first live box, on 2026-09-25, streamed `order_alert` messages in camel
+  case, read since `412a546`; on 2026-10-05 the report on two live entries read that day's
+  order-update stream and found the engine's book and Dhan's updates agreeing. The endpoint and
+  login have been built since `fadf9fb`.
+- **Left for the next commit:** the label, `ORDER_STREAM_URL_UNVERIFIED` and
+  `ORDER_STREAM_EVIDENCE` in `dhan/order_stream.rs`.
+- **Records:** row 32 leaves the questions, which now hold rows 22 and 34.

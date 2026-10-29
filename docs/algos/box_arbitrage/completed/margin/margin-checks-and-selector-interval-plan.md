@@ -1,6 +1,11 @@
 # Margin checks, Margin Sense's share and the selector's minimum interval — plan, 2026-09-28
 
-**Status: decided by the operator on 2026-09-29 (§7a), not built.** This records the operator's
+**Status: decided by the operator on 2026-09-29 (§7a), built 2026-09-30 and 2026-10-01**
+(`6632dc1`, `265bee6`, `5101c03`; the foot of §7a). **Amended on 2026-10-29** (rows 100 and 129):
+§7a's 16 of 20 calls and its ⌈added boxes ÷ 16⌉ no longer stand. Margin Sense stays at 8 a second,
+its figure since `286abc6`, until the operator sets another after a measured session (MRG-8), and
+the selector's minimum divides by Margin Sense's batch, whatever it is (UNI-4); the old figures
+are in the engine's decisions §21. This records the operator's
 proposals of 2026-09-28, what the code does today, the analysis, and the decisions (§7). Plan §0a rows 42, 43, 47 and 48. **None of it
 is in the REST pacing brief**
 ([completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md](../../../../dhan/completed/pacing/implementation-prompt-rest-pacing-and-refusal-fixes.md)),

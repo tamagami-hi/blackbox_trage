@@ -1289,6 +1289,53 @@ so it prints nothing. Write the narrowed check into handoff §6dq in place of th
   the retired-term sweep finds 532 lines, 526 before: each new one quotes the operator, names the
   sidecar as removed, or describes the narrowed check and its proof.
 
+## 6du. The operator's answers to rows 5, 32, 96, 100 and 129; row 77 kept open, 2026-10-29
+
+**The operator, that afternoon, on the proposals given outside the repository (§6dp).** Each
+answer is recorded as a decision in its group's file, in the operator's words and citing its row,
+and the row leaves its list. Nothing in the code changes; row 32's label goes in a code commit of
+its own.
+
+- **Row 5, box arbitrage's (CON-13):** "accept your proposal. Reset is decided as built; close the
+  row." Reset to saved restores the selected profile's last saved revision into the draft, never
+  factory defaults or a live-state rollback, as `reset()` has since `25b2726`. No living copy of
+  the §3 assumption table shows Reset as Proposed; the archive's stays as written.
+- **Row 32, the Dhan library's (UPD-9):** "accept. Record the endpoint and its login message as
+  verified by the live sessions of 2026-09-25 and 2026-10-05, and close the row." The endpoint,
+  the login and the `order_alert` reading are recorded as built (`fadf9fb`, `412a546`), the label
+  left for its commit; the Dhan library's D7 records it.
+- **Row 96, box arbitrage's (on PRE-8):** "accept. The idle quote poll stays; close the row."
+- **Rows 100 and 129 together, box arbitrage's (MRG-8, UNI-4):** "Margin Sense stays at 8 calls a
+  second. It rises only after a measured session, by a figure I set." "UNI-4 is amended: the
+  divisor is Margin Sense's batch, whatever it is, not a fixed 16." MRG-8's decided 16 of 20 and
+  UNI-4's ÷16 move to decisions §21, each with its dates and reason, and §20's step 6 follows. The
+  code already does both: `BATCH` and the Non-trading background share are 8 since `286abc6`, and
+  `cover_time` divides by `BATCH`.
+- **Row 77 stays open:** "keep it open for now. It changes behaviour on the selector's path, so
+  I'll decide it after the token deploy and a paper day." Its meanwhile now says what the code
+  does, read on 2026-10-29: the spot call ticks every `selector.refresh_ms` at `Priority::Spare`,
+  while UNI-4's minimum paces only the selector's own pass (`Pace::interval()`). The proposal is
+  not recorded as decided.
+- **Built specs:** the margin plan and the hedge-first plan state Margin Sense's 16 a second, and
+  the margin plan the ÷16; their status lines now point at the amended MRG-8 and UNI-4, and their
+  bodies are unchanged. Box arbitrage's front page indexes the margin plan the same way.
+- **Corrected:** the margin plan's status line still read "not built", though its own §7a and
+  decisions §20 name `6632dc1`, `265bee6` and `5101c03`. `live-order-cycle.md` said one live
+  session would settle the endpoint; it now says the two did.
+- **The lists:** the five rows leave them and their headers note the answers; the last used stays
+  129. They hold 9 (the engine), 2 (the Dhan library), 18 (box arbitrage) and 3 (IV blast), 32 in
+  all, counted from the tables. `CLAUDE.md` and the Dhan library's and box arbitrage's front pages
+  quote the new counts; `docs/README.md` and the collection plan's status line quote none of the
+  five rows.
+- **New ids:** CON-13 (box arbitrage's §17) and UPD-9 (the Dhan library's §11), each checked
+  unused in all three decisions files with `git grep -n -w` first; box arbitrage's file holds 89
+  rows and the Dhan library's 22.
+- **Checked:** every relative link and anchor resolves (0 broken), `git diff --check` is clean, C1
+  and the narrowed C2 print nothing, the layout check lists only its two illustrative paths, and
+  the retired-term sweep finds 535 lines, 532 before: rows 96 and 100, which named the promotions
+  and the helper account, left; UNI-4's status, a rewrapped `CLAUDE.md` line and this note's
+  three came in, each naming the helper account or the promotions as retired.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

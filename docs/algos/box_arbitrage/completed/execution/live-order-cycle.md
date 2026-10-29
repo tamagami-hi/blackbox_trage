@@ -16,7 +16,7 @@ entry and starts off. Handoff §6h records what the operator waived and what sta
 | --- | --- | --- |
 | 1 | wire values and the multi-margin request shape | built: `2f32733`, `be1c929` |
 | 2 | position policy: all or none, thresholds in the profile, carry overnight never past expiry, expired held legs | built: `49850f2`, `d264650`, `9a9fff2`, `1dc0cc7` |
-| 3 | order updates: readers, fill identity, the order WebSocket | built: `de31879`, `fadf9fb`; the socket's endpoint is unverified (plan §0a row 32) |
+| 3 | order updates: readers, fill identity, the order WebSocket | built: `de31879`, `fadf9fb`; the socket's endpoint and login verified by the live sessions of 2026-09-25 and 2026-10-05 (UPD-9, row 32) |
 | 4 | the live lifecycle behind a paper/live seam | built; unlocked 2026-09-25, the switch decides: `2388d22`, `b9e1d98`, `f4feaff` |
 | 5 | margin truth: exact pre-trade margin, `/fundlimit`, per-box margin keys | built: `4d9fd17`, `e824ded`, `28210cd` |
 
@@ -268,7 +268,9 @@ is `true`, and the Live Trading switch, off until the operator turns it on, deci
 
 - **The order stream's endpoint and login** (plan §0a row 32) come from Dhan's Python client,
   not a page in the repository: `wss://api-order-update.dhan.co` and `LoginReq` with
-  `MsgCode` 42. The constant is `ORDER_STREAM_URL_UNVERIFIED`. One live session settles it.
+  `MsgCode` 42. The constant is `ORDER_STREAM_URL_UNVERIFIED`, a label that goes in a code
+  commit of its own: the live sessions of 2026-09-25 and 2026-10-05 verified both (UPD-9, row 32,
+  the operator, 2026-10-29).
 - **`execution.order_stream_tail_ms`** needs the operator's value on every saved profile;
   until then that profile evaluates nothing.
 

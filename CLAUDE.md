@@ -173,18 +173,24 @@ add the row for the task:
   5-level−fill, and realised net against each source's predicted net (row 126). **It and UPD-7
   are step 4c, telemetry deltas, after B** (row 127), and before C since that afternoon (below).
   **Row 128 is answered:** the order-update socket stays connected under kill, even with no box
-  open (UPD-8, as built in `d5b8913`). The operator keeps `f649247` and `ae7c2ef`'s wider cut. The open lists hold 9, 3, 22 and 3 rows. **The removals are for good**
-  (§6dq): the engine's own login, the helper account and the 20-level depth feed never come back,
-  in code, tests, scripts, release files or docs written as current (AUTH-3, ACC-1, FEED-19);
-  `src/otp.rs` and `src/dhan/sockets.rs` stay.
-- **Answered on the afternoon of 2026-10-29, nothing built (handoff §6ds, §6dt; box arbitrage's
-  build log B3):** **the order is the token fetch deployed, then a paper day, then B, then 4c, then
-  C** (ALG-16, decisions §20). The operator: "C is only needed before a second algorithm trades. 4c
-  gives live evidence (quote against fill) that box arbitrage needs now." The deploy and the paper
-  day are the operator's, and only the operator says when each has happened. **Both removal checks
-  print nothing:** C2 drops the five test lines the operator kept, which guard
-  `data/profiles.json`, and the deploy's memory report no longer names the removed login
-  container in a comment (handoff §6dq).
+  open (UPD-8, as built in `d5b8913`). The operator keeps `f649247` and `ae7c2ef`'s wider cut.
+  **The removals are for good** (§6dq): the engine's own login, the helper account and the
+  20-level depth feed never come back, in code, tests, scripts, release files or docs written as
+  current (AUTH-3, ACC-1, FEED-19); `src/otp.rs` and `src/dhan/sockets.rs` stay.
+- **Answered on the afternoon of 2026-10-29, nothing built (handoff §6ds to §6du; box arbitrage's
+  build log B3, B4; the Dhan library's D7):** **the order is the token fetch deployed, then a paper
+  day, then B, then 4c, then C** (ALG-16, decisions §20). The operator: "C is only needed before a
+  second algorithm trades. 4c gives live evidence (quote against fill) that box arbitrage needs
+  now." The deploy and the paper day are the operator's, and only the operator says when each has
+  happened. **Both removal checks print nothing:** C2 drops the five test lines the operator kept,
+  which guard `data/profiles.json`, and the deploy's memory report no longer names the removed
+  login container in a comment (handoff §6dq). **Rows answered:** reset to saved is decided as
+  built (CON-13, row 5); the order-update socket's endpoint and login are verified (UPD-9, row 32),
+  its `-unverified` label to go in a code commit of its own; the idle quote poll stays (PRE-8, row
+  96); Margin Sense stays at 8 a second until a measured session and the operator's figure (MRG-8),
+  and UNI-4 divides by Margin Sense's batch (rows 100, 129; the old 16 and ÷16 in decisions §21).
+  Row 77 stays open until after the token deploy and a paper day. The open lists hold 9, 2, 18 and
+  3 rows, 32 in all.
 - **Roles:** the operator and the planning agent write the context; a build agent builds from
   it; both review each build before the next step. The planning agent writes no code (SAF-7).
 - **Built and in force** (decisions.md has each with its commit):

@@ -57,3 +57,25 @@ trades. 4c gives live evidence (quote against fill) that box arbitrage needs now
 - **Unchanged:** what 4c holds (rows 126, 127): PRE-9's per-box, live-only deltas on Trade
   Telemetry and UPD-7's box-versus-broker delta. None of it is started: B comes first, and B waits
   for the token fetch's deploy and a paper day, which only the operator says have happened.
+
+## B4. Rows 5, 96, 100 and 129 answered: reset to saved, the idle poll, Margin Sense's 8 and UNI-4's divisor, 2026-10-29
+
+**The operator's answers of that afternoon; nothing is built, since the code already does each.**
+
+- **Row 5:** "accept your proposal. Reset is decided as built; close the row."
+  [CON-13](decisions.md), new in §17: reset to saved restores the selected profile's last saved
+  revision into the draft, never factory defaults or a live-state rollback (`reset()` in
+  `ui/src/box_arbitrage/stores/profile.ts`, since `25b2726`).
+- **Row 96:** "accept. The idle quote poll stays; close the row." Recorded on
+  [PRE-8](decisions.md): since FEED-19 the idle call is the only quote that marks open boxes and
+  decides their exits, and it feeds ENT-14's in-flight checks, when no command is waiting; a
+  command that meets it waits at most one 1.2 s window (`forward` in `margin/poll.rs`).
+- **Rows 100 and 129, together:** "Margin Sense stays at 8 calls a second. It rises only after a
+  measured session, by a figure I set." "UNI-4 is amended: the divisor is Margin Sense's batch,
+  whatever it is, not a fixed 16." [MRG-8 and UNI-4](decisions.md) say so; the 16 of 20 decided on
+  2026-09-29 and the fixed ÷16 are in the engine's decisions §21. In the code, `BATCH` and
+  `NON_TRADING_BACKGROUND_PER_SECOND` are 8 since `286abc6`, and `cover_time` divides by `BATCH`.
+- **Row 77 stays open** until after the token deploy and a paper day; its meanwhile says what the
+  code does.
+- **Records:** the questions hold 18 rows. The margin plan's and the hedge-first plan's status
+  lines point at the amended decisions, and the margin plan's "not built" is corrected.
