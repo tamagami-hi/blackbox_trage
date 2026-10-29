@@ -266,11 +266,11 @@ is `true`, and the Live Trading switch, off until the operator turns it on, deci
     the marginal requirement for an account that already holds boxes is unconfirmed.
   - The exact call times out after 3 s. On a timeout the cached reservation stands.
 
-- **The order stream's endpoint and login** (plan §0a row 32) come from Dhan's Python client,
+- ~~**The order stream's endpoint and login**~~ (plan §0a row 32) came from Dhan's Python client,
   not a page in the repository: `wss://api-order-update.dhan.co` and `LoginReq` with
-  `MsgCode` 42. The constant is `ORDER_STREAM_URL_UNVERIFIED`, a label that goes in a code
-  commit of its own: the live sessions of 2026-09-25 and 2026-10-05 verified both (UPD-9, row 32,
-  the operator, 2026-10-29).
+  `MsgCode` 42. The live sessions of 2026-09-25 and 2026-10-05 verified both (UPD-9, row 32, the
+  operator, 2026-10-29), and the constant is `ORDER_STREAM_URL`, its `-unverified` label removed
+  (the Dhan library's D8).
 - **`execution.order_stream_tail_ms`** needs the operator's value on every saved profile;
   until then that profile evaluates nothing.
 

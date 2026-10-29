@@ -11,8 +11,7 @@ use super::socket_admission::Admits;
 use crate::box_arbitrage::execution::orders::Exposure;
 use crate::box_arbitrage::execution::records::Mode;
 
-pub(crate) const ORDER_STREAM_URL_UNVERIFIED: &str = "wss://api-order-update.dhan.co";
-pub(crate) const ORDER_STREAM_EVIDENCE: &str = "order-stream-endpoint-unverified";
+pub(crate) const ORDER_STREAM_URL: &str = "wss://api-order-update.dhan.co";
 
 const LOGIN_MESSAGE_CODE: u16 = 42;
 const RECONNECT_WAIT: Duration = Duration::from_secs(2);
@@ -26,7 +25,7 @@ pub(crate) struct Endpoint {
 impl Endpoint {
     pub(crate) fn dhan(client_id: &str, access_token: &str) -> Self {
         Self {
-            url: ORDER_STREAM_URL_UNVERIFIED.to_owned(),
+            url: ORDER_STREAM_URL.to_owned(),
             login: json!({
                 "LoginReq": {
                     "MsgCode": LOGIN_MESSAGE_CODE,
@@ -171,7 +170,8 @@ pub(crate) async fn run(
                 standing(Standing::Held);
                 lifetime.dropped();
                 report(format!(
-                    "the order update stream could not open ({ORDER_STREAM_EVIDENCE}): {detail}"
+                    "the order update stream at {} could not open: {detail}",
+                    endpoint.url
                 ));
                 tokio::time::sleep(RECONNECT_WAIT).await;
             }
@@ -243,10 +243,7 @@ async fn serve(
 }
 
 pub(crate) async fn probe(endpoint: &Endpoint, listen: Duration) -> Result<(), String> {
-    println!(
-        "opening {} ({ORDER_STREAM_EVIDENCE}); this places nothing",
-        endpoint.url
-    );
+    println!("opening {}; this places nothing", endpoint.url);
     let began = Instant::now();
     let (mut socket, response) = connect_async(endpoint.url.as_str())
         .await

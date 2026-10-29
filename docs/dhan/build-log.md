@@ -141,3 +141,32 @@ separate code commit: make it, with the full sweep."
 - **Left for the next commit:** the label, `ORDER_STREAM_URL_UNVERIFIED` and
   `ORDER_STREAM_EVIDENCE` in `dhan/order_stream.rs`.
 - **Records:** row 32 leaves the questions, which now hold rows 22 and 34.
+
+## D8. Row 32's `-unverified` label removed from the order-update socket (UPD-9), 2026-10-29
+
+**The operator:** "Removing the `-unverified` labels is a separate code commit: make it, with the
+full sweep." UPD-9 (D7) records the endpoint and the login as verified, so the label that said
+otherwise goes.
+
+- **Built:** in `dhan/order_stream.rs`, `ORDER_STREAM_URL_UNVERIFIED` becomes `ORDER_STREAM_URL`,
+  the same `wss://api-order-update.dhan.co`, and `ORDER_STREAM_EVIDENCE`
+  (`order-stream-endpoint-unverified`) is gone. The open-failure report reads "the order update
+  stream at <endpoint> could not open: <detail>", and the `--order-stream` probe's first line
+  "opening <endpoint>; this places nothing". The login message, the reading of updates, the
+  open-failure handling (held, the lifetime dropped, the report, a 2 s wait) and the socket's
+  admission are unchanged. The probe was not run: it is the operator's.
+- **The test pins the literal endpoint:** `the_dhan_login_names_the_account_and_the_order_update_endpoint`
+  compared the URL with the constant, the code's own belief (rule 10), so a wrong constant passed
+  it. It now compares with `"wss://api-order-update.dhan.co"`, the endpoint UPD-9 records. With
+  `wss://api-order-updates.dhan.co` planted in the constant, it fails (`left:
+  "wss://api-order-updates.dhan.co"`, `right: "wss://api-order-update.dhan.co"`), where the old
+  comparison passed the same plant; restored, it passes.
+- **Left alone:** every other `-unverified` label: `COULD_NOT_FILL_UNVERIFIED` and
+  `REFUSED_UNVERIFIED` (row 34), `MARGIN_BUCKET_EVIDENCE` (row 22), `THROTTLE_PAUSE_EVIDENCE`,
+  `HELD_EVIDENCE`, `TRADE_HISTORY_UNVERIFIED` and the rate card's "unverified against a Dhan
+  contract note". The archive's row 32 stays as written.
+- **Verified, the README sweep:** `cargo fmt --check` clean; 1,261 Rust tests passed, 0 failed and
+  0 ignored, the renamed test among them; clippy clean; the typecheck clean; 281 console tests in
+  38 files; the build, `index-zOP21FTO.css` and `index-DkR5bBh2.js`, unchanged; e2e 36 passed, 0
+  failed, leaving no engine and no home behind.
+- **Recorded:** UPD-9 is in force, and `live-order-cycle.md` names `ORDER_STREAM_URL`.

@@ -72,9 +72,9 @@ fn another_box_in_flight_during_the_tail_keeps_the_same_socket() {
 }
 
 #[test]
-fn the_dhan_login_names_the_account_and_the_unverified_endpoint() {
+fn the_dhan_login_names_the_account_and_the_order_update_endpoint() {
     let endpoint = Endpoint::dhan("1000000003", "test-token");
-    assert_eq!(endpoint.url, ORDER_STREAM_URL_UNVERIFIED);
+    assert_eq!(endpoint.url, "wss://api-order-update.dhan.co");
     let login: serde_json::Value = serde_json::from_str(&endpoint.login).expect("json");
     assert_eq!(login["LoginReq"]["MsgCode"], 42);
     assert_eq!(login["LoginReq"]["ClientId"], "1000000003");
