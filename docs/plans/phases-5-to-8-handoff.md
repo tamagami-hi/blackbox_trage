@@ -1136,6 +1136,70 @@ its list. Nothing in the code changes.
   ones quotes the source the operator dropped, names a term as retired, or is the quote plan's
   file name.
 
+## 6dq. The operator's removals recorded as standing decisions (AUTH-3, ACC-1, FEED-19), 2026-10-29
+
+**The operator, on 2026-10-29:** "I removed these on purpose. No step of this task, and no later
+one, brings any of them back, whether in code, tests, scripts, release files or docs written as
+current." README asks for an operator's decision to be written down the day it is made, so a later
+agent sees it. It is recorded in the rows that removed each thing, with the two checks that guard
+it. No rule is added, and nothing in the code changes.
+
+- **What it covers,** in the operator's terms:
+  - **the engine's own login** (AUTH-3, 2026-10-24): the Playwright login sidecar (`sidecar/`,
+    `tests/sidecar/`, its compose service and volume, its blocks in `release_manager/`),
+    `src/dhan/dhan_oauth/` and the OAuth consent flow, the automated login switch, `--dhan-login`
+    and `--totp`, and the helper account (`HELPER_DHAN_*`, ACC-1). The engine only fetches its
+    token from the broker login service (`src/dhan/token/`);
+  - **the 20-level depth feed** (FEED-19, 2026-10-01): the depth websockets and the depth pool,
+    `--depth-probe`, stage 2, the promotion quote and the `twenty_level` switches. The main
+    5-level feed and Dhan's quote are the only market sources;
+  - **kept, as not part of the removal:** `src/otp.rs`, which the token fetch and Telegram read,
+    and `src/dhan/sockets.rs`, which counts the main feed and the order-update socket;
+  - **`algoengine-standalone`,** at `dbc3fec`: "Never merge, cherry-pick or copy from
+    `algoengine-standalone`. It keeps the old login on purpose.";
+  - **docs** name these only as removed or retired, with the decision that retired them, never as
+    something to build, restore or switch back to.
+- **Recorded:** in AUTH-3's and FEED-19's decision text, each "for good" since 2026-10-29, and in
+  ACC-1's status, each pointing here for the checks; in `CLAUDE.md`, at its three mentions of
+  `algoengine-standalone` (the bullet of 2026-10-23 and 24, the task map's token row and the
+  servers) and in the bullet of 2026-10-29. `README.md` is unchanged.
+- **The checks,** run from the repository's top level before every commit and at the end of a
+  task. C1 lists the removed login's files that git still tracks; C2 looks for the removed names
+  in the code, the tests, the release and the two manifests:
+  ```sh
+  git ls-files sidecar tests/sidecar src/dhan/dhan_oauth
+  git grep -n -i -E 'depth_ws|depth_probe|depth-probe|twenty_level|dhan_oauth|HELPER_DHAN|--dhan-login|bb-login|blackbox_login_modules' -- src ui/src tests release_manager Cargo.toml ui/package.json
+  ```
+  - **C1 prints nothing,** as the operator asked.
+  - **C2 prints six lines,** where the operator asked for none. All six predate this task: the
+    comment since `7981f5b`, the test since `4ffb35c`. This task cannot change them, since the
+    operator's stat rule keeps `release_manager/` and `tests/` out of it, but for the mock's
+    removal. Until the operator decides on them, C2 must print exactly these six, and any other
+    line is a reintroduction. The line numbers are those of 2026-10-29:
+    ```text
+    release_manager/lib/resources.sh:20:#    limit when one is set: bb-login reports 21.65% of its 512 MiB cap, which is
+    tests/control/profiles.rs:461:fn a_profile_saved_with_the_retired_twenty_level_switches_still_loads() {
+    tests/control/profiles.rs:467:        ("twenty_level_feed", true),
+    tests/control/profiles.rs:468:        ("twenty_level_confirmation", true),
+    tests/control/profiles.rs:469:        ("twenty_level_decides", true),
+    tests/control/profiles.rs:470:        ("twenty_level_exits", true),
+    ```
+  - **Why each stays:** `release_manager/lib/resources.sh:20` is a shell comment, rule 9's one
+    exception, in the deploy's memory report (`7981f5b`, 2026-09-20). It explains why each
+    container's share of memory is worked out from `{{.MemUsage}}` rather than read from
+    `{{.MemPerc}}`, and its example is bb-login, the sidecar's container, measured before
+    `b351bed` removed it. It starts and configures nothing. `tests/control/profiles.rs:461`,
+    `:467`, `:468`, `:469` and `:470` are the test
+    `a_profile_saved_with_the_retired_twenty_level_switches_still_loads` (`4ffb35c`). It guards
+    FEED-19's "saved profiles carrying the retired switches still load". Profiles saved before
+    FEED-19, such as the revision on `algo_engine` its message names, carry those four keys, so
+    the keys are its fixture; it is the only test that loads a profile holding them.
+- **Checked:** every relative link and anchor resolves (0 broken), `git diff --check` is clean,
+  C1 prints nothing, C2 prints the six lines above, the layout check lists only its two
+  illustrative paths, and no test reads a document. The retired-term sweep finds 525
+  lines, 509 before: each new one names a removed thing as removed or retired, or is one of the
+  checks above.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

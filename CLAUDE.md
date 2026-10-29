@@ -65,7 +65,7 @@ add the row for the task:
 | live telemetry, marks, the manual exit | `docs/algos/box_arbitrage/completed/telemetry/`; history §6s |
 | switches, run state, the day's close, the charge check | plan §12a, §12d; history §5d, §6e; `docs/algos/box_arbitrage/completed/execution/session-close-and-charges-reconciliation-plan.md`; handoff §6au, §6aw |
 | Telegram | `docs/completed/telegram/`; history §6k |
-| the token, the broker login service | `docs/dhan/token.md`; `docs/dhan/decisions.md` AUTH-1 to AUTH-3; `docs/dhan/build-log.md` D2, D3; `src/dhan/token/`; the engine's former login is on `algoengine-standalone` |
+| the token, the broker login service | `docs/dhan/token.md`; `docs/dhan/decisions.md` AUTH-1 to AUTH-3; `docs/dhan/build-log.md` D2, D3; `src/dhan/token/`; the engine's former login is on `algoengine-standalone`, which is never merged, cherry-picked or copied from (AUTH-3) |
 | runtimes and threads | `docs/algos/box_arbitrage/completed/depth/twenty-level-depth-and-core-split-plan.md` §6; history §6ac |
 | the servers and releases | `docs/manual/containers-and-deployment.md`, `release_manager/README.md` (an agent never deploys) |
 | where code and tests live | `docs/manual/layout-and-tests.md`, `tests/README.md`; history §6o |
@@ -145,11 +145,12 @@ add the row for the task:
   is fetched again once. **The helper account (ACC-1) is retired, and the OAuth login, the TOTP,
   the Playwright sidecar and its release, the automated login switch, `--dhan-login` and `--totp`
   are removed.** **The engine with its own login is the branch `algoengine-standalone`
-  (`dbc3fec`).** The hand-over `docs/plans/engine-token-fetch.md` is private and excluded from git
-  locally: never commit it. Each VPS `.env` needs the new keys before the next deploy (the
-  operator's, rule 3). **The token configuration is checked at start** (D4, `5a7f70d`): every
-  missing or invalid key is named together at start-up, in the token stage and a Telegram problem,
-  with no value shown.
+  (`dbc3fec`),** which keeps the old login on purpose and is never merged, cherry-picked or copied
+  from (the operator, 2026-10-29). The hand-over `docs/plans/engine-token-fetch.md` is private and
+  excluded from git locally: never commit it. Each VPS `.env` needs the new keys before the next
+  deploy (the operator's, rule 3). **The token configuration is checked at start** (D4,
+  `5a7f70d`): every missing or invalid key is named together at start-up, in the token stage and a
+  Telegram problem, with no value shown.
 - **Loose ends fixed and the docs brought up to date on 2026-10-27, not deployed (handoff §6dh to
   §6dn; box arbitrage's build log B1; the Dhan library's D5):** the end-to-end check stops every
   engine and removes its home on any failure (`20f9c90`), with Playwright's
@@ -163,8 +164,8 @@ add the row for the task:
   125 to 128 added (`a362d6b`); nine built or superseded plans moved from `next/` to their
   group's `completed/` (`611b9a9`); handoff §6bf to §6cd moved to
   `docs/completed/build-log/` (`c342a25`); and the retired terms swept.
-- **Answered on 2026-10-29, nothing built (handoff §6dp; box arbitrage's build log B2; the Dhan
-  library's D6):** the collection's **steps B and C are approved into decisions §20, in that
+- **Answered on 2026-10-29, nothing built (handoff §6dp, §6dq; box arbitrage's build log B2; the
+  Dhan library's D6):** the collection's **steps B and C are approved into decisions §20, in that
   order** (ALG-16, row 125), and **neither starts until the token fetch is deployed and a paper
   day passes**, which the operator says; D and E (IV blast) stay a proposal, blocked by ALG-9 and
   rows 114, 115 and 117. **PRE-9's remainder** is per box, live only, on Trade Telemetry: each
@@ -173,7 +174,10 @@ add the row for the task:
   are step 4c, telemetry deltas, after B** (row 127); whether 4c comes before or after C is the
   operator's to set. **Row 128 is answered:** the order-update socket stays connected under kill,
   even with no box open (UPD-8, as built in `d5b8913`). The operator keeps `f649247` and
-  `ae7c2ef`'s wider cut. The open lists hold 9, 3, 22 and 3 rows.
+  `ae7c2ef`'s wider cut. The open lists hold 9, 3, 22 and 3 rows. **The removals are for good**
+  (§6dq): the engine's own login, the helper account and the 20-level depth feed never come back,
+  in code, tests, scripts, release files or docs written as current (AUTH-3, ACC-1, FEED-19);
+  `src/otp.rs` and `src/dhan/sockets.rs` stay.
 - **Roles:** the operator and the planning agent write the context; a build agent builds from
   it; both review each build before the next step. The planning agent writes no code (SAF-7).
 - **Built and in force** (decisions.md has each with its commit):
@@ -242,8 +246,9 @@ add the row for the task:
   - `algo_engine` (console.algogon.xyz) runs `0.1.1-dev.562` (`dbc3fec`), deployed by the operator
     on 2026-10-22 at 14:18 IST (`engine-version.json`, `docker inspect` on 2026-10-24), replacing
     `0.1.1-dev.542`: step A's algorithm panel, with the engine's own login, the helper account and
-    the sidecar still in it (the state kept on `algoengine-standalone`). The token fetch (`cddf211`
-    on) is not deployed; the VPS `.env` has the four token keys added, three of them still empty.
+    the sidecar still in it (the state kept on `algoengine-standalone`, which is never merged,
+    cherry-picked or copied from). The token fetch (`cddf211` on) is not deployed; the VPS `.env`
+    has the four token keys added, three of them still empty.
   - **`algo_engine` was resized on 2026-09-30:** 4 cores, 15 GiB of memory and 61 GiB of disk, from
     2 cores, 1 GiB and 20 GiB. The engine has no memory limit (the login sidecar, with its
     `mem_limit: 512m`, was removed on 2026-10-24). Limits and comments
