@@ -1226,6 +1226,29 @@ probe (`aac0ea7`). FEED-19 deleted its only mount, `tests/dhan/depth_probe.rs`, 
   illustrative paths, and the retired-term sweep finds 526 lines, 525 before: the new one names
   the probe's test file as deleted with FEED-19.
 
+## 6ds. The build order: the token fetch deployed, a paper day, then B, 4c and C (ALG-16), 2026-10-29
+
+**The operator, that afternoon:** "The order is: deploy the token fetch, then a paper day, then B,
+then 4c, then C. Record it in §20. C is only needed before a second algorithm trades. 4c gives live
+evidence (quote against fill) that box arbitrage needs now." It answers what §6dp left to the
+operator, step 4c's place against C. Nothing in the code changes.
+
+- **Recorded:** ALG-16 gains the full order in the operator's words, with the afternoon in its
+  "since" column, as ALG-6 and ALG-12 record their amendments. B still comes before C, so the
+  morning's text keeps its meaning and nothing moves to §21. In §20, step 4c leaves the table of
+  its own it had held since §6dp and takes its place in the main table between B and C; the
+  paragraph under the table carries the order and the reason.
+- **Followed:** UPD-7's and PRE-9's statuses (box arbitrage's), `CLAUDE.md` ("Where the project
+  stands", "Decided, not built" and the task map), the collection plan's status line and §7, and
+  the docs index's row for that plan now say after B and before C. Box arbitrage's build log B3
+  records it; B2 and §6dp stay as the morning's record.
+- **Not declared:** the deploy and the paper day are the operator's preconditions (rule 8). The
+  last record (2026-10-24) still has `algo_engine` on `0.1.1-dev.562` (`dbc3fec`), which predates
+  the token fetch (`cddf211`); nothing was checked on a server.
+- **Checked:** every relative link and anchor resolves (0 broken), `git diff --check` is clean, C1
+  prints nothing, C2 prints the six lines of §6dq, the layout check lists only its two
+  illustrative paths, and the retired-term sweep finds 526 lines, as before.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

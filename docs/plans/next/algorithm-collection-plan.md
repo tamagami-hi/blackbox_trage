@@ -6,8 +6,9 @@ and ALG-16, with ALG-15 the planning agent's design for the operator's review;
 `d5b8913`), the documents' grouping, and step A, the algorithm panel, built 2026-10-22 (§4;
 `5c661ef`, `b73f800`, `90dfd0a`, `5a7febc`, `a8b99f2`; handoff §6dg; its
 [plan](../../completed/algorithms/algorithm-panel-step-a-plan.md)).** **Steps B and C were
-approved into decisions.md §20 on 2026-10-29, in that order** (ALG-16, row 125), and neither
-starts until the token fetch is deployed and a paper day passes; **D and E stay a proposal,**
+approved into decisions.md §20 on 2026-10-29, in that order** (ALG-16, row 125), with box
+arbitrage's step 4c between them since that afternoon, and none starts until the token fetch is
+deployed and a paper day passes; **D and E stay a proposal,**
 blocked by ALG-9 and rows 114, 115 and 117. The rest is a plan: the operator asked for the
 documents first and the work later. The open questions are rows 110 to 115, 117 and 122 (§8).
 
@@ -268,22 +269,24 @@ algorithm journals under `data/<algo>/`).
 
 **The operator, 2026-10-29 (ALG-16, answering row 125):** "B and C go into §20 as approved, in
 that order. Neither starts until the token fetch is deployed and a paper day passes. D and E stay
-a proposal, blocked by ALG-9 and rows 114, 115 and 117."
-[Decisions §20](../decisions.md#20-build-order) holds B and C; the operator says when the
-precondition holds.
+a proposal, blocked by ALG-9 and rows 114, 115 and 117." **That afternoon:** "The order is:
+deploy the token fetch, then a paper day, then B, then 4c, then C." "C is only needed before a
+second algorithm trades. 4c gives live evidence (quote against fill) that box arbitrage needs now."
+[Decisions §20](../decisions.md#20-build-order) holds B, box arbitrage's 4c and C in that order;
+the operator says when the precondition holds.
 
 | step | what | depends on |
 | --- | --- | --- |
 | 0 | **built 2026-10-08:** the kill switch above everything (§9) | ALG-8 |
 | A | the algorithm panel with box arbitrage alone: the on switch and the paper \| live pair, the routes, the settings, the per-algorithm authority, the navigation, the migration (§4.6); **built 2026-10-22 (handoff §6dg, [algorithm-panel-step-a-plan.md](../../completed/algorithms/algorithm-panel-step-a-plan.md) §7)** | ALG-12 to ALG-15 (all answered or designed) |
 | B | the Dhan library's boundary inside the crate, with its guard test; then the workspace crate; **approved into decisions §20 on 2026-10-29, not started** | the token fetch deployed and a paper day passed (ALG-16) |
-| C | the engine's arbitration: the joined subscription and its routing, the pacer's shares per algorithm, the order owner tag and the update fan-out, one algorithm live at a time; **approved into decisions §20 on 2026-10-29, after B, not started** | B, and the same precondition (ALG-16); rows 110 to 113 |
+| C | the engine's arbitration: the joined subscription and its routing, the pacer's shares per algorithm, the order owner tag and the update fan-out, one algorithm live at a time; **approved into decisions §20 on 2026-10-29, after B and box arbitrage's 4c, not started** | B and 4c (decisions §20), and the same precondition (ALG-16); rows 110 to 113 |
 | D | IV blast: its rules, then its data path, in paper; **a proposal** | the operator's discussion (ALG-9; rows 114, 115 and 117) |
 | E | IV blast live, after gates of its own; **a proposal** | the operator (ALG-9; rows 114, 115 and 117) |
 
 A and B are independent. C is needed before two algorithms trade at once, not before IV blast runs
 in paper beside box arbitrage. Decisions §20 also places box arbitrage's step 4c, the telemetry
-deltas, after B; its order against C is the operator's to set. Machine learning is a separate
+deltas, after B and before C (ALG-16). Machine learning is a separate
 topic (ALG-11) and has no step here.
 
 ## 8. Open questions

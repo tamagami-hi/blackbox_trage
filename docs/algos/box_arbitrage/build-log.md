@@ -44,3 +44,16 @@ table maps every closed step.
   projects them into `box_figures` (`497704d`). The console shows no per-box delta.
 - **Records:** rows 126 and 127 leave the questions, which now hold 22 rows. CON-5, §20's step 4b
   and the status lines that cited the two rows name step 4c.
+
+## B3. Step 4c placed between B and C (ALG-16), 2026-10-29
+
+**The operator's answer of that afternoon; nothing is built.** "The order is: deploy the token
+fetch, then a paper day, then B, then 4c, then C." "C is only needed before a second algorithm
+trades. 4c gives live evidence (quote against fill) that box arbitrage needs now."
+
+- **Recorded:** the engine's decisions §20 lists 4c between B and C in its main table, and ALG-16
+  carries the full order. [UPD-7 and PRE-9](decisions.md) say after B and before C. B2's open
+  point, 4c's order against C, is answered here; B2 stays as the morning's record.
+- **Unchanged:** what 4c holds (rows 126, 127): PRE-9's per-box, live-only deltas on Trade
+  Telemetry and UPD-7's box-versus-broker delta. None of it is started: B comes first, and B waits
+  for the token fetch's deploy and a paper day, which only the operator says have happened.
