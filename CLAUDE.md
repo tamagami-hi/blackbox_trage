@@ -177,7 +177,7 @@ add the row for the task:
   **The removals are for good** (§6dq): the engine's own login, the helper account and the
   20-level depth feed never come back, in code, tests, scripts, release files or docs written as
   current (AUTH-3, ACC-1, FEED-19); `src/otp.rs` and `src/dhan/sockets.rs` stay.
-- **Answered on the afternoon of 2026-10-29, not deployed (handoff §6ds to §6du; box arbitrage's
+- **Answered on the afternoon of 2026-10-29, not deployed (handoff §6ds to §6dv; box arbitrage's
   build log B3, B4; the Dhan library's D7, D8):** **the order is the token fetch deployed, then a
   paper day, then B, then 4c, then C** (ALG-16, decisions §20). The operator: "C is only needed
   before a second algorithm trades. 4c gives live evidence (quote against fill) that box arbitrage

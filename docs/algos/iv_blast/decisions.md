@@ -6,5 +6,5 @@ what it trades, its size, its risk and its rules are discussed later. It will br
 its own risk management (ALG-10); none of box arbitrage's apply to it.
 
 Its decisions will be written here with the prefix IVB-, and its open questions are in
-[questions.md](questions.md). The engine's decisions that concern it are ALG-1 to ALG-11 in
+[questions.md](questions.md). The engine's decisions that concern it are ALG-1 to ALG-16 in
 [the engine's file](../../plans/decisions.md).

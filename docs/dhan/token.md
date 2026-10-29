@@ -4,8 +4,9 @@ How the engine gets the one access token it trades on. **Since 2026-10-24 the en
 to Dhan** (AUTH-3): it fetches the trading account's token from the operator's broker login
 service (`env_home`), which logs every account in each morning. The engine's own login (Dhan's
 OAuth consent flow, the TOTP, the Playwright sidecar, the 08:00–08:30 window, the helper account)
-is preserved on the branch `algoengine-standalone` at `dbc3fec`, and this document's previous
-version, `authentication.md`, is in git history there.
+is preserved on the branch `algoengine-standalone` at `dbc3fec`, which is never merged,
+cherry-picked or copied from (AUTH-3), and this document's previous version, `authentication.md`,
+is in git history there.
 
 The code is `src/dhan/token/`: `config.rs` (the service and the account, validated), `fetch.rs`
 (the one request), `reply.rs` (every reply, classified), `mod.rs` (the cache, the fetch policy and

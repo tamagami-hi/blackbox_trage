@@ -1336,6 +1336,41 @@ its own.
   and the helper account, left; UNI-4's status, a rewrapped `CLAUDE.md` line and this note's
   three came in, each naming the helper account or the promotions as retired.
 
+## 6dv. The small leftovers: the ALG range, the quote plan's status, the standalone branch's rule, 2026-10-29
+
+**The operator, that afternoon:** "Fix these: 'ALG-1 to ALG-11' in README.md and decisions.md:
+write the current range. The quote plan's status line. The 'never merged, cherry-picked or copied
+from' line beside `algoengine-standalone` in token.md and README.md." And: "correct 58d1de5's
+claim about stand_down.rs in this commit's body, and in handoff §6dp if it repeats it." Row 32's
+label went in `017f6de` (the Dhan library's D8) between §6du and this entry.
+
+- **The ALG range:** the docs index's row for the engine's decisions and IV blast's decisions file
+  named ALG-1 to ALG-11. ALG-16 is the highest id in the engine's file, so both now say ALG-1 to
+  ALG-16. The root `README.md` names no range. The collection plan's and the index's "ALG-1 to
+  ALG-14 and ALG-16, and ALG-15 the planning agent's design" is true as written and stays; §6da's
+  "ALG-1 to ALG-6" is that day's record.
+- **The quote plan's status line** ended "Move it to `docs/algos/box_arbitrage/completed/pipeline/`
+  once all of it is built", though `611b9a9` had moved it there. It now says what is built and in
+  force (PRE-8's poll, PRE-9's journal record), what was built and then retired by FEED-19 (the
+  promotion quote, the quote-before-orders switch, the 20-level source and its gap cards, EXT-7's
+  20-level walk), the bias follow-up retired before it was built, and that PRE-9's remainder is
+  step 4c, after B and before C (rows 126, 127; ALG-16).
+- **`algoengine-standalone`:** `docs/dhan/token.md` and `docs/dhan/README.md` now say it is never
+  merged, cherry-picked or copied from (AUTH-3). Every other mention says so already or is a dated
+  record (the Dhan library's D2, §6dq).
+- **UPD-9's status** names `017f6de`, the commit that removed the label, which could not name
+  itself.
+- **58d1de5's body** said "stand_down.rs, order_updates.rs and order_stream.rs never read the
+  switch". `stand_down.rs` reads the kill switch to set the pacer's stand (`stand_of(killed,
+  live_held)`); `order_updates.rs` and `order_stream.rs` never read it, as UPD-8 and D6 say. This
+  entry's commit corrects it in its body, and 58d1de5 is not rewritten. §6dp, read whole, does not
+  repeat the claim. `order_stream.rs` has changed once since, in `017f6de`, for the label only, and
+  still never reads the switch.
+- **Checked:** every relative link and anchor resolves (0 broken), `git diff --check` is clean, C1
+  and the narrowed C2 print nothing, the layout check lists only its two illustrative paths, and
+  the retired-term sweep finds 540 lines, 535 before: the quote plan's status line and this entry
+  name what FEED-19 retired as retired.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,
