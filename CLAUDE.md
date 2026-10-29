@@ -177,11 +177,14 @@ add the row for the task:
   (§6dq): the engine's own login, the helper account and the 20-level depth feed never come back,
   in code, tests, scripts, release files or docs written as current (AUTH-3, ACC-1, FEED-19);
   `src/otp.rs` and `src/dhan/sockets.rs` stay.
-- **Answered on the afternoon of 2026-10-29, nothing built (handoff §6ds; box arbitrage's build
-  log B3):** **the order is the token fetch deployed, then a paper day, then B, then 4c, then C**
-  (ALG-16, decisions §20). The operator: "C is only needed before a second algorithm trades. 4c
+- **Answered on the afternoon of 2026-10-29, nothing built (handoff §6ds, §6dt; box arbitrage's
+  build log B3):** **the order is the token fetch deployed, then a paper day, then B, then 4c, then
+  C** (ALG-16, decisions §20). The operator: "C is only needed before a second algorithm trades. 4c
   gives live evidence (quote against fill) that box arbitrage needs now." The deploy and the paper
-  day are the operator's, and only the operator says when each has happened.
+  day are the operator's, and only the operator says when each has happened. **Both removal checks
+  print nothing:** C2 drops the five test lines the operator kept, which guard
+  `data/profiles.json`, and the deploy's memory report no longer names the removed login
+  container in a comment (handoff §6dq).
 - **Roles:** the operator and the planning agent write the context; a build agent builds from
   it; both review each build before the next step. The planning agent writes no code (SAF-7).
 - **Built and in force** (decisions.md has each with its commit):

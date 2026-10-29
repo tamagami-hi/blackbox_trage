@@ -1166,17 +1166,20 @@ it. No rule is added, and nothing in the code changes.
   servers) and in the bullet of 2026-10-29. `README.md` is unchanged.
 - **The checks,** run from the repository's top level before every commit and at the end of a
   task. C1 lists the removed login's files that git still tracks; C2 looks for the removed names
-  in the code, the tests, the release and the two manifests:
+  in the code, the tests, the release and the two manifests, less the five test lines the
+  operator kept (narrowed on 2026-10-29, §6dt):
   ```sh
   git ls-files sidecar tests/sidecar src/dhan/dhan_oauth
-  git grep -n -i -E 'depth_ws|depth_probe|depth-probe|twenty_level|dhan_oauth|HELPER_DHAN|--dhan-login|bb-login|blackbox_login_modules' -- src ui/src tests release_manager Cargo.toml ui/package.json
+  git grep -n -i -E 'depth_ws|depth_probe|depth-probe|twenty_level|dhan_oauth|HELPER_DHAN|--dhan-login|bb-login|blackbox_login_modules' -- src ui/src tests release_manager Cargo.toml ui/package.json | grep -v -E '^tests/control/profiles\.rs:[0-9]+:(fn a_profile_saved_with_the_retired_twenty_level_switches_still_loads\(\) \{|[[:space:]]+\("twenty_level_(feed|confirmation|decides|exits)", true\),)$'
   ```
-  - **C1 prints nothing,** as the operator asked.
-  - **C2 prints six lines,** where the operator asked for none. All six predate this task: the
-    comment since `7981f5b`, the test since `4ffb35c`. This task cannot change them, since the
-    operator's stat rule keeps `release_manager/` and `tests/` out of it, but for the mock's
-    removal. Until the operator decides on them, C2 must print exactly these six, and any other
-    line is a reintroduction. The line numbers are those of 2026-10-29:
+  - **Both print nothing,** as the operator asked, and any line either prints is a
+    reintroduction. C2 passes on what it prints, not on its exit status: `grep -v` exits 1 when
+    it prints nothing.
+  - **The filter drops only the five kept lines,** matched by file and by content, never by line
+    number: another `twenty_level` line in that file, the same line in another file, or any other
+    term anywhere still prints (§6dt has the proof).
+  - **Before it was narrowed,** the search printed six lines, all older than the checks (the
+    comment since `7981f5b`, the test since `4ffb35c`). The line numbers are those of 2026-10-29:
     ```text
     release_manager/lib/resources.sh:20:#    limit when one is set: bb-login reports 21.65% of its 512 MiB cap, which is
     tests/control/profiles.rs:461:fn a_profile_saved_with_the_retired_twenty_level_switches_still_loads() {
@@ -1185,21 +1188,21 @@ it. No rule is added, and nothing in the code changes.
     tests/control/profiles.rs:469:        ("twenty_level_decides", true),
     tests/control/profiles.rs:470:        ("twenty_level_exits", true),
     ```
-  - **Why each stays:** `release_manager/lib/resources.sh:20` is a shell comment, rule 9's one
-    exception, in the deploy's memory report (`7981f5b`, 2026-09-20). It explains why each
-    container's share of memory is worked out from `{{.MemUsage}}` rather than read from
-    `{{.MemPerc}}`, and its example is bb-login, the sidecar's container, measured before
-    `b351bed` removed it. It starts and configures nothing. `tests/control/profiles.rs:461`,
-    `:467`, `:468`, `:469` and `:470` are the test
-    `a_profile_saved_with_the_retired_twenty_level_switches_still_loads` (`4ffb35c`). It guards
-    FEED-19's "saved profiles carrying the retired switches still load". Profiles saved before
-    FEED-19, such as the revision on `algo_engine` its message names, carry those four keys, so
-    the keys are its fixture; it is the only test that loads a profile holding them.
+  - **What the operator decided for them** (2026-10-29, afternoon): "Keep the test lines that
+    prove an old saved profile with the retired switches still loads. They guard
+    `data/profiles.json`." `tests/control/profiles.rs:461` and `:467` to `:470` are the test
+    `a_profile_saved_with_the_retired_twenty_level_switches_still_loads` (`4ffb35c`), which guards
+    FEED-19's "saved profiles carrying the retired switches still load": profiles saved before
+    FEED-19, such as the revision on `algo_engine` its message names, carry those four keys, and
+    it is the only test that loads a profile holding them. It stays unchanged. The comment, in
+    the deploy's memory report (`7981f5b`, 2026-09-20), gave bb-login, the container `b351bed`
+    removed with the sidecar, as its present-tense example of why `{{.MemPerc}}` is not read; it
+    is reworded to keep its point without naming it (§6dt), so the search no longer finds it.
 - **Checked:** every relative link and anchor resolves (0 broken), `git diff --check` is clean,
-  C1 prints nothing, C2 prints the six lines above, the layout check lists only its two
-  illustrative paths, and no test reads a document. The retired-term sweep finds 525
-  lines, 509 before: each new one names a removed thing as removed or retired, or is one of the
-  checks above.
+  C1 prints nothing, C2 printed the six lines above (before §6dt narrowed it), the layout check
+  lists only its two illustrative paths, and no test reads a document. The retired-term sweep
+  finds 525 lines, 509 before: each new one names a removed thing as removed or retired, or is
+  one of the checks above.
 
 ## 6dr. The depth probe's unmounted socket mock removed (FEED-19), 2026-10-29
 
@@ -1248,6 +1251,43 @@ operator, step 4c's place against C. Nothing in the code changes.
 - **Checked:** every relative link and anchor resolves (0 broken), `git diff --check` is clean, C1
   prints nothing, C2 prints the six lines of §6dq, the layout check lists only its two
   illustrative paths, and the retired-term sweep finds 526 lines, as before.
+
+## 6dt. The second removal check narrowed; the memory report's comment reworded (FEED-19, AUTH-3), 2026-10-29
+
+**The operator, that afternoon:** "Keep the test lines that prove an old saved profile with the
+retired switches still loads. They guard `data/profiles.json`. If the `release_manager/`
+resources.sh comment describes the sidecar or the depth feed as current, reword it. Shell comments
+are allowed there. Narrow the check to exclude exactly those kept test lines by file and pattern,
+so it prints nothing. Write the narrowed check into handoff §6dq in place of the old one."
+
+- **The comment:** the second of `release_manager/lib/resources.sh`'s measurement notes
+  (`7981f5b`) explains why each container's share of memory is worked out from `{{.MemUsage}}`
+  rather than read from `{{.MemPerc}}`, and its example was "bb-login reports 21.65% of its 512
+  MiB cap", in the present tense, a container `b351bed` removed with the sidecar (AUTH-3). It now
+  says the field overstates a capped container's share of the host by the ratio of host RAM to
+  its cap, 1.8x for 512 MiB on 908 MiB: the same point and ratio, with no container named. Only
+  comment lines changed (`git diff -U0` shows two `#` lines out and two in), `bash -n` parses the
+  script, and nothing under `release_manager/` was run. Read whole, the header names no other
+  removed thing as current; the swap note further down, which says swap "was added as the safety
+  net for Chromium's login peak", and its warning text are left as they are (the warning is output,
+  not a comment).
+- **The test is unchanged,** and `data/` was not opened.
+- **The narrowed C2,** in §6dq in place of the old one, pipes the old search through `grep -v -E`
+  with a pattern that names the test's file and the five lines' content, anchored at both ends.
+  The six lines the old search printed stay in §6dq as the record. Proved on synthetic lines piped
+  through the filter, with no tracked file touched:
+  - at this commit's tree the narrowed C2 prints nothing, and the unfiltered search prints only
+    the five kept lines;
+  - the five kept lines, fed verbatim, all drop;
+  - ten near-misses all print: four other `twenty_level` lines in `tests/control/profiles.rs` (a
+    `false` value, another key, a variable, the kept line with a trailing comment), the fixture's
+    lines under `tests/control/profile_loads.rs`, `src/control/profiles.rs` and
+    `ui/tests/control/profiles.rs`, two `depth_probe` lines in `src/`, and the old `resources.sh`
+    line.
+- **Checked:** every relative link and anchor resolves (0 broken), `git diff --check` is clean, C1
+  and the narrowed C2 print nothing, the layout check lists only its two illustrative paths, and
+  the retired-term sweep finds 532 lines, 526 before: each new one quotes the operator, names the
+  sidecar as removed, or describes the narrowed check and its proof.
 
 ## 7. Conventions
 

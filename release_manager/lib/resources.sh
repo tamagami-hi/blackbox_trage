@@ -17,8 +17,8 @@
 #
 # 2. Per-container percentages are computed here, NOT taken from
 #    `docker stats {{.MemPerc}}`. That field is relative to the container's own
-#    limit when one is set: bb-login reports 21.65% of its 512 MiB cap, which is
-#    12.2% of the host and would overstate pressure by 1.8x if printed as-is.
+#    limit when one is set, so it overstates a capped container's share of the
+#    host by the ratio of host RAM to its cap: 1.8x for 512 MiB on 908 MiB.
 #    Only {{.MemUsage}} is host-absolute, so that is what gets parsed.
 #
 # 3. Units are MiB and labelled MiB. Every figure already on record for this box
