@@ -21,7 +21,7 @@ The handoff wins where the two disagree, and [decisions.md](decisions.md) says w
 Dhan library's are in [docs/dhan/questions.md](../dhan/questions.md), box arbitrage's in
 [docs/algos/box_arbitrage/questions.md](../algos/box_arbitrage/questions.md) and IV blast's in
 [docs/algos/iv_blast/questions.md](../algos/iv_blast/questions.md). Row numbers are unchanged, in one
-sequence, and never reused (the last used is 128, 2026-10-27; the next is 129). **Answered on 2026-10-08:** row 108 (what a
+sequence, and never reused (the last used is 129, 2026-10-29; the next is 130). **Answered on 2026-10-08:** row 108 (what a
 switch does, ALG-7), row 109 (kill and live trading, ALG-8), row 116 (machine learning, ALG-11),
 row 118 (splitting the authorities, ALG-6), row 119 (several algorithms on at once, a live switch
 each, ALG-12), row 120 (the lock window, ALG-13) and row 121 (an algorithm holding a box, ALG-14).

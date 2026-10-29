@@ -9,7 +9,7 @@ reading, recording it here, and adding a row. Nothing in this list may silently 
 an unanswered question either has a safe behaviour that is written down, or it blocks the thing
 that depends on it. This does not extend to anything that would place an order or move money.
 **Row numbers are the project's, in one sequence across every group's file, and are never
-reused** (the last used is 128, 2026-10-27; the next is 129). Rows 102, 123 and 124 were answered or retired on 2026-10-24 (AUTH-3). Rows 57, 58 and 66 left on 2026-10-27: they asked about the depth feed and its probe, which FEED-19 retired (recorded under §4 of [decisions.md](decisions.md)). When the operator answers, the decision goes into
+reused** (the last used is 129, 2026-10-29; the next is 130). Rows 102, 123 and 124 were answered or retired on 2026-10-24 (AUTH-3). Rows 57, 58 and 66 left on 2026-10-27: they asked about the depth feed and its probe, which FEED-19 retired (recorded under §4 of [decisions.md](decisions.md)). When the operator answers, the decision goes into
 the group's decisions file citing the row's number, and the row leaves this list.
 
 | # | question | conservative behaviour meanwhile |

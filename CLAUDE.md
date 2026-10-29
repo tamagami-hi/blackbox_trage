@@ -161,8 +161,8 @@ add the row for the task:
   20-level books (`1e35489`). In the docs: FEED-19 carried through the decisions, the manuals and
   this file, its retired rows in decisions §21 (`e048d8f`); the wrong statuses corrected and rows
   125 to 128 added (`a362d6b`); nine built or superseded plans moved from `next/` to their
-  group's `completed/` (`a7fe8ed`, `3ad2180`); handoff §6bf to §6cd moved to
-  `docs/completed/build-log/` (`2a18563`); and the retired terms swept.
+  group's `completed/` (`611b9a9`); handoff §6bf to §6cd moved to
+  `docs/completed/build-log/` (`c342a25`); and the retired terms swept.
 - **Roles:** the operator and the planning agent write the context; a build agent builds from
   it; both review each build before the next step. The planning agent writes no code (SAF-7).
 - **Built and in force** (decisions.md has each with its commit):

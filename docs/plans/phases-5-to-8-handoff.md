@@ -1009,9 +1009,9 @@ force. Every claim changed here was checked against the code or `git log`.
     PRE-6 to PRE-9 have been since 2026-10-08. Backticked paths in handovers and build logs stay
     as written (the precedent of `bd25213`); `docs/README.md` maps the nine in a "Moved on
     2026-10-27" table, and the box arbitrage front page and the layout manual follow.
-  - **Two commits:** `a7fe8ed` holds only the nine renames, because its `git add` stopped on a
-    pathspec for the emptied folder and the commit ran on what `git mv` had staged; the commit
-    after it holds the status lines, links and indexes. Between the two the links were broken.
+  - **One commit, `611b9a9`:** the nine renames with their status lines, links and indexes, so
+    every link resolves at it. It landed as two commits and was folded into one at the
+    operator's request on 2026-10-29 (§6do).
   - **Checked:** every relative link and anchor resolves (0 broken), and `git diff --check` is
     clean.
 - **The build log of steps 4a to 8 and of step 4b moved:**
@@ -1044,6 +1044,51 @@ force. Every claim changed here was checked against the code or `git log`.
     a code commit; rows 125 to 128 and the deploy of `main` are the operator's.
   - **Checked:** every relative link and anchor resolves (0 broken), `git diff --check` is clean,
     and the whole sweep is green.
+
+## 6do. The plans' move folded into one commit; row 129, UNI-4's divisor, 2026-10-29
+
+**The operator, after reviewing the 15 local commits of 2026-10-27:** fold the commit of the nine
+renames and the one after it (the status lines, links and indexes) into one commit, at which
+every link and anchor must resolve, so the move stands as one task's commit that passes on its
+own (README rule 14). "Rewriting is allowed here because none of these commits is pushed, and
+I'm asking for it"; it covers those two commits only. And a new question, on UNI-4's divisor.
+
+- **The squash:**
+  - **Done:** a local branch, `backup/pre-squash-2026-10-29`, was made at the old tip first. A
+    rebase from `1e35489`, its todo written by a script rather than an editor and run with
+    `--no-update-refs`, folded the two commits into `611b9a9`, "docs: built and superseded plans
+    leave next/", whose new body covers the renames and the link fixes together. The four commits
+    after them were replayed as `c342a25`, `97996b6`, `11bbc68` and `a9a04ca` with their messages,
+    but for `11bbc68`'s three citations of the sweep commit, which now name `97996b6`. The nine
+    commits from `20f9c90` to `a362d6b` keep their hashes.
+  - **The map,** new hashes only: `611b9a9` is the plans' move, from the two commits; `c342a25`
+    the build log's move; `97996b6` the retired-term sweep; `11bbc68` the two seams; `a9a04ca`
+    CON-7's `deep_packets`. The old hashes are named once, in the body of the commit that adds
+    this section, and the backup branch still points at the old tip.
+  - **The proof:** each rewritten commit has the tree of the commit it replaces, `611b9a9` that
+    of the later of its two (`2491457`, `0708b19`, `973037b`, `5abdec1`, `811a3ed`: five of
+    five), so `git diff` from the backup to `a9a04ca` prints nothing. The rebase met no conflict
+    and brought back no file; the authors and author dates are unchanged, all the operator's, and
+    no commit carries a trailer. At `611b9a9` every relative link and anchor resolves (0 broken).
+  - **The backup branch stays local:** never pushed, with no upstream. `origin/main` is still
+    `5a7f70d`; nothing was pushed or deployed.
+  - **Citations:** `CLAUDE.md` and §6dn cited the replaced hashes. `CLAUDE.md` now cites
+    `611b9a9` and `c342a25`, and §6dn's bullet on the two commits describes the one, `611b9a9`.
+    No other living document told of the split.
+- **Row 129, box arbitrage's:** UNI-4 decides the selector's minimum interval as
+  ⌈boxes a re-centre adds ÷ 16⌉ × 1.1 s, and since `286abc6` (§6bv) the code divides by Margin
+  Sense's batch of 8. Should UNI-4 follow the batch, whatever it is, or go back to 16? Meanwhile
+  the code stays at ÷8, the conservative side.
+  - **Checked against the code:** `cover_time` (`margin/rotation.rs`) has divided by the batch
+    since both were built, at 16 (`6632dc1`). From `f8530a8` to `decb3d3` (2026-10-01 to
+    2026-10-24) the batch was 8 per account, so the cover divided by 16 while a second account
+    held a token (ACC-1, retired by AUTH-3). UNI-4's status points at the row.
+  - **The lists:** the last used is 129 in all four headers. The open lists hold 10 (the engine),
+    4 (the Dhan library), 24 (box arbitrage) and 3 (IV blast), 41 in all; §6dn's counts are that
+    day's.
+- **Checked:** every relative link and anchor resolves (0 broken), `git diff --check` is clean,
+  no tracked file cites a replaced hash, the retired-term sweep finds the same 503 lines, and the
+  layout check lists only its two illustrative paths.
 
 ## 7. Conventions
 
