@@ -25,9 +25,6 @@ strike arithmetic, order construction and execution, and telling live data from 
 Shared fixtures live in `support/` (`box_fixtures.rs`, `pacing_fixtures.rs`,
 `profile_fixtures.rs` and `universe_fixtures.rs`, each attached by the source module whose tests
 use it), `box_arbitrage/execution/support.rs` and `box_arbitrage/watcher/support.rs`.
-`support/dhan_socket_mock.rs`, the mock Dhan websocket written for the depth probe (`aac0ea7`),
-has been attached by nothing since FEED-19 removed the probe, so no test compiles it (found
-2026-10-27, handoff §6dn).
 
 Tests use local HTTP mocks and temporary files, never live broker credentials. A few
 build `EngineState::new()`, which reads `BLACKBOX_HOME` (the working directory by

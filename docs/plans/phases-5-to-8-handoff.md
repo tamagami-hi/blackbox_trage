@@ -1041,7 +1041,8 @@ force. Every claim changed here was checked against the code or `git log`.
   - **`CLAUDE.md`:** "Where the project stands (2026-10-27)" gains one bullet for this task, each
     change with its commit and its build-log entry.
   - **Left for the operator:** `tests/support/dhan_socket_mock.rs`, which nothing mounts, waits for
-    a code commit; rows 125 to 128 and the deploy of `main` are the operator's.
+    a code commit; rows 125 to 128 and the deploy of `main` are the operator's. The mock was
+    removed in a commit of its own at the operator's request on 2026-10-29 (§6dr).
   - **Checked:** every relative link and anchor resolves (0 broken), `git diff --check` is clean,
     and the whole sweep is green.
 
@@ -1199,6 +1200,31 @@ it. No rule is added, and nothing in the code changes.
   illustrative paths, and no test reads a document. The retired-term sweep finds 525
   lines, 509 before: each new one names a removed thing as removed or retired, or is one of the
   checks above.
+
+## 6dr. The depth probe's unmounted socket mock removed (FEED-19), 2026-10-29
+
+**The operator, on 2026-10-29:** "remove it in its own commit with `tests/README.md`, and run the
+full check." `tests/support/dhan_socket_mock.rs` was the mock Dhan websocket written for the depth
+probe (`aac0ea7`). FEED-19 deleted its only mount, `tests/dhan/depth_probe.rs`, with the probe
+(`4ffb35c`), and §6dn found it and left it for a code commit.
+
+- **Proved unmounted before it went:** no `mod dhan_socket_mock` and no `#[path]` names it in
+  `src/` or `tests/`; the four `#[path]`s into `tests/support/` attach the other four fixtures;
+  `Cargo.toml` has no `[[test]]`, and `tests/` has no top-level `.rs` file for Cargo to discover;
+  `git grep dhan_socket_mock` found only docs. The compiler's dep-info agrees: both test builds
+  read 186 of the 187 tracked `.rs` files under `tests/`, every one but the mock.
+- **Done:** the file, 199 lines, is deleted with `git rm`, and `tests/README.md` drops its
+  paragraph on it. §6dn's "Left for the operator" points here; its "Found", and the step 1 build
+  log's account of the mock, stay as the records of their days. `docs/manual/layout-and-tests.md`
+  never named the file.
+- **Verified, the README sweep:** `cargo fmt --check` clean; 1,261 Rust tests passed, 0 failed and
+  0 ignored, as at `a9a04ca`, and nothing was recompiled, since no build had read the file; clippy
+  clean; the typecheck clean; 281 console tests in 38 files; the build, `index-zOP21FTO.css` and
+  `index-DkR5bBh2.js`; e2e 36 passed, 0 failed, leaving no engine and no home behind.
+- **Checked:** every relative link and anchor resolves (0 broken), `git diff --check` is clean, C1
+  prints nothing, C2 prints the six lines of §6dq, the layout check lists only its two
+  illustrative paths, and the retired-term sweep finds 526 lines, 525 before: the new one names
+  the probe's test file as deleted with FEED-19.
 
 ## 7. Conventions
 
