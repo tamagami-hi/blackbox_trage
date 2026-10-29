@@ -1,13 +1,15 @@
 # The algorithm collection: the Dhan library, the engine, and its algorithms
 
-**Status:** decided by the operator on 2026-10-05 and 2026-10-08 (ALG-1 to ALG-11,
+**Status:** decided by the operator on 2026-10-05, 2026-10-08 and 2026-10-29 (ALG-1 to ALG-14
+and ALG-16, with ALG-15 the planning agent's design for the operator's review;
 [decisions.md](../decisions.md) §0). **Built so far: the kill switch above everything (§9,
 `d5b8913`), the documents' grouping, and step A, the algorithm panel, built 2026-10-22 (§4;
 `5c661ef`, `b73f800`, `90dfd0a`, `5a7febc`, `a8b99f2`; handoff §6dg; its
-[plan](../../completed/algorithms/algorithm-panel-step-a-plan.md)).** Steps B to E are a proposal
-(row 125). The rest is a plan: the operator asked for the documents first and the work
-later. The open questions are rows 110 to 115, 117, 122 and 125 (§8). The build order in §7 is a
-proposal until the operator approves it into decisions.md §20.
+[plan](../../completed/algorithms/algorithm-panel-step-a-plan.md)).** **Steps B and C were
+approved into decisions.md §20 on 2026-10-29, in that order** (ALG-16, row 125), and neither
+starts until the token fetch is deployed and a paper day passes; **D and E stay a proposal,**
+blocked by ALG-9 and rows 114, 115 and 117. The rest is a plan: the operator asked for the
+documents first and the work later. The open questions are rows 110 to 115, 117 and 122 (§8).
 
 **Read with:** [decisions.md](../decisions.md) §0, §1, §14 and §17 (the engine's), the Dhan
 library's [decisions](../../dhan/decisions.md) and [front page](../../dhan/README.md); the algorithms' [index](../../algos/README.md) and IV blast's
@@ -262,31 +264,40 @@ algorithm journals under `data/<algo>/`).
 - **Links were rewritten** in every document but `docs/completed/history/`, which is never
   rewritten; its old paths resolve through the table in `docs/README.md`.
 
-## 7. A build order, proposed
+## 7. The build order: B and C approved, D and E proposed
+
+**The operator, 2026-10-29 (ALG-16, answering row 125):** "B and C go into §20 as approved, in
+that order. Neither starts until the token fetch is deployed and a paper day passes. D and E stay
+a proposal, blocked by ALG-9 and rows 114, 115 and 117."
+[Decisions §20](../decisions.md#20-build-order) holds B and C; the operator says when the
+precondition holds.
 
 | step | what | depends on |
 | --- | --- | --- |
 | 0 | **built 2026-10-08:** the kill switch above everything (§9) | ALG-8 |
 | A | the algorithm panel with box arbitrage alone: the on switch and the paper \| live pair, the routes, the settings, the per-algorithm authority, the navigation, the migration (§4.6); **built 2026-10-22 (handoff §6dg, [algorithm-panel-step-a-plan.md](../../completed/algorithms/algorithm-panel-step-a-plan.md) §7)** | ALG-12 to ALG-15 (all answered or designed) |
-| B | the Dhan library's boundary inside the crate, with its guard test; then the workspace crate | nothing |
-| C | the engine's arbitration: the joined subscription and its routing, the pacer's shares per algorithm, the order owner tag and the update fan-out, one algorithm live at a time | rows 110 to 113 |
-| D | IV blast: its rules, then its data path, in paper | the operator's discussion (ALG-9; rows 114, 115) |
-| E | IV blast live, after gates of its own | the operator |
+| B | the Dhan library's boundary inside the crate, with its guard test; then the workspace crate; **approved into decisions §20 on 2026-10-29, not started** | the token fetch deployed and a paper day passed (ALG-16) |
+| C | the engine's arbitration: the joined subscription and its routing, the pacer's shares per algorithm, the order owner tag and the update fan-out, one algorithm live at a time; **approved into decisions §20 on 2026-10-29, after B, not started** | B, and the same precondition (ALG-16); rows 110 to 113 |
+| D | IV blast: its rules, then its data path, in paper; **a proposal** | the operator's discussion (ALG-9; rows 114, 115 and 117) |
+| E | IV blast live, after gates of its own; **a proposal** | the operator (ALG-9; rows 114, 115 and 117) |
 
 A and B are independent. C is needed before two algorithms trade at once, not before IV blast runs
-in paper beside box arbitrage. Machine learning is a separate topic (ALG-11) and has no step here.
+in paper beside box arbitrage. Decisions §20 also places box arbitrage's step 4c, the telemetry
+deltas, after B; its order against C is the operator's to set. Machine learning is a separate
+topic (ALG-11) and has no step here.
 
 ## 8. Open questions
 
 Answered on 2026-10-08: rows 108 (what a switch does, ALG-7), 109 (kill and live trading, ALG-8),
 116 (machine learning, ALG-11), 118 (splitting the authorities, ALG-6), 119 (several algorithms on
 at once, a paper | live mode each, ALG-12), 120 (the lock window, ALG-13) and 121 (an algorithm holding a
-box, ALG-14). Open, each with the conservative behaviour taken meanwhile:
+box, ALG-14). Answered on 2026-10-29: row 125 (this build order, ALG-16, §7). Open, each with the
+conservative behaviour taken meanwhile:
 
 | rows | file | about |
 | --- | --- | --- |
 | 110, 111, 112, 113 | [the plan's §0a](../depth-aware-watcher-executioner-and-live-console.md) | Dhan's limits, the account's money, two algorithms on one contract, the joined subscription (until 110 and 111 are answered, at most one algorithm has its mode on live) |
-| 122, 125 | [the plan's §0a](../depth-aware-watcher-executioner-and-live-console.md) | a Telegram command for an algorithm's mode (step A's `/live on` arms the permit only); this build order, steps B to E, a proposal until the operator approves it into decisions §20 (added 2026-10-27) |
+| 122 | [the plan's §0a](../depth-aware-watcher-executioner-and-live-console.md) | a Telegram command for an algorithm's mode (step A's `/live on` arms the permit only) |
 | 114, 115, 117 | [IV blast's questions](../../algos/iv_blast/questions.md) | what it trades, its risk, the old project's data (all deferred, ALG-9) |
 
 ## 9. The kill switch above everything, built 2026-10-08 (ALG-8)
@@ -303,7 +314,8 @@ pacer permit, so the pacer has a *stand*, followed from the switch and the live 
 quotes); *Halted* (kill, nothing live: nothing). Other callers wait rather than fail, so they resume
 where they stopped. Both accounts' logins are refused while killed, in the helper's loop, both
 console routes and `login()`. **Left alone, on purpose:** the order-update websocket stays
-connected: it is no REST poll, and a late fill is never inferred away. **Since 2026-10-24** there
+connected: it is no REST poll, and a late fill is never inferred away. The operator confirmed it
+on 2026-10-29, even with no box open (UPD-8, row 128). **Since 2026-10-24** there
 is one account and no login (AUTH-3): kill stops the token fetch, by both console routes and the
 engine's own fetch.
 

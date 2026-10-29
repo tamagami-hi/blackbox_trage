@@ -25,3 +25,22 @@ table maps every closed step.
   pinned the old values. No new test: the starter is outside rule 10's areas.
 - **Corrected:** `completed/execution/live-order-cycle.md` §5 said a new profile starts at a 120%
   pad; it now notes the replacement.
+
+## B2. PRE-9's remainder and UPD-7 placed together as step 4c (rows 126, 127), 2026-10-29
+
+**The operator's answers; nothing is built.**
+
+- **Row 126, what is left of PRE-9:** per box, live only, on Trade Telemetry: each leg's price on
+  Dhan's quote and on the 5-level feed; Dhan's fill; the deltas quote−fill and 5-level−fill;
+  realised net against each source's predicted net. "The 20-level source, the 'winner' and the bias
+  follow-up are dropped." [PRE-9](decisions.md) is restated. The winner, with a pointer to the
+  2026-10-01 text, is in the engine's decisions §21, beside the 20-level arm FEED-19 retired then.
+- **Row 127, where UPD-7 goes:** "UPD-7 and the PRE-9 remainder are built together as one step,
+  '4c, telemetry deltas', after B. Add it to §20." Step 4c is in decisions §20, below B and C,
+  in a table of its own: the operator did not say whether it comes before or after C, so that
+  order is theirs to set.
+- **Built already, unchanged:** each quoted entry journals the 5-level feed's and the quote's net
+  and per-leg turnover (`EntryIntent.sources`, `f35bed2`), with PRE-11's quoted book; the collector
+  projects them into `box_figures` (`497704d`). The console shows no per-box delta.
+- **Records:** rows 126 and 127 leave the questions, which now hold 22 rows. CON-5, §20's step 4b
+  and the status lines that cited the two rows name step 4c.

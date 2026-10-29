@@ -104,3 +104,22 @@ nothing of AUTH-3 changes.
 `requested_at_ms` and `completed_at_ms`. None of the three had a reader; of the cache, the token
 panel shows `obtained_today` and `valid_for`. Part of the engine's cut of unread fields, handoff
 §6dl.
+
+## D6. The order-update socket stays connected under kill (UPD-8, row 128), 2026-10-29
+
+**The operator, answering the "say so" D1 left open:** "it stays connected under kill, even with
+no box open. It makes no REST call, and closing it could hide a late fill (rule 4)." That is what
+`d5b8913` built, so nothing changes in the code.
+
+- **Checked in the code:** nothing on the socket's path reads the kill switch.
+  `server/engine/stand_down.rs` maps the switch and the live book only to the pacer's stand
+  (PACE-4), and the websocket takes no pacer permit: its admission (`dhan/socket_admission.rs`)
+  reserves a slot in Dhan's five and nothing else. The socket's task
+  (`server/engine/order_updates.rs`) follows the session, which is only ever published, never
+  withdrawn (`server/engine/cycle.rs`), so a halt under kill leaves it; `wanted` in
+  `dhan/order_stream.rs` keeps the socket open while the executioner's mode is live or a live box
+  has working legs, and kill moves neither: the mode follows Live Trading and the algorithm's mode
+  (`Settings::live_for`), never the kill switch. `stand_down.rs`, `order_updates.rs`,
+  `order_stream.rs` and `socket_admission.rs` are unchanged since `d5b8913`.
+- **Recorded:** UPD-8, in force since `d5b8913`; row 128 leaves the questions, which now hold
+  rows 22, 32 and 34. ALG-8's status and the collection plan's §9 point at it.

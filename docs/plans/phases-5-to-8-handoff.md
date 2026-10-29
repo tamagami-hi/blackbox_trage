@@ -1090,6 +1090,52 @@ I'm asking for it"; it covers those two commits only. And a new question, on UNI
   no tracked file cites a replaced hash, the retired-term sweep finds the same 503 lines, and the
   layout check lists only its two illustrative paths.
 
+## 6dp. The operator's answers to rows 125 to 128, and the review of 2026-10-27's commits, 2026-10-29
+
+**The operator answered rows 125 to 128 and reviewed the 15 local commits of 2026-10-27.** Each
+answer is recorded as a decision in its group's file, in the operator's words, and its row leaves
+its list. Nothing in the code changes.
+
+- **Row 125, the collection's build order (ALG-16, the engine's §0):** "B and C go into §20 as
+  approved, in that order. Neither starts until the token fetch is deployed and a paper day
+  passes. D and E stay a proposal, blocked by ALG-9 and rows 114, 115 and 117."
+  - §20 gains B (the Dhan library's boundary with its guard test, then its own crate) and C (the
+    engine's arbitration), each carrying the precondition. Whether it holds is the operator's to
+    say; the last record (2026-10-24) has `algo_engine` on `0.1.1-dev.562` (`dbc3fec`), which
+    predates the token fetch (`cddf211`).
+  - The collection plan's status line, §7 (now "The build order: B and C approved, D and E
+    proposed") and §8 follow, with ALG-2, ALG-3 and ALG-9, the docs index and the algorithms' and
+    the Dhan library's front pages.
+- **Row 126, what is left of PRE-9 (box arbitrage's):** per box, live only, on Trade Telemetry:
+  each leg's price on Dhan's quote and on the 5-level feed; Dhan's fill; the deltas quote−fill and
+  5-level−fill; realised net against each source's predicted net. "The 20-level source, the
+  'winner' and the bias follow-up are dropped." PRE-9 is restated, and §21 gains a row for the
+  winner, pointing at the 2026-10-01 text in `89ea08b`, as `e048d8f` moved its retired 20-level
+  arm.
+- **Row 127, where UPD-7 goes (box arbitrage's):** "UPD-7 and the PRE-9 remainder are built
+  together as one step, '4c, telemetry deltas', after B. Add it to §20." The operator did not say
+  whether 4c comes before or after C, so §20 holds 4c in a table of its own below B and C and says
+  in words that its order against C is the operator's to set. UPD-7's and PRE-9's statuses name
+  4c; so do CON-5, step 4b and the redesign plan's and the roadmap's status lines, in place of the
+  two rows. Box arbitrage's build log B2 records both answers.
+- **Row 128, the order-update socket under kill (the Dhan library's, UPD-8):** "it stays connected
+  under kill, even with no box open. It makes no REST call, and closing it could hide a late fill
+  (rule 4)." That is what `d5b8913` built, checked in the code (the Dhan library's D6, which
+  answers D1's "say so"; D1 is unchanged). ALG-8 and the collection plan's §9 point at UPD-8.
+- **The review:** the operator keeps `f649247` ("the starter profile's 15:10, 15:20 and 100% are
+  my values") and `ae7c2ef`'s wider cut ("Nothing outside the repo reads `/api/state`"); and
+  `RUST_AUDIT.md` needs nothing ("no other clone needs it. Nothing to do.").
+- **The lists:** rows 125 to 128 leave them and each header notes the answer; the last used
+  stays 129. They hold 9 (the engine), 3 (the Dhan library), 22 (box arbitrage) and 3 (IV
+  blast), 37 in all, counted from the tables. Rows 5, 32, 77, 96 and 100 stay open: the operator asked for a
+  proposed answer to each, given outside the repository, and will answer them in one pass. Row
+  32's `-unverified` label goes only in a code commit after that answer.
+- **Checked:** every relative link and anchor resolves (0 broken), `git diff --check` is clean,
+  the layout check lists only its two illustrative paths, and no test reads a document. The
+  retired-term sweep finds 509 lines, 503 before: row 126's line went, and each of the seven new
+  ones quotes the source the operator dropped, names a term as retired, or is the quote plan's
+  file name.
+
 ## 7. Conventions
 
 `README.md`'s rules govern (no comments in source, one commit per task with a 150–200-word body,

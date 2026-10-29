@@ -69,15 +69,15 @@ add the row for the task:
 | runtimes and threads | `docs/algos/box_arbitrage/completed/depth/twenty-level-depth-and-core-split-plan.md` §6; history §6ac |
 | the servers and releases | `docs/manual/containers-and-deployment.md`, `release_manager/README.md` (an agent never deploys) |
 | where code and tests live | `docs/manual/layout-and-tests.md`, `tests/README.md`; history §6o |
-| the collection: the algorithm panel, a new algorithm, what algorithms share | `docs/plans/next/algorithm-collection-plan.md`; decisions §0 (ALG-1 to ALG-11); plan §0a rows 110–113; collection plan §4 (the algorithm panel and the per-algorithm on switch and paper \| live pair) and `docs/completed/algorithms/algorithm-panel-step-a-plan.md` (built 2026-10-22; its §7 is how it was built); `src/control/algorithms.rs`, `algorithm_refusals.rs`, `server/state/algorithms.rs`, `algorithm_views.rs`; `docs/algos/README.md` |
-| the kill switch, the token, the pacer's stand | decisions ALG-8, `docs/dhan/decisions.md` (PACE-4, AUTH-1); collection plan §9; `docs/dhan/build-log.md` D1; `docs/dhan/token.md` |
+| the collection: the algorithm panel, a new algorithm, what algorithms share | `docs/plans/next/algorithm-collection-plan.md`; decisions §0 (ALG-1 to ALG-16) and §20 (steps B and C); plan §0a rows 110–113; collection plan §4 (the algorithm panel and the per-algorithm on switch and paper \| live pair) and `docs/completed/algorithms/algorithm-panel-step-a-plan.md` (built 2026-10-22; its §7 is how it was built); `src/control/algorithms.rs`, `algorithm_refusals.rs`, `server/state/algorithms.rs`, `algorithm_views.rs`; `docs/algos/README.md` |
+| the kill switch, the token, the pacer's stand | decisions ALG-8, `docs/dhan/decisions.md` (PACE-4, AUTH-1, and UPD-8 for the order-update socket); collection plan §9; `docs/dhan/build-log.md` D1, D6; `docs/dhan/token.md` |
 | the Dhan library: its boundary, its crate, a new Dhan API | `docs/dhan/README.md`, `decisions.md`, `questions.md`; the collection plan §3; `docs/dhan/reference/` |
 | box arbitrage (every row above that is about boxes) | `docs/algos/box_arbitrage/README.md`, `decisions.md` (its rules and values), `questions.md`, `build-log.md` |
 | IV blast (a plan only, ALG-9) | `docs/algos/iv_blast/README.md`, `questions.md` and its origin document |
 | a server's findings | `docs/reports/<date>/` |
 | the earlier TypeScript system's formulas | `docs/algos/box_arbitrage/reference/arbitrage-engine/` (skip `ARBITRAGE_ALGO.md` unless asked) |
 
-## Where the project stands (2026-10-27)
+## Where the project stands (2026-10-29)
 
 - **Changed on 2026-10-01 (handoff §6ce to §6ci):** the 20-level depth feed, stage 2 and the
   promotion quote are **retired** (FEED-19); the watcher finds boxes on the 5-level feed and
@@ -163,6 +163,17 @@ add the row for the task:
   125 to 128 added (`a362d6b`); nine built or superseded plans moved from `next/` to their
   group's `completed/` (`611b9a9`); handoff §6bf to §6cd moved to
   `docs/completed/build-log/` (`c342a25`); and the retired terms swept.
+- **Answered on 2026-10-29, nothing built (handoff §6dp; box arbitrage's build log B2; the Dhan
+  library's D6):** the collection's **steps B and C are approved into decisions §20, in that
+  order** (ALG-16, row 125), and **neither starts until the token fetch is deployed and a paper
+  day passes**, which the operator says; D and E (IV blast) stay a proposal, blocked by ALG-9 and
+  rows 114, 115 and 117. **PRE-9's remainder** is per box, live only, on Trade Telemetry: each
+  leg's price on Dhan's quote and on the 5-level feed, Dhan's fill, the deltas quote−fill and
+  5-level−fill, and realised net against each source's predicted net (row 126). **It and UPD-7
+  are step 4c, telemetry deltas, after B** (row 127); whether 4c comes before or after C is the
+  operator's to set. **Row 128 is answered:** the order-update socket stays connected under kill,
+  even with no box open (UPD-8, as built in `d5b8913`). The operator keeps `f649247` and
+  `ae7c2ef`'s wider cut. The open lists hold 9, 3, 22 and 3 rows.
 - **Roles:** the operator and the planning agent write the context; a build agent builds from
   it; both review each build before the next step. The planning agent writes no code (SAF-7).
 - **Built and in force** (decisions.md has each with its commit):
@@ -212,15 +223,19 @@ add the row for the task:
 - **Steps 4a to 8 are built** (2026-09-30 to 2026-10-01; decisions §20 names each commit),
   **review pending** by the operator and the planning agent; the build log is handoff §6bf to
   §6cd, in `docs/completed/build-log/` since 2026-10-27. Step 4b, the console redesign, is built but for PRE-9's per-box fill deltas and UPD-7's
-  box-versus-broker row (rows 126, 127). FEED-19 retired step 7 whole and the depth parts of steps
-  4, 4b and 5 (decisions §20 and CON-5 say which).
+  box-versus-broker row, step 4c since 2026-10-29 (rows 126, 127). FEED-19 retired step 7 whole
+  and the depth parts of steps 4, 4b and 5 (decisions §20 and CON-5 say which).
 - **Decided, not built** (each in its group's decisions file, with its open row where it has one):
-  - PRE-9's remaining scope, the per-box fill deltas (row 126), and UPD-7's live-only
-    box-versus-broker delta, which no build step names yet (row 127);
+  - the collection's **step B**, the Dhan library's boundary with its guard test, then its own
+    crate (ALG-2), and **step C**, the joined subscription (ALG-3) and the rest of the engine's
+    arbitration (rows 110 to 113), in decisions §20 since 2026-10-29 (ALG-16), in that order;
+    neither starts until the token fetch is deployed and a paper day passes. D and E, IV blast on
+    paper and live, stay a proposal (collection plan §7), blocked by ALG-9 and rows 114, 115 and
+    117;
+  - **step 4c, telemetry deltas,** after B, its order against C the operator's to set: PRE-9's
+    remainder, per box, live only, on Trade Telemetry, and UPD-7's live-only box-versus-broker
+    delta;
   - REC-8's capture of the engine's stdout and stderr, and its marks per box (rows 97, 98);
-  - the collection's steps B to E (collection plan §7): the Dhan library's boundary and crate
-    (ALG-2), the joined subscription (ALG-3) and the rest of the engine's arbitration, and IV blast;
-    a proposal outside the build order until the operator approves it (row 125);
   - CLK-10's weekend tasks, a future plan of the operator's;
   - AUD-2's Rust system-design and API audits, held until the engine settles.
 - **Servers:**

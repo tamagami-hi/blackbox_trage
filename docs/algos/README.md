@@ -9,7 +9,7 @@ algorithm (the living authorities, the manual, the release checks) stays in `doc
 | algorithm | status | front page |
 | --- | --- | --- |
 | box arbitrage | built; on `algo_engine` as `0.1.1-dev.562` since 2026-10-22 (`5f850ba`'s record); `algo_engine_2` was live on `0.1.1-dev.544` on 2026-10-05, its state since unverified | [box_arbitrage/](box_arbitrage/README.md) |
-| IV blast | a plan only (ALG-9): decided 2026-10-05 (ALG-5), nothing built, its rules discussed later | [iv_blast/](iv_blast/README.md) |
+| IV blast | a plan only (ALG-9): decided 2026-10-05 (ALG-5), nothing built, its rules discussed later; its build steps D and E stay a proposal, blocked by ALG-9 and rows 114, 115 and 117 (ALG-16, 2026-10-29) | [iv_blast/](iv_blast/README.md) |
 | an index algorithm | prepared by the operator, who will provide its context and docs later (ALG-12) | no folder until they come; it gets one like the others, and a card on the algorithm panel |
 
 ## How an algorithm's folder is kept

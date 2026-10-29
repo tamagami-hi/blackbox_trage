@@ -5,7 +5,10 @@ algorithm (ALG-2, the operator, 2026-10-05). Today it is `src/dhan/` inside the 
 still reaches into box arbitrage and the engine in 14 files (counted at `5a7f70d` with
 `git grep -l -E 'crate::(box_arbitrage|server|control|telegram|pipeline|metrics)\b' -- src/dhan`);
 the cut, file by file, is the [collection plan](../plans/next/algorithm-collection-plan.md) §3,
-whose table lists the 14 in eight rows.
+whose table lists the 14 in eight rows. **Making it the library is step B of the build order**
+(the boundary with its guard test, then its own crate), approved into
+[decisions §20](../plans/decisions.md#20-build-order) on 2026-10-29 (ALG-16) and not started: it
+waits until the token fetch is deployed and a paper day passes.
 
 **What it holds and what it does not (ALG-3):** the token, fetched from the operator's broker
 login service for the one trading account (AUTH-3: the engine has no login of its own), the
@@ -16,7 +19,8 @@ own, and the engine joins them into the one feed.
 
 **Above it all, the kill switch (ALG-8):** the pacer's stand lets only the orders and quotes a
 drain needs through while a live box is open, nothing once the book is flat, and no token is
-fetched (PACE-4, AUTH-1).
+fetched (PACE-4, AUTH-1). The order-update socket, which makes no REST call, stays connected under
+kill (UPD-8).
 
 Its decisions are in [decisions.md](decisions.md) (the feed's sockets and recovery, orders,
 broker updates, REST pacing, the token), its open questions in
@@ -27,8 +31,8 @@ with the map of every group's file, are in [plans/decisions.md](../plans/decisio
 
 | document | what it covers |
 | --- | --- |
-| [decisions.md](decisions.md) | The library's decisions: 20 rows, 16 of the 23 (§2, §4, §10, §11, §12) moved from the engine's file on 2026-10-08, and PACE-4 and AUTH-1 to AUTH-3; ACC-1 retired; FEED-5 to FEED-11, the depth sockets, retired by FEED-19 and kept in the engine's §21. |
-| [questions.md](questions.md) | Its open questions: what only a live session or the operator can settle about Dhan (rows 22, 32, 34, 128). |
+| [decisions.md](decisions.md) | The library's decisions: 21 rows, 16 of the 23 (§2, §4, §10, §11, §12) moved from the engine's file on 2026-10-08, and PACE-4, AUTH-1 to AUTH-3 and UPD-8 (2026-10-29); ACC-1 retired; FEED-5 to FEED-11, the depth sockets, retired by FEED-19 and kept in the engine's §21. |
+| [questions.md](questions.md) | Its open questions: what only a live session or the operator can settle about Dhan (rows 22, 32, 34). |
 | [build-log.md](build-log.md) | What was built in the library from 2026-10-08. |
 | [token.md](token.md) | The token: since 2026-10-24 the only path, fetched every day from 08:30 IST from the operator's broker login service (AUTH-2, AUTH-3), cached, stopped on a refusal until the console asks, refetched once when Dhan refuses it on the feed. Was `authentication.md` (the engine's own OAuth login, the sidecar and the helper), which is in git history and on the branch `algoengine-standalone`. |
 | [reference/dhan-order-execution-api.md](reference/dhan-order-execution-api.md) | What Dhan's order API allows, read 2026-09-22: order types, validity, the order-update socket, postbacks. |

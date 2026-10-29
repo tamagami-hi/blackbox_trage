@@ -3,8 +3,8 @@
 **Status: proposed by the planning agent on 2026-09-29, for the operator; A to C built, D closed,
 E held (2026-10-27).** A, the metrics inventory, was done on 2026-09-29 (CON-6 to CON-8); B, the
 telemetry path, was built as step 4a (`e19503f`, handoff §6bf); C, the console redesign, as step 4b
-but for rows 126 and 127 (CON-5 names each commit). D, the planning agent's audit, closed at the
-step-3 candidate on 2026-09-30 (`130d4fe`, AUD-1), and the paper day and the operator's review are
+but for step 4c, placed on 2026-10-29 (rows 126 and 127; CON-5 names each commit). D, the
+planning agent's audit, closed at the step-3 candidate on 2026-09-30 (`130d4fe`, AUD-1), and the paper day and the operator's review are
 the operator's. E is held until the engine settles (AUD-2), so this roadmap stays in `next/`. The
 operator asked for
 the audits, the metrics review and the console redesign to be planned phase by phase, while the

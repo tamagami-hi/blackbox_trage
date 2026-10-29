@@ -26,7 +26,7 @@ and `ui/src/box_arbitrage/`, with parts still inside the engine that the
 | document | what it covers |
 | --- | --- |
 | [decisions.md](decisions.md) | Box arbitrage's decisions: 88 rows (universe, the main feed, the watcher, margin, the pre-trade stage, entries, exits, its orders and reconciliation, charges, its journal and pages) and §19, the operator's values; moved from the engine's file on 2026-10-08. The seven rows FEED-19 retired (FEED-2 to FEED-4, FEED-12, FEED-13, EVAL-9, PRE-7), and EXT-0, which EXT-6 replaced, are in the engine's §21. |
-| [questions.md](questions.md) | Its 24 open questions, moved from the plan's §0a, with rows 126 and 127 added on 2026-10-27 and row 129 on 2026-10-29. |
+| [questions.md](questions.md) | Its 22 open questions, moved from the plan's §0a, with row 129 added on 2026-10-29; rows 126 and 127, added on 2026-10-27, were answered on 2026-10-29 (PRE-9, UPD-7: step 4c). |
 | [build-log.md](build-log.md) | What was built here from 2026-10-08. |
 | [maths.md](maths.md) | The exact mathematical contract: roles, quantity and depth totals, the entry gate (expected net only), the exit logic and its priority, local charges. Moved from §7 of the engine's plan on 2026-10-08, text and numbering unchanged. |
 
@@ -66,7 +66,7 @@ maps the old paths).
 | --- | --- |
 | [stage-flow-pools-and-latency-universe.md](completed/pipeline/stage-flow-pools-and-latency-universe.md) | The operator's stage flow against the code: the evaluation, in-flight and tracking pools, the latency universe by stage, the Trade Telemetry layout. |
 | [multiple-boxes-per-underlying-plan.md](completed/pipeline/multiple-boxes-per-underlying-plan.md) | Built 2026-09-30 (`4d1461d`, §6av): every box clearing the gate eligible, one per strike pair, headroom in expected-net order. EVAL-12. |
-| [quote-authority-promotion-and-deltas-plan.md](completed/pipeline/quote-authority-promotion-and-deltas-plan.md) | Decided 2026-09-30 and 2026-10-01: Dhan's quote as the authority; one shared quote poll (PRE-8, `13c830c`, in force); the delta record (PRE-9, `f35bed2`, its remainder row 126); the quote at promotion (PRE-7, `0005f90`) and the quote-before-orders switch (PRE-6's, `0c1e0cf`), both retired by FEED-19. |
+| [quote-authority-promotion-and-deltas-plan.md](completed/pipeline/quote-authority-promotion-and-deltas-plan.md) | Decided 2026-09-30 and 2026-10-01: Dhan's quote as the authority; one shared quote poll (PRE-8, `13c830c`, in force); the delta record (PRE-9, `f35bed2`, its remainder step 4c, row 126); the quote at promotion (PRE-7, `0005f90`) and the quote-before-orders switch (PRE-6's, `0c1e0cf`), both retired by FEED-19. |
 | [stage-one-quote-path-and-runtime-flow.md](completed/pipeline/stage-one-quote-path-and-runtime-flow.md) | Built 2026-10-01 (`4dc5416`, FEED-18, handoff §6ce), superseded the same day by FEED-19 (§6cg): stage 1 quote checks without stage 2, and an engine flow drawn as the backend runs. |
 
 **telemetry/**

@@ -1,8 +1,8 @@
 # The console redesign — plan, 2026-09-29
 
-**Status: built 2026-09-30 to 2026-10-01 but for PRE-9's per-box fill deltas (row 126) and UPD-7's
-box-versus-broker row (row 127), as [CON-5](../../plans/decisions.md) records:** §8's items 1 and 2
-with step 2 (`87ac8f6`, `5bef85e`); items 3 to 5 as step 4b (`0575e59`, `41d1166`, `0713623`,
+**Status: built 2026-09-30 to 2026-10-01 but for PRE-9's per-box fill deltas and UPD-7's
+box-versus-broker row, step 4c since 2026-10-29 (rows 126, 127), as
+[CON-5](../../plans/decisions.md) records:** §8's items 1 and 2 with step 2 (`87ac8f6`, `5bef85e`); items 3 to 5 as step 4b (`0575e59`, `41d1166`, `0713623`,
 `bdc2640`, `0c0a75c`; handoff §6bw to §6by, §6ca); item 6 done with item 1; then the operator's
 revisions (§6bz to §6cd). FEED-19 (`4ffb35c`) made FEED-13's stage-2 card and the depth panels
 moot, and the engine flow has 12 nodes since, not the 14 that §8 says. Moved here from

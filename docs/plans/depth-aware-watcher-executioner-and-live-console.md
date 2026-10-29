@@ -25,7 +25,8 @@ sequence, and never reused (the last used is 129, 2026-10-29; the next is 130). 
 switch does, ALG-7), row 109 (kill and live trading, ALG-8), row 116 (machine learning, ALG-11),
 row 118 (splitting the authorities, ALG-6), row 119 (several algorithms on at once, a live switch
 each, ALG-12), row 120 (the lock window, ALG-13) and row 121 (an algorithm holding a box, ALG-14).
-**Answered on 2026-10-27:** row 91 (CON-7: cut).
+**Answered on 2026-10-27:** row 91 (CON-7: cut). **Answered on 2026-10-29:** row 125 (the
+collection's build order: B and C into decisions §20, D and E a proposal, ALG-16).
 
 **Questions are collected, not asked.** Work continues past an unknown by taking the conservative
 reading, recording it here, and adding a row. Nothing in this list may silently become a default:
@@ -49,7 +50,6 @@ to 95 on 2026-09-30 and row 65's step 3 on 2026-10-01 (PRE-6 to PRE-9, EXT-7); r
 | 112 | **May two algorithms hold the same contract?** Dhan nets positions per contract and product, so the broker's position no longer says whose it is. | **Today there is one algorithm** (`ALGORITHMS: [Algorithm; 1]`, `control/algorithms.rs`), so no contract is shared, and no order is tagged by algorithm: `check_correlation` (`dhan/orders/request.rs`) checks only the `correlationId`'s length and characters. **When a second algorithm comes** (collection step C): an entry on a contract another algorithm holds or has in flight is refused, and says why, and every order's `correlationId` starts with its algorithm's tag, so order updates reach their owner. |
 | 113 | **The joined subscription:** when every switched-on algorithm's list (ALG-3) does not fit the one main feed (5,000 instruments, FEED-15, FEED-17), which list gives way? | Box arbitrage's list goes first, as today; the next algorithm subscribes only into the room left and reports what it left out. |
 | 122 | **Telegram and an algorithm's mode:** `/live on <code>` arms Live Trading, the global permit, from the phone behind its own TOTP (telegram-control §3). With a mode per algorithm, that alone no longer makes any algorithm live: `live` must be selected on the console. Should a Telegram command select an algorithm's mode too (for example `/live box on <code>`)? | **No algorithm command in step A:** the phone arms only the permit, and an algorithm goes live only from the console. The safe direction; the phone's `/live off` and `/kill` still stop everything. |
-| 125 | **The collection's build order.** The collection plan's §7 proposes these steps: B, the Dhan library's boundary, with its guard test, then its own crate; C, the engine's arbitration: the joined subscription and its routing, per-algorithm pacer shares, the order owner tag and the update fan-out; D, IV blast on paper; E, IV blast live. Step A is built (2026-10-22, handoff §6dg). Should B to E, or another order, be approved into decisions §20? ([collection plan](next/algorithm-collection-plan.md) §7) | Not in the build order. Nothing of B to E is built or started. The code holds one algorithm (`ALGORITHMS` in `control/algorithms.rs`), and the next build waits for the operator's order. |
 
 ## 7. Exact mathematical contract
 
