@@ -1,11 +1,99 @@
-# blackbox_trage
+# BlackBox
 
-A collection of trading algorithms on Dhan (DhanHQ v2); the first, and the only one built, is
-box-spread arbitrage on Indian index and stock options. A Rust engine that serves its own operator
-console from the same process and port. Private project, one operator, no untrusted callers.
+[![Rust 2024](https://img.shields.io/badge/Rust-2024-292929?style=flat-square&logo=rust)](Cargo.toml)
+[![TypeScript 5](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)](ui/package.json)
+[![Tokio](https://img.shields.io/badge/Tokio-1-222222?style=flat-square)](src/box_arbitrage/execution/)
+[![Axum](https://img.shields.io/badge/Axum-0.8-28526B?style=flat-square)](src/server/)
+[![React 19](https://img.shields.io/badge/React-19-087EA4?style=flat-square&logo=react&logoColor=white)](ui/src/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)](src/storage/)
+[![DhanHQ v2](https://img.shields.io/badge/DhanHQ-v2-177854?style=flat-square)](src/dhan/)
 
-**This file governs how work is done here: the rules, how to prepare context, and how the docs
-are kept.** What the engine is and does lives in the documents it points to.
+A Rust execution engine for four-leg box spreads on Indian index and stock options. BlackBox consumes DhanHQ market data, evaluates opportunities and tracks each order from submission through fills, cancellations and recovery. An embedded React console gives a single operator a view of the engine.
+
+[Recovery example](#what-happens-if-the-engine-restarts-mid-order) · [Architecture](#architecture) · [Offline tests](#run-the-recovery-tests) · [Operator console](docs/manual/console-and-http.md) · [Project rules](#project-rules)
+
+> **Live execution and results**
+> BlackBox has placed real orders through Dhan. The strategy fell short of its goals in live trading. The available infrastructure lacked a direct NSE data feed, and a price visible at detection could change before all four legs filled. The examples below use simulated broker responses.
+
+## What happens if the engine restarts mid-order?
+
+A box spread combines a call and a put at each of two strikes with the same expiry. The intended payoff depends on all four legs. The broker can fill each order separately, so a process restart can leave the account holding only part of the spread.
+
+Consider a synthetic entry with two buy orders. One fills. The engine stops before it receives the second order’s final status. On restart, the local journal tells the engine what it last observed. The broker may have continued processing the order while the engine was offline.
+
+| Evidence after restart | Engine response |
+| --- | --- |
+| The second order is still working | Request cancellation and check whether the order is final before resolving the entry. |
+| The second order ended without a fill | Account for the first fill and start unwinding the incomplete entry. |
+| The broker cannot confirm the order state | Keep the entry unresolved. A timeout alone cannot establish that the account is flat. |
+| All entry legs filled, but the final local transition was lost | Flag the entry for operator resolution. |
+
+Read the [scripted restart scenarios](tests/box_arbitrage/execution/executioner/restarted.rs) beside the [reconciliation code](src/box_arbitrage/execution/executioner/reconcile.rs). The key distinction is between **requesting a cancellation** and **knowing the final filled quantity**.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    A[DhanHQ market data] --> B[Quote updates]
+    B --> C[Box spread evaluator]
+    C --> D[Execution engine]
+    D --> E[Paper venue]
+    D --> F[Live broker adapter]
+    F -->|Order updates and status reads| D
+    D -->|Record events| G[Execution journal]
+    G -->|Replay on restart| D
+    D --> H[Axum service]
+    H --> I[React operator console]
+```
+
+| Component | Technology | Engineering responsibility |
+| --- | --- | --- |
+| [Market data](src/dhan/feed_packets.rs) | Rust, WebSockets | Decode broker packets and order-book depth. |
+| [Strategy](src/box_arbitrage/strategy/) | Rust | Evaluate candidates without network requests or mutable broker state. |
+| [Execution](src/box_arbitrage/execution/) | Rust, Tokio | Track each leg, process updates and coordinate retries and unwinds. |
+| [Broker integration](src/dhan/orders/) | DhanHQ v2 | Keep broker-specific order requests and replies outside the evaluator. |
+| [Persistence](src/storage/) | PostgreSQL, local files | Store application data in PostgreSQL and retain an independent execution journal for replay. |
+| [Console](ui/src/) | React, TypeScript, Zustand, Vite | Present engine state and operator controls through the same service that hosts the API. |
+
+## Execution and recovery
+
+### Paper fills versus live fills
+
+The [paper model](src/box_arbitrage/execution/paper.rs) allocates quantity against the depth visible at arrival. It can return a partial fill. The model is uncalibrated, so the available quantity in a snapshot is no guarantee of what a live order would receive.
+
+Live execution uses [broker order updates](src/dhan/order_stream.rs) and explicit status reads. The [venue interface](src/box_arbitrage/execution/venue.rs) also lets tests provide scripted responses without sending orders.
+
+### Durable order history
+
+The [journal](src/box_arbitrage/execution/journal.rs) appends checksummed events. Replay reconstructs the last recorded state and distinguishes an incomplete trailing write from damage that prevents recovery. The [recovery report](src/box_arbitrage/execution/recovery.rs) tracks requested units and filled units per leg. The engine can then compare that history with broker evidence.
+
+### Operator controls
+
+The system starts with live trading disabled and the algorithm in paper mode. Live execution requires both the global control and the algorithm’s mode to permit it. The console assumes a trusted, single-operator environment. The focused tests below do not start the console or require credentials.
+
+## Run the recovery tests
+
+Use a Rust toolchain that supports Edition 2024. Check the [build configuration](.cargo/config.toml) for the repository’s x86-64-v3 CPU target. From the repository root, run:
+
+```sh
+cargo test --locked --bin blackbox_trage 'executioner::tests::restarted::'
+```
+
+The three scenarios cover a pending paper retry, an order that ended during downtime and an order still working after restart. The tests use temporary journals and a scripted venue. Cargo may need network access to download dependencies on the first build. With dependencies cached, add `--offline` after `cargo test`.
+
+| To examine | Start here |
+| --- | --- |
+| How fills change exposure | [Fill tests](tests/box_arbitrage/execution/fills.rs) |
+| Which failures permit a retry | [Retry policy](src/box_arbitrage/execution/retry.rs) · [Tests](tests/box_arbitrage/execution/retry.rs) |
+| How interrupted writes are handled | [Journal tests](tests/box_arbitrage/execution/journal.rs) |
+| How the browser receives updates | [Console and HTTP guide](docs/manual/console-and-http.md) |
+
+## Project rules
+
+This README remains the governing document for work in this repository. Contributors and coding agents must read the following section before making changes.
+
+<details>
+<summary>Authority, safety rules, context, documentation and verification</summary>
 
 ## Authority
 
@@ -180,3 +268,5 @@ cargo build && (cd ui && npm run e2e)   # console end to end, in a temporary hom
 | HTTP routes, the stream envelope, access control, building the console | [docs/manual/console-and-http.md](docs/manual/console-and-http.md) |
 | the Dhan token from the broker login service | [docs/dhan/token.md](docs/dhan/token.md) |
 | what lives where, and where tests live | [docs/manual/layout-and-tests.md](docs/manual/layout-and-tests.md) and [tests/README.md](tests/README.md) |
+
+</details>
